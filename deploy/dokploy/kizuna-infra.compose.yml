@@ -1,0 +1,142 @@
+# Kizuna infrastructure stack for Dokploy (Docker Compose service).
+#
+# One file for every environment: the "development" environment is deployed
+# now; "production" is created later with `dokploy environment duplicate` and
+# different .env values. No secrets live in this file. They come from the
+# environment that Dokploy writes to .env (see kizuna.env.example).
+#
+# Budget: the WHOLE server has 4 GB RAM / 1.5 vCPU, shared with Dokploy and
+# Traefik plus kizuna-vault and kizuna-storage. Limits are hard caps (mem_limit, cpus).
+
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - cluster.name=kizuna-${KIZUNA_ENV}
+      - node.name=kizuna-${KIZUNA_ENV}-search-1
+      - bootstrap.memory_lock=false
+      - node.store.allow_mmap=false                 # no host vm.max_map_count tuning needed
+      - plugins.security.ssl.http.enabled=false     # Traefik terminates TLS; auth stays ON
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_ADMIN_PASSWORD}
+      - DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI=true
+      - cluster.routing.allocation.disk.watermark.low=90%
+      - cluster.routing.allocation.disk.watermark.high=95%
+      - cluster.routing.allocation.disk.watermark.flood_stage=97%
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    mem_limit: 1g
+    cpus: 0.6
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -u admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD} http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    networks: [default, dokploy-network]
+
+  openobserve:
+    # Distroless image (no shell, wget or curl), so no Docker healthcheck is possible.
+    # Health is probed externally via GET /healthz by `kizuna doctor` and the System Console.
+    image: public.ecr.aws/zinclabs/openobserve:v1.2.0
+    restart: unless-stopped
+    environment:
+      - ZO_ROOT_USER_EMAIL=${OPENOBSERVE_ROOT_EMAIL}
+      - ZO_ROOT_USER_PASSWORD=${OPENOBSERVE_ROOT_PASSWORD}
+      - ZO_DATA_DIR=/data
+      - ZO_MEMORY_CACHE_MAX_SIZE=96            # MB; default would be 50% of the container
+      - ZO_DISK_CACHE_MAX_SIZE=1024            # MB
+      - ZO_COMPACT_DATA_RETENTION_DAYS=${OPENOBSERVE_RETENTION_DAYS}
+      - ZO_TELEMETRY=false                     # no phone-home
+    volumes:
+      - openobserve-data:/data
+    mem_limit: 384m
+    cpus: 0.25
+    networks: [default, dokploy-network]
+
+  nats:
+    image: nats:2.15.3-alpine
+    restart: unless-stopped
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      - GOMEMLIMIT=100MiB
+    configs:
+      - source: nats_conf
+        target: /etc/nats/nats.conf
+    volumes:
+      - nats-data:/data
+    mem_limit: 128m
+    cpus: 0.15
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8222/healthz?js-enabled-only=true >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [default, dokploy-network]
+
+  valkey:
+    image: valkey/valkey:9.2.1-alpine
+    restart: unless-stopped
+    command:
+      - valkey-server
+      - --maxmemory
+      - 96mb
+      - --maxmemory-policy
+      - allkeys-lfu
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --requirepass
+      - ${VALKEY_PASSWORD}
+      - --rename-command
+      - FLUSHALL
+      - ""
+      - --rename-command
+      - KEYS
+      - ""
+    mem_limit: 160m
+    cpus: 0.15
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a \"$$VALKEY_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    environment:
+      - VALKEY_PASSWORD=${VALKEY_PASSWORD}
+    networks: [default]   # internal only, never exposed
+
+configs:
+  nats_conf:
+    content: |
+      server_name: kizuna-${KIZUNA_ENV}-nats-1
+      listen: 0.0.0.0:4222
+      http: 0.0.0.0:8222
+      max_payload: 1MB
+      max_connections: 2000
+      jetstream {
+        store_dir: /data
+        max_memory_store: 32MB
+        max_file_store: 2GB
+      }
+      websocket {
+        port: 8080
+        no_tls: true          # TLS is terminated by Traefik (wss://)
+        compression: true
+      }
+      authorization {
+        users: [
+          { user: kizuna, password: "${NATS_PASSWORD}" }
+        ]
+      }
+
+volumes:
+  opensearch-data:
+  openobserve-data:
+  nats-data:
+
+networks:
+  dokploy-network:
+    external: true

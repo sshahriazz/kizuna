@@ -1,0 +1,77 @@
+# Kizuna object storage tier: SeaweedFS (Dokploy Docker Compose service "kizuna-storage").
+#
+# One container runs master + volume + filer + S3 gateway (`weed server -s3`).
+# S3 is the only exposed API (via Traefik HTTPS). There is no anonymous access.
+# Identities are least-privilege and scoped to buckets:
+#   admin     → bucket creation and maintenance only (operator)
+#   app       → kizuna-<env>-files + kizuna-<env>-quarantine
+#   backups   → kizuna-<env>-backups (pgBackRest, OpenSearch snapshots)
+#   ledger    → kizuna-<env>-ledger (erasure ledger copies)
+
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.56
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -ip.bind=0.0.0.0
+      - -master.volumeSizeLimitMB=1024        # 1 GB volumes (default 30 GB is too coarse here)
+      - -master.defaultReplication=000        # single node; raise when nodes are added
+      - -volume.max=0                         # auto: free disk / volume size
+      - -volume.index=leveldb                 # needle index on disk, not RAM
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs/s3.json
+    configs:
+      - source: s3_json
+        target: /etc/seaweedfs/s3.json
+    volumes:
+      - seaweedfs-data:/data
+    mem_limit: 384m
+    cpus: 0.2
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:9333/cluster/status"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [default, dokploy-network]
+
+configs:
+  s3_json:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "kizuna-${KIZUNA_ENV}-admin",
+            "credentials": [{ "accessKey": "${S3_ADMIN_ACCESS_KEY}", "secretKey": "${S3_ADMIN_SECRET_KEY}" }],
+            "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+          },
+          {
+            "name": "kizuna-${KIZUNA_ENV}-app",
+            "credentials": [{ "accessKey": "${S3_APP_ACCESS_KEY}", "secretKey": "${S3_APP_SECRET_KEY}" }],
+            "actions": [
+              "Read:kizuna-${KIZUNA_ENV}-files", "Write:kizuna-${KIZUNA_ENV}-files", "List:kizuna-${KIZUNA_ENV}-files", "Tagging:kizuna-${KIZUNA_ENV}-files",
+              "Read:kizuna-${KIZUNA_ENV}-quarantine", "Write:kizuna-${KIZUNA_ENV}-quarantine", "List:kizuna-${KIZUNA_ENV}-quarantine"
+            ]
+          },
+          {
+            "name": "kizuna-${KIZUNA_ENV}-backups",
+            "credentials": [{ "accessKey": "${S3_BACKUP_ACCESS_KEY}", "secretKey": "${S3_BACKUP_SECRET_KEY}" }],
+            "actions": ["Read:kizuna-${KIZUNA_ENV}-backups", "Write:kizuna-${KIZUNA_ENV}-backups", "List:kizuna-${KIZUNA_ENV}-backups"]
+          },
+          {
+            "name": "kizuna-${KIZUNA_ENV}-ledger",
+            "credentials": [{ "accessKey": "${S3_LEDGER_ACCESS_KEY}", "secretKey": "${S3_LEDGER_SECRET_KEY}" }],
+            "actions": ["Read:kizuna-${KIZUNA_ENV}-ledger", "Write:kizuna-${KIZUNA_ENV}-ledger", "List:kizuna-${KIZUNA_ENV}-ledger"]
+          }
+        ]
+      }
+
+volumes:
+  seaweedfs-data:
+
+networks:
+  dokploy-network:
+    external: true

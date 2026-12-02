@@ -1,0 +1,226 @@
+# Kizuna: Development Setup
+
+How to get a working Kizuna development environment on a **new device**, and how to **rebuild the dev infrastructure from scratch** if it is ever lost.
+
+> Shared dev infrastructure runs on Dokploy (`dp.bitbound.app`), project **`kizuna`**, environment **`development`**.
+> Secrets never live in this repository. They live in Dokploy, in OpenBao, in your password manager, and in owner-only files under `~/.kizuna/secrets/`.
+
+---
+
+## 1. What lives where
+
+| Thing | Where | Recoverable from |
+|---|---|---|
+| Infrastructure definitions | this repo: `deploy/dokploy/*.compose.yml` | git |
+| Service passwords and S3 keys (`vault.env`, `storage.env`, `infra.env`) | Dokploy compose environments (source of truth); storage and infra are also copied into OpenBao KV `kizuna/dev/app/*` | `pull-dev-secrets.sh` |
+| OpenBao seal key | Dokploy env of `kizuna-vault` (+ `vault.env` locally) | `pull-dev-secrets.sh` |
+| **OpenBao operator token** | password manager + `openbao-operator.json` | **password manager only** |
+| **OpenBao recovery keys** (3, any 2 can generate a new root token) | password manager + `openbao-init.json` | **password manager only** |
+| App credentials (AppRole) | issued per device by `pull-dev-secrets.sh` | re-issue any time |
+| **Dokploy API key** | Dokploy → Settings → Profile → API/CLI | Dokploy UI login |
+| DNS (`*-dev.bitbound.app`) | Cloudflare zone `bitbound.app` (managed via Dokploy's Cloudflare DNS provider) | Cloudflare |
+
+### Keep these in your password manager (one entry each)
+
+1. **Kizuna Dokploy**: panel URL `https://dp.bitbound.app` and your login. (An API key can be regenerated in the UI.)
+2. **Kizuna OpenBao operator token**: the `token` value from `~/.kizuna/secrets/dev/openbao-operator.json`.
+3. **Kizuna OpenBao recovery keys**: the whole `~/.kizuna/secrets/dev/openbao-init.json` file (attach it, or paste the three `recovery_keys_base64` values).
+
+Without item 3 nobody can ever create a new OpenBao root token. Without item 2 you need item 3 to mint a new operator token (§5).
+
+---
+
+## 2. New device (the usual case)
+
+### 2.1 Install the tools (macOS)
+
+```bash
+# Postgres 18: Postgres.app (https://postgresapp.com), version 18, then add its CLI to PATH:
+echo 'export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH"' >> ~/.zshrc
+
+brew install gh git nats-server valkey          # NATS + Valkey for running the server locally
+brew install node                               # or use nvm; needed for the Dokploy CLI
+npm install -g @dokploy/cli                     # Dokploy CLI (tested with 0.30.7)
+# Rust toolchain (for building kizuna / kizuna-desktop):
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+### 2.2 Get the code
+
+```bash
+gh auth login                                   # GitHub account sshahriazz
+gh repo clone sshahriazz/kizuna ~/Desktop/chat-app
+cd ~/Desktop/chat-app
+```
+
+### 2.3 Connect to Dokploy
+
+In Dokploy (`https://dp.bitbound.app`), go to **Settings → Profile → API/CLI** and create an API key. Then, in **your own terminal** (keeps the key out of shell history shared with tools):
+
+```bash
+dokploy auth -u https://dp.bitbound.app -t <api-key>
+dokploy project all                              # should list "kizuna"
+```
+
+### 2.4 Restore the secrets
+
+```bash
+deploy/dokploy/scripts/pull-dev-secrets.sh
+```
+
+It will:
+1. pull `vault.env`, `storage.env`, `infra.env` from the Dokploy compose environments into `~/.kizuna/secrets/dev/` (chmod 600);
+2. ask once for the **OpenBao operator token** (paste it from the password manager; input is hidden), check it, and renew it;
+3. issue a **new AppRole secret-id for this device** (`openbao-approle.json`). Each device gets its own credential, so a lost laptop can be revoked alone (§6).
+
+Copy `openbao-init.json` (recovery keys) from the password manager into `~/.kizuna/secrets/dev/` only if you need it on this device. Normally you don't.
+
+### 2.5 Check everything
+
+```bash
+deploy/dokploy/scripts/verify.sh
+```
+
+Expected output ends with `ALL CHECKS PASSED` (16 checks: TLS on all 5 hosts, OpenBao unsealed, OpenObserve, OpenSearch auth + green cluster, NATS WebSocket upgrade, S3 anonymous denial and per-key bucket scoping, AppRole login + transit round-trip).
+
+### 2.6 Local database and services
+
+```bash
+createdb kizuna_dev                              # in Postgres.app 18
+nats-server -js -sd ~/.kizuna/nats &             # local NATS with JetStream (or use wss://nats-dev.bitbound.app)
+valkey-server --maxmemory 128mb --maxmemory-policy allkeys-lfu &   # local L2 cache
+```
+
+Once the server exists (Phase 0), `kizuna doctor` reads `~/.kizuna/secrets/dev/` and checks all of the above.
+
+---
+
+## 3. Endpoints (development)
+
+| Service | URL | Notes |
+|---|---|---|
+| OpenBao | `https://vault-dev.bitbound.app` | UI at `/ui`; log in with the operator token |
+| SeaweedFS S3 | `https://s3-dev.bitbound.app` | buckets `kizuna-dev-{files,quarantine,backups,ledger}`; region string `us-east-1` |
+| OpenSearch | `https://search-dev.bitbound.app` | user `admin`, password `OPENSEARCH_ADMIN_PASSWORD` in `infra.env` |
+| OpenObserve | `https://observe-dev.bitbound.app` | `OPENOBSERVE_ROOT_EMAIL` / `OPENOBSERVE_ROOT_PASSWORD` in `infra.env` |
+| NATS | `wss://nats-dev.bitbound.app` | user `kizuna`, password `NATS_PASSWORD`. **WebSocket only**: a browser visit shows `400 Bad Request`, which is expected |
+| Valkey | internal only | not exposed; use local Valkey/Redis for development |
+
+---
+
+## 4. Rebuild the dev infrastructure from scratch (disaster recovery)
+
+Use this only if the Dokploy project is gone. Everything is driven by the files in `deploy/dokploy/`.
+
+```bash
+export KIZUNA_ENV=dev
+S=deploy/dokploy/scripts
+
+# 1. secrets (refuses to overwrite existing files)
+$S/generate-secrets.sh bitbound.app
+
+# 2. project, environment and the three compose services
+dokploy project create --name kizuna --description "Kizuna chat platform"
+dokploy environment create --projectId <projectId> --name development
+for svc in vault storage infra; do
+  dokploy compose create --name kizuna-$svc --appName kizuna-$KIZUNA_ENV-$svc \
+    --environmentId <environmentId> --composeType docker-compose --sourceType raw \
+    --composeFile "$(cat deploy/dokploy/kizuna-$svc.compose.yml)"
+done
+# (look up the composeIds: source $S/lib.sh && compose_ids)
+for svc in vault storage infra; do
+  dokploy compose update --composeId <id-$svc> --sourceType raw --composeType docker-compose \
+    --composeFile "$(cat deploy/dokploy/kizuna-$svc.compose.yml)"
+  dokploy compose save-environment --composeId <id-$svc> --env "$(cat ~/.kizuna/secrets/$KIZUNA_ENV/$svc.env)" --createEnvFile
+done
+
+# 3. domains (Dokploy-managed → visible in the Domains tab, Let's Encrypt)
+d() { dokploy domain create --composeId "$1" --domainType compose --serviceName "$2" --host "$3" --path / --port "$4" --https --certificateType letsencrypt; }
+d <id-vault>   openbao     vault-$KIZUNA_ENV.bitbound.app   8200
+d <id-storage> seaweedfs   s3-$KIZUNA_ENV.bitbound.app      8333
+d <id-infra>   opensearch  search-$KIZUNA_ENV.bitbound.app  9200
+d <id-infra>   openobserve observe-$KIZUNA_ENV.bitbound.app 5080
+d <id-infra>   nats        nats-$KIZUNA_ENV.bitbound.app    8080
+
+# 4. DNS: A records → the Dokploy server IP, DNS-only (grey cloud), via Dokploy's Cloudflare provider
+dokploy settings get-ip
+for h in vault s3 search observe nats; do
+  dokploy dns-provider create-record --dnsProviderId <cloudflare-provider-id> --zoneId <bitbound.app-zone-id> \
+    --type A --name $h-$KIZUNA_ENV --content <server-ip> --ttl 300
+done
+
+# 5. deploy (vault → storage → infra); OpenSearch needs ~90 s to boot on its 0.6-CPU cap
+for id in <id-vault> <id-storage> <id-infra>; do dokploy compose deploy --composeId $id; done
+```
+
+Then initialise and configure OpenBao:
+
+```bash
+# 6. initialise (writes root token + recovery keys to an owner-only file, prints nothing)
+umask 077
+curl -s -X PUT https://vault-$KIZUNA_ENV.bitbound.app/v1/sys/init \
+  -d '{"recovery_shares":3,"recovery_threshold":2}' -o ~/.kizuna/secrets/$KIZUNA_ENV/openbao-init.json
+# → put openbao-init.json in the password manager NOW
+
+# 7. engines, key, policies, AppRole, operator token, KV copies of the credentials
+$S/openbao-configure.sh
+# → put the operator token (openbao-operator.json) in the password manager NOW
+
+# 8. buckets (admin key from storage.env), then revoke the root token
+for b in files quarantine backups ledger; do
+  curl -s --aws-sigv4 "aws:amz:us-east-1:s3" \
+    --user "$(source $S/lib.sh; env_get ~/.kizuna/secrets/$KIZUNA_ENV/storage.env S3_ADMIN_ACCESS_KEY):$(source $S/lib.sh; env_get ~/.kizuna/secrets/$KIZUNA_ENV/storage.env S3_ADMIN_SECRET_KEY)" \
+    -X PUT https://s3-$KIZUNA_ENV.bitbound.app/kizuna-$KIZUNA_ENV-$b
+done
+ROOT=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.kizuna/secrets/'$KIZUNA_ENV'/openbao-init.json")))["root_token"])')
+curl -s -X POST -H "X-Vault-Token: $ROOT" https://vault-$KIZUNA_ENV.bitbound.app/v1/auth/token/revoke-self; unset ROOT
+
+# 9. app credentials for this device + full check
+$S/pull-dev-secrets.sh && $S/verify.sh
+```
+
+**Production** uses the same files: `dokploy environment duplicate` (or the steps above with `KIZUNA_ENV=prod` and the `production` environment), its own secrets, and `*-prod` hostnames. See `docs/02-ARCHITECTURE.md` §12.1 for the production memory budget.
+
+---
+
+## 5. Lost the operator token?
+
+Generate a temporary root token with 2 of the 3 recovery keys (`bao operator generate-root`, or the `sys/generate-root` API), then:
+
+```bash
+BAO_TOKEN=<temporary-root> deploy/dokploy/scripts/openbao-configure.sh   # recreates the operator token if the file is missing
+# revoke the temporary root token afterwards (auth/token/revoke-self)
+```
+
+The operator token is **periodic (30 days)**. Every run of `pull-dev-secrets.sh` renews it. If no device runs it for 30 days, it expires; recover as above.
+
+---
+
+## 6. Lost or retired a device?
+
+Each device has its own AppRole secret-id (the metadata records the hostname). Revoke the lost one:
+
+```bash
+# list secret-id accessors (operator token)
+curl -s -X LIST -H "X-Vault-Token: $(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.kizuna/secrets/dev/openbao-operator.json")))["token"])')" \
+  https://vault-dev.bitbound.app/v1/auth/approle/role/kizuna-dev-app/secret-id
+# destroy the one issued for the lost host
+curl -s -X POST -H "X-Vault-Token: <operator-token>" -d '{"secret_id_accessor":"<accessor>"}' \
+  https://vault-dev.bitbound.app/v1/auth/approle/role/kizuna-dev-app/secret-id-accessor/destroy
+```
+
+If the lost device held the operator token, also create a new operator token (§5) and revoke the old one.
+
+---
+
+## 7. Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `dokploy <x> one/all/search` returns `Request failed with status code 400` | Dokploy CLI 0.30.x bug on read commands. The scripts use the API directly (`deploy/dokploy/scripts/lib.sh → dk`) |
+| `https://search-dev…` returns **502** for ~90 s after a deploy | OpenSearch is booting under its 0.6-CPU cap; wait |
+| `https://nats-dev…` returns **400** in a browser | Expected: WebSocket-only endpoint (a proper upgrade returns 101) |
+| OpenObserve shows no Docker health status | Distroless image (no shell). It's probed externally on `/healthz` |
+| A host serves `TRAEFIK DEFAULT CERT` | DNS not pointing at the server yet, or Let's Encrypt still issuing (check `dig +short <host>`) |
+| OpenBao sealed after a restart | The seal key in the `kizuna-vault` Dokploy env changed or is missing; restore it from `vault.env` |
+| Need to rotate the OpenBao seal key | Set the new key as `OPENBAO_SEAL_KEY`, the old as `previous_key` in the compose config, bump `OPENBAO_SEAL_KEY_ID`, redeploy |

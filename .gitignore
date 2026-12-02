@@ -1,0 +1,89 @@
+# ───────────────────────── Secrets (never commit) ─────────────────────────
+# Real secrets live in Dokploy, OpenBao and ~/.kizuna/secrets/ (see docs/DEV-SETUP.md).
+.env
+.env.*
+*.env
+!*.env.example
+!.env.example
+.kizuna/
+**/secrets/
+openbao-init*.json
+openbao-operator*.json
+openbao-approle*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.csr
+id_rsa*
+id_ed25519*
+*.keystore
+credentials.json
+service-account*.json
+.netrc
+.npmrc
+.pypirc
+
+# ───────────────────────── Rust ─────────────────────────
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+# Cargo.lock IS committed (this workspace builds binaries).
+
+# ───────────────────────── Local runtime data ─────────────────────────
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+/data/
+/tmp/
+*.log
+logs/
+/objects/
+nats-data/
+jetstream/
+dump.rdb
+appendonly*.aof
+# load-test, profiling and coverage output
+/reports/
+*.profraw
+*.profdata
+flamegraph*.svg
+perf.data*
+lcov.info
+coverage/
+tarpaulin-report.*
+
+# ───────────────────────── Node (Dokploy CLI, tooling) ─────────────────────────
+node_modules/
+
+# ───────────────────────── OS ─────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ───────────────────────── Editors / IDEs ─────────────────────────
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+*~
+.zed/
+.fleet/
+
+# ───────────────────────── Claude Code (personal settings) ─────────────────────────
+.claude/settings.local.json
+.claude/*.local.*

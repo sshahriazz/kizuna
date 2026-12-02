@@ -1,0 +1,83 @@
+# Kizuna secrets tier: OpenBao (Dokploy Docker Compose service "kizuna-vault").
+#
+# - Raft integrated storage on a named volume (single node; add nodes later).
+# - Static-key auto-unseal: the 32-byte seal key comes from the Dokploy
+#   environment, so a reboot or redeploy recovers without manual unsealing.
+#   Trade-off: whoever controls the Dokploy server/env can unseal. See
+#   docs/02-ARCHITECTURE.md §11 and replace with a transit/KMS seal when an
+#   external root of trust exists.
+# - TLS terminates at Traefik (domain managed in Dokploy's Domains tab); the listener
+#   is plain HTTP on the private network.
+# - Initialised ONCE over the API (`/v1/sys/init`); the root token and recovery
+#   keys are written to a chmod-600 file on the operator's machine, never logged.
+
+services:
+  openbao:
+    image: openbao/openbao:2.7.3
+    restart: unless-stopped
+    command: ["server"]
+    environment:
+      - BAO_SEAL_KEY=${OPENBAO_SEAL_KEY}          # 64 hex chars = 32 bytes
+    configs:
+      - source: openbao_hcl
+        target: /openbao/config/openbao.hcl
+    volumes:
+      - openbao-data:/openbao/file
+    mem_limit: 192m
+    cpus: 0.1
+    healthcheck:
+      # 200 = active & unsealed; 501 = not initialised (still "up" for first-time init)
+      test: ["CMD-SHELL", "wget -qS -O /dev/null 'http://127.0.0.1:8200/v1/sys/health?uninitcode=200' 2>&1 | grep -q '200 OK'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [default, dokploy-network]
+
+configs:
+  openbao_hcl:
+    content: |
+      ui            = true
+      disable_mlock = true
+      api_addr      = "https://${VAULT_HOST}"
+      cluster_addr  = "https://openbao:8201"
+      log_level     = "info"
+      log_format    = "json"
+
+      storage "raft" {
+        path    = "/openbao/file"
+        node_id = "kizuna-${KIZUNA_ENV}-bao-1"
+      }
+
+      listener "tcp" {
+        address     = "0.0.0.0:8200"
+        tls_disable = true                       # TLS at Traefik (websecure)
+        x_forwarded_for_authorized_addrs = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      }
+
+      seal "static" {
+        current_key_id = "${OPENBAO_SEAL_KEY_ID}"
+        current_key    = "env://BAO_SEAL_KEY"
+      }
+
+      # Declarative audit device (OpenBao 2.7 forbids enabling audit devices via the API).
+      # JSON audit log to stdout; collected by Dokploy and shipped to OpenObserve.
+      audit "file" "to-stdout" {
+        description = "Kizuna audit log to stdout"
+        options {
+          file_path = "stdout"
+          log_raw   = "false"
+        }
+      }
+
+      telemetry {
+        disable_hostname          = true
+        prometheus_retention_time = "30s"
+      }
+
+volumes:
+  openbao-data:
+
+networks:
+  dokploy-network:
+    external: true
