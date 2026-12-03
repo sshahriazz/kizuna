@@ -34,13 +34,14 @@ mod menus;
 use menus::{BlockDrag, GUTTER, Overlay, Popup};
 pub use menus::{MentionOption, MentionSource};
 
-use crate::Dismiss;
 use crate::clipboard;
 use crate::focus::{RovingList, Step};
+use crate::overlay;
 use crate::shortcuts::Shortcut;
 use crate::theme::ActiveTheme;
 use crate::tokens::{Colors, Elevation, radius, space};
 use crate::typography::{self, TypographyExt};
+use crate::{Dismiss, OpenContextMenu};
 
 actions!(
     text_editor,
@@ -145,8 +146,6 @@ actions!(
         MoveBlockDown,
         /// Duplicate the selected blocks.
         DuplicateBlock,
-        /// Open the context menu at the caret (Shift-F10, Menu key).
-        OpenContextMenu,
         /// Move focus to the selection toolbar (Alt-F10).
         FocusToolbar
     ]
@@ -385,20 +384,6 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "Duplicate block",
             BLOCKS,
             "secondary-d",
-            c,
-        ),
-        Shortcut::new::<OpenContextMenu>(
-            "editor.context-menu",
-            "Open the context menu",
-            BLOCKS,
-            "shift-f10",
-            c,
-        ),
-        Shortcut::new::<OpenContextMenu>(
-            "editor.context-menu-key",
-            "Open the context menu (Menu key)",
-            BLOCKS,
-            keys("", "menu"),
             c,
         ),
         Shortcut::new::<FocusToolbar>(
@@ -975,6 +960,11 @@ pub struct TextEditor {
     /// The block under the mouse (its handle shows).
     hover_line: Option<usize>,
     block_drag: Option<BlockDrag>,
+    /// Where the open `/` or `@` list and the open menu or dialog stack
+    /// among overlays (0: none open).
+    popup_z: usize,
+    overlay_z: usize,
+    toolbar_z: usize,
 }
 
 impl EventEmitter<TextEditorEvent> for TextEditor {}
@@ -1013,6 +1003,9 @@ impl TextEditor {
             ),
             hover_line: None,
             block_drag: None,
+            popup_z: 0,
+            overlay_z: 0,
+            toolbar_z: 0,
         }
     }
 
@@ -1644,6 +1637,18 @@ impl Render for TextEditor {
             self.popup = None;
         }
         let handles = self.render_handle(cx);
+        // Each list, menu or dialog stacks over every overlay opened before
+        // it (one inside a dialog sits over the dialog).
+        self.popup_z = match (self.popup.is_some(), self.popup_z) {
+            (false, _) => 0,
+            (true, 0) => overlay::next_z(cx),
+            (true, z) => z,
+        };
+        self.overlay_z = match (self.overlay.is_some(), self.overlay_z) {
+            (false, _) => 0,
+            (true, 0) => overlay::next_z(cx),
+            (true, z) => z,
+        };
         let popup = self.render_popup(cx);
         let toolbar = self.render_toolbar(window, cx);
         let overlay = self.render_overlay();

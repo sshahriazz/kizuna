@@ -65,6 +65,8 @@ pub const CHECKS: &[Check] = &[
     text("success-text", "bg-app"),
     text("warning-text", "bg-app"),
     text("danger-text", "bg-app"),
+    text("text-on-danger", "danger-solid"),
+    text("text-on-danger", "danger-solid-hover"),
     ui("border-control", "bg-app"),
     ui("focus-ring", "bg-app"),
     ui("accent-solid", "bg-app"),
@@ -165,8 +167,8 @@ mod tests {
         assert!(failures.is_empty(), "{failures:#?}");
         assert_eq!(
             CHECKS.len() * Variant::ALL.len(),
-            69,
-            "the documented 69 checks"
+            75,
+            "the documented 75 checks"
         );
     }
 

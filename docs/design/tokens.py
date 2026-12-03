@@ -12,7 +12,7 @@ T = {
   "text.primary": N["950"], "text.secondary": N["800"], "text.muted": N["700"], "text.disabled": N["400"],
   "accent.solid": I["600"], "accent.solid.hover": I["700"], "accent.subtle": I["50"], "accent.text": I["700"], "text.on-accent": "#ffffff",
   "focus.ring": I["500"], "mention.bg": I["100"], "mention.text": I["800"],
-  "success": G["600"], "success.text": G["700"], "warning": A["500"], "warning.text": A["700"], "danger": R["600"], "danger.text": R["700"],
+  "success": G["600"], "success.text": G["700"], "warning": A["500"], "warning.text": A["700"], "danger": R["600"], "danger.text": R["700"], "danger.solid": R["600"], "danger.solid.hover": R["700"], "text.on-danger": "#ffffff",
   "presence.online": G["600"], "presence.idle": A["500"], "presence.dnd": R["600"], "presence.offline": N["500"],
  },
  "dark": {
@@ -21,20 +21,21 @@ T = {
   "text.primary": N["100"], "text.secondary": N["300"], "text.muted": N["400"], "text.disabled": N["700"],
   "accent.solid": I["600"], "accent.solid.hover": I["700"], "accent.subtle": I["950"], "accent.text": I["300"], "text.on-accent": "#ffffff",
   "focus.ring": I["400"], "mention.bg": I["900"], "mention.text": I["200"],
-  "success": G["500"], "success.text": G["400"], "warning": A["400"], "warning.text": A["300"], "danger": R["500"], "danger.text": R["400"],
+  "success": G["500"], "success.text": G["400"], "warning": A["400"], "warning.text": A["300"], "danger": R["500"], "danger.text": R["400"], "danger.solid": R["600"], "danger.solid.hover": R["700"], "text.on-danger": "#ffffff",
   "presence.online": G["500"], "presence.idle": A["400"], "presence.dnd": R["500"], "presence.offline": N["600"],
  },
 }
 # high contrast = dark base with stronger text/borders
 T["high-contrast"] = dict(T["dark"], **{"bg.app":"#000000","bg.sidebar":"#000000","bg.raised":K["1"],"text.primary":"#ffffff","text.secondary":N["100"],
   "text.muted":N["200"],"border.subtle":N["600"],"border.strong":N["400"],"border.control":N["300"],"accent.text":I["200"],"focus.ring":I["300"],
-  "success.text":G["300"],"warning.text":A["200"],"danger.text":R["300"],"accent.solid":I["400"],"text.on-accent":"#000000","mention.text":I["100"],"presence.offline":N["500"],"accent.solid.hover":I["300"]})
+  "success.text":G["300"],"warning.text":A["200"],"danger.text":R["300"],"accent.solid":I["400"],"text.on-accent":"#000000","mention.text":I["100"],"presence.offline":N["500"],"accent.solid.hover":I["300"],"danger.solid":R["300"],"danger.solid.hover":R["200"],"text.on-danger":"#000000"})
 json.dump(T, open("tokens.json","w"), indent=1)
 # (fg, bg, min) pairs that must hold
 checks = [("text.primary","bg.app",4.5),("text.primary","bg.sidebar",4.5),("text.primary","bg.raised",4.5),("text.secondary","bg.app",4.5),
  ("text.secondary","bg.sidebar",4.5),("text.muted","bg.app",4.5),("text.muted","bg.sidebar",4.5),("text.primary","bg.selected",4.5),("text.primary","bg.hover",4.5),
  ("accent.text","bg.app",4.5),("text.on-accent","accent.solid",4.5),("text.on-accent","accent.solid.hover",4.5),("mention.text","mention.bg",4.5),
  ("success.text","bg.app",4.5),("warning.text","bg.app",4.5),("danger.text","bg.app",4.5),
+ ("text.on-danger","danger.solid",4.5),("text.on-danger","danger.solid.hover",4.5),
  ("border.control","bg.app",3.0),("focus.ring","bg.app",3.0),("accent.solid","bg.app",3.0),("presence.online","bg.sidebar",3.0),
  ("presence.idle","bg.sidebar",3.0),("presence.dnd","bg.sidebar",3.0),("presence.offline","bg.sidebar",3.0)]
 fails=0

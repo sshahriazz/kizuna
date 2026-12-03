@@ -2,7 +2,7 @@
 
 > **Personality:** calm & focused, with quiet depth and purposeful motion · **Accent:** indigo leaning violet · **Theme:** follows the OS (light and dark designed equally, plus high contrast)
 > **Implementation:** `client/ui-kit` design tokens (Phase 1, slice 1.1). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v1.5, 2026-12-03 (v1.5 adds menus, the selection toolbar, the block handle and the link dialog to §9; v1.4 added the text editor's anatomy in §9; v1.3 added §5.1 adaptive layout and §11.2–11.4 keyboard and screen-reader rules as built). Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
+> **Status:** v1.6, 2026-12-03 (v1.6 adds the overlay system to §9 and §11.2 (popover, dialog, sheet, toast and tooltip as built; stacking, scroll and pointer locking) and the `danger.solid` / `text.on-danger` tokens, because white on `danger` misses 4.5:1 in dark themes; v1.5 adds menus, the selection toolbar, the block handle and the link dialog to §9; v1.4 added the text editor's anatomy in §9; v1.3 added §5.1 adaptive layout and §11.2–11.4 keyboard and screen-reader rules as built). Every colour pair below was contrast-checked against WCAG 2.2 (75 checks, 0 failures).
 
 ---
 
@@ -66,6 +66,9 @@ UI code uses **only** these names. Theme switching swaps the values.
 | `warning.text` | `#865000` | `#e4c192` | `#f3dab8` | warning text |
 | `danger` | `#ca3235` | `#dc5e59` | `#dc5e59` | destructive buttons, errors |
 | `danger.text` | `#a52a2b` | `#ee8b84` | `#fbb2ab` | error text |
+| `danger.solid` | `#ca3235` | `#ca3235` | `#fbb2ab` | danger buttons |
+| `danger.solid.hover` | `#a52a2b` | `#a52a2b` | `#ffcfca` | danger button hover/pressed |
+| `text.on-danger` | `#ffffff` | `#ffffff` | `#000000` | text on danger.solid |
 | `presence.online` | `#0e8a40` | `#4ba162` | `#4ba162` | online dot |
 | `presence.idle` | `#b97f1b` | `#cfa261` | `#cfa261` | idle moon |
 | `presence.dnd` | `#ca3235` | `#dc5e59` | `#dc5e59` | do-not-disturb |
@@ -258,7 +261,7 @@ Motion explains **cause and effect**: where something came from, where it went, 
 
 | Component | Spec |
 |---|---|
-| **Button** | Height 32 (compact 28), padding 12 × 6, `radius.md`, Body strong 14. Variants: *primary* (`accent.solid`, `text.on-accent`, `shadow-button`; pressed = `shadow-pressed`), *secondary* (`bg.hover` fill, `text.primary`), *ghost* (transparent, hover `bg.hover`), *danger* (`danger` fill, white text, only for irreversible actions) |
+| **Button** | Height 32 (compact 28), padding 12 × 6, `radius.md`, Body strong 14. Variants: *primary* (`accent.solid`, `text.on-accent`, `shadow-button`; pressed = `shadow-pressed`), *secondary* (`bg.hover` fill, `text.primary`), *ghost* (transparent, hover `bg.hover`), *danger* (`danger.solid` fill, `text.on-danger`, only for irreversible actions; `danger` itself is too light for white text in dark themes) |
 | **Input** | Height 32, `bg.sunken`, 1-px `border.control`, `radius.md`; focus = 2-px `focus.ring` outside the border; error = `danger` border + `danger.text` message below |
 | **Text editor / composer** | Same field as Input; multi-line grows from its minimum (3 lines); the rich editor stops at 40 % of the window and scrolls inside (the caret stays in view, the wheel scrolls it before the page), and the composer uses `radius.lg` + `shadow-2` when focused. Inside (WYSIWYG, no markers): caret 2 px `text.primary`; selection `bg.selected` (unfocused `bg.hover`); **bold** Inter Bold, *italic* Inter Italic; inline code JetBrains Mono on `bg.hover`; link `accent.text` underlined; spoiler tinted `border.subtle` (the author still reads it); mention chip `mention.text` 600 on `mention.bg`; list markers `text.secondary` in a 24-px gutter per level (• ◦ ▪, numbers count per level); quote = 3-px `border.strong` bar + 14-px inset; code block = full-width `bg.hover` band, mono, 10-px inset; placeholder `text.muted`; text being composed by an input method is underlined |
 | **Menu** (context menu, `/` menu, mention picker) | `bg.overlay`, 1-px `border.subtle`, `radius.lg`, `shadow-3`, 4-px inner padding, 220–320 px wide (lists 280 px, up to 320 px tall, then scroll). Rows: 8 × 6-px padding, `radius.md`, the highlighted or focused row on `bg.hover`; a 20-px glyph column in `text.muted` (✓ for formats that are on); label in Body, an optional second line in Small `text.muted`; key caps right-aligned in Small `text.muted`; › for a submenu, which opens beside its row; destructive rows in `danger.text`, unavailable ones in `text.disabled`. Groups are split by a 1-px `border.subtle` rule (menus) or a Caption heading (`/` menu). Menus stay 8 px inside the window and flip above or to the other side when there is no room. While a menu is open nothing behind it is hovered or scrolls: the menu scrolls itself, and ↑ ↓ keep the highlighted row in view |
@@ -271,8 +274,11 @@ Motion explains **cause and effect**: where something came from, where it went, 
 | **Sidebar row** | Height 32, 16-px icon, Small 13; unread = Body strong + `text.primary`; selected = `bg.selected` + `text.primary`; muted = `text.muted` |
 | **Message** | Avatar 36 + 12 gap; first line = author (Body strong) + time (Caption muted, tabular); body Body 14 / 20; hover = `bg.hover` + floating action bar (react · reply · thread · more) at top-right, `radius.md`, elevation 1 |
 | **Code block** | JetBrains Mono 13 / 20, `bg.sunken`, `radius.lg`, 12-px padding, copy button on hover |
-| **Tooltip** | Caption 12, `bg.overlay`, `shadow-3`, `radius.sm`, 400-ms delay, shows shortcut in a key cap |
-| **Toast** | Bottom-right, max 360 px, `radius.lg`, elevation 3, auto-dismiss 5 s (errors stay until dismissed), always with an action when one exists |
+| **Tooltip** | Caption 12, `bg.overlay`, 1-px `border.subtle`, `shadow-3`, `radius.sm`, 8 × 4-px padding; the shortcut in a key cap. Shows after 400 ms of hover and **at once on keyboard focus**, centred 4 px below its control (flips above at the window's bottom); Esc hides one shown by focus. Every icon-only button has one |
+| **Toast** | Bottom-right, 16 px from the edges, 360 px wide, `bg.overlay`, 1-px `border.subtle` with a 4-px left bar (`accent.solid` info, `success` success, `danger` error), `radius.lg`, `shadow-3`; Body text, then the action (ghost, `accent.text`) and a × close button. Rises 16 px as it fades in. Auto-dismiss after 5 s, paused while hovered or focused (2 s more after); errors stay until dismissed. At most three; the oldest gives way. Never takes focus; its buttons come last in the Tab order |
+| **Popover** | Menu surface (`bg.overlay`, `shadow-3`, `radius.lg`), 12-px padding, 220–360 px wide, 4 px below its trigger (flips above), 8 px inside the window; scrolls itself when taller. Focus goes to its first control; Tab past either end, Esc or a click outside closes it |
+| **Dialog** | Modal, level 4 over `scrim`: `bg.raised`, `radius.xl`, `shadow-4`, up to 440 px wide and 85 % of the window tall, centred (16-px margin on compact windows). Title in Title 2, text in Body `text.secondary`, buttons right-aligned in the footer with the primary last; focus starts on the safe choice (Cancel). Rises 8 px as it fades in. Destructive questions are alert dialogs, which a click on the scrim does not close |
+| **Sheet** | Modal, level 4 over `scrim`: a 400-px panel from the right edge, full height (compact windows: from the bottom, full width, 85 % tall), `radius.xl` on its inner corners; title and a × close button in the header, content scrolling between header and footer. Slides 24 px in as it fades in |
 
 ## 10. States
 
@@ -311,7 +317,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 | **Tab order** | Within a pane, Tab / Shift-Tab follow visual order. Composite widgets (lists, menus, rail, tabs, toolbars) are **one tab stop** with **roving focus** inside |
 | **Roving focus** | Arrow keys move, Home/End jump, type-ahead letters find (channels, people, menu items), Enter/Space activate |
 | **Message list** | ↑/↓ moves between messages; Enter opens actions; R reply, T thread, E edit (own), + react, P pin, Delete (own, with confirmation). Esc returns to the composer |
-| **Overlays** | Focus moves into the overlay and returns to its trigger on close. Esc always closes the topmost overlay. Only modals trap focus |
+| **Overlays** | Focus moves into the overlay and returns to its trigger on close. Esc always closes the topmost overlay. Only modals (dialogs, sheets) trap Tab and F6. While a menu, popover, dialog or sheet is open nothing behind it is hovered, clicked or scrolled; a click outside closes it (except alert dialogs). Stacking: menus, popovers, dialogs and sheets stack in the order they opened (a menu opened from a dialog sits over it); toasts over all of them; tooltips over everything |
 | **Visible focus** | Always `glow-focus` for keyboard focus; never removed, never colour-only |
 | **No traps** | Outside modals, focus can always leave a widget with Tab, F6 or Esc |
 | **Shortcuts** | One registry: every shortcut is rebindable (Settings → Keybindings), conflict-checked, shown in tooltips and menus, and listed on the **⌘/** sheet. Core set: ⌘K switcher · ⌥↑/↓ previous/next channel · ⌥⇧↑/↓ previous/next unread · ⌘⇧A threads · ↑ (empty composer) edit last message · Esc mark read / close |
@@ -353,12 +359,13 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 
 ## 13. From language to code
 
-- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json`, and `contrast.rs` re-runs the 69 WCAG checks in CI.
+- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json`, and `contrast.rs` re-runs the 75 WCAG checks in CI.
 - The theme follows the OS: GPUI's window appearance is observed and the theme swaps live (cross-fade `motion.standard`); the user can override in Settings → Appearance.
 - Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check (`cargo xtask check-boundaries`) rejects colour literals outside `ui-kit`.
 - Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
 - The **Gallery** window (slice 1.1, growing with every component) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline. Since slice 1.2 it is also the keyboard baseline: tests walk its exact Tab order and drive every control without a pointer.
 - Keyboard behaviour (§11.2) comes from `client/ui-kit`: `focus` (roving lists, type-ahead, F6 regions, focus return, modal traps), `shortcuts` (the registry) and `shortcut_sheet` (⌘/). Views never bind keys directly.
+- Everything drawn over the window comes from `ui-kit::overlay` (slice 1.6): `Slot` (open, close, focus back), `layer` (pointer, scroll and click-outside handling, scrim for modals), `attach` (placement with flipping), the stacking order, `Popover`, `Dialog` (dialogs and sheets), `Toaster` and `tooltip`. Menus are `ui-kit::menu`; buttons `ui-kit::button`.
 - Text fields and the composer are `ui-kit::text_editor` over the `client/rich-text` model (ADR 026): one view, configured as single-line, plain multi-line or rich. Editor shortcuts live in the registry under the `Editor` key context, so they show on the ⌘/ sheet and can be rebound.
 - Accessibility (§11.1, §11.3) comes from `client/ui-kit`: `a11y` (OS settings, text size, `a11y::text`, the tree as data with its `problems()`) and `inspector` (the pane). Each window's root view calls `a11y::follow`; the app reads OS settings in `apps/kizuna-desktop/src/os_access.rs` (safe `objc2` calls, no `unsafe`).
 - Changes to this document come first; token changes then follow in code.

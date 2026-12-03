@@ -270,6 +270,33 @@
     "usage": "Error text on bg-app."
    },
    {
+    "name": "danger-solid",
+    "value": {
+     "light": "#ca3235",
+     "dark": "#ca3235",
+     "high-contrast": "#fbb2ab"
+    },
+    "usage": "Danger buttons (irreversible actions): a fill text-on-danger reads on."
+   },
+   {
+    "name": "danger-solid-hover",
+    "value": {
+     "light": "#a52a2b",
+     "dark": "#a52a2b",
+     "high-contrast": "#ffcfca"
+    },
+    "usage": "Danger button hover/pressed."
+   },
+   {
+    "name": "text-on-danger",
+    "value": {
+     "light": "#ffffff",
+     "dark": "#ffffff",
+     "high-contrast": "#000000"
+    },
+    "usage": "Text on danger-solid (5.23:1 light and dark)."
+   },
+   {
     "name": "presence-online",
     "value": {
      "light": "#0e8a40",

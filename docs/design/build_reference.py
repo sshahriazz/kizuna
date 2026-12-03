@@ -55,7 +55,7 @@ css_vars.append(":root { --font-sans: %s; --font-mono: %s; }" % (TOKENS["type"][
 # ── semantic token table with measured contrast ────────────────────────────
 TEXT_ON = {"text-primary": "bg-app", "text-secondary": "bg-app", "text-muted": "bg-sidebar", "accent-text": "bg-app",
            "text-on-accent": "accent-solid", "mention-text": "mention-bg", "success-text": "bg-app",
-           "warning-text": "bg-app", "danger-text": "bg-app", "border-control": "bg-app", "focus-ring": "bg-app",
+           "warning-text": "bg-app", "danger-text": "bg-app", "text-on-danger": "danger-solid", "border-control": "bg-app", "focus-ring": "bg-app",
            "presence-online": "bg-sidebar", "presence-idle": "bg-sidebar", "presence-dnd": "bg-sidebar",
            "presence-offline": "bg-sidebar"}
 by_name = {t["name"]: t for t in semantic}

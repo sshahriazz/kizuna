@@ -204,6 +204,9 @@ semantic_colors! {
     warning_text "warning-text" [AMBER.at(700), AMBER.at(300), AMBER.at(200)] "Warning text on bg-app.";
     danger "danger" [RED.at(600), RED.at(500), RED.at(500)] "Destructive buttons and error icons.";
     danger_text "danger-text" [RED.at(700), RED.at(400), RED.at(300)] "Error text on bg-app.";
+    danger_solid "danger-solid" [RED.at(600), RED.at(600), RED.at(300)] "Danger buttons (irreversible actions): a fill text-on-danger reads on.";
+    danger_solid_hover "danger-solid-hover" [RED.at(700), RED.at(700), RED.at(200)] "Danger button hover/pressed.";
+    text_on_danger "text-on-danger" [WHITE, WHITE, BLACK] "Text on danger-solid (5.23:1 light and dark).";
     presence_online "presence-online" [GREEN.at(600), GREEN.at(500), GREEN.at(500)] "Online: filled circle.";
     presence_idle "presence-idle" [AMBER.at(500), AMBER.at(400), AMBER.at(400)] "Idle: crescent.";
     presence_dnd "presence-dnd" [RED.at(600), RED.at(500), RED.at(500)] "Do not disturb: circle with a bar.";

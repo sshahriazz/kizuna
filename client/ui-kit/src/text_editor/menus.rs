@@ -17,9 +17,8 @@ use super::commands::{self, Effect, id};
 use super::link::{LinkDialog, LinkEvent};
 use super::{MAC, TextEditor};
 use crate::focus::{self, Axis, Step};
-use crate::menu::{
-    ContextMenu, ListBox, MenuEvent, MenuItem, listbox_a11y, listbox_popup, lock_scroll,
-};
+use crate::menu::{ContextMenu, ListBox, MenuEvent, MenuItem, listbox_a11y, listbox_popup};
+use crate::overlay::{self, Kind, lock_scroll};
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{Elevation, radius, space};
 use crate::typography::{self, TypographyExt};
@@ -607,7 +606,7 @@ impl TextEditor {
                         .snap_to_window_with_margin(px(space::S2))
                         .child(list),
                 )
-                .with_priority(1)))
+                .with_priority(overlay::priority(Kind::Menu, self.popup_z))))
                 .into_any_element(),
         )
     }
@@ -615,9 +614,11 @@ impl TextEditor {
     /// The open menu or dialog.
     pub(super) fn render_overlay(&self) -> Option<AnyElement> {
         match self.overlay.as_ref()? {
-            Overlay::Menu { menu, .. } => {
-                Some(deferred(menu.clone()).with_priority(2).into_any_element())
-            }
+            Overlay::Menu { menu, .. } => Some(
+                deferred(menu.clone())
+                    .with_priority(overlay::priority(Kind::Menu, self.overlay_z))
+                    .into_any_element(),
+            ),
             Overlay::Link { dialog, .. } => {
                 let at = self
                     .local_selection()
@@ -629,7 +630,7 @@ impl TextEditor {
                         .snap_to_window_with_margin(px(space::S2))
                         .child(dialog.clone()),
                 )
-                .with_priority(2)))
+                .with_priority(overlay::priority(Kind::Popover, self.overlay_z))))
             }
         }
     }
@@ -641,7 +642,11 @@ impl TextEditor {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if !self.toolbar_visible(window) {
+            self.toolbar_z = 0;
             return None;
+        }
+        if self.toolbar_z == 0 {
+            self.toolbar_z = overlay::next_z(cx);
         }
         let at = self.local_selection()?;
         self.toolbar.sync(window);
@@ -684,7 +689,7 @@ impl TextEditor {
                 .snap_to_window_with_margin(px(space::S2))
                 .child(bar),
         )
-        .with_priority(1)))
+        .with_priority(overlay::priority(Kind::Popover, self.toolbar_z))))
     }
 
     /// The handle beside the hovered block, and the drop line while one is

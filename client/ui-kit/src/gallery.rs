@@ -15,6 +15,11 @@
 //! Composer commands (slice 1.5): `/` and `@` menus (made-up people), the
 //! context menu, the selection toolbar, ⌘K links, the block handle and a
 //! custom `/shrug` command from the command registry.
+//!
+//! Overlays (slice 1.6): a menu button, a popover, a dialog, a sheet,
+//! toasts, tooltips and a context-menu target, all keyboard-operable.
+
+mod overlays;
 
 use gpui::{
     AnimationExt, AnyElement, App, Context, Div, Entity, FocusHandle, Hsla, InteractiveElement,
@@ -44,7 +49,7 @@ use crate::{
 };
 
 /// Gallery sections, in order (also the targets of the section index).
-pub const SECTIONS: [&str; 8] = [
+pub const SECTIONS: [&str; 9] = [
     "Colours",
     "Contrast",
     "Type",
@@ -53,6 +58,7 @@ pub const SECTIONS: [&str; 8] = [
     "Motion",
     "Keyboard",
     "Text input",
+    "Overlays",
 ];
 
 /// The demo list on the Keyboard page (type a letter to jump).
@@ -100,6 +106,8 @@ pub struct Gallery {
     search: Entity<TextEditor>,
     notes: Entity<TextEditor>,
     composer: Entity<TextEditor>,
+    /// The Overlays section.
+    demo: overlays::Demo,
     /// The last search submitted with Enter.
     searched: Option<String>,
     /// Messages sent from the composer, as markdown.
@@ -218,6 +226,7 @@ impl Gallery {
             search,
             notes,
             composer,
+            demo: overlays::Demo::new(cx),
             searched: None,
             sent: Vec::new(),
             _fields: fields,
@@ -305,6 +314,9 @@ impl Gallery {
                 .read(cx)
                 .focused_name(window)
                 .map(|n| format!("sheet:{n}"));
+        }
+        if let Some(name) = self.demo.focused_name(window, cx) {
+            return Some(name);
         }
         if let Some(name) = self
             .inspector
@@ -656,6 +668,7 @@ impl Gallery {
             "h-motion",
             "h-keyboard",
             "h-text",
+            "h-overlays",
         ];
         div()
             .id(("section", index))
@@ -1485,6 +1498,7 @@ impl Render for Gallery {
             self.section(5, &theme, self.motion(cx)),
             self.section(6, &theme, self.keyboard(cx)),
             self.section(7, &theme, self.text_input(&theme)),
+            self.section(8, &theme, self.overlays(cx)),
         ];
         let wide = self.size_class == SizeClass::Wide;
         // Beside the content when wide, below it otherwise.
@@ -1546,7 +1560,12 @@ impl Render for Gallery {
                     .child(content)
                     .children(inspector),
             )
+            .children(self.demo.menu.render())
+            .children(self.demo.popover.render())
+            .children(self.demo.dialog.render())
+            .children(self.demo.sheet.render())
             .children(self.sheet.render())
+            .child(self.demo.toaster.clone())
     }
 }
 
@@ -1578,8 +1597,10 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use crate::Variant;
+    use crate::overlay::Tone;
     use gpui::{
-        Entity, KeyUpEvent, Keystroke, MouseButton, Pixels, TestAppContext, VisualTestContext, size,
+        Entity, Focusable, KeyUpEvent, Keystroke, MouseButton, Pixels, TestAppContext,
+        VisualTestContext, size,
     };
 
     /// Opens the Gallery at `width` with focus on its root, like a fresh window.
@@ -1714,6 +1735,210 @@ mod tests {
         assert_eq!(page(cx), p0, "page still");
     }
 
+    /// Tabs forward until `name` has focus.
+    fn tab_to(view: &Entity<Gallery>, cx: &mut VisualTestContext, name: &str) {
+        for _ in 0..60 {
+            if key(view, cx, "tab") == name {
+                return;
+            }
+        }
+        panic!("never reached {name}");
+    }
+
+    fn status(view: &Entity<Gallery>, cx: &mut VisualTestContext) -> String {
+        view.read_with(cx, |g, _| {
+            g.demo.result.clone().unwrap_or_default().to_string()
+        })
+    }
+
+    #[gpui::test]
+    fn every_overlay_opens_and_closes_by_keyboard_and_focus_returns(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let open_menu = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |g, _| g.demo.menu.is_open())
+        };
+
+        // Menu button: Enter opens, Esc closes, focus is back on the button.
+        tab_to(&view, cx, "overlay:menu");
+        activate(cx, "enter");
+        assert!(open_menu(&view, cx));
+        assert_ne!(
+            focused(&view, cx),
+            "overlay:menu",
+            "focus moved into the menu"
+        );
+        assert_eq!(key(&view, cx, "escape"), "overlay:menu");
+        assert!(!open_menu(&view, cx));
+        // Picking an item closes it too.
+        activate(cx, "enter");
+        cx.simulate_keystrokes("down");
+        activate(cx, "enter");
+        assert_eq!(status(&view, cx), "Menu: Copy link");
+        assert!(!open_menu(&view, cx));
+        assert_eq!(focused(&view, cx), "overlay:menu");
+
+        // Popover: focus on its first option; Tab moves inside; Esc returns.
+        assert_eq!(key(&view, cx, "tab"), "overlay:popover");
+        activate(cx, "enter");
+        let inside = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                view.read(cx)
+                    .demo
+                    .popover
+                    .view()
+                    .is_some_and(|p| p.read(cx).focus_handle(cx).contains_focused(window, cx))
+            })
+        };
+        assert!(inside(&view, cx), "focus in the popover");
+        cx.simulate_keystrokes("tab");
+        assert!(inside(&view, cx), "Tab moves inside it");
+        assert_eq!(key(&view, cx, "escape"), "overlay:popover");
+        assert!(!view.read_with(cx, |g, _| g.demo.popover.is_open()));
+        activate(cx, "enter");
+        activate(cx, "enter");
+        assert_eq!(status(&view, cx), "Snoozed for 30 minutes");
+        assert_eq!(focused(&view, cx), "overlay:popover");
+
+        // Dialog: focus on the safe action, Tab and F6 stay inside, Esc
+        // closes, a press on the scrim does not (it is an alert).
+        assert_eq!(key(&view, cx, "tab"), "overlay:dialog");
+        activate(cx, "enter");
+        assert_eq!(focused(&view, cx), "dialog:cancel");
+        assert_eq!(
+            walk(&view, cx, "tab", 3),
+            ["dialog:delete", "dialog:cancel", "dialog:delete"]
+        );
+        assert_eq!(key(&view, cx, "shift-tab"), "dialog:cancel");
+        assert_eq!(key(&view, cx, "f6"), "dialog:cancel", "F6 stays in a modal");
+        cx.simulate_mouse_down(
+            gpui::point(px(10.0), px(790.0)),
+            MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        assert!(
+            view.read_with(cx, |g, _| g.demo.dialog.is_open()),
+            "alerts stay"
+        );
+        assert_eq!(key(&view, cx, "escape"), "overlay:dialog");
+        activate(cx, "enter");
+        cx.simulate_keystrokes("tab");
+        activate(cx, "enter");
+        assert_eq!(status(&view, cx), "Deleted the draft");
+        assert_eq!(focused(&view, cx), "overlay:dialog");
+
+        // Sheet: focus on Done; Shift-Tab reaches Leave and Close, wraps.
+        assert_eq!(key(&view, cx, "tab"), "overlay:sheet");
+        activate(cx, "enter");
+        assert_eq!(focused(&view, cx), "side:done");
+        assert_eq!(
+            walk(&view, cx, "shift-tab", 3),
+            ["side:leave", "side:close", "side:done"]
+        );
+        assert_eq!(key(&view, cx, "escape"), "overlay:sheet");
+        assert!(!view.read_with(cx, |g, _| g.demo.sheet.is_open()));
+
+        // The "?" icon button opens the shortcut sheet; Esc comes back to it.
+        tab_to(&view, cx, "overlay:help");
+        activate(cx, "enter");
+        assert!(view.read_with(cx, |g, _| g.sheet.is_open()));
+        assert_eq!(key(&view, cx, "escape"), "overlay:help");
+
+        // The context-menu target: Shift-F10 opens its menu at it.
+        assert_eq!(key(&view, cx, "tab"), "overlay:target");
+        cx.simulate_keystrokes("shift-f10");
+        assert!(open_menu(&view, cx));
+        assert_eq!(key(&view, cx, "escape"), "overlay:target");
+    }
+
+    #[gpui::test]
+    fn an_open_modal_blocks_the_page_and_toasts_stay_on_top(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        tab_to(&view, cx, "overlay:toast");
+        activate(cx, "enter");
+        assert_eq!(
+            view.read_with(cx, |g, cx| g.demo.toaster.read(cx).messages()),
+            [("Message sent to #design".into(), Tone::Success)]
+        );
+        assert_eq!(
+            focused(&view, cx),
+            "overlay:toast",
+            "toasts never take focus"
+        );
+        // Open a modal sheet over the page: the page no longer scrolls.
+        let page = view.read_with(cx, |g, _| g.scroll.offset());
+        view.update_in(cx, |g, window, cx| g.open_sheet(window, cx));
+        cx.run_until_parked();
+        cx.simulate_event(gpui::ScrollEvent {
+            position: gpui::point(px(300.0), px(400.0)),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-200.0))),
+            ..Default::default()
+        });
+        assert_eq!(view.read_with(cx, |g, _| g.scroll.offset()), page);
+        // The toast is over the scrim: its close button still works.
+        let toast = cx.debug_bounds("toast-0").expect("toast drawn");
+        let close = gpui::point(toast.right() - px(20.0), toast.center().y);
+        cx.simulate_mouse_down(close, MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_up(close, MouseButton::Left, gpui::Modifiers::none());
+        assert!(view.read_with(cx, |g, cx| g.demo.toaster.read(cx).messages().is_empty()));
+        assert!(
+            view.read_with(cx, |g, _| g.demo.sheet.is_open()),
+            "the sheet stays"
+        );
+    }
+
+    #[gpui::test]
+    fn toasts_leave_after_five_seconds_but_errors_stay(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        tab_to(&view, cx, "overlay:toast");
+        activate(cx, "enter");
+        let count = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |g, cx| g.demo.toaster.read(cx).messages().len())
+        };
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(4));
+        cx.run_until_parked();
+        assert_eq!(count(&view, cx), 1, "still there after 4 s");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        assert_eq!(count(&view, cx), 0, "gone after 5 s");
+        assert_eq!(key(&view, cx, "tab"), "overlay:error");
+        activate(cx, "enter");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(60));
+        cx.run_until_parked();
+        assert_eq!(
+            view.read_with(cx, |g, cx| g.demo.toaster.read(cx).messages()),
+            [(
+                "Couldn't send your message. Check your connection.".into(),
+                Tone::Error
+            )],
+            "errors stay until dismissed"
+        );
+        // Its action runs and closes it.
+        tab_to(&view, cx, "toast-action");
+        activate(cx, "enter");
+        assert_eq!(status(&view, cx), "Retried sending");
+        assert_eq!(count(&view, cx), 0);
+    }
+
+    #[gpui::test]
+    fn tooltips_show_on_keyboard_focus_and_esc_hides_them(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        assert_eq!(cx.debug_bounds("tooltip"), None);
+        tab_to(&view, cx, "overlay:new");
+        let tip = cx.debug_bounds("tooltip").expect("shown on keyboard focus");
+        assert_eq!(key(&view, cx, "escape"), "overlay:new", "Esc keeps focus");
+        assert_eq!(cx.debug_bounds("tooltip"), None, "Esc hides it");
+        assert_eq!(key(&view, cx, "tab"), "overlay:help");
+        let help = cx
+            .debug_bounds("tooltip")
+            .expect("shown again on the next focus");
+        assert!(help.center().x > tip.center().x, "under its own button");
+        cx.simulate_keystrokes("tab");
+        assert_eq!(cx.debug_bounds("tooltip"), None, "gone when focus leaves");
+    }
+
     /// Presses `key` and returns what has focus afterwards.
     fn key(view: &Entity<Gallery>, cx: &mut VisualTestContext, key: &str) -> String {
         cx.simulate_keystrokes(key);
@@ -1767,6 +1992,15 @@ mod tests {
             "field:Search",
             "field:Notes",
             "field:Message",
+            "overlay:menu",
+            "overlay:popover",
+            "overlay:dialog",
+            "overlay:sheet",
+            "overlay:toast",
+            "overlay:error",
+            "overlay:new",
+            "overlay:help",
+            "overlay:target",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -1791,6 +2025,15 @@ mod tests {
             "field:Search",
             "field:Notes",
             "field:Message",
+            "overlay:menu",
+            "overlay:popover",
+            "overlay:dialog",
+            "overlay:sheet",
+            "overlay:toast",
+            "overlay:error",
+            "overlay:new",
+            "overlay:help",
+            "overlay:target",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -1831,7 +2074,7 @@ mod tests {
             walk(&view, cx, "down", 2),
             ["section:Contrast", "section:Type"]
         );
-        assert_eq!(key(&view, cx, "end"), "section:Text input");
+        assert_eq!(key(&view, cx, "end"), "section:Overlays");
         assert_eq!(key(&view, cx, "m"), "section:Motion", "type-ahead");
         assert_eq!(key(&view, cx, "home"), "section:Colours");
         assert_eq!(

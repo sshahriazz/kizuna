@@ -13,10 +13,15 @@
 //! focus return, modal traps), the rebindable [`shortcuts`] registry and the ⌘/
 //! [`shortcut_sheet`].
 //!
+//! Slice 1.6: [`overlay`] (one system for menus, popovers, tooltips,
+//! dialogs, sheets and toasts: stacking, placement, focus in and back out)
+//! and [`button`].
+//!
 //! Slice 1.4: [`text_editor`] (text fields and the Notion-style rich-text
 //! editor, on `kizuna-rich-text`) and the [`clipboard`] it reads and writes.
 
 pub mod a11y;
+pub mod button;
 pub mod clipboard;
 pub mod contrast;
 pub mod focus;
@@ -25,6 +30,7 @@ pub mod gallery;
 pub mod inspector;
 pub mod menu;
 pub mod motion;
+pub mod overlay;
 pub mod responsive;
 pub mod shortcut_sheet;
 pub mod shortcuts;
@@ -74,7 +80,9 @@ actions!(
         /// Text size back to the system's.
         TextReset,
         /// Show or hide the accessibility inspector.
-        ToggleInspector
+        ToggleInspector,
+        /// Open the context menu of the focused control (Shift-F10, Menu key).
+        OpenContextMenu
     ]
 );
 
@@ -97,6 +105,24 @@ pub fn shortcuts() -> Vec<Shortcut> {
             None,
         ),
         Shortcut::new::<Dismiss>("kit.dismiss", "Close or go back", GENERAL, "escape", None),
+        Shortcut::new::<OpenContextMenu>(
+            "kit.context-menu",
+            "Open the context menu",
+            LISTS,
+            "shift-f10",
+            None,
+        ),
+        Shortcut::new::<OpenContextMenu>(
+            "kit.context-menu-key",
+            "Open the context menu (Menu key)",
+            LISTS,
+            if cfg!(target_os = "macos") {
+                ""
+            } else {
+                "menu"
+            },
+            None,
+        ),
         Shortcut::new::<FocusNext>("kit.focus-next", "Next control", MOVING, "tab", None),
         Shortcut::new::<FocusPrev>(
             "kit.focus-prev",

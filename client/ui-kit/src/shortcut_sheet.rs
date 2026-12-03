@@ -7,13 +7,13 @@
 
 use gpui::{
     Animation, AnimationExt, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, deferred, div,
-    prelude::*, px, relative,
+    InteractiveElement, IntoElement, ParentElement, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::*, px, relative,
 };
 
-use crate::focus::{self, Axis, FocusReturn, RovingList};
+use crate::focus::{self, Axis, RovingList};
 use crate::motion;
+use crate::overlay::{self, Kind, Slot};
 use crate::responsive::SizeClass;
 use crate::shortcuts::ShortcutRegistry;
 use crate::theme::{ActiveTheme, Theme};
@@ -271,7 +271,8 @@ impl Render for ShortcutSheet {
             .track_focus(&self.container)
             .role(Role::Dialog)
             .aria_label("Keyboard shortcuts")
-            .occlude()
+            .a11y_synthetic_children(|builder| builder.parent_node().set_modal())
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .on_action(cx.listener(|sheet, _: &FocusNext, window, cx| {
                 focus::trap_next(&sheet.container, window, cx);
             }))
@@ -320,40 +321,38 @@ impl Render for ShortcutSheet {
                 |d, t| d.opacity(t).top(px(8.0 * (1.0 - t))),
             );
 
-        div()
-            .id("shortcut-scrim")
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .p(px(if compact { space::S4 } else { space::S8 }))
-            .bg(c.scrim)
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|_, _, _, cx| cx.emit(DismissEvent)),
-            )
-            .child(dialog)
+        // Over the scrim: a click on it closes the sheet, and nothing behind
+        // it hovers or scrolls (the list scrolls itself).
+        let this = cx.entity().downgrade();
+        overlay::layer(
+            Kind::Dialog,
+            vec![self.scroll.clone()],
+            Box::new(move |_, cx| {
+                this.update(cx, |_, cx| cx.emit(DismissEvent)).ok();
+            }),
+            &theme,
+            window,
+            div()
+                .id("shortcut-scrim")
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(px(if compact { space::S4 } else { space::S8 }))
+                .child(dialog)
+                .into_any_element(),
+        )
     }
 }
 
-/// Where a window keeps its shortcut sheet: open or closed, and what to refocus.
-#[derive(Default)]
-pub struct SheetSlot {
-    open: Option<(Entity<ShortcutSheet>, Subscription)>,
-    focus_return: FocusReturn,
-}
+/// Where a window keeps its shortcut sheet (an overlay [`Slot`]: focus goes
+/// back to where it was when it closes).
+pub type SheetSlot = Slot<ShortcutSheet>;
 
-impl SheetSlot {
-    #[must_use]
-    pub fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
+impl Slot<ShortcutSheet> {
     #[must_use]
     pub fn sheet(&self) -> Option<&Entity<ShortcutSheet>> {
-        self.open.as_ref().map(|(sheet, _)| sheet)
+        self.view()
     }
 
     /// Opens the sheet (or closes it if open). `slot` finds this slot in the view.
@@ -367,32 +366,17 @@ impl SheetSlot {
             self.close(window, cx);
             return;
         }
-        self.focus_return.capture(window, cx);
-        let sheet = cx.new(ShortcutSheet::new);
-        let subscription = cx.subscribe_in(
-            &sheet,
-            window,
-            move |view, _, _: &DismissEvent, window, cx| {
-                slot(view).close(window, cx);
-                cx.notify();
+        self.open(
+            Kind::Dialog,
+            slot,
+            |window, cx| {
+                let mut sheet = ShortcutSheet::new(cx);
+                sheet.focus_first(window, cx);
+                sheet
             },
+            window,
+            cx,
         );
-        sheet.update(cx, |sheet, cx| sheet.focus_first(window, cx));
-        self.open = Some((sheet, subscription));
-        cx.notify();
-    }
-
-    pub fn close(&mut self, window: &mut Window, cx: &mut App) {
-        if self.open.take().is_some() {
-            self.focus_return.restore(window, cx);
-        }
-    }
-
-    /// The sheet over everything else, when open. Add it as the root's last child.
-    #[must_use]
-    pub fn render(&self) -> Option<impl IntoElement + use<>> {
-        self.sheet()
-            .map(|sheet| deferred(sheet.clone()).with_priority(1))
     }
 }
 

@@ -18,14 +18,14 @@ use std::rc::Rc;
 
 use gpui::{
     A11ySubtreeBuilder, Anchor, Animation, AnimationExt, App, Bounds, Context, DismissEvent,
-    DispatchPhase, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, Render, Role, ScrollEvent, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Window, accesskit, actions, anchored, canvas, div, point,
-    prelude::*, px,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Point, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
+    accesskit, actions, anchored, canvas, div, point, prelude::*, px,
 };
 
 use crate::focus::{self, Axis, Roving, RovingList, Step};
 use crate::motion;
+use crate::overlay::{self, lock_scroll};
 use crate::shortcuts::Shortcut;
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{Elevation, radius, space};
@@ -409,42 +409,6 @@ pub fn listbox_popup(
         .children(rows)
 }
 
-/// While a menu is open nothing else scrolls. Paint this (anywhere) with
-/// the menu: every scroll is stopped while capturing, before any other view
-/// sees it, whatever the hit test or listener order, and a scroll over one
-/// of `panels` (the menu, its submenu) scrolls that panel here instead.
-/// Later panels are on top.
-pub fn lock_scroll(panels: Vec<ScrollHandle>) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |_, (), window, _| {
-            window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                cx.stop_propagation();
-                let Some(s) = panels
-                    .iter()
-                    .rev()
-                    .find(|s| s.bounds().contains(&e.position))
-                else {
-                    return;
-                };
-                let dy = e.delta.pixel_delta(window.line_height()).y;
-                let mut offset = s.offset();
-                let y = (offset.y + dy).min(px(0.0)).max(-s.max_offset().y);
-                if y != offset.y {
-                    offset.y = y;
-                    s.set_offset(offset);
-                    window.refresh();
-                }
-            });
-        },
-    )
-    .absolute()
-    .size_0()
-}
-
 /// Exposes `list` under the text field whose synthetic children `builder`
 /// adds: one option node per shown item, the highlighted one as the field's
 /// active descendant (what a screen reader reads as you press ↑ ↓).
@@ -590,10 +554,19 @@ struct Sub {
 }
 
 /// A menu at a point that takes focus while open.
+/// Where a [`ContextMenu`] opens.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Place {
+    /// Its top-left corner at a point (a right-click, the caret).
+    At(Point<Pixels>),
+    /// Below a control (a menu button), flipping above when there is no room.
+    Below(Bounds<Pixels>),
+}
+
 pub struct ContextMenu {
     label: SharedString,
     items: Vec<MenuItem>,
-    at: Point<Pixels>,
+    place: Place,
     main: RovingList,
     sub: Option<Sub>,
     /// Where each top-level row was drawn last frame (submenus attach there).
@@ -624,6 +597,27 @@ impl ContextMenu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::placed(label, items, Place::At(at), window, cx)
+    }
+
+    /// A menu below `trigger` (window coordinates), as a menu button opens it.
+    pub fn below(
+        label: impl Into<SharedString>,
+        items: Vec<MenuItem>,
+        trigger: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::placed(label, items, Place::Below(trigger), window, cx)
+    }
+
+    fn placed(
+        label: impl Into<SharedString>,
+        items: Vec<MenuItem>,
+        place: Place,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let labels = items.iter().map(|i| i.label.clone()).collect();
         let mut main = RovingList::new(labels, true, cx);
         if !main.is_empty() {
@@ -634,7 +628,7 @@ impl ContextMenu {
             rows: Rc::new(RefCell::new(vec![Bounds::default(); items.len()])),
             scrolls: [ScrollHandle::new(), ScrollHandle::new()],
             items,
-            at,
+            place,
             main,
             sub: None,
             focus: cx.focus_handle(),
@@ -916,15 +910,18 @@ impl Render for ContextMenu {
                 .on_action(cx.listener(|_, _: &FocusNext, _, cx| cx.emit(DismissEvent)))
                 .on_action(cx.listener(|_, _: &FocusPrev, _, cx| cx.emit(DismissEvent)))
                 .child(
-                    anchored()
-                        .position(self.at)
-                        .snap_to_window_with_margin(px(space::S2))
-                        .child(
-                            main.on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                                .with_animation("menu-enter", enter(), |d, t| {
-                                    d.opacity(t).mt(px(4.0 * (1.0 - t)))
-                                }),
-                        ),
+                    match self.place {
+                        Place::At(at) => anchored()
+                            .position(at)
+                            .snap_to_window_with_margin(px(space::S2)),
+                        Place::Below(trigger) => overlay::attach(trigger, overlay::Side::Below),
+                    }
+                    .child(
+                        main.on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+                            .with_animation("menu-enter", enter(), |d, t| {
+                                d.opacity(t).mt(px(4.0 * (1.0 - t)))
+                            }),
+                    ),
                 )
                 .children(submenu),
         )

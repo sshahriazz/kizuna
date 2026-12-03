@@ -1,0 +1,318 @@
+//! Toasts: short messages in the window's bottom-right corner, over every
+//! other overlay except tooltips.
+//!
+//! They never take focus and never interrupt: screen readers announce them
+//! politely (errors assertively). They close by themselves after 5 s,
+//! paused while the pointer or keyboard focus is on them; errors stay until
+//! dismissed. Their action and close buttons come last in the Tab order. At
+//! most three show at once (the oldest gives way).
+
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    Anchor, Animation, AnimationExt, App, Context, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window,
+    accesskit, anchored, deferred, div, point, px,
+};
+
+use super::TOASTS;
+use crate::button::{ButtonStyle, button, icon_button};
+use crate::motion;
+use crate::theme::ActiveTheme;
+use crate::tokens::{Elevation, radius, space};
+use crate::typography::{self, TypographyExt};
+
+/// How long a toast stays (unless it is an error, or paused).
+pub const AUTO_DISMISS: Duration = Duration::from_secs(5);
+/// After the pointer or focus leaves a paused toast, it stays this long.
+const AFTER_PAUSE: Duration = Duration::from_secs(2);
+/// Most toasts shown at once.
+pub const MAX_SHOWN: usize = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tone {
+    #[default]
+    Info,
+    Success,
+    /// Stays until dismissed and is announced assertively.
+    Error,
+}
+
+pub type ToastAction = Rc<dyn Fn(&mut Window, &mut App)>;
+
+#[derive(Clone)]
+pub struct Toast {
+    pub message: SharedString,
+    pub tone: Tone,
+    action: Option<(SharedString, ToastAction)>,
+}
+
+impl Toast {
+    #[must_use]
+    pub fn new(message: impl Into<SharedString>) -> Self {
+        Self {
+            message: message.into(),
+            tone: Tone::Info,
+            action: None,
+        }
+    }
+
+    #[must_use]
+    pub fn success(message: impl Into<SharedString>) -> Self {
+        Self {
+            tone: Tone::Success,
+            ..Self::new(message)
+        }
+    }
+
+    #[must_use]
+    pub fn error(message: impl Into<SharedString>) -> Self {
+        Self {
+            tone: Tone::Error,
+            ..Self::new(message)
+        }
+    }
+
+    /// A button on the toast (it closes the toast too).
+    #[must_use]
+    pub fn action(
+        mut self,
+        label: impl Into<SharedString>,
+        run: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.action = Some((label.into(), Rc::new(run)));
+        self
+    }
+}
+
+struct Shown {
+    id: usize,
+    toast: Toast,
+    action: FocusHandle,
+    close: FocusHandle,
+    container: FocusHandle,
+    /// When it closes by itself (`None`: never, an error).
+    until: Option<Instant>,
+    hovered: bool,
+}
+
+/// A window's toasts. Render it as the root view's last child.
+#[derive(Default)]
+pub struct Toaster {
+    shown: Vec<Shown>,
+    next: usize,
+    timer: Option<Task<()>>,
+}
+
+impl Toaster {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Shows `toast`; returns its id.
+    pub fn push(&mut self, toast: Toast, window: &mut Window, cx: &mut Context<Self>) -> usize {
+        let id = self.next;
+        self.next += 1;
+        let now = cx.background_executor().now();
+        let until = (toast.tone != Tone::Error).then(|| now + AUTO_DISMISS);
+        self.shown.push(Shown {
+            id,
+            toast,
+            action: cx.focus_handle().tab_stop(true),
+            close: cx.focus_handle().tab_stop(true),
+            container: cx.focus_handle(),
+            until,
+            hovered: false,
+        });
+        while self.shown.len() > MAX_SHOWN {
+            self.shown.remove(0);
+        }
+        self.schedule(window, cx);
+        cx.notify();
+        id
+    }
+
+    /// Closes toast `id`.
+    pub fn dismiss(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.shown.retain(|s| s.id != id);
+        cx.notify();
+    }
+
+    /// What is shown, oldest first.
+    #[must_use]
+    pub fn messages(&self) -> Vec<(SharedString, Tone)> {
+        self.shown
+            .iter()
+            .map(|s| (s.toast.message.clone(), s.toast.tone))
+            .collect()
+    }
+
+    /// Which toast control has focus: `"toast-action"` or `"toast-close"`.
+    #[must_use]
+    pub fn focused_name(&self, window: &Window) -> Option<&'static str> {
+        self.shown.iter().find_map(|s| {
+            if s.action.is_focused(window) {
+                Some("toast-action")
+            } else if s.close.is_focused(window) {
+                Some("toast-close")
+            } else {
+                None
+            }
+        })
+    }
+
+    /// Wakes at the next toast's time to close it (or pause it).
+    fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(next) = self.shown.iter().filter_map(|s| s.until).min() else {
+            self.timer = None;
+            return;
+        };
+        let wait = next.saturating_duration_since(cx.background_executor().now());
+        self.timer = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            this.update_in(cx, |t, window, cx| t.expire(window, cx))
+                .ok();
+        }));
+    }
+
+    fn expire(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let mut changed = false;
+        self.shown.retain_mut(|s| {
+            let Some(until) = s.until else {
+                return true;
+            };
+            if until > now {
+                return true;
+            }
+            // Paused while the pointer or keyboard focus is on it.
+            if s.hovered || s.container.contains_focused(window, cx) {
+                s.until = Some(now + AFTER_PAUSE);
+                return true;
+            }
+            changed = true;
+            false
+        });
+        if changed {
+            cx.notify();
+        }
+        self.schedule(window, cx);
+    }
+
+    fn render_toast(&self, s: &Shown, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = cx.theme().clone();
+        let c = theme.colors;
+        let id = s.id;
+        let bar = match s.toast.tone {
+            Tone::Info => c.accent_solid,
+            Tone::Success => c.success,
+            Tone::Error => c.danger,
+        };
+        let (role, live) = match s.toast.tone {
+            Tone::Error => (Role::Alert, accesskit::Live::Assertive),
+            _ => (Role::Status, accesskit::Live::Polite),
+        };
+        let action = s.toast.action.clone().map(|(label, run)| {
+            button(
+                ("toast-action", id),
+                label,
+                ButtonStyle::Ghost,
+                &s.action,
+                &theme,
+            )
+            .text_color(c.accent_text)
+            .on_click(cx.listener(move |t, _, window, cx| {
+                run(window, cx);
+                t.dismiss(id, cx);
+            }))
+        });
+        div()
+            .id(("toast", id))
+            .debug_selector(move || format!("toast-{id}"))
+            .track_focus(&s.container)
+            .role(role)
+            .aria_label(s.toast.message.clone())
+            .a11y_synthetic_children(move |b| b.parent_node().set_live(live))
+            .on_hover(cx.listener(move |t, &on: &bool, _, _| {
+                if let Some(s) = t.shown.iter_mut().find(|s| s.id == id) {
+                    s.hovered = on;
+                }
+            }))
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(px(space::S2))
+            .w(px(360.0))
+            .max_w_full()
+            .pl(px(space::S3))
+            .pr(px(space::S1))
+            .py(px(space::S1))
+            .rounded(px(radius::LG))
+            .border_1()
+            .border_color(c.border_subtle)
+            .border_l_4()
+            .border_color(bar)
+            .bg(c.bg_overlay)
+            .text_color(c.text_primary)
+            .shadow(theme.shadow(Elevation::Overlay))
+            .child(
+                div()
+                    .flex_1()
+                    .py(px(space::S1_5))
+                    .type_style(&typography::BODY)
+                    .child(s.toast.message.clone()),
+            )
+            .children(action)
+            .child(
+                icon_button(
+                    ("toast-close", id),
+                    "×",
+                    "Dismiss notification",
+                    &s.close,
+                    &theme,
+                )
+                .on_click(cx.listener(move |t, _, _, cx| t.dismiss(id, cx))),
+            )
+            .with_animation(
+                ("toast-enter", id),
+                Animation::new(motion::BASE).with_easing(motion::EASE_ENTER.easing()),
+                |d, t| d.opacity(t).mt(px(16.0 * (1.0 - t))),
+            )
+    }
+}
+
+impl Render for Toaster {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.shown.is_empty() {
+            return div().into_any_element();
+        }
+        let viewport = window.viewport_size();
+        let margin = px(space::S4);
+        let toasts: Vec<_> = self
+            .shown
+            .iter()
+            .map(|s| self.render_toast(s, cx).into_any_element())
+            .collect();
+        deferred(
+            anchored()
+                .anchor(Anchor::BottomRight)
+                .position(point(viewport.width - margin, viewport.height - margin))
+                .child(
+                    div()
+                        .id("toasts")
+                        .role(Role::Group)
+                        .aria_label("Notifications")
+                        .flex()
+                        .flex_col()
+                        .items_end()
+                        .gap(px(space::S2))
+                        .max_w(viewport.width - margin * 2.0)
+                        .children(toasts),
+                ),
+        )
+        .with_priority(TOASTS)
+        .into_any_element()
+    }
+}
