@@ -1578,7 +1578,9 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use crate::Variant;
-    use gpui::{Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, size};
+    use gpui::{
+        Entity, KeyUpEvent, Keystroke, MouseButton, Pixels, TestAppContext, VisualTestContext, size,
+    };
 
     /// Opens the Gallery at `width` with focus on its root, like a fresh window.
     fn open(cx: &mut TestAppContext, width: f32) -> (Entity<Gallery>, &mut VisualTestContext) {
@@ -1626,6 +1628,90 @@ mod tests {
             "page still"
         );
         assert_eq!(cx.debug_bounds("context-menu"), Some(menu), "menu still");
+    }
+
+    /// A trackpad swipe at `at`: started, moved `n` times, ended.
+    fn swipe(cx: &mut VisualTestContext, at: gpui::Point<Pixels>, dy: f32, n: usize) {
+        use gpui::TouchPhase;
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
+        let phases = std::iter::once(TouchPhase::Started)
+            .chain(std::iter::repeat_n(TouchPhase::Moved, n))
+            .chain(std::iter::once(TouchPhase::Ended));
+        for phase in phases {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(dy))),
+                touch_phase: phase,
+                ..Default::default()
+            });
+        }
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn scrolling_the_composer_or_its_menu_never_scrolls_the_page(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let composer = view.read_with(cx, |g, _| g.composer.clone());
+        cx.update(|window, cx| window.focus(&composer.read(cx).focus_handle().clone(), cx));
+        for _ in 0..30 {
+            cx.simulate_input("a line of a long message");
+            cx.simulate_keystrokes("shift-enter");
+        }
+        cx.run_until_parked();
+        // Put the composer in the middle of the window.
+        let top = composer.read_with(cx, |c, _| c.text_box().expect("laid out").0);
+        view.update(cx, |g, cx| {
+            let off = g.scroll.offset();
+            g.scroll
+                .set_offset(gpui::point(off.x, off.y - (top - px(200.0))));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let page = |cx: &mut VisualTestContext| view.read_with(cx, |g, _| g.scroll.offset().y);
+        let inner = |cx: &mut VisualTestContext| {
+            composer.read_with(cx, |c, _| c.text_box().expect("laid out").2)
+        };
+        let (top, visible, _) = composer.read_with(cx, |c, _| c.text_box().expect("laid out"));
+        let over = gpui::point(px(700.0), top + visible / 2.0);
+        // The composer scrolls up, the page does not (until the composer's top).
+        let p0 = page(cx);
+        let i0 = inner(cx);
+        assert!(i0 > px(0.0));
+        swipe(cx, over, 20.0, 3);
+        assert!(inner(cx) < i0, "composer scrolled");
+        assert_eq!(page(cx), p0, "page still while the composer scrolls");
+        swipe(cx, over, 400.0, 20);
+        assert_eq!(inner(cx), px(0.0), "composer at its top");
+        assert_eq!(page(cx), p0, "page still past the composer's top");
+        // Right-click opens the menu; swiping over it or the page moves nothing.
+        cx.simulate_mouse_down(over, MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(over, MouseButton::Right, gpui::Modifiers::none());
+        assert!(composer.read_with(cx, |c, _| c.overlay_open()));
+        let menu = cx.debug_bounds("context-menu").expect("menu drawn");
+        let i1 = inner(cx);
+        for at in [menu.center(), over, gpui::point(px(700.0), px(700.0))] {
+            swipe(cx, at, -40.0, 5);
+            swipe(cx, at, 40.0, 5);
+        }
+        assert_eq!(page(cx), p0, "page still under the menu");
+        assert_eq!(inner(cx), i1, "composer still under the menu");
+        assert_eq!(cx.debug_bounds("context-menu"), Some(menu), "menu still");
+        // In a short window the menu is taller than the window and scrolls
+        // itself, still without moving the page.
+        cx.simulate_keystrokes("escape");
+        cx.simulate_resize(gpui::size(px(1200.0), px(260.0)));
+        cx.run_until_parked();
+        let p0 = page(cx);
+        cx.simulate_keystrokes("shift-f10");
+        let menu = cx.debug_bounds("context-menu").expect("menu drawn");
+        let first = cx.debug_bounds("menu-row-0").expect("first row");
+        swipe(cx, menu.center(), -30.0, 3);
+        let moved = cx.debug_bounds("menu-row-0").expect("first row");
+        assert!(
+            moved.top() < first.top(),
+            "the menu scrolled: {first:?} → {moved:?}"
+        );
+        assert_eq!(page(cx), p0, "page still");
     }
 
     /// Presses `key` and returns what has focus afterwards.

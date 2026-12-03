@@ -300,15 +300,34 @@ impl ListBox {
     pub fn step(&mut self, step: Step) {
         if let Some(r) = self.roving.as_mut() {
             let pos = r.step(step);
-            self.scroll.scroll_to_item(pos);
+            self.reveal(pos);
         }
     }
 
     pub fn select(&mut self, pos: usize) {
         if let Some(r) = self.roving.as_mut() {
             r.select(pos);
-            self.scroll.scroll_to_item(pos);
+            self.reveal(pos);
         }
+    }
+
+    /// Scrolls option `pos` into view. The popup's children include a
+    /// heading before each group, so the option is child `pos` plus the
+    /// headings up to it (see [`listbox_popup`]).
+    fn reveal(&self, pos: usize) {
+        let mut child = 0;
+        let mut group: Option<&SharedString> = None;
+        for (i, item) in self.shown().enumerate() {
+            if item.group.is_some() && item.group.as_ref() != group {
+                group = item.group.as_ref();
+                child += 1;
+            }
+            if i == pos {
+                break;
+            }
+            child += 1;
+        }
+        self.scroll.scroll_to_item(child);
     }
 
     #[must_use]
@@ -348,6 +367,9 @@ pub fn listbox_popup(
         rows.push(
             row(item, pos == active, theme)
                 .id(("option", pos))
+                .when(pos == active, |d| {
+                    d.debug_selector(|| "listbox-active".into())
+                })
                 .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
                     window.prevent_default();
@@ -373,6 +395,9 @@ pub fn listbox_popup(
     }
     panel(theme)
         .id("listbox-popup")
+        .debug_selector(|| "listbox-popup".into())
+        // Nothing behind the list is hovered or clicked through it.
+        .occlude()
         .track_scroll(list.scroll_handle())
         .overflow_y_scroll()
         .max_h(px(320.0))
@@ -382,6 +407,42 @@ pub fn listbox_popup(
             window.prevent_default();
         })
         .children(rows)
+}
+
+/// While a menu is open nothing else scrolls. Paint this (anywhere) with
+/// the menu: every scroll is stopped while capturing, before any other view
+/// sees it, whatever the hit test or listener order, and a scroll over one
+/// of `panels` (the menu, its submenu) scrolls that panel here instead.
+/// Later panels are on top.
+pub fn lock_scroll(panels: Vec<ScrollHandle>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, (), window, _| {
+            window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
+                if phase != DispatchPhase::Capture {
+                    return;
+                }
+                cx.stop_propagation();
+                let Some(s) = panels
+                    .iter()
+                    .rev()
+                    .find(|s| s.bounds().contains(&e.position))
+                else {
+                    return;
+                };
+                let dy = e.delta.pixel_delta(window.line_height()).y;
+                let mut offset = s.offset();
+                let y = (offset.y + dy).min(px(0.0)).max(-s.max_offset().y);
+                if y != offset.y {
+                    offset.y = y;
+                    s.set_offset(offset);
+                    window.refresh();
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 /// Exposes `list` under the text field whose synthetic children `builder`
@@ -507,6 +568,14 @@ fn row(item: &MenuItem, active: bool, theme: &Theme) -> gpui::Div {
 
 // ── the menu that takes focus ───────────────────────────────────────────────
 
+/// Where row `ix` is among a menu panel's children: a divider comes
+/// before each new group (see `ContextMenu::rows`).
+fn child_index(items: &[MenuItem], ix: usize) -> usize {
+    ix + (1..=ix.min(items.len().saturating_sub(1)))
+        .filter(|&k| items[k].group != items[k - 1].group)
+        .count()
+}
+
 /// What a [`ContextMenu`] tells its owner (it also emits [`DismissEvent`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuEvent {
@@ -529,8 +598,9 @@ pub struct ContextMenu {
     sub: Option<Sub>,
     /// Where each top-level row was drawn last frame (submenus attach there).
     rows: Rc<RefCell<Vec<Bounds<Pixels>>>>,
-    /// Where the menu and its submenu were drawn last frame.
-    panels: Rc<RefCell<[Bounds<Pixels>; 2]>>,
+    /// The menu's and its submenu's scroll (the menu scrolls them itself:
+    /// see the layer in `render`).
+    scrolls: [ScrollHandle; 2],
     focus: FocusHandle,
 }
 
@@ -562,7 +632,7 @@ impl ContextMenu {
         Self {
             label: label.into(),
             rows: Rc::new(RefCell::new(vec![Bounds::default(); items.len()])),
-            panels: Rc::default(),
+            scrolls: [ScrollHandle::new(), ScrollHandle::new()],
             items,
             at,
             main,
@@ -706,6 +776,9 @@ impl ContextMenu {
             };
             let mut el = row(item, active, theme)
                 .id(("menu-item", ix))
+                .when(sub.is_none() && ix == 0, |d| {
+                    d.debug_selector(|| "menu-row-0".into())
+                })
                 .track_focus(&list.handle(ix))
                 .role(role)
                 .aria_label(item.label.clone())
@@ -772,19 +845,7 @@ impl Render for ContextMenu {
         }
         let theme = cx.theme().clone();
         let viewport = window.viewport_size();
-        let panels = self.panels.clone();
-        if self.sub.is_none() {
-            panels.borrow_mut()[1] = Bounds::default();
-        }
-        let record = |slot: usize, panels: &Rc<RefCell<[Bounds<Pixels>; 2]>>| {
-            let panels = panels.clone();
-            canvas(
-                move |bounds, _, _| panels.borrow_mut()[slot] = bounds,
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .size_full()
-        };
+        let panels = self.scrolls[..if self.sub.is_some() { 2 } else { 1 }].to_vec();
         let main_rows = self.rows(None, window, &theme, cx);
         let main = focus::roving(
             panel(&theme)
@@ -796,12 +857,11 @@ impl Render for ContextMenu {
                 .max_w(px(320.0))
                 .max_h(viewport.height - px(2.0 * space::S2))
                 .overflow_y_scroll()
-                .relative()
-                .child(record(0, &panels))
+                .track_scroll(&self.scrolls[0])
                 .children(main_rows),
             Axis::Vertical,
             |m: &mut Self| &mut m.main,
-            |_, _, _, _| {},
+            |m, ix, _, _| m.scrolls[0].scroll_to_item(child_index(&m.items, ix)),
             cx,
         );
         let submenu = self.sub.as_ref().map(|s| s.parent).map(|parent| {
@@ -821,12 +881,16 @@ impl Render for ContextMenu {
                             .max_w(px(320.0))
                             .max_h(viewport.height - px(2.0 * space::S2))
                             .overflow_y_scroll()
-                            .relative()
-                            .child(record(1, &panels))
+                            .track_scroll(&self.scrolls[1])
                             .children(rows),
                         Axis::Vertical,
                         |m: &mut Self| &mut m.sub.as_mut().expect("open submenu").list,
-                        |_, _, _, _| {},
+                        |m, ix, _, _| {
+                            if let Some(parent) = m.open_submenu() {
+                                let at = child_index(&m.items[parent].submenu, ix);
+                                m.scrolls[1].scroll_to_item(at);
+                            }
+                        },
                         cx,
                     )
                     .on_any_mouse_down(|_, _, cx| cx.stop_propagation()),
@@ -842,28 +906,8 @@ impl Render for ContextMenu {
                 .w(viewport.width)
                 .h(viewport.height)
                 .occlude()
-                // Nothing behind an open menu scrolls (it scrolls itself
-                // when taller than the window).
-                .child(
-                    canvas(
-                        |_, _, _| {},
-                        move |_, (), window, _| {
-                            let panels = panels.clone();
-                            // Stopped while capturing (before anything else
-                            // sees it) unless it is over the menu, which may
-                            // scroll itself; never passed on after that.
-                            window.on_mouse_event(move |e: &ScrollEvent, phase, _, cx| {
-                                let over_menu =
-                                    panels.borrow().iter().any(|b| b.contains(&e.position));
-                                if phase == DispatchPhase::Bubble || !over_menu {
-                                    cx.stop_propagation();
-                                }
-                            });
-                        },
-                    )
-                    .absolute()
-                    .size_0(),
-                )
+                // Nothing behind an open menu scrolls; the menu scrolls itself.
+                .child(lock_scroll(panels))
                 .on_any_mouse_down(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
                 .on_action(cx.listener(Self::on_open_submenu))
                 .on_action(cx.listener(Self::on_close_submenu))

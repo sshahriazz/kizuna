@@ -17,7 +17,9 @@ use super::commands::{self, Effect, id};
 use super::link::{LinkDialog, LinkEvent};
 use super::{MAC, TextEditor};
 use crate::focus::{self, Axis, Step};
-use crate::menu::{ContextMenu, ListBox, MenuEvent, MenuItem, listbox_a11y, listbox_popup};
+use crate::menu::{
+    ContextMenu, ListBox, MenuEvent, MenuItem, listbox_a11y, listbox_popup, lock_scroll,
+};
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{Elevation, radius, space};
 use crate::typography::{self, TypographyExt};
@@ -99,6 +101,14 @@ impl TextEditor {
                 })
                 .collect()
         })
+    }
+
+    /// The text box's top and visible height, and how far it is scrolled
+    /// (window coordinates, as last drawn).
+    #[cfg(test)]
+    pub(crate) fn text_box(&self) -> Option<(Pixels, Pixels, Pixels)> {
+        let laid = self.layout.as_ref()?;
+        Some((laid.origin.y, laid.visible_height, self.scroll_y))
     }
 
     /// True while a context menu, block menu or link dialog is open.
@@ -584,14 +594,22 @@ impl TextEditor {
                 }
             }),
         );
-        Some(pin(deferred(
-            local()
-                .attach(caret, Anchor::BottomLeft)
-                .offset(point(px(-space::S2), px(space::S1)))
-                .snap_to_window_with_margin(px(space::S2))
-                .child(list),
+        // While it is open the page and the field stay put; the list
+        // scrolls itself.
+        let lock = lock_scroll(vec![p.list.scroll_handle().clone()]);
+        Some(
+            div()
+                .child(lock)
+                .child(pin(deferred(
+                    local()
+                        .attach(caret, Anchor::BottomLeft)
+                        .offset(point(px(-space::S2), px(space::S1)))
+                        .snap_to_window_with_margin(px(space::S2))
+                        .child(list),
+                )
+                .with_priority(1)))
+                .into_any_element(),
         )
-        .with_priority(1)))
     }
 
     /// The open menu or dialog.

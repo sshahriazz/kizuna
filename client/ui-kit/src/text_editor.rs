@@ -1311,7 +1311,9 @@ impl TextEditor {
         });
     }
 
-    /// The wheel scrolls a tall field first; at its ends the page scrolls.
+    /// The wheel over a field taller than its box scrolls the field and
+    /// nothing else, even at its top or bottom (a swipe and its momentum
+    /// never carry on into the page). A field that fits lets it through.
     fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(laid) = self.layout.as_ref() else {
             return;
@@ -1320,12 +1322,12 @@ impl TextEditor {
         if max <= px(0.0) {
             return;
         }
+        cx.stop_propagation();
         let dy = event.delta.pixel_delta(laid.line_height).y;
         let to = (self.scroll_y - dy).max(px(0.0)).min(max);
         if to != self.scroll_y {
             self.scroll_y = to;
             self.follow_caret = false;
-            cx.stop_propagation();
             cx.notify();
         }
     }
@@ -2668,6 +2670,77 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_slash_menu_holds_the_pointer_and_the_page_still(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (page, cx) = cx.add_window_view(|_, cx| Page {
+            editor: cx.new(rich),
+            scroll: gpui::ScrollHandle::new(),
+            seen: Rc::default(),
+        });
+        cx.simulate_resize(size(px(800.0), px(500.0)));
+        let view = page.read_with(cx, |p, _| p.editor.clone());
+        cx.update(|window, cx| window.focus(&view.read(cx).focus.clone(), cx));
+        for _ in 0..8 {
+            cx.simulate_input("a line");
+            cx.simulate_keystrokes("shift-enter");
+        }
+        cx.update(|_, cx| view.update(cx, |v, cx| v.update_editor(cx, |e| e.move_to(0, false))));
+        cx.run_until_parked();
+        let line_two = view
+            .read_with(cx, |v, _| v.caret_bounds(14))
+            .expect("laid out")
+            .center();
+        cx.simulate_mouse_move(line_two, None, gpui::Modifiers::none());
+        assert!(
+            view.read_with(cx, |v, _| v.hover_line.is_some()),
+            "hover works"
+        );
+        cx.simulate_mouse_move(point(px(700.0), px(20.0)), None, gpui::Modifiers::none());
+        cx.simulate_input("/");
+        assert!(view.read_with(cx, |v, _| v.popup_open()));
+        let popup = cx.debug_bounds("listbox-popup").expect("popup drawn");
+        assert!(popup.contains(&line_two), "the list covers line two");
+        // The text under the list is not hovered through it.
+        cx.simulate_mouse_move(line_two, None, gpui::Modifiers::none());
+        assert!(
+            view.read_with(cx, |v, _| v.hover_line.is_none()),
+            "no hover behind"
+        );
+        // Scrolling over the list, the text or the page moves only the list.
+        let p0 = page.read_with(cx, |p, _| p.scroll.offset());
+        for at in [popup.center(), point(px(700.0), px(450.0))] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-60.0))),
+                ..Default::default()
+            });
+        }
+        assert_eq!(
+            page.read_with(cx, |p, _| p.scroll.offset()),
+            p0,
+            "page still"
+        );
+        assert_eq!(
+            page.read_with(cx, |p, _| p.seen.get()),
+            0,
+            "nothing reached it"
+        );
+        // ↑ ↓ keep the highlighted option in view, past every group heading.
+        let count = options(&view, cx).len();
+        for step in 0..count + 2 {
+            cx.simulate_keystrokes(if step == 0 { "up" } else { "down" });
+            cx.run_until_parked();
+            let popup = cx.debug_bounds("listbox-popup").expect("popup drawn");
+            let row = cx.debug_bounds("listbox-active").expect("active row");
+            assert!(
+                row.top() >= popup.top() - px(0.5) && row.bottom() <= popup.bottom() + px(0.5),
+                "step {step}: {row:?} outside {popup:?}"
+            );
+        }
+        assert!(view.read_with(cx, |v, _| v.popup_open()));
+    }
+
+    #[gpui::test]
     fn a_long_message_scrolls_inside_the_composer(cx: &mut TestAppContext) {
         cx.update(crate::init);
         let (page, cx) = cx.add_window_view(|_, cx| Page {
@@ -2706,7 +2779,7 @@ mod tests {
             caret.top() >= top && caret.bottom() <= top + visible + px(1.0),
             "the caret is in view: {caret:?} in {top:?}+{visible:?}"
         );
-        // The wheel scrolls the composer, not the page, until its top.
+        // The wheel scrolls the composer and never the page.
         let over = point(px(400.0), top + visible / 2.0);
         cx.simulate_event(gpui::ScrollEvent {
             position: over,
@@ -2726,7 +2799,11 @@ mod tests {
             delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(50.0))),
             ..Default::default()
         });
-        assert_eq!(page.read_with(cx, |p, _| p.seen.get()), 1, "then the page");
+        assert_eq!(
+            page.read_with(cx, |p, _| p.seen.get()),
+            0,
+            "not even at the top: a swipe never carries on into the page"
+        );
         // Typing brings the caret back.
         cx.simulate_input("!");
         cx.run_until_parked();
