@@ -10,8 +10,9 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
 use kizuna_contract_health::{
-    CheckState, DIAG_PATH, DependencyCheck, Diagnostics, LIVE_PATH, ProcessInfo, READY_PATH,
-    Readiness, SCHEMA_VERSION, TRACE_ID_HEADER, TRACEPARENT_HEADER, TelemetryInfo,
+    CheckState, DIAG_PATH, DependencyCheck, DeploymentInfo, Diagnostics, LIVE_PATH, ProcessInfo,
+    READY_PATH, Readiness, SCHEMA_VERSION, SecretsInfo, TRACE_ID_HEADER, TRACEPARENT_HEADER,
+    TelemetryInfo,
 };
 use kizuna_health::{Monitor, Outcome, ProbeResult};
 use kizuna_telemetry::ProcessSampler;
@@ -26,6 +27,8 @@ pub struct AppState {
     pub process: Option<ProcessSampler>,
     pub telemetry: TelemetryInfo,
     pub metrics: HttpMetrics,
+    pub deployment: DeploymentInfo,
+    pub secrets: SecretsInfo,
 }
 
 #[cfg(test)]
@@ -42,6 +45,11 @@ impl AppState {
                 trace_url_template: None,
             },
             metrics: HttpMetrics::new(),
+            deployment: DeploymentInfo {
+                environment: "test".to_owned(),
+                mode: "dev".to_owned(),
+            },
+            secrets: SecretsInfo::default(),
         }
     }
 }
@@ -123,6 +131,8 @@ async fn diagnostics(State(state): State<AppState>) -> Json<Diagnostics> {
             rss_bytes: stats.map(|s| s.rss_bytes),
         },
         telemetry: state.telemetry.clone(),
+        deployment: state.deployment.clone(),
+        secrets: state.secrets,
     })
 }
 
@@ -300,5 +310,6 @@ mod tests {
         assert!(d.server_version.starts_with(kizuna_build_info::VERSION));
         assert_eq!(d.process.rss_bytes, None, "no sampler in basic state");
         assert!(!d.telemetry.exporting);
+        assert_eq!(d.deployment.environment, "test");
     }
 }

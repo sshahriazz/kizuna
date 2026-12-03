@@ -28,6 +28,37 @@ pub struct Diagnostics {
     pub uptime_secs: u64,
     pub process: ProcessInfo,
     pub telemetry: TelemetryInfo,
+    /// Added in slice 0.4 (defaults keep older servers readable).
+    #[serde(default)]
+    pub deployment: DeploymentInfo,
+    #[serde(default)]
+    pub secrets: SecretsInfo,
+}
+
+/// Which deployment this node belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeploymentInfo {
+    /// Environment name for badges: `dev`, `staging`, `prod`, …
+    pub environment: String,
+    /// `dev` or `prod` (prod mode enforces the production guards).
+    pub mode: String,
+}
+
+impl Default for DeploymentInfo {
+    fn default() -> Self {
+        Self {
+            environment: "unknown".to_owned(),
+            mode: "unknown".to_owned(),
+        }
+    }
+}
+
+/// How many of the node's secrets came from each source (never names or values).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretsInfo {
+    pub from_openbao: u32,
+    pub from_env: u32,
+    pub from_files: u32,
 }
 
 /// Live statistics of the server process. `None` until the first sample.
@@ -231,11 +262,20 @@ mod tests {
                     "https://o/t?trace_id={trace_id}&from={from_us}&to={to_us}".into(),
                 ),
             },
+            deployment: DeploymentInfo {
+                environment: "staging".into(),
+                mode: "prod".into(),
+            },
+            secrets: SecretsInfo {
+                from_openbao: 5,
+                from_env: 1,
+                from_files: 0,
+            },
         };
         let json = serde_json::to_string(&d).unwrap();
         assert_eq!(
             json,
-            r#"{"schema":1,"server_version":"0.1.0 (abc)","uptime_secs":42,"process":{"cpu_percent":1.5,"rss_bytes":10485760},"telemetry":{"exporting":true,"trace_url_template":"https://o/t?trace_id={trace_id}&from={from_us}&to={to_us}"}}"#
+            r#"{"schema":1,"server_version":"0.1.0 (abc)","uptime_secs":42,"process":{"cpu_percent":1.5,"rss_bytes":10485760},"telemetry":{"exporting":true,"trace_url_template":"https://o/t?trace_id={trace_id}&from={from_us}&to={to_us}"},"deployment":{"environment":"staging","mode":"prod"},"secrets":{"from_openbao":5,"from_env":1,"from_files":0}}"#
         );
         assert_eq!(serde_json::from_str::<Diagnostics>(&json).unwrap(), d);
     }
@@ -250,5 +290,13 @@ mod tests {
         assert_eq!(url, "x?id=abc&from=999100000000&to=1000900000000");
         // Never underflows near the epoch.
         assert!(trace_url("{from_us}", "a", 5).starts_with('0'));
+    }
+
+    #[test]
+    fn diagnostics_from_an_older_server_still_decode() {
+        let old = r#"{"schema":1,"server_version":"0.1.0","uptime_secs":1,"process":{"cpu_percent":null,"rss_bytes":null},"telemetry":{"exporting":false,"trace_url_template":null}}"#;
+        let d: Diagnostics = serde_json::from_str(old).unwrap();
+        assert_eq!(d.deployment.environment, "unknown");
+        assert_eq!(d.secrets, SecretsInfo::default());
     }
 }

@@ -1,18 +1,36 @@
-//! Server configuration: one TOML file plus secrets resolved by name.
+//! Server configuration, layered (slice 0.4):
 //!
-//! The TOML file holds endpoints and *names* of secrets (`password_secret =
-//! "NATS_PASSWORD"`), never secret values. Values come from `KEY=VALUE` files in
-//! the secrets directory (`~/.kizuna/secrets/<env>/*.env`, see docs/DEV-SETUP.md),
-//! and can be overridden per key with an environment variable of the same name.
+//! 1. **TOML file**: endpoints, settings and the *names* of secrets
+//!    (`password_secret = "NATS_PASSWORD"`), never secret values.
+//! 2. **Environment overrides** for any setting: `KIZUNA__SECTION__KEY=value`
+//!    (e.g. `KIZUNA__SERVER__LISTEN=0.0.0.0:7400`, `KIZUNA__DEPLOYMENT__MODE=prod`).
+//! 3. **Secrets by name**, first match wins: the environment variable `$NAME` →
+//!    **OpenBao** KV v2 (`[openbao] kv_paths`, AppRole login) → `KEY=VALUE` files in
+//!    the secrets directory (`~/.kizuna/secrets/<env>/*.env`, dev only).
 //!
-//! Platform layer: knows infrastructure endpoints only, no business modules.
+//! `[deployment] mode = "prod"` turns on guards that refuse to boot an unsafe
+//! configuration (docs/01-SOFTWARE-DESIGN.md §8). Platform layer: infrastructure
+//! endpoints only, no business modules.
 
-use std::collections::HashMap;
+mod openbao;
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+pub use openbao::AppRole;
+
+/// Prefix of environment variables that override settings: `KIZUNA__SECTION__KEY`.
+pub const ENV_OVERRIDE_PREFIX: &str = "KIZUNA__";
+/// AppRole credentials in the environment (production containers).
+pub const OPENBAO_ROLE_ID_ENV: &str = "OPENBAO_ROLE_ID";
+pub const OPENBAO_SECRET_ID_ENV: &str = "OPENBAO_SECRET_ID";
+const OPENBAO_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A secret value. Never printed: `Debug` and `Display` show `[redacted]`.
 #[derive(Clone, PartialEq, Eq)]
@@ -54,6 +72,70 @@ pub struct Config {
     pub openbao: OpenBaoConfig,
     pub s3: S3Config,
     pub telemetry: TelemetryConfig,
+    pub deployment: DeploymentConfig,
+    pub auth: AuthConfig,
+    /// Where each secret came from (names only, never values).
+    pub secret_origins: BTreeMap<String, SecretOrigin>,
+    /// Non-fatal problems found while loading (dev fallbacks). Log them once
+    /// telemetry is up.
+    pub warnings: Vec<String>,
+}
+
+/// `dev` allows conveniences (PIN login, secrets on disk); `prod` refuses them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeploymentMode {
+    #[default]
+    Dev,
+    Prod,
+}
+
+impl DeploymentMode {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dev => "dev",
+            Self::Prod => "prod",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeploymentConfig {
+    pub mode: DeploymentMode,
+    /// Free-form environment name shown everywhere (`dev`, `staging`, `prod`, …):
+    /// the desktop badge, `deployment.environment.name` on telemetry. Staging runs
+    /// with `mode = "prod"`.
+    pub environment: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthConfig {
+    /// Temporary username + PIN login (Phase 3). Never allowed in prod mode.
+    pub pin_login: bool,
+}
+
+/// Where a secret value was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SecretOrigin {
+    /// An environment variable of the same name.
+    Env,
+    /// OpenBao KV v2.
+    OpenBao,
+    /// A `KEY=VALUE` file in the secrets directory (dev only).
+    File,
+}
+
+impl SecretOrigin {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Env => "env",
+            Self::OpenBao => "openbao",
+            Self::File => "file",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -118,8 +200,6 @@ impl OpenObserveConfig {
 /// Logs, traces and metrics (docs/02-ARCHITECTURE.md §13).
 #[derive(Debug, Clone)]
 pub struct TelemetryConfig {
-    /// `deployment.environment.name` on every signal.
-    pub environment: String,
     /// Log filter in `tracing` target syntax (`info,kizuna=debug`). `RUST_LOG` overrides.
     pub log: String,
     /// Export to OpenObserve over OTLP. Requires `[openobserve]` credentials.
@@ -133,7 +213,6 @@ pub struct TelemetryConfig {
 impl Default for TelemetryConfig {
     fn default() -> Self {
         Self {
-            environment: "dev".to_owned(),
             log: "info".to_owned(),
             export: false,
             sample_ratio: 1.0,
@@ -145,6 +224,11 @@ impl Default for TelemetryConfig {
 #[derive(Debug, Clone)]
 pub struct OpenBaoConfig {
     pub url: String,
+    /// KV v2 mount holding application secrets.
+    pub kv_mount: String,
+    /// Paths under the mount read at startup (e.g. `dev/app/infra`). Empty = OpenBao
+    /// is not used as a secrets source.
+    pub kv_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -168,10 +252,53 @@ struct RawConfig {
     valkey: RawUrl,
     opensearch: RawOpenSearch,
     openobserve: RawOpenObserve,
-    openbao: RawUrl,
+    openbao: RawOpenBao,
     s3: RawS3,
     #[serde(default)]
     telemetry: RawTelemetry,
+    #[serde(default)]
+    deployment: RawDeployment,
+    #[serde(default)]
+    auth: RawAuth,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawDeployment {
+    mode: DeploymentMode,
+    environment: String,
+}
+
+impl Default for RawDeployment {
+    fn default() -> Self {
+        Self {
+            mode: DeploymentMode::Dev,
+            environment: "dev".to_owned(),
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct RawAuth {
+    pin_login: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOpenBao {
+    url: String,
+    #[serde(default = "default_kv_mount")]
+    kv_mount: String,
+    #[serde(default)]
+    kv_paths: Vec<String>,
+    /// AppRole JSON (`role_id`, `secret_id`) in the secrets dir, for dev machines.
+    /// Containers use `OPENBAO_ROLE_ID` / `OPENBAO_SECRET_ID` instead.
+    approle_file: Option<String>,
+}
+
+fn default_kv_mount() -> String {
+    "kizuna".to_owned()
 }
 
 #[derive(Deserialize)]
@@ -191,7 +318,6 @@ fn default_org() -> String {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, default)]
 struct RawTelemetry {
-    environment: String,
     log: String,
     export: bool,
     sample_ratio: f64,
@@ -202,7 +328,6 @@ impl Default for RawTelemetry {
     fn default() -> Self {
         let d = TelemetryConfig::default();
         Self {
-            environment: d.environment,
             log: d.log,
             export: d.export,
             sample_ratio: d.sample_ratio,
@@ -267,11 +392,14 @@ struct RawS3 {
     secret_key_secret: String,
 }
 
-/// Where secret values come from: the environment first, then the secrets directory.
+/// Where secret values come from: the environment, then OpenBao, then the
+/// secrets directory. Records the origin of every secret it hands out.
 #[derive(Debug, Default)]
 pub struct SecretSource {
     dir: Option<PathBuf>,
     files: HashMap<String, String>,
+    openbao: HashMap<String, String>,
+    origins: RefCell<BTreeMap<String, SecretOrigin>>,
 }
 
 impl SecretSource {
@@ -296,7 +424,21 @@ impl SecretSource {
         Ok(Self {
             dir: Some(dir.to_path_buf()),
             files,
+            ..Self::default()
         })
+    }
+
+    /// Adds values read from OpenBao (they win over files, lose to env vars).
+    #[must_use]
+    pub fn with_openbao(mut self, values: HashMap<String, String>) -> Self {
+        self.openbao = values;
+        self
+    }
+
+    /// Where every secret resolved so far came from.
+    #[must_use]
+    pub fn origins(&self) -> BTreeMap<String, SecretOrigin> {
+        self.origins.borrow().clone()
     }
 
     /// A source with explicit values (tests, tooling). Environment variables still win.
@@ -305,25 +447,38 @@ impl SecretSource {
         pairs: impl IntoIterator<Item = (K, V)>,
     ) -> Self {
         Self {
-            dir: None,
             files: pairs
                 .into_iter()
                 .map(|(k, v)| (k.into(), v.into()))
                 .collect(),
+            ..Self::default()
         }
     }
 
-    /// Resolves a secret by name: `$NAME` from the environment, else the files.
+    /// Resolves a secret by name: `$NAME` from the environment, else OpenBao,
+    /// else the secrets-dir files.
     pub fn get(&self, name: &str) -> Result<Secret> {
-        if let Ok(v) = std::env::var(name)
-            && !v.is_empty()
-        {
-            return Ok(Secret(v));
-        }
-        match self.files.get(name) {
-            Some(v) => Ok(Secret(v.clone())),
+        let found = std::env::var(name)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .map(|v| (v, SecretOrigin::Env))
+            .or_else(|| {
+                self.openbao
+                    .get(name)
+                    .map(|v| (v.clone(), SecretOrigin::OpenBao))
+            })
+            .or_else(|| {
+                self.files
+                    .get(name)
+                    .map(|v| (v.clone(), SecretOrigin::File))
+            });
+        match found {
+            Some((value, origin)) => {
+                self.origins.borrow_mut().insert(name.to_owned(), origin);
+                Ok(Secret(value))
+            }
             None => bail!(
-                "secret `{name}` not found in the environment or in {} (run deploy/dokploy/scripts/pull-dev-secrets.sh)",
+                "secret `{name}` not found in the environment, OpenBao or {} (run deploy/dokploy/scripts/pull-dev-secrets.sh)",
                 self.dir
                     .as_deref()
                     .map_or_else(|| "<no secrets dir>".into(), |d| d.display().to_string())
@@ -352,24 +507,149 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
+/// Applies `KIZUNA__SECTION__KEY=value` overrides to the parsed TOML.
+///
+/// Values are read as TOML literals when they parse (`true`, `8`, `0.5`,
+/// `["a","b"]`), otherwise as plain strings. Unknown keys are then rejected by
+/// the schema, so a typo fails loudly instead of being ignored.
+fn apply_env_overrides(
+    table: &mut toml::Table,
+    vars: impl IntoIterator<Item = (String, String)>,
+) -> Result<Vec<String>> {
+    let mut applied = Vec::new();
+    for (name, raw_value) in vars {
+        let Some(path) = name.strip_prefix(ENV_OVERRIDE_PREFIX) else {
+            continue;
+        };
+        let keys: Vec<String> = path.split("__").map(str::to_ascii_lowercase).collect();
+        if keys.len() != 2 || keys.iter().any(String::is_empty) {
+            bail!("{name}: expected {ENV_OVERRIDE_PREFIX}SECTION__KEY");
+        }
+        let value = toml::from_str::<toml::Table>(&format!("v = {raw_value}"))
+            .ok()
+            .and_then(|mut t| t.remove("v"))
+            .unwrap_or_else(|| toml::Value::String(raw_value.clone()));
+        let section = table
+            .entry(keys[0].clone())
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        let Some(section) = section.as_table_mut() else {
+            bail!("{name}: [{}] is not a section", keys[0]);
+        };
+        section.insert(keys[1].clone(), value);
+        applied.push(format!("{}.{}", keys[0], keys[1]));
+    }
+    Ok(applied)
+}
+
 impl Config {
-    /// Loads a config file and resolves its secrets.
+    /// Loads a config file: TOML → `KIZUNA__*` overrides → secrets from env,
+    /// OpenBao and the secrets dir → prod-mode guards.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("reading config file {}", path.display()))?;
-        let raw: RawConfig =
+        let mut table: toml::Table =
             toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
-        let secrets = SecretSource::from_dir(&expand_home(&raw.secrets.dir))?;
-        Self::resolve(raw, &secrets)
+        apply_env_overrides(&mut table, std::env::vars())?;
+        let raw: RawConfig = toml::Value::Table(table)
+            .try_into()
+            .with_context(|| format!("parsing {}", path.display()))?;
+
+        let dir = expand_home(&raw.secrets.dir);
+        let mut secrets = SecretSource::from_dir(&dir)?;
+        let mut warnings = Vec::new();
+        if !raw.openbao.kv_paths.is_empty() {
+            match Self::read_openbao(&raw.openbao, &dir, &secrets) {
+                Ok(values) => secrets = secrets.with_openbao(values),
+                Err(err) if raw.deployment.mode == DeploymentMode::Dev => warnings.push(format!(
+                    "OpenBao secrets unavailable, using the secrets dir instead: {err:#}"
+                )),
+                Err(err) => {
+                    return Err(err.context("prod mode needs its secrets from OpenBao"));
+                }
+            }
+        }
+        let mut config = Self::resolve(raw, &secrets)?;
+        config.warnings.extend(warnings);
+        Ok(config)
     }
 
-    /// Parses config text with an explicit secret source (used by tests).
+    fn read_openbao(
+        raw: &RawOpenBao,
+        secrets_dir: &Path,
+        secrets: &SecretSource,
+    ) -> Result<HashMap<String, String>> {
+        let approle = match (
+            std::env::var(OPENBAO_ROLE_ID_ENV)
+                .ok()
+                .filter(|v| !v.is_empty()),
+            std::env::var(OPENBAO_SECRET_ID_ENV)
+                .ok()
+                .filter(|v| !v.is_empty()),
+        ) {
+            (Some(role_id), Some(secret_id)) => {
+                secrets
+                    .origins
+                    .borrow_mut()
+                    .insert(OPENBAO_SECRET_ID_ENV.to_owned(), SecretOrigin::Env);
+                AppRole {
+                    role_id: Secret(role_id),
+                    secret_id: Secret(secret_id),
+                }
+            }
+            _ => {
+                let file = raw.approle_file.as_deref().context(
+                    "no AppRole credentials: set OPENBAO_ROLE_ID and OPENBAO_SECRET_ID, or [openbao] approle_file",
+                )?;
+                let path = secrets_dir.join(expand_home(file));
+                let json: serde_json::Value = serde_json::from_str(
+                    &std::fs::read_to_string(&path)
+                        .with_context(|| format!("reading {}", path.display()))?,
+                )
+                .with_context(|| format!("parsing {}", path.display()))?;
+                let field = |key: &str| {
+                    json[key]
+                        .as_str()
+                        .map(Secret::new)
+                        .with_context(|| format!("{} has no `{key}`", path.display()))
+                };
+                secrets
+                    .origins
+                    .borrow_mut()
+                    .insert("OPENBAO_APPROLE".to_owned(), SecretOrigin::File);
+                AppRole {
+                    role_id: field("role_id")?,
+                    secret_id: field("secret_id")?,
+                }
+            }
+        };
+        openbao::fetch_kv(
+            &raw.url,
+            &raw.kv_mount,
+            &raw.kv_paths,
+            &approle,
+            OPENBAO_TIMEOUT,
+        )
+    }
+
+    /// Parses config text with an explicit secret source (tests): no environment
+    /// overrides, no OpenBao.
     pub fn from_str_with(text: &str, secrets: &SecretSource) -> Result<Self> {
         let raw: RawConfig = toml::from_str(text).context("parsing config")?;
         Self::resolve(raw, secrets)
     }
 
     fn resolve(raw: RawConfig, secrets: &SecretSource) -> Result<Self> {
+        let environment = raw.deployment.environment.trim().to_owned();
+        if environment.is_empty()
+            || environment.len() > 16
+            || !environment
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            bail!(
+                "[deployment] environment must be 1-16 chars of a-z, 0-9 or '-' (got {environment:?})"
+            );
+        }
         let nats_password = raw
             .nats
             .password_secret
@@ -396,7 +676,7 @@ impl Config {
         if raw.telemetry.metrics_interval_secs == 0 {
             bail!("[telemetry] metrics_interval_secs must be at least 1");
         }
-        Ok(Self {
+        Self {
             server: ServerConfig {
                 listen: raw.server.listen,
             },
@@ -424,6 +704,8 @@ impl Config {
             },
             openbao: OpenBaoConfig {
                 url: raw.openbao.url,
+                kv_mount: raw.openbao.kv_mount,
+                kv_paths: raw.openbao.kv_paths,
             },
             s3: S3Config {
                 endpoint: raw.s3.endpoint,
@@ -433,14 +715,96 @@ impl Config {
                 secret_key: secrets.get(&raw.s3.secret_key_secret)?,
             },
             telemetry: TelemetryConfig {
-                environment: raw.telemetry.environment,
                 log: raw.telemetry.log,
                 export: raw.telemetry.export,
                 sample_ratio: raw.telemetry.sample_ratio,
                 metrics_interval_secs: raw.telemetry.metrics_interval_secs,
             },
-        })
+            deployment: DeploymentConfig {
+                mode: raw.deployment.mode,
+                environment,
+            },
+            auth: AuthConfig {
+                pin_login: raw.auth.pin_login,
+            },
+            secret_origins: secrets.origins(),
+            warnings: Vec::new(),
+        }
+        .checked()
     }
+
+    /// Prod-mode guards: every violation at once, so one boot attempt shows them all.
+    fn checked(self) -> Result<Self> {
+        if self.deployment.mode != DeploymentMode::Prod {
+            return Ok(self);
+        }
+        let mut problems = Vec::new();
+        if self.auth.pin_login {
+            problems.push(
+                "[auth] pin_login = true: PIN login is temporary fake auth and never allowed in prod (docs/01 §8)"
+                    .to_owned(),
+            );
+        }
+        let from_files: Vec<_> = self
+            .secret_origins
+            .iter()
+            .filter(|(_, origin)| **origin == SecretOrigin::File)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        if !from_files.is_empty() {
+            problems.push(format!(
+                "secrets read from files on disk: {} (prod reads secrets from OpenBao or the environment)",
+                from_files.join(", ")
+            ));
+        }
+        for (name, url) in [
+            ("openbao", &self.openbao.url),
+            ("openobserve", &self.openobserve.url),
+            ("opensearch", &self.opensearch.url),
+            ("s3", &self.s3.endpoint),
+        ] {
+            if url.starts_with("http://") && !is_loopback_url(url) {
+                problems.push(format!(
+                    "[{name}] {url}: plain HTTP to a remote host (use https)"
+                ));
+            }
+        }
+        if problems.is_empty() {
+            Ok(self)
+        } else {
+            bail!(
+                "refusing to start in prod mode:\n  - {}",
+                problems.join("\n  - ")
+            )
+        }
+    }
+
+    /// How many secrets came from each origin (for diagnostics).
+    #[must_use]
+    pub fn secret_origin_counts(&self) -> BTreeMap<SecretOrigin, usize> {
+        let mut counts = BTreeMap::new();
+        for origin in self.secret_origins.values() {
+            *counts.entry(*origin).or_insert(0) += 1;
+        }
+        counts
+    }
+}
+
+fn is_loopback_url(url: &str) -> bool {
+    let authority = url
+        .split_once("://")
+        .map_or(url, |(_, rest)| rest)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(), // [::1]:5080
+        None => authority.split(':').next().unwrap_or_default(),
+    };
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 #[cfg(test)]
@@ -482,7 +846,158 @@ mod tests {
             )
             .into_iter()
             .collect(),
+            ..SecretSource::default()
         }
+    }
+
+    fn prod(extra: &str) -> String {
+        format!("{SAMPLE}\n[deployment]\nmode = \"prod\"\nenvironment = \"staging\"\n{extra}")
+    }
+
+    fn openbao_secrets() -> SecretSource {
+        SecretSource::default().with_openbao(
+            [
+                ("TEST_OS_PASSWORD", "os-pw"),
+                ("TEST_S3_AK", "ak"),
+                ("TEST_S3_SK", "sk"),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect(),
+        )
+    }
+
+    #[test]
+    fn deployment_defaults_to_dev_and_pin_login_off() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.deployment.mode, DeploymentMode::Dev);
+        assert_eq!(c.deployment.environment, "dev");
+        assert!(!c.auth.pin_login);
+    }
+
+    #[test]
+    fn records_where_each_secret_came_from() {
+        let files = secrets();
+        let c = Config::from_str_with(SAMPLE, &files).unwrap();
+        assert_eq!(c.secret_origins["TEST_OS_PASSWORD"], SecretOrigin::File);
+        assert_eq!(c.secret_origin_counts()[&SecretOrigin::File], 3);
+
+        let both = SecretSource {
+            files: [("TEST_OS_PASSWORD".to_owned(), "stale".to_owned())].into(),
+            ..openbao_secrets()
+        };
+        let c = Config::from_str_with(SAMPLE, &both).unwrap();
+        assert_eq!(
+            c.opensearch.password.expose(),
+            "os-pw",
+            "OpenBao wins over files"
+        );
+        assert_eq!(c.secret_origins["TEST_OS_PASSWORD"], SecretOrigin::OpenBao);
+    }
+
+    #[test]
+    fn prod_mode_with_pin_login_refuses_to_boot() {
+        let err = Config::from_str_with(&prod("[auth]\npin_login = true\n"), &openbao_secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("refusing to start in prod mode"), "{err}");
+        assert!(err.contains("pin_login"), "{err}");
+    }
+
+    #[test]
+    fn prod_mode_refuses_secrets_from_files() {
+        let err = Config::from_str_with(&prod(""), &secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("files on disk") && err.contains("TEST_OS_PASSWORD"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn prod_mode_refuses_plain_http_to_remote_hosts() {
+        let text = prod("").replace("https://vault.example", "http://vault.example");
+        let err = Config::from_str_with(&text, &openbao_secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("[openbao] http://vault.example"), "{err}");
+        // Loopback is fine (a sidecar on the same host).
+        let text = prod("").replace("https://vault.example", "http://127.0.0.1:8200");
+        assert!(Config::from_str_with(&text, &openbao_secrets()).is_ok());
+    }
+
+    #[test]
+    fn prod_mode_lists_every_violation_at_once() {
+        let text =
+            prod("[auth]\npin_login = true\n").replace("https://s3.example", "http://s3.example");
+        let err = Config::from_str_with(&text, &secrets())
+            .unwrap_err()
+            .to_string();
+        assert_eq!(err.matches("\n  - ").count(), 3, "{err}");
+    }
+
+    #[test]
+    fn a_clean_prod_config_boots() {
+        let c = Config::from_str_with(&prod(""), &openbao_secrets()).unwrap();
+        assert_eq!(c.deployment.mode, DeploymentMode::Prod);
+        assert_eq!(c.deployment.environment, "staging");
+    }
+
+    #[test]
+    fn environment_names_are_validated() {
+        let text = format!("{SAMPLE}\n[deployment]\nenvironment = \"Prod Env!\"\n");
+        assert!(Config::from_str_with(&text, &secrets()).is_err());
+    }
+
+    #[test]
+    fn env_overrides_set_typed_values_and_reject_typos() {
+        let mut table: toml::Table = toml::from_str(SAMPLE).unwrap();
+        let applied = apply_env_overrides(
+            &mut table,
+            [
+                (
+                    "KIZUNA__SERVER__LISTEN".to_owned(),
+                    "0.0.0.0:9000".to_owned(),
+                ),
+                ("KIZUNA__DEPLOYMENT__MODE".to_owned(), "prod".to_owned()),
+                (
+                    "KIZUNA__TELEMETRY__SAMPLE_RATIO".to_owned(),
+                    "0.25".to_owned(),
+                ),
+                ("KIZUNA__AUTH__PIN_LOGIN".to_owned(), "false".to_owned()),
+                ("UNRELATED".to_owned(), "x".to_owned()),
+            ],
+        )
+        .unwrap();
+        assert_eq!(applied.len(), 4);
+        let raw: RawConfig = toml::Value::Table(table.clone()).try_into().unwrap();
+        assert_eq!(raw.server.listen, "0.0.0.0:9000");
+        assert_eq!(raw.deployment.mode, DeploymentMode::Prod);
+        assert!((raw.telemetry.sample_ratio - 0.25).abs() < f64::EPSILON);
+
+        apply_env_overrides(
+            &mut table,
+            [("KIZUNA__SERVER__LISTN".to_owned(), "x".to_owned())],
+        )
+        .unwrap();
+        let typo: Result<RawConfig, _> = toml::Value::Table(table).try_into();
+        assert!(typo.is_err(), "unknown keys from env are rejected too");
+
+        let mut t = toml::Table::new();
+        assert!(
+            apply_env_overrides(&mut t, [("KIZUNA__ONLYSECTION".to_owned(), "x".to_owned())])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn loopback_detection() {
+        assert!(is_loopback_url("http://127.0.0.1:8200"));
+        assert!(is_loopback_url("http://localhost/x"));
+        assert!(is_loopback_url("http://[::1]:5080"));
+        assert!(!is_loopback_url("http://vault.example"));
+        assert!(!is_loopback_url("http://127.example.com"));
     }
 
     #[test]

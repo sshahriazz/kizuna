@@ -99,16 +99,38 @@ just nats                                        # local NATS WITH JetStream (Ho
 brew services start valkey                       # local L2 cache (an installed Redis works too: same protocol)
 ```
 
-Then check and run the server (config: `config/kizuna.dev.toml`; it names secrets, whose values come from `~/.kizuna/secrets/dev/`):
+Then check and run the server:
 
 ```bash
+cargo run -p kizuna-server -- config   # effective config + where every secret came from (no values)
 just doctor     # checks all 7 dependencies once; exit 1 if a required one fails
-just serve      # http://127.0.0.1:7400/livez and /readyz, probes every second
-just desktop    # splash: "Server: reachable/unreachable" + live dependency checklist
+just serve      # http://127.0.0.1:7400/livez, /readyz and /diagz; telemetry to OpenObserve
+just desktop    # splash: server status, dependency checklist, Diagnostics panel, environment badge
 just e2e        # builds, runs doctor, starts serve, asserts /livez and /readyz
 ```
 
 Required dependencies (`/readyz` returns 503 without them): PostgreSQL ≥ 18, NATS with JetStream, OpenBao (unsealed). Optional ones (Valkey, OpenSearch, OpenObserve, S3) only mark the node **degraded**.
+
+### 2.7 How configuration is resolved
+
+`config/kizuna.dev.toml` holds endpoints, settings and the **names** of secrets, never values. At startup:
+
+1. **The file** is read.
+2. **Overrides:** any setting can be overridden with `KIZUNA__SECTION__KEY`. Examples: `KIZUNA__SERVER__LISTEN=0.0.0.0:7400`, `KIZUNA__TELEMETRY__EXPORT=false`. A misspelt key fails at startup instead of being ignored.
+3. **Secrets, by name, first match wins:**
+   1. the environment variable of the same name;
+   2. **OpenBao**: AppRole login with this device's `openbao-approle.json`, read `kizuna/dev/app/{infra,storage}`, then revoke the token;
+   3. the `*.env` files in `~/.kizuna/secrets/dev/`.
+
+If OpenBao is unreachable, dev **falls back to the files** with a warning in the log and in `kizuna config`.
+
+**`[deployment] mode = "prod"`** (staging and production) refuses to boot, listing every problem at once, when:
+- PIN login is on (`[auth] pin_login`);
+- any secret, including the AppRole credential, comes from a file on disk (containers pass `OPENBAO_ROLE_ID` / `OPENBAO_SECRET_ID` as environment variables);
+- OpenBao can't be read;
+- a remote endpoint uses plain `http://` (loopback is allowed).
+
+Try it safely: `KIZUNA__DEPLOYMENT__MODE=prod cargo run -p kizuna-server -- config`.
 
 ---
 

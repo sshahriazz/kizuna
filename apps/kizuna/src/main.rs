@@ -15,7 +15,8 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use kizuna_config::Config;
-use kizuna_contract_health::TelemetryInfo;
+use kizuna_config::SecretOrigin;
+use kizuna_contract_health::{DeploymentInfo, SecretsInfo, TelemetryInfo};
 use kizuna_health::Monitor;
 use kizuna_telemetry::{Otlp, ProcessSampler, Settings, Telemetry};
 
@@ -45,6 +46,9 @@ enum Command {
     Serve(ConfigArg),
     /// Check every dependency once and explain what is wrong. Exit 1 if not ready.
     Doctor(ConfigArg),
+    /// Load the configuration (file → env overrides → OpenBao/env/files secrets →
+    /// prod guards) and show the result, without secret values.
+    Config(ConfigArg),
     /// Print version and source commit.
     Version,
 }
@@ -63,7 +67,13 @@ fn main() -> ExitCode {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let result = match cli.command {
         Some(Command::Serve(arg)) => serve_main(&arg).map(|()| true),
-        Some(Command::Doctor(arg)) => runtime().and_then(|rt| rt.block_on(doctor(arg))),
+        Some(Command::Doctor(arg)) => {
+            Config::load(&arg.config).and_then(|config| runtime()?.block_on(doctor(&config)))
+        }
+        Some(Command::Config(arg)) => Config::load(&arg.config).map(|config| {
+            print!("{}", describe_config(&config));
+            true
+        }),
         Some(Command::Version) | None => {
             println!("{}", banner());
             Ok(true)
@@ -86,10 +96,77 @@ fn runtime() -> Result<tokio::runtime::Runtime> {
         .context("starting Tokio runtime")
 }
 
-async fn doctor(arg: ConfigArg) -> Result<bool> {
-    let config = Config::load(&arg.config)?;
-    let monitor = Monitor::new(probes::all(&config)?, PROBE_TIMEOUT);
+/// Config is loaded before the runtime starts (its OpenBao client is blocking).
+async fn doctor(config: &Config) -> Result<bool> {
+    for warning in &config.warnings {
+        println!("warning: {warning}");
+    }
+    let monitor = Monitor::new(probes::all(config)?, PROBE_TIMEOUT);
     Ok(doctor::run(&monitor).await)
+}
+
+/// Human-readable summary of the effective configuration. Never prints secret values.
+fn describe_config(config: &Config) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let d = &config.deployment;
+    let _ = writeln!(
+        out,
+        "deployment   {} (mode {})",
+        d.environment,
+        d.mode.as_str()
+    );
+    let _ = writeln!(out, "listen       {}", config.server.listen);
+    let _ = writeln!(
+        out,
+        "pin login    {}",
+        if config.auth.pin_login {
+            "on (dev only)"
+        } else {
+            "off"
+        }
+    );
+    let _ = writeln!(
+        out,
+        "telemetry    {} (log `{}`, sample {})",
+        if config.telemetry.export {
+            "export to OpenObserve"
+        } else {
+            "stdout only"
+        },
+        config.telemetry.log,
+        config.telemetry.sample_ratio
+    );
+    let _ = writeln!(
+        out,
+        "openbao      {} (kv {}: {})",
+        config.openbao.url,
+        config.openbao.kv_mount,
+        if config.openbao.kv_paths.is_empty() {
+            "not used".to_owned()
+        } else {
+            config.openbao.kv_paths.join(", ")
+        }
+    );
+    let _ = writeln!(out, "secrets      (name ← source; values never shown)");
+    for (name, origin) in &config.secret_origins {
+        let _ = writeln!(out, "  {name:<28} ← {}", origin.as_str());
+    }
+    for warning in &config.warnings {
+        let _ = writeln!(out, "warning      {warning}");
+    }
+    out
+}
+
+fn secrets_info(config: &Config) -> SecretsInfo {
+    let counts = config.secret_origin_counts();
+    let count =
+        |origin| u32::try_from(counts.get(&origin).copied().unwrap_or(0)).unwrap_or(u32::MAX);
+    SecretsInfo {
+        from_openbao: count(SecretOrigin::OpenBao),
+        from_env: count(SecretOrigin::Env),
+        from_files: count(SecretOrigin::File),
+    }
 }
 
 /// Telemetry wraps the runtime: it starts first and flushes last, outside async code
@@ -97,6 +174,9 @@ async fn doctor(arg: ConfigArg) -> Result<bool> {
 fn serve_main(arg: &ConfigArg) -> Result<()> {
     let config = Config::load(&arg.config)?;
     let telemetry = Telemetry::init(&telemetry_settings(&config))?;
+    for warning in &config.warnings {
+        tracing::warn!("{warning}");
+    }
     let result = runtime().and_then(|rt| rt.block_on(serve(config, telemetry.exporting())));
     if let Err(err) = &result {
         tracing::error!(error = %format!("{err:#}"), "server stopped with an error");
@@ -124,7 +204,7 @@ fn telemetry_settings(config: &Config) -> Settings {
     Settings {
         service_name: "kizuna",
         service_version: kizuna_build_info::LONG_VERSION,
-        environment: t.environment.clone(),
+        environment: config.deployment.environment.clone(),
         log_filter: t.log.clone(),
         sample_ratio: t.sample_ratio,
         otlp,
@@ -147,6 +227,11 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             trace_url_template: exporting.then(|| config.openobserve.trace_url_template()),
         },
         metrics: kizuna_telemetry::http::HttpMetrics::new(),
+        deployment: DeploymentInfo {
+            environment: config.deployment.environment.clone(),
+            mode: config.deployment.mode.as_str().to_owned(),
+        },
+        secrets: secrets_info(&config),
     };
 
     let listener = tokio::net::TcpListener::bind(&listen)
@@ -156,6 +241,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         version = kizuna_build_info::LONG_VERSION,
         listen = %listen,
         telemetry_export = exporting,
+        environment = %config.deployment.environment,
+        mode = config.deployment.mode.as_str(),
         "kizuna listening on http://{listen} (/livez, /readyz, /diagz)"
     );
 

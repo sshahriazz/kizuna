@@ -144,6 +144,41 @@ pub struct DiagnosticsPanel {
     pub trace_url: Option<String>,
 }
 
+/// The environment badge in the header (`DEV`, `STAGING`, `PROD`). Pure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvironmentBadge {
+    pub text: String,
+    pub tone: Tone,
+    /// What a screen reader announces.
+    pub label: String,
+}
+
+impl EnvironmentBadge {
+    /// `None` until the server has told us where it runs.
+    #[must_use]
+    pub fn from_diagnostics(diagnostics: Option<&Diagnostics>) -> Option<Self> {
+        let d = diagnostics?;
+        let environment = d.deployment.environment.as_str();
+        if environment == "unknown" {
+            return None;
+        }
+        // Production is the one place a mistake hurts: make it impossible to miss.
+        let tone = match (environment, d.deployment.mode.as_str()) {
+            ("prod" | "production", _) => Tone::Bad,
+            (_, "prod") => Tone::Warn,
+            _ => Tone::Muted,
+        };
+        Some(Self {
+            text: environment.to_ascii_uppercase(),
+            tone,
+            label: format!(
+                "Server environment: {environment}, {} mode",
+                d.deployment.mode
+            ),
+        })
+    }
+}
+
 impl DiagnosticsPanel {
     #[must_use]
     pub fn build(
@@ -169,6 +204,18 @@ impl DiagnosticsPanel {
                     d.process
                         .rss_bytes
                         .map_or_else(|| UNKNOWN.to_owned(), format_bytes),
+                ));
+                rows.push((
+                    "Environment",
+                    format!("{} ({} mode)", d.deployment.environment, d.deployment.mode),
+                ));
+                let s = d.secrets;
+                rows.push((
+                    "Secrets",
+                    format!(
+                        "{} from OpenBao · {} from env · {} from files",
+                        s.from_openbao, s.from_env, s.from_files
+                    ),
                 ));
                 rows.push((
                     "Telemetry",
@@ -487,9 +534,33 @@ impl Render for SplashView {
             )
             .child(
                 div()
-                    .text_xs()
-                    .text_color(color(Tone::Muted))
-                    .child(self.identity.version_line()),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(color(Tone::Muted))
+                            .child(self.identity.version_line()),
+                    )
+                    .children(
+                        EnvironmentBadge::from_diagnostics(self.diagnostics.as_ref()).map(
+                            |badge| {
+                                div()
+                                    .id("environment-badge")
+                                    .role(Role::Status)
+                                    .aria_label(badge.label)
+                                    .px_2()
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(color(badge.tone))
+                                    .text_color(color(badge.tone))
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(badge.text)
+                            },
+                        ),
+                    ),
             )
             .child(
                 div()
@@ -682,7 +753,44 @@ mod tests {
                         .to_owned()
                 }),
             },
+            deployment: kizuna_contract_health::DeploymentInfo {
+                environment: "dev".into(),
+                mode: "dev".into(),
+            },
+            secrets: kizuna_contract_health::SecretsInfo {
+                from_openbao: 5,
+                from_env: 0,
+                from_files: 1,
+            },
         }
+    }
+
+    fn deployed(environment: &str, mode: &str) -> Diagnostics {
+        let mut d = diagnostics(true);
+        d.deployment = kizuna_contract_health::DeploymentInfo {
+            environment: environment.into(),
+            mode: mode.into(),
+        };
+        d
+    }
+
+    #[test]
+    fn environment_badge_makes_production_unmissable() {
+        let badge = |e, m| EnvironmentBadge::from_diagnostics(Some(&deployed(e, m))).unwrap();
+        assert_eq!(
+            (badge("dev", "dev").text.as_str(), badge("dev", "dev").tone),
+            ("DEV", Tone::Muted)
+        );
+        assert_eq!(badge("staging", "prod").tone, Tone::Warn);
+        assert_eq!(badge("prod", "prod").tone, Tone::Bad);
+        assert_eq!(
+            badge("prod", "prod").label,
+            "Server environment: prod, prod mode"
+        );
+        assert!(EnvironmentBadge::from_diagnostics(None).is_none());
+        assert!(
+            EnvironmentBadge::from_diagnostics(Some(&deployed("unknown", "unknown"))).is_none()
+        );
     }
 
     fn trace() -> TraceRef {
@@ -714,6 +822,11 @@ mod tests {
         assert_eq!(get("Uptime"), Some("1h 02m"));
         assert_eq!(get("Server CPU"), Some("0.4 % of one core"));
         assert_eq!(get("Server memory"), Some("21.4 MiB"));
+        assert_eq!(get("Environment"), Some("dev (dev mode)"));
+        assert_eq!(
+            get("Secrets"),
+            Some("5 from OpenBao · 0 from env · 1 from files")
+        );
         assert_eq!(
             p.trace_url.as_deref(),
             Some(

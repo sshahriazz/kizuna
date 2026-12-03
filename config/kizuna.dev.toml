@@ -1,8 +1,19 @@
 # Kizuna server configuration: local development.
 #
-# Endpoints and the NAMES of secrets only. Secret values are resolved from the
-# environment, then from KEY=VALUE files in [secrets].dir (restored on a new
-# device with deploy/dokploy/scripts/pull-dev-secrets.sh, see docs/DEV-SETUP.md).
+# Endpoints and the NAMES of secrets only. Layers (slice 0.4):
+#   1. this file
+#   2. KIZUNA__SECTION__KEY environment overrides (e.g. KIZUNA__SERVER__LISTEN)
+#   3. secrets by name: environment variable → OpenBao KV ([openbao] kv_paths)
+#      → KEY=VALUE files in [secrets].dir (dev fallback; restored on a new device
+#      with deploy/dokploy/scripts/pull-dev-secrets.sh, see docs/DEV-SETUP.md)
+# `kizuna config` shows the result and where every secret came from.
+
+[deployment]
+mode = "dev"          # "prod" refuses PIN login, secrets on disk and plain HTTP
+environment = "dev"   # badge + telemetry: dev, staging, prod, …
+
+[auth]
+pin_login = true      # temporary fake auth (Phase 3); never allowed in prod
 
 [server]
 listen = "127.0.0.1:7400"
@@ -41,8 +52,15 @@ org = "default"
 user_secret = "OPENOBSERVE_ROOT_EMAIL"
 password_secret = "OPENOBSERVE_ROOT_PASSWORD"
 
+# Secrets source: AppRole login, read these KV v2 paths, revoke the token.
+# Dev uses the per-device AppRole from pull-dev-secrets.sh; containers set
+# OPENBAO_ROLE_ID / OPENBAO_SECRET_ID instead. If OpenBao is unreachable, dev
+# falls back to the secrets dir with a warning; prod refuses to start.
 [openbao]
 url = "https://vault-dev.bitbound.app"
+kv_mount = "kizuna"
+kv_paths = ["dev/app/infra", "dev/app/storage"]
+approle_file = "openbao-approle.json"
 
 [s3]
 endpoint = "https://s3-dev.bitbound.app"
@@ -53,7 +71,6 @@ secret_key_secret = "S3_APP_SECRET_KEY"
 
 # `RUST_LOG` overrides `log`. `export = false` keeps everything on stdout.
 [telemetry]
-environment = "dev"
 log = "info"
 export = true
 sample_ratio = 1.0
