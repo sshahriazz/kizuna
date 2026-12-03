@@ -23,6 +23,7 @@ pub mod focus;
 pub mod fonts;
 pub mod gallery;
 pub mod inspector;
+pub mod menu;
 pub mod motion;
 pub mod responsive;
 pub mod shortcut_sheet;
@@ -192,6 +193,7 @@ pub fn init(cx: &mut App) {
     cx.on_action(|_: &TextSmaller, cx: &mut App| a11y::step_text_scale(-1, cx));
     cx.on_action(|_: &TextReset, cx: &mut App| a11y::set_text_scale(None, cx));
     shortcuts::register(cx, shortcuts());
+    shortcuts::register(cx, menu::shortcuts());
     shortcuts::register(cx, text_editor::shortcuts());
     shortcuts::apply(cx);
 }

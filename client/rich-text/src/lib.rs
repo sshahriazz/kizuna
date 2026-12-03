@@ -18,7 +18,7 @@ pub mod schema;
 
 pub use clipboard::Clip;
 pub use doc::{Document, LineInfo, Span};
-pub use editor::{Config, Editor, Preedit, Selection, Unit};
+pub use editor::{Config, Editor, Preedit, Selection, Trigger, TriggerKind, Unit};
 pub use fragment::{Fragment, Inline, Line};
 pub use schema::{
     Block, ListKind, MAX_INDENT, Mark, Marks, Mention, MentionKind, OBJECT, safe_url,

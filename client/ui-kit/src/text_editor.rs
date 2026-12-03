@@ -19,14 +19,24 @@ use std::rc::Rc;
 use gpui::{
     App, AvailableSpace, Bounds, ContentMask, Context, CursorStyle, Element, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Font,
-    FontStyle, FontWeight, GlobalElementId, InspectorElementId, IntoElement, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ShapedLine, SharedString,
-    StrikethroughStyle, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
-    WrappedLine, accesskit, actions, div, fill, font, point, prelude::*, px, relative, size,
+    FontStyle, FontWeight, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
+    LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role,
+    ScrollEvent, ShapedLine, SharedString, StrikethroughStyle, Style, TextAlign, TextRun,
+    TouchPhase, UTF16Selection, UnderlineStyle, Window, WrappedLine, accesskit, actions, div, fill,
+    font, point, prelude::*, px, relative, size,
 };
 use kizuna_rich_text::{Block, Config, Editor, ListKind, MAX_INDENT, Marks, Preedit, Unit};
 
+pub mod commands;
+pub mod link;
+mod menus;
+
+use menus::{BlockDrag, GUTTER, Overlay, Popup};
+pub use menus::{MentionOption, MentionSource};
+
+use crate::Dismiss;
 use crate::clipboard;
+use crate::focus::{RovingList, Step};
 use crate::shortcuts::Shortcut;
 use crate::theme::ActiveTheme;
 use crate::tokens::{Colors, Elevation, radius, space};
@@ -124,7 +134,21 @@ actions!(
         /// Quote.
         Quote,
         /// Code block.
-        CodeBlock
+        CodeBlock,
+        /// Add, edit or remove a link (⌘K).
+        EditLink,
+        /// Start a mention (types `@` and opens the picker).
+        MentionSomeone,
+        /// Move the selected blocks up.
+        MoveBlockUp,
+        /// Move the selected blocks down.
+        MoveBlockDown,
+        /// Duplicate the selected blocks.
+        DuplicateBlock,
+        /// Open the context menu at the caret (Shift-F10, Menu key).
+        OpenContextMenu,
+        /// Move focus to the selection toolbar (Alt-F10).
+        FocusToolbar
     ]
 );
 
@@ -143,6 +167,7 @@ const fn keys(mac: &'static str, other: &'static str) -> &'static str {
 pub fn shortcuts() -> Vec<Shortcut> {
     const EDIT: &str = "Text editing";
     const FORMAT: &str = "Formatting";
+    const BLOCKS: &str = "Blocks and menus";
     let c = Some(CONTEXT);
     vec![
         Shortcut::new::<MoveLeft>("editor.left", "Previous character", EDIT, "left", c),
@@ -338,6 +363,49 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "Code block",
             FORMAT,
             "secondary-alt-shift-c",
+            c,
+        ),
+        Shortcut::new::<EditLink>("editor.link", "Add or edit link", FORMAT, "secondary-k", c),
+        Shortcut::new::<MoveBlockUp>(
+            "editor.block-up",
+            "Move block up",
+            BLOCKS,
+            "alt-shift-up",
+            c,
+        ),
+        Shortcut::new::<MoveBlockDown>(
+            "editor.block-down",
+            "Move block down",
+            BLOCKS,
+            "alt-shift-down",
+            c,
+        ),
+        Shortcut::new::<DuplicateBlock>(
+            "editor.block-duplicate",
+            "Duplicate block",
+            BLOCKS,
+            "secondary-d",
+            c,
+        ),
+        Shortcut::new::<OpenContextMenu>(
+            "editor.context-menu",
+            "Open the context menu",
+            BLOCKS,
+            "shift-f10",
+            c,
+        ),
+        Shortcut::new::<OpenContextMenu>(
+            "editor.context-menu-key",
+            "Open the context menu (Menu key)",
+            BLOCKS,
+            keys("", "menu"),
+            c,
+        ),
+        Shortcut::new::<FocusToolbar>(
+            "editor.toolbar",
+            "Move to the formatting toolbar",
+            BLOCKS,
+            "alt-f10",
             c,
         ),
     ]
@@ -706,6 +774,10 @@ struct Laid {
     origin: Point<Pixels>,
     /// Horizontal scroll of a single-line field.
     scroll_x: Pixels,
+    /// Vertical scroll of a field taller than its maximum height.
+    scroll_y: Pixels,
+    /// Height of the field's text area (less than `height` when it scrolls).
+    visible_height: Pixels,
 }
 
 fn shape(sources: &[Source], width: Pixels, m: Metrics, window: &Window) -> Laid {
@@ -760,6 +832,8 @@ fn shape(sources: &[Source], width: Pixels, m: Metrics, window: &Window) -> Laid
         lines,
         origin: Point::default(),
         scroll_x: px(0.0),
+        scroll_y: px(0.0),
+        visible_height: px(0.0),
     }
 }
 
@@ -882,6 +956,25 @@ pub struct TextEditor {
     /// While dragging: the range the press selected (a point, word or line).
     drag: Option<Range<usize>>,
     scroll_x: Pixels,
+    scroll_y: Pixels,
+    /// Scroll to the caret at the next paint (after typing or moving it,
+    /// not after the wheel scrolled the text).
+    follow_caret: bool,
+    /// Tallest the field grows, as a share of the window's height, before
+    /// it scrolls inside.
+    max_height: Option<f32>,
+    /// The `/` or `@` list, while the caret is in a trigger.
+    popup: Option<Popup>,
+    /// Start of a trigger whose list was closed with Esc.
+    dismissed: Option<usize>,
+    mentions: Option<Rc<dyn MentionSource>>,
+    /// A context menu, block menu or link dialog (has focus while open).
+    overlay: Option<Overlay>,
+    /// The selection toolbar's buttons.
+    toolbar: RovingList,
+    /// The block under the mouse (its handle shows).
+    hover_line: Option<usize>,
+    block_drag: Option<BlockDrag>,
 }
 
 impl EventEmitter<TextEditorEvent> for TextEditor {}
@@ -906,6 +999,20 @@ impl TextEditor {
             goal_x: None,
             drag: None,
             scroll_x: px(0.0),
+            scroll_y: px(0.0),
+            follow_caret: false,
+            max_height: None,
+            popup: None,
+            dismissed: None,
+            mentions: None,
+            overlay: None,
+            toolbar: RovingList::new(
+                commands::id::TOOLBAR.iter().map(|&i| i.into()).collect(),
+                false,
+                cx,
+            ),
+            hover_line: None,
+            block_drag: None,
         }
     }
 
@@ -920,8 +1027,19 @@ impl TextEditor {
     }
 
     /// The rich-text editor: formatting, lists, quotes, code, mentions.
+    /// Grows to 40 % of the window, then scrolls inside.
     pub fn rich(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
-        Self::new(Config::RICH, label, cx).min_lines(3.0)
+        Self::new(Config::RICH, label, cx)
+            .min_lines(3.0)
+            .max_height(0.4)
+    }
+
+    /// Tallest the field grows, as a share of the window's height; past it
+    /// the text scrolls inside and the caret stays in view.
+    #[must_use]
+    pub fn max_height(mut self, fraction: f32) -> Self {
+        self.max_height = Some(fraction.clamp(0.1, 1.0));
+        self
     }
 
     #[must_use]
@@ -959,9 +1077,11 @@ impl TextEditor {
     ) -> R {
         let before = self.editor.version();
         let out = f(&mut self.editor);
+        self.follow_caret = true;
         if self.editor.version() != before {
             cx.emit(TextEditorEvent::Changed);
         }
+        self.sync_popup(cx);
         cx.notify();
         out
     }
@@ -983,6 +1103,7 @@ impl TextEditor {
     ) -> R {
         let (version, sel) = (self.editor.version(), self.editor.selection());
         let out = f(self);
+        self.follow_caret = true;
         if !keep_goal {
             self.goal_x = None;
         }
@@ -992,6 +1113,7 @@ impl TextEditor {
         } else if self.editor.selection() != sel {
             window.notify_text_selection_changed(&self.focus);
         }
+        self.sync_popup(cx);
         cx.notify();
         out
     }
@@ -1023,6 +1145,9 @@ impl TextEditor {
     }
 
     fn vertical(&mut self, down: bool, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !extend && self.popup_step(if down { Step::Next } else { Step::Prev }, cx) {
+            return;
+        }
         if !self.editor.config().multiline {
             self.step(Unit::Document, down, extend, window, cx);
             return;
@@ -1066,6 +1191,9 @@ impl TextEditor {
     }
 
     fn enter(&mut self, soft: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !soft && self.popup_pick(None, window, cx) {
+            return;
+        }
         let config = self.editor.config();
         let keeps_lines = matches!(
             self.editor.block_at_caret(),
@@ -1079,6 +1207,9 @@ impl TextEditor {
     }
 
     fn indent(&mut self, deeper: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if deeper && self.popup_pick(None, window, cx) {
+            return;
+        }
         if !self.apply(window, cx, false, |this| this.editor.indent(deeper)) {
             // Not in a list or code block: Tab moves focus as everywhere else (never a
             // keyboard trap, and never a typed tab character).
@@ -1120,11 +1251,17 @@ impl TextEditor {
 
     fn index_at(&self, position: Point<Pixels>) -> Option<usize> {
         let laid = self.layout.as_ref()?;
-        let local = position - laid.origin + point(laid.scroll_x, px(0.0));
+        let local = position - laid.origin + point(laid.scroll_x, laid.scroll_y);
         Some(laid.index_for(local))
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if Self::is_context_click(event) {
+            window.prevent_default();
+            cx.stop_propagation();
+            self.context_menu_at(event.position, window, cx);
+            return;
+        }
         window.focus(&self.focus, cx);
         let Some(pos) = self.index_at(event.position) else {
             return;
@@ -1145,7 +1282,17 @@ impl TextEditor {
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.drag_block(event.position, cx) {
+            return;
+        }
         let Some(anchor) = self.drag.clone() else {
+            if self.editor.config().rich {
+                let line = self.line_at_y(event.position.y).map(|(line, _)| line);
+                if line != self.hover_line {
+                    self.hover_line = line;
+                    cx.notify();
+                }
+            }
             return;
         };
         if event.pressed_button != Some(MouseButton::Left) {
@@ -1164,8 +1311,33 @@ impl TextEditor {
         });
     }
 
-    fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
-        self.drag = None;
+    /// The wheel scrolls a tall field first; at its ends the page scrolls.
+    fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(laid) = self.layout.as_ref() else {
+            return;
+        };
+        let max = (laid.height - laid.visible_height).max(px(0.0));
+        if max <= px(0.0) {
+            return;
+        }
+        let dy = event.delta.pixel_delta(laid.line_height).y;
+        let to = (self.scroll_y - dy).max(px(0.0)).min(max);
+        if to != self.scroll_y {
+            self.scroll_y = to;
+            self.follow_caret = false;
+            cx.stop_propagation();
+            cx.notify();
+        }
+    }
+
+    fn mouse_up(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.finish_block_drag(event.position, window, cx) {
+            return;
+        }
+        if self.drag.take().is_some() {
+            // The selection toolbar waits for the drag to end.
+            cx.notify();
+        }
     }
 
     // ── input method (UTF-16, over the text plus the composition) ────────
@@ -1419,7 +1591,7 @@ impl EntityInputHandler for TextEditor {
         let input = self.input_text();
         let laid = self.layout.as_ref()?;
         let lh = laid.line_height;
-        let scroll = point(laid.scroll_x, px(0.0));
+        let scroll = point(laid.scroll_x, laid.scroll_y);
         let start = self.input_point(utf16_to_utf8(&input, range.start))?;
         let end = self
             .input_point(utf16_to_utf8(&input, range.end))
@@ -1465,6 +1637,15 @@ impl EntityInputHandler for TextEditor {
 
 impl Render for TextEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused = self.focus.is_focused(window);
+        if !focused {
+            self.popup = None;
+        }
+        let handles = self.render_handle(cx);
+        let popup = self.render_popup(cx);
+        let toolbar = self.render_toolbar(window, cx);
+        let overlay = self.render_overlay();
+        let popup_a11y = self.popup_a11y();
         let theme = cx.theme();
         let c = theme.colors;
         let config = self.editor.config();
@@ -1474,14 +1655,13 @@ impl Render for TextEditor {
         if config.rich {
             focus_shadow.extend(theme.shadow(Elevation::Lifted));
         }
-        let focused = self.focus.is_focused(window);
         let role = if self.editor.config().multiline {
             Role::MultilineTextInput
         } else {
             Role::TextInput
         };
         let (runs, selection) = self.a11y_runs();
-        div()
+        let editor = div()
             .id("text-editor")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
@@ -1491,7 +1671,10 @@ impl Render for TextEditor {
             .when(!self.placeholder.is_empty(), |d| {
                 d.aria_placeholder(self.placeholder.clone())
             })
-            .a11y_synthetic_children(move |builder| a11y_children(builder, runs, selection))
+            .a11y_synthetic_children(move |builder| {
+                a11y_children(builder, runs, selection);
+                menus::a11y_popup(builder, popup_a11y.as_ref(), config.rich);
+            })
             .on_action(
                 cx.listener(|t, _: &MoveLeft, w, cx| t.step(Unit::Grapheme, false, false, w, cx)),
             )
@@ -1597,13 +1780,55 @@ impl Render for TextEditor {
             .on_action(cx.listener(|t, _: &CodeBlock, w, cx| {
                 t.format(w, cx, |e| e.toggle_block(&Block::code()))
             }))
+            .on_action(cx.listener(|t, _: &Dismiss, _, cx| {
+                if !t.popup_dismiss(cx) {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|t, _: &EditLink, w, cx| t.open_link_dialog(w, cx)))
+            .on_action(cx.listener(|t, _: &MentionSomeone, w, cx| t.mention_someone(w, cx)))
+            .on_action(cx.listener(|t, _: &MoveBlockUp, w, cx| {
+                t.format(w, cx, |e| {
+                    e.move_blocks(false);
+                })
+            }))
+            .on_action(cx.listener(|t, _: &MoveBlockDown, w, cx| {
+                t.format(w, cx, |e| {
+                    e.move_blocks(true);
+                })
+            }))
+            .on_action(
+                cx.listener(|t, _: &DuplicateBlock, w, cx| {
+                    t.format(w, cx, Editor::duplicate_blocks)
+                }),
+            )
+            .on_action(cx.listener(|t, _: &OpenContextMenu, w, cx| t.context_menu_at_caret(w, cx)))
+            .on_action(cx.listener(|t, _: &FocusToolbar, w, cx| t.focus_toolbar(w, cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|t, e: &MouseDownEvent, w, cx| {
+                    // Keep GPUI from focusing the editor again after the
+                    // menu took focus.
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    t.context_menu_at(e.position, w, cx);
+                }),
+            )
+            .on_hover(cx.listener(|t, &hovered: &bool, _, cx| {
+                if !hovered && t.block_drag.is_none() && t.hover_line.take().is_some() {
+                    cx.notify();
+                }
+            }))
+            .on_scroll(cx.listener(Self::wheel))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .cursor(CursorStyle::IBeam)
+            .relative()
             .w_full()
             .px(px(space::S3))
+            .when(config.rich, |d| d.pl(px(GUTTER)))
             .when(config.multiline, |d| d.py(px(space::S2)))
             .when(!config.multiline, |d| {
                 d.h(px(INPUT_HEIGHT)).flex().flex_col().justify_center()
@@ -1620,6 +1845,16 @@ impl Render for TextEditor {
             .text_color(c.text_primary)
             .when(focused, |d| d.shadow(focus_shadow))
             .child(EditorElement { view: cx.entity() })
+            .children(handles);
+        // Menus and dialogs sit beside the editor box, not inside it, so
+        // their keys never reach the editor's bindings.
+        div()
+            .relative()
+            .w_full()
+            .child(editor)
+            .children(popup)
+            .children(toolbar)
+            .children(overlay)
     }
 }
 
@@ -1677,6 +1912,7 @@ impl Element for EditorElement {
             &colors,
         ));
         let min_height = metrics.line_height * view.min_lines;
+        let max_fraction = view.max_height;
         let measured = Rc::new(RefCell::new(None));
         let mut layout = Style::default();
         layout.size.width = relative(1.0).into();
@@ -1687,7 +1923,11 @@ impl Element for EditorElement {
                 _ => px(480.0),
             });
             let laid = shape(&src, width, metrics, window);
-            let height = laid.height.max(min_height);
+            let mut height = laid.height.max(min_height);
+            if let Some(fraction) = max_fraction {
+                let max = (window.viewport_size().height * fraction).max(min_height);
+                height = height.min(max);
+            }
             *out.borrow_mut() = Some(laid);
             size(width, height)
         });
@@ -1750,6 +1990,23 @@ impl Element for EditorElement {
         } else {
             scroll_x = px(0.0);
         }
+        // A field at its maximum height scrolls up and down; typing or
+        // moving the caret brings the caret back into view.
+        let visible = bounds.size.height;
+        let mut scroll_y = view.scroll_y;
+        if view.follow_caret
+            && let Some(p) = caret_point
+        {
+            if p.y < scroll_y {
+                scroll_y = p.y;
+            }
+            if p.y + lh > scroll_y + visible {
+                scroll_y = p.y + lh - visible;
+            }
+        }
+        scroll_y = scroll_y
+            .min((laid.height - visible).max(px(0.0)))
+            .max(px(0.0));
         let selection = if editor.preedit().is_some() {
             Vec::new()
         } else {
@@ -1777,6 +2034,8 @@ impl Element for EditorElement {
         });
         laid.origin = bounds.origin;
         laid.scroll_x = scroll_x;
+        laid.scroll_y = scroll_y;
+        laid.visible_height = visible;
         PaintState {
             laid: Rc::new(laid),
             caret,
@@ -1805,7 +2064,7 @@ impl Element for EditorElement {
         let c = cx.theme().colors;
         let laid = state.laid.clone();
         let lh = laid.line_height;
-        let origin = bounds.origin - point(laid.scroll_x, px(0.0));
+        let origin = bounds.origin - point(laid.scroll_x, laid.scroll_y);
         let at = |b: &Bounds<Pixels>| Bounds::new(b.origin + origin, b.size);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for line in &laid.lines {
@@ -1853,10 +2112,26 @@ impl Element for EditorElement {
                 window.paint_quad(fill(at(caret), c.text_primary));
             }
         });
-        let scroll_x = laid.scroll_x;
+        // Touch and hold opens the context menu (touch screens).
+        let view = self.view.clone();
+        window.on_mouse_event(move |e: &LongPressEvent, phase, window, cx| {
+            if phase.bubble()
+                && e.phase == TouchPhase::Started
+                && bounds.contains(&e.start_position)
+                && !window.default_prevented()
+            {
+                window.prevent_default();
+                cx.stop_propagation();
+                let at = e.position;
+                view.update(cx, |t, cx| t.context_menu_at(at, window, cx));
+            }
+        });
+        let (scroll_x, scroll_y) = (laid.scroll_x, laid.scroll_y);
         self.view.update(cx, |view, _| {
             view.layout = Some(laid);
             view.scroll_x = scroll_x;
+            view.scroll_y = scroll_y;
+            view.follow_caret = false;
         });
     }
 }
@@ -2098,6 +2373,441 @@ mod tests {
                 assert_eq!(sel.range, 5..5);
             });
         });
+    }
+
+    struct People;
+
+    impl MentionSource for People {
+        fn search(&self, query: &str, _: &App) -> Vec<MentionOption> {
+            [
+                ("u1", "Mei Chen", "@mei"),
+                ("u2", "Mateo Silva", "@mateo"),
+                ("u3", "Aiko Tanaka", "@aiko"),
+            ]
+            .into_iter()
+            .filter(|(_, name, _)| name.to_lowercase().contains(&query.to_lowercase()))
+            .map(|(id, name, handle)| MentionOption {
+                mention: Mention::user(id, name),
+                detail: Some(handle.into()),
+            })
+            .collect()
+        }
+    }
+
+    fn options(view: &Entity<TextEditor>, cx: &mut VisualTestContext) -> Vec<String> {
+        view.read_with(cx, |v, _| v.popup_options())
+    }
+
+    /// Enter and Space click on key-up (menus, buttons): send both halves.
+    fn activate(cx: &mut VisualTestContext, key: &'static str) {
+        cx.simulate_keystrokes(key);
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse(key).expect("key"),
+        });
+        cx.run_until_parked();
+    }
+
+    fn editor_focused(view: &Entity<TextEditor>, cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, cx| view.read(cx).focus.is_focused(window))
+    }
+
+    #[gpui::test]
+    fn slash_menu_filters_as_you_type_and_turns_the_block(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, rich);
+        cx.simulate_input("hello");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("/");
+        assert!(view.read_with(cx, |v, _| v.popup_open()));
+        assert_eq!(
+            options(&view, cx).first().map(String::as_str),
+            Some(">Text")
+        );
+        cx.simulate_input("quo");
+        assert_eq!(options(&view, cx), [">Quote"]);
+        assert!(editor_focused(&view, cx), "focus never leaves the editor");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(debug(&view, cx), "hello\n> \n", "the /quo text is gone");
+        assert!(!view.read_with(cx, |v, _| v.popup_open()));
+        cx.simulate_input("cited");
+        assert_eq!(debug(&view, cx), "hello\n> cited\n");
+        // No match: Enter is a new line again.
+        cx.simulate_keystrokes("enter enter");
+        cx.simulate_input("/zzz");
+        assert!(options(&view, cx).is_empty());
+        cx.simulate_keystrokes("enter");
+        assert_eq!(debug(&view, cx), "hello\n> cited\n/zzz\n\n");
+    }
+
+    #[gpui::test]
+    fn slash_menu_keys_move_pick_and_close(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, rich);
+        cx.simulate_input("/");
+        cx.simulate_keystrokes("down down");
+        assert_eq!(options(&view, cx)[2], ">Numbered list");
+        cx.simulate_keystrokes("up up up");
+        assert!(
+            options(&view, cx)
+                .last()
+                .is_some_and(|o| o.starts_with('>')),
+            "wraps"
+        );
+        cx.simulate_keystrokes("escape");
+        assert!(!view.read_with(cx, |v, _| v.popup_open()));
+        cx.simulate_input("x");
+        assert!(
+            !view.read_with(cx, |v, _| v.popup_open()),
+            "stays closed for this /"
+        );
+        cx.simulate_keystrokes("backspace backspace");
+        cx.simulate_input("/b");
+        assert_eq!(
+            options(&view, cx).first().map(String::as_str),
+            Some(">Bulleted list")
+        );
+        cx.simulate_keystrokes("tab");
+        assert_eq!(debug(&view, cx), "- \n", "Tab picks too");
+        // A space ends the command.
+        cx.simulate_input("/bold now");
+        assert!(!view.read_with(cx, |v, _| v.popup_open()));
+    }
+
+    #[gpui::test]
+    fn mention_picker_inserts_a_chip(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, |cx| TextEditor::rich("Message", cx).mentions(People));
+        cx.simulate_input("hi @ma");
+        assert_eq!(options(&view, cx), [">Mateo Silva"]);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(
+            view.read_with(cx, |v, _| v.editor.plain_text()),
+            "hi @Mateo Silva "
+        );
+        // From the / menu: "Mention someone" types @ and opens the picker.
+        cx.simulate_input("/ment");
+        cx.simulate_keystrokes("enter");
+        assert_eq!(options(&view, cx).len(), 3);
+        cx.simulate_keystrokes("down enter");
+        assert_eq!(
+            view.read_with(cx, |v, _| v.editor.plain_text()),
+            "hi @Mateo Silva @Mateo Silva "
+        );
+    }
+
+    #[gpui::test]
+    fn context_menu_opens_by_keyboard_and_gives_focus_back(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, rich);
+        cx.simulate_input("hello");
+        cx.simulate_keystrokes("shift-f10");
+        let labels = view.read_with(cx, |v, cx| {
+            v.open_menu()
+                .map(|m| {
+                    m.read(cx)
+                        .items()
+                        .iter()
+                        .map(|i| format!("{}{}", i.label, if i.disabled { " (off)" } else { "" }))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        });
+        assert_eq!(
+            labels,
+            [
+                "Cut (off)",
+                "Copy (off)",
+                "Paste",
+                "Paste as plain text",
+                "Select all",
+                "Format",
+                "Turn into",
+                "Block"
+            ]
+        );
+        assert!(!editor_focused(&view, cx), "the menu has focus");
+        cx.simulate_keystrokes("escape");
+        assert!(!view.read_with(cx, |v, _| v.overlay_open()));
+        assert!(editor_focused(&view, cx));
+        // Turn into ▸ Quote, by keyboard only.
+        cx.simulate_keystrokes("shift-f10 end up right down down down");
+        assert_eq!(
+            view.read_with(cx, |v, cx| v
+                .open_menu()
+                .and_then(|m| m.read(cx).open_submenu())),
+            Some(6)
+        );
+        activate(cx, "enter");
+        assert_eq!(debug(&view, cx), "> hello\n");
+        assert!(editor_focused(&view, cx));
+        // ← closes the submenu, back on its item.
+        cx.simulate_keystrokes("shift-f10 end up right left");
+        assert_eq!(
+            view.read_with(cx, |v, cx| v
+                .open_menu()
+                .and_then(|m| m.read(cx).open_submenu())),
+            None
+        );
+        cx.simulate_keystrokes("escape");
+        assert!(editor_focused(&view, cx));
+    }
+
+    /// The composer inside a scrolling page, like the Gallery.
+    struct Page {
+        editor: Entity<TextEditor>,
+        scroll: gpui::ScrollHandle,
+        /// Scroll events that reached the page, whatever the hit test says.
+        seen: Rc<std::cell::Cell<usize>>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .id("page")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .child({
+                    let seen = self.seen.clone();
+                    gpui::canvas(
+                        |_, _, _| {},
+                        move |_, (), window, _| {
+                            let seen = seen.clone();
+                            window.on_mouse_event(move |_: &gpui::ScrollEvent, phase, _, _| {
+                                if phase == gpui::DispatchPhase::Bubble {
+                                    seen.set(seen.get() + 1);
+                                }
+                            });
+                        },
+                    )
+                    .size_0()
+                })
+                .child(div().h(px(150.0)))
+                .child(self.editor.clone())
+                .child(div().h(px(3000.0)))
+        }
+    }
+
+    #[gpui::test]
+    fn an_open_menu_stays_put_and_blocks_the_page_behind_it(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (page, cx) = cx.add_window_view(|_, cx| Page {
+            editor: cx.new(rich),
+            scroll: gpui::ScrollHandle::new(),
+            seen: Rc::default(),
+        });
+        cx.simulate_resize(size(px(800.0), px(600.0)));
+        let view = page.read_with(cx, |p, _| p.editor.clone());
+        cx.update(|window, cx| window.focus(&view.read(cx).focus.clone(), cx));
+        cx.run_until_parked();
+        cx.simulate_input("hello world");
+        let text_at = view
+            .read_with(cx, |v, _| v.caret_bounds(2))
+            .expect("laid out")
+            .center();
+        // Without a menu the page scrolls (so the counter below means something).
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(400.0), px(500.0)),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-10.0))),
+            ..Default::default()
+        });
+        assert_eq!(page.read_with(cx, |p, _| p.seen.get()), 1);
+        page.update(cx, |p, _| {
+            p.seen.set(0);
+            p.scroll.set_offset(point(px(0.0), px(0.0)));
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_down(text_at, MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(text_at, MouseButton::Right, gpui::Modifiers::none());
+        assert!(view.read_with(cx, |v, _| v.overlay_open()));
+        assert!(
+            !editor_focused(&view, cx),
+            "the menu keeps focus after a right-click"
+        );
+        cx.simulate_keystrokes("down down");
+        assert_eq!(
+            debug(&view, cx),
+            "hello world\n",
+            "arrows move in the menu, not the text"
+        );
+        let menu = cx.debug_bounds("context-menu").expect("menu drawn");
+        // Scrolling over the menu or the page moves neither.
+        for at in [menu.center(), point(px(400.0), px(500.0))] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(-200.0))),
+                ..Default::default()
+            });
+        }
+        assert_eq!(
+            page.read_with(cx, |p, _| p.seen.get()),
+            0,
+            "no scroll reached the page"
+        );
+        let offset = page.read_with(cx, |p, _| p.scroll.offset());
+        assert_eq!(offset.y, px(0.0), "the page did not scroll");
+        assert_eq!(
+            cx.debug_bounds("context-menu"),
+            Some(menu),
+            "the menu did not move"
+        );
+        // Moving the mouse over the text behind it does not select or hover.
+        cx.simulate_mouse_move(text_at, None, gpui::Modifiers::none());
+        assert!(view.read_with(cx, |v, _| v.hover_line.is_none()));
+        // A press outside closes the menu without touching the text.
+        let before = view.read_with(cx, |v, _| v.editor.selection());
+        cx.simulate_mouse_down(
+            point(px(700.0), px(560.0)),
+            MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        cx.simulate_mouse_up(
+            point(px(700.0), px(560.0)),
+            MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        assert!(!view.read_with(cx, |v, _| v.overlay_open()));
+        assert_eq!(view.read_with(cx, |v, _| v.editor.selection()), before);
+        assert!(editor_focused(&view, cx));
+    }
+
+    #[gpui::test]
+    fn a_long_message_scrolls_inside_the_composer(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (page, cx) = cx.add_window_view(|_, cx| Page {
+            editor: cx.new(rich),
+            scroll: gpui::ScrollHandle::new(),
+            seen: Rc::default(),
+        });
+        cx.simulate_resize(size(px(800.0), px(600.0)));
+        let view = page.read_with(cx, |p, _| p.editor.clone());
+        cx.update(|window, cx| window.focus(&view.read(cx).focus.clone(), cx));
+        cx.run_until_parked();
+        for _ in 0..40 {
+            cx.simulate_input("a line of a long message");
+            cx.simulate_keystrokes("shift-enter");
+        }
+        cx.simulate_input("the end");
+        cx.run_until_parked();
+        let geometry = |cx: &mut VisualTestContext| {
+            view.read_with(cx, |v, _| {
+                let laid = v.layout.as_ref().expect("laid out");
+                (laid.origin.y, laid.visible_height, laid.height, v.scroll_y)
+            })
+        };
+        let (top, visible, height, scrolled) = geometry(cx);
+        assert!(
+            visible <= px(240.0),
+            "at most 40 % of the window: {visible:?}"
+        );
+        assert!(height > visible * 2.0, "the text is taller than the box");
+        assert!(scrolled > px(0.0), "scrolled to the caret");
+        let end = view.read_with(cx, |v, _| v.editor.text().len() - 1);
+        let caret = view
+            .read_with(cx, |v, _| v.caret_bounds(end))
+            .expect("caret");
+        assert!(
+            caret.top() >= top && caret.bottom() <= top + visible + px(1.0),
+            "the caret is in view: {caret:?} in {top:?}+{visible:?}"
+        );
+        // The wheel scrolls the composer, not the page, until its top.
+        let over = point(px(400.0), top + visible / 2.0);
+        cx.simulate_event(gpui::ScrollEvent {
+            position: over,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(100.0))),
+            ..Default::default()
+        });
+        assert_eq!(geometry(cx).3, scrolled - px(100.0));
+        assert_eq!(page.read_with(cx, |p, _| p.seen.get()), 0);
+        cx.simulate_event(gpui::ScrollEvent {
+            position: over,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(5000.0))),
+            ..Default::default()
+        });
+        assert_eq!(geometry(cx).3, px(0.0));
+        cx.simulate_event(gpui::ScrollEvent {
+            position: over,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.0), px(50.0))),
+            ..Default::default()
+        });
+        assert_eq!(page.read_with(cx, |p, _| p.seen.get()), 1, "then the page");
+        // Typing brings the caret back.
+        cx.simulate_input("!");
+        cx.run_until_parked();
+        assert!(geometry(cx).3 > px(0.0));
+    }
+
+    #[gpui::test]
+    fn link_dialog_adds_edits_and_removes_links(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, rich);
+        cx.simulate_input("see docs");
+        cx.update(|_, cx| view.update(cx, |v, cx| v.update_editor(cx, |e| e.select(4, 8))));
+        cx.simulate_keystrokes("secondary-k");
+        assert!(view.read_with(cx, |v, _| v.link_dialog().is_some()));
+        cx.simulate_input("kizuna.app");
+        cx.simulate_keystrokes("enter");
+        assert!(view.read_with(cx, |v, _| v.link_dialog().is_none()));
+        assert!(editor_focused(&view, cx));
+        let link =
+            |cx: &mut VisualTestContext| view.read_with(cx, |v, _| v.editor.link_at_selection());
+        cx.update(|_, cx| view.update(cx, |v, cx| v.update_editor(cx, |e| e.move_to(6, false))));
+        assert_eq!(link(cx), Some((4..8, "https://kizuna.app".to_owned())));
+        // Editing shows the address; Esc changes nothing.
+        cx.simulate_keystrokes("secondary-k");
+        let shown = view.read_with(cx, |v, cx| {
+            v.link_dialog()
+                .map(|d| d.read(cx).field().read(cx).editor().plain_text())
+        });
+        assert_eq!(shown.as_deref(), Some("https://kizuna.app"));
+        cx.simulate_keystrokes("escape");
+        assert!(editor_focused(&view, cx));
+        assert_eq!(
+            link(cx).map(|(_, u)| u),
+            Some("https://kizuna.app".to_owned())
+        );
+        // An empty address removes it; a bad one is refused.
+        cx.simulate_keystrokes("secondary-k");
+        cx.simulate_input("not a link");
+        cx.simulate_keystrokes("enter");
+        assert!(
+            view.read_with(cx, |v, _| v.link_dialog().is_some()),
+            "refused"
+        );
+        cx.simulate_keystrokes("secondary-a backspace enter");
+        assert!(editor_focused(&view, cx));
+        cx.update(|_, cx| view.update(cx, |v, cx| v.update_editor(cx, |e| e.move_to(6, false))));
+        assert_eq!(link(cx), None);
+    }
+
+    #[gpui::test]
+    fn blocks_move_and_duplicate_by_keyboard(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, rich);
+        cx.simulate_input("one");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("- two");
+        cx.simulate_keystrokes("alt-shift-up");
+        assert_eq!(debug(&view, cx), "- two\none\n");
+        cx.simulate_keystrokes("alt-shift-down");
+        assert_eq!(debug(&view, cx), "one\n- two\n");
+        cx.simulate_keystrokes("secondary-d");
+        assert_eq!(debug(&view, cx), "one\n- two\n- two\n");
+        cx.simulate_keystrokes("secondary-z");
+        assert_eq!(debug(&view, cx), "one\n- two\n");
+        // Without a mention source @ is just a character.
+        cx.simulate_input(" @me");
+        assert!(!view.read_with(cx, |v, _| v.popup_open()));
+    }
+
+    #[gpui::test]
+    fn selection_toolbar_is_reachable_by_keyboard(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, rich);
+        cx.simulate_input("make it bold");
+        cx.update(|_, cx| view.update(cx, |v, cx| v.update_editor(cx, |e| e.select(8, 12))));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-f10");
+        assert!(!editor_focused(&view, cx), "focus is on the toolbar");
+        activate(cx, "enter");
+        cx.simulate_keystrokes("right");
+        activate(cx, "space");
+        assert_eq!(debug(&view, cx), "make it _**bold**_\n");
+        cx.simulate_keystrokes("escape");
+        assert!(editor_focused(&view, cx));
     }
 
     #[gpui::test]

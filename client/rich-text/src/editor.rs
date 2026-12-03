@@ -17,6 +17,11 @@ use crate::doc::Document;
 use crate::fragment::{Fragment, Inline, Line};
 use crate::schema::{Block, ListKind, MAX_INDENT, Mark, Marks, Mention, OBJECT};
 
+mod blocks;
+mod triggers;
+
+pub use triggers::{MAX_QUERY, Trigger, TriggerKind};
+
 /// What a field allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -1118,10 +1123,10 @@ fn mark_rule(before: &str) -> Option<MarkRule> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn rich(text: &str) -> Editor {
+    pub(crate) fn rich(text: &str) -> Editor {
         let mut e = Editor::new(Config::RICH);
         for c in text.chars() {
             e.insert_text(&c.to_string());
@@ -1129,7 +1134,7 @@ mod tests {
         e
     }
 
-    fn typed(e: &mut Editor, text: &str) {
+    pub(crate) fn typed(e: &mut Editor, text: &str) {
         for c in text.chars() {
             e.insert_text(&c.to_string());
         }

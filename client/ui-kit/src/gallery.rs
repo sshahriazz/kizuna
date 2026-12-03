@@ -11,6 +11,10 @@
 //!
 //! Text input (slice 1.4): a search field, a plain notes field and the rich
 //! composer; what the composer sends is shown as markdown underneath.
+//!
+//! Composer commands (slice 1.5): `/` and `@` menus (made-up people), the
+//! context menu, the selection toolbar, ⌘K links, the block handle and a
+//! custom `/shrug` command from the command registry.
 
 use gpui::{
     AnimationExt, AnyElement, App, Context, Div, Entity, FocusHandle, Hsla, InteractiveElement,
@@ -27,7 +31,8 @@ use crate::motion::{self, DURATIONS, EASINGS, SPRINGS};
 use crate::responsive::{SizeClass, is_short};
 use crate::shortcut_sheet::{SheetSlot, keycap};
 use crate::shortcuts;
-use crate::text_editor::{TextEditor, TextEditorEvent};
+use crate::text_editor::commands::{self as editor_commands, Command};
+use crate::text_editor::{MentionOption, MentionSource, TextEditor, TextEditorEvent};
 use crate::theme::{self, ActiveTheme, Theme, ThemePreference};
 use crate::tokens::{
     COLOR_TOKENS, Elevation, INK, LAYOUT, RADII, SCALE_STEPS, SCALES, SPACING, hsla, radius,
@@ -107,6 +112,38 @@ pub struct Gallery {
     _text_size: Subscription,
 }
 
+/// Made-up people for the `@` picker (never real accounts).
+struct MockPeople;
+
+const PEOPLE: [(&str, &str, &str); 8] = [
+    ("p1", "Mei Chen", "Design"),
+    ("p2", "Mateo Silva", "Engineering"),
+    ("p3", "Aiko Tanaka", "Research"),
+    ("p4", "Nikos Papadakis", "Support"),
+    ("p5", "Amara Okafor", "Product"),
+    ("p6", "Lukas Becker", "Engineering"),
+    ("p7", "Priya Raman", "Design"),
+    ("p8", "Sofia Rossi", "Marketing"),
+];
+
+impl MentionSource for MockPeople {
+    fn search(&self, query: &str, _: &App) -> Vec<MentionOption> {
+        let q = query.to_lowercase();
+        PEOPLE
+            .iter()
+            .filter(|(_, name, team)| {
+                q.is_empty()
+                    || name.to_lowercase().split(' ').any(|w| w.starts_with(&q))
+                    || team.to_lowercase().starts_with(&q)
+            })
+            .map(|&(id, name, team)| MentionOption {
+                mention: kizuna_rich_text::Mention::user(id, name),
+                detail: Some(team.into()),
+            })
+            .collect()
+    }
+}
+
 fn labels(items: impl IntoIterator<Item = &'static str>) -> Vec<SharedString> {
     items.into_iter().map(SharedString::from).collect()
 }
@@ -119,10 +156,19 @@ impl Gallery {
         let notes = cx.new(|cx| {
             TextEditor::multi_line("Notes", cx).placeholder("Plain text: formatting is not kept")
         });
+        // A custom command from the registry, as an app would add one.
+        editor_commands::register(
+            Command::custom("custom.shrug", "Shrug", "🤷", |e| {
+                e.insert_text("¯\\_(ツ)_/¯")
+            })
+            .keywords(&["shrug", "whatever", "emoticon"]),
+            cx,
+        );
         let composer = cx.new(|cx| {
             TextEditor::rich("Message", cx)
-                .placeholder("Message #design — try **bold**, - lists, > quotes, ```code")
+                .placeholder("Message #design — type / for commands, @ to mention")
                 .submit_on_enter(true)
+                .mentions(MockPeople)
         });
         let fields = [
             cx.subscribe(&search, |view, field, event: &TextEditorEvent, cx| {
@@ -1086,7 +1132,7 @@ impl Gallery {
                 field(
                     "h-composer",
                     "Rich (the composer)",
-                    "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from a browser, Docs or a code editor keeps the formatting; ⌘⇧V pastes plain text.",
+                    "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from a browser, Docs or a code editor keeps the formatting; ⌘⇧V pastes plain text. Type / for commands (try /shrug) and @ to mention someone (made-up people). Select text for the toolbar (Alt-F10 reaches it by keyboard), ⌘K adds a link, right-click or Shift-F10 opens the menu, drag the ⠿ handle or press ⌥⇧↑ ↓ to move blocks.",
                     &self.composer,
                 )
                 .child(sent),
@@ -1550,6 +1596,36 @@ mod tests {
     fn focused(view: &Entity<Gallery>, cx: &mut VisualTestContext) -> String {
         cx.update(|window, cx| view.read(cx).focused_name(window, cx))
             .unwrap_or_else(|| "nothing".into())
+    }
+
+    #[gpui::test]
+    fn an_open_context_menu_blocks_scrolling_the_gallery(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let composer = view.read_with(cx, |g, _| g.composer.clone());
+        // Scroll the composer into view, then open its menu with a right-click.
+        view.update(cx, |g, cx| {
+            g.scroll.scroll_to_item(0);
+            cx.notify();
+        });
+        cx.update(|window, cx| window.focus(&composer.read(cx).focus_handle().clone(), cx));
+        cx.run_until_parked();
+        let before = view.read_with(cx, |g, _| g.scroll.offset());
+        cx.simulate_keystrokes("shift-f10");
+        assert!(composer.read_with(cx, |c, _| c.overlay_open()));
+        let menu = cx.debug_bounds("context-menu").expect("menu drawn");
+        for p in [menu.center(), gpui::point(px(600.0), px(700.0))] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: p,
+                delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-300.0))),
+                ..Default::default()
+            });
+        }
+        assert_eq!(
+            view.read_with(cx, |g, _| g.scroll.offset()),
+            before,
+            "page still"
+        );
+        assert_eq!(cx.debug_bounds("context-menu"), Some(menu), "menu still");
     }
 
     /// Presses `key` and returns what has focus afterwards.
