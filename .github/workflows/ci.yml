@@ -46,7 +46,7 @@ jobs:
         with:
           tool: cargo-nextest
       - run: cargo clippy -p kizuna-desktop -p kizuna-ui-kit --all-targets -- -D warnings
-      # Includes the token snapshot test and the WCAG contrast checker (slice 1.1).
+      # Token snapshot + WCAG contrast checker (1.1); exact focus-order walks, F6, modal trap (1.2).
       - run: cargo nextest run -p kizuna-desktop -p kizuna-ui-kit
 
   # Licences (open-source-only policy), advisories, bans, sources.

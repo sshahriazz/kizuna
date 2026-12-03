@@ -4,22 +4,32 @@
 //! bundled fonts and the type ramp ([`typography`]), motion ([`motion`]), window
 //! size classes ([`responsive`]), the WCAG contrast checker ([`contrast`]) and the
 //! [`gallery`] that renders all of it. Views use these, never raw values.
+//!
+//! Slice 1.2: keyboard and focus ([`focus`]: roving lists, type-ahead, F6 regions,
+//! focus return, modal traps), the rebindable [`shortcuts`] registry and the ⌘/
+//! [`shortcut_sheet`].
 
 pub mod contrast;
+pub mod focus;
 pub mod fonts;
 pub mod gallery;
 pub mod motion;
 pub mod responsive;
+pub mod shortcut_sheet;
+pub mod shortcuts;
 pub mod theme;
 pub mod tokens;
 pub mod typography;
 
 pub use responsive::SizeClass;
+pub use shortcuts::Shortcut;
 pub use theme::{ActiveTheme, Theme, ThemePreference};
 pub use tokens::{Elevation, Variant};
 pub use typography::TypographyExt;
 
-use gpui::{App, KeyBinding, actions};
+use gpui::{App, Hsla, InteractiveElement, Styled as _, actions};
+
+use focus::{ROVING, ROVING_ROW};
 
 actions!(
     ui_kit,
@@ -27,21 +37,108 @@ actions!(
         /// Move keyboard focus to the next tab stop.
         FocusNext,
         /// Move keyboard focus to the previous tab stop.
-        FocusPrev
+        FocusPrev,
+        /// Move focus to the next pane of the window (F6).
+        NextRegion,
+        /// Move focus to the previous pane of the window (Shift-F6).
+        PrevRegion,
+        /// Next item in a list, menu or radio group.
+        SelectNext,
+        /// Previous item in a list, menu or radio group.
+        SelectPrev,
+        /// First item in a list.
+        SelectFirst,
+        /// Last item in a list.
+        SelectLast,
+        /// Close the topmost overlay, or go back (Esc).
+        Dismiss,
+        /// Open the keyboard shortcut sheet (⌘/).
+        ShowShortcuts
     ]
 );
 
-/// Key bindings every Kizuna window shares (focus navigation).
+/// Context predicate matching both roving list directions.
+const ANY_ROVING: &str = "Roving || RovingRow";
+
+/// The kit's shortcuts: moving around, lists, overlays.
 #[must_use]
-pub fn key_bindings() -> Vec<KeyBinding> {
+pub fn shortcuts() -> Vec<Shortcut> {
+    const GENERAL: &str = "General";
+    const MOVING: &str = "Moving around";
+    const LISTS: &str = "Lists, menus and options";
     vec![
-        KeyBinding::new("tab", FocusNext, None),
-        KeyBinding::new("shift-tab", FocusPrev, None),
+        Shortcut::new::<ShowShortcuts>(
+            "kit.shortcuts",
+            "Show keyboard shortcuts",
+            GENERAL,
+            "secondary-/",
+            None,
+        ),
+        Shortcut::new::<Dismiss>("kit.dismiss", "Close or go back", GENERAL, "escape", None),
+        Shortcut::new::<FocusNext>("kit.focus-next", "Next control", MOVING, "tab", None),
+        Shortcut::new::<FocusPrev>(
+            "kit.focus-prev",
+            "Previous control",
+            MOVING,
+            "shift-tab",
+            None,
+        ),
+        Shortcut::new::<NextRegion>("kit.region-next", "Next pane", MOVING, "f6", None),
+        Shortcut::new::<PrevRegion>("kit.region-prev", "Previous pane", MOVING, "shift-f6", None),
+        Shortcut::new::<SelectNext>("kit.list-next", "Next item", LISTS, "down", Some(ROVING)),
+        Shortcut::new::<SelectPrev>("kit.list-prev", "Previous item", LISTS, "up", Some(ROVING)),
+        Shortcut::new::<SelectNext>(
+            "kit.row-next",
+            "Next option",
+            LISTS,
+            "right",
+            Some(ROVING_ROW),
+        ),
+        Shortcut::new::<SelectPrev>(
+            "kit.row-prev",
+            "Previous option",
+            LISTS,
+            "left",
+            Some(ROVING_ROW),
+        ),
+        Shortcut::new::<SelectFirst>(
+            "kit.list-first",
+            "First item",
+            LISTS,
+            "home",
+            Some(ANY_ROVING),
+        ),
+        Shortcut::new::<SelectLast>("kit.list-last", "Last item", LISTS, "end", Some(ANY_ROVING)),
     ]
 }
 
-/// Sets the kit up: fonts, theme (following the OS), shared key bindings.
+/// A visible `glow-focus` ring when an element has keyboard focus (§11.1).
+///
+/// GPUI paints a shadow under the whole element, so the ring needs an opaque
+/// fill inside it: [`focus_glow`](Self::focus_glow) uses the hover fill (for
+/// transparent controls); elements with their own fill pass it to
+/// [`focus_glow_on`](Self::focus_glow_on) so focus never hides "selected".
+pub trait FocusGlow: InteractiveElement + Sized {
+    #[must_use]
+    fn focus_glow(self, theme: &Theme) -> Self {
+        self.focus_glow_on(theme, theme.colors.bg_hover)
+    }
+
+    #[must_use]
+    fn focus_glow_on(self, theme: &Theme, fill: Hsla) -> Self {
+        let glow = theme.shadow(Elevation::FocusGlow);
+        self.focus_visible(move |s| s.shadow(glow.clone()).bg(fill))
+    }
+}
+
+impl<E: InteractiveElement> FocusGlow for E {}
+
+/// Sets the kit up: fonts, theme (following the OS), the kit's shortcuts.
+///
+/// Apps add their own with [`shortcuts::register`] and then call
+/// [`shortcuts::apply`] once.
 pub fn init(cx: &mut App) {
     theme::init(cx);
-    cx.bind_keys(key_bindings());
+    shortcuts::register(cx, shortcuts());
+    shortcuts::apply(cx);
 }

@@ -107,7 +107,7 @@ cargo run -p kizuna-server -- config   # effective config + where every secret c
 just doctor     # checks all 7 dependencies once; exit 1 if a required one fails
 just serve      # http://127.0.0.1:7400/livez, /readyz and /diagz; telemetry to OpenObserve
 just desktop    # splash: server status, dependency checklist, Diagnostics panel, environment badge
-just gallery    # design-system Gallery (also Window → Gallery in the app): tokens, themes, type, depth, motion
+just gallery    # design-system Gallery (also Window → Gallery, ⌘⇧G in the app): tokens, themes, type, depth, motion, keyboard (⌘/ lists every shortcut)
 just e2e        # builds, runs doctor, starts serve, asserts /livez and /readyz
 ```
 

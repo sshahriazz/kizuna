@@ -5,6 +5,8 @@
 //! Slice 0.3: a Diagnostics panel (client/server versions, uptime, live server
 //! CPU/RSS, and the last request's trace ID, which opens the trace in OpenObserve).
 //! Slice 0.5: Diagnostics → "Open-source licences" ([`licences`]).
+//! Slice 1.2: every shortcut lives in the kit's registry; ⌘/ shows them all
+//! (also Help → Keyboard Shortcuts); the licences list has type-ahead.
 //! Phase 1 moves this into `features/onboarding` on top of `client/ui-kit`.
 
 pub mod licences;
@@ -13,35 +15,33 @@ pub mod logging;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, FocusHandle, FontWeight, Hsla, KeyBinding, Menu, MenuItem,
-    Role, ScrollStrategy, SharedString, Task, TitlebarOptions, UniformListScrollHandle, Window,
-    WindowBounds, WindowOptions, actions, div, prelude::*, px, size, uniform_list,
+    App, Bounds, ClipboardItem, Context, FocusHandle, FontWeight, Hsla, KeyDownEvent, Menu,
+    MenuItem, Role, ScrollStrategy, SharedString, Task, TitlebarOptions, UniformListScrollHandle,
+    Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, size, uniform_list,
 };
 use kizuna_client_core::health::{
     ServerStatus, TraceRef, fetch_diagnostics, fetch_status, server_url_from_env,
 };
 use kizuna_contract_health::{CheckState, Diagnostics, Overall, trace_url};
+use kizuna_ui_kit::focus::{ROVING, TypeAhead, typed_letter};
+use kizuna_ui_kit::shortcut_sheet::SheetSlot;
 use kizuna_ui_kit::tokens::Colors;
 use kizuna_ui_kit::{
-    ActiveTheme, Elevation, FocusNext, FocusPrev, SizeClass, Theme, TypographyExt, typography,
+    ActiveTheme, Dismiss, FocusGlow, FocusNext, FocusPrev, SelectFirst, SelectLast, SelectNext,
+    SelectPrev, Shortcut, ShowShortcuts, SizeClass, TypographyExt, shortcuts as registry,
+    typography,
 };
 use licences::LicencesModel;
 
 actions!(
     kizuna,
     [
+        /// Quit Kizuna.
         Quit,
-        OpenGallery,
-        Back,
-        SelectNext,
-        SelectPrev,
-        SelectFirst,
-        SelectLast
+        /// Open the design-system Gallery window.
+        OpenGallery
     ]
 );
-
-/// Key context of the licences screen (its arrow keys and Esc).
-const LICENCES_CONTEXT: &str = "Licences";
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const FETCH_TIMEOUT: Duration = Duration::from_millis(1_500);
@@ -307,10 +307,14 @@ pub struct SplashView {
     trace_link_focus: FocusHandle,
     copy_focus: FocusHandle,
     licences_button_focus: FocusHandle,
+    licences_back_focus: FocusHandle,
     licences_list_focus: FocusHandle,
     /// `Some` while the "Open-source licences" screen is shown.
     licences: Option<LicencesModel>,
     licences_scroll: UniformListScrollHandle,
+    /// Typing a crate name in the licences list jumps to it.
+    licence_search: TypeAhead,
+    sheet: SheetSlot,
     _poll: Option<Task<()>>,
 }
 
@@ -332,12 +336,15 @@ impl SplashView {
             diagnostics,
             last_trace,
             root_focus: cx.focus_handle().tab_stop(false),
-            trace_link_focus: cx.focus_handle().tab_index(0).tab_stop(true),
-            copy_focus: cx.focus_handle().tab_index(1).tab_stop(true),
-            licences_button_focus: cx.focus_handle().tab_index(2).tab_stop(true),
-            licences_list_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            trace_link_focus: cx.focus_handle().tab_stop(true),
+            copy_focus: cx.focus_handle().tab_stop(true),
+            licences_button_focus: cx.focus_handle().tab_stop(true),
+            licences_back_focus: cx.focus_handle().tab_stop(true),
+            licences_list_focus: cx.focus_handle().tab_stop(true),
             licences: None,
             licences_scroll: UniformListScrollHandle::new(),
+            licence_search: TypeAhead::default(),
+            sheet: SheetSlot::default(),
             _poll: None,
         }
     }
@@ -412,6 +419,33 @@ impl SplashView {
         self.licences.as_ref()
     }
 
+    /// The window's ⌘/ shortcut sheet.
+    #[must_use]
+    pub fn sheet(&self) -> &SheetSlot {
+        &self.sheet
+    }
+
+    fn toggle_sheet(&mut self, _: &ShowShortcuts, window: &mut Window, cx: &mut Context<Self>) {
+        self.sheet.toggle(|v: &mut Self| &mut v.sheet, window, cx);
+    }
+
+    /// Type-ahead in the licences list: jump to the next crate starting with it.
+    fn search_licences(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let (Some(typed), Some(model)) = (typed_letter(event), &self.licences) else {
+            return;
+        };
+        let names: Vec<&str> = (0..model.len())
+            .filter_map(|i| model.crate_at(i).map(|k| k.name.as_str()))
+            .collect();
+        let found =
+            self.licence_search
+                .find(typed, std::time::Instant::now(), &names, model.selected());
+        if let Some(index) = found {
+            self.select_licence(|m| m.select(index), cx);
+            cx.stop_propagation();
+        }
+    }
+
     /// Opens "Open-source licences" with the crate list focused.
     pub fn open_licences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.licences = Some(LicencesModel::embedded());
@@ -429,6 +463,7 @@ impl SplashView {
     }
 
     fn select_licence(&mut self, change: impl FnOnce(&mut LicencesModel), cx: &mut Context<Self>) {
+        self.licence_search.reset();
         if let Some(model) = &mut self.licences {
             change(model);
             self.licences_scroll
@@ -446,12 +481,6 @@ fn tone(c: &Colors, tone: Tone) -> Hsla {
         Tone::Bad => c.danger_text,
         Tone::Muted => c.text_muted,
     }
-}
-
-/// Keyboard focus style: the design's `glow-focus`.
-fn glow(theme: &Theme) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement + use<> {
-    let shadow = theme.shadow(Elevation::FocusGlow);
-    move |s| s.shadow(shadow)
 }
 
 impl SplashView {
@@ -495,7 +524,7 @@ impl SplashView {
                             .font_family(typography::MONO)
                             .text_color(c.accent_text)
                             .underline()
-                            .focus_visible(glow(&theme))
+                            .focus_glow(&theme)
                             .hover(move |s| s.bg(c.bg_hover))
                             .on_click(move |_, _, cx| cx.open_url(&url))
                             .child(id),
@@ -510,7 +539,7 @@ impl SplashView {
                             .rounded_sm()
                             .px_1()
                             .text_color(tone(&c, Tone::Muted))
-                            .focus_visible(glow(&theme))
+                            .focus_glow(&theme)
                             .hover(move |s| s.bg(c.bg_hover))
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()));
@@ -557,7 +586,7 @@ impl SplashView {
                             .rounded_sm()
                             .px_1()
                             .text_color(c.accent_text)
-                            .focus_visible(glow(&theme))
+                            .focus_glow(&theme)
                             .hover(move |s| s.bg(c.bg_hover))
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.open_licences(window, cx);
@@ -573,7 +602,7 @@ impl SplashView {
         model: &LicencesModel,
         class: SizeClass,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
         let c = theme.colors;
         let compact = class == SizeClass::Compact;
@@ -637,8 +666,10 @@ impl SplashView {
 
         div()
             .id("licences-screen")
-            .key_context(LICENCES_CONTEXT)
-            .on_action(cx.listener(|view, _: &Back, window, cx| view.close_licences(window, cx)))
+            // The kit's list keys (↑ ↓ Home End) and Esc; letters jump by name.
+            .key_context(ROVING)
+            .on_action(cx.listener(|view, _: &Dismiss, window, cx| view.close_licences(window, cx)))
+            .on_key_down(cx.listener(Self::search_licences))
             .on_action(cx.listener(|view, _: &SelectNext, _, cx| {
                 view.select_licence(|m| m.move_by(1), cx);
             }))
@@ -663,6 +694,7 @@ impl SplashView {
                     .child(
                         div()
                             .id("licences-back")
+                            .track_focus(&self.licences_back_focus)
                             .role(Role::Button)
                             .aria_label("Back")
                             .aria_keyshortcuts("Escape")
@@ -671,6 +703,7 @@ impl SplashView {
                             .px_1()
                             .text_color(c.accent_text)
                             .hover(move |s| s.bg(c.bg_hover))
+                            .focus_glow(&theme)
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.close_licences(window, cx);
                             }))
@@ -712,7 +745,7 @@ impl SplashView {
                             .rounded_md()
                             .border_1()
                             .border_color(c.border_strong)
-                            .focus_visible(move |s| s.border_color(c.focus_ring))
+                            .focus_glow_on(&theme, c.bg_app)
                             .child(list),
                     )
                     .child(
@@ -760,6 +793,7 @@ impl Render for SplashView {
                 .track_focus(&self.root_focus)
                 .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
                 .on_action(|_: &FocusPrev, window, cx| window.focus_prev(cx))
+                .on_action(cx.listener(Self::toggle_sheet))
                 .size_full()
                 .p(px(if class == SizeClass::Compact {
                     16.
@@ -770,6 +804,7 @@ impl Render for SplashView {
                 .text_color(c.text_primary)
                 .type_style(&typography::BODY)
                 .child(screen)
+                .children(self.sheet.render())
                 .into_any_element();
         }
         let panel = self.panel();
@@ -804,6 +839,7 @@ impl Render for SplashView {
             .track_focus(&self.root_focus)
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrev, window, cx| window.focus_prev(cx))
+            .on_action(cx.listener(Self::toggle_sheet))
             .size_full()
             .flex()
             .flex_col()
@@ -873,23 +909,32 @@ impl Render for SplashView {
                     .children(rows),
             )
             .child(self.render_diagnostics(cx))
+            .children(self.sheet.render())
             .into_any_element()
     }
 }
 
-/// Application-wide key bindings: Quit and keyboard focus navigation.
+/// The app's own shortcuts (the kit adds moving around, lists and overlays).
 #[must_use]
-pub fn key_bindings() -> Vec<KeyBinding> {
-    let mut bindings = kizuna_ui_kit::key_bindings();
-    bindings.extend([
-        KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("escape", Back, Some(LICENCES_CONTEXT)),
-        KeyBinding::new("down", SelectNext, Some(LICENCES_CONTEXT)),
-        KeyBinding::new("up", SelectPrev, Some(LICENCES_CONTEXT)),
-        KeyBinding::new("home", SelectFirst, Some(LICENCES_CONTEXT)),
-        KeyBinding::new("end", SelectLast, Some(LICENCES_CONTEXT)),
-    ]);
-    bindings
+pub fn shortcuts() -> Vec<Shortcut> {
+    const APP: &str = "Application";
+    vec![
+        Shortcut::new::<Quit>("app.quit", "Quit Kizuna", APP, "secondary-q", None),
+        Shortcut::new::<OpenGallery>(
+            "app.gallery",
+            "Open the Gallery",
+            APP,
+            "secondary-shift-g",
+            None,
+        ),
+    ]
+}
+
+/// Theme, fonts and every shortcut (kit + app) bound from the registry.
+pub fn init(cx: &mut App) {
+    kizuna_ui_kit::init(cx);
+    registry::register(cx, shortcuts());
+    registry::apply(cx);
 }
 
 /// Starts the desktop application and blocks until it quits.
@@ -905,12 +950,11 @@ pub fn run() {
             eprintln!("kizuna-desktop: cannot render text (GPUI text system missing); exiting");
             std::process::exit(1);
         }
-        kizuna_ui_kit::theme::init(cx);
+        init(cx);
         let missing = kizuna_ui_kit::fonts::missing_families(cx);
         if !missing.is_empty() {
             log::warn!("bundled fonts not available: {missing:?}; falling back to system fonts");
         }
-        cx.bind_keys(key_bindings());
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         cx.on_action(|_: &OpenGallery, cx: &mut App| {
             if let Err(err) = kizuna_ui_kit::gallery::open(cx) {
@@ -926,6 +970,12 @@ pub fn run() {
             Menu {
                 name: "Window".into(),
                 items: vec![MenuItem::action("Gallery", OpenGallery)],
+                disabled: false,
+            },
+            // Menus show each action's keys from the registry's bindings.
+            Menu {
+                name: "Help".into(),
+                items: vec![MenuItem::action("Keyboard Shortcuts", ShowShortcuts)],
                 disabled: false,
             },
         ]);
@@ -1050,7 +1100,7 @@ mod tests {
 
     #[gpui::test]
     fn splash_window_renders_server_status(cx: &mut gpui::TestAppContext) {
-        cx.update(kizuna_ui_kit::theme::init);
+        cx.update(init);
         let readiness = Readiness::new("0.1.0", vec![check("postgres", true, CheckState::Ok)]);
         let window = cx.add_window(|_, cx| {
             SplashView::with_status(
@@ -1189,8 +1239,7 @@ mod tests {
 
     #[gpui::test]
     fn tab_reaches_the_trace_link_then_copy(cx: &mut gpui::TestAppContext) {
-        cx.update(kizuna_ui_kit::theme::init);
-        cx.update(|cx| cx.bind_keys(key_bindings()));
+        cx.update(init);
         let (view, cx) = cx.add_window_view(|_, cx| {
             SplashView::with_status(
                 AppIdentity::current(),
@@ -1229,8 +1278,7 @@ mod tests {
 
     #[gpui::test]
     fn licences_screen_opens_from_the_keyboard_and_esc_goes_back(cx: &mut gpui::TestAppContext) {
-        cx.update(kizuna_ui_kit::theme::init);
-        cx.update(|cx| cx.bind_keys(key_bindings()));
+        cx.update(init);
         let (view, cx) = cx.add_window_view(|_, cx| {
             SplashView::with_status(
                 AppIdentity::current(),
@@ -1272,11 +1320,92 @@ mod tests {
         cx.simulate_keystrokes("home down");
         cx.update(|_, cx| assert_eq!(view.read(cx).licences().unwrap().selected(), 1));
 
+        // Type-ahead: a letter jumps to the next crate whose name starts with it.
+        cx.simulate_keystrokes("s");
+        cx.update(|_, cx| {
+            let model = view.read(cx).licences().unwrap();
+            let name = &model.crate_at(model.selected()).unwrap().name;
+            assert!(name.starts_with('s'), "jumped to {name}");
+        });
+
+        // The Back button is a tab stop before the list.
+        cx.simulate_keystrokes("shift-tab");
+        cx.update(|window, cx| {
+            assert!(view.read(cx).licences_back_focus.is_focused(window));
+        });
+        cx.simulate_keystrokes("tab");
+
         cx.simulate_keystrokes("escape");
         cx.update(|window, cx| {
             let v = view.read(cx);
             assert!(v.licences().is_none(), "Esc closes the screen");
             assert!(v.licences_button_focus.is_focused(window), "focus returns");
+        });
+    }
+
+    #[gpui::test]
+    fn every_shortcut_is_free_of_conflicts_on_every_os(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        cx.update(|cx| {
+            let registry = cx.global::<kizuna_ui_kit::shortcuts::ShortcutRegistry>();
+            for os in [
+                gpui::OperatingSystem::Mac,
+                gpui::OperatingSystem::Windows,
+                gpui::OperatingSystem::Linux,
+            ] {
+                assert_eq!(registry.conflicts(os), [], "{os:?}");
+            }
+            assert!(registry.get("app.quit").is_some());
+            assert!(registry.get("kit.shortcuts").is_some());
+        });
+    }
+
+    #[gpui::test]
+    fn the_shortcut_sheet_opens_over_the_splash_and_esc_restores_focus(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(init);
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            SplashView::with_status(
+                AppIdentity::current(),
+                URL.into(),
+                ServerStatus::Unknown,
+                Some(diagnostics(true)),
+                Some(trace()),
+                cx,
+            )
+        });
+        cx.update(|window, cx| {
+            let copy = view.read(cx).copy_focus.clone();
+            window.focus(&copy, cx);
+        });
+        cx.run_until_parked();
+        let sheet_keys = if cfg!(target_os = "macos") {
+            "cmd-/"
+        } else {
+            "ctrl-/"
+        };
+        cx.simulate_keystrokes(sheet_keys);
+        cx.update(|window, cx| {
+            let v = view.read(cx);
+            let sheet = v.sheet().sheet().expect("sheet open");
+            assert!(sheet.read(cx).container().contains_focused(window, cx));
+            let labels: Vec<_> = sheet
+                .read(cx)
+                .entries()
+                .iter()
+                .map(|e| e.label.clone())
+                .collect();
+            assert!(
+                labels.iter().any(|l| l == "Quit Kizuna"),
+                "app shortcuts listed"
+            );
+        });
+        cx.simulate_keystrokes("escape");
+        cx.update(|window, cx| {
+            let v = view.read(cx);
+            assert!(!v.sheet().is_open());
+            assert!(v.copy_focus.is_focused(window), "focus returns to Copy");
         });
     }
 

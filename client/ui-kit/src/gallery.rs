@@ -4,6 +4,10 @@
 //! Responsive (§5.1): wide windows get a section index beside the content;
 //! medium and compact windows stack everything in one column, and every grid
 //! wraps, so nothing scrolls sideways down to the 360-px minimum width.
+//!
+//! Keyboard (§11, slice 1.2): everything works without a pointer. The theme
+//! switch and the section index are one tab stop each (arrows inside, letters
+//! jump); F6 cycles header → sections → content; ⌘/ opens the shortcut sheet.
 
 use gpui::{
     AnimationExt, AnyElement, App, Context, Div, FocusHandle, Hsla, InteractiveElement,
@@ -13,25 +17,38 @@ use gpui::{
 };
 
 use crate::contrast::{self, Kind};
+use crate::focus::{self, Axis, Regions, RovingList};
 use crate::motion::{self, DURATIONS, EASINGS, SPRINGS};
 use crate::responsive::{SizeClass, is_short};
+use crate::shortcut_sheet::{SheetSlot, keycap};
+use crate::shortcuts;
 use crate::theme::{self, ActiveTheme, Theme, ThemePreference};
 use crate::tokens::{
     COLOR_TOKENS, Elevation, INK, LAYOUT, RADII, SCALE_STEPS, SCALES, SPACING, hsla, radius,
     shadow_token, space,
 };
 use crate::typography::{self, TYPE_STYLES, TypographyExt};
-use crate::{FocusNext, FocusPrev};
+use crate::{FocusGlow, FocusNext, FocusPrev, NextRegion, PrevRegion, ShowShortcuts};
 
 /// Gallery sections, in order (also the targets of the section index).
-pub const SECTIONS: [&str; 6] = [
+pub const SECTIONS: [&str; 7] = [
     "Colours",
     "Contrast",
     "Type",
     "Spacing and shape",
     "Depth",
     "Motion",
+    "Keyboard",
 ];
+
+/// The demo list on the Keyboard page (type a letter to jump).
+pub const CHANNELS: [&str; 6] = ["general", "design", "dev-ops", "deploys", "music", "random"];
+
+/// The window's panes, in F6 order.
+pub const REGIONS: [&str; 3] = [HEADER, INDEX, CONTENT];
+const HEADER: &str = "Header";
+const INDEX: &str = "Sections";
+const CONTENT: &str = "Content";
 
 /// Elevations shown on the Depth page, with a short label.
 const DEPTH: [(Elevation, &str); 8] = [
@@ -47,11 +64,17 @@ const DEPTH: [(Elevation, &str); 8] = [
 
 pub struct Gallery {
     root_focus: FocusHandle,
-    theme_focus: [FocusHandle; 4],
-    section_focus: [FocusHandle; SECTIONS.len()],
+    regions: Regions,
+    themes: RovingList,
+    index: RovingList,
+    channels: RovingList,
     press_focus: FocusHandle,
     play_focus: FocusHandle,
     spring_focus: FocusHandle,
+    sheet_button: FocusHandle,
+    sheet: SheetSlot,
+    presses: usize,
+    opened_channel: Option<usize>,
     /// Bumped by "Play": a new animation id restarts every easing demo.
     play_generation: usize,
     springs_on: bool,
@@ -59,25 +82,43 @@ pub struct Gallery {
     /// Size class of the last render (read by tests).
     size_class: SizeClass,
     _appearance: Subscription,
+    _focus_lost: Subscription,
+}
+
+fn labels(items: impl IntoIterator<Item = &'static str>) -> Vec<SharedString> {
+    items.into_iter().map(SharedString::from).collect()
 }
 
 impl Gallery {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let stop = |cx: &mut Context<Self>, index: isize| {
-            cx.focus_handle().tab_index(index).tab_stop(true)
-        };
+        let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         Self {
             root_focus: cx.focus_handle(),
-            theme_focus: std::array::from_fn(|i| stop(cx, i as isize)),
-            section_focus: std::array::from_fn(|i| stop(cx, 10 + i as isize)),
-            press_focus: stop(cx, 20),
-            play_focus: stop(cx, 21),
-            spring_focus: stop(cx, 22),
+            regions: Regions::new(&REGIONS, cx),
+            themes: RovingList::new(
+                labels(ThemePreference::ALL.iter().map(|p| p.label())),
+                true,
+                cx,
+            ),
+            index: RovingList::new(labels(SECTIONS), false, cx),
+            channels: RovingList::new(labels(CHANNELS), false, cx),
+            press_focus: stop(cx),
+            play_focus: stop(cx),
+            spring_focus: stop(cx),
+            sheet_button: stop(cx),
+            sheet: SheetSlot::default(),
+            presses: 0,
+            opened_channel: None,
             play_generation: 0,
             springs_on: false,
             scroll: ScrollHandle::new(),
             size_class: SizeClass::of(window),
             _appearance: theme::follow_system_appearance(window, cx),
+            // A pane vanished with focus in it (the index in a narrowing
+            // window): continue in the content instead of nowhere.
+            _focus_lost: cx.on_focus_lost(window, |view, window, cx| {
+                view.regions.focus(CONTENT, window, cx);
+            }),
         }
     }
 
@@ -92,12 +133,67 @@ impl Gallery {
     }
 
     #[must_use]
-    pub fn theme_focus(&self, preference: ThemePreference) -> &FocusHandle {
-        let index = ThemePreference::ALL
-            .iter()
-            .position(|p| *p == preference)
-            .unwrap_or(0);
-        &self.theme_focus[index]
+    pub fn sheet(&self) -> &SheetSlot {
+        &self.sheet
+    }
+
+    #[must_use]
+    pub fn opened_channel(&self) -> Option<&'static str> {
+        self.opened_channel.map(|i| CHANNELS[i])
+    }
+
+    #[must_use]
+    pub fn presses(&self) -> usize {
+        self.presses
+    }
+
+    #[must_use]
+    pub fn play_generation(&self) -> usize {
+        self.play_generation
+    }
+
+    #[must_use]
+    pub fn springs_on(&self) -> bool {
+        self.springs_on
+    }
+
+    /// The region holding focus (`"Header"`, `"Sections"`, `"Content"`).
+    #[must_use]
+    pub fn current_region(&self, window: &Window, cx: &App) -> Option<&'static str> {
+        self.regions.current(window, cx)
+    }
+
+    /// A stable name for the focused control, e.g. `"theme:Dark"`,
+    /// `"section:Type"`, `"channel:design"`, `"sheet:close"` (for tests and the
+    /// a11y inspector).
+    #[must_use]
+    pub fn focused_name(&self, window: &Window, cx: &App) -> Option<String> {
+        if let Some(sheet) = self.sheet.sheet() {
+            return sheet
+                .read(cx)
+                .focused_name(window)
+                .map(|n| format!("sheet:{n}"));
+        }
+        let lists = [
+            ("theme", &self.themes),
+            ("section", &self.index),
+            ("channel", &self.channels),
+        ];
+        for (kind, list) in lists {
+            if let Some(i) = list.focused(window) {
+                return Some(format!("{kind}:{}", list.labels()[i]));
+            }
+        }
+        [
+            ("press", &self.press_focus),
+            ("play", &self.play_focus),
+            ("springs", &self.spring_focus),
+            ("shortcuts", &self.sheet_button),
+            ("root", &self.root_focus),
+        ]
+        .into_iter()
+        .find(|(_, h)| h.is_focused(window))
+        .map(|(name, _)| name.to_owned())
     }
 
     fn page_padding(&self) -> f32 {
@@ -117,7 +213,6 @@ fn control(
     theme: &Theme,
 ) -> Stateful<Div> {
     let c = theme.colors;
-    let glow = theme.shadow(Elevation::FocusGlow);
     div()
         .id(id)
         .track_focus(focus)
@@ -128,7 +223,7 @@ fn control(
         .rounded(px(radius::MD))
         .type_style(&typography::BODY_STRONG)
         .hover(move |s| s.bg(c.bg_hover))
-        .focus_visible(move |s| s.shadow(glow.clone()))
+        .focus_glow(theme)
 }
 
 fn heading(text: &'static str, id: &'static str) -> Stateful<Div> {
@@ -214,7 +309,7 @@ impl Gallery {
                         let selected = preference == current;
                         control(
                             ("theme", i),
-                            &self.theme_focus[i],
+                            &self.themes.handle(i),
                             Role::RadioButton,
                             &theme,
                         )
@@ -233,12 +328,23 @@ impl Gallery {
                                 .font_weight(gpui::FontWeight(600.0))
                         })
                         .when(!selected, |d| d.text_color(c.text_secondary))
+                        .focus_glow_on(&theme, if selected { c.bg_selected } else { c.bg_hover })
                         .on_click(move |_, _, cx| theme::set_preference(preference, cx))
                         .child(preference.label())
                     }),
             );
+        // Arrows move and select (WAI-ARIA radio group); the group is one tab stop.
+        let switch = focus::roving(
+            switch,
+            Axis::Horizontal,
+            |g: &mut Self| &mut g.themes,
+            |_, i, _, cx| theme::set_preference(ThemePreference::ALL[i], cx),
+            cx,
+        );
 
         div()
+            .id("gallery-header")
+            .track_focus(self.regions.container(HEADER))
             .flex()
             .flex_wrap()
             .items_center()
@@ -282,8 +388,9 @@ impl Gallery {
     fn render_index(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
         let c = theme.colors;
-        div()
+        let nav = div()
             .id("section-index")
+            .track_focus(self.regions.container(INDEX))
             .role(Role::Navigation)
             .aria_label("Sections")
             .flex_none()
@@ -297,8 +404,10 @@ impl Gallery {
             .border_color(c.border_subtle)
             .bg(c.bg_sidebar)
             .children(SECTIONS.iter().enumerate().map(|(i, &title)| {
-                control(("section", i), &self.section_focus[i], Role::Link, &theme)
+                control(("section", i), &self.index.handle(i), Role::Link, &theme)
                     .aria_label(format!("Go to {title}"))
+                    .aria_position_in_set(i + 1)
+                    .aria_size_of_set(SECTIONS.len())
                     .type_style(&typography::SMALL)
                     .text_color(c.text_secondary)
                     .on_click(cx.listener(move |view, _, _, cx| {
@@ -306,7 +415,15 @@ impl Gallery {
                         cx.notify();
                     }))
                     .child(title)
-            }))
+            }));
+        // ↑ ↓ Home End move; a letter jumps ("m" → Motion); Enter scrolls there.
+        focus::roving(
+            nav,
+            Axis::Vertical,
+            |g: &mut Self| &mut g.index,
+            |_, _, _, _| {},
+            cx,
+        )
     }
 
     fn section(&self, index: usize, theme: &Theme, body: impl IntoElement) -> AnyElement {
@@ -317,6 +434,7 @@ impl Gallery {
             "h-spacing",
             "h-depth",
             "h-motion",
+            "h-keyboard",
         ];
         div()
             .flex()
@@ -583,10 +701,10 @@ impl Gallery {
             .child(layout)
     }
 
-    fn depth(&self, theme: &Theme) -> impl IntoElement {
+    fn depth(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = &cx.theme().clone();
         let c = theme.colors;
         let pressed = theme.shadow(Elevation::Pressed);
-        let glow = theme.shadow(Elevation::FocusGlow);
         let cards = DEPTH.iter().map(|&(elevation, label)| {
             let surface = match elevation {
                 Elevation::Overlay | Elevation::Modal | Elevation::Drag => c.bg_overlay,
@@ -644,8 +762,17 @@ impl Gallery {
             .shadow(theme.shadow(Elevation::Button))
             .hover(move |s| s.bg(c.accent_solid_hover))
             .active(move |s| s.shadow(pressed.clone()).top(px(1.0)))
-            .focus_visible(move |s| s.shadow(glow.clone()))
+            .focus_glow_on(theme, c.accent_solid)
+            .on_click(cx.listener(|view, _, _, cx| {
+                view.presses += 1;
+                cx.notify();
+            }))
             .child("Press me");
+        let presses = match self.presses {
+            0 => "Not pressed yet".to_owned(),
+            1 => "Pressed once".to_owned(),
+            n => format!("Pressed {n} times"),
+        };
         div()
             .flex()
             .flex_col()
@@ -664,7 +791,173 @@ impl Gallery {
                     .bg(c.bg_app)
                     .children(cards),
             )
-            .child(div().flex().child(button))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(space::S3))
+                    .child(button)
+                    .child(caption(presses, c.text_muted)),
+            )
+    }
+
+    /// The keyboard walkthrough: how to drive everything without a pointer.
+    fn keyboard(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = cx.theme().clone();
+        let c = theme.colors;
+        let keys = |ids: &[&str], cx: &App| -> Vec<String> {
+            ids.iter()
+                .filter_map(|id| shortcuts::display(cx, id))
+                .collect()
+        };
+        let steps: [(&str, Vec<String>); 6] = [
+            (
+                "Move between controls",
+                keys(&["kit.focus-next", "kit.focus-prev"], cx),
+            ),
+            (
+                "Move inside a list or option group (one tab stop each)",
+                keys(
+                    &[
+                        "kit.list-prev",
+                        "kit.list-next",
+                        "kit.row-prev",
+                        "kit.row-next",
+                        "kit.list-first",
+                        "kit.list-last",
+                    ],
+                    cx,
+                ),
+            ),
+            (
+                "Jump to an item: type its first letters",
+                vec!["a–z".into()],
+            ),
+            (
+                "Move between panes (header, sections, content)",
+                keys(&["kit.region-next", "kit.region-prev"], cx),
+            ),
+            ("Show every shortcut", keys(&["kit.shortcuts"], cx)),
+            (
+                "Close an overlay; focus goes back",
+                keys(&["kit.dismiss"], cx),
+            ),
+        ];
+        let steps =
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::S2))
+                .children(steps.into_iter().enumerate().map(|(i, (what, caps))| {
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(space::S2))
+                        .child(
+                            div()
+                                .flex_basis(px(320.0))
+                                .flex_grow(1.0)
+                                .type_style(&typography::BODY)
+                                .child(format!("{}. {what}", i + 1)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap(px(space::S1))
+                                .children(caps.into_iter().map(|k| keycap(k, &theme))),
+                        )
+                }));
+
+        let sheet_keys = shortcuts::display(cx, "kit.shortcuts").unwrap_or_default();
+        let sheet_button = control("show-shortcuts", &self.sheet_button, Role::Button, &theme)
+            .aria_label("Show keyboard shortcuts")
+            .aria_keyshortcuts(shortcuts::aria_keys(cx, "kit.shortcuts").unwrap_or_default())
+            .flex()
+            .items_center()
+            .gap(px(space::S2))
+            .bg(c.bg_hover)
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.sheet.toggle(|g: &mut Self| &mut g.sheet, window, cx);
+            }))
+            .child("Show keyboard shortcuts")
+            .child(keycap(sheet_keys, &theme));
+
+        let opened = self.opened_channel;
+        let channel_list = div()
+            .id("channel-demo")
+            .role(Role::ListBox)
+            .aria_label("Demo channels")
+            .flex()
+            .flex_col()
+            .gap(px(space::S0_5))
+            .p(px(space::S2))
+            .max_w(px(320.0))
+            .rounded(px(radius::LG))
+            .border_1()
+            .border_color(c.border_subtle)
+            .bg(c.bg_sidebar)
+            .children(CHANNELS.iter().enumerate().map(|(i, &name)| {
+                let selected = opened == Some(i);
+                control(
+                    ("channel", i),
+                    &self.channels.handle(i),
+                    Role::ListBoxOption,
+                    &theme,
+                )
+                .aria_label(format!("# {name}"))
+                .aria_selected(selected)
+                .aria_position_in_set(i + 1)
+                .aria_size_of_set(CHANNELS.len())
+                .type_style(&typography::BODY)
+                .when(selected, |d| d.bg(c.bg_selected).text_color(c.text_primary))
+                .when(!selected, |d| d.text_color(c.text_secondary))
+                .focus_glow_on(&theme, if selected { c.bg_selected } else { c.bg_hover })
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.opened_channel = Some(i);
+                    cx.notify();
+                }))
+                .child(format!("# {name}"))
+            }));
+        let channel_list = focus::roving(
+            channel_list,
+            Axis::Vertical,
+            |g: &mut Self| &mut g.channels,
+            |_, _, _, _| {},
+            cx,
+        );
+        let status = match self.opened_channel {
+            Some(i) => format!("Opened #{}", CHANNELS[i]),
+            None => "Nothing opened yet: Enter or Space opens the focused channel".to_owned(),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(space::S4))
+            .child(caption(
+                "Everything in Kizuna works without a pointer. A visible glow marks keyboard focus.",
+                c.text_muted,
+            ))
+            .child(steps)
+            .child(div().flex().child(sheet_button))
+            .child(div().type_style(&typography::TITLE_3).child("Try it: a channel list"))
+            .child(caption(
+                "Tab into the list, move with ↑ ↓ Home End, type \"m\" for #music or \"dep\" for #deploys.",
+                c.text_muted,
+            ))
+            .child(channel_list)
+            .child(
+                div()
+                    .id("channel-status")
+                    .role(Role::Status)
+                    .aria_label(status.clone())
+                    .type_style(&typography::SMALL)
+                    .text_color(c.text_secondary)
+                    .child(status),
+            )
     }
 
     fn motion(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -805,6 +1098,16 @@ impl Gallery {
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.size_class = SizeClass::of(window);
+        for list in [&mut self.themes, &mut self.index, &mut self.channels] {
+            list.sync(window);
+        }
+        // The theme switch's tab stop is the selected theme (unless it has focus).
+        if self.themes.focused(window).is_none() {
+            let current = theme::preference(cx);
+            if let Some(i) = ThemePreference::ALL.iter().position(|p| *p == current) {
+                self.themes.select(i);
+            }
+        }
         let theme = cx.theme().clone();
         let c = theme.colors;
         let header = self.render_header(window, cx);
@@ -813,11 +1116,15 @@ impl Render for Gallery {
             self.section(1, &theme, Self::contrast(&theme)),
             self.section(2, &theme, Self::type_ramp(&theme)),
             self.section(3, &theme, Self::spacing_and_shape(&theme)),
-            self.section(4, &theme, self.depth(&theme)),
+            self.section(4, &theme, self.depth(cx)),
             self.section(5, &theme, self.motion(cx)),
+            self.section(6, &theme, self.keyboard(cx)),
         ];
         let content = div()
             .id("gallery-content")
+            .track_focus(self.regions.container(CONTENT))
+            .role(Role::Main)
+            .aria_label("Gallery content")
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .flex_1()
@@ -830,6 +1137,17 @@ impl Render for Gallery {
             .track_focus(&self.root_focus)
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrev, window, cx| window.focus_prev(cx))
+            .on_action(cx.listener(|view, _: &NextRegion, window, cx| {
+                view.regions.cycle(true, window, cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|view, _: &PrevRegion, window, cx| {
+                view.regions.cycle(false, window, cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|view, _: &ShowShortcuts, window, cx| {
+                view.sheet.toggle(|g: &mut Self| &mut g.sheet, window, cx);
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -847,6 +1165,7 @@ impl Render for Gallery {
                     })
                     .child(content),
             )
+            .children(self.sheet.render())
     }
 }
 
@@ -878,9 +1197,40 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use crate::Variant;
-    use gpui::{KeyUpEvent, Keystroke, TestAppContext, size};
+    use gpui::{Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext, size};
 
-    fn press(cx: &mut gpui::VisualTestContext, key: &'static str) {
+    /// Opens the Gallery at `width` with focus on its root, like a fresh window.
+    fn open(cx: &mut TestAppContext, width: f32) -> (Entity<Gallery>, &mut VisualTestContext) {
+        cx.update(crate::init);
+        let (view, cx) = cx.add_window_view(Gallery::new);
+        cx.simulate_resize(size(px(width), px(800.0)));
+        cx.update(|window, cx| {
+            let root = view.read(cx).root_focus().clone();
+            window.focus(&root, cx);
+        });
+        cx.run_until_parked();
+        (view, cx)
+    }
+
+    fn focused(view: &Entity<Gallery>, cx: &mut VisualTestContext) -> String {
+        cx.update(|window, cx| view.read(cx).focused_name(window, cx))
+            .unwrap_or_else(|| "nothing".into())
+    }
+
+    /// Presses `key` and returns what has focus afterwards.
+    fn key(view: &Entity<Gallery>, cx: &mut VisualTestContext, key: &str) -> String {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        focused(view, cx)
+    }
+
+    /// Presses `key` `n` times and records focus after each press.
+    fn walk(view: &Entity<Gallery>, cx: &mut VisualTestContext, k: &str, n: usize) -> Vec<String> {
+        (0..n).map(|_| key(view, cx, k)).collect()
+    }
+
+    /// Enter / Space click on key-up, so send both halves.
+    fn activate(cx: &mut VisualTestContext, key: &'static str) {
         cx.simulate_keystrokes(key);
         cx.simulate_event(KeyUpEvent {
             keystroke: Keystroke::parse(key).unwrap(),
@@ -888,34 +1238,212 @@ mod tests {
         cx.run_until_parked();
     }
 
+    fn system() -> String {
+        format!("theme:{}", ThemePreference::System.label())
+    }
+
+    const SHEET_KEYS: &str = if cfg!(target_os = "macos") {
+        "cmd-/"
+    } else {
+        "ctrl-/"
+    };
+
     #[gpui::test]
-    fn the_theme_switch_works_from_the_keyboard(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (view, cx) = cx.add_window_view(Gallery::new);
-        cx.update(|window, cx| {
-            let root = view.read(cx).root_focus().clone();
-            window.focus(&root, cx);
-        });
-        cx.run_until_parked();
+    fn tab_walks_the_exact_focus_order_and_wraps(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let forward = [
+            system().as_str(),
+            "section:Colours",
+            "press",
+            "play",
+            "springs",
+            "shortcuts",
+            "channel:general",
+            system().as_str(),
+        ]
+        .map(str::to_owned);
+        assert_eq!(walk(&view, cx, "tab", forward.len()), forward);
+        // Shift-Tab walks the same stops backwards: no keyboard trap anywhere.
+        let mut backward: Vec<String> = forward[..forward.len() - 1].to_vec();
+        backward.reverse();
+        assert_eq!(walk(&view, cx, "shift-tab", backward.len()), backward);
+    }
 
-        // Follow system → Light → Dark: two tabs, then Enter.
-        cx.simulate_keystrokes("tab tab tab");
-        cx.update(|window, cx| {
-            assert!(
-                view.read(cx)
-                    .theme_focus(ThemePreference::Dark)
-                    .is_focused(window)
-            );
-        });
-        press(cx, "enter");
-        cx.update(|_, cx| {
-            assert_eq!(theme::preference(cx), ThemePreference::Dark);
-            assert_eq!(cx.theme().variant, Variant::Dark);
-        });
+    #[gpui::test]
+    fn compact_windows_drop_the_index_from_the_tab_order(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 360.0);
+        let order = [
+            system().as_str(),
+            "press",
+            "play",
+            "springs",
+            "shortcuts",
+            "channel:general",
+            system().as_str(),
+        ]
+        .map(str::to_owned);
+        assert_eq!(walk(&view, cx, "tab", order.len()), order);
+    }
 
-        cx.simulate_keystrokes("tab");
-        press(cx, "space");
+    #[gpui::test]
+    fn arrows_home_end_and_type_ahead_move_inside_lists(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let theme_label = |p: ThemePreference| format!("theme:{}", p.label());
+
+        // The theme switch is a radio group: arrows move *and* select, wrapping.
+        assert_eq!(key(&view, cx, "tab"), system());
+        assert_eq!(key(&view, cx, "right"), theme_label(ThemePreference::Light));
+        assert_eq!(key(&view, cx, "right"), theme_label(ThemePreference::Dark));
+        cx.update(|_, cx| assert_eq!(cx.theme().variant, Variant::Dark));
+        assert_eq!(
+            key(&view, cx, "end"),
+            theme_label(ThemePreference::HighContrast)
+        );
         cx.update(|_, cx| assert_eq!(cx.theme().variant, Variant::HighContrast));
+        assert_eq!(key(&view, cx, "right"), system(), "radio groups wrap");
+        assert_eq!(
+            key(&view, cx, "left"),
+            theme_label(ThemePreference::HighContrast)
+        );
+        assert_eq!(
+            key(&view, cx, "down"),
+            theme_label(ThemePreference::HighContrast),
+            "↓ is not for rows"
+        );
+
+        // The section index: a list that stops at the ends, with type-ahead.
+        assert_eq!(key(&view, cx, "tab"), "section:Colours");
+        assert_eq!(key(&view, cx, "up"), "section:Colours", "lists do not wrap");
+        assert_eq!(
+            walk(&view, cx, "down", 2),
+            ["section:Contrast", "section:Type"]
+        );
+        assert_eq!(key(&view, cx, "end"), "section:Keyboard");
+        assert_eq!(key(&view, cx, "m"), "section:Motion", "type-ahead");
+        assert_eq!(key(&view, cx, "home"), "section:Colours");
+        assert_eq!(
+            key(&view, cx, "c"),
+            "section:Contrast",
+            "same letter cycles"
+        );
+        activate(cx, "enter"); // scrolls to Contrast; focus stays
+
+        // Tab leaves the list (one tab stop); Shift-Tab comes back to the same item.
+        assert_eq!(key(&view, cx, "tab"), "press");
+        assert_eq!(key(&view, cx, "shift-tab"), "section:Contrast");
+        // A focused radio group keeps the chosen theme as its tab stop.
+        assert_eq!(
+            key(&view, cx, "shift-tab"),
+            theme_label(ThemePreference::HighContrast)
+        );
+    }
+
+    #[gpui::test]
+    fn f6_cycles_panes_and_remembers_where_focus_was(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let region = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| view.read(cx).current_region(window, cx))
+        };
+        assert_eq!(key(&view, cx, "f6"), system());
+        assert_eq!(region(cx), Some(HEADER));
+        assert_eq!(key(&view, cx, "f6"), "section:Colours");
+        assert_eq!(region(cx), Some(INDEX));
+        assert_eq!(key(&view, cx, "down"), "section:Contrast");
+        assert_eq!(
+            key(&view, cx, "f6"),
+            "press",
+            "first control in the content"
+        );
+        assert_eq!(key(&view, cx, "tab"), "play");
+        assert_eq!(key(&view, cx, "f6"), system(), "wraps to the header");
+        assert_eq!(
+            key(&view, cx, "f6"),
+            "section:Contrast",
+            "back where it was"
+        );
+        assert_eq!(key(&view, cx, "f6"), "play", "back where it was");
+        assert_eq!(key(&view, cx, "shift-f6"), "section:Contrast");
+
+        // Compact: the index disappears with focus in it. Focus continues in the
+        // content (not nowhere), and F6 skips the missing pane.
+        cx.simulate_resize(size(px(360.0), px(800.0)));
+        cx.run_until_parked();
+        assert_eq!(focused(&view, cx), "play");
+        assert_eq!(key(&view, cx, "shift-f6"), system());
+        assert_eq!(key(&view, cx, "f6"), "play", "index skipped");
+    }
+
+    #[gpui::test]
+    fn the_shortcut_sheet_traps_focus_and_gives_it_back(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let open = |cx: &mut VisualTestContext| cx.update(|_, cx| view.read(cx).sheet().is_open());
+        // Focus the demo list's third channel, then open the sheet.
+        cx.update(|window, cx| view.update(cx, |g, cx| g.channels.focus(2, window, cx)));
+        cx.run_until_parked();
+        assert_eq!(focused(&view, cx), "channel:dev-ops");
+
+        let first = key(&view, cx, SHEET_KEYS);
+        assert!(open(cx));
+        assert_eq!(first, "sheet:row:Show keyboard shortcuts");
+        // Tab and Shift-Tab stay inside the modal; so does F6.
+        assert_eq!(key(&view, cx, "tab"), "sheet:close");
+        assert_eq!(key(&view, cx, "tab"), first);
+        assert_eq!(key(&view, cx, "shift-tab"), "sheet:close");
+        assert_eq!(key(&view, cx, "shift-tab"), first);
+        assert_eq!(key(&view, cx, "f6"), first);
+        // Rows are a roving list too.
+        assert_eq!(key(&view, cx, "down"), "sheet:row:Close or go back");
+        // Esc closes it and focus goes back to the channel.
+        assert_eq!(key(&view, cx, "escape"), "channel:dev-ops");
+        assert!(!open(cx));
+
+        // ⌘/ toggles; the Close button works by keyboard as well.
+        key(&view, cx, SHEET_KEYS);
+        assert_eq!(key(&view, cx, SHEET_KEYS), "channel:dev-ops");
+        key(&view, cx, SHEET_KEYS);
+        key(&view, cx, "tab");
+        activate(cx, "enter");
+        assert!(!open(cx));
+        assert_eq!(focused(&view, cx), "channel:dev-ops");
+    }
+
+    #[gpui::test]
+    fn every_action_is_reachable_without_a_pointer(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        // Theme: Tab to the switch, arrow to Dark.
+        key(&view, cx, "tab");
+        key(&view, cx, "right");
+        key(&view, cx, "right");
+        cx.update(|_, cx| assert_eq!(theme::preference(cx), ThemePreference::Dark));
+        // Section index: Enter on an item.
+        key(&view, cx, "tab");
+        key(&view, cx, "end");
+        activate(cx, "enter");
+        // Press, play, springs: Enter or Space.
+        assert_eq!(key(&view, cx, "tab"), "press");
+        activate(cx, "enter");
+        activate(cx, "space");
+        assert_eq!(key(&view, cx, "tab"), "play");
+        activate(cx, "enter");
+        assert_eq!(key(&view, cx, "tab"), "springs");
+        activate(cx, "space");
+        // Sheet button: opens the sheet; Esc closes it back onto the button.
+        assert_eq!(key(&view, cx, "tab"), "shortcuts");
+        activate(cx, "enter");
+        cx.update(|_, cx| assert!(view.read(cx).sheet().is_open()));
+        assert_eq!(key(&view, cx, "escape"), "shortcuts");
+        // Channel list: type to jump, Enter to open.
+        assert_eq!(key(&view, cx, "tab"), "channel:general");
+        assert_eq!(key(&view, cx, "m"), "channel:music");
+        activate(cx, "enter");
+
+        cx.update(|_, cx| {
+            let g = view.read(cx);
+            assert_eq!(g.presses(), 2);
+            assert_eq!(g.play_generation(), 1);
+            assert!(g.springs_on());
+            assert_eq!(g.opened_channel(), Some("music"));
+        });
     }
 
     #[gpui::test]
