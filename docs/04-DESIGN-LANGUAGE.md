@@ -264,14 +264,47 @@ Motion explains **cause and effect**: where something came from, where it went, 
 | Error | Inline, next to what failed, with what happened + what to do; retry action when possible |
 | Offline / reconnecting | Thin banner under the title bar in `warning`; content stays readable from cache |
 
-## 11. Accessibility
+## 11. Accessibility and keyboard
 
-- WCAG 2.2 AA everywhere; **high-contrast theme** meets 7:1 for text and 4.5:1 for UI shapes (verified).
-- Target size ≥ 24 × 24 px (WCAG 2.5.8); sidebar rows and buttons are 32 px tall.
-- Full keyboard operation with visible focus; focus is never trapped except inside modals (Esc closes).
+Accessibility is a requirement, not a polish pass: every component is keyboard-operable and screen-reader-labelled **when it is built**, and CI proves it (focus-order walks and accessibility-tree snapshots via GPUI's AccessKit integration; see the software design, Phase 1, slices 1.2–1.5).
+
+### 11.1 Standards
+
+- WCAG 2.2 AA everywhere; the **high-contrast theme** meets 7:1 for text and 4.5:1 for UI shapes (verified, §2).
+- Target size ≥ 24 × 24 px (WCAG 2.5.8); rows and buttons are 32 px tall.
 - Colour is never the only signal (presence shapes, unread weight, error icons + text).
-- Respects OS reduced-motion, increased-contrast and font-size settings.
-- Screen-reader labels on every icon-only control; message list exposes author, time and content in reading order.
+- Respects OS settings: reduce motion, increase contrast, reduce transparency (vibrancy off), and text size (the whole type ramp scales 90–130 %).
+
+### 11.2 Keyboard model
+
+| Mechanism | Behaviour |
+|---|---|
+| **Regions** | **F6 / Shift-F6** cycle the panes: workspace rail → sidebar → message list → composer → right panel. Each pane remembers its last focused item |
+| **Tab order** | Within a pane, Tab / Shift-Tab follow visual order. Composite widgets (lists, menus, rail, tabs, toolbars) are **one tab stop** with **roving focus** inside |
+| **Roving focus** | Arrow keys move, Home/End jump, type-ahead letters find (channels, people, menu items), Enter/Space activate |
+| **Message list** | ↑/↓ moves between messages; Enter opens actions; R reply, T thread, E edit (own), + react, P pin, Delete (own, with confirmation). Esc returns to the composer |
+| **Overlays** | Focus moves into the overlay and returns to its trigger on close. Esc always closes the topmost overlay. Only modals trap focus |
+| **Visible focus** | Always `glow-focus` for keyboard focus; never removed, never colour-only |
+| **No traps** | Outside modals, focus can always leave a widget with Tab, F6 or Esc |
+| **Shortcuts** | One registry: every shortcut is rebindable (Settings → Keybindings), conflict-checked, shown in tooltips and menus, and listed on the **⌘/** sheet. Core set: ⌘K switcher · ⌥↑/↓ previous/next channel · ⌥⇧↑/↓ previous/next unread · ⌘⇧A threads · ↑ (empty composer) edit last message · Esc mark read / close |
+
+### 11.3 Screen readers (VoiceOver, Narrator/NVDA, Orca)
+
+| Part of the UI | Exposed as |
+|---|---|
+| Workspace rail | List of workspaces; each item: name, unread state ("3 mentions") |
+| Sidebar | Tree: sections (expanded/collapsed) → channels with name, privacy, unread/mention counts, muted state |
+| Message list | List with **position in set** ("message 3,412 of 100,000", without materialising every row); each item: author, time, content, edited, reactions summary, thread summary |
+| Composer | Multi-line text field with value, caret and selection (synthetic text-run children), placeholder, slow-mode or permission state |
+| Presence | Part of the person's label ("Mei Chen, online"), never a colour alone |
+| Buttons and icon buttons | Role button + label + shortcut (`keyshortcuts`) |
+| Menus, dialogs, toasts | Proper roles; dialogs are modal; toasts and new incoming messages are announced **politely** (they never interrupt typing); errors are announced assertively |
+
+### 11.4 How it's verified
+
+1. **CI, every commit:** accessibility-tree snapshots per component and screen (`debug_a11y_tree_json`), focus-order walks, contrast checks.
+2. **Each phase:** a manual VoiceOver pass on macOS with a short scripted checklist (send a message, reply in a thread, react, switch channel, open settings), keyboard-only.
+3. **Before release:** NVDA on Windows and Orca on Linux, plus a review against the WCAG 2.2 AA checklist.
 
 ## 12. Voice and tone
 
@@ -288,5 +321,5 @@ Motion explains **cause and effect**: where something came from, where it went, 
 - The theme follows the OS: GPUI's window appearance is observed and the theme swaps live (cross-fade `motion.standard`); the user can override in Settings → Appearance.
 - Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check rejects `rgb(0x…)` literals outside `ui-kit`.
 - Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
-- The **Gallery** window (slice 1.2) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline.
+- The **Gallery** window (slice 1.1, growing with every component) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline.
 - Changes to this document come first; token changes then follow in code.

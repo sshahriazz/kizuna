@@ -151,6 +151,7 @@ Phase numbers refer to §9.
 8. **Every slice is visible, testable and has UI.** No phase is "backend only". Even the actor kernel ships with a UI (the System Console).
 9. **Open source only, no strings attached.** Every library and every piece of infrastructure must be free, OSI-approved open source with no paid tier needed for the features we use. Linked Rust crates must be permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CC0). `cargo-deny` enforces this in CI and rejects GPL, AGPL, SSPL, BSL and commercial licences. Infrastructure runs as separate, unmodified services, and permissive licences are preferred there too. The approved list is in Architecture §2.2.
 10. **Durable work goes through the job system, never through `tokio::spawn`.** Anything that must happen *eventually*, even across crashes and deploys (exports, erasure, retention, thumbnails, scheduled messages, reminders, webhooks, re-indexing), is a **durable job** enqueued *in the same database transaction* as the change that caused it. This is the Oban model, implemented with Apalis + apalis-postgres (Architecture §7).
+11. **Accessible and keyboard-first, from the first component.** Every control is reachable and operable by keyboard alone, has a visible focus, and exposes a role, label and state to screen readers (VoiceOver, Narrator/NVDA, Orca) through GPUI's AccessKit support. This is tested automatically (focus-order walks and accessibility-tree snapshots in CI), never retrofitted.
 
 ---
 
@@ -391,7 +392,7 @@ Every screen has these states: **loading (skeleton) · empty · populated · err
 | Migration lint | `squawk` | No locking or unsafe DDL |
 
 **Definition of Done for every slice:**
-1. The UI screen is implemented in all states (§6.3) and visible in the app.
+1. The UI screen is implemented in all states (§6.3) and visible in the app, **fully operable by keyboard** (focus order tested) and **labelled for screen readers** (accessibility-tree snapshot tested).
 2. Protocol messages are added, with golden tests.
 3. The server handler is implemented, with a supervision placement documented.
 4. Unit, integration and **one end-to-end test** are green.
@@ -502,12 +503,16 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|
-| 1.1 | Tokens and themes | Gallery: colours, type, spacing; light/dark/high-contrast toggle | none | Token snapshot test; contrast checker passes AA |
-| 1.2 | Core components | Gallery page per component, every state | none | Component tests (focus, keyboard, disabled) |
-| 1.3 | VirtualList | Gallery: 100k mock messages, anchored scroll, prepend without jump | none | Bench: no frame > 16 ms; prepend keeps the anchor |
-| 1.4 | App shell | Rail, sidebar, main and right panel; resizable, collapsible, sizes persisted | none | Layout tests; sizes restored after restart |
-| 1.5 | Mock screens | Every screen in §6.3 navigable with mock data, all states | none | Screen-inventory checklist 100 %; navigation tests |
-| 1.6 | Backend trait and MockBackend | Dev menu: simulate offline / latency / errors / server restart | none | Views show the right banners and states under each simulation |
+| 1.1 | Tokens, themes and Gallery | Gallery window: colours, type, spacing, depth, motion; light/dark/high-contrast + follow-OS switch | none | Token snapshot test; contrast checker passes AA (7:1 high contrast) in CI |
+| 1.2 | **Keyboard and focus foundation** | Gallery: a keyboard-only walkthrough; visible `glow-focus` on every focusable thing; ⌘/ shortcut sheet | none | Focus manager: Tab/Shift-Tab order, **roving focus** in lists/menus/rail (arrows, Home/End, type-ahead), **F6 / Shift-F6 cycles panes** (rail → sidebar → messages → composer → right panel), focus restored when overlays close, focus trapped only in modals (Esc exits). Shortcut registry: rebindable, conflict detection, shown in tooltips/menus. **Test:** an automated walk tabs through the Gallery and asserts the exact focus order; no keyboard trap outside modals; every action reachable without a pointer |
+| 1.3 | **Accessibility tree** | Gallery: an "a11y inspector" pane showing each component's role, label and state | none | Every `ui-kit` component sets role + accessible label + state through GPUI's AccessKit (`role`, `aria_label`, selected/expanded/toggled, position in set). **CI test:** `debug_a11y_tree_json()` snapshots per component and screen, so a missing label or role fails the build. Respects OS reduce motion, increase contrast, reduce transparency, text scaling 90–130 %. Manual pass with VoiceOver (macOS) each phase; NVDA (Windows) and Orca (Linux) before release |
+| 1.4 | **Text input engine** | Gallery: single-line, multi-line and composer inputs | none | Own text editing: IME composition (Chinese/Japanese/Korean), selection (mouse + keyboard, word/line), clipboard, undo/redo, bidirectional-safe caret movement; exposed to screen readers as a text field with caret and selection (synthetic text-run children). **Test:** keyboard editing matrix; IME composition simulated in tests; a11y snapshot shows value + selection |
+| 1.5 | **Overlay and focus layers** | Gallery: menu, context menu, popover, tooltip, dialog, sheet, toast | none | One overlay system: anchored positioning that flips at window edges, stacking order by elevation, Esc / click-outside dismissal, focus moved in and restored out, `aria-modal`-equivalent for dialogs, toasts announced politely (live region). **Test:** open/close every overlay by keyboard only; focus returns to the trigger |
+| 1.6 | Core components | Gallery page per component, every state (all keyboard-operable, all labelled) | none | Component tests: focus, keyboard, disabled, a11y snapshot, motion respects reduce-motion |
+| 1.7 | VirtualList | Gallery: 100k mock messages, anchored scroll, prepend without jump | none | Bench: no frame > 16 ms; prepend keeps the anchor; screen readers get position-in-set ("message 3,412 of 100,000") without materialising all rows; arrow-key navigation between messages |
+| 1.8 | App shell | Rail, sidebar, main and right panel; resizable (by keyboard too), collapsible, sizes persisted | none | Layout tests; sizes restored after restart; F6 region cycling works across the real shell |
+| 1.9 | Mock screens | Every screen in §6.3 navigable with mock data, all states, **keyboard-only** | none | Screen-inventory checklist 100 %; navigation tests; a11y snapshot per screen |
+| 1.10 | Backend trait and MockBackend | Dev menu: simulate offline / latency / errors / server restart | none | Views show the right banners and states under each simulation; status changes are announced to screen readers |
 
 #### Phase 2: Kernel and realtime foundation
 
@@ -703,7 +708,7 @@ flowchart LR
 |---|---|---|
 | GPUI is pre-1.0 and its API changes | GPUI evolves with Zed; breaking changes happen | Pin the git revision; isolate GPUI usage to `ui-kit` and `desktop`; `client-core` has no GPUI dependency |
 | No mobile or web client | GPUI is desktop only | The protocol is client-agnostic; plan a separate mobile client later |
-| Component library | Build our own `ui-kit` or adopt `gpui-component` | **Default:** our own `ui-kit`, borrowing patterns from `gpui-component` where licensing allows |
+| Component library | Build our own `ui-kit` or adopt an existing GPUI kit | **Decided (2026-12-03, ADR 024): our own `client/ui-kit`.** GPUI Kit 0.12 was evaluated and not adopted; the cost is building text input, lists and overlays ourselves, so those get early, dedicated slices in Phase 1 |
 | Postgres message storage at very large scale | One cluster has limits (Database doc §8) | `MessageStore` port; app-level sharding by `channel_id` across several Postgres clusters, or Apache Cassandra, when the trigger metrics are hit. (Citus is AGPL and ScyllaDB is no longer open source, so both are excluded by principle 9) |
 | Job system maturity | Apalis is 1.x, actively released and the most adopted Rust job library (~500k recent downloads), but younger than Oban | Slice 2.7 starts with a 2-day spike that measures Apalis + apalis-postgres against the acceptance tests (transactional push, crash rescue, cron). Everything sits behind our `JobQueue` port, with **Underway** and **graphile_worker** as fallbacks. Unique jobs, rate limits and the dashboard sit above the port, so a swap keeps every feature |
 | Small box (1 vCPU / 2 GB) | Every component competes for one core and 2 GB | Memory budget per component (Architecture §12.1), CPU-heavy work capped by semaphores, load shedding by priority, and the §1.4 targets checked in CI with a container limited to `--cpus=1 --memory=2g` |
