@@ -1,0 +1,1064 @@
+{
+ "name": "Kizuna",
+ "version": 1,
+ "color": {
+  "themes": [
+   {
+    "id": "light",
+    "name": "Light"
+   },
+   {
+    "id": "dark",
+    "name": "Dark"
+   },
+   {
+    "id": "high-contrast",
+    "name": "High contrast"
+   }
+  ],
+  "tokens": [
+   {
+    "name": "bg-app",
+    "value": {
+     "light": "#ffffff",
+     "dark": "#101319",
+     "high-contrast": "#000000"
+    },
+    "usage": "Main pane and message list background."
+   },
+   {
+    "name": "bg-sidebar",
+    "value": {
+     "light": "#f4f7fc",
+     "dark": "#090c12",
+     "high-contrast": "#000000"
+    },
+    "usage": "Channel sidebar background."
+   },
+   {
+    "name": "bg-rail",
+    "value": {
+     "light": "#eceef4",
+     "dark": "#090c12",
+     "high-contrast": "#090c12"
+    },
+    "usage": "Workspace rail background."
+   },
+   {
+    "name": "bg-raised",
+    "value": {
+     "light": "#ffffff",
+     "dark": "#1e2229",
+     "high-contrast": "#101319"
+    },
+    "usage": "Popovers, menus, modals (elevation 1–2)."
+   },
+   {
+    "name": "bg-sunken",
+    "value": {
+     "light": "#f4f7fc",
+     "dark": "#090c12",
+     "high-contrast": "#090c12"
+    },
+    "usage": "Inputs, composer and code blocks."
+   },
+   {
+    "name": "bg-hover",
+    "value": {
+     "light": "#eceef4",
+     "dark": "#1e2229",
+     "high-contrast": "#1e2229"
+    },
+    "usage": "Row and ghost-button hover."
+   },
+   {
+    "name": "bg-selected",
+    "value": {
+     "light": "#e4ecff",
+     "dark": "#272a66",
+     "high-contrast": "#272a66"
+    },
+    "usage": "Selected channel or row; text-primary sits on it."
+   },
+   {
+    "name": "border-subtle",
+    "value": {
+     "light": "#dbdee4",
+     "dark": "#1e2229",
+     "high-contrast": "#6e737e"
+    },
+    "usage": "Dividers and card edges."
+   },
+   {
+    "name": "border-strong",
+    "value": {
+     "light": "#c4c7ce",
+     "dark": "#2a2e35",
+     "high-contrast": "#a7abb3"
+    },
+    "usage": "Emphasised dividers."
+   },
+   {
+    "name": "border-control",
+    "value": {
+     "light": "#878c96",
+     "dark": "#6e737e",
+     "high-contrast": "#c4c7ce"
+    },
+    "usage": "Input, checkbox and toggle outlines (≥3:1 on bg-app)."
+   },
+   {
+    "name": "text-primary",
+    "value": {
+     "light": "#212327",
+     "dark": "#eceef4",
+     "high-contrast": "#ffffff"
+    },
+    "usage": "Body text and names on every surface (≥4.5:1)."
+   },
+   {
+    "name": "text-secondary",
+    "value": {
+     "light": "#44484f",
+     "dark": "#c4c7ce",
+     "high-contrast": "#eceef4"
+    },
+    "usage": "Secondary labels."
+   },
+   {
+    "name": "text-muted",
+    "value": {
+     "light": "#595e67",
+     "dark": "#a7abb3",
+     "high-contrast": "#dbdee4"
+    },
+    "usage": "Timestamps, hints, muted channels (≥4.5:1 on bg-app and bg-sidebar)."
+   },
+   {
+    "name": "text-disabled",
+    "value": {
+     "light": "#a7abb3",
+     "dark": "#595e67",
+     "high-contrast": "#595e67"
+    },
+    "usage": "Disabled controls only (exempt from contrast; pair with a tooltip)."
+   },
+   {
+    "name": "accent-solid",
+    "value": {
+     "light": "#5b5ee3",
+     "dark": "#5b5ee3",
+     "high-contrast": "#97a3fa"
+    },
+    "usage": "Primary buttons, active toggles, unread pills."
+   },
+   {
+    "name": "accent-solid-hover",
+    "value": {
+     "light": "#4a4db9",
+     "dark": "#4a4db9",
+     "high-contrast": "#b8c2ff"
+    },
+    "usage": "Primary hover/pressed: always deeper, never lighter."
+   },
+   {
+    "name": "accent-subtle",
+    "value": {
+     "light": "#edf4ff",
+     "dark": "#1b1d47",
+     "high-contrast": "#1b1d47"
+    },
+    "usage": "Accent-tinted backgrounds."
+   },
+   {
+    "name": "accent-text",
+    "value": {
+     "light": "#4a4db9",
+     "dark": "#b8c2ff",
+     "high-contrast": "#d3dbff"
+    },
+    "usage": "Links and accent labels on bg-app (≥4.5:1)."
+   },
+   {
+    "name": "text-on-accent",
+    "value": {
+     "light": "#ffffff",
+     "dark": "#ffffff",
+     "high-contrast": "#000000"
+    },
+    "usage": "Text and icons on accent-solid (5.05:1 light and dark)."
+   },
+   {
+    "name": "focus-ring",
+    "value": {
+     "light": "#757eef",
+     "dark": "#97a3fa",
+     "high-contrast": "#b8c2ff"
+    },
+    "usage": "2-px keyboard focus ring, 2-px offset (≥3:1)."
+   },
+   {
+    "name": "mention-bg",
+    "value": {
+     "light": "#e4ecff",
+     "dark": "#272a66",
+     "high-contrast": "#272a66"
+    },
+    "usage": "Background of a message that mentions you (plus a 2-px accent bar)."
+   },
+   {
+    "name": "mention-text",
+    "value": {
+     "light": "#383b8e",
+     "dark": "#d3dbff",
+     "high-contrast": "#e4ecff"
+    },
+    "usage": "@mention text on mention-bg."
+   },
+   {
+    "name": "success",
+    "value": {
+     "light": "#0e8a40",
+     "dark": "#4ba162",
+     "high-contrast": "#4ba162"
+    },
+    "usage": "Success icons and dots."
+   },
+   {
+    "name": "success-text",
+    "value": {
+     "light": "#0f7034",
+     "dark": "#7ebc8a",
+     "high-contrast": "#a8d5b0"
+    },
+    "usage": "Success text on bg-app."
+   },
+   {
+    "name": "warning",
+    "value": {
+     "light": "#b97f1b",
+     "dark": "#cfa261",
+     "high-contrast": "#cfa261"
+    },
+    "usage": "Warning icons and the offline/reconnecting banner."
+   },
+   {
+    "name": "warning-text",
+    "value": {
+     "light": "#865000",
+     "dark": "#e4c192",
+     "high-contrast": "#f3dab8"
+    },
+    "usage": "Warning text on bg-app."
+   },
+   {
+    "name": "danger",
+    "value": {
+     "light": "#ca3235",
+     "dark": "#dc5e59",
+     "high-contrast": "#dc5e59"
+    },
+    "usage": "Destructive buttons and error icons."
+   },
+   {
+    "name": "danger-text",
+    "value": {
+     "light": "#a52a2b",
+     "dark": "#ee8b84",
+     "high-contrast": "#fbb2ab"
+    },
+    "usage": "Error text on bg-app."
+   },
+   {
+    "name": "presence-online",
+    "value": {
+     "light": "#0e8a40",
+     "dark": "#4ba162",
+     "high-contrast": "#4ba162"
+    },
+    "usage": "Online: filled circle."
+   },
+   {
+    "name": "presence-idle",
+    "value": {
+     "light": "#b97f1b",
+     "dark": "#cfa261",
+     "high-contrast": "#cfa261"
+    },
+    "usage": "Idle: crescent."
+   },
+   {
+    "name": "presence-dnd",
+    "value": {
+     "light": "#ca3235",
+     "dark": "#dc5e59",
+     "high-contrast": "#dc5e59"
+    },
+    "usage": "Do not disturb: circle with a bar."
+   },
+   {
+    "name": "presence-offline",
+    "value": {
+     "light": "#878c96",
+     "dark": "#6e737e",
+     "high-contrast": "#878c96"
+    },
+    "usage": "Offline: hollow ring."
+   },
+   {
+    "name": "indigo-50",
+    "value": "#edf4ff",
+    "usage": "indigo scale step 50 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-100",
+    "value": "#e4ecff",
+    "usage": "indigo scale step 100 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-200",
+    "value": "#d3dbff",
+    "usage": "indigo scale step 200 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-300",
+    "value": "#b8c2ff",
+    "usage": "indigo scale step 300 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-400",
+    "value": "#97a3fa",
+    "usage": "indigo scale step 400 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-500",
+    "value": "#757eef",
+    "usage": "indigo scale step 500 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-600",
+    "value": "#5b5ee3",
+    "usage": "indigo scale step 600 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-700",
+    "value": "#4a4db9",
+    "usage": "indigo scale step 700 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-800",
+    "value": "#383b8e",
+    "usage": "indigo scale step 800 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-900",
+    "value": "#272a66",
+    "usage": "indigo scale step 900 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "indigo-950",
+    "value": "#1b1d47",
+    "usage": "indigo scale step 950 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-50",
+    "value": "#f4f7fc",
+    "usage": "neutral scale step 50 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-100",
+    "value": "#eceef4",
+    "usage": "neutral scale step 100 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-200",
+    "value": "#dbdee4",
+    "usage": "neutral scale step 200 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-300",
+    "value": "#c4c7ce",
+    "usage": "neutral scale step 300 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-400",
+    "value": "#a7abb3",
+    "usage": "neutral scale step 400 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-500",
+    "value": "#878c96",
+    "usage": "neutral scale step 500 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-600",
+    "value": "#6e737e",
+    "usage": "neutral scale step 600 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-700",
+    "value": "#595e67",
+    "usage": "neutral scale step 700 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-800",
+    "value": "#44484f",
+    "usage": "neutral scale step 800 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-900",
+    "value": "#303339",
+    "usage": "neutral scale step 900 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "neutral-950",
+    "value": "#212327",
+    "usage": "neutral scale step 950 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-50",
+    "value": "#e3ffe8",
+    "usage": "green scale step 50 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-100",
+    "value": "#dbf7df",
+    "usage": "green scale step 100 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-200",
+    "value": "#c8e8cd",
+    "usage": "green scale step 200 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-300",
+    "value": "#a8d5b0",
+    "usage": "green scale step 300 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-400",
+    "value": "#7ebc8a",
+    "usage": "green scale step 400 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-500",
+    "value": "#4ba162",
+    "usage": "green scale step 500 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-600",
+    "value": "#0e8a40",
+    "usage": "green scale step 600 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-700",
+    "value": "#0f7034",
+    "usage": "green scale step 700 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-800",
+    "value": "#0e5628",
+    "usage": "green scale step 800 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-900",
+    "value": "#0b3e1c",
+    "usage": "green scale step 900 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "green-950",
+    "value": "#082a13",
+    "usage": "green scale step 950 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-50",
+    "value": "#fff3d4",
+    "usage": "amber scale step 50 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-100",
+    "value": "#ffebcc",
+    "usage": "amber scale step 100 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-200",
+    "value": "#f3dab8",
+    "usage": "amber scale step 200 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-300",
+    "value": "#e4c192",
+    "usage": "amber scale step 300 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-400",
+    "value": "#cfa261",
+    "usage": "amber scale step 400 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-500",
+    "value": "#b97f1b",
+    "usage": "amber scale step 500 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-600",
+    "value": "#a46200",
+    "usage": "amber scale step 600 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-700",
+    "value": "#865000",
+    "usage": "amber scale step 700 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-800",
+    "value": "#673d00",
+    "usage": "amber scale step 800 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-900",
+    "value": "#4a2b00",
+    "usage": "amber scale step 900 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "amber-950",
+    "value": "#341d00",
+    "usage": "amber scale step 950 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-50",
+    "value": "#ffeae5",
+    "usage": "red scale step 50 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-100",
+    "value": "#ffe1dc",
+    "usage": "red scale step 100 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-200",
+    "value": "#ffcfca",
+    "usage": "red scale step 200 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-300",
+    "value": "#fbb2ab",
+    "usage": "red scale step 300 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-400",
+    "value": "#ee8b84",
+    "usage": "red scale step 400 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-500",
+    "value": "#dc5e59",
+    "usage": "red scale step 500 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-600",
+    "value": "#ca3235",
+    "usage": "red scale step 600 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-700",
+    "value": "#a52a2b",
+    "usage": "red scale step 700 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-800",
+    "value": "#7f2121",
+    "usage": "red scale step 800 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-900",
+    "value": "#5b1817",
+    "usage": "red scale step 900 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "red-950",
+    "value": "#40100f",
+    "usage": "red scale step 950 (OKLCH-generated). Use semantic tokens in UI; scales are for building them."
+   },
+   {
+    "name": "ink-0",
+    "value": "#090c12",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "ink-1",
+    "value": "#101319",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "ink-2",
+    "value": "#161920",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "ink-3",
+    "value": "#1e2229",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "ink-4",
+    "value": "#2a2e35",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "bg-overlay",
+    "value": {
+     "light": "#ffffff",
+     "dark": "#262a31",
+     "high-contrast": "#101319"
+    },
+    "usage": "Menus, popovers (level 3): one step lighter than bg-raised in dark."
+   },
+   {
+    "name": "bg-sidebar-translucent",
+    "value": {
+     "light": "#f4f7fccc",
+     "dark": "#090c12b3",
+     "high-contrast": "#000000"
+    },
+    "usage": "Sidebar and rail over window vibrancy (macOS Blurred / Windows Mica); opaque fallback = bg-sidebar."
+   },
+   {
+    "name": "scrim",
+    "value": {
+     "light": "#090c1266",
+     "dark": "#00000099",
+     "high-contrast": "#000000cc"
+    },
+    "usage": "Backdrop behind modals (level 4)."
+   },
+   {
+    "name": "rim-light",
+    "value": {
+     "light": "#ffffff00",
+     "dark": "#ffffff0f",
+     "high-contrast": "#ffffff1a"
+    },
+    "usage": "Top-edge highlight on raised dark surfaces."
+   }
+  ]
+ },
+ "type": {
+  "fonts": [],
+  "families": {
+   "sans": "\"Inter\", system-ui, -apple-system, \"Segoe UI\", sans-serif",
+   "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", monospace"
+  },
+  "groups": [
+   {
+    "name": "Headings",
+    "family": "sans",
+    "styles": [
+     {
+      "name": "display",
+      "fontSize": "30px",
+      "lineHeight": "36px",
+      "fontWeight": 700,
+      "usage": "Onboarding and empty states.",
+      "sample": "Welcome to Kizuna"
+     },
+     {
+      "name": "title-1",
+      "fontSize": "24px",
+      "lineHeight": "30px",
+      "fontWeight": 650,
+      "usage": "Modal and settings titles.",
+      "sample": "Workspace settings"
+     },
+     {
+      "name": "title-2",
+      "fontSize": "20px",
+      "lineHeight": "26px",
+      "fontWeight": 600,
+      "usage": "Section headers.",
+      "sample": "Notifications"
+     },
+     {
+      "name": "title-3",
+      "fontSize": "16px",
+      "lineHeight": "22px",
+      "fontWeight": 600,
+      "usage": "Channel header name, panel titles.",
+      "sample": "# design-review"
+     }
+    ]
+   },
+   {
+    "name": "Text",
+    "family": "sans",
+    "styles": [
+     {
+      "name": "body",
+      "fontSize": "14px",
+      "lineHeight": "20px",
+      "fontWeight": 400,
+      "usage": "Messages (comfortable density) and most UI text.",
+      "sample": "Shipped the new onboarding flow. Feedback welcome."
+     },
+     {
+      "name": "body-strong",
+      "fontSize": "14px",
+      "lineHeight": "20px",
+      "fontWeight": 600,
+      "usage": "Author names, unread channels.",
+      "sample": "Aiko Tanaka"
+     },
+     {
+      "name": "small",
+      "fontSize": "13px",
+      "lineHeight": "18px",
+      "fontWeight": 400,
+      "usage": "Sidebar items, secondary text, compact message body.",
+      "sample": "general · 12 members"
+     },
+     {
+      "name": "caption",
+      "fontSize": "12px",
+      "lineHeight": "16px",
+      "fontWeight": 500,
+      "usage": "Timestamps, badges, hints. Tabular numbers.",
+      "sample": "10:42 AM"
+     },
+     {
+      "name": "micro",
+      "fontSize": "11px",
+      "lineHeight": "14px",
+      "fontWeight": 600,
+      "usage": "Unread pills and key caps only.",
+      "sample": "12"
+     }
+    ]
+   },
+   {
+    "name": "Code",
+    "family": "mono",
+    "styles": [
+     {
+      "name": "code",
+      "fontSize": "13px",
+      "lineHeight": "20px",
+      "fontWeight": 400,
+      "usage": "Inline code and code blocks.",
+      "sample": "just doctor"
+     }
+    ]
+   }
+  ]
+ },
+ "spacing": {
+  "note": "4-px grid. Component padding 4–16; layout gaps 16–32.",
+  "tokens": [
+   {
+    "name": "space-0",
+    "value": "0px",
+    "usage": "No gap."
+   },
+   {
+    "name": "space-0-5",
+    "value": "2px",
+    "usage": "Hairline nudges, icon optical alignment."
+   },
+   {
+    "name": "space-1",
+    "value": "4px",
+    "usage": "Tight inline gaps (icon to label)."
+   },
+   {
+    "name": "space-1-5",
+    "value": "6px",
+    "usage": "Button vertical padding."
+   },
+   {
+    "name": "space-2",
+    "value": "8px",
+    "usage": "Default inline gap; compact group gap."
+   },
+   {
+    "name": "space-3",
+    "value": "12px",
+    "usage": "Button horizontal padding; avatar-to-text gap; code block padding."
+   },
+   {
+    "name": "space-4",
+    "value": "16px",
+    "usage": "Card padding; message group gap (comfortable)."
+   },
+   {
+    "name": "space-5",
+    "value": "20px",
+    "usage": "Section spacing inside panels."
+   },
+   {
+    "name": "space-6",
+    "value": "24px",
+    "usage": "Panel padding."
+   },
+   {
+    "name": "space-8",
+    "value": "32px",
+    "usage": "Layout gaps between regions."
+   },
+   {
+    "name": "space-10",
+    "value": "40px",
+    "usage": "Large layout gaps."
+   },
+   {
+    "name": "space-12",
+    "value": "48px",
+    "usage": "Empty-state spacing."
+   },
+   {
+    "name": "space-16",
+    "value": "64px",
+    "usage": "Onboarding hero spacing."
+   }
+  ]
+ },
+ "radius": {
+  "note": "Soft, not bubbly.",
+  "tokens": [
+   {
+    "name": "radius-sm",
+    "value": "4px",
+    "usage": "Badges, inline code, small chips, tooltips."
+   },
+   {
+    "name": "radius-md",
+    "value": "6px",
+    "usage": "Buttons, inputs, menu items, sidebar rows."
+   },
+   {
+    "name": "radius-lg",
+    "value": "8px",
+    "usage": "Cards, popovers, attachments, composer, code blocks."
+   },
+   {
+    "name": "radius-xl",
+    "value": "12px",
+    "usage": "Modals and the quick switcher."
+   },
+   {
+    "name": "radius-full",
+    "value": "9999px",
+    "usage": "Avatars, presence dots, pills."
+   }
+  ]
+ },
+ "shadow": {
+  "note": "Quiet depth. One top-down light: every elevated surface casts a tight ambient shadow plus a soft key shadow, and has a hairline edge. Dark themes add a faint rim light on top edges and use lighter surfaces per level. High contrast replaces shadows with solid outlines.",
+  "tokens": [
+   {
+    "name": "shadow-0",
+    "value": {
+     "light": "none",
+     "dark": "none",
+     "high-contrast": "none"
+    },
+    "usage": "Level 0, base: panes and list rows. Separation by border-subtle only."
+   },
+   {
+    "name": "shadow-1",
+    "value": {
+     "light": "0 1px 1px rgba(16,19,25,0.04), 0 1px 3px rgba(16,19,25,0.08)",
+     "dark": "0 1px 2px rgba(0,0,0,0.40), inset 0 1px 0 rgba(255,255,255,0.06)",
+     "high-contrast": "0 0 0 1px rgba(255,255,255,0.18), inset 0 1px 0 rgba(255,255,255,0.10)"
+    },
+    "usage": "Level 1, raised: cards, attachments, composer, message hover toolbar."
+   },
+   {
+    "name": "shadow-2",
+    "value": {
+     "light": "0 2px 4px rgba(16,19,25,0.05), 0 6px 16px rgba(16,19,25,0.10)",
+     "dark": "0 2px 6px rgba(0,0,0,0.45), 0 8px 20px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06)",
+     "high-contrast": "0 0 0 1px rgba(255,255,255,0.24), inset 0 1px 0 rgba(255,255,255,0.10)"
+    },
+    "usage": "Level 2, lifted: hovered cards, focused composer, selected attachment."
+   },
+   {
+    "name": "shadow-3",
+    "value": {
+     "light": "0 4px 8px rgba(16,19,25,0.06), 0 14px 32px rgba(16,19,25,0.14)",
+     "dark": "0 6px 14px rgba(0,0,0,0.50), 0 18px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06)",
+     "high-contrast": "0 0 0 1px rgba(255,255,255,0.30), inset 0 1px 0 rgba(255,255,255,0.10)"
+    },
+    "usage": "Level 3, overlay: menus, popovers, tooltips, emoji picker."
+   },
+   {
+    "name": "shadow-4",
+    "value": {
+     "light": "0 8px 16px rgba(16,19,25,0.08), 0 28px 64px rgba(16,19,25,0.20)",
+     "dark": "0 10px 24px rgba(0,0,0,0.55), 0 32px 72px rgba(0,0,0,0.60), inset 0 1px 0 rgba(255,255,255,0.06)",
+     "high-contrast": "0 0 0 1px rgba(255,255,255,0.36), inset 0 1px 0 rgba(255,255,255,0.10)"
+    },
+    "usage": "Level 4, modal: dialogs and the quick switcher, always over the scrim."
+   },
+   {
+    "name": "shadow-5",
+    "value": {
+     "light": "0 12px 24px rgba(16,19,25,0.12), 0 40px 80px rgba(16,19,25,0.26)",
+     "dark": "0 14px 32px rgba(0,0,0,0.60), 0 44px 96px rgba(0,0,0,0.70), inset 0 1px 0 rgba(255,255,255,0.06)",
+     "high-contrast": "0 0 0 2px rgba(255,255,255,0.45), inset 0 1px 0 rgba(255,255,255,0.10)"
+    },
+    "usage": "Level 5, drag: an item being dragged (channel, workspace, file)."
+   },
+   {
+    "name": "shadow-button",
+    "value": {
+     "light": "0 1px 2px rgba(16,19,25,0.12), inset 0 1px 0 rgba(255,255,255,0.16)",
+     "dark": "0 1px 2px rgba(0,0,0,0.50), inset 0 1px 0 rgba(255,255,255,0.14)",
+     "high-contrast": "inset 0 0 0 1px rgba(255,255,255,0.35)"
+    },
+    "usage": "Primary button: tactile top highlight + contact shadow."
+   },
+   {
+    "name": "shadow-pressed",
+    "value": {
+     "light": "inset 0 1px 2px rgba(16,19,25,0.16)",
+     "dark": "inset 0 1px 2px rgba(0,0,0,0.50)",
+     "high-contrast": "inset 0 0 0 2px rgba(255,255,255,0.35)"
+    },
+    "usage": "Pressed state: the surface sinks (replaces the raised shadow)."
+   },
+   {
+    "name": "glow-focus",
+    "value": {
+     "light": "0 0 0 2px rgba(91,94,227,0.95), 0 0 0 5px rgba(91,94,227,0.22)",
+     "dark": "0 0 0 2px rgba(151,163,250,0.95), 0 0 0 5px rgba(117,126,239,0.28)",
+     "high-contrast": "0 0 0 2px rgba(255,255,255,1), 0 0 0 5px rgba(184,194,255,0.45)"
+    },
+    "usage": "Keyboard focus: 2-px ring + soft accent glow (replaces the plain ring)."
+   }
+  ]
+ },
+ "duration": {
+  "note": "Fast in, gentle out: exits run at ~75 % of the matching entrance. Feedback for any input starts within one frame and completes within 120 ms.",
+  "tokens": [
+   {
+    "name": "duration-instant",
+    "value": "80ms",
+    "usage": "Hover/pressed colour, tooltip fade, focus glow."
+   },
+   {
+    "name": "duration-fast",
+    "value": "120ms",
+    "usage": "Menus and popovers in, new-message fade, unread count roll."
+   },
+   {
+    "name": "duration-base",
+    "value": "180ms",
+    "usage": "Toasts, banners, selection changes, message send confirm."
+   },
+   {
+    "name": "duration-moderate",
+    "value": "240ms",
+    "usage": "Panels and modals in, theme cross-fade, presence colour change."
+   },
+   {
+    "name": "duration-slow",
+    "value": "320ms",
+    "usage": "Workspace switch (shared-axis), large layout changes."
+   },
+   {
+    "name": "duration-deliberate",
+    "value": "420ms",
+    "usage": "Onboarding and empty-state illustrations only."
+   },
+   {
+    "name": "duration-loop",
+    "value": "1200ms",
+    "usage": "Typing dots and skeleton shimmer loop period (synced app-wide)."
+   }
+  ]
+ },
+ "layout": {
+  "note": "Pane sizes persist per window.",
+  "tokens": [
+   {
+    "name": "layout-rail",
+    "value": "64px",
+    "usage": "Workspace rail width (fixed)."
+   },
+   {
+    "name": "layout-sidebar",
+    "value": "264px",
+    "usage": "Sidebar default (220–360, collapsible)."
+   },
+   {
+    "name": "layout-main-min",
+    "value": "480px",
+    "usage": "Main pane minimum width."
+   },
+   {
+    "name": "layout-panel",
+    "value": "360px",
+    "usage": "Right panel default (320–520, closable)."
+   },
+   {
+    "name": "layout-titlebar",
+    "value": "40px",
+    "usage": "Title bar height."
+   },
+   {
+    "name": "layout-header",
+    "value": "48px",
+    "usage": "Channel header height."
+   },
+   {
+    "name": "layout-reading-max",
+    "value": "860px",
+    "usage": "Max reading width of the message list."
+   }
+  ]
+ },
+ "easing": {
+  "note": "Four curves. Springs (below) replace easing for anything the user can interrupt or drag.",
+  "tokens": [
+   {
+    "name": "ease-standard",
+    "value": "cubic-bezier(0.2, 0, 0, 1)",
+    "usage": "Default for state changes that stay on screen (colour, size, position)."
+   },
+   {
+    "name": "ease-enter",
+    "value": "cubic-bezier(0.05, 0.7, 0.1, 1)",
+    "usage": "Emphasized decelerate: things arriving (panels, toasts, menus, new messages)."
+   },
+   {
+    "name": "ease-exit",
+    "value": "cubic-bezier(0.3, 0, 0.8, 0.15)",
+    "usage": "Emphasized accelerate: things leaving (dismissed toasts, closed menus)."
+   },
+   {
+    "name": "ease-linear",
+    "value": "linear",
+    "usage": "Progress, shimmer and loops only."
+   }
+  ]
+ },
+ "spring": {
+  "note": "GPUI SpringConfig (stiffness, damping, mass). Springs keep velocity when retargeted, so interrupted motion never jumps.",
+  "tokens": [
+   {
+    "name": "spring-snappy",
+    "value": "500 40 1",
+    "usage": "Toggles, small controls, focus moves, list selection. Damping ratio 0.89."
+   },
+   {
+    "name": "spring-gentle",
+    "value": "220 26 1",
+    "usage": "Panels, sidebar collapse, drag reorder, banners. Damping ratio 0.88."
+   },
+   {
+    "name": "spring-bouncy",
+    "value": "400 18 1",
+    "usage": "Celebration-scale feedback only: reaction pop, unread pill appear, emoji picker select. Damping ratio 0.45."
+   }
+  ]
+ }
+}

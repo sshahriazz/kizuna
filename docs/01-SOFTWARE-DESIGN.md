@@ -340,7 +340,10 @@ message Error {
 - **Optimistic updates.** A Command first applies a *pending* mutation to the Store (for example, a message with `state = Sending`). It is reconciled by the `Reply`/`Event`, or rolled back with an inline error and a **Retry** action.
 - **The `Backend` trait is the seam that makes UI-first work possible.** Every screen is built against `MockBackend` first. `MockBackend` has a developer menu that can simulate *offline, high latency, error rate, slow consumer, server restart*.
 
-### 6.2 Design system (`crates/client/ui-kit`)
+### 6.2 Design system (`client/ui-kit`)
+
+> The concrete design language (palette, type, spacing, motion, components, voice) is defined in [04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md); tokens live in `docs/design/design-tokens.json` and become `client/ui-kit` constants in slice 1.1.
+
 
 - **Tokens:** colour (semantic: `bg.surface`, `text.muted`, `accent`, `danger`, `presence.online`…), spacing (4-px scale), radii, type scale (Inter/system UI plus a monospace for code), elevation, motion durations. Light and dark themes, plus high contrast.
 - **Components:** Button, IconButton, Input, TextArea / RichComposer, Avatar (with presence dot and status), Badge / UnreadPill, Tooltip, Menu / ContextMenu, Modal, Sheet / RightPanel, Toast, Tabs, Toggle, Checkbox, Radio, Select, Popover, Skeleton, Divider, ScrollArea, **VirtualList** (variable height, anchored to the bottom, keeps scroll position when older messages are prepended), EmojiPicker, MentionAutocomplete, FileDropZone, ProgressBar, KeyboardShortcutHint, EmptyState, ErrorState, Banner (offline / reconnecting / degraded).

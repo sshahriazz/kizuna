@@ -1,0 +1,292 @@
+# Kizuna: Design Language (desktop)
+
+> **Personality:** calm & focused, with quiet depth and purposeful motion · **Accent:** indigo leaning violet · **Theme:** follows the OS (light and dark designed equally, plus high contrast)
+> **Implementation:** `client/ui-kit` design tokens (Phase 1, slice 1.1). No view ever uses a raw colour, size or duration; it uses a token from this document.
+> **Status:** v1, 2026-12-03. Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
+
+---
+
+## 1. Principles
+
+1. **Conversation first.** Chrome recedes: neutral surfaces, one accent, no decorative gradients. The most saturated thing on screen should be something the user needs to act on (an unread mention, a primary button, a focus ring).
+2. **Calm, not flat.** Surfaces have real depth (layered light, tactile controls) and things move the way they physically would. What stays forbidden is *noise*: nothing blinks, loops or pulses to grab attention, and celebration-scale motion is reserved for moments of delight (a reaction, a sent message).
+3. **One accent.** Indigo marks "this is interactive / this is you / this needs you". Success, warning and danger colours are only for status, never decoration.
+4. **Fast to scan.** Strong typographic hierarchy (weight and colour, not size jumps), consistent alignment on a 4-px grid, tabular numbers for times and counts.
+5. **Keyboard-first, pointer-friendly.** Every action has a visible focus state and a shortcut; every target is at least 24 × 24 px.
+6. **Never colour alone.** Presence, unread and error states always pair colour with a shape, icon or text.
+7. **Same language everywhere.** Light, dark and high contrast are the same design with different token values, never separate designs.
+
+## 2. Colour
+
+### 2.1 Scales (generated in OKLCH, so steps are perceptually even)
+
+| Scale | 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 950 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `neutral` | `#f4f7fc` | `#eceef4` | `#dbdee4` | `#c4c7ce` | `#a7abb3` | `#878c96` | `#6e737e` | `#595e67` | `#44484f` | `#303339` | `#212327` |
+| `indigo` | `#edf4ff` | `#e4ecff` | `#d3dbff` | `#b8c2ff` | `#97a3fa` | `#757eef` | `#5b5ee3` | `#4a4db9` | `#383b8e` | `#272a66` | `#1b1d47` |
+| `green` | `#e3ffe8` | `#dbf7df` | `#c8e8cd` | `#a8d5b0` | `#7ebc8a` | `#4ba162` | `#0e8a40` | `#0f7034` | `#0e5628` | `#0b3e1c` | `#082a13` |
+| `amber` | `#fff3d4` | `#ffebcc` | `#f3dab8` | `#e4c192` | `#cfa261` | `#b97f1b` | `#a46200` | `#865000` | `#673d00` | `#4a2b00` | `#341d00` |
+| `red` | `#ffeae5` | `#ffe1dc` | `#ffcfca` | `#fbb2ab` | `#ee8b84` | `#dc5e59` | `#ca3235` | `#a52a2b` | `#7f2121` | `#5b1817` | `#40100f` |
+
+Dark-theme surfaces (`ink`): `ink.0` `#090c12` · `ink.1` `#101319` · `ink.2` `#161920` · `ink.3` `#1e2229` · `ink.4` `#2a2e35`
+
+Neutrals carry a faint indigo tint (hue 265, chroma ≤ 0.018), so greys feel related to the accent instead of dead.
+
+### 2.2 Semantic tokens
+
+UI code uses **only** these names. Theme switching swaps the values.
+
+| Token | Light | Dark | High contrast | Use |
+|---|---|---|---|---|
+| `bg.app` | `#ffffff` | `#101319` | `#000000` | main pane / message list |
+| `bg.sidebar` | `#f4f7fc` | `#090c12` | `#000000` | channel sidebar |
+| `bg.rail` | `#eceef4` | `#090c12` | `#090c12` | workspace rail |
+| `bg.raised` | `#ffffff` | `#1e2229` | `#101319` | popovers, menus, modals |
+| `bg.sunken` | `#f4f7fc` | `#090c12` | `#090c12` | inputs, code blocks |
+| `bg.hover` | `#eceef4` | `#1e2229` | `#1e2229` | row/button hover |
+| `bg.selected` | `#e4ecff` | `#272a66` | `#272a66` | selected channel/row |
+| `border.subtle` | `#dbdee4` | `#1e2229` | `#6e737e` | dividers, card edges |
+| `border.strong` | `#c4c7ce` | `#2a2e35` | `#a7abb3` | emphasised dividers |
+| `border.control` | `#878c96` | `#6e737e` | `#c4c7ce` | input/checkbox outlines (≥3:1) |
+| `text.primary` | `#212327` | `#eceef4` | `#ffffff` | body text, names |
+| `text.secondary` | `#44484f` | `#c4c7ce` | `#eceef4` | secondary labels |
+| `text.muted` | `#595e67` | `#a7abb3` | `#dbdee4` | timestamps, hints |
+| `text.disabled` | `#a7abb3` | `#595e67` | `#595e67` | disabled controls (exempt from contrast) |
+| `accent.solid` | `#5b5ee3` | `#5b5ee3` | `#97a3fa` | primary buttons, active toggles |
+| `accent.solid.hover` | `#4a4db9` | `#4a4db9` | `#b8c2ff` | primary button hover/pressed |
+| `accent.subtle` | `#edf4ff` | `#1b1d47` | `#1b1d47` | accent-tinted backgrounds |
+| `accent.text` | `#4a4db9` | `#b8c2ff` | `#d3dbff` | links, accent labels |
+| `text.on-accent` | `#ffffff` | `#ffffff` | `#000000` | text on accent.solid |
+| `focus.ring` | `#757eef` | `#97a3fa` | `#b8c2ff` | keyboard focus ring |
+| `mention.bg` | `#e4ecff` | `#272a66` | `#272a66` | @mention highlight |
+| `mention.text` | `#383b8e` | `#d3dbff` | `#e4ecff` | @mention text |
+| `success` | `#0e8a40` | `#4ba162` | `#4ba162` | success icons |
+| `success.text` | `#0f7034` | `#7ebc8a` | `#a8d5b0` | success text |
+| `warning` | `#b97f1b` | `#cfa261` | `#cfa261` | warning icons |
+| `warning.text` | `#865000` | `#e4c192` | `#f3dab8` | warning text |
+| `danger` | `#ca3235` | `#dc5e59` | `#dc5e59` | destructive buttons, errors |
+| `danger.text` | `#a52a2b` | `#ee8b84` | `#fbb2ab` | error text |
+| `presence.online` | `#0e8a40` | `#4ba162` | `#4ba162` | online dot |
+| `presence.idle` | `#b97f1b` | `#cfa261` | `#cfa261` | idle moon |
+| `presence.dnd` | `#ca3235` | `#dc5e59` | `#dc5e59` | do-not-disturb |
+| `bg.overlay` | `#ffffff` | `#262a31` | `#101319` | menus, popovers (level 3) |
+| `bg.sidebar.translucent` | `#f4f7fccc` | `#090c12b3` | `#000000` | sidebar + rail over window vibrancy |
+| `scrim` | `#090c1266` | `#00000099` | `#000000cc` | backdrop behind modals |
+| `rim.light` | transparent | `#ffffff0f` | `#ffffff1a` | top-edge highlight on raised dark surfaces |
+| `presence.offline` | `#878c96` | `#6e737e` | `#878c96` | offline ring |
+
+### 2.3 Rules
+
+- **Text on surfaces** ≥ 4.5:1 (7:1 in high contrast). **Controls, focus ring, presence shapes** ≥ 3:1 (4.5:1 in high contrast). Verified for every pair above.
+- Primary buttons in dark mode use the **deeper** `indigo.600` with white text (5.05:1); hover goes *deeper* (`indigo.700`), never lighter, so white text never loses contrast.
+- **@mentions of you** use `mention.bg` + `mention.text` and a 2-px accent bar on the left of the message: colour plus shape.
+- **Unread** = bold channel name + white text; **mention count** = accent pill with a number. Muted channels drop to `text.muted` and never show a pill unless you were mentioned.
+- Status colours (green/amber/red) are never used for branding or decoration.
+
+## 3. Typography
+
+| Role | Family | Size / line height | Weight | Use |
+|---|---|---|---|---|
+| Display | Inter | 30 / 36 | 700 | Onboarding, empty states |
+| Title 1 | Inter | 24 / 30 | 650 | Modal and settings titles |
+| Title 2 | Inter | 20 / 26 | 600 | Section headers |
+| Title 3 | Inter | 16 / 22 | 600 | Channel header name, panel titles |
+| Body | Inter | **14 / 20** | 400 | Messages (comfortable), most UI text |
+| Body strong | Inter | 14 / 20 | 600 | Author names, unread channels |
+| Small | Inter | 13 / 18 | 400 | Sidebar items, secondary text, compact density body |
+| Caption | Inter | 12 / 16 | 500 | Timestamps, badges, hints (tabular numbers) |
+| Micro | Inter | 11 / 14 | 600 | Unread pills, keyboard hint caps |
+| Code | JetBrains Mono | 13 / 20 | 400 | Inline code, code blocks |
+
+- **Fonts:** Inter and JetBrains Mono, both SIL OFL 1.1, **bundled in the binary** (no system dependency, identical on every OS). Subset to Latin + Latin Extended + common symbols to keep the binary inside its size budget; emoji use the OS colour emoji font.
+- Tabular figures (`tnum`) for timestamps, counts and latencies, so columns don't jitter.
+- Hierarchy comes from **weight and colour first, size second**. The message list uses only Body, Body strong and Caption.
+- Minimum UI text is 11 px (Micro), for pills only. Readable content is never below 13 px.
+- User font-size setting scales the whole type ramp (90 %–130 %).
+
+## 4. Spacing, shape and elevation
+
+**Spacing scale (4-px grid):** `0 · 2 · 4 · 6 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64`. Component padding uses 4–16; layout gaps use 16–32.
+
+**Corner radius (soft, not bubbly):**
+
+| Token | Value | Used by |
+|---|---|---|
+| `radius.sm` | 4 px | Badges, inline code, small chips |
+| `radius.md` | 6 px | Buttons, inputs, menu items, sidebar rows |
+| `radius.lg` | 8 px | Cards, popovers, attachment previews, the composer |
+| `radius.xl` | 12 px | Modals, the quick switcher |
+| `radius.full` | 9999 | Avatars, presence dots, pills |
+
+### 4.1 Depth: quiet, layered, one light source
+
+Kizuna is calm but **not flat**. Depth tells you what sits above what and what you can touch.
+
+- **One light source**, above the screen. Every elevated surface casts **two shadow layers**: a tight *ambient* shadow (contact) and a soft *key* shadow (distance). One blurry shadow looks fake; two layers look physical.
+- **A hairline edge** on every raised surface (`border.subtle`), so depth survives low-contrast displays.
+- **Dark themes keep their depth.** Shadows can't be seen on near-black, so each level gets a **lighter surface** (`ink.1` → `ink.4`), darker and larger shadows, and a faint **rim light** (`inset 0 1px 0`, white 6 %) on the top edge, the way light catches a raised object.
+- **High contrast** replaces shadows with solid outlines (1–2 px, white 18–45 %), because shadows aren't a reliable cue there.
+
+| Level | Token | Used by | Light | Dark |
+|---|---|---|---|---|
+| 0 base | `shadow-0` | panes, list rows | none (border only) | none |
+| 1 raised | `shadow-1` | cards, attachments, composer, message hover toolbar | `0 1 1 /4%` + `0 1 3 /8%` | `0 1 2 /40%` + rim |
+| 2 lifted | `shadow-2` | hovered card, focused composer, selected attachment | `0 2 4 /5%` + `0 6 16 /10%` | `0 2 6 /45%` + `0 8 20 /35%` + rim |
+| 3 overlay | `shadow-3` | menus, popovers, tooltips, emoji picker | `0 4 8 /6%` + `0 14 32 /14%` | `0 6 14 /50%` + `0 18 40 /45%` + rim |
+| 4 modal | `shadow-4` | dialogs, quick switcher (over `scrim`) | `0 8 16 /8%` + `0 28 64 /20%` | `0 10 24 /55%` + `0 32 72 /60%` + rim |
+| 5 drag | `shadow-5` | an item being dragged | `0 12 24 /12%` + `0 40 80 /26%` | `0 14 32 /60%` + `0 44 96 /70%` + rim |
+
+(Values are `x y blur / opacity`; exact strings per theme are in `docs/design/design-tokens.json`.)
+
+**Materials and tactile details**
+
+| Element | Treatment |
+|---|---|
+| **Sidebar + rail** | Window vibrancy on macOS (`WindowBackgroundAppearance::Blurred`) and Mica on Windows 11, under `bg.sidebar.translucent`; the desktop wallpaper glows through faintly. Linux and "reduce transparency" fall back to the opaque `bg.sidebar` |
+| **Primary button** | `shadow-button`: a 1-px white top highlight (16 %) plus a contact shadow, so it reads as pressable. **Pressed:** `shadow-pressed`, an inset shadow so the surface *sinks*, plus 1 px of downward travel |
+| **Keyboard focus** | `glow-focus`: a 2-px accent ring plus a soft 5-px accent glow, replacing the plain outline |
+| **Cards and attachments** | Rest at level 1. On hover they **lift** to level 2 and travel 1 px up (`duration-fast`, `ease-standard`) |
+| **Modals** | Level 4 over `scrim` (40 % light, 60 % dark) |
+| **Dragged items** | Level 5, grow by 2 % (size spring), and the rest of the list makes room with `spring-gentle` |
+
+Rules: elevation always matches meaning (a menu is never level 1, a card never level 4). No coloured glows except the focus glow, no gradients beyond the rim light, and shadows always come from above.
+
+## 5. Layout
+
+| Region | Default | Range | Notes |
+|---|---|---|---|
+| Workspace rail | 64 px | fixed | 40-px workspace icons, `radius.lg`; active = 4-px accent pill on the left edge |
+| Sidebar | 264 px | 220–360 px, collapsible | Section headers Caption uppercase-free, sentence case |
+| Main pane | flexible | min 480 px | Message list max reading width 860 px in wide windows |
+| Right panel | 360 px | 320–520 px, closable | Threads, members, details, search results |
+| Title bar | 40 px | n/a | Native traffic lights on macOS; search field centred |
+| Channel header | 48 px | n/a | Name (Title 3), topic (Small, muted), actions on the right |
+| Composer | min 44 px | grows to 40 % of pane | `radius.lg`, `bg.sunken`, focus = accent ring |
+
+Pane sizes persist per window. Below 900 px wide the right panel overlays instead of pushing; below 700 px the sidebar collapses to the rail.
+
+## 6. Density
+
+| | Comfortable (default) | Compact |
+|---|---|---|
+| Message body | 14 / 20 | 13 / 18 |
+| Avatar in message | 36 px | 24 px (and inline with the name) |
+| Message group gap | 16 px | 8 px |
+| Sidebar row height | 32 px | 26 px |
+| Grouping window | same author within 5 min | same |
+
+## 7. Motion
+
+Motion explains **cause and effect**: where something came from, where it went, and that your action worked. It is never decoration.
+
+### 7.1 Principles
+
+1. **Instant feedback.** Every input gets a visible response within one frame, and it completes within 120 ms (`duration-fast`).
+2. **Physical and interruptible.** Anything the user can interrupt or drag uses a **spring**. GPUI springs keep their velocity when retargeted, so a reversed gesture never jumps.
+3. **Directional.** Things enter from where they live and leave the way they came: menus from their anchor, the right panel from the right, toasts from below, the next workspace from its side of the rail.
+4. **Fast in, gentle out.** Entrances use `ease-enter`; exits use `ease-exit` at about 75 % of the entrance duration.
+5. **Never block or shift reading.** Animation never delays input, and the message list never moves under the reader's eye.
+6. **Respect the person.** With the OS "reduce motion" setting, GPUI renders end states (no frames scheduled); we additionally swap movement for opacity fades of 80 ms or less. Decorative loops (typing dots, shimmer) run at 60 fps max (`with_max_fps`) to save battery and pause when the window is hidden.
+
+### 7.2 Tokens
+
+| Durations | | Easing | | Springs (stiffness, damping, mass) | |
+|---|---|---|---|---|---|
+| `duration-instant` | 80 ms | `ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | `spring-snappy` | 500, 40, 1 (ζ 0.89): toggles, small controls |
+| `duration-fast` | 120 ms | `ease-enter` | `cubic-bezier(0.05, 0.7, 0.1, 1)` | `spring-gentle` | 220, 26, 1 (ζ 0.88): panels, reorder, banners |
+| `duration-base` | 180 ms | `ease-exit` | `cubic-bezier(0.3, 0, 0.8, 0.15)` | `spring-bouncy` | 400, 18, 1 (ζ 0.45): delight only |
+| `duration-moderate` | 240 ms | `ease-linear` | progress, loops | | |
+| `duration-slow` | 320 ms | | | | |
+| `duration-deliberate` | 420 ms (onboarding only) · `duration-loop` 1200 ms | | | | |
+
+**GPUI mapping.** Containers animate **position, size, opacity and colour** (`with_animation` / `with_spring` on `left/top`, `w/h`, `opacity`, `Hsla`). **Scale and rotation** apply to SVG (icons, emoji, presence shapes) through `Transformation`. Easing curves are implemented as `Fn(f32) -> f32` in `ui-kit`; the springs are `SpringConfig::new(k, c, m)`.
+
+### 7.3 Choreography catalogue
+
+| Moment | Motion | Tokens |
+|---|---|---|
+| **Send a message** (optimistic) | Appears instantly at 60 % opacity with a small clock; on the server ack it fades to 100 % and the clock fades out. On failure: a `danger` icon plus Retry, with **no shake** | `duration-base`, `ease-standard` |
+| **New incoming message** (at bottom) | Fades in and rises 4 px | `duration-fast`, `ease-enter` |
+| **New messages while scrolled up** | "N new messages ↓" pill slides up 8 px from the composer edge; clicking it scrolls smoothly to the first unread | `spring-gentle` |
+| **Reaction added** | Emoji pops (SVG scale 0.6 → 1, slight overshoot); its count rolls vertically | `spring-bouncy`; count `duration-fast` |
+| **Typing indicator** | Three dots in a wave (opacity 0.3 → 1, 2-px lift), staggered 150 ms, synced app-wide | `duration-loop`, `repeat_synced`, 60 fps |
+| **Unread pill appears / changes** | Appears by growing from 0 (bouncy); count changes roll up 8 px | `spring-bouncy` / `duration-fast` |
+| **Presence changes** | Colour and shape cross-fade; when someone in your DMs comes **online**, one soft ring ripples out once (never loops) | `duration-moderate` |
+| **Hover a card or attachment** | Lifts 1 px, level 1 → 2 | `duration-fast`, `ease-standard` |
+| **Press a button** | Sinks: `shadow-pressed` plus 1 px down; springs back on release | `spring-snappy` |
+| **Menu / popover** | Fades in and travels 4 px from its anchor side; exits fade only | `duration-fast` `ease-enter`; exit `duration-instant` `ease-exit` |
+| **Tooltip** | Fades after a 400 ms hover delay; instant between neighbouring tooltips | `duration-instant` |
+| **Right panel** (thread, members) | Slides 24 px in from the right and fades; content inside staggers 20 ms per block | `spring-gentle` |
+| **Modal / quick switcher** | Scrim fades; dialog rises 8 px and fades | `duration-moderate` `ease-enter`; exit 180 ms `ease-exit` |
+| **Toast** | Rises 16 px from bottom-right; auto-dismiss fades with 8 px drift | `duration-base` `ease-enter` / `ease-exit` |
+| **Connection banner** | Slides down from under the title bar, pushing content gently (never overlapping it) | `spring-gentle` |
+| **Channel switch** | Cross-fade of the message pane only (no slide, so reading stays calm); the sidebar selection bar glides to the new row | `duration-fast`; bar `spring-snappy` |
+| **Workspace switch** | Shared-axis: the pane slides 24 px in the direction of the rail order and cross-fades | `duration-slow`, `ease-standard` |
+| **Sidebar collapse / resize** | Width follows the pointer (spring with the pointer as target) | `spring-gentle` |
+| **Drag to reorder** | Lifted item to level 5 + 2 % size; others make room; drop settles into place | `spring-gentle` |
+| **Loading** | Skeleton shimmer: a soft highlight sweeps left to right, synced app-wide | `duration-loop`, `ease-linear` |
+| **Theme change** | Whole window cross-fades | `duration-moderate` |
+| **List load** | First screen of items fades in with a 20-ms stagger, at most 6 items (the rest appear at once) | `duration-fast`, `ease-enter` |
+
+## 8. Iconography
+
+- **Lucide** (ISC licence), outline style, 1.5-px stroke, bundled as SVG.
+- Sizes: 16 px (inline, sidebar, menus) and 20 px (toolbar, header actions); 24 px only in empty states.
+- Icons inherit text colour; active/selected states may switch to the filled variant (e.g. a filled pin when pinned).
+- Every icon-only button has a tooltip with its name and shortcut.
+
+## 9. Component anatomy (key pieces)
+
+| Component | Spec |
+|---|---|
+| **Button** | Height 32 (compact 28), padding 12 × 6, `radius.md`, Body strong 14. Variants: *primary* (`accent.solid`, `text.on-accent`, `shadow-button`; pressed = `shadow-pressed`), *secondary* (`bg.hover` fill, `text.primary`), *ghost* (transparent, hover `bg.hover`), *danger* (`danger` fill, white text, only for irreversible actions) |
+| **Input** | Height 32, `bg.sunken`, 1-px `border.control`, `radius.md`; focus = 2-px `focus.ring` outside the border; error = `danger` border + `danger.text` message below |
+| **Avatar** | Sizes 20 · 24 · 32 · 36 · 40 · 64 · 96, `radius.full`; fallback = initials on a colour derived from the user ID (6 muted hues, all ≥ 4.5:1 with white) |
+| **Presence** | 10-px badge on the avatar's bottom-right with a 2-px ring in the surface colour. Shape + colour: **online** filled circle · **idle** crescent · **do not disturb** circle with a bar · **offline** hollow ring |
+| **Unread pill** | Micro 11 / 600, min-width 18, height 18, `radius.full`, `accent.solid` + `text.on-accent`; "99+" above 99 |
+| **Sidebar row** | Height 32, 16-px icon, Small 13; unread = Body strong + `text.primary`; selected = `bg.selected` + `text.primary`; muted = `text.muted` |
+| **Message** | Avatar 36 + 12 gap; first line = author (Body strong) + time (Caption muted, tabular); body Body 14 / 20; hover = `bg.hover` + floating action bar (react · reply · thread · more) at top-right, `radius.md`, elevation 1 |
+| **Code block** | JetBrains Mono 13 / 20, `bg.sunken`, `radius.lg`, 12-px padding, copy button on hover |
+| **Tooltip** | Caption 12, `bg.overlay`, `shadow-3`, `radius.sm`, 400-ms delay, shows shortcut in a key cap |
+| **Toast** | Bottom-right, max 360 px, `radius.lg`, elevation 3, auto-dismiss 5 s (errors stay until dismissed), always with an action when one exists |
+
+## 10. States
+
+| State | Treatment |
+|---|---|
+| Hover | `bg.hover` (`duration-instant`); cards and attachments also lift to level 2 and travel 1 px up |
+| Pressed | Surface sinks: `shadow-pressed` + 1 px down, one colour step deeper; springs back on release (`spring-snappy`) |
+| Selected | `bg.selected` + `text.primary` (+ 2-px accent bar for the active channel) |
+| Focus (keyboard) | `glow-focus`: 2-px ring + soft accent glow, appearing over `duration-instant`; keyboard focus only (`:focus-visible` semantics) |
+| Disabled | 40 % opacity, no hover, `not-allowed` cursor; a tooltip explains why when permissions are the reason |
+| Loading | Skeleton blocks in `bg.hover` with a synced 1.2-s shimmer sweep (static under reduced motion); never a full-screen spinner |
+| Empty | Short sentence + one primary action (e.g. "No messages yet. Say hello 👋" + composer focus) |
+| Error | Inline, next to what failed, with what happened + what to do; retry action when possible |
+| Offline / reconnecting | Thin banner under the title bar in `warning`; content stays readable from cache |
+
+## 11. Accessibility
+
+- WCAG 2.2 AA everywhere; **high-contrast theme** meets 7:1 for text and 4.5:1 for UI shapes (verified).
+- Target size ≥ 24 × 24 px (WCAG 2.5.8); sidebar rows and buttons are 32 px tall.
+- Full keyboard operation with visible focus; focus is never trapped except inside modals (Esc closes).
+- Colour is never the only signal (presence shapes, unread weight, error icons + text).
+- Respects OS reduced-motion, increased-contrast and font-size settings.
+- Screen-reader labels on every icon-only control; message list exposes author, time and content in reading order.
+
+## 12. Voice and tone
+
+- **Calm, concise, human.** Short sentences, everyday words, no jargon ("Couldn't send. Retry?" not "Message delivery failed (error 503)").
+- **Sentence case** everywhere (buttons, menus, headers). No ALL CAPS, no Title Case.
+- Name the action on buttons ("Delete channel", not "OK"); confirmations repeat the consequence.
+- Errors: what happened + what the user can do, never blame ("This file is over 100 MB. Try a smaller file.").
+- No exclamation marks in system text; emoji only in friendly empty states, never in errors.
+- Technical detail (error IDs, trace IDs) goes behind "Details", not in the headline.
+
+## 13. From language to code
+
+- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only.
+- The theme follows the OS: GPUI's window appearance is observed and the theme swaps live (cross-fade `motion.standard`); the user can override in Settings → Appearance.
+- Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check rejects `rgb(0x…)` literals outside `ui-kit`.
+- Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
+- The **Gallery** window (slice 1.2) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline.
+- Changes to this document come first; token changes then follow in code.
