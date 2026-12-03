@@ -1,0 +1,14 @@
+Window "Kizuna"
+  Label "Kizuna"
+  Label "Chat that respects your time"
+  Main "Get started"
+    Heading "Get started" · level 1
+    Label "Make a workspace for your team, or join one."
+    Heading "Create a workspace" · level 2
+    TextInput "Workspace name" · focusable
+      TextRun ""
+    Button "Create workspace" · focusable
+    Heading "Join with an invite" · level 2
+    TextInput "Invite link or code" · focusable
+      TextRun ""
+    Button "Join workspace" · focusable

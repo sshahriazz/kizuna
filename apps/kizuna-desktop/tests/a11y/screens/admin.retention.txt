@@ -1,0 +1,51 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · selected · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "Retention"
+    Heading "Retention" · level 2
+    Label "How long messages are kept before they're deleted for everyone."
+    Note "What gets deleted"
+      Heading "What gets deleted" · level 3
+      Label "When a message is older than the period, it's deleted for everyone, with its files, reactions and thread replies. Deleti…"
+      Label "Pinned messages and the audit log are deleted too. Messages under a legal hold are kept until the hold is released, what…"
+    Button "Workspace default: 1 year" · collapsed · focusable
+    Heading "Channel overrides" · level 3
+    List "Channel overrides, 2"
+      ListItem "#random: 30 days"
+        Button "Keep messages in #random: 30 days" · collapsed · focusable
+        Button "Remove #random" · focusable
+      ListItem "#deploys: 90 days"
+        Button "Keep messages in #deploys: 90 days" · collapsed · focusable
+        Button "Remove #deploys" · focusable
+    Button "Channel: #announcements" · collapsed · focusable
+    Button "Keep messages: 90 days" · collapsed · focusable
+    Button "Add override" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

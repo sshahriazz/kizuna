@@ -1,0 +1,492 @@
+//! The Overlays screens in the shell (slice 1.10):
+//!
+//! - **Quick switcher** (⌘K, or Search in the sidebar): "Go to" a channel,
+//!   a DM or a person (their DM, started if new).
+//! - **Search** (⌘F): messages, with filters; Enter jumps to the message.
+//! - **Emoji picker**: the composer's Emoji button, or "More emoji…" in a
+//!   message's quick reactions; the pick goes into the composer or onto the
+//!   message.
+//! - **Invite**, **Create channel / category**: the workspace menu, in a
+//!   dialog. Creating confirms with a toast (the sidebar's channels come
+//!   from the server, later).
+//! - **Confirmations**: leaving the workspace, signing out.
+//!
+//! One dialog at a time: they share the shell's `dialog` slot.
+
+use gpui::{
+    AppContext as _, Bounds, Context, Entity, Focusable, Pixels, SharedString, WeakEntity, Window,
+};
+use kizuna_client_core::mock;
+use kizuna_feature_messaging::{EmojiFor, MessagePane};
+use kizuna_feature_notifications::InboxTarget;
+use kizuna_feature_overlays::{
+    CANCEL, Confirm, CreateChannel, CreateEvent, CreateKind, EmojiEvent, EmojiPicker, InviteForm,
+    QuickSwitcher, QuickSwitcherEvent, SearchEvent, SearchOverlay, Target, confirm_dialog,
+};
+use kizuna_ui_kit::button::ButtonStyle;
+use kizuna_ui_kit::overlay::{
+    Dialog, DialogAction, DialogEvent, Kind, Popover, Shape, Side, Toast,
+};
+
+use super::{Route, ShellEvent, ShellView};
+
+/// What the shell's dialog shows.
+#[derive(Clone)]
+pub enum Overlay {
+    Switcher(Entity<QuickSwitcher>),
+    Search(Entity<SearchOverlay>),
+    Invite(Entity<InviteForm>),
+    Create(Entity<CreateChannel>),
+    Confirm(Confirm),
+}
+
+impl ShellView {
+    /// What the shell's dialog shows, while it is open.
+    #[must_use]
+    pub fn overlay(&self) -> Option<&Overlay> {
+        self.dialog
+            .is_open()
+            .then_some(self.dialog_for.as_ref())
+            .flatten()
+    }
+
+    /// Opens `dialog` in the shell's dialog slot (closing any other) for
+    /// `what`; `act` gets its actions. Focus goes to `focus`, or the
+    /// dialog's first action.
+    fn open_dialog(
+        &mut self,
+        what: Overlay,
+        build: impl FnOnce(&mut Window, &mut Context<Dialog>) -> Dialog + 'static,
+        focus: Option<gpui::FocusHandle>,
+        act: impl Fn(&mut Self, &str, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dialog = self.dialog.open(
+            Kind::Dialog,
+            |v: &mut Self| &mut v.dialog,
+            move |window, cx| {
+                let d = build(window, cx);
+                match &focus {
+                    Some(f) => window.focus(f, cx),
+                    None => d.focus_initial(window, cx),
+                }
+                d
+            },
+            window,
+            cx,
+        );
+        let acted = cx.subscribe_in(
+            &dialog,
+            window,
+            move |view, _, e: &DialogEvent, window, cx| {
+                let DialogEvent::Action(action) = e;
+                act(view, action, window, cx);
+            },
+        );
+        self.dialog.keep(acted);
+        self.dialog_for = Some(what);
+    }
+
+    fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dialog.close(window, cx);
+        self.dialog_for = None;
+        cx.notify();
+    }
+
+    /// ⌘K: "Go to" a channel, a DM or a person.
+    pub fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let switcher = cx.new(|cx| QuickSwitcher::new(window, cx));
+        let content = switcher.clone();
+        let field = switcher.read(cx).focus_handle(cx);
+        self.open_dialog(
+            Overlay::Switcher(switcher.clone()),
+            move |_, cx| Dialog::new("Go to", Shape::Centre, cx).content(content),
+            Some(field),
+            |_, _, _, _| {},
+            window,
+            cx,
+        );
+        let chosen = cx.subscribe_in(
+            &switcher,
+            window,
+            |view, _, e: &QuickSwitcherEvent, window, cx| {
+                let QuickSwitcherEvent::Open(target) = *e;
+                view.close_dialog(window, cx);
+                match target {
+                    Target::Channel(id) => view.go(Route::Channel(id), window, cx),
+                    Target::Dm(id) => view.go(Route::Dm(id), window, cx),
+                    Target::Person(id) => view.start_dm(&[id], window, cx),
+                }
+            },
+        );
+        self.dialog.keep(chosen);
+    }
+
+    /// ⌘F: search messages (starting from `query`).
+    pub fn open_message_search(
+        &mut self,
+        query: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let search = cx.new(|cx| SearchOverlay::new(query, window, cx));
+        let content = search.clone();
+        let field = search.read(cx).focus_handle(cx);
+        self.open_dialog(
+            Overlay::Search(search.clone()),
+            move |_, cx| Dialog::new("Search", Shape::Centre, cx).content(content),
+            Some(field),
+            |_, _, _, _| {},
+            window,
+            cx,
+        );
+        let jumped = cx.subscribe_in(&search, window, |view, _, e: &SearchEvent, window, cx| {
+            let SearchEvent::Jump { channel, message } = *e;
+            view.close_dialog(window, cx);
+            view.open_target(
+                InboxTarget::Channel {
+                    channel,
+                    message: Some(message),
+                },
+                window,
+                cx,
+            );
+        });
+        self.dialog.keep(jumped);
+    }
+
+    /// Workspace menu → Invite people.
+    pub fn open_invite(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let form = cx.new(|cx| InviteForm::new(window, cx));
+        let content = form.clone();
+        let first = form.read(cx).focus_handle(cx);
+        let sent = form.clone();
+        self.open_dialog(
+            Overlay::Invite(form),
+            move |_, cx| {
+                Dialog::new("Invite people", Shape::Centre, cx)
+                    .content(content)
+                    .action(
+                        DialogAction::new(CANCEL, "Cancel", ButtonStyle::Secondary),
+                        cx,
+                    )
+                    .action(
+                        DialogAction::new("send", "Send invites", ButtonStyle::Primary),
+                        cx,
+                    )
+            },
+            Some(first),
+            move |view, action, window, cx| {
+                if action == "send" {
+                    let count = sent.read(cx).invitees().len();
+                    let message = match count {
+                        0 => "No one to invite yet: the link is ready to share".to_owned(),
+                        1 => "1 invite sent".to_owned(),
+                        n => format!("{n} invites sent"),
+                    };
+                    view.toast(Toast::success(message), window, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Workspace menu → Create channel / Create category.
+    pub fn open_create(&mut self, kind: CreateKind, window: &mut Window, cx: &mut Context<Self>) {
+        let form = cx.new(|cx| CreateChannel::new(kind, window, cx));
+        let content = form.clone();
+        let first = form.read(cx).focus_handle(cx);
+        let made = form.clone();
+        self.open_dialog(
+            Overlay::Create(form.clone()),
+            move |_, cx| {
+                Dialog::new(kind_title(kind), Shape::Centre, cx)
+                    .content(content)
+                    .action(
+                        DialogAction::new(CANCEL, "Cancel", ButtonStyle::Secondary),
+                        cx,
+                    )
+                    .action(
+                        DialogAction::new("create", "Create", ButtonStyle::Primary),
+                        cx,
+                    )
+            },
+            Some(first),
+            move |view, action, window, cx| {
+                if action == "create" {
+                    view.created(&made, window, cx);
+                }
+            },
+            window,
+            cx,
+        );
+        // Enter in the name field creates too (when the name is valid).
+        let submitted =
+            cx.subscribe_in(&form, window, |view, form, _: &CreateEvent, window, cx| {
+                if form.read(cx).valid(cx) {
+                    view.created(form, window, cx);
+                    view.close_dialog(window, cx);
+                }
+            });
+        self.dialog.keep(submitted);
+    }
+
+    fn created(
+        &mut self,
+        form: &Entity<CreateChannel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(made) = form.read(cx).result(cx) else {
+            return;
+        };
+        let message = match made.kind {
+            CreateKind::Channel => format!("Created #{}", made.name),
+            CreateKind::Category => format!("Created the {} category", made.name),
+        };
+        self.toast(Toast::success(message), window, cx);
+    }
+
+    /// Asks `kind`; on yes, does it.
+    pub fn confirm(&mut self, kind: Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_dialog(
+            Overlay::Confirm(kind),
+            move |window, cx| confirm_dialog(kind, window, cx),
+            None,
+            move |view, action, window, cx| {
+                if action == kind.action_id() {
+                    view.confirmed(kind, window, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn confirmed(&mut self, kind: Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        match kind {
+            Confirm::SignOut => cx.emit(ShellEvent::SignOut),
+            Confirm::LeaveWorkspace(id) => self.leave_workspace(id, window, cx),
+            Confirm::LeaveChannel(_) | Confirm::DeleteChannel(_) | Confirm::RevokeInvite => {}
+        }
+    }
+
+    /// Takes workspace `id` off the rail (not the last one) and switches to
+    /// the first left.
+    fn leave_workspace(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.workspaces.len() < 2 {
+            return;
+        }
+        let Some(at) = self.workspaces.iter().position(|w| w.id == id) else {
+            return;
+        };
+        let left = self.workspaces.remove(at);
+        self.workspace = self.workspaces[0].id.clone();
+        self.rail = super::rail::list(&self.workspaces, &self.workspace, cx);
+        self.save_order(cx);
+        self.toast(Toast::new(format!("You left {}", left.name)), window, cx);
+    }
+
+    fn toast(&mut self, toast: Toast, window: &mut Window, cx: &mut Context<Self>) {
+        self.toaster.update(cx, |t, cx| {
+            t.push(toast, window, cx);
+        });
+        cx.notify();
+    }
+
+    /// The toasts shown, oldest first (tests).
+    #[must_use]
+    pub fn toasts(&self, cx: &gpui::App) -> Vec<SharedString> {
+        self.toaster
+            .read(cx)
+            .messages()
+            .into_iter()
+            .map(|(m, _)| m)
+            .collect()
+    }
+
+    /// The full emoji picker next to `at`, for `what` in `pane`.
+    pub(super) fn open_emoji(
+        &mut self,
+        pane: WeakEntity<MessagePane>,
+        what: EmojiFor,
+        at: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let picker = cx.new(|cx| EmojiPicker::new(window, cx));
+        let content = picker.clone();
+        let side = match what {
+            EmojiFor::Composer => Side::Above,
+            EmojiFor::Reaction(_) => Side::Below,
+        };
+        self.emoji.open(
+            Kind::Popover,
+            |v: &mut Self| &mut v.emoji,
+            move |window, cx| Popover::new("Emoji", at, side, content, window, cx),
+            window,
+            cx,
+        );
+        let picked = cx.subscribe_in(
+            &picker,
+            window,
+            move |view, _, e: &EmojiEvent, window, cx| {
+                let EmojiEvent::Pick(emoji) = e;
+                view.emoji.close(window, cx);
+                let Some(pane) = pane.upgrade() else { return };
+                match what {
+                    EmojiFor::Composer => {
+                        pane.update(cx, |p, cx| p.insert_emoji(emoji, window, cx));
+                    }
+                    EmojiFor::Reaction(id) => pane.update(cx, |p, cx| p.react(id, emoji, cx)),
+                }
+            },
+        );
+        self.emoji.keep(picked);
+    }
+
+    /// Whether the emoji picker is open.
+    #[must_use]
+    pub fn emoji_open(&self) -> bool {
+        self.emoji.is_open()
+    }
+
+    /// Closes the overlays (Developer → Go to a screen).
+    pub(super) fn close_overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dialog.close(window, cx);
+        self.dialog_for = None;
+        self.emoji.close(window, cx);
+    }
+
+    /// The workspace that is open (one of the mock's).
+    pub(super) fn workspace_id(&self) -> Option<&'static str> {
+        mock::WORKSPACES
+            .iter()
+            .find(|w| w.id == self.workspace.as_ref())
+            .map(|w| w.id)
+    }
+}
+
+fn kind_title(kind: CreateKind) -> &'static str {
+    match kind {
+        CreateKind::Channel => "Create a channel",
+        CreateKind::Category => "Create a category",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::super::views::tests::{focused, key, open, press};
+    use super::*;
+
+    /// ⌘K, type, Enter: there.
+    #[gpui::test]
+    fn the_quick_switcher_goes_to_a_channel(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        cx.simulate_keystrokes("cmd-k");
+        cx.run_until_parked();
+        assert!(matches!(
+            view.read_with(cx, |v, _| v.overlay().cloned()),
+            Some(Overlay::Switcher(_))
+        ));
+        assert!(
+            cx.debug_bounds("overlays.quick-switcher:populated")
+                .is_some()
+        );
+        cx.simulate_input("general");
+        key(&view, cx, "enter");
+        assert!(view.read_with(cx, |v, _| v.overlay().is_none()));
+        assert_eq!(
+            view.read_with(cx, |v, _| v.route()),
+            Route::Channel("general")
+        );
+    }
+
+    /// ⌘F opens search; Esc closes it, focus back where it was.
+    #[gpui::test]
+    fn search_opens_and_closes(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        let before = focused(&view, cx);
+        cx.simulate_keystrokes("cmd-f");
+        cx.run_until_parked();
+        assert!(matches!(
+            view.read_with(cx, |v, _| v.overlay().cloned()),
+            Some(Overlay::Search(_))
+        ));
+        assert!(cx.debug_bounds("overlays.search:populated").is_some());
+        key(&view, cx, "escape");
+        assert!(view.read_with(cx, |v, _| v.overlay().is_none()));
+        assert_eq!(focused(&view, cx), before);
+    }
+
+    /// The workspace menu's Invite, Create channel and Leave workspace.
+    #[gpui::test]
+    fn the_workspace_menu_opens_its_dialogs(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"invite".into(), window, cx)
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("overlays.invite:populated").is_some());
+
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"create-channel".into(), window, cx);
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("overlays.create-channel:populated")
+                .is_some()
+        );
+        cx.simulate_input("plan-2027");
+        key(&view, cx, "enter");
+        assert!(view.read_with(cx, |v, _| v.overlay().is_none()));
+        assert_eq!(
+            view.read_with(cx, |v, cx| v.toasts(cx)),
+            vec![SharedString::from("Created #plan-2027")]
+        );
+
+        let names = view.read_with(cx, |v, _| v.workspace_names().len());
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"leave".into(), window, cx)
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("overlays.confirm:populated").is_some());
+        // Focus starts on Cancel: Tab to Leave, Enter.
+        assert_eq!(focused(&view, cx), "button:Cancel");
+        cx.update(|window, cx| window.focus_next(cx));
+        press(&view, cx, "enter");
+        assert_eq!(
+            view.read_with(cx, |v, _| v.workspace_names().len()),
+            names - 1
+        );
+    }
+
+    /// The composer's Emoji button: the full picker; a pick goes in the
+    /// composer.
+    #[gpui::test]
+    fn the_emoji_picker_fills_the_composer(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        let pane = view.read_with(cx, |v, _| v.pane.downgrade());
+        let at = Bounds::new(
+            gpui::point(gpui::px(400.0), gpui::px(800.0)),
+            gpui::size(gpui::px(24.0), gpui::px(24.0)),
+        );
+        view.update_in(cx, |v, window, cx| {
+            v.open_emoji(pane, EmojiFor::Composer, at, window, cx)
+        });
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |v, _| v.emoji_open()));
+        assert!(cx.debug_bounds("overlays.emoji:populated").is_some());
+        // Enter picks the highlighted emoji.
+        press(&view, cx, "enter");
+        assert!(!view.read_with(cx, |v, _| v.emoji_open()));
+        let text = view.read_with(cx, |v, cx| {
+            v.pane.read(cx).composer().read(cx).editor().plain_text()
+        });
+        assert!(!text.is_empty(), "an emoji went in");
+    }
+}

@@ -1,0 +1,28 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Agents" · level 1
+  Button "Close agents" · keys Escape · focusable
+  TabList "Agents"
+    Tab "Connect agent" · selected · 1 of 4 · focusable
+    Tab "Activity" · 2 of 4 · focusable
+    Tab "Pending approvals, 3 waiting" · 3 of 4 · focusable
+    Tab "Kill switch" · 4 of 4 · focusable
+  TabPanel "Connect agent"
+    Heading "Connect agent" · level 2
+    RadioGroup "Agent"
+      RadioButton "Release assistant, by Lantern Works, connected. Drafts release notes from merged work and posts them once someone approv…" · toggled true · 1 of 4 · focusable
+      RadioButton "Notes taker, by Quillfeather, connected. Turns long threads and calls into short notes with decisions and owners." · toggled false · 2 of 4 · focusable
+      RadioButton "Triage helper, by Harbour Tools. Sorts new bug reports, adds labels and asks reporters for missing details." · toggled false · 3 of 4 · focusable
+      RadioButton "Custom agent, Your own. Connect an agent you run, by its endpoint URL." · toggled false · 4 of 4 · focusable
+    Button "Continue" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

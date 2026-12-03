@@ -1,0 +1,33 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Agents" · level 1
+  Button "Close agents" · keys Escape · focusable
+  TabList "Agents"
+    Tab "Connect agent" · 1 of 4 · focusable
+    Tab "Activity" · 2 of 4 · focusable
+    Tab "Pending approvals, 3 waiting" · selected · 3 of 4 · focusable
+    Tab "Kill switch" · 4 of 4 · focusable
+  TabPanel "Pending approvals"
+    Heading "Pending approvals" · level 2
+    Status "3 waiting"
+    List "Pending approvals"
+      ListItem "Release assistant wants to post a message in #deploys, asked 4 min ago: 0.9.3 release notes: presence is faster, threads…"
+        Button "Deny: Release assistant wants to post a message in #deploys" · focusable
+        Button "Approve: Release assistant wants to post a message in #deploys" · focusable
+      ListItem "Notes taker wants to post a message in #design, asked 18 min ago: Summary of today's critique: the empty states need one…"
+        Button "Deny: Notes taker wants to post a message in #design" · focusable
+        Button "Approve: Notes taker wants to post a message in #design" · focusable
+      ListItem "Release assistant wants to create a thread in #dev-ops, asked 41 min ago: Rollback plan for 0.9.3"
+        Button "Deny: Release assistant wants to create a thread in #dev-ops" · focusable
+        Button "Approve: Release assistant wants to create a thread in #dev-ops" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

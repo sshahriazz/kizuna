@@ -1,0 +1,43 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 8 · focusable
+    Tab "Sessions and devices" · selected · 2 of 8 · focusable
+    Tab "Notifications" · 3 of 8 · focusable
+    Tab "Appearance" · 4 of 8 · focusable
+    Tab "Accessibility" · 5 of 8 · focusable
+    Tab "Keybindings" · 6 of 8 · focusable
+    Tab "Privacy" · 7 of 8 · focusable
+    Tab "Security activity" · 8 of 8 · focusable
+  TabPanel "Sessions and devices" · focusable
+    Heading "Sessions and devices" · level 2
+    Group "Where you're signed in"
+      Heading "Where you're signed in" · level 3
+      Label "Revoke anything you don't recognise, then change your PIN."
+      List "Sessions"
+        ListItem "MacBook Pro, Kizuna 0.4.2 for macOS, Lagos, Nigeria, Active now, this device" · 1 of 5 · focusable
+        ListItem "iPhone 15, Kizuna 0.4.1 for iOS, Lagos, Nigeria, 2 hours ago" · 2 of 5 · focusable
+          Button "Revoke iPhone 15" · focusable
+        ListItem "Framework Laptop, Kizuna 0.4.2 for Linux, Berlin, Germany, Yesterday at 18:04" · 3 of 5 · focusable
+          Button "Revoke Framework Laptop" · focusable
+        ListItem "Windows desktop, Kizuna 0.3.9 for Windows, Accra, Ghana, 12 days ago" · 4 of 5 · focusable
+          Button "Revoke Windows desktop" · focusable
+        ListItem "Pixel 8, Kizuna 0.4.0 for Android, Nairobi, Kenya, 3 weeks ago" · 5 of 5 · focusable
+          Button "Revoke Pixel 8" · focusable
+    Group "Everywhere else"
+      Heading "Everywhere else" · level 3
+      Label "Signs out every session except this device."
+      Button "Sign out of all other sessions" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

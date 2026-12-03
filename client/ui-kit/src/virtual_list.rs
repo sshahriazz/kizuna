@@ -213,6 +213,33 @@ impl VirtualList {
         }
     }
 
+    /// Where the active row was drawn in the last frame (window
+    /// coordinates), to open its menu there.
+    #[must_use]
+    pub fn active_bounds(&self) -> Option<Bounds<Pixels>> {
+        let ix = self.active?;
+        self.drawn.borrow().get(&ix).copied()
+    }
+
+    /// The row at `position` changed height (a reaction, an edit): lays it
+    /// out again. Nothing on screen moves.
+    pub fn remeasure(&mut self, position: usize, cx: &mut Context<Self>) {
+        if let Some(ix) = position.checked_sub(self.first)
+            && ix < self.state.item_count()
+        {
+            self.state.remeasure_items(ix..ix + 1);
+            cx.notify();
+        }
+    }
+
+    /// Whether the reader has scrolled away from the newest rows (more than
+    /// the last one is out of view), so "Jump to present" shows.
+    #[must_use]
+    pub fn is_away(&self) -> bool {
+        let len = self.state.item_count();
+        len > 0 && !self.is_at_bottom() && !self.drawn.borrow().contains_key(&(len - 1))
+    }
+
     /// Positions (in the whole set) of the rows on screen in the last frame,
     /// oldest first: what the reader can see (read receipts, "jump to
     /// unread").
@@ -358,6 +385,8 @@ impl Render for VirtualList {
         if focused && self.active.is_none() {
             self.active = self.newest_on_screen();
         }
+        // Decided on the last frame's rows, before they are forgotten.
+        let away = self.is_away();
         self.drawn.borrow_mut().clear();
 
         let (first, total) = (self.first, self.total);
@@ -427,12 +456,13 @@ impl Render for VirtualList {
         })
         .size_full();
 
-        let pill = (self.unseen > 0).then(|| {
-            let n = self.unseen;
-            let text = if n == 1 {
-                "1 new message".to_owned()
-            } else {
-                format!("{n} new messages")
+        // Rows arrived while scrolled up: "N new messages"; just far up:
+        // "Jump to present". Either goes back to the newest.
+        let pill = (self.unseen > 0 || away).then(|| {
+            let text = match self.unseen {
+                0 => "Jump to present".to_owned(),
+                1 => "1 new message".to_owned(),
+                n => format!("{n} new messages"),
             };
             let jump = button(
                 "jump-to-latest",
@@ -468,6 +498,30 @@ impl Render for VirtualList {
                 )
         });
 
+        // Once the rows are placed: if "away" changed with this frame's
+        // scroll, draw again so the pill follows.
+        let away_check = {
+            let state = self.state.clone();
+            let drawn = self.drawn.clone();
+            let this = cx.entity().downgrade();
+            canvas(
+                move |_, _, cx| {
+                    let len = state.item_count();
+                    let now = len > 0
+                        && state.logical_scroll_top().item_ix < len
+                        && !drawn.borrow().contains_key(&(len - 1));
+                    if now != away {
+                        cx.defer(move |cx| {
+                            this.update(cx, |_, cx| cx.notify()).ok();
+                        });
+                    }
+                },
+                |_, (), _, _| {},
+            )
+            .absolute()
+            .size_0()
+        };
+
         div()
             .id("virtual-list")
             .key_context(ROVING)
@@ -494,6 +548,7 @@ impl Render for VirtualList {
             // The list took the wheel; the page around it stays still.
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(rows)
+            .child(away_check)
             .child(scroll::list_scrollbar(
                 "virtual-list-scrollbar",
                 &self.state,

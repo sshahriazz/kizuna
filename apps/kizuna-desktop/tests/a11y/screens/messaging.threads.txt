@@ -1,0 +1,84 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Navigation "Sidebar" · focusable
+    Button "Kizuna: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+K · focusable
+    Tree "Channels and direct messages"
+      TreeItem "Threads" · selected · level 1 · focusable
+      TreeItem "Inbox, 4 unread" · level 1 · focusable
+      TreeItem "Saved" · level 1 · focusable
+      TreeItem "General" · expanded · level 1 · focusable
+      TreeItem "# announcements, announcements" · level 2 · focusable
+      TreeItem "# general, unread" · level 2 · focusable
+      TreeItem "# design, 2 mentions" · level 2 · focusable
+      TreeItem "# ideas, forum" · level 2 · focusable
+      TreeItem "Engineering" · expanded · level 1 · focusable
+      TreeItem "# dev-ops, unread" · level 2 · focusable
+      TreeItem "# deploys, muted, unread" · level 2 · focusable
+      TreeItem "# security, private" · level 2 · focusable
+      TreeItem "Social" · expanded · level 1 · focusable
+      TreeItem "# music" · level 2 · focusable
+      TreeItem "# random, muted" · level 2 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+      TreeItem "Mei Chen, online, 2 unread" · level 2 · focusable
+      TreeItem "Priya Raman, idle" · level 2 · focusable
+      TreeItem "Mateo, Lukas and Elena, group of 4, 5 unread" · level 2 · focusable
+      TreeItem "Noah Williams, online" · level 2 · focusable
+      TreeItem "Aiko Tanaka, offline" · level 2 · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Threads"
+    Heading "Threads" · level 1
+    Button "Mark all read" · focusable
+    List "Threads you're in"
+      ListItem "#design, Priya Raman: Much calmer. @Ada Okafor can you check the focus ring in high contrast?, 12 replies · last 3m ago,…" · 1 of 40 · focusable
+        Status "Unread"
+      ListItem "Noah Williams, Ada Okafor: Is again doc review the a again., 6 replies · last 24h ago" · 2 of 40 · focusable
+      ListItem "#random, Mateo Silva: Review build is thanks flaky., 4 replies · last 24h ago" · 3 of 40 · focusable
+      ListItem "Priya Raman, Ada Okafor: I before test., 8 replies · last 24h ago" · 4 of 40 · focusable
+      ListItem "#announcements, Hana Kim: Meeting take ready is should we doc moved my think three before a is review we should someone …" · 5 of 40 · focusable
+      ListItem "Priya Raman, Priya Raman: Look for my is to deploy is is my take build please thanks green ready., 3 replies · last 24h …" · 6 of 40 · focusable
+      ListItem "Priya Raman, Priya Raman: Tomorrow can looks test look., 5 replies · last 25h ago" · 7 of 40 · focusable
+      ListItem "Priya Raman, Ada Okafor: Change lunch look., 2 replies · last 25h ago" · 8 of 40 · focusable
+      ListItem "Aiko Tanaka, Aiko Tanaka: Today staging take ship., 3 replies · last 26h ago" · 9 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Lukas Becker: Build three green please notes test again build meeting today thanks green design …" · 10 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Mateo Silva: Please we today., 6 replies · last 26h ago" · 11 of 40 · focusable
+      ListItem "Noah Williams, Ada Okafor: Is deploy moved review fixing think is before we my change fixing is green my doc moved test …" · 12 of 40 · focusable
+      ListItem "#deploys, Mei Chen: Today is we can change., 5 replies · last 27h ago" · 13 of 40 · focusable
+      ListItem "Aiko Tanaka, Ada Okafor: Meeting we can design review I the for doc change., 8 replies · last 27h ago" · 14 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Mateo Silva: Good deploy good fixing on design green ready today doc it someone notes thanks tha…" · 15 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Mateo Silva: Three meeting good a my build deploy I fixing flaky staging review., 3 replies · la…" · 16 of 40 · focusable
+      ListItem "#design, Elena Petrova: Ready a is lunch change fixing think moved fixing three look should fixing looks I deploy looks …" · 17 of 40 · focusable
+      ListItem "Noah Williams, Noah Williams: Design ship someone deploy I we a is can think., 5 replies · last 48h ago" · 18 of 40 · focusable
+      ListItem "Priya Raman, Priya Raman: Fixing review here tomorrow review deploy here build should a tomorrow three meeting review., …" · 19 of 40 · focusable
+      ListItem "#general, Ada Okafor: Again the on again please before review good meeting ready can today green look review please tomo…" · 20 of 40 · focusable
+      ListItem "#announcements, Aiko Tanaka: Today fixing deploy change tomorrow., 3 replies · last 49h ago" · 21 of 40 · focusable
+      ListItem "#design, Priya Raman: For good change again ready please fixing., 3 replies · last 49h ago" · 22 of 40 · focusable
+      ListItem "Priya Raman, Ada Okafor: For doc deploy looks three review it someone is I., 8 replies · last 49h ago" · 23 of 40 · focusable
+      ListItem "Aiko Tanaka, Aiko Tanaka: Staging the change three., 2 replies · last 49h ago" · 24 of 40 · focusable
+      ListItem "#general, Mateo Silva: Tomorrow ship take to on looks deploy looks looks should a today lunch a thanks., 3 replies · las…" · 25 of 40 · focusable
+      ListItem "#random, Yusuf Demir: Today ready it looks on lunch I look flaky meeting deploy is on., 4 replies · last 50h ago" · 26 of 40 · focusable
+      ListItem "Aiko Tanaka, Aiko Tanaka: Notes build before good good three to to the good we design look lunch on., 5 replies · last 5…" · 27 of 40 · focusable
+      ListItem "#security, Ada Okafor: Here please flaky three I., 8 replies · last 50h ago" · 28 of 40 · focusable
+      ListItem "Mei Chen, Ada Okafor: Doc lunch change moved my., 5 replies · last 50h ago" · 29 of 40 · focusable
+      ListItem "Noah Williams, Ada Okafor: The good for ready tomorrow., 6 replies · last 50h ago" · 30 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Lukas Becker: Good can can., 3 replies · last 51h ago" · 31 of 40 · focusable
+      ListItem "#security, Hana Kim: Here thanks I design can thanks take can flaky on my should again for change a design someone green…" · 32 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Ada Okafor: To should look look the doc flaky three here build tomorrow before meeting today des…" · 33 of 40 · focusable
+      ListItem "Mei Chen, Ada Okafor: Review fixing looks review someone flaky notes., 7 replies · last 72h ago" · 34 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Elena Petrova: Design for before change please for., 3 replies · last 73h ago" · 35 of 40 · focusable
+      ListItem "#announcements, Lukas Becker: Change on look think on good please should here staging moved lunch for staging to please …" · 36 of 40 · focusable
+      ListItem "#design, Yusuf Demir: Design is a on build to design test three think., 3 replies · last 73h ago" · 37 of 40 · focusable
+      ListItem "Noah Williams, Noah Williams: The it it is a looks please the the lunch meeting can doc tomorrow., 3 replies · last 74h …" · 38 of 40 · focusable
+      ListItem "#announcements, Lukas Becker: Green build doc., 2 replies · last 74h ago" · 39 of 40 · focusable
+      ListItem "Mateo, Lukas and Elena, Mateo Silva: On here looks ship test think moved green can on., 2 replies · last 74h ago" · 40 of 40 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

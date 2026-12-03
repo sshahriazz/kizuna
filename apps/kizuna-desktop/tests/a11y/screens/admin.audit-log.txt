@@ -1,0 +1,78 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · selected · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "Audit log"
+    Heading "Audit log" · level 2
+    Label "What admins and moderators did, newest first. Open an entry to see what changed."
+    Button "Actor: Anyone" · collapsed · focusable
+    Button "Action: All actions" · collapsed · focusable
+    Tree "Audit log" · focusable
+      TreeItem "Elena Petrova Updated role: Moderator, Today 10:58" · selected · collapsed · 1 of 40
+      TreeItem "Noah Williams Timed out member: Omar Haddad, Today 10:41" · collapsed · 2 of 40
+      TreeItem "Mei Chen Created invite: kz-Q4mR, Today 10:12" · collapsed · 3 of 40
+      TreeItem "Ada Okafor Changed slow mode: #general, Today 09:30" · collapsed · 4 of 40
+      TreeItem "Priya Raman Deleted message: #random, Today 09:02" · collapsed · 5 of 40
+      TreeItem "Elena Petrova Banned member: promo.deals, Today 09:01" · collapsed · 6 of 40
+      TreeItem "Ada Okafor Updated channel permissions: #announcements, Yesterday 17:45" · collapsed · 7 of 40
+      TreeItem "Mei Chen Added webhook: Release notes, Yesterday 16:20" · collapsed · 8 of 40
+      TreeItem "Lukas Becker Pinned message: #dev-ops, Yesterday 15:03" · collapsed · 9 of 40
+      TreeItem "Noah Williams Kicked member: drive.by, Yesterday 14:47" · collapsed · 10 of 40
+      TreeItem "Elena Petrova Created legal hold: Vendor dispute 2026, Yesterday 11:30" · collapsed · 11 of 40
+      TreeItem "Ada Okafor Changed retention: Workspace default, Yesterday 10:05" · collapsed · 12 of 40
+      TreeItem "Mei Chen Updated role: Release manager, Yesterday 09:40" · collapsed · 13 of 40
+      TreeItem "Ada Okafor Created role: Release manager, Yesterday 09:38" · collapsed · 14 of 40
+      TreeItem "Priya Raman Timed out member: Lena Fischer, 1 Dec 18:22" · collapsed · 15 of 40
+      TreeItem "Elena Petrova Revoked invite: kz-8xTb, 1 Dec 16:10" · collapsed · 16 of 40
+      TreeItem "Noah Williams Unbanned member: night.owl, 1 Dec 15:55" · collapsed · 17 of 40
+      TreeItem "Ada Okafor Updated workspace: Kizuna, 1 Dec 12:00" · collapsed · 18 of 40
+      TreeItem "Mei Chen Created channel: #ideas, 1 Dec 11:15" · collapsed · 19 of 40
+      TreeItem "Elena Petrova Updated channel permissions: #security, 1 Dec 10:48" · collapsed · 20 of 40
+      TreeItem "Elena Petrova Exported messages: Vendor dispute 2026, 30 Nov 17:30" · collapsed · 21 of 40
+      TreeItem "Ada Okafor Connected agent: Release assistant, 30 Nov 14:02" · collapsed · 22 of 40
+      TreeItem "Mei Chen Changed member roles: Lukas Becker, 30 Nov 13:20" · collapsed · 23 of 40
+      TreeItem "Mei Chen Changed member roles: Mateo Silva, 30 Nov 13:19" · collapsed · 24 of 40
+      TreeItem "Priya Raman Deleted message: #general, 30 Nov 09:44" · collapsed · 25 of 40
+      TreeItem "Noah Williams Changed slow mode: #random, 29 Nov 20:10" · collapsed · 26 of 40
+      TreeItem "Ada Okafor Updated automod: Block links from new members, 29 Nov 18:00" · collapsed · 27 of 40
+      TreeItem "Elena Petrova Banned member: night.owl, 29 Nov 02:14" · collapsed · 28 of 40
+      TreeItem "Mei Chen Created invite: kz-8xTb, 28 Nov 10:00" · collapsed · 29 of 40
+      TreeItem "Ada Okafor Added bot: Standup bot, 27 Nov 16:45" · collapsed · 30 of 40
+      TreeItem "Lukas Becker Created channel: #deploys, 27 Nov 11:02" · collapsed · 31 of 40
+      TreeItem "Priya Raman Pinned message: #general, 26 Nov 15:30" · collapsed · 32 of 40
+      TreeItem "Elena Petrova Updated role: Admin, 26 Nov 09:12" · collapsed · 33 of 40
+      TreeItem "Noah Williams Deleted message: #music, 25 Nov 21:40" · collapsed · 34 of 40
+      TreeItem "Ada Okafor Updated workspace: Kizuna, 25 Nov 10:00" · collapsed · 35 of 40
+      TreeItem "Mei Chen Revoked invite: kz-3nPa, 24 Nov 17:20" · collapsed · 36 of 40
+      TreeItem "Priya Raman Changed slow mode: #general, 24 Nov 09:00" · collapsed · 37 of 40
+      TreeItem "Ada Okafor Changed retention: #random, 23 Nov 12:30" · collapsed · 38 of 40
+      TreeItem "Elena Petrova Created channel: #security, 21 Nov 08:15" · collapsed · 39 of 40
+      TreeItem "Ada Okafor Created workspace: Kizuna, 20 Nov 09:00" · collapsed · 40 of 40
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

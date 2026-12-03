@@ -13,7 +13,7 @@
 //! composer; what the composer sends is shown as markdown underneath.
 //!
 //! Composer commands (slice 1.5): `/` and `@` menus (made-up people), the
-//! context menu, the selection toolbar, ⌘K links, the block handle and a
+//! context menu, the selection toolbar, ⌘⇧U links, the block handle and a
 //! custom `/shrug` command from the command registry.
 //!
 //! Overlays (slice 1.6): a menu button, a popover, a dialog, a sheet,
@@ -1244,7 +1244,7 @@ impl Gallery {
                 field(
                     "h-composer",
                     "Rich (the composer)",
-                    "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from a browser, Docs or a code editor keeps the formatting; ⌘⇧V pastes plain text. Type / for commands (try /shrug) and @ to mention someone (made-up people). Select text for the toolbar (Alt-F10 reaches it by keyboard), ⌘K adds a link, right-click or Shift-F10 opens the menu, drag the ⠿ handle or press ⌥⇧↑ ↓ to move blocks.",
+                    "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from a browser, Docs or a code editor keeps the formatting; ⌘⇧V pastes plain text. Type / for commands (try /shrug) and @ to mention someone (made-up people). Select text for the toolbar (Alt-F10 reaches it by keyboard), ⌘⇧U adds a link, right-click or Shift-F10 opens the menu, drag the ⠿ handle or press ⌥⇧↑ ↓ to move blocks.",
                     &self.composer,
                 )
                 .child(sent),
@@ -2965,7 +2965,9 @@ mod tests {
             "older page loaded"
         );
         assert!(shows(cx, oldest), "and it did not move");
-        // Tab leaves the list.
+        // Far from the newest: Tab reaches "Jump to present", then leaves.
+        assert!(cx.debug_bounds("jump-to-latest").is_some());
+        assert_eq!(key(&view, cx, "tab"), "jump");
         assert_eq!(key(&view, cx, "tab"), "button:New message");
     }
 

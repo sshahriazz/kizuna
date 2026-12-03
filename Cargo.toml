@@ -2,8 +2,8 @@
 resolver = "3"
 # Members are globs so adding a module, contract, feature or app never edits this file
 # (no merge hotspot for parallel work). Layers and rules: docs/02-ARCHITECTURE.md §3.
-# Add "modules/*" and "features/*" when their first crate lands.
-members = ["apps/*", "platform/*", "contracts/*", "client/*", "xtask"]
+# Add "modules/*" when its first crate lands.
+members = ["apps/*", "platform/*", "contracts/*", "client/*", "features/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -24,6 +24,17 @@ kizuna-contract-health = { path = "contracts/health" }
 kizuna-client-core = { path = "client/core" }
 kizuna-ui-kit = { path = "client/ui-kit" }
 kizuna-rich-text = { path = "client/rich-text" }
+# ── client features (one per UI area; never depend on each other)
+kizuna-feature-admin = { path = "features/admin" }
+kizuna-feature-agents = { path = "features/agents" }
+kizuna-feature-console = { path = "features/console" }
+kizuna-feature-conversations = { path = "features/conversations" }
+kizuna-feature-messaging = { path = "features/messaging" }
+kizuna-feature-notifications = { path = "features/notifications" }
+kizuna-feature-onboarding = { path = "features/onboarding" }
+kizuna-feature-overlays = { path = "features/overlays" }
+kizuna-feature-people = { path = "features/people" }
+kizuna-feature-settings = { path = "features/settings" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
 # Loro: rich text with marks, stable cursors, undo; drafts sync between devices later.

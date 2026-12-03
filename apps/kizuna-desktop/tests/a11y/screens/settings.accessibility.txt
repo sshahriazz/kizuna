@@ -1,0 +1,39 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 8 · focusable
+    Tab "Sessions and devices" · 2 of 8 · focusable
+    Tab "Notifications" · 3 of 8 · focusable
+    Tab "Appearance" · 4 of 8 · focusable
+    Tab "Accessibility" · selected · 5 of 8 · focusable
+    Tab "Keybindings" · 6 of 8 · focusable
+    Tab "Privacy" · 7 of 8 · focusable
+    Tab "Security activity" · 8 of 8 · focusable
+  TabPanel "Accessibility" · focusable
+    Heading "Accessibility" · level 2
+    Group "Seeing and hearing"
+      Heading "Seeing and hearing" · level 3
+      Label "These add to your system's accessibility settings."
+      Switch "Reduce motion" · toggled false · focusable
+      Label "Things appear and move without animating."
+      Switch "Always show focus rings" · toggled false · focusable
+      Label "Show where focus is after a click too, not only from the keyboard."
+      Switch "Underline links" · toggled false · focusable
+      Label "Links in messages are underlined, not only coloured."
+      Switch "Increase contrast" · toggled false · focusable
+      Label "Stronger text and borders. With the theme matching your system, uses the high-contrast theme."
+      Switch "Announce new messages" · toggled true · focusable
+      Label "Screen readers read new messages in the open conversation aloud."
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

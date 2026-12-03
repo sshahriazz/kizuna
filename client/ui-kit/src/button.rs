@@ -64,6 +64,8 @@ enum Content {
 pub struct Button {
     base: Stateful<Div>,
     focus: FocusHandle,
+    /// `"button:<label>"`, for tests ([`crate::focus::name`]).
+    name: SharedString,
     content: Content,
     fg: Hsla,
     hover_bg: Hsla,
@@ -113,6 +115,7 @@ pub fn button(
     Button {
         base,
         focus: focus.clone(),
+        name: format!("button:{label}").into(),
         content: Content::Label(label),
         fg,
         hover_bg,
@@ -139,10 +142,11 @@ pub fn icon_button(
     theme: &Theme,
 ) -> Button {
     let c = theme.colors;
+    let label = label.into();
     let base = div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label.into())
+        .aria_label(label.clone())
         .relative()
         .flex()
         .flex_none()
@@ -154,6 +158,7 @@ pub fn icon_button(
     Button {
         base,
         focus: focus.clone(),
+        name: format!("button:{label}").into(),
         content: Content::Icon(icon),
         fg: c.text_secondary,
         hover_bg: c.bg_hover,
@@ -236,6 +241,7 @@ impl RenderOnce for Button {
         let Self {
             mut base,
             focus,
+            name,
             content,
             fg,
             hover_bg,
@@ -259,6 +265,7 @@ impl RenderOnce for Button {
             // Not focusable, so Tab skips it; screen readers still list it.
             base = base.opacity(0.4).cursor(CursorStyle::OperationNotAllowed);
         } else {
+            crate::focus::name(&focus, name, cx);
             base = base.track_focus(&focus).focus_glow_on(&theme, glow_on);
             if !loading {
                 let pressed = filled.then(|| theme.shadow(Elevation::Pressed));

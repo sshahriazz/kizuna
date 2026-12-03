@@ -1,0 +1,44 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · selected · 12 of 12
+  TabPanel "Agents"
+    Heading "Agents" · level 2
+    Label "AI agents connected to the workspace. They only see the channels they're in, and everything they post is labelled."
+    Button "Open agent console" · focusable
+    Button "Connect an agent" · focusable
+    List "Connected agents, 3"
+      ListItem "Release assistant, Active: Drafts release notes from merged changes and posts them for review."
+        Button "Pause Release assistant" · focusable
+      ListItem "Notes taker, Active: Summarises calls and long threads when asked."
+        Button "Pause Notes taker" · focusable
+      ListItem "Triage helper, Paused: Tags new ideas and points out duplicates."
+        Button "Resume Triage helper" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

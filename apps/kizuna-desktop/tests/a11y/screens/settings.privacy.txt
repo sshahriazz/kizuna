@@ -1,0 +1,46 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 8 · focusable
+    Tab "Sessions and devices" · 2 of 8 · focusable
+    Tab "Notifications" · 3 of 8 · focusable
+    Tab "Appearance" · 4 of 8 · focusable
+    Tab "Accessibility" · 5 of 8 · focusable
+    Tab "Keybindings" · 6 of 8 · focusable
+    Tab "Privacy" · selected · 7 of 8 · focusable
+    Tab "Security activity" · 8 of 8 · focusable
+  TabPanel "Privacy" · focusable
+    Heading "Privacy" · level 2
+    Group "Export my data"
+      Heading "Export my data" · level 3
+      Label "A copy of your profile, messages and files, as a zip archive."
+      Button "Export my data" · focusable
+    Group "Consents"
+      Heading "Consents" · level 3
+      Label "What you've agreed to. Switch any off at any time."
+      Switch "Product analytics" · toggled true · focusable
+      Label "Which features get used, never what you write. Granted on 14 March 2026."
+      Switch "Crash reports" · toggled true · focusable
+      Label "What the app was doing when it crashed. Granted on 14 March 2026."
+      Switch "Product announcements by email" · toggled false · focusable
+      Label "A few emails a year about new features. Not granted."
+      Switch "Research invitations" · toggled true · focusable
+      Label "Now and then, an invitation to try something early. Granted on 2 June 2026."
+    Group "Delete my account"
+      Heading "Delete my account" · level 3
+      Label "Deletes your account, your messages and your files after 30 days."
+      Button "Delete my account…" · focusable
+      Label "Workspaces you own need a new owner first."
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

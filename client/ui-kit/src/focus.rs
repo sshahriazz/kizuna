@@ -160,8 +160,12 @@ pub struct RovingList {
 
 impl RovingList {
     /// `labels` are what type-ahead matches against (usually the visible text).
+    /// Each item's focus is named `"option:<label>"` for tests ([`name`]).
     pub fn new(labels: Vec<SharedString>, wrap: bool, cx: &mut App) -> Self {
-        let handles = labels.iter().map(|_| cx.focus_handle()).collect();
+        let handles: Vec<FocusHandle> = labels.iter().map(|_| cx.focus_handle()).collect();
+        for (handle, label) in handles.iter().zip(&labels) {
+            name(handle, format!("option:{label}"), cx);
+        }
         Self {
             handles,
             roving: Roving::new(labels.len(), wrap),
@@ -339,6 +343,8 @@ struct Region {
     name: &'static str,
     container: FocusHandle,
     last: Option<WeakFocusHandle>,
+    /// Where focus lands the first time (the pane's main control).
+    entry: Option<WeakFocusHandle>,
 }
 
 impl Regions {
@@ -350,6 +356,7 @@ impl Regions {
                     name,
                     container: cx.focus_handle(),
                     last: None,
+                    entry: None,
                 })
                 .collect(),
         }
@@ -377,6 +384,15 @@ impl Regions {
         self.regions
             .iter()
             .position(|r| r.container.contains_focused(window, cx))
+    }
+
+    /// Where focus lands in region `name` when nothing there had it before:
+    /// its main control (the sidebar's open channel), instead of its first
+    /// tab stop. Set it as the view renders; it follows the control.
+    pub fn set_entry(&mut self, name: &str, handle: &FocusHandle) {
+        if let Some(region) = self.regions.iter_mut().find(|r| r.name == name) {
+            region.entry = Some(handle.downgrade());
+        }
     }
 
     /// Moves to the next (or previous) region that is on screen, back to where
@@ -424,11 +440,20 @@ impl Regions {
         if !region.container.is_rendered(window) {
             return false;
         }
+        let inside =
+            |h: &FocusHandle| *h != region.container && region.container.contains(h, window);
         let remembered = region
             .last
             .as_ref()
             .and_then(WeakFocusHandle::upgrade)
-            .filter(|h| *h != region.container && region.container.contains(h, window));
+            .filter(inside)
+            .or_else(|| {
+                region
+                    .entry
+                    .as_ref()
+                    .and_then(WeakFocusHandle::upgrade)
+                    .filter(inside)
+            });
         match remembered {
             Some(handle) => window.focus(&handle, cx),
             None => {
@@ -491,6 +516,46 @@ pub fn trap_prev(container: &FocusHandle, window: &mut Window, cx: &mut App) {
         last = focused;
     }
     window.focus(last.as_ref().unwrap_or(container), cx);
+}
+
+// ── names, for tests ────────────────────────────────────────────────────────
+
+/// What each focusable control is called (`"button:Retry"`), recorded as
+/// controls render. Debug builds only: release builds record nothing.
+#[derive(Default)]
+struct Names(Vec<(WeakFocusHandle, SharedString)>);
+
+impl gpui::Global for Names {}
+
+/// Records that `handle` belongs to the control `name` (`"kind:label"`), so
+/// tests can ask what has focus ([`focused_name`]) on any screen. The kit's
+/// controls call this themselves; call it for focusable things you build.
+pub fn name(handle: &FocusHandle, name: impl Into<SharedString>, cx: &mut App) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let name = name.into();
+    let names = cx.default_global::<Names>();
+    if let Some(entry) = names.0.iter_mut().find(|(h, _)| h == handle) {
+        entry.1 = name;
+        return;
+    }
+    // Forget controls that are gone, now and then.
+    if names.0.len() >= 512 && names.0.len().is_power_of_two() {
+        names.0.retain(|(h, _)| h.upgrade().is_some());
+    }
+    names.0.push((handle.downgrade(), name));
+}
+
+/// The name of the focused control (see [`name`]), if it has one.
+#[must_use]
+pub fn focused_name(window: &Window, cx: &App) -> Option<SharedString> {
+    let focused = window.focused(cx)?;
+    cx.try_global::<Names>()?
+        .0
+        .iter()
+        .find(|(h, _)| *h == focused)
+        .map(|(_, n)| n.clone())
 }
 
 #[cfg(test)]

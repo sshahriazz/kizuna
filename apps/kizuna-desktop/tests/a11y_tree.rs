@@ -9,6 +9,13 @@
 //! 2. compares the tree's outline with `tests/a11y/<screen>.txt`, so any change
 //!    to roles, names or states shows up in review.
 //!
+//! Besides the shell, Gallery and splash windows, every screen of the
+//! inventory (slice 1.10, `kizuna_desktop::screens::all()`) gets its own
+//! snapshot, `tests/a11y/screens/<id>.txt`: the app window goes to it the way
+//! the Developer menu's "Go to a screen" does (`AppView::show_screen`).
+//! `ONLY=screens/people just a11y` checks only the snapshots whose name
+//! starts with that.
+//!
 //! `UPDATE=1 just a11y` (or `KIZUNA_UPDATE_SNAPSHOTS=1 cargo test -p
 //! kizuna-desktop --test a11y_tree`) rewrites the snapshots. Not run by
 //! nextest (it needs the main thread and a display): `just a11y` and the macOS
@@ -109,12 +116,13 @@ const SETTLE: Duration = Duration::from_millis(400);
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{SETTLE, normalise, snapshot_dir};
+    use super::{PathBuf, SETTLE, normalise, snapshot_dir};
     use gpui::{
         AnyWindowHandle, App, AppContext, AsyncApp, Bounds, TitlebarOptions, WindowBounds,
         WindowOptions, px, size,
     };
     use kizuna_client_core::health::ServerStatus;
+    use kizuna_desktop::app_view::AppView;
     use kizuna_desktop::shell::ShellView;
     use kizuna_desktop::{AppIdentity, SplashView};
     use kizuna_ui_kit::a11y::{self, Snapshot};
@@ -156,9 +164,15 @@ mod macos {
             cx.spawn(async move |cx: &mut AsyncApp| {
                 let update =
                     std::env::var_os("KIZUNA_UPDATE_SNAPSHOTS").is_some_and(|v| !v.is_empty());
+                let only = std::env::var("KIZUNA_A11Y_ONLY").unwrap_or_default();
+                let names: Vec<String> = screens()
+                    .into_iter()
+                    .filter(|n| n.starts_with(only.as_str()))
+                    .collect();
                 let mut failures = Vec::new();
                 // One window at a time: macOS stops drawing covered windows.
-                for name in SCREENS {
+                for name in &names {
+                    let name = name.as_str();
                     let json = match capture(name, cx).await {
                         Ok(json) => json,
                         Err(err) => {
@@ -179,7 +193,8 @@ mod macos {
                     let outline = normalise(&snapshot.root.outline(), name);
                     let path = snapshot_dir().join(format!("{name}.txt"));
                     if update {
-                        if let Err(err) = std::fs::create_dir_all(snapshot_dir())
+                        let dir = path.parent().map_or_else(snapshot_dir, PathBuf::from);
+                        if let Err(err) = std::fs::create_dir_all(dir)
                             .and_then(|()| std::fs::write(&path, &outline))
                         {
                             failures.push(format!("{name}: writing {}: {err}", path.display()));
@@ -201,7 +216,7 @@ mod macos {
                     }
                 }
                 if failures.is_empty() {
-                    println!("a11y_tree: {} screens ok", SCREENS.len());
+                    println!("a11y_tree: {} screens ok", names.len());
                     std::process::exit(0);
                 }
                 for f in &failures {
@@ -213,7 +228,23 @@ mod macos {
         });
     }
 
-    const SCREENS: [&str; 8] = [
+    /// Every snapshot: the fixed windows, then one per inventory screen.
+    fn screens() -> Vec<String> {
+        FIXED
+            .iter()
+            .map(|s| (*s).to_owned())
+            .chain(
+                kizuna_desktop::screens::all()
+                    .into_iter()
+                    .map(|s| format!("{SCREEN_PREFIX}{}", s.id)),
+            )
+            .collect()
+    }
+
+    /// Where an inventory screen's snapshot lives, under the snapshot dir.
+    const SCREEN_PREFIX: &str = "screens/";
+
+    const FIXED: [&str; 8] = [
         "shell",
         "shell-details",
         "splash",
@@ -236,6 +267,15 @@ mod macos {
     }
 
     fn open_screen(name: &str, cx: &mut App) -> gpui::Result<AnyWindowHandle> {
+        if name.starts_with(SCREEN_PREFIX) {
+            // Signed in, default sizes; `capture` goes to the screen once
+            // the window is drawn (some screens open from what it drew).
+            return Ok(cx
+                .open_window(options("Kizuna", 1200.0, 760.0, cx), |window, cx| {
+                    cx.new(|cx| AppView::new(None, true, window, cx))
+                })?
+                .into());
+        }
         Ok(match name {
             "splash" => cx
                 .open_window(options("Kizuna", 640.0, 640.0, cx), |_, cx| cx.new(splash))?
@@ -299,6 +339,18 @@ mod macos {
             .map_err(|e| format!("could not open a window: {e:#}"))?;
         let _ = handle.update(cx, |_, window, _| window.activate_window());
         cx.background_executor().timer(SETTLE).await;
+        if let Some(id) = name.strip_prefix(SCREEN_PREFIX) {
+            let app = handle
+                .downcast::<AppView>()
+                .ok_or("the app window holds no AppView")?;
+            let shown = app
+                .update(cx, |view, window, cx| view.show_screen(id, window, cx))
+                .map_err(|e| format!("window closed: {e:#}"))?;
+            if !shown {
+                return Err(format!("AppView::show_screen does not know {id}"));
+            }
+            cx.background_executor().timer(SETTLE).await;
+        }
         let activated = handle
             .update(cx, |_, window, cx| {
                 let ok = a11y::activate(window, cx);

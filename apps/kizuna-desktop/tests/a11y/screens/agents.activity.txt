@@ -1,0 +1,31 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Agents" · level 1
+  Button "Close agents" · keys Escape · focusable
+  TabList "Agents"
+    Tab "Connect agent" · 1 of 4 · focusable
+    Tab "Activity" · selected · 2 of 4 · focusable
+    Tab "Pending approvals, 3 waiting" · 3 of 4 · focusable
+    Tab "Kill switch" · 4 of 4 · focusable
+  TabPanel "Agent activity feed"
+    Heading "Agent activity" · level 2
+    Button "Agent: All agents" · collapsed · focusable
+    List "Agent activity"
+      ListItem "Release assistant asked to post release notes in #deploys, 4 min ago" · collapsed · 1 of 7 · focusable
+      ListItem "Notes taker read #design, 12 min ago" · collapsed · 2 of 7 · focusable
+      ListItem "Release assistant reacted 🎉 in #deploys, 26 min ago" · collapsed · 3 of 7 · focusable
+      ListItem "Notes taker posted in #design, 58 min ago" · collapsed · 4 of 7 · focusable
+      ListItem "Release assistant started a thread in #dev-ops, 1 h ago" · collapsed · 5 of 7 · focusable
+      ListItem "Release assistant posted in #deploys, 1 d ago" · collapsed · 6 of 7 · focusable
+      ListItem "Notes taker was connected by Ada, 3 d ago" · collapsed · 7 of 7 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

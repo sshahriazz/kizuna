@@ -1,0 +1,52 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · selected · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "Members"
+    Heading "Members · 1,284" · level 2
+    Label "Everyone in the workspace and their roles. Choose someone to change their roles, time them out, kick or ban them."
+    TextInput "Find a member" · focusable
+      TextRun ""
+    ListBox "Members, 1,284" · focusable
+      ListBoxOption "Ada Okafor, @ada, Owner" · selected · 1 of 1284
+      ListBoxOption "Mei Chen, @mei.chen, Admin" · 2 of 1284
+      ListBoxOption "Priya Raman, @priya, Moderator" · 3 of 1284
+      ListBoxOption "Mateo Silva, @mateo, Release manager, Member" · 4 of 1284
+      ListBoxOption "Lukas Becker, @lukas.b, Release manager, Member" · 5 of 1284
+      ListBoxOption "Aiko Tanaka, @aiko, Member" · 6 of 1284
+      ListBoxOption "Noah Williams, @noah, Moderator" · 7 of 1284
+      ListBoxOption "Sofia Rossi, @sofia.r, Member" · 8 of 1284
+      ListBoxOption "Yusuf Demir, @yusuf, Member" · 9 of 1284
+      ListBoxOption "Elena Petrova, @elena, Admin" · 10 of 1284
+    Button "Roles: Roles" · collapsed · focusable
+    Button "Time out"
+    Button "Kick"
+    Button "Ban"
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

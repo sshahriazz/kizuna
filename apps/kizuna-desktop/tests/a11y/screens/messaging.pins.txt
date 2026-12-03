@@ -1,0 +1,78 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Navigation "Sidebar" · focusable
+    Button "Kizuna: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+K · focusable
+    Tree "Channels and direct messages"
+      TreeItem "Threads" · level 1 · focusable
+      TreeItem "Inbox, 4 unread" · level 1 · focusable
+      TreeItem "Saved" · level 1 · focusable
+      TreeItem "General" · expanded · level 1 · focusable
+      TreeItem "# announcements, announcements" · level 2 · focusable
+      TreeItem "# general, unread" · level 2 · focusable
+      TreeItem "# design, 2 mentions" · selected · level 2 · focusable
+      TreeItem "# ideas, forum" · level 2 · focusable
+      TreeItem "Engineering" · expanded · level 1 · focusable
+      TreeItem "# dev-ops, unread" · level 2 · focusable
+      TreeItem "# deploys, muted, unread" · level 2 · focusable
+      TreeItem "# security, private" · level 2 · focusable
+      TreeItem "Social" · expanded · level 1 · focusable
+      TreeItem "# music" · level 2 · focusable
+      TreeItem "# random, muted" · level 2 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+      TreeItem "Mei Chen, online, 2 unread" · level 2 · focusable
+      TreeItem "Priya Raman, idle" · level 2 · focusable
+      TreeItem "Mateo, Lukas and Elena, group of 4, 5 unread" · level 2 · focusable
+      TreeItem "Noah Williams, online" · level 2 · focusable
+      TreeItem "Aiko Tanaka, offline" · level 2 · focusable
+  Splitter "Sidebar width" · focusable
+  Main "# design"
+    Heading "# design" · level 1
+    Label "Pixels, type and motion"
+    Button "Members, 14" · focusable
+    Button "Pinned messages, 4" · focusable
+    Button "Start a call"
+    Button "Channel details" · expanded · focusable
+    List "Messages in #design" · focusable
+      ListItem "Ada Okafor, 09:40, Will do after standup." · 335 of 341
+        Label "Will do after standup."
+      ListItem "Aiko Tanaka, 09:52, message deleted" · 336 of 341
+      ListItem "Reply to Priya Raman: Noah Williams, 10:04, The high-contrast ring is 3 px; I checked it yesterday." · 337 of 341
+        Label "The high-contrast ring is 3 px; I checked it yesterday."
+      ListItem "Mei Chen pinned a message. 10:06" · 338 of 341
+      ListItem "New messages" · 339 of 341
+      ListItem "Mateo Silva, 10:30, The spec, with the measurements:, attachment rail-spec.pdf, reactions: 🎉 1" · 340 of 341
+        Label "The spec, with the measurements:"
+        Group "File rail-spec.pdf, 2.4 MB"
+        Button "🎉 1"
+        Button "Add a reaction"
+      ListItem "Mei Chen, 10:42, @Ada Okafor thanks! Merging after lunch., reactions: ❤️ 2" · 341 of 341
+        Label "@Ada Okafor thanks! Merging after lunch."
+        Button "❤️ 2"
+        Button "Add a reaction"
+    Status "Mei Chen is typing…"
+    MultilineTextInput "Message" · collapsed · focusable
+      TextRun ""
+    Button "Attach a file" · focusable
+    Button "Emoji" · focusable
+    Button "Send" · focusable
+  Splitter "Details width" · focusable
+  Complementary "Pinned messages" · focusable
+    Heading "Pinned messages, 4" · level 2
+    Button "Close pinned messages" · focusable
+    List "Pinned messages"
+      ListItem "Priya Raman, Today, 09:14: Much calmer. @Ada Okafor can you check the focus ring in high contrast?" · 1 of 4 · focusable
+      ListItem "Sofia Rossi, Yesterday, 09:56: We looks to." · 2 of 4 · focusable
+      ListItem "Priya Raman, Tuesday, 10:09: Take three meeting flaky notes ready please." · 3 of 4 · focusable
+      ListItem "Yusuf Demir, Monday, 10:21: Tomorrow ready lunch fixing change deploy today please tomorrow." · 4 of 4 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

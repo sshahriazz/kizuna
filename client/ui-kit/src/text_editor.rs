@@ -136,7 +136,7 @@ actions!(
         Quote,
         /// Code block.
         CodeBlock,
-        /// Add, edit or remove a link (⌘K).
+        /// Add, edit or remove a link (⌘⇧U; ⌘K is the quick switcher).
         EditLink,
         /// Start a mention (types `@` and opens the picker).
         MentionSomeone,
@@ -364,7 +364,13 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "secondary-alt-shift-c",
             c,
         ),
-        Shortcut::new::<EditLink>("editor.link", "Add or edit link", FORMAT, "secondary-k", c),
+        Shortcut::new::<EditLink>(
+            "editor.link",
+            "Add or edit link",
+            FORMAT,
+            "secondary-shift-u",
+            c,
+        ),
         Shortcut::new::<MoveBlockUp>(
             "editor.block-up",
             "Move block up",
@@ -406,6 +412,9 @@ pub enum TextEditorEvent {
 }
 
 // ── geometry constants ──────────────────────────────────────────────────────
+
+/// What a secret field shows for each character.
+const MASK: &str = "•";
 
 /// Left offset per list level.
 const LIST_STEP: f32 = 24.0;
@@ -580,7 +589,14 @@ impl LineBuilder {
 
 /// The blocks of `editor` as text to draw, with `preedit` (if any) at its
 /// place and mentions as `@label`.
-fn sources(editor: &Editor, preedit: Option<&Preedit>, base: &Font, c: &Colors) -> Vec<Source> {
+/// A `secret` field draws each character as one `•` (one caret stop each).
+fn sources(
+    editor: &Editor,
+    preedit: Option<&Preedit>,
+    base: &Font,
+    c: &Colors,
+    secret: bool,
+) -> Vec<Source> {
     let doc = editor.document();
     let text = doc.text();
     let mono = font(typography::MONO);
@@ -622,6 +638,13 @@ fn sources(editor: &Editor, preedit: Option<&Preedit>, base: &Font, c: &Colors) 
                         let shown = m.display();
                         let run = look.run(shown.len(), &span.marks, true, false);
                         b.push(span.range.clone(), &shown, run, true);
+                    }
+                    None if secret => {
+                        for (i, ch) in text[start..span.range.end].char_indices() {
+                            let at = start + i;
+                            let run = look.run(MASK.len(), &span.marks, false, false);
+                            b.push(at..at + ch.len_utf8(), MASK, run, true);
+                        }
                     }
                     None if start < span.range.end => {
                         let run = look.run(span.range.end - start, &span.marks, false, false);
@@ -953,6 +976,8 @@ pub struct TextEditor {
     /// Start of a trigger whose list was closed with Esc.
     dismissed: Option<usize>,
     mentions: Option<Rc<dyn MentionSource>>,
+    /// Single-line: ↑ ↓ go to the view around (a combobox's list).
+    pass_arrows: bool,
     /// A context menu, block menu or link dialog (has focus while open).
     overlay: Option<Overlay>,
     /// The selection toolbar's buttons.
@@ -969,6 +994,8 @@ pub struct TextEditor {
     error: Option<SharedString>,
     /// Greyed out, skipped by Tab, not editable.
     disabled: bool,
+    /// Masked, unreadable by screen readers, never copied (PINs).
+    secret: bool,
 }
 
 impl EventEmitter<TextEditorEvent> for TextEditor {}
@@ -999,6 +1026,7 @@ impl TextEditor {
             popup: None,
             dismissed: None,
             mentions: None,
+            pass_arrows: false,
             overlay: None,
             toolbar: RovingList::new(
                 commands::id::TOOLBAR.iter().map(|&i| i.into()).collect(),
@@ -1012,12 +1040,22 @@ impl TextEditor {
             toolbar_z: 0,
             error: None,
             disabled: false,
+            secret: false,
         }
     }
 
     /// A one-line field (search, names). Enter submits.
     pub fn single_line(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self::new(Config::SINGLE_LINE, label, cx)
+    }
+
+    /// A one-line secret (a PIN): each character shows as `•`, screen
+    /// readers hear it as a password field without its text, and it can't
+    /// be copied or cut. Enter submits.
+    pub fn secret(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        let mut field = Self::new(Config::SINGLE_LINE, label, cx);
+        field.secret = true;
+        field
     }
 
     /// Plain text over several lines (descriptions, notes).
@@ -1045,6 +1083,23 @@ impl TextEditor {
     pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
         self.placeholder = text.into();
         self
+    }
+
+    /// A single-line field whose ↑ ↓ move through a list beside it (a
+    /// combobox): `MoveUp` / `MoveDown` reach the views around it.
+    #[must_use]
+    pub fn pass_arrows(mut self) -> Self {
+        self.pass_arrows = true;
+        self
+    }
+
+    /// Changes the placeholder (the composer names the conversation).
+    pub fn set_placeholder(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let text = text.into();
+        if self.placeholder != text {
+            self.placeholder = text;
+            cx.notify();
+        }
     }
 
     /// Enter sends ([`TextEditorEvent::Submit`]) except in lists and code
@@ -1189,6 +1244,11 @@ impl TextEditor {
             return;
         }
         if !self.editor.config().multiline {
+            if self.pass_arrows && !extend {
+                // A combobox's field: its list takes ↑ ↓.
+                cx.propagate();
+                return;
+            }
             self.step(Unit::Document, down, extend, window, cx);
             return;
         }
@@ -1262,12 +1322,18 @@ impl TextEditor {
     }
 
     fn copy(&mut self, cx: &mut Context<Self>) {
+        if self.secret {
+            return;
+        }
         if let Some(clip) = self.editor.copy_clip() {
             clipboard::write(&clip, cx);
         }
     }
 
     fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.secret {
+            return;
+        }
         if let Some(clip) = self.apply(window, cx, false, |this| this.editor.cut_clip()) {
             clipboard::write(&clip, cx);
         }
@@ -1464,6 +1530,9 @@ impl TextEditor {
                 for span in &line.spans {
                     match &span.mention {
                         Some(m) => s.push_str(&m.display()),
+                        None if self.secret => {
+                            s.push_str(&MASK.repeat(text[span.range.clone()].chars().count()));
+                        }
                         None => s.push_str(&text[span.range.clone()]),
                     }
                 }
@@ -1709,7 +1778,9 @@ impl Render for TextEditor {
         if config.rich {
             focus_shadow.extend(theme.shadow(Elevation::Lifted));
         }
-        let role = if self.editor.config().multiline {
+        let role = if self.secret {
+            Role::PasswordInput
+        } else if self.editor.config().multiline {
             Role::MultilineTextInput
         } else {
             Role::TextInput
@@ -1730,6 +1801,7 @@ impl Render for TextEditor {
                 .child(crate::icon::icon(crate::icon::Icon::CircleAlert, c.danger))
                 .child(error)
         });
+        crate::focus::name(&self.focus, format!("field:{}", self.label), cx);
         let editor = div()
             .id("text-editor")
             .key_context(CONTEXT)
@@ -1737,7 +1809,11 @@ impl Render for TextEditor {
             .role(role)
             .aria_label(self.label.clone())
             .when_some(self.error.clone(), |d, error| d.aria_description(error))
-            .aria_value(SharedString::from(self.editor.plain_text()))
+            .aria_value(SharedString::from(if self.secret {
+                MASK.repeat(self.editor.plain_text().chars().count())
+            } else {
+                self.editor.plain_text()
+            }))
             .when(!self.placeholder.is_empty(), |d| {
                 d.aria_placeholder(self.placeholder.clone())
             })
@@ -2003,6 +2079,7 @@ impl Element for EditorElement {
             view.editor.preedit(),
             &style.font(),
             &colors,
+            view.secret,
         ));
         let min_height = metrics.line_height * view.min_lines;
         let max_fraction = view.max_height;
@@ -2393,6 +2470,35 @@ mod tests {
         assert_eq!(
             debug(&view, cx),
             "**bold** and `code`\n**bold** and `code`\nbold and code\n"
+        );
+    }
+
+    #[gpui::test]
+    fn secret_fields_hide_their_text_and_never_copy_it(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, |cx| TextEditor::secret("PIN", cx));
+        cx.simulate_input("4071");
+        assert_eq!(
+            cx.update(|_, cx| view.read(cx).editor().plain_text()),
+            "4071"
+        );
+        cx.simulate_keystrokes("left backspace");
+        assert_eq!(
+            cx.update(|_, cx| view.read(cx).editor().plain_text()),
+            "401",
+            "the caret steps over one hidden digit at a time"
+        );
+        let (runs, _) = cx.update(|_, cx| view.read(cx).a11y_runs());
+        assert_eq!(runs, ["•••"], "screen readers never get the digits");
+        cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("before".into())));
+        cx.simulate_keystrokes("secondary-a secondary-c secondary-x");
+        let clip = cx
+            .update(|_, cx| cx.read_from_clipboard())
+            .expect("clipboard");
+        assert_eq!(clip.text().as_deref(), Some("before"), "not copied");
+        assert_eq!(
+            cx.update(|_, cx| view.read(cx).editor().plain_text()),
+            "401",
+            "not cut"
         );
     }
 
@@ -2906,7 +3012,7 @@ mod tests {
         let (view, cx) = open(cx, rich);
         cx.simulate_input("see docs");
         cx.update(|_, cx| view.update(cx, |v, cx| v.update_editor(cx, |e| e.select(4, 8))));
-        cx.simulate_keystrokes("secondary-k");
+        cx.simulate_keystrokes("secondary-shift-u");
         assert!(view.read_with(cx, |v, _| v.link_dialog().is_some()));
         cx.simulate_input("kizuna.app");
         cx.simulate_keystrokes("enter");
@@ -2917,7 +3023,7 @@ mod tests {
         cx.update(|_, cx| view.update(cx, |v, cx| v.update_editor(cx, |e| e.move_to(6, false))));
         assert_eq!(link(cx), Some((4..8, "https://kizuna.app".to_owned())));
         // Editing shows the address; Esc changes nothing.
-        cx.simulate_keystrokes("secondary-k");
+        cx.simulate_keystrokes("secondary-shift-u");
         let shown = view.read_with(cx, |v, cx| {
             v.link_dialog()
                 .map(|d| d.read(cx).field().read(cx).editor().plain_text())
@@ -2930,7 +3036,7 @@ mod tests {
             Some("https://kizuna.app".to_owned())
         );
         // An empty address removes it; a bad one is refused.
-        cx.simulate_keystrokes("secondary-k");
+        cx.simulate_keystrokes("secondary-shift-u");
         cx.simulate_input("not a link");
         cx.simulate_keystrokes("enter");
         assert!(

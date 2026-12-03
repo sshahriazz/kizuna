@@ -1,0 +1,52 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Navigation "Sidebar" · focusable
+    Button "Kizuna: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+K · focusable
+    Tree "Channels and direct messages"
+      TreeItem "Threads" · level 1 · focusable
+      TreeItem "Inbox, 4 unread" · level 1 · focusable
+      TreeItem "Saved" · level 1 · focusable
+      TreeItem "General" · expanded · level 1 · focusable
+      TreeItem "# announcements, announcements" · level 2 · focusable
+      TreeItem "# general, unread" · level 2 · focusable
+      TreeItem "# design, 2 mentions" · level 2 · focusable
+      TreeItem "# ideas, forum" · level 2 · focusable
+      TreeItem "Engineering" · expanded · level 1 · focusable
+      TreeItem "# dev-ops, unread" · level 2 · focusable
+      TreeItem "# deploys, muted, unread" · level 2 · focusable
+      TreeItem "# security, private" · level 2 · focusable
+      TreeItem "Social" · expanded · level 1 · focusable
+      TreeItem "# music" · level 2 · focusable
+      TreeItem "# random, muted" · level 2 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+      TreeItem "Mei Chen, online, 2 unread" · level 2 · focusable
+      TreeItem "Priya Raman, idle" · level 2 · focusable
+      TreeItem "Mateo, Lukas and Elena, group of 4, 5 unread" · level 2 · focusable
+      TreeItem "Noah Williams, online" · level 2 · focusable
+      TreeItem "Aiko Tanaka, offline" · level 2 · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Direct messages"
+    Heading "Direct messages" · level 1
+    Button "New message" · focusable
+    TextInput "Find a conversation" · focusable
+      TextRun ""
+    List "Direct messages"
+      ListItem "Mei Chen, online, 2 unread: Can you look at the rail spacing?, 10:42" · 1 of 5 · focusable
+        Status "2 unread"
+      ListItem "Priya Raman, idle: Merged, thanks!, Yesterday" · 2 of 5 · focusable
+      ListItem "Mateo, Lukas and Elena, group of 4, 5 unread: Mateo: rollback plan is in the doc, 09:15" · 3 of 5 · focusable
+        Status "5 unread"
+      ListItem "Noah Williams, online: See you at the retro, Mon" · 4 of 5 · focusable
+      ListItem "Aiko Tanaka, offline: Interview notes attached, Nov 28" · 5 of 5 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

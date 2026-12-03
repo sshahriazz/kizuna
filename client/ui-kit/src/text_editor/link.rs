@@ -1,4 +1,4 @@
-//! The ⌘K link dialog (slice 1.5): a small popover at the selection with one
+//! The ⌘⇧U link dialog (slice 1.5): a small popover at the selection with one
 //! field for the address. Enter applies, Esc cancels, "Remove link" unlinks.
 //! Focus moves into the field and Tab stays inside until it closes; its
 //! owner puts focus back in the editor.

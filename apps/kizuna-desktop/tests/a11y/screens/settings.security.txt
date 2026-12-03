@@ -1,0 +1,45 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 8 · focusable
+    Tab "Sessions and devices" · 2 of 8 · focusable
+    Tab "Notifications" · 3 of 8 · focusable
+    Tab "Appearance" · 4 of 8 · focusable
+    Tab "Accessibility" · 5 of 8 · focusable
+    Tab "Keybindings" · 6 of 8 · focusable
+    Tab "Privacy" · 7 of 8 · focusable
+    Tab "Security activity" · selected · 8 of 8 · focusable
+  TabPanel "Security activity" · focusable
+    Heading "Security activity" · level 2
+    Label "The last 90 days. Times are in your time zone."
+    Button "Show: All activity" · collapsed · focusable
+    List "Security activity"
+      ListItem "Signed in, Today at 08:12, MacBook Pro, Lagos, Nigeria" · 1 of 8 · focusable
+        Button "This wasn't me: Signed in, Today at 08:12" · focusable
+      ListItem "3 failed PIN attempts, Yesterday at 23:41, Unknown Windows device, Rotterdam, Netherlands" · 2 of 8 · focusable
+        Button "This wasn't me: 3 failed PIN attempts, Yesterday at 23:41" · focusable
+      ListItem "Signed in, Yesterday at 18:02, Framework Laptop, Berlin, Germany" · 3 of 8 · focusable
+        Button "This wasn't me: Signed in, Yesterday at 18:02" · focusable
+      ListItem "Session revoked, 28 November at 10:15, iPad Air, Lagos, Nigeria" · 4 of 8 · focusable
+        Button "This wasn't me: Session revoked, 28 November at 10:15" · focusable
+      ListItem "PIN changed, 21 November at 09:30, MacBook Pro, Lagos, Nigeria" · 5 of 8 · focusable
+        Button "This wasn't me: PIN changed, 21 November at 09:30" · focusable
+      ListItem "New device signed in, 12 November at 14:55, Pixel 8, Nairobi, Kenya" · 6 of 8 · focusable
+        Button "This wasn't me: New device signed in, 12 November at 14:55" · focusable
+      ListItem "1 failed PIN attempt, 12 November at 14:53, Pixel 8, Nairobi, Kenya" · 7 of 8 · focusable
+        Button "This wasn't me: 1 failed PIN attempt, 12 November at 14:53" · focusable
+      ListItem "New device signed in, 21 October at 19:20, Windows desktop, Accra, Ghana" · 8 of 8 · focusable
+        Button "This wasn't me: New device signed in, 21 October at 19:20" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

@@ -41,6 +41,10 @@ pub struct Prefs {
     pub os: OsPrefs,
     /// The person's own text size; `None` follows the OS.
     pub text_scale_override: Option<f32>,
+    /// The person asked for reduced motion in the app (on top of the OS).
+    pub reduce_motion: bool,
+    /// The person asked for more contrast in the app (on top of the OS).
+    pub increase_contrast: bool,
 }
 
 impl Default for Prefs {
@@ -51,6 +55,8 @@ impl Default for Prefs {
                 ..OsPrefs::default()
             },
             text_scale_override: None,
+            reduce_motion: false,
+            increase_contrast: false,
         }
     }
 }
@@ -86,7 +92,7 @@ pub(crate) fn init(cx: &mut App) {
     };
     cx.set_global(Prefs {
         os,
-        text_scale_override: None,
+        ..Prefs::default()
     });
 }
 
@@ -99,8 +105,35 @@ pub fn set_os_prefs(os: OsPrefs, cx: &mut App) {
         return;
     }
     cx.set_global(Prefs { os, ..before });
-    cx.set_reduce_motion(os.reduce_motion);
-    crate::theme::set_increase_contrast(os.increase_contrast, cx);
+    apply_motion_and_contrast(cx);
+}
+
+/// The person's own "Reduce motion" (Settings → Accessibility): on if
+/// either it or the OS setting is.
+pub fn set_reduce_motion(on: bool, cx: &mut App) {
+    let p = prefs(cx);
+    cx.set_global(Prefs {
+        reduce_motion: on,
+        ..p
+    });
+    apply_motion_and_contrast(cx);
+}
+
+/// The person's own "Increase contrast": on if either it or the OS is.
+pub fn set_increase_contrast(on: bool, cx: &mut App) {
+    let p = prefs(cx);
+    cx.set_global(Prefs {
+        increase_contrast: on,
+        ..p
+    });
+    apply_motion_and_contrast(cx);
+}
+
+/// Applies the OS settings, or the person's, whichever asks for more.
+fn apply_motion_and_contrast(cx: &mut App) {
+    let p = prefs(cx);
+    cx.set_reduce_motion(p.os.reduce_motion || p.reduce_motion);
+    crate::theme::set_increase_contrast(p.os.increase_contrast || p.increase_contrast, cx);
     cx.refresh_windows();
 }
 
@@ -494,6 +527,27 @@ fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Settings' "Reduce motion" survives the OS settings being read again
+    /// (each time a window becomes active).
+    #[gpui::test]
+    fn your_choices_outlast_os_changes(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            crate::init(cx);
+            set_reduce_motion(true, cx);
+            set_os_prefs(
+                OsPrefs {
+                    text_scale: 1.0,
+                    increase_contrast: true,
+                    ..OsPrefs::default()
+                },
+                cx,
+            );
+            assert!(cx.reduce_motion(), "yours, though the OS has it off");
+            set_reduce_motion(false, cx);
+            assert!(!cx.reduce_motion());
+        });
+    }
 
     const DUMP: &str = r#"{
       "root": "a", "gpui_focus": "c",

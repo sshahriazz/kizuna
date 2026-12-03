@@ -1,0 +1,151 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 8 · focusable
+    Tab "Sessions and devices" · 2 of 8 · focusable
+    Tab "Notifications" · 3 of 8 · focusable
+    Tab "Appearance" · 4 of 8 · focusable
+    Tab "Accessibility" · 5 of 8 · focusable
+    Tab "Keybindings" · selected · 6 of 8 · focusable
+    Tab "Privacy" · 7 of 8 · focusable
+    Tab "Security activity" · 8 of 8 · focusable
+  TabPanel "Keybindings" · focusable
+    Heading "Keybindings" · level 2
+    TextInput "Find a shortcut" · focusable
+      TextRun ""
+    Label "Show keyboard shortcuts"
+    Button "Change" · focusable
+    Button "Reset"
+    List "Shortcuts"
+      Group "General"
+        ListItem "Show keyboard shortcuts: ⌘/" · 1 of 105 · focusable
+        ListItem "Close or go back: Esc" · 2 of 105 · focusable
+      Group "Lists, menus and options"
+        ListItem "Open the context menu: ⇧F10" · 3 of 105 · focusable
+        ListItem "Open the context menu (Menu key): not set" · 4 of 105 · focusable
+        ListItem "Next item: ↓" · 5 of 105 · focusable
+        ListItem "Previous item: ↑" · 6 of 105 · focusable
+        ListItem "Next option: →" · 7 of 105 · focusable
+        ListItem "Previous option: ←" · 8 of 105 · focusable
+        ListItem "First item: Home" · 9 of 105 · focusable
+        ListItem "Last item: End" · 10 of 105 · focusable
+        ListItem "A screenful up: Page Up" · 11 of 105 · focusable
+        ListItem "A screenful down: Page Down" · 12 of 105 · focusable
+        ListItem "Open submenu: →" · 13 of 105 · focusable
+        ListItem "Close submenu: ←" · 14 of 105 · focusable
+        ListItem "Emoji picker: a row up: ↑" · 15 of 105 · focusable
+        ListItem "Emoji picker: a row down: ↓" · 16 of 105 · focusable
+      Group "Moving around"
+        ListItem "Next control: ⇥" · 17 of 105 · focusable
+        ListItem "Previous control: ⇧⇥" · 18 of 105 · focusable
+        ListItem "Next pane: F6" · 19 of 105 · focusable
+        ListItem "Previous pane: ⇧F6" · 20 of 105 · focusable
+      Group "Accessibility"
+        ListItem "Bigger text: ⌘=" · 21 of 105 · focusable
+        ListItem "Smaller text: ⌘-" · 22 of 105 · focusable
+        ListItem "Text size as the system's: ⌘0" · 23 of 105 · focusable
+        ListItem "Accessibility inspector: ⌥⌘I" · 24 of 105 · focusable
+      Group "Layout"
+        ListItem "Show or hide the sidebar: ⇧⌘D" · 25 of 105 · focusable
+        ListItem "Show or hide the right panel: ⌘." · 26 of 105 · focusable
+        ListItem "Move a workspace up the rail: ⌥⇧↑" · 27 of 105 · focusable
+        ListItem "Move a workspace down the rail: ⌥⇧↓" · 28 of 105 · focusable
+      Group "Text editing"
+        ListItem "Previous character: ←" · 29 of 105 · focusable
+        ListItem "Next character: →" · 30 of 105 · focusable
+        ListItem "Line above: ↑" · 31 of 105 · focusable
+        ListItem "Line below: ↓" · 32 of 105 · focusable
+        ListItem "Select previous character: ⇧←" · 33 of 105 · focusable
+        ListItem "Select next character: ⇧→" · 34 of 105 · focusable
+        ListItem "Select line above: ⇧↑" · 35 of 105 · focusable
+        ListItem "Select line below: ⇧↓" · 36 of 105 · focusable
+        ListItem "Previous word: ⌥←" · 37 of 105 · focusable
+        ListItem "Next word: ⌥→" · 38 of 105 · focusable
+        ListItem "Select previous word: ⌥⇧←" · 39 of 105 · focusable
+        ListItem "Select next word: ⌥⇧→" · 40 of 105 · focusable
+        ListItem "Start of line: ⌘←" · 41 of 105 · focusable
+        ListItem "End of line: ⌘→" · 42 of 105 · focusable
+        ListItem "Select to start of line: ⇧⌘←" · 43 of 105 · focusable
+        ListItem "Select to end of line: ⇧⌘→" · 44 of 105 · focusable
+        ListItem "Start of text: ⌘↑" · 45 of 105 · focusable
+        ListItem "End of text: ⌘↓" · 46 of 105 · focusable
+        ListItem "Select to start of text: ⇧⌘↑" · 47 of 105 · focusable
+        ListItem "Select to end of text: ⇧⌘↓" · 48 of 105 · focusable
+        ListItem "Delete previous character: ⌫" · 49 of 105 · focusable
+        ListItem "Delete next character: ⌦" · 50 of 105 · focusable
+        ListItem "Delete previous word: ⌥⌫" · 51 of 105 · focusable
+        ListItem "Delete next word: ⌥⌦" · 52 of 105 · focusable
+        ListItem "Delete to start of line: ⌘⌫" · 53 of 105 · focusable
+        ListItem "New line or send: ↩" · 54 of 105 · focusable
+        ListItem "New line: ⇧↩" · 55 of 105 · focusable
+        ListItem "Nest list item: ⇥" · 56 of 105 · focusable
+        ListItem "Un-nest list item: ⇧⇥" · 57 of 105 · focusable
+        ListItem "Select all: ⌘A" · 58 of 105 · focusable
+        ListItem "Copy: ⌘C" · 59 of 105 · focusable
+        ListItem "Cut: ⌘X" · 60 of 105 · focusable
+        ListItem "Paste: ⌘V" · 61 of 105 · focusable
+        ListItem "Paste as plain text: ⇧⌘V" · 62 of 105 · focusable
+        ListItem "Undo: ⌘Z" · 63 of 105 · focusable
+        ListItem "Redo: ⇧⌘Z" · 64 of 105 · focusable
+      Group "Formatting"
+        ListItem "Bold: ⌘B" · 65 of 105 · focusable
+        ListItem "Italic: ⌘I" · 66 of 105 · focusable
+        ListItem "Strikethrough: ⇧⌘X" · 67 of 105 · focusable
+        ListItem "Inline code: ⌘E" · 68 of 105 · focusable
+        ListItem "Spoiler: not set" · 69 of 105 · focusable
+        ListItem "Bulleted list: ⇧⌘8" · 70 of 105 · focusable
+        ListItem "Numbered list: ⇧⌘7" · 71 of 105 · focusable
+        ListItem "Quote: ⇧⌘9" · 72 of 105 · focusable
+        ListItem "Code block: ⌥⇧⌘C" · 73 of 105 · focusable
+        ListItem "Add or edit link: ⇧⌘U" · 74 of 105 · focusable
+      Group "Blocks and menus"
+        ListItem "Move block up: ⌥⇧↑" · 75 of 105 · focusable
+        ListItem "Move block down: ⌥⇧↓" · 76 of 105 · focusable
+        ListItem "Duplicate block: ⌘D" · 77 of 105 · focusable
+        ListItem "Move to the formatting toolbar: ⌥F10" · 78 of 105 · focusable
+      Group "Application"
+        ListItem "Quit Kizuna: ⌘Q" · 79 of 105 · focusable
+        ListItem "Open the Gallery: ⇧⌘G" · 80 of 105 · focusable
+        ListItem "Server status and diagnostics: not set" · 81 of 105 · focusable
+      Group "Developer"
+        ListItem "Go to a screen: ⌥⌘O" · 82 of 105 · focusable
+      Group "Going places"
+        ListItem "All threads: ⇧⌘A" · 83 of 105 · focusable
+        ListItem "All direct messages: ⇧⌘K" · 84 of 105 · focusable
+        ListItem "Inbox: ⇧⌘I" · 85 of 105 · focusable
+        ListItem "Go to a channel, DM or person: ⌘K" · 86 of 105 · focusable
+        ListItem "Search messages: ⌘F" · 87 of 105 · focusable
+        ListItem "Settings: ⌘," · 88 of 105 · focusable
+        ListItem "New message: ⌘N" · 89 of 105 · focusable
+      Group "Messages"
+        ListItem "Open a message's actions: ↩" · 90 of 105 · focusable
+        ListItem "Reply: R" · 91 of 105 · focusable
+        ListItem "Reply in thread: T" · 92 of 105 · focusable
+        ListItem "Edit your message: E" · 93 of 105 · focusable
+        ListItem "React: +" · 94 of 105 · focusable
+        ListItem "React: ⇧=" · 95 of 105 · focusable
+        ListItem "Pin or unpin: P" · 96 of 105 · focusable
+        ListItem "Delete your message: ⌦" · 97 of 105 · focusable
+        ListItem "Delete your message: ⌫" · 98 of 105 · focusable
+      Group "Inbox"
+        ListItem "Mark read or unread: M" · 99 of 105 · focusable
+      Group "Workspace settings"
+        ListItem "Move a role up: ⌥⇧↑" · 100 of 105 · focusable
+        ListItem "Move a role down: ⌥⇧↓" · 101 of 105 · focusable
+        ListItem "Cell above: ↑" · 102 of 105 · focusable
+        ListItem "Cell below: ↓" · 103 of 105 · focusable
+        ListItem "Cell to the left: ←" · 104 of 105 · focusable
+        ListItem "Cell to the right: →" · 105 of 105 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

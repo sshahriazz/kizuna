@@ -1,0 +1,30 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Agents" · level 1
+  Button "Close agents" · keys Escape · focusable
+  TabList "Agents"
+    Tab "Connect agent" · 1 of 4 · focusable
+    Tab "Activity" · 2 of 4 · focusable
+    Tab "Pending approvals, 3 waiting" · 3 of 4 · focusable
+    Tab "Kill switch" · selected · 4 of 4 · focusable
+  TabPanel "Kill switch"
+    Heading "Kill switch" · level 2
+    Button "Stop all agents" · focusable
+    Heading "Pause one agent" · level 3
+    Label "A paused agent keeps its access but does nothing until you turn it back on."
+    List "Agents"
+      ListItem "Release assistant, running"
+        Switch "Pause Release assistant" · toggled false · focusable
+      ListItem "Notes taker, running"
+        Switch "Pause Notes taker" · toggled false · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

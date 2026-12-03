@@ -1,0 +1,20 @@
+Window "Kizuna"
+  Label "Kizuna"
+  Label "Chat that respects your time"
+  Main "Create your account"
+    Heading "Create your account" · level 1
+    Label "A username and a PIN is all it takes."
+    TextInput "Username" · focusable
+      TextRun ""
+    Label "3 to 32 lowercase letters, digits, dots or underscores."
+    PasswordInput "PIN" · focusable
+      TextRun ""
+    PasswordInput "Confirm PIN" · focusable
+      TextRun ""
+    List "PIN rules"
+      ListItem "6 to 8 digits: not met" · 1 of 4
+      ListItem "Not all the same digit: not met" · 2 of 4
+      ListItem "Not a sequence like 123456: not met" · 3 of 4
+      ListItem "Both PINs match: not met" · 4 of 4
+    Button "Create account" · focusable
+    Button "I have an account" · focusable

@@ -1,0 +1,61 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Navigation "Sidebar" · focusable
+    Button "Kizuna: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+K · focusable
+    Tree "Channels and direct messages"
+      TreeItem "Threads" · level 1 · focusable
+      TreeItem "Inbox, 4 unread" · level 1 · focusable
+      TreeItem "Saved" · level 1 · focusable
+      TreeItem "General" · expanded · level 1 · focusable
+      TreeItem "# announcements, announcements" · level 2 · focusable
+      TreeItem "# general, unread" · level 2 · focusable
+      TreeItem "# design, 2 mentions" · level 2 · focusable
+      TreeItem "# ideas, forum" · selected · level 2 · focusable
+      TreeItem "Engineering" · expanded · level 1 · focusable
+      TreeItem "# dev-ops, unread" · level 2 · focusable
+      TreeItem "# deploys, muted, unread" · level 2 · focusable
+      TreeItem "# security, private" · level 2 · focusable
+      TreeItem "Social" · expanded · level 1 · focusable
+      TreeItem "# music" · level 2 · focusable
+      TreeItem "# random, muted" · level 2 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+      TreeItem "Mei Chen, online, 2 unread" · level 2 · focusable
+      TreeItem "Priya Raman, idle" · level 2 · focusable
+      TreeItem "Mateo, Lukas and Elena, group of 4, 5 unread" · level 2 · focusable
+      TreeItem "Noah Williams, online" · level 2 · focusable
+      TreeItem "Aiko Tanaka, offline" · level 2 · focusable
+  Splitter "Sidebar width" · focusable
+  Main "# ideas"
+    Heading "# ideas" · level 1
+    Label "One post per idea; vote with reactions"
+    Button "Members, 42" · focusable
+    Button "Start a call"
+    Button "Channel details" · collapsed · focusable
+    Group "Filter by tag"
+      Button "Design" · toggled false · focusable
+      Button "Performance" · toggled false · focusable
+      Button "Accessibility" · toggled false · focusable
+      Button "Integrations" · toggled false · focusable
+      Button "Mobile" · toggled false · focusable
+    Button "Sort: Latest activity" · collapsed · focusable
+    List "Posts"
+      ListItem "How to post an idea, pinned, by Elena Petrova, 4 replies, 21 votes, active 6d ago" · 1 of 8 · focusable
+      ListItem "Search as you type in big workspaces, by Noah Williams, tags: Performance, 23 replies, 41 votes, active 3m ago" · 2 of 8 · focusable
+      ListItem "A compact density for big screens, by Lukas Becker, tags: Design, 18 replies, 34 votes, active 12m ago" · 3 of 8 · focusable
+      ListItem "Outgoing webhooks per channel, by Mateo Silva, tags: Integrations, 0 replies, 2 votes, active 25m ago" · 4 of 8 · focusable
+      ListItem "Keep drafts when the app restarts, by Kwame Mensah, tags: Mobile, 3 replies, 8 votes, active 30m ago" · 5 of 8 · focusable
+      ListItem "Voice messages with transcripts, by Sofia Rossi, tags: Accessibility, Mobile, 9 replies, 27 votes, active 45m ago" · 6 of 8 · focusable
+      ListItem "A high-contrast theme for dark mode too, by Priya Raman, tags: Accessibility, Design, 7 replies, 19 votes, active 1h ago" · 7 of 8 · focusable
+      ListItem "Calendar integration for reminders, by Yusuf Demir, tags: Integrations, 5 replies, 11 votes, active 5h ago" · 8 of 8 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

@@ -1,0 +1,14 @@
+Window "Kizuna"
+  Label "Kizuna"
+  Label "Chat that respects your time"
+  Main "Choose a server"
+    Heading "Choose a server" · level 1
+    Label "Kizuna runs on your team's own server."
+    ListBox "Servers"
+      ListBoxOption "This computer, http://127.0.0.1:7400, Reachable · 2 ms" · selected · 1 of 3 · focusable
+      ListBoxOption "Team server, https://chat.example.org, Reachable · 38 ms" · 2 of 3 · focusable
+      ListBoxOption "Old staging, https://staging.example.net, Not reachable" · 3 of 3 · focusable
+    Button "Continue" · focusable
+    TextInput "Server address" · focusable
+      TextRun ""
+    Button "Add server" · focusable

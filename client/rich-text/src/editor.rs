@@ -502,6 +502,16 @@ impl Editor {
         }
     }
 
+    /// Removes all the text (one undo step), as after a form is sent.
+    pub fn clear(&mut self) {
+        self.select_all();
+        if !self.sel.is_empty() {
+            self.edit(|e| {
+                e.delete_selection();
+            });
+        }
+    }
+
     /// Backspace (`forward = false`) or Delete, by `unit`.
     pub fn delete(&mut self, unit: Unit, forward: bool) {
         if !self.sel.is_empty() {

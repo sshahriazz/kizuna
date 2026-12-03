@@ -1,0 +1,52 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 8 · focusable
+    Tab "Sessions and devices" · 2 of 8 · focusable
+    Tab "Notifications" · selected · 3 of 8 · focusable
+    Tab "Appearance" · 4 of 8 · focusable
+    Tab "Accessibility" · 5 of 8 · focusable
+    Tab "Keybindings" · 6 of 8 · focusable
+    Tab "Privacy" · 7 of 8 · focusable
+    Tab "Security activity" · 8 of 8 · focusable
+  TabPanel "Notifications" · focusable
+    Heading "Notifications" · level 2
+    Group "How you're notified"
+      Heading "How you're notified" · level 3
+      Switch "Desktop notifications" · toggled true · focusable
+      Label "Shown by your system, even when Kizuna is in the background."
+      Switch "Sounds" · toggled true · focusable
+      Button "Do not disturb schedule…" · focusable
+    Group "Notify me about"
+      Heading "Notify me about" · level 3
+      Label "Applies to every channel without its own setting."
+      RadioGroup "Notify me about"
+        RadioButton "All new messages" · toggled false · 1 of 3 · focusable
+        RadioButton "Mentions and direct messages" · toggled true · 2 of 3 · focusable
+        RadioButton "Nothing" · toggled false · 3 of 3 · focusable
+    Group "Channels"
+      Heading "Channels" · level 3
+      Label "Give a channel its own setting."
+      Button "#announcements: Use default" · collapsed · focusable
+      Button "#general: Use default" · collapsed · focusable
+      Button "#design: Use default" · collapsed · focusable
+      Button "#ideas: Use default" · collapsed · focusable
+      Button "#dev-ops: Use default" · collapsed · focusable
+    Group "Email"
+      Heading "Email" · level 3
+      Label "A summary of what you missed, if you weren't around."
+      Button "Email digest: Weekly" · collapsed · focusable
+    Button "Preview a notification" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

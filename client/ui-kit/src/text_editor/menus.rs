@@ -1,6 +1,6 @@
 //! The editor's menus (slice 1.5): the `/` command menu and `@` mention
 //! picker that follow the caret (focus stays in the editor), the context
-//! menu and block menu, the selection toolbar, the ⌘K link dialog and the
+//! menu and block menu, the selection toolbar, the ⌘⇧U link dialog and the
 //! block handle.
 
 use std::rc::Rc;

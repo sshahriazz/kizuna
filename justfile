@@ -57,10 +57,17 @@ gallery:
 bench-list:
     cargo bench -p kizuna-ui-kit --bench virtual_list
 
-# Accessibility-tree snapshots from real windows (slice 1.3, macOS). Opens and
-# focuses a few windows for ~15 s: don't type meanwhile. `UPDATE=1 just a11y` rewrites them.
+# Accessibility-tree snapshots from real windows (slices 1.3, 1.10; macOS). Opens
+# and focuses a window per screen, one after another, for ~3 min: don't type
+# meanwhile. `UPDATE=1 just a11y` rewrites them; `ONLY=screens/people just a11y`
+# checks only the snapshots whose name starts with that.
 a11y:
-    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" cargo test -p kizuna-desktop --test a11y_tree
+    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" KIZUNA_A11Y_ONLY="${ONLY:-}" cargo test -p kizuna-desktop --test a11y_tree
+
+# The screen-inventory checklist (slice 1.10): every item of the software design
+# §6.3 shown by some screen; `UPDATE=1 just inventory` rewrites docs/design/screen-inventory.md.
+inventory:
+    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" cargo test -p kizuna-desktop --test inventory
 
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:

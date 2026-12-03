@@ -1,0 +1,55 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Agents" · level 1
+  Button "Close agents" · keys Escape · focusable
+  TabList "Agents"
+    Tab "Connect agent" · selected · 1 of 4 · focusable
+    Tab "Activity" · 2 of 4 · focusable
+    Tab "Pending approvals, 3 waiting" · 3 of 4 · focusable
+    Tab "Kill switch" · 4 of 4 · focusable
+  TabPanel "Grant consent screen"
+    Heading "Connect Release assistant" · level 2
+    Region "Release assistant by Lantern Works"
+    Heading "What it can do" · level 3
+    Group "What it can do"
+      CheckBox "Read messages in chosen channels" · toggled true · focusable
+      Label "It sees messages in the channels you choose below, and nothing else."
+      CheckBox "Post messages" · toggled true · focusable
+      Label "It can write in those channels. Its messages are marked as from an agent."
+      CheckBox "Add reactions" · toggled false · focusable
+      Label "It can react to messages with emoji."
+      CheckBox "Read the member list" · toggled false · focusable
+      Label "It sees who is in the workspace: names and roles, never email addresses."
+      CheckBox "Create threads" · toggled false · focusable
+      Label "It can start a thread under a message."
+    Heading "Channels" · level 3
+    Label "It can read and act only in the channels you choose."
+    Group "Channels"
+      CheckBox "#announcements" · toggled false · focusable
+      CheckBox "#general" · toggled false · focusable
+      CheckBox "#design" · toggled false · focusable
+      CheckBox "#ideas" · toggled false · focusable
+      CheckBox "#dev-ops" · toggled false · focusable
+      CheckBox "#deploys" · toggled true · focusable
+      CheckBox "#security" · toggled false · focusable
+      CheckBox "#music" · toggled false · focusable
+      CheckBox "#random" · toggled false · focusable
+    Heading "Access lasts" · level 3
+    RadioGroup "Access lasts"
+      RadioButton "1 hour" · toggled false · 1 of 4 · focusable
+      RadioButton "1 day" · toggled false · 2 of 4 · focusable
+      RadioButton "30 days" · toggled true · 3 of 4 · focusable
+      RadioButton "Until revoked" · toggled false · 4 of 4 · focusable
+    Button "Cancel" · focusable
+    Button "Grant access" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

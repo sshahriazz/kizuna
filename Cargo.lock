@@ -3690,6 +3690,16 @@ dependencies = [
  "kizuna-build-info",
  "kizuna-client-core",
  "kizuna-contract-health",
+ "kizuna-feature-admin",
+ "kizuna-feature-agents",
+ "kizuna-feature-console",
+ "kizuna-feature-conversations",
+ "kizuna-feature-messaging",
+ "kizuna-feature-notifications",
+ "kizuna-feature-onboarding",
+ "kizuna-feature-overlays",
+ "kizuna-feature-people",
+ "kizuna-feature-settings",
  "kizuna-notices",
  "kizuna-rich-text",
  "kizuna-ui-kit",
@@ -3697,7 +3707,99 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "serde",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "kizuna-feature-admin"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-agents"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-console"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-conversations"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-messaging"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-rich-text",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-notifications"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-onboarding"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-overlays"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-people"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-settings"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
 ]
 
 [[package]]

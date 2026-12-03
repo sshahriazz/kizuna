@@ -1,0 +1,46 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · selected · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "Overview"
+    Heading "Overview" · level 2
+    Label "How the workspace looks to everyone in it."
+    Group "Members: 1,284"
+    Group "Channels: 9"
+    Group "Messages this week: 18,406"
+    TextInput "Workspace name" · focusable
+      TextRun "Kizuna"
+    MultilineTextInput "Description" · focusable
+      TextRun "Where the Kizuna team builds Kizuna."
+    Image "Workspace icon: K on Indigo"
+    Button "Icon colour: Change" · collapsed · focusable
+    Button "Default channel: #general" · collapsed · focusable
+    Button "Save" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

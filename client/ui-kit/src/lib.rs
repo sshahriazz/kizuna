@@ -24,6 +24,10 @@
 //! Slice 1.9: [`shell`] (the app shell's pane layout for every window size,
 //! and splitters that resize panes by pointer and keyboard).
 //!
+//! Slice 1.10: [`screen`] (the seven states every screen shows, drawn the
+//! same way everywhere, and what the app needs to list and check screens)
+//! and [`form`] (labelled fields, hints, rules that tick as people type).
+//!
 //! Slice 1.4: [`text_editor`] (text fields and the Notion-style rich-text
 //! editor, on `kizuna-rich-text`) and the [`clipboard`] it reads and writes.
 
@@ -35,6 +39,7 @@ pub mod clipboard;
 pub mod contrast;
 pub mod focus;
 pub mod fonts;
+pub mod form;
 pub mod gallery;
 pub mod icon;
 pub mod inspector;
@@ -42,6 +47,7 @@ pub mod menu;
 pub mod motion;
 pub mod overlay;
 pub mod responsive;
+pub mod screen;
 pub mod scroll;
 pub mod shell;
 pub mod shortcut_sheet;

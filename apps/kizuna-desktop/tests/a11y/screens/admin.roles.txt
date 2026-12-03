@@ -1,0 +1,162 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · selected · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "Roles"
+    Heading "Roles" · level 2
+    Label "Roles decide what people can do. A role can manage the roles below it."
+    Heading "Hierarchy" · level 3
+    ListBox "Roles, most powerful first" · focusable
+      ListBoxOption "Owner, 1 member" · 1 of 6
+      ListBoxOption "Admin, 2 members" · selected · 2 of 6
+      ListBoxOption "Moderator, 2 members" · 3 of 6
+      ListBoxOption "Release manager, 2 members" · 4 of 6
+      ListBoxOption "Member, 1,246 members" · 5 of 6
+      ListBoxOption "Guest, 33 members" · 6 of 6
+    Heading "Edit Admin" · level 3
+    TextInput "Role name" · focusable
+      TextRun "Admin"
+    RadioGroup "Colour"
+      RadioButton "Grey" · toggled false · 1 of 8 · focusable
+      RadioButton "Indigo" · toggled false · 2 of 8 · focusable
+      RadioButton "Red" · toggled true · 3 of 8 · focusable
+      RadioButton "Amber" · toggled false · 4 of 8 · focusable
+      RadioButton "Green" · toggled false · 5 of 8 · focusable
+      RadioButton "Teal" · toggled false · 6 of 8 · focusable
+      RadioButton "Blue" · toggled false · 7 of 8 · focusable
+      RadioButton "Violet" · toggled false · 8 of 8 · focusable
+    Switch "Anyone can mention this role" · toggled false · focusable
+    Button "Delete role" · focusable
+    Heading "Permissions" · level 3
+    Grid "Permissions by role" · focusable
+      Row
+        ColumnHeader "Owner"
+        ColumnHeader "Admin"
+        ColumnHeader "Moderator"
+        ColumnHeader "Release manager"
+        ColumnHeader "Member"
+        ColumnHeader "Guest"
+      Row
+        RowHeader "View channels"
+        CheckBox "View channels, Owner" · toggled true
+        CheckBox "View channels, Admin" · toggled true
+        CheckBox "View channels, Moderator" · toggled true
+        CheckBox "View channels, Release manager" · toggled true
+        CheckBox "View channels, Member" · toggled true
+        CheckBox "View channels, Guest" · toggled true
+      Row
+        RowHeader "Send messages"
+        CheckBox "Send messages, Owner" · toggled true
+        CheckBox "Send messages, Admin" · toggled true
+        CheckBox "Send messages, Moderator" · toggled true
+        CheckBox "Send messages, Release manager" · toggled true
+        CheckBox "Send messages, Member" · toggled true
+        CheckBox "Send messages, Guest" · toggled true
+      Row
+        RowHeader "Manage messages"
+        CheckBox "Manage messages, Owner" · toggled true
+        CheckBox "Manage messages, Admin" · toggled true
+        CheckBox "Manage messages, Moderator" · toggled true
+        CheckBox "Manage messages, Release manager" · toggled false
+        CheckBox "Manage messages, Member" · toggled false
+        CheckBox "Manage messages, Guest" · toggled false
+      Row
+        RowHeader "Pin messages"
+        CheckBox "Pin messages, Owner" · toggled true
+        CheckBox "Pin messages, Admin" · toggled true
+        CheckBox "Pin messages, Moderator" · toggled true
+        CheckBox "Pin messages, Release manager" · toggled true
+        CheckBox "Pin messages, Member" · toggled false
+        CheckBox "Pin messages, Guest" · toggled false
+      Row
+        RowHeader "Manage channels"
+        CheckBox "Manage channels, Owner" · toggled true
+        CheckBox "Manage channels, Admin" · toggled true
+        CheckBox "Manage channels, Moderator" · toggled false
+        CheckBox "Manage channels, Release manager" · toggled true
+        CheckBox "Manage channels, Member" · toggled false
+        CheckBox "Manage channels, Guest" · toggled false
+      Row
+        RowHeader "Manage roles"
+        CheckBox "Manage roles, Owner" · toggled true
+        CheckBox "Manage roles, Admin" · toggled true
+        CheckBox "Manage roles, Moderator" · toggled false
+        CheckBox "Manage roles, Release manager" · toggled false
+        CheckBox "Manage roles, Member" · toggled false
+        CheckBox "Manage roles, Guest" · toggled false
+      Row
+        RowHeader "Kick members"
+        CheckBox "Kick members, Owner" · toggled true
+        CheckBox "Kick members, Admin" · toggled true
+        CheckBox "Kick members, Moderator" · toggled true
+        CheckBox "Kick members, Release manager" · toggled false
+        CheckBox "Kick members, Member" · toggled false
+        CheckBox "Kick members, Guest" · toggled false
+      Row
+        RowHeader "Ban members"
+        CheckBox "Ban members, Owner" · toggled true
+        CheckBox "Ban members, Admin" · toggled true
+        CheckBox "Ban members, Moderator" · toggled true
+        CheckBox "Ban members, Release manager" · toggled false
+        CheckBox "Ban members, Member" · toggled false
+        CheckBox "Ban members, Guest" · toggled false
+      Row
+        RowHeader "Time out members"
+        CheckBox "Time out members, Owner" · toggled true
+        CheckBox "Time out members, Admin" · toggled true
+        CheckBox "Time out members, Moderator" · toggled true
+        CheckBox "Time out members, Release manager" · toggled false
+        CheckBox "Time out members, Member" · toggled false
+        CheckBox "Time out members, Guest" · toggled false
+      Row
+        RowHeader "Manage invites"
+        CheckBox "Manage invites, Owner" · toggled true
+        CheckBox "Manage invites, Admin" · toggled true
+        CheckBox "Manage invites, Moderator" · toggled false
+        CheckBox "Manage invites, Release manager" · toggled false
+        CheckBox "Manage invites, Member" · toggled true
+        CheckBox "Manage invites, Guest" · toggled false
+      Row
+        RowHeader "View audit log"
+        CheckBox "View audit log, Owner" · toggled true
+        CheckBox "View audit log, Admin" · toggled true
+        CheckBox "View audit log, Moderator" · toggled true
+        CheckBox "View audit log, Release manager" · toggled false
+        CheckBox "View audit log, Member" · toggled false
+        CheckBox "View audit log, Guest" · toggled false
+      Row
+        RowHeader "Manage integrations"
+        CheckBox "Manage integrations, Owner" · toggled true
+        CheckBox "Manage integrations, Admin" · toggled true
+        CheckBox "Manage integrations, Moderator" · toggled false
+        CheckBox "Manage integrations, Release manager" · toggled true
+        CheckBox "Manage integrations, Member" · toggled false
+        CheckBox "Manage integrations, Guest" · toggled false
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

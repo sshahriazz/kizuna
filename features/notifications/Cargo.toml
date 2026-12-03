@@ -1,0 +1,18 @@
+[package]
+name = "kizuna-feature-notifications"
+description = "Client feature: the Inbox, OS notifications and the do-not-disturb schedule."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+kizuna-client-core.workspace = true
+kizuna-ui-kit.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

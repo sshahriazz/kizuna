@@ -10,12 +10,18 @@
 //! Slice 1.9: the main window is the app [`shell`] (rail, sidebar, main pane,
 //! right panel; sizes saved between runs). The splash with the server status
 //! and Diagnostics opens from Window → Server status (or `--splash`).
-//! Phase 1 moves this into `features/onboarding` on top of `client/ui-kit`.
+//! Slice 1.10: the window's root is the [`app_view::AppView`]: onboarding
+//! (`features/onboarding`) until signed in, then the shell; every screen of
+//! the inventory is listed in [`screens`]. The server status window stays an
+//! operator's tool (Window → Server status), not part of onboarding.
 
+pub mod app_view;
 pub mod clipboard;
+pub mod dev;
 pub mod licences;
 pub mod logging;
 pub mod os_access;
+pub mod screens;
 pub mod shell;
 
 use std::time::Duration;
@@ -1012,16 +1018,25 @@ pub fn shortcuts() -> Vec<Shortcut> {
 /// Theme, fonts and every shortcut (kit + app) bound from the registry.
 pub fn init(cx: &mut App) {
     kizuna_ui_kit::init(cx);
+    kizuna_feature_people::init(cx);
+    dev::install(cx);
     registry::register(cx, shortcuts());
+    registry::register(cx, dev::shortcuts());
+    registry::register(cx, shell::shortcuts());
+    registry::register(cx, kizuna_feature_messaging::shortcuts());
+    registry::register(cx, kizuna_feature_notifications::shortcuts());
+    registry::register(cx, kizuna_feature_overlays::shortcuts());
+    registry::register(cx, kizuna_feature_admin::shortcuts());
     registry::apply(cx);
 }
 
 /// Starts the desktop application and blocks until it quits.
 /// `--gallery` opens the design-system Gallery instead of the shell,
-/// `--splash` the server status window.
+/// `--splash` the server status window, `--onboarding` starts signed out.
 pub fn run() {
     let gallery_only = std::env::args().skip(1).any(|a| a == "--gallery");
     let splash_only = std::env::args().skip(1).any(|a| a == "--splash");
+    let signed_out = std::env::args().skip(1).any(|a| a == "--onboarding");
     logging::init();
     gpui_platform::application().run(move |cx: &mut App| {
         // A GPUI build without a real text system (e.g. `font-kit` off on macOS)
@@ -1052,7 +1067,11 @@ pub fn run() {
         cx.set_menus(vec![
             Menu {
                 name: "Kizuna".into(),
-                items: vec![MenuItem::action("Quit Kizuna", Quit)],
+                items: vec![
+                    MenuItem::action("Settings…", shell::ShowSettings),
+                    MenuItem::separator(),
+                    MenuItem::action("Quit Kizuna", Quit),
+                ],
                 disabled: false,
             },
             Menu {
@@ -1063,6 +1082,7 @@ pub fn run() {
                 ],
                 disabled: false,
             },
+            dev::menu(),
             // Menus show each action's keys from the registry's bindings.
             Menu {
                 name: "Help".into(),
@@ -1090,7 +1110,7 @@ pub fn run() {
         let opened = if splash_only {
             open_splash(cx)
         } else {
-            open_shell(cx)
+            open_main(!signed_out, cx)
         };
         if let Err(err) = opened {
             eprintln!("kizuna-desktop: failed to open the main window: {err:#}");
@@ -1100,11 +1120,12 @@ pub fn run() {
     });
 }
 
-/// The main window: the app shell, with pane sizes from the last run.
+/// The main window: the app shell (signed in) or onboarding, with pane
+/// sizes from the last run.
 ///
 /// # Errors
 /// If the window can't be opened.
-pub fn open_shell(cx: &mut App) -> gpui::Result<()> {
+pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -1123,10 +1144,7 @@ pub fn open_shell(cx: &mut App) -> gpui::Result<()> {
         log::warn!("no home folder: pane sizes won't be saved");
     }
     cx.open_window(options, move |window, cx| {
-        let view = cx.new(|cx| shell::ShellView::new(prefs, window, cx));
-        let root = view.read(cx).root_focus().clone();
-        window.focus(&root, cx);
-        view
+        cx.new(|cx| app_view::AppView::new(prefs, signed_in, window, cx))
     })?;
     Ok(())
 }

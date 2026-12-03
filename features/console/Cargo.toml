@@ -1,0 +1,18 @@
+[package]
+name = "kizuna-feature-console"
+description = "Client feature: the System Console for operators."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+kizuna-client-core.workspace = true
+kizuna-ui-kit.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

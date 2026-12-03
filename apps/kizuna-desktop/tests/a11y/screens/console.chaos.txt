@@ -1,0 +1,34 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "System Console" · level 1
+  Status "Connected to Staging"
+  Button "Close System Console" · keys Escape · focusable
+  TabList "System Console"
+    Tab "Supervision tree" · 1 of 5 · focusable
+    Tab "Nodes and placement" · 2 of 5 · focusable
+    Tab "Event tail" · 3 of 5 · focusable
+    Tab "Metrics" · 4 of 5 · focusable
+    Tab "Chaos controls" · selected · 5 of 5 · focusable
+  TabPanel "Chaos controls"
+    Heading "Chaos controls" · level 2
+    Button "Environment: Staging" · collapsed · focusable
+    List "Experiments"
+      ListItem "Kill a random channel process"
+        Button "Run kill a random channel process" · focusable
+      ListItem "Partition a node"
+        Button "Run partition a node" · focusable
+      ListItem "Add 200 ms latency"
+        Button "Run add 200 ms latency" · focusable
+      ListItem "Drop 5% of messages"
+        Button "Run drop 5% of messages" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

@@ -1,0 +1,47 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 8 · focusable
+    Tab "Sessions and devices" · 2 of 8 · focusable
+    Tab "Notifications" · 3 of 8 · focusable
+    Tab "Appearance" · selected · 4 of 8 · focusable
+    Tab "Accessibility" · 5 of 8 · focusable
+    Tab "Keybindings" · 6 of 8 · focusable
+    Tab "Privacy" · 7 of 8 · focusable
+    Tab "Security activity" · 8 of 8 · focusable
+  TabPanel "Appearance" · focusable
+    Heading "Appearance" · level 2
+    Group "Theme"
+      Heading "Theme" · level 3
+      Label "Match system follows your computer's light or dark mode."
+      RadioGroup "Theme"
+        RadioButton "Match system" · toggled false · 1 of 4 · focusable
+        RadioButton "Light" · toggled true · 2 of 4 · focusable
+        RadioButton "Dark" · toggled false · 3 of 4 · focusable
+        RadioButton "High contrast" · toggled false · 4 of 4 · focusable
+    Group "Density"
+      Heading "Density" · level 3
+      Label "Compact fits more messages on screen, with smaller avatars."
+      RadioGroup "Density"
+        RadioButton "Comfortable" · toggled true · 1 of 2 · focusable
+        RadioButton "Compact" · toggled false · 2 of 2 · focusable
+    Group "Text size"
+      Heading "Text size" · level 3
+      Button "Smaller text" · focusable
+      Status "Text size 100 %"
+      Button "Bigger text" · focusable
+      Button "Reset" · focusable
+      Label "⌘= and ⌘- change it anywhere; ⌘0 goes back to your system's size."
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

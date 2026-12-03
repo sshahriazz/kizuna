@@ -19,10 +19,22 @@ gpui_platform = { workspace = true, features = ["font-kit"] }
 kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
 kizuna-contract-health.workspace = true
+kizuna-feature-conversations.workspace = true
+kizuna-feature-messaging.workspace = true
+kizuna-feature-people.workspace = true
+kizuna-feature-notifications.workspace = true
+kizuna-feature-settings.workspace = true
+kizuna-feature-overlays.workspace = true
+kizuna-feature-admin.workspace = true
+kizuna-feature-console.workspace = true
+kizuna-feature-agents.workspace = true
+kizuna-feature-onboarding.workspace = true
 kizuna-notices.workspace = true
 kizuna-rich-text.workspace = true
 kizuna-ui-kit.workspace = true
 log.workspace = true
+# The rail's order, saved between runs (slice 1.10).
+serde.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true

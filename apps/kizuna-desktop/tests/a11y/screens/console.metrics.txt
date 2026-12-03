@@ -1,0 +1,32 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "System Console" · level 1
+  Status "Connected to Staging"
+  Button "Close System Console" · keys Escape · focusable
+  TabList "System Console"
+    Tab "Supervision tree" · 1 of 5 · focusable
+    Tab "Nodes and placement" · 2 of 5 · focusable
+    Tab "Event tail" · 3 of 5 · focusable
+    Tab "Metrics" · selected · 4 of 5 · focusable
+    Tab "Chaos controls" · 5 of 5 · focusable
+  TabPanel "Metrics"
+    Heading "Metrics" · level 2
+    Button "Range: 5 minutes" · collapsed · focusable
+    List "Metrics"
+      ListItem "Messages per second: 166/s. Rising from 138/s to 166/s over the last 5 minutes." · 1 of 6 · focusable
+      ListItem "p99 latency: 77 ms. Falling from 87 ms to 77 ms over the last 5 minutes." · 2 of 6 · focusable
+      ListItem "Connections: 1,290. Steady at about 1,290 over the last 5 minutes." · 3 of 6 · focusable
+      ListItem "Error rate: 0.24 %. Rising from 0.10 % to 0.24 % over the last 5 minutes." · 4 of 6 · focusable
+      ListItem "CPU: 53 %. Rising from 37 % to 53 % over the last 5 minutes." · 5 of 6 · focusable
+      ListItem "Memory: 1.1 GB. Steady at about 1.1 GB over the last 5 minutes." · 6 of 6 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

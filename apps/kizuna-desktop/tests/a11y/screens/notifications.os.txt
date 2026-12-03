@@ -1,0 +1,78 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Navigation "Sidebar" · focusable
+    Button "Kizuna: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+K · focusable
+    Tree "Channels and direct messages"
+      TreeItem "Threads" · level 1 · focusable
+      TreeItem "Inbox, 4 unread" · selected · level 1 · focusable
+      TreeItem "Saved" · level 1 · focusable
+      TreeItem "General" · expanded · level 1 · focusable
+      TreeItem "# announcements, announcements" · level 2 · focusable
+      TreeItem "# general, unread" · level 2 · focusable
+      TreeItem "# design, 2 mentions" · level 2 · focusable
+      TreeItem "# ideas, forum" · level 2 · focusable
+      TreeItem "Engineering" · expanded · level 1 · focusable
+      TreeItem "# dev-ops, unread" · level 2 · focusable
+      TreeItem "# deploys, muted, unread" · level 2 · focusable
+      TreeItem "# security, private" · level 2 · focusable
+      TreeItem "Social" · expanded · level 1 · focusable
+      TreeItem "# music" · level 2 · focusable
+      TreeItem "# random, muted" · level 2 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+      TreeItem "Mei Chen, online, 2 unread" · level 2 · focusable
+      TreeItem "Priya Raman, idle" · level 2 · focusable
+      TreeItem "Mateo, Lukas and Elena, group of 4, 5 unread" · level 2 · focusable
+      TreeItem "Noah Williams, online" · level 2 · focusable
+      TreeItem "Aiko Tanaka, offline" · level 2 · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Inbox"
+    Heading "Inbox" · level 1
+    Button "Preview a notification" · focusable
+    Button "Mark all read" · focusable
+    TabList "Show"
+      Tab "All (4)" · selected · 1 of 4 · focusable
+      Tab "Mentions (2)" · 2 of 4 · focusable
+      Tab "Replies (1)" · 3 of 4 · focusable
+      Tab "Reactions (1)" · 4 of 4 · focusable
+    TabPanel "All (4)"
+      List "All, 4 unread"
+        ListItem "Mei Chen mentioned you in #design: @ada can you check the new rail spacing before the review?, 4m, unread" · 1 of 20 · focusable
+          Status "Unread"
+        ListItem "Priya Raman replied in a thread in #dev-ops: Rolled back the canary; the alert has cleared., 12m, unread" · 2 of 20 · focusable
+          Status "Unread"
+        ListItem "Lukas Becker reacted 🎉 to your message in #general: The new shell is on main. Try it and tell me what feels off., 25m, u…" · 3 of 20 · focusable
+          Status "Unread"
+        ListItem "Mateo Silva mentioned you in your DM with Mateo, Lukas and Elena: @ada the rollback plan is in the doc. Can you sign it …" · 4 of 20 · focusable
+          Status "Unread"
+        ListItem "Elena Petrova replied in a thread in #security: Patched in 2.4.1. I'll write the advisory this afternoon., 2h" · 5 of 20 · focusable
+        ListItem "Noah Williams mentioned you in #general: Thanks @ada for the onboarding walkthrough, support loved it., 2h" · 6 of 20 · focusable
+        ListItem "Mei Chen reacted 👀 to your message in #design: Draft dark theme tokens are up for review., 3h" · 7 of 20 · focusable
+        ListItem "Sofia Rossi replied in #design: Love the softer greys. Could the hover step be one lighter?, 3h" · 8 of 20 · focusable
+        ListItem "Hana Kim mentioned you in #design: @ada I drew three icon options for the inbox. Which one?, 4h" · 9 of 20 · focusable
+        ListItem "Priya Raman reacted ✅ to your message in your DM with Priya Raman: Merged the read-state fix., Yesterday" · 10 of 20 · focusable
+        ListItem "Kwame Mensah replied in a thread in #general: Mobile picks this up next sprint., Yesterday" · 11 of 20 · focusable
+        ListItem "Yusuf Demir mentioned you in #dev-ops: @ada the metrics export runs at 02:00 now., Yesterday" · 12 of 20 · focusable
+        ListItem "Aiko Tanaka reacted ❤️ to your message in #general: Welcome to the team, Omar!, Yesterday" · 13 of 20 · focusable
+        ListItem "Lukas Becker replied in a thread in #design: Pushed a fix for the focus ring in the sidebar., Yesterday" · 14 of 20 · focusable
+        ListItem "Omar Haddad mentioned you in #general: Hi @ada, where do contractors send their expenses?, Mon" · 15 of 20 · focusable
+        ListItem "Elena Petrova reacted 🚀 to your message in #dev-ops: Release 2.4 is out., Mon" · 16 of 20 · focusable
+        ListItem "Mei Chen replied in your DM with Mei Chen: Sure, sending the spacing specs now., Mon" · 17 of 20 · focusable
+        ListItem "Priya Raman mentioned you in a thread in #dev-ops: @ada could you review the retry backoff?, Mon" · 18 of 20 · focusable
+        ListItem "Noah Williams reacted 😂 to your message in #random: The coffee machine has opinions about Mondays., Nov 28" · 19 of 20 · focusable
+        ListItem "Lena Fischer replied in a thread in #security: Audit notes are in the thread., Nov 28" · 20 of 20 · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"
+  Dialog "Notification from Kizuna: Mei Chen in #design"
+    Button "Close notification" · focusable
+    Button "Mark as read" · focusable
+    Button "Reply" · focusable

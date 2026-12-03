@@ -1,0 +1,43 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · selected · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "Invites"
+    Heading "Invites" · level 2
+    Label "Links that let people join the workspace. Revoke one to stop it working."
+    Button "Create invite" · collapsed · focusable
+    List "Active invites, 3"
+      ListItem "kz-Q4mR, by Mei Chen, used 4 / 25, expires: In 7 days"
+        Button "Revoke kz-Q4mR" · focusable
+      ListItem "kz-W7dK, by Ada Okafor, used 12 / ∞, expires: Never"
+        Button "Revoke kz-W7dK" · focusable
+      ListItem "kz-p2Lx, by Noah Williams, used 0 / 1, expires: In 23 hours"
+        Button "Revoke kz-p2Lx" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

@@ -1,0 +1,56 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · 9 of 12
+    Tab "eDiscovery export" · selected · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "eDiscovery export"
+    Heading "eDiscovery export" · level 2
+    Label "Export the messages of chosen people in chosen channels, for a legal or compliance review. Exports include deleted messa…"
+    Group "New export"
+      Heading "New export" · level 3
+      Button "From: 1 Nov 2026" · collapsed · focusable
+      Button "To: Today" · collapsed · focusable
+      List "Custodians"
+        Button "Remove Mateo Silva" · focusable
+        Button "Add custodian" · focusable
+      List "Channels"
+        Button "Remove #dev-ops" · focusable
+        Button "Add channel" · focusable
+      RadioGroup "Format"
+        RadioButton "JSON" · toggled true · 1 of 3 · focusable
+        RadioButton "EML" · toggled false · 2 of 3 · focusable
+        RadioButton "PDF" · toggled false · 3 of 3 · focusable
+      Button "Start export" · focusable
+    Heading "Exports" · level 3
+    List "Exports, 2"
+      ListItem "Vendor dispute 2026, 1 Nov – 30 Nov 2026, EML, 48.2 MB"
+        Button "Download Vendor dispute 2026" · focusable
+      ListItem "Security review Q3, 1 Jul – 30 Sep 2026, JSON, 6.7 MB"
+        Button "Download Security review Q3" · focusable
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"

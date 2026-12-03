@@ -1,0 +1,48 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna, unread messages" · selected · 1 of 4 · focusable
+      ListBoxOption "Design guild, 3 mentions" · 2 of 4 · focusable
+      ListBoxOption "Open source" · 3 of 4 · focusable
+      ListBoxOption "Book club, 12 mentions" · 4 of 4 · focusable
+    Button "Add a workspace" · focusable
+    Button "You: Ada Okafor, online" · collapsed · focusable
+  Heading "Kizuna settings" · level 1
+  Button "Close settings" · keys Escape · focusable
+  TabList "Workspace settings" · focusable
+    Heading "Workspace" · level 2
+    Tab "Overview" · 1 of 12
+    Tab "Roles" · 2 of 12
+    Tab "Channel permissions" · 3 of 12
+    Tab "Members" · 4 of 12
+    Tab "Invites" · 5 of 12
+    Heading "Safety" · level 2
+    Tab "Moderation" · 6 of 12
+    Tab "Audit log" · 7 of 12
+    Heading "Compliance" · level 2
+    Tab "Retention" · 8 of 12
+    Tab "Legal holds" · selected · 9 of 12
+    Tab "eDiscovery export" · 10 of 12
+    Heading "Apps" · level 2
+    Tab "Integrations" · 11 of 12
+    Tab "Agents" · 12 of 12
+  TabPanel "Legal holds"
+    Heading "Legal holds" · level 2
+    Label "A hold keeps every message and file from its custodians in its channels, whatever the retention settings say, until it's…"
+    List "Holds, 2"
+      ListItem "Vendor dispute 2026, Active, custodians: Mateo Silva, Yusuf Demir, channels: #dev-ops, #deploys, created Yesterday 11:30"
+        Button "Release Vendor dispute 2026" · focusable
+      ListItem "Security review Q3, Released, custodians: Elena Petrova, channels: #security, created 12 Sep"
+    Group "Create a hold"
+      Heading "Create a hold" · level 3
+      TextInput "Hold name" · focusable
+        TextRun ""
+      List "Custodians"
+        Button "Add custodian" · focusable
+      List "Channels"
+        Button "Add channel" · focusable
+      Button "Create hold"
+  Status "Connected, round trip 12 ms. All changes synced."
+    Label "Connected"
+    Label "12 ms"
+    Label "All changes synced"
