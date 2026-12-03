@@ -1,0 +1,239 @@
+# Kizuna roadmap
+
+The delivery plan, phase by phase and slice by slice, with live status. This file is the **single source of truth** for what is done and what comes next. The reasoning behind each piece lives in the design docs ([software design](docs/01-SOFTWARE-DESIGN.md), [architecture](docs/02-ARCHITECTURE.md), [database](docs/03-DATABASE-DESIGN.md), [design language](docs/04-DESIGN-LANGUAGE.md)).
+
+**Progress:** 3 of 92 numbered slices done · current: **slice 0.4**
+
+**Status legend:** ✅ Done · 🚧 In progress · 🟡 Partly done · ⬜ To do
+
+## How every slice is built
+
+Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**:
+
+1. Design the UI in GPUI against the mock backend (all states, keyboard-operable, screen-reader-labelled).
+2. Freeze the contract: commands and events in the contract crate, with golden tests.
+3. Build the server side: handler, actor placement, storage, audit, metrics.
+4. Swap the mock backend for the live one behind a feature flag.
+5. Verify: unit + integration + end-to-end tests and a demo script, then merge.
+
+A slice is **done** only when it meets the Definition of Done in the [software design, §7](docs/01-SOFTWARE-DESIGN.md).
+
+## Phases
+
+| Phase | Name | Visible outcome |
+|---|---|---|
+| 0 | Project setup | App window and server talk; CI green; local infra up |
+| 1 | Design system and full mock shell | The whole product is clickable with mock data |
+| 2 | Kernel and realtime foundation | Live connection, System Console shows the supervision tree, chaos buttons work |
+| 3 | Identity (fake auth) | Sign up, log in, sessions, profile |
+| 4 | Workspaces and membership | Create/join workspaces, member list, switcher |
+| 5 | Channels | Real channels and categories in the sidebar |
+| 6 | Messaging core | Real-time chat between two clients |
+| 7 | Message interactions | Edit, delete, reply, react, mention, pin, save |
+| 8 | Presence and awareness | Presence dots, typing, unread badges |
+| 9 | Threads and DMs | Thread panel, DMs, group DMs, forums |
+| 10 | Roles, permissions, moderation | Role editor, overwrites, bans, audit viewer |
+| 11 | Files and media | Uploads, previews, unfurls |
+| 12 | Search | ⌘K and full-text search |
+| 13 | Notifications | Inbox, OS notifications, preferences |
+| 14 | Compliance features | Export, erasure, retention, legal hold, eDiscovery |
+| 15 | Scale and resilience hardening | Small-box load proof, zero-loss restarts, chaos reports; scale-out when needed |
+| 16 | Production identity | MFA, passkeys, SSO, SCIM (unlocks real data) |
+| 17 | Voice and video (optional) | Voice channels, huddles, screen share |
+| 18 | Integrations | Webhooks, slash commands, bots |
+| 19 | AI agents | Agents act as users under delegated grants via MCP |
+
+## Slices
+
+Columns: **UI** = what you see · **Server** = what is built · **Test / Done when**
+
+### Phase 0: Project setup
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ✅ Done | 0.1 | Workspace and toolchain | `kizuna-desktop` opens a window showing name, version, commit | Cargo workspace, pinned toolchain, crate skeletons (Architecture §3) | CI runs fmt, clippy `-D warnings`, test, deny, audit; window opens in a GPUI test |
+| ✅ Done | 0.2 | Dev infrastructure | Splash shows **Server: reachable / unreachable** plus a dependency checklist (Postgres 18 ✓ · NATS ✓ · Valkey ✓ · OpenSearch ✓ · OpenObserve ✓ · OpenBao ✓ · SeaweedFS ✓), polled every 2 s | `kizuna serve` exposes `/livez` and `/readyz`, and `kizuna doctor` checks every dependency and version. Mac: Postgres.app 18.7 + `brew install nats-server valkey`. Dokploy: OpenSearch, OpenObserve, OpenBao and SeaweedFS (`kizuna-dev`) | `kizuna doctor && just test-e2e` pass; stopping any dependency flips its item red within 2 s; `kizuna doctor` refuses Postgres < 18 |
+| ✅ Done | 0.3 | Telemetry to OpenObserve | Diagnostics panel shows client/server versions, uptime, live server CPU/RSS, and the last trace ID (click → opens the trace in OpenObserve; Copy; keyboard-reachable) | `tracing` + OpenTelemetry → OTLP/HTTP to **OpenObserve** (logs, metrics, traces); W3C `traceparent` continued, `x-trace-id` returned; redaction layer on stdout, spans and logs; `/diagz`. No `/metrics` endpoint: OTLP push only (ADR 025) | One request's log and trace are in OpenObserve under the same trace ID (and span ID); its duration is on the span and in the route's `http.server.request.duration` histogram. Metric points cannot carry the trace ID yet (the Rust SDK has no exemplars) |
+| 🟡 Partly done: TOML + env + secrets-dir config shipped in 0.2; OpenBao as a config source and the prod-mode guard are pending | 0.4 | Config and secrets | Diagnostics shows the environment (dev/staging/prod) badge | Layered config (file → env → OpenBao), `deployment.mode` guard | Prod mode with PIN auth refuses to boot (test) |
+| 🟡 Partly done: the cargo-deny licence gate runs in CI since 0.1; the in-app licences screen and cargo-about notice are pending | 0.5 | Licence gate | Diagnostics → "Open-source licences" screen lists every dependency and its licence (generated) | `cargo-deny` licence allowlist, `cargo-about` notice generation, infra licence register | Adding a GPL/AGPL/BSL crate fails CI (test with a fixture crate) |
+
+### Phase 1: Design system and full mock shell
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 1.1 | Tokens, themes and Gallery | Gallery window: colours, type, spacing, depth, motion; light/dark/high-contrast + follow-OS switch | none | Token snapshot test; contrast checker passes AA (7:1 high contrast) in CI |
+| ⬜ To do | 1.2 | **Keyboard and focus foundation** | Gallery: a keyboard-only walkthrough; visible `glow-focus` on every focusable thing; ⌘/ shortcut sheet | none | Focus manager: Tab/Shift-Tab order, **roving focus** in lists/menus/rail (arrows, Home/End, type-ahead), **F6 / Shift-F6 cycles panes** (rail → sidebar → messages → composer → right panel), focus restored when overlays close, focus trapped only in modals (Esc exits). Shortcut registry: rebindable, conflict detection, shown in tooltips/menus. **Test:** an automated walk tabs through the Gallery and asserts the exact focus order; no keyboard trap outside modals; every action reachable without a pointer |
+| ⬜ To do | 1.3 | **Accessibility tree** | Gallery: an "a11y inspector" pane showing each component's role, label and state | none | Every `ui-kit` component sets role + accessible label + state through GPUI's AccessKit (`role`, `aria_label`, selected/expanded/toggled, position in set). **CI test:** `debug_a11y_tree_json()` snapshots per component and screen, so a missing label or role fails the build. Respects OS reduce motion, increase contrast, reduce transparency, text scaling 90–130 %. Manual pass with VoiceOver (macOS) each phase; NVDA (Windows) and Orca (Linux) before release |
+| ⬜ To do | 1.4 | **Text input engine** | Gallery: single-line, multi-line and composer inputs | none | Own text editing: **styled runs** (rich-text spans) and **inline atoms** (mention and attachment chips) for the composer, IME composition (Chinese/Japanese/Korean), selection (mouse + keyboard, word/line), clipboard, undo/redo, bidirectional-safe caret movement; exposed to screen readers as a text field with caret and selection (synthetic text-run children). **Test:** keyboard editing matrix; IME composition simulated in tests; a11y snapshot shows value + selection |
+| ⬜ To do | 1.5 | **Overlay and focus layers** | Gallery: menu, context menu, popover, tooltip, dialog, sheet, toast | none | One overlay system: anchored positioning that flips at window edges, stacking order by elevation, Esc / click-outside dismissal, focus moved in and restored out, `aria-modal`-equivalent for dialogs, toasts announced politely (live region). **Test:** open/close every overlay by keyboard only; focus returns to the trigger |
+| ⬜ To do | 1.6 | Core components | Gallery page per component, every state (all keyboard-operable, all labelled) | none | Component tests: focus, keyboard, disabled, a11y snapshot, motion respects reduce-motion |
+| ⬜ To do | 1.7 | VirtualList | Gallery: 100k mock messages, anchored scroll, prepend without jump | none | Bench: no frame > 16 ms; prepend keeps the anchor; screen readers get position-in-set ("message 3,412 of 100,000") without materialising all rows; arrow-key navigation between messages |
+| ⬜ To do | 1.8 | App shell | Rail, sidebar, main and right panel; resizable (by keyboard too), collapsible, sizes persisted | none | Layout tests; sizes restored after restart; F6 region cycling works across the real shell |
+| ⬜ To do | 1.9 | Mock screens | Every screen in §6.3 navigable with mock data, all states, **keyboard-only** | none | Screen-inventory checklist 100 %; navigation tests; a11y snapshot per screen |
+| ⬜ To do | 1.10 | Backend trait and MockBackend | Dev menu: simulate offline / latency / errors / server restart | none | Views show the right banners and states under each simulation; status changes are announced to screen readers |
+
+### Phase 2: Kernel and realtime foundation
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 2.1 | Actor kernel | **System Console**: live supervision tree with restart counters and mailbox depth | kameo supervisors (OneForOne / OneForAll / RestForOne, restart limits, bounded mailboxes) + thin `kernel` crate: escalation, partitioned supervisors, registry, hibernation, watchdog, lifecycle metrics | Property tests on strategies; killing a child restarts it within 50 ms |
+| ⬜ To do | 2.2 | Protocol | Diagnostics: negotiated protocol version | `proto` crate, envelope, codegen, golden files | `buf breaking` in CI; the fuzzer runs 10 min with no panic |
+| ⬜ To do | 2.3 | Gateway and sessions | Connection pill: **Connected · 12 ms**; reconnecting banner | WebSocket listener, Hello/Welcome/Heartbeat, `SessionActor` per connection under `SessionSupervisor` | 10k local connections stable; killing a SessionActor makes the client reconnect automatically |
+| ⬜ To do | 2.4 | Resume | Pill shows "Resumed" or "Resynced" after a blip | Session replay buffer, resume tokens | Toxiproxy 5 s cut → resume with 0 lost events |
+| ⬜ To do | 2.5 | Event bus (NATS JetStream) | Console **Events** tab: live tail, stream and consumer lag, DLQ with replay | Transactional outbox → relay → JetStream streams; durable consumers; core NATS for realtime; KV for membership | Kill the relay mid-batch → no lost or duplicated events; restart NATS → everything resumes |
+| ⬜ To do | 2.8 | Caching | Console **Cache** tab: hit ratio, evictions and memory per cache kind (L1 moka, L2 Valkey) | `cache` crate: L1 moka + L2 Valkey cache-aside, versioned keys, NATS `cache.inval.*` broadcasts, stampede protection, fail-open to Postgres | Change a profile → every node shows the new name in < 100 ms; stop Valkey → app keeps working (falls back to L1 + Postgres) |
+| ⬜ To do | 2.6 | Chaos controls | Console buttons: kill actor, add latency, crash subtree | `ops` context (dev/staging only, audited) | Nightly chaos suite green |
+| ⬜ To do | 2.7 | Durable jobs | Console **Jobs** tab: queues, counts by state, a job's attempts and errors, retry/cancel/discard buttons (our open replacement for "Oban Web") | `jobs` crate over Apalis + apalis-postgres: transactional enqueue, retries with backoff, cron, priorities, unique jobs, per-queue concurrency and rate limits, pruning; workers run under kernel supervisors | Enqueue in a rolled-back transaction → no job. Kill the node mid-job → the job is retried on another node. A cron "heartbeat" job is visible ticking in the UI |
+
+### Phase 3: Identity (fake auth)
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 3.1 | Sign up | Sign-up form with live validation and PIN rules | `auth.signup`, Argon2id on a blocking pool, `UserCreated` | Duplicate username and weak-PIN cases; audit event written |
+| ⬜ To do | 3.2 | Log in / log out | Login, "remember this device", lockout notice | `auth.login`, sessions, lockout, token in the OS keychain | 5 failures → lockout; token survives an app restart |
+| ⬜ To do | 3.3 | Sessions and devices | Settings → Sessions: list, revoke | `session.revoke` → push `SessionRevoked` → socket closed | Revoked device is disconnected in < 1 s and its local cache is wiped |
+| ⬜ To do | 3.4 | Profile | Profile editor and popover | `profile.update` | Change on A shows on B in real time |
+| ⬜ To do | 3.5 | Audit foundation | Settings → Security activity (own events) | Audit writer, hash chain, `tools/audit-verify` | Tampering with a row → verifier fails |
+
+### Phase 4: Workspaces and membership
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 4.1 | Create workspace | Create flow (name, icon placeholder, kind), rail icon | `workspace.create`, `WorkspaceActor`, default roles and channel | Workspace appears on all of the user's devices |
+| ⬜ To do | 4.2 | Invites and join | Invite modal (copy link, expiry, max uses), join screen | `invite.create`, `invite.accept` | Expired or exhausted invites are rejected |
+| ⬜ To do | 4.3 | Member list | Right-panel member list, lazy loaded | Member projection, paged queries | 10k members scroll smoothly |
+| ⬜ To do | 4.4 | Switcher | Rail drag-reorder, unread dot placeholder | Per-user rail order setting | Order syncs across devices |
+| ⬜ To do | 4.5 | Leave / kick | Leave confirmation; kick from the member menu (owner) | `member.leave`, `member.kick` | Kicked user's session drops the workspace live |
+
+### Phase 5: Channels
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 5.1 | Text channels and categories | Sidebar sections, create modal | `channel.create`, `category.create` | Created channel appears for all members live |
+| ⬜ To do | 5.2 | Browse and private channels | Channel browser, private lock icon, add members | Private membership, visibility filtering | A non-member cannot see a private channel (test) |
+| ⬜ To do | 5.3 | Channel settings | Rename, topic, archive, drag reorder | `channel.update`, `channel.archive`, positions | Concurrent reorders converge |
+| ⬜ To do | 5.4 | Channel details panel | Right panel: about, members, created by | Query endpoint | Matches the server state |
+
+### Phase 6: Messaging core
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 6.1 | Send and receive | Composer plus live list | `ChannelActor` (seq, fenced batched writes, fan-out), `message.send` | Two clients: p99 < 100 ms locally; ordering identical on both |
+| ⬜ To do | 6.2 | History | Infinite scroll up, day dividers, "New messages" divider, jump to latest | `history.fetch` (before/after/around) | 100k-message channel: scroll bench green |
+| ⬜ To do | 6.3 | Reliability | Sending / failed states, Retry, Delete draft | Idempotency store, ack after commit | Kill the ChannelActor mid-send → exactly one message, no loss |
+| ⬜ To do | 6.4 | **Composer, minimal mode** | Discord-like composer: markdown styled as you type (bold, italic, strike, inline code, links, bullet and numbered lists, quotes, spoilers), list continuation on Enter, shortcuts ⌘B/⌘I/⌘⇧8…, per-channel drafts; messages render the same formatting, with author grouping | Markdown AST v1: server-side parse and validation (node allowlist, nesting ≤ 3, length limits); never HTML | Malicious markdown/XSS corpus renders inert; round-trip property test (text → AST → text); keyboard-only and screen-reader walkthrough of every format |
+| ⬜ To do | 6.5 | **Composer, power mode** | **Aa** / ⌘⇧E: expanded WYSIWYG editor with formatting toolbar (roving focus), hidden markers with "Show markdown", Enter = newline and ⌘Enter = send; rich-text paste keeps only supported formatting; mode remembered | Same AST, no new server surface | Switching modes is lossless (property test); toolbar fully operable by keyboard with announced state |
+| ⬜ To do | 6.6 | **Code blocks** | Syntax highlighting in composer and messages (`syntect`, about 200 languages, token-mapped colours), language picker, Copy button (hover + keyboard, "Copied" announced), *Copy code* / *Copy as markdown* actions, collapse after 15 lines, *Paste as code block* | Code-block size limit | Highlight runs off the UI thread (no frame > 16 ms with a 1,000-line block); copied text is byte-identical to the source; AA contrast for highlight colours in all three themes |
+| ⬜ To do | 6.7 | Offline | Offline banner, queued messages, cached history | LocalStore (SQLCipher), offline outbox, resync | Airplane mode → queue → reconnect → delivered once |
+
+### Phase 7: Message interactions
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 7.1 | Edit and delete | ↑ to edit, "(edited)" plus history popover, delete tombstone | `message.edit`, `message.delete`, edit history | Edits keep the order; history retained according to policy |
+| ⬜ To do | 7.2 | Reply | Quote-reply chip, jump to original | `reply_to_id` | Reply to a deleted message shows a tombstone |
+| ⬜ To do | 7.3 | Reactions | Emoji picker, reaction bar, who-reacted tooltip | `reaction.add` / `reaction.remove`, summary aggregation | 100 concurrent reactors → correct counts |
+| ⬜ To do | 7.4 | Mentions | @autocomplete (users, roles, @here, @channel), highlight | Mention parsing and permission (`MENTION_EVERYONE`) | Mentions feed mention counts (Phase 8) |
+| ⬜ To do | 7.5 | Pins, saved, reminders, scheduled | Pins panel, Saved view, "remind me", schedule send | `pin.*`, `saved.*`, scheduler actor | Scheduled message is sent at its time after a server restart |
+
+### Phase 8: Presence and awareness
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 8.1 | Presence | Dots everywhere, presence picker, auto-idle | Sharded `PresenceShard` actors, multi-device merge | Last device closes → offline within 30 s |
+| ⬜ To do | 8.2 | Typing | "Alex and 2 others are typing…" | Ephemeral, throttled, never persisted | Throttled to ≤ 1 event / 3 s per user per channel |
+| ⬜ To do | 8.3 | Read state and unread | Bold channels, mention badges, rail dots, "mark all read" | `UserActor` coalesces read markers, workspace activity stream | Read on A clears the badge on B in < 1 s |
+| ⬜ To do | 8.4 | Custom status | Emoji and text with expiry | Expiry timer | Status clears at its expiry |
+
+### Phase 9: Threads and DMs
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 9.1 | DMs | DM list, new DM picker | `dm.open` (dedupes the pair) | Opening twice returns the same channel |
+| ⬜ To do | 9.2 | Group DMs | Multi-picker, rename, add/leave | `group_dm` channels (≤ 10 members) | A leaver loses access immediately |
+| ⬜ To do | 9.3 | Threads | Thread panel, reply count, participants, "also send to channel" | Thread = child channel with its own actor | Thread replies do not bump parent unread unless also sent to the channel |
+| ⬜ To do | 9.4 | Threads inbox | All followed threads with unread | Thread follow state | Following and unfollowing work |
+| ⬜ To do | 9.5 | Forum channels | Post grid, tags, sort | `forum` kind, each post a thread | Tag filter works |
+
+### Phase 10: Roles, permissions, moderation
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 10.1 | Roles | Role editor, colour, hierarchy drag, permission matrix | `role.*` | Hierarchy rule: you cannot edit a role at or above your own |
+| ⬜ To do | 10.2 | Overwrites | Channel permissions tab | `overwrite.set`, in-memory evaluator | Property test: evaluator matches the spec (Database doc §5.3) |
+| ⬜ To do | 10.3 | Enforcement everywhere | Controls hidden or disabled with a tooltip explaining why | `Authorizer` port in every handler | Permission fuzz: no forbidden command ever succeeds |
+| ⬜ To do | 10.4 | Moderation | Kick, ban, timeout, slow mode, delete others' messages, announcement channels | `member.ban` / `member.timeout`, slow-mode enforcement | Banned user is disconnected and cannot rejoin by invite |
+| ⬜ To do | 10.5 | Audit viewer | Workspace audit log with filters and export | `audit.query` | Hash chain shown as verified in the UI |
+
+### Phase 11: Files and media
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 11.1 | Upload | Into the composer: **+** button, drag-drop onto composer or pane, paste files/images; chips with thumbnail, progress, cancel, remove; message sends when uploads finish | Presigned multipart upload to a quarantine bucket. Built-in checks run: magic-byte sniffing, a type allowlist, executables blocked, size limits. A `Scanner` port allows a malware scanner to be plugged in later. ClamAV needs about 1 GB+ of RAM, so it is **off at the 2 GB design point** | A disguised executable is rejected; with a scanner plugged in, the EICAR test file is quarantined and never served |
+| ⬜ To do | 11.2 | Previews | Image and video thumbnails, lightbox | Sandboxed thumbnailer worker | Malformed image → worker crash is isolated and the user sees "preview unavailable" |
+| ⬜ To do | 11.3 | Unfurls | Link cards | Isolated unfurl fetcher (SSRF guard) | Link to 169.254.169.254 is refused |
+| ⬜ To do | 11.4 | File browser | Channel files tab | Attachment queries | Permission-filtered |
+| ⬜ To do | 11.5 | Avatars and icons | Upload avatar and workspace icon | Same pipeline, image-only policy | Size and dimension limits enforced |
+
+### Phase 12: Search
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 12.1 | Quick switcher | ⌘K over channels, people, recent | Client-side index plus server fallback | Under 50 ms to first result |
+| ⬜ To do | 12.2 | Message search | Search overlay with `from:` `in:` `has:` `before:` `after:`, highlighted snippets, typo tolerance | **OpenSearch** indexer consuming JetStream events; analyzers per language; permission filter at query time (Database doc §5.8) | Results never include channels the user cannot view (property test) |
+| ⬜ To do | 12.3 | Jump to context | Click a result → message centred and highlighted | `history.fetch(around)` | Works for messages that are years old |
+
+### Phase 13: Notifications
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 13.1 | Inbox | Mentions, replies, reactions to me | Notify actor, inbox table | Survives restart; dedupes |
+| ⬜ To do | 13.2 | OS notifications | Native notifications, click → deep link | Push via the `user:` subscription | Respects focus (no notification if the channel is open and focused) |
+| ⬜ To do | 13.3 | Preferences | Per workspace/channel: all / mentions / none, mute, DND schedule | Prefs evaluation at fan-out | Matrix tests over all preference combinations |
+
+### Phase 14: Compliance features
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 14.1 | My data export | Privacy → "Export my data" with progress, download link | DSR export job → encrypted ZIP in object storage, expiring link | Export contains every table in the Database doc §12 DSR map |
+| ⬜ To do | 14.2 | Account erasure | Delete account (grace period, confirmation) | Crypto-shred, tombstone "Deleted user", search purge, erasure ledger | After erasure, content is unreadable even from a DB snapshot (test with a pre-erasure snapshot) |
+| ⬜ To do | 14.3 | Retention | Workspace/channel retention editor with impact preview | Retention actor, partition drops and targeted deletes | Messages older than the policy are gone; evidence row written |
+| ⬜ To do | 14.4 | Legal hold | Create hold (custodians/channels), release | Hold check blocks retention and erasure for held data | Held data survives the retention run |
+| ⬜ To do | 14.5 | eDiscovery | Admin export by date range, users, channels | Export job with an audit record | Export is verifiable (manifest with hashes) |
+| ⬜ To do | 14.6 | Security dashboard | Failed logins, privilege changes, active sessions, mass-export alerts | Detection rules over the audit stream | Synthetic brute force triggers an alert |
+| ⬜ To do | 14.7 | Consents and policies | ToS/privacy acceptance, consent toggles | Consent records with versions | Consent history exportable |
+
+### Phase 15: Scale and resilience hardening
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 15.1 | Small-box proof | Console: live connections, msgs/s, CPU, RSS, memory budget bars | `tools/loadgen` against the **1 vCPU / 2 GB** box | Published report meets every §1.4 target |
+| ⬜ To do | 15.2 | Graceful restart | Console "Restart node"; clients show nothing, or a short "Reconnecting" | `Control.Reconnect{jittered}` before shutdown; fast boot (< 2 s to ready) | Redeploy under load: 0 lost messages, 0 errors visible to users |
+| ⬜ To do | 15.3 | Game days | Console chaos scenarios | Kill the process, restart Postgres, fill the disk, exhaust memory, partition two cluster nodes | Runbooks written; recovery measured |
+| ⬜ To do | 15.4 | SLOs and alerts | Console SLO burn-rate widgets | Built-in SLO evaluator plus an alert webhook (to email/Slack/ntfy) | Burn-rate alert fires in a drill |
+| ⬜ To do | 15.5 | Cluster (same binary) | Console: nodes, channel placement map | `kizuna serve` × N: membership in NATS KV, routing by NATS request/reply, fan-out on NATS subjects, epoch-fenced ownership | `just cluster 3` locally; kill one of 3 nodes → channels re-homed, clients resumed < 5 s |
+
+### Phase 16: Production identity (unlocks real data)
+
+Passkeys (WebAuthn) and password + TOTP MFA · OIDC/SAML SSO per workspace · SCIM provisioning · session policies (idle/absolute timeouts per workspace) · device trust. The **UI** is the login methods, MFA enrolment and admin SSO configuration. **Done when** `deployment.mode = prod` boots with PIN auth disabled and an external pen test is passed.
+
+### Phase 17: Voice and video (optional)
+
+Voice channels and huddles over WebRTC with a Rust SFU (`str0m`). Supervision: one `CallActor` per call, so a crashed call never affects text chat. **UI:** voice channel occupancy, call bar, mute/deafen, screen share picker.
+
+### Phase 18: Integrations
+
+Incoming and outgoing webhooks (signed HMAC), slash commands, bot principals with scoped tokens, public API tokens. **UI:** Integrations settings, bot badge on messages, slash-command palette.
+
+### Phase 19: AI agents (see the software design, §10)
+
+| Status | ID | Slice | UI | Test / Done when |
+|---|---|---|---|---|
+| ⬜ To do | 19.1 | Agent principals | "Connect an agent" and the agent profile with an AGENT badge | Agent cannot log in with PIN; only through a grant |
+| ⬜ To do | 19.2 | Delegated grants | Consent screen: scopes, workspaces, expiry; active grants list; revoke | Revoke stops the agent in < 1 s |
+| ⬜ To do | 19.3 | MCP server | Agents settings show the MCP endpoint and tool list | Every Command in the catalogue is reachable as an MCP tool, generated from proto |
+| ⬜ To do | 19.4 | Approvals | Pending approvals tray (for example "Agent wants to delete 40 messages") | Sensitive scopes block until a human approves |
+| ⬜ To do | 19.5 | Activity and kill switch | Agent activity feed; global kill switch per user and per workspace | Every action shows `agent X on behalf of user Y` in audit |
+| ⬜ To do | 19.6 | Agents in conversation | Agent replies in DMs and threads, streaming tokens | Streaming edits throttled; rate limits honoured |
+
+---

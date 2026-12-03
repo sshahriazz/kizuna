@@ -52,6 +52,13 @@ multiple-versions = "warn"   # visible in CI output; tighten once the tree settl
 wildcards = "deny"
 allow-wildcard-paths = true  # workspace path dependencies
 highlight = "all"
+# OpenObserve is the only observability backend (ADR 025): no Prometheus path, even transitively.
+deny = [
+    { crate = "prometheus", reason = "ADR 025: OpenObserve only, no Prometheus path" },
+    { crate = "prometheus-client", reason = "ADR 025: OpenObserve only, no Prometheus path" },
+    { crate = "opentelemetry-prometheus", reason = "ADR 025: OpenObserve only, no Prometheus path" },
+    { crate = "metrics-exporter-prometheus", reason = "ADR 025: OpenObserve only, no Prometheus path" },
+]
 
 [sources]
 unknown-registry = "deny"

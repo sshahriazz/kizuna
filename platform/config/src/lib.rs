@@ -53,6 +53,7 @@ pub struct Config {
     pub openobserve: OpenObserveConfig,
     pub openbao: OpenBaoConfig,
     pub s3: S3Config,
+    pub telemetry: TelemetryConfig,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +90,56 @@ pub struct OpenSearchConfig {
 #[derive(Debug, Clone)]
 pub struct OpenObserveConfig {
     pub url: String,
+    /// OpenObserve organisation (ingestion path `/api/<org>/v1/...`).
+    pub org: String,
+    /// Ingestion credentials (basic auth). Both or neither.
+    pub credentials: Option<(Secret, Secret)>,
+}
+
+impl OpenObserveConfig {
+    /// OTLP/HTTP base URL; `/v1/traces` etc. are appended by the exporter.
+    #[must_use]
+    pub fn otlp_endpoint(&self) -> String {
+        format!("{}/api/{}", self.url.trim_end_matches('/'), self.org)
+    }
+
+    /// Link to one trace in the OpenObserve web UI (route `traces/trace-details`),
+    /// with `{trace_id}`, `{from_us}` and `{to_us}` placeholders for the client.
+    #[must_use]
+    pub fn trace_url_template(&self) -> String {
+        format!(
+            "{}/web/traces/trace-details?stream=default&org_identifier={}&trace_id={{trace_id}}&from={{from_us}}&to={{to_us}}",
+            self.url.trim_end_matches('/'),
+            self.org
+        )
+    }
+}
+
+/// Logs, traces and metrics (docs/02-ARCHITECTURE.md §13).
+#[derive(Debug, Clone)]
+pub struct TelemetryConfig {
+    /// `deployment.environment.name` on every signal.
+    pub environment: String,
+    /// Log filter in `tracing` target syntax (`info,kizuna=debug`). `RUST_LOG` overrides.
+    pub log: String,
+    /// Export to OpenObserve over OTLP. Requires `[openobserve]` credentials.
+    pub export: bool,
+    /// Fraction of new traces recorded (0.0–1.0). Callers' decisions are honoured.
+    pub sample_ratio: f64,
+    /// Metric push interval in seconds.
+    pub metrics_interval_secs: u64,
+}
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self {
+            environment: "dev".to_owned(),
+            log: "info".to_owned(),
+            export: false,
+            sample_ratio: 1.0,
+            metrics_interval_secs: 10,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -116,9 +167,48 @@ struct RawConfig {
     nats: RawNats,
     valkey: RawUrl,
     opensearch: RawOpenSearch,
-    openobserve: RawUrl,
+    openobserve: RawOpenObserve,
     openbao: RawUrl,
     s3: RawS3,
+    #[serde(default)]
+    telemetry: RawTelemetry,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOpenObserve {
+    url: String,
+    #[serde(default = "default_org")]
+    org: String,
+    user_secret: Option<String>,
+    password_secret: Option<String>,
+}
+
+fn default_org() -> String {
+    "default".to_owned()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawTelemetry {
+    environment: String,
+    log: String,
+    export: bool,
+    sample_ratio: f64,
+    metrics_interval_secs: u64,
+}
+
+impl Default for RawTelemetry {
+    fn default() -> Self {
+        let d = TelemetryConfig::default();
+        Self {
+            environment: d.environment,
+            log: d.log,
+            export: d.export,
+            sample_ratio: d.sample_ratio,
+            metrics_interval_secs: d.metrics_interval_secs,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -289,6 +379,23 @@ impl Config {
         if raw.nats.user.is_some() != nats_password.is_some() {
             bail!("[nats] user and password_secret must be set together");
         }
+        let observe_credentials = match (
+            &raw.openobserve.user_secret,
+            &raw.openobserve.password_secret,
+        ) {
+            (Some(user), Some(password)) => Some((secrets.get(user)?, secrets.get(password)?)),
+            (None, None) => None,
+            _ => bail!("[openobserve] user_secret and password_secret must be set together"),
+        };
+        if raw.telemetry.export && observe_credentials.is_none() {
+            bail!("[telemetry] export = true needs [openobserve] user_secret and password_secret");
+        }
+        if !(0.0..=1.0).contains(&raw.telemetry.sample_ratio) {
+            bail!("[telemetry] sample_ratio must be between 0.0 and 1.0");
+        }
+        if raw.telemetry.metrics_interval_secs == 0 {
+            bail!("[telemetry] metrics_interval_secs must be at least 1");
+        }
         Ok(Self {
             server: ServerConfig {
                 listen: raw.server.listen,
@@ -312,6 +419,8 @@ impl Config {
             },
             openobserve: OpenObserveConfig {
                 url: raw.openobserve.url,
+                org: raw.openobserve.org,
+                credentials: observe_credentials,
             },
             openbao: OpenBaoConfig {
                 url: raw.openbao.url,
@@ -322,6 +431,13 @@ impl Config {
                 bucket: raw.s3.bucket,
                 access_key: secrets.get(&raw.s3.access_key_secret)?,
                 secret_key: secrets.get(&raw.s3.secret_key_secret)?,
+            },
+            telemetry: TelemetryConfig {
+                environment: raw.telemetry.environment,
+                log: raw.telemetry.log,
+                export: raw.telemetry.export,
+                sample_ratio: raw.telemetry.sample_ratio,
+                metrics_interval_secs: raw.telemetry.metrics_interval_secs,
             },
         })
     }
@@ -401,6 +517,39 @@ mod tests {
     fn unknown_keys_are_rejected() {
         let bad = SAMPLE.replace("[valkey]", "[valkey]\ntypo = 1");
         assert!(Config::from_str_with(&bad, &secrets()).is_err());
+    }
+
+    #[test]
+    fn telemetry_defaults_to_stdout_only() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert!(!c.telemetry.export);
+        assert_eq!(c.telemetry.log, "info");
+        assert!(c.openobserve.credentials.is_none());
+        assert_eq!(
+            c.openobserve.otlp_endpoint(),
+            "https://observe.example/api/default"
+        );
+    }
+
+    #[test]
+    fn telemetry_export_requires_openobserve_credentials() {
+        let export = SAMPLE.to_owned() + "\n[telemetry]\nexport = true\n";
+        let err = Config::from_str_with(&export, &secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("user_secret"), "{err}");
+
+        let with_creds = export.replace(
+            "url = \"https://observe.example\"",
+            "url = \"https://observe.example/\"\norg = \"kz\"\nuser_secret = \"TEST_OS_PASSWORD\"\npassword_secret = \"TEST_S3_SK\"",
+        );
+        let c = Config::from_str_with(&with_creds, &secrets()).unwrap();
+        assert!(c.telemetry.export);
+        assert_eq!(
+            c.openobserve.otlp_endpoint(),
+            "https://observe.example/api/kz"
+        );
+        assert!(!format!("{c:?}").contains("os-pw"));
     }
 
     #[test]

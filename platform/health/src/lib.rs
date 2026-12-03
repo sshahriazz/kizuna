@@ -52,6 +52,25 @@ pub struct Monitor {
     latest: Arc<RwLock<Vec<ProbeResult>>>,
 }
 
+/// Logs only *changes* of a dependency's state, so a steady state is silent.
+fn log_transition(before: &ProbeResult, now: &ProbeResult) {
+    match (&before.outcome, &now.outcome) {
+        (Outcome::Failing(_), Outcome::Ok(detail)) => {
+            tracing::info!(dependency = now.name, detail = %detail, "dependency recovered");
+        }
+        (Outcome::Pending, Outcome::Ok(detail)) => {
+            tracing::info!(dependency = now.name, detail = %detail, "dependency ok");
+        }
+        (Outcome::Ok(_) | Outcome::Pending, Outcome::Failing(reason)) if now.required => {
+            tracing::error!(dependency = now.name, reason = %reason, "required dependency failing");
+        }
+        (Outcome::Ok(_) | Outcome::Pending, Outcome::Failing(reason)) => {
+            tracing::warn!(dependency = now.name, reason = %reason, "optional dependency failing");
+        }
+        _ => {}
+    }
+}
+
 impl Monitor {
     #[must_use]
     pub fn new(probes: Vec<Arc<dyn Probe>>, timeout: Duration) -> Self {
@@ -123,6 +142,9 @@ impl Monitor {
             .collect();
 
         if let Ok(mut latest) = self.latest.write() {
+            for (before, now) in latest.iter().zip(&results) {
+                log_transition(before, now);
+            }
             latest.clone_from(&results);
         }
         results

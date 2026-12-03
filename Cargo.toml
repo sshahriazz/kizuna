@@ -16,6 +16,7 @@ publish = false
 kizuna-build-info = { path = "platform/build-info" }
 kizuna-config = { path = "platform/config" }
 kizuna-health = { path = "platform/health" }
+kizuna-telemetry = { path = "platform/telemetry" }
 # ── contracts
 kizuna-contract-health = { path = "contracts/health" }
 # ── client foundation
@@ -27,7 +28,7 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
 
 # ── server runtime and infrastructure clients (TLS: rustls + aws-lc-rs everywhere)
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
-axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json"] }
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json", "matched-path"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres"] }
 # No `nkeys` feature: it pulls ed25519-dalek 2 → curve25519-dalek 4 (RUSTSEC-2026-0620, not
 # exploitable on stable, but unused here). Re-add for NKey/JWT auth once ed25519-dalek supports
@@ -41,8 +42,22 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "j
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 
+# ── telemetry: tracing + OpenTelemetry → OTLP/HTTP (protobuf) → OpenObserve (docs/02 §13)
+# One blocking reqwest client is shared by the three exporters (one helper thread).
+# OpenObserve is the only backend: no Prometheus/Grafana crates or endpoints (ADR 025).
+tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "smallvec", "registry"] }
+opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "metrics", "logs"] }
+tracing-opentelemetry = { version = "0.34", default-features = false }
+opentelemetry-appender-tracing = { version = "0.33", default-features = false }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+base64 = "0.23"
+
 # ── client networking (blocking, off the UI thread)
 ureq = { version = "3", features = ["json"] }
+getrandom = "0.3"
 
 # ── general
 anyhow = "1"

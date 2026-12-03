@@ -19,6 +19,7 @@ kizuna-build-info.workspace = true
 kizuna-config.workspace = true
 kizuna-contract-health.workspace = true
 kizuna-health.workspace = true
+kizuna-telemetry.workspace = true
 object_store.workspace = true
 redis.workspace = true
 reqwest.workspace = true
@@ -26,9 +27,14 @@ rustls.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
+opentelemetry.workspace = true
+opentelemetry_sdk.workspace = true
 tower.workspace = true
+tracing-opentelemetry.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

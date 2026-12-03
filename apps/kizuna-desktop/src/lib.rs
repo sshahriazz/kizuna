@@ -2,18 +2,23 @@
 //!
 //! Slice 0.2: a splash window that identifies the build and shows whether the
 //! server is reachable, with a live dependency checklist polled every 2 s.
+//! Slice 0.3: a Diagnostics panel (client/server versions, uptime, live server
+//! CPU/RSS, and the last request's trace ID, which opens the trace in OpenObserve).
 //! Phase 1 moves this into `features/onboarding` on top of `client/ui-kit`.
 
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, FontWeight, Hsla, KeyBinding, Menu, MenuItem, SharedString, Task,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, rgb, size,
+    App, Bounds, ClipboardItem, Context, FocusHandle, FontWeight, Hsla, KeyBinding, Menu, MenuItem,
+    Role, SharedString, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div,
+    prelude::*, px, rgb, size,
 };
-use kizuna_client_core::health::{ServerStatus, fetch_status, server_url_from_env};
-use kizuna_contract_health::{CheckState, Overall};
+use kizuna_client_core::health::{
+    ServerStatus, TraceRef, fetch_diagnostics, fetch_status, server_url_from_env,
+};
+use kizuna_contract_health::{CheckState, Diagnostics, Overall, trace_url};
 
-actions!(kizuna, [Quit]);
+actions!(kizuna, [Quit, FocusNext, FocusPrev]);
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const FETCH_TIMEOUT: Duration = Duration::from_millis(1_500);
@@ -128,22 +133,132 @@ impl StatusPanel {
     }
 }
 
-/// Splash window: identity + live server status.
+/// Everything the Diagnostics panel shows. Pure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiagnosticsPanel {
+    /// Label/value pairs, top to bottom.
+    pub rows: Vec<(&'static str, String)>,
+    /// Trace ID of the last status request, if the server answered.
+    pub trace_id: Option<String>,
+    /// Link to that trace in OpenObserve, if the server exports telemetry.
+    pub trace_url: Option<String>,
+}
+
+impl DiagnosticsPanel {
+    #[must_use]
+    pub fn build(
+        identity: &AppIdentity,
+        diagnostics: Option<&Diagnostics>,
+        last_trace: Option<&TraceRef>,
+    ) -> Self {
+        const UNKNOWN: &str = "—";
+        let client = format!("{} ({})", identity.version, identity.commit);
+        let mut rows = vec![("Client", client)];
+        match diagnostics {
+            Some(d) => {
+                rows.push(("Server", d.server_version.clone()));
+                rows.push(("Uptime", format_uptime(d.uptime_secs)));
+                rows.push((
+                    "Server CPU",
+                    d.process
+                        .cpu_percent
+                        .map_or_else(|| UNKNOWN.to_owned(), |c| format!("{c:.1} % of one core")),
+                ));
+                rows.push((
+                    "Server memory",
+                    d.process
+                        .rss_bytes
+                        .map_or_else(|| UNKNOWN.to_owned(), format_bytes),
+                ));
+                rows.push((
+                    "Telemetry",
+                    if d.telemetry.exporting {
+                        "exporting to OpenObserve".to_owned()
+                    } else {
+                        "stdout only (export off)".to_owned()
+                    },
+                ));
+            }
+            None => rows.push(("Server", UNKNOWN.to_owned())),
+        }
+        let trace_url = match (diagnostics, last_trace) {
+            (Some(d), Some(t)) => d
+                .telemetry
+                .trace_url_template
+                .as_deref()
+                .map(|template| trace_url(template, &t.trace_id, t.at_unix_us)),
+            _ => None,
+        };
+        Self {
+            rows,
+            trace_id: last_trace.map(|t| t.trace_id.clone()),
+            trace_url,
+        }
+    }
+}
+
+/// `42s`, `3m 05s`, `2h 03m`, `4d 01h`.
+#[must_use]
+pub fn format_uptime(secs: u64) -> String {
+    let (d, h, m, s) = (secs / 86_400, secs / 3_600 % 24, secs / 60 % 60, secs % 60);
+    match (d, h, m) {
+        (0, 0, 0) => format!("{s}s"),
+        (0, 0, _) => format!("{m}m {s:02}s"),
+        (0, _, _) => format!("{h}h {m:02}m"),
+        _ => format!("{d}d {h:02}h"),
+    }
+}
+
+/// Binary units, one decimal: `21.4 MiB`.
+#[must_use]
+pub fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["B", "KiB", "MiB", "GiB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// Splash window: identity, live server status and diagnostics.
 pub struct SplashView {
     identity: AppIdentity,
     server_url: String,
     status: ServerStatus,
+    diagnostics: Option<Diagnostics>,
+    last_trace: Option<TraceRef>,
+    root_focus: FocusHandle,
+    trace_link_focus: FocusHandle,
+    copy_focus: FocusHandle,
     _poll: Option<Task<()>>,
 }
 
 impl SplashView {
-    /// A view that shows `status` and does not poll (tests, previews).
+    /// A view that shows fixed data and does not poll (tests, previews).
     #[must_use]
-    pub fn with_status(identity: AppIdentity, server_url: String, status: ServerStatus) -> Self {
+    pub fn with_status(
+        identity: AppIdentity,
+        server_url: String,
+        status: ServerStatus,
+        diagnostics: Option<Diagnostics>,
+        last_trace: Option<TraceRef>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             identity,
             server_url,
             status,
+            diagnostics,
+            last_trace,
+            root_focus: cx.focus_handle().tab_stop(false),
+            trace_link_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            copy_focus: cx.focus_handle().tab_index(1).tab_stop(true),
             _poll: None,
         }
     }
@@ -154,12 +269,25 @@ impl SplashView {
         let poll = cx.spawn(async move |this, cx| {
             loop {
                 let target = url.clone();
-                let status = cx
+                let (status, trace, diagnostics) = cx
                     .background_executor()
-                    .spawn(async move { fetch_status(&target, FETCH_TIMEOUT) })
+                    .spawn(async move {
+                        let (status, trace) = fetch_status(&target, FETCH_TIMEOUT);
+                        let diagnostics = match status {
+                            ServerStatus::Reachable(_) => {
+                                fetch_diagnostics(&target, FETCH_TIMEOUT).ok()
+                            }
+                            _ => None,
+                        };
+                        (status, trace, diagnostics)
+                    })
                     .await;
                 let alive = this.update(cx, |view, cx| {
                     view.status = status;
+                    if trace.is_some() {
+                        view.last_trace = trace;
+                    }
+                    view.diagnostics = diagnostics;
                     cx.notify();
                 });
                 if alive.is_err() {
@@ -168,12 +296,10 @@ impl SplashView {
                 cx.background_executor().timer(POLL_INTERVAL).await;
             }
         });
-        Self {
-            identity,
-            server_url,
-            status: ServerStatus::Unknown,
-            _poll: Some(poll),
-        }
+        let mut view =
+            Self::with_status(identity, server_url, ServerStatus::Unknown, None, None, cx);
+        view._poll = Some(poll);
+        view
     }
 
     #[must_use]
@@ -185,6 +311,21 @@ impl SplashView {
     pub fn panel(&self) -> StatusPanel {
         StatusPanel::from_status(&self.server_url, &self.status)
     }
+
+    #[must_use]
+    pub fn diagnostics_panel(&self) -> DiagnosticsPanel {
+        DiagnosticsPanel::build(
+            &self.identity,
+            self.diagnostics.as_ref(),
+            self.last_trace.as_ref(),
+        )
+    }
+
+    /// The window's root focus target (keyboard navigation starts here).
+    #[must_use]
+    pub fn root_focus(&self) -> &FocusHandle {
+        &self.root_focus
+    }
 }
 
 // Temporary inline palette; Phase 1 replaces it with ui-kit design tokens.
@@ -194,6 +335,104 @@ fn color(tone: Tone) -> Hsla {
         Tone::Warn => rgb(0xe3_b3_41).into(),
         Tone::Bad => rgb(0xf8_51_49).into(),
         Tone::Muted => rgb(0x9a_a3_ad).into(),
+    }
+}
+
+fn accent() -> Hsla {
+    rgb(0x8b_93_ff).into()
+}
+
+fn focus_ring() -> Hsla {
+    rgb(0x2a_2f_5e).into()
+}
+
+impl SplashView {
+    fn render_diagnostics(&self) -> impl IntoElement {
+        let panel = self.diagnostics_panel();
+        let row = |label: &'static str, value: gpui::AnyElement| {
+            div()
+                .flex()
+                .gap_3()
+                .text_sm()
+                .child(
+                    div()
+                        .w(px(120.))
+                        .text_color(color(Tone::Muted))
+                        .child(label),
+                )
+                .child(div().flex_1().child(value))
+        };
+        let rows = panel
+            .rows
+            .into_iter()
+            .map(|(label, value)| row(label, div().child(value).into_any_element()));
+
+        let trace = match (panel.trace_id, panel.trace_url) {
+            (Some(id), Some(url)) => {
+                let copy_id = id.clone();
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("last-trace-link")
+                            .track_focus(&self.trace_link_focus)
+                            .role(Role::Link)
+                            .aria_label(format!("Open trace {id} in OpenObserve"))
+                            .cursor_pointer()
+                            .rounded_sm()
+                            .px_1()
+                            .font_family("Menlo")
+                            .text_color(accent())
+                            .underline()
+                            .focus_visible(|s| s.bg(focus_ring()))
+                            .hover(|s| s.bg(focus_ring()))
+                            .on_click(move |_, _, cx| cx.open_url(&url))
+                            .child(id),
+                    )
+                    .child(
+                        div()
+                            .id("copy-trace-id")
+                            .track_focus(&self.copy_focus)
+                            .role(Role::Button)
+                            .aria_label("Copy trace ID")
+                            .cursor_pointer()
+                            .rounded_sm()
+                            .px_1()
+                            .text_color(color(Tone::Muted))
+                            .focus_visible(|s| s.bg(focus_ring()))
+                            .hover(|s| s.bg(focus_ring()))
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()));
+                            })
+                            .child("Copy"),
+                    )
+                    .into_any_element()
+            }
+            (Some(id), None) => div()
+                .font_family("Menlo")
+                .child(format!("{id} (telemetry export off)"))
+                .into_any_element(),
+            _ => div()
+                .text_color(color(Tone::Muted))
+                .child("—")
+                .into_any_element(),
+        };
+
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .mt_4()
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Diagnostics"),
+            )
+            .children(rows)
+            .child(row("Last trace", trace))
     }
 }
 
@@ -222,6 +461,10 @@ impl Render for SplashView {
         });
 
         div()
+            .id("splash")
+            .track_focus(&self.root_focus)
+            .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &FocusPrev, window, cx| window.focus_prev(cx))
             .size_full()
             .flex()
             .flex_col()
@@ -265,13 +508,24 @@ impl Render for SplashView {
                     .mt_2()
                     .children(rows),
             )
+            .child(self.render_diagnostics())
     }
+}
+
+/// Application-wide key bindings: Quit and keyboard focus navigation.
+#[must_use]
+pub fn key_bindings() -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("tab", FocusNext, None),
+        KeyBinding::new("shift-tab", FocusPrev, None),
+    ]
 }
 
 /// Starts the desktop application and blocks until it quits.
 pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {
-        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        cx.bind_keys(key_bindings());
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         cx.set_menus(vec![Menu {
             name: "Kizuna".into(),
@@ -284,7 +538,7 @@ pub fn run() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
-                size(px(640.), px(460.)),
+                size(px(640.), px(640.)),
                 cx,
             ))),
             titlebar: Some(TitlebarOptions {
@@ -295,8 +549,12 @@ pub fn run() {
         };
 
         let server_url = server_url_from_env();
-        let opened = cx.open_window(options, |_, cx| {
-            cx.new(|cx| SplashView::polling(identity, server_url, cx))
+        let opened = cx.open_window(options, |window, cx| {
+            let view = cx.new(|cx| SplashView::polling(identity, server_url, cx));
+            // Keyboard navigation (Tab / Shift-Tab) starts from the window root.
+            let root = view.read(cx).root_focus().clone();
+            window.focus(&root, cx);
+            view
         });
         if let Err(err) = opened {
             eprintln!("kizuna-desktop: failed to open the main window: {err:#}");
@@ -384,11 +642,14 @@ mod tests {
     #[gpui::test]
     fn splash_window_renders_server_status(cx: &mut gpui::TestAppContext) {
         let readiness = Readiness::new("0.1.0", vec![check("postgres", true, CheckState::Ok)]);
-        let window = cx.add_window(|_, _| {
+        let window = cx.add_window(|_, cx| {
             SplashView::with_status(
                 AppIdentity::current(),
                 URL.into(),
                 ServerStatus::Reachable(readiness),
+                Some(diagnostics(true)),
+                Some(trace()),
+                cx,
             )
         });
         cx.run_until_parked();
@@ -400,7 +661,125 @@ mod tests {
                         .headline
                         .starts_with("Server: reachable · ready")
                 );
+                assert!(view.diagnostics_panel().trace_url.is_some());
             })
             .unwrap();
+    }
+
+    fn diagnostics(exporting: bool) -> Diagnostics {
+        Diagnostics {
+            schema: 1,
+            server_version: "0.1.0 (abc)".into(),
+            uptime_secs: 3_725,
+            process: kizuna_contract_health::ProcessInfo {
+                cpu_percent: Some(0.42),
+                rss_bytes: Some(22_400_000),
+            },
+            telemetry: kizuna_contract_health::TelemetryInfo {
+                exporting,
+                trace_url_template: exporting.then(|| {
+                    "https://o/web/traces/trace-details?trace_id={trace_id}&from={from_us}&to={to_us}"
+                        .to_owned()
+                }),
+            },
+        }
+    }
+
+    fn trace() -> TraceRef {
+        TraceRef {
+            trace_id: "4bf92f3577b34da6a3ce929d0e0e4736".into(),
+            at_unix_us: 1_000_000_000_000,
+        }
+    }
+
+    #[test]
+    fn diagnostics_panel_shows_versions_live_stats_and_a_trace_link() {
+        let p = DiagnosticsPanel::build(
+            &AppIdentity::current(),
+            Some(&diagnostics(true)),
+            Some(&trace()),
+        );
+        let get = |label| {
+            p.rows
+                .iter()
+                .find(|(l, _)| *l == label)
+                .map(|(_, v)| v.as_str())
+        };
+        assert!(
+            get("Client")
+                .unwrap()
+                .starts_with(kizuna_build_info::VERSION)
+        );
+        assert_eq!(get("Server"), Some("0.1.0 (abc)"));
+        assert_eq!(get("Uptime"), Some("1h 02m"));
+        assert_eq!(get("Server CPU"), Some("0.4 % of one core"));
+        assert_eq!(get("Server memory"), Some("21.4 MiB"));
+        assert_eq!(
+            p.trace_url.as_deref(),
+            Some(
+                "https://o/web/traces/trace-details?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&from=999100000000&to=1000900000000"
+            )
+        );
+    }
+
+    #[test]
+    fn no_link_without_export_and_no_rows_without_a_server() {
+        let p = DiagnosticsPanel::build(
+            &AppIdentity::current(),
+            Some(&diagnostics(false)),
+            Some(&trace()),
+        );
+        assert!(p.trace_id.is_some() && p.trace_url.is_none());
+        let p = DiagnosticsPanel::build(&AppIdentity::current(), None, None);
+        assert_eq!(p.rows.len(), 2, "client + unknown server");
+        assert!(p.trace_id.is_none());
+    }
+
+    #[gpui::test]
+    fn tab_reaches_the_trace_link_then_copy(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.bind_keys(key_bindings()));
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            SplashView::with_status(
+                AppIdentity::current(),
+                URL.into(),
+                ServerStatus::Unknown,
+                Some(diagnostics(true)),
+                Some(trace()),
+                cx,
+            )
+        });
+        cx.update(|window, cx| {
+            let root = view.read(cx).root_focus().clone();
+            window.focus(&root, cx);
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("tab");
+        cx.update(|window, cx| {
+            assert!(
+                view.read(cx).trace_link_focus.is_focused(window),
+                "tab → trace link"
+            );
+        });
+        cx.simulate_keystrokes("tab");
+        cx.update(|window, cx| {
+            assert!(view.read(cx).copy_focus.is_focused(window), "tab → copy");
+        });
+        cx.simulate_keystrokes("shift-tab");
+        cx.update(|window, cx| {
+            assert!(
+                view.read(cx).trace_link_focus.is_focused(window),
+                "shift-tab → back"
+            );
+        });
+    }
+
+    #[test]
+    fn uptime_and_bytes_read_naturally() {
+        assert_eq!(format_uptime(42), "42s");
+        assert_eq!(format_uptime(185), "3m 05s");
+        assert_eq!(format_uptime(90_061), "1d 01h");
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(1536), "1.5 KiB");
     }
 }

@@ -33,8 +33,13 @@ url = "https://search-dev.bitbound.app"
 user = "admin"
 password_secret = "OPENSEARCH_ADMIN_PASSWORD"
 
+# Logs, traces and metrics land here (OTLP/HTTP → /api/<org>/v1/...).
+# Dev ingests with the root account; a least-privilege ingestion account arrives in Phase 12.
 [openobserve]
 url = "https://observe-dev.bitbound.app"
+org = "default"
+user_secret = "OPENOBSERVE_ROOT_EMAIL"
+password_secret = "OPENOBSERVE_ROOT_PASSWORD"
 
 [openbao]
 url = "https://vault-dev.bitbound.app"
@@ -45,3 +50,11 @@ region = "us-east-1"
 bucket = "kizuna-dev-files"
 access_key_secret = "S3_APP_ACCESS_KEY"
 secret_key_secret = "S3_APP_SECRET_KEY"
+
+# `RUST_LOG` overrides `log`. `export = false` keeps everything on stdout.
+[telemetry]
+environment = "dev"
+log = "info"
+export = true
+sample_ratio = 1.0
+metrics_interval_secs = 10

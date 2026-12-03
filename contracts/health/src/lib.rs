@@ -1,4 +1,4 @@
-//! Contract for the server's operational health endpoints.
+//! Contract for the server's operational endpoints: health and diagnostics.
 //!
 //! Published language between the `kizuna` server and its clients (desktop
 //! splash, `kizuna doctor`, load balancers). Changing a field name is a
@@ -10,8 +10,58 @@ use serde::{Deserialize, Serialize};
 pub const LIVE_PATH: &str = "/livez";
 /// Readiness: JSON [`Readiness`]. `200` when ready or degraded, `503` when not ready.
 pub const READY_PATH: &str = "/readyz";
-/// Version of the [`Readiness`] JSON shape.
+/// Diagnostics: JSON [`Diagnostics`] (versions, uptime, live CPU/RSS, telemetry links).
+pub const DIAG_PATH: &str = "/diagz";
+/// Version of the [`Readiness`] and [`Diagnostics`] JSON shapes.
 pub const SCHEMA_VERSION: u32 = 1;
+
+/// Request header (W3C Trace Context): send it and the server continues your trace.
+pub const TRACEPARENT_HEADER: &str = "traceparent";
+/// Response header carrying the W3C trace ID (32 hex chars) of the request.
+pub const TRACE_ID_HEADER: &str = "x-trace-id";
+
+/// Body of `GET /diagz`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Diagnostics {
+    pub schema: u32,
+    pub server_version: String,
+    pub uptime_secs: u64,
+    pub process: ProcessInfo,
+    pub telemetry: TelemetryInfo,
+}
+
+/// Live statistics of the server process. `None` until the first sample.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ProcessInfo {
+    /// Percent of ONE core used over the last sample interval (can exceed 100).
+    pub cpu_percent: Option<f32>,
+    /// Resident memory in bytes.
+    pub rss_bytes: Option<u64>,
+}
+
+/// Where this node's telemetry goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryInfo {
+    /// Logs, traces and metrics leave the process (OTLP export on).
+    pub exporting: bool,
+    /// Link to one trace in the observability UI, with the placeholders
+    /// `{trace_id}`, `{from_us}` and `{to_us}` (Unix microseconds). See [`trace_url`].
+    pub trace_url_template: Option<String>,
+}
+
+/// Fills a [`TelemetryInfo::trace_url_template`] for `trace_id`, with a time window
+/// of ±15 minutes around `at_unix_us` (when the request was made).
+#[must_use]
+pub fn trace_url(template: &str, trace_id: &str, at_unix_us: u64) -> String {
+    const WINDOW_US: u64 = 15 * 60 * 1_000_000;
+    template
+        .replace("{trace_id}", trace_id)
+        .replace(
+            "{from_us}",
+            &at_unix_us.saturating_sub(WINDOW_US).to_string(),
+        )
+        .replace("{to_us}", &at_unix_us.saturating_add(WINDOW_US).to_string())
+}
 
 /// Overall readiness of a server node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,5 +213,42 @@ mod tests {
             r#"{"schema":1,"server_version":"0.1.0","overall":"ready","checks":[{"name":"postgres","required":true,"state":"ok","latency_ms":3,"detail":"PostgreSQL 18.7"}]}"#
         );
         assert_eq!(serde_json::from_str::<Readiness>(&json).unwrap(), r);
+    }
+
+    #[test]
+    fn diagnostics_json_shape_is_stable() {
+        let d = Diagnostics {
+            schema: SCHEMA_VERSION,
+            server_version: "0.1.0 (abc)".into(),
+            uptime_secs: 42,
+            process: ProcessInfo {
+                cpu_percent: Some(1.5),
+                rss_bytes: Some(10_485_760),
+            },
+            telemetry: TelemetryInfo {
+                exporting: true,
+                trace_url_template: Some(
+                    "https://o/t?trace_id={trace_id}&from={from_us}&to={to_us}".into(),
+                ),
+            },
+        };
+        let json = serde_json::to_string(&d).unwrap();
+        assert_eq!(
+            json,
+            r#"{"schema":1,"server_version":"0.1.0 (abc)","uptime_secs":42,"process":{"cpu_percent":1.5,"rss_bytes":10485760},"telemetry":{"exporting":true,"trace_url_template":"https://o/t?trace_id={trace_id}&from={from_us}&to={to_us}"}}"#
+        );
+        assert_eq!(serde_json::from_str::<Diagnostics>(&json).unwrap(), d);
+    }
+
+    #[test]
+    fn trace_url_fills_id_and_a_window_around_the_request() {
+        let url = trace_url(
+            "x?id={trace_id}&from={from_us}&to={to_us}",
+            "abc",
+            1_000_000_000_000,
+        );
+        assert_eq!(url, "x?id=abc&from=999100000000&to=1000900000000");
+        // Never underflows near the epoch.
+        assert!(trace_url("{from_us}", "a", 5).starts_with('0'));
     }
 }

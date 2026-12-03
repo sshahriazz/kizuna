@@ -140,7 +140,7 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 | Policy engine (admin / agent policies) | cedar-policy 4 | Apache-2.0 | n/a | n/a |
 | TLS / crypto | rustls + aws-lc-rs (FIPS mode available), RustCrypto `aes-gcm`, `argon2` | Apache-2.0/MIT/ISC | ring | OpenSSL linking (avoid) |
 | Rate limiting | governor | MIT | n/a | n/a |
-| Telemetry (in process) | tracing, opentelemetry, metrics + metrics-exporter-prometheus | MIT / Apache-2.0 | n/a | n/a |
+| Telemetry (in process) | `tracing` + `tracing-subscriber`, OpenTelemetry 0.33 (`opentelemetry_sdk`, `opentelemetry-otlp` over HTTP, `opentelemetry-appender-tracing`), `tracing-opentelemetry` 0.34, `sysinfo` | MIT / Apache-2.0 | n/a | Prometheus exporters (`metrics-exporter-prometheus`, `opentelemetry-prometheus`): not used (ADR 025) |
 | **Observability backend** | **OpenObserve 1.2**: ONE container for logs, metrics, traces, dashboards and alerts; OTLP in; can store on SeaweedFS (S3) | AGPL-3.0 ⚠ run unmodified as a separate service; AGPL obligations apply only if *we modify and offer* OpenObserve itself, which we never do | Quickwit (Apache-2.0, logs + traces) + built-in metrics, if a permissive-only stack is ever required | Grafana/Loki/Tempo/Mimir stack (many containers); SigNoz, Coroot, HyperDX (each needs ClickHouse + more) |
 | Malware scanning | **Off at the design point** (ClamAV needs about 1 GB+ RAM). `Scanner` port; ClamAV ⚠ can be plugged in on a bigger box | GPL-2.0 (separate daemon) | any ICAP scanner | n/a |
 | Image processing | `image` crate (sandboxed child process, concurrency 1) | MIT/Apache-2.0 | n/a | n/a |
@@ -714,12 +714,12 @@ flowchart LR
 
 ## 13. Observability
 
-**One container, OpenObserve, plus the built-in System Console.** No Grafana stack.
+**One container, OpenObserve, plus the built-in System Console.** No Prometheus, no Grafana (no Loki, Tempo, Mimir or Alertmanager either): OpenObserve stores, queries, dashboards and alerts on all three signals (ADR 025).
 
 ```mermaid
 flowchart LR
-  APP["kizuna (every node)<br/>tracing + metrics + logs"] -- "OTLP/gRPC (batched, bounded buffer)" --> OO["OpenObserve<br/>(one container)"]
-  NATS[NATS /varz /jsz] -. scraped by kizuna, re-exported .-> APP
+  APP["kizuna (every node)<br/>tracing + metrics + logs"] -- "OTLP/HTTP protobuf (batched, bounded queues)" --> OO["OpenObserve<br/>(one container)"]
+  NATS[NATS /varz /jsz] -. sampled by kizuna, re-exported over OTLP .-> APP
   PG[(Postgres pg_stat_*)] -. sampled by kizuna .-> APP
   VK[(Valkey INFO)] -. sampled by kizuna .-> APP
   OO --> UI["Dashboards · log search · trace explorer · alerts"]
@@ -728,13 +728,15 @@ flowchart LR
 
 | Signal | Implementation |
 |---|---|
-| **Traces** | `tracing` + OpenTelemetry. Trace context travels **inside actor messages** (`Envelope<M>{ ctx, msg }`), NATS headers, outbox rows and job rows, so one trace follows client → gateway → channel → DB → NATS → consumer → OpenSearch. Exported over OTLP to OpenObserve, tail-sampled: 100 % of errors and slow requests, 5 % of the rest |
-| **Metrics** | `metrics` crate → OTLP to OpenObserve (also `/metrics` in Prometheus format). Golden signals per command; **actor metrics** (mailbox depth, processing time, restarts, live counts); gateway; DB pools and `pg_stat_io`; NATS (stream and consumer lag, from `/jsz`); Valkey (hit ratio, memory); OpenSearch (index lag, query latency); jobs; process CPU/RSS against budget |
-| **Logs** | JSON, redacted (`Sensitive<T>`), correlated by `trace_id`, exported over OTLP to OpenObserve and also to stdout |
+| **Wiring** (`platform/telemetry`, slice 0.3) | Application code uses only `tracing`. The `kizuna-telemetry` crate connects it to stdout and to OpenTelemetry 0.33 → OTLP/HTTP (protobuf) → OpenObserve (`/api/<org>/v1/{traces,logs,metrics}`, basic auth from the secrets dir). Configured by `[telemetry]` and `[openobserve]`. One blocking HTTP client shared by the three exporters; exporters start before and flush after the Tokio runtime |
+| **Traces** | `tracing` spans → `tracing-opentelemetry`. Every HTTP request gets a server span that **continues the caller's W3C `traceparent`** and returns its trace ID in `x-trace-id`; the desktop sends a `traceparent` on every request, so a click opens that exact trace. Later, trace context travels **inside actor messages** (`Envelope<M>{ ctx, msg }`), NATS headers, outbox rows and job rows, so one trace follows client → gateway → channel → DB → NATS → consumer → OpenSearch. **Head-sampled** (parent-based, `sample_ratio`; 1.0 in dev). Tail sampling ("all errors and slow requests, 5 % of the rest") needs a collector in front of OpenObserve; revisit when volume requires it. Span events are not recorded: events travel once, as logs |
+| **Metrics** | OpenTelemetry metrics API → OTLP push every `metrics_interval_secs`. Now: `http.server.request.duration` (route *template*, method, status) and `process.cpu.utilization` / `process.memory.usage`. Planned: golden signals per command; **actor metrics** (mailbox depth, processing time, restarts, live counts); gateway; DB pools and `pg_stat_io`; NATS (stream and consumer lag, from `/jsz`); Valkey (hit ratio, memory); OpenSearch (index lag, query latency); jobs. **No `/metrics` endpoint** (ADR 025). **No exemplars yet:** the Rust OpenTelemetry SDK (0.33) does not record them, so a metric point cannot name its trace. Request ↔ trace ↔ log correlation goes through the trace ID on spans and logs; the request's own duration is on its span |
+| **Logs** | `tracing` events. Stdout: compact text (ANSI only on a terminal). OpenObserve: OTLP log records carrying the active `trace_id` and `span_id`, so OpenObserve's "View trace" / "View logs" links work in both directions |
+| **Redaction** | By field name (`password`, `pin`, `secret`, `token`, `authorization`, `cookie`, `email`, `phone`, `api_key`, …; whole words, so `pin_hash` is caught and `spinner` is not), applied on **all three paths**: the stdout formatter, a span processor (span and span-event attributes) and a log processor (log attributes). `kizuna_config::Secret` prints `[redacted]`. Message text is not inspected: secrets must never be interpolated into messages |
 | **Dashboards and alerts** | OpenObserve dashboards and alerts, **kept as code** in `deploy/observability/` and applied by `kizuna doctor --apply-observability`. SLO burn-rate alerts: delivery p99 < 100 ms, send success ≥ 99.9 %, connect success ≥ 99.9 % |
 | **System Console** (in `kizuna-desktop`, admins only, audited) | The *live* view: supervision tree, restarts, mailbox depth, placement map, cache hit ratios, jobs, JetStream lag, chaos controls. It works even if OpenObserve is down, because it reads the NATS ops stream and in-process ring buffers |
-| **Health** | `/livez`, `/readyz` (dependencies healthy and not draining) |
-| **Resilience** | If OpenObserve is unreachable, the exporter buffers up to 32 MB, then drops oldest-first. Telemetry never blocks or slows the app |
+| **Health and diagnostics** | `/livez`, `/readyz` (dependencies healthy and not draining; state *changes* are logged, steady state is silent), `/diagz` (version, uptime, live CPU/RSS, telemetry link template; shown in the desktop Diagnostics panel) |
+| **Resilience** | Exporters use bounded batch queues (2,048 spans / 2,048 log records) and a 5 s HTTP timeout; when full, new telemetry is dropped. If OpenObserve is unreachable, requests are unaffected (verified: sub-millisecond `/readyz` with OpenObserve down) and shutdown stays bounded (3 s). Telemetry never blocks or slows the app |
 
 ## 14. Deployment and operations
 
@@ -814,7 +816,7 @@ flowchart TB
 | **Rust / GPUI client** | Mostly TypeScript SDKs; we would reimplement the client protocol in Rust | Native Rust |
 | **1 vCPU / 2 GB box** | An extra service (Elixir/Node) of 150–500 MB, plus a **logical replication slot that retains WAL whenever the service is down**, a disk-fill risk on a small box | Zero extra processes |
 | **Data shape** | Built for arbitrary, mutable, multi-writer relational data, which is a hard problem | Chat is **append-mostly, naturally partitioned per channel, single-ordered by the server**. Conflicts are almost non-existent (edits are last-writer-wins in server order) |
-| **Offline** | Excellent | Good enough: cache + `channel_seq` deltas + idempotent outbox (slice 6.5) |
+| **Offline** | Excellent | Good enough: cache + `channel_seq` deltas + idempotent outbox (slice 6.7) |
 
 **Decision: do not adopt one now (ADR 015).** Chat sync is the easy case of sync, and we already have it: a per-channel dense sequence, resume buffers, delta resync and an idempotent offline outbox. A general engine would fight our encryption and permission model, add a service and a replication slot to a 2 GB box, and give us a TypeScript client we don't use.
 
@@ -898,3 +900,4 @@ flowchart LR
 | 023 | OpenObserve as the single-container observability backend (OTLP), plus the built-in System Console | Accepted |
 | 024 | **Own UI kit (`client/ui-kit`); GPUI Kit not adopted.** Evaluated 2026-12-03: GPUI Kit 0.12 (Longbridge, Apache-2.0) pins the same `gpui-pre =0.3.15`, passes our licence/advisory policy, and has 75+ components. Rejected because (1) its theme expresses colours, fonts and radius but not our depth system (layered elevation, rim light, tactile states) or motion system (springs, choreography), so the defining parts of the design language would fight the library; (2) adopting it ties our GPUI upgrades to its release cadence; (3) owning the components keeps the design language, accessibility and performance (100k-message lists) fully under our control. Cost accepted: we build text input (IME, selection), virtual lists, menus/popovers, dialogs and focus handling ourselves | Accepted |
 | 020 | PostgreSQL 18 minimum; UUIDv7 keys everywhere (replaces ADR 012 Snowflake) | Accepted |
+| 025 | **OpenObserve is the only observability backend: no Prometheus or Grafana path.** Every signal (traces, logs, metrics) is pushed over OTLP to OpenObserve; dashboards and alerts live in OpenObserve, as code. Consequences: no `/metrics` scrape endpoint and no Prometheus exporter crates (they would also pull `prometheus` + protobuf 3 onto the 1 vCPU / 2 GB node); infrastructure services do not expose Prometheus endpoints either (OpenBao's `prometheus_retention_time` removed). Metrics from NATS, Postgres, Valkey and OpenBao are sampled by `kizuna` through their own APIs (`/jsz`, `pg_stat_*`, `INFO`, `sys/metrics?format=json`) and re-exported over OTLP. Grafana-family components (Loki, Tempo, Mimir, Alertmanager) are not used | Accepted |

@@ -2,6 +2,8 @@
 
 A fast, fault-tolerant chat platform (Slack's structure plus Discord's realtime feel), built in Rust: one clusterable server binary (`kizuna`) and one GPUI desktop client (`kizuna-desktop`).
 
+**Plan and progress:** [ROADMAP.md](ROADMAP.md): every phase and slice with its status (✅ done · 🚧 in progress · ⬜ to do).
+
 ## Documentation
 
 | Document | Contents |
