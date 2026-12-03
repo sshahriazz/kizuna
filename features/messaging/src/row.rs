@@ -32,7 +32,7 @@ const IMAGE_MAX: f32 = 280.0;
 pub(crate) struct Look {
     /// The floating action bar (hovered, or the keyboard's message).
     pub toolbar: bool,
-    /// Offline: queued messages say so.
+    /// Offline or reconnecting: queued messages say so.
     pub offline: bool,
     /// In a thread: no thread button (threads don't nest).
     pub thread: bool,
@@ -145,8 +145,11 @@ pub(crate) fn label(log: &Log, m: &Message) -> String {
     if m.pinned {
         out.push_str(", pinned");
     }
-    if m.delivery == Delivery::Queued {
-        out.push_str(", queued");
+    match m.delivery {
+        Delivery::Sent => {}
+        Delivery::Sending => out.push_str(", sending"),
+        Delivery::Queued => out.push_str(", queued"),
+        Delivery::Failed => out.push_str(", couldn't send"),
     }
     out
 }
@@ -233,7 +236,10 @@ fn message(
                 ),
         );
     }
-    content = content.child(body(id, m, look.offline, theme));
+    content =
+        content
+            .child(body(id, m, theme))
+            .children(delivery_note(id, m, look.offline, pane, theme));
     if !m.attachments.is_empty() {
         content = content.child(attachments(id, &m.attachments, theme));
     }
@@ -303,7 +309,7 @@ fn message(
 
 /// The message's text: paragraphs and code blocks; "(edited)" after the
 /// last line; a tombstone when deleted; a system message's sentence.
-fn body(id: Id, m: &Message, offline: bool, theme: &Theme) -> Div {
+fn body(id: Id, m: &Message, theme: &Theme) -> Div {
     let c = theme.colors;
     let mut out = div().flex().flex_col().gap(px(space::S1));
     match &m.body {
@@ -357,20 +363,62 @@ fn body(id: Id, m: &Message, offline: bool, theme: &Theme) -> Div {
             }
         }
     }
-    if m.delivery == Delivery::Queued && offline {
-        out = out.child(
-            div()
-                .debug_selector(move || format!("queued-{id}"))
-                .flex()
-                .items_center()
-                .gap(px(space::S1))
-                .type_style(&typography::CAPTION)
-                .text_color(c.warning_text)
-                .child(icon::icon(Icon::Clock, c.warning))
-                .child("Queued: sends when you're back online"),
-        );
-    }
     out
+}
+
+/// Under your message while it isn't sent: sending, queued (while offline
+/// or reconnecting) or failed, with Retry (also in its actions).
+fn delivery_note(
+    id: Id,
+    m: &Message,
+    offline: bool,
+    pane: &WeakEntity<MessagePane>,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let c = theme.colors;
+    let note = |selector: String| {
+        div()
+            .debug_selector(move || selector)
+            .flex()
+            .items_center()
+            .gap(px(space::S1))
+            .type_style(&typography::CAPTION)
+    };
+    Some(match m.delivery {
+        Delivery::Sent => return None,
+        Delivery::Queued if !offline => return None,
+        Delivery::Sending => note(format!("sending-{id}"))
+            .text_color(c.text_muted)
+            .child("Sending…")
+            .into_any_element(),
+        Delivery::Queued => note(format!("queued-{id}"))
+            .text_color(c.warning_text)
+            .child(icon::icon(Icon::Clock, c.warning))
+            .child("Queued: sends when you're back online")
+            .into_any_element(),
+        Delivery::Failed => {
+            let pane = pane.clone();
+            note(format!("failed-{id}"))
+                .text_color(c.danger_text)
+                .child(icon::icon(Icon::CircleAlert, c.danger))
+                .child("Couldn't send.")
+                .child(
+                    div()
+                        .id(("retry", id as usize))
+                        .debug_selector(move || format!("retry-{id}"))
+                        .role(Role::Button)
+                        .aria_label("Retry sending")
+                        .text_color(c.accent_text)
+                        .cursor_pointer()
+                        .hover(|s| s.underline())
+                        .on_click(move |_, _, cx| {
+                            let _ = pane.update(cx, |p, cx| p.retry(id, cx));
+                        })
+                        .child("Retry"),
+                )
+                .into_any_element()
+        }
+    })
 }
 
 /// A paragraph as one wrapped text with styled runs: bold, inline code,

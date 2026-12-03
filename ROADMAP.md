@@ -2,7 +2,7 @@
 
 The delivery plan, phase by phase and slice by slice, with live status. This file is the **single source of truth** for what is done and what comes next. The reasoning behind each piece lives in the design docs ([software design](docs/01-SOFTWARE-DESIGN.md), [architecture](docs/02-ARCHITECTURE.md), [database](docs/03-DATABASE-DESIGN.md), [design language](docs/04-DESIGN-LANGUAGE.md)).
 
-**Progress:** 15 of 93 numbered slices done · current: **slice 1.11**
+**Progress:** 16 of 93 numbered slices done · current: **slice 2.1**
 
 **Status legend:** ✅ Done · 🚧 In progress · 🟡 Partly done · ⬜ To do
 
@@ -71,7 +71,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 | ✅ Done | 1.8 | VirtualList | Gallery: 100k mock messages, anchored scroll, prepend without jump | none | Bench: no frame > 16 ms; prepend keeps the anchor; screen readers get position-in-set ("message 3,412 of 100,000") without materialising all rows; arrow-key navigation between messages |
 | ✅ Done | 1.9 | App shell | Rail, sidebar, main and right panel; resizable (by keyboard too), collapsible, sizes persisted | none | Layout tests; sizes restored after restart; F6 region cycling works across the real shell |
 | ✅ Done | 1.10 | Mock screens | Every screen in §6.3 navigable with mock data, all states, **keyboard-only** | none | Screen-inventory checklist 100 %; navigation tests; a11y snapshot per screen |
-| ⬜ To do | 1.11 | Backend trait and MockBackend | Dev menu: simulate offline / latency / errors / server restart | none | Views show the right banners and states under each simulation; status changes are announced to screen readers |
+| ✅ Done | 1.11 | Backend trait and MockBackend | Dev menu: simulate offline / latency / errors / server restart | none | Views show the right banners and states under each simulation; status changes are announced to screen readers |
 
 ### Phase 2: Kernel and realtime foundation
 

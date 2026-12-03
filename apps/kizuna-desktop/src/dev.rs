@@ -1,17 +1,23 @@
-//! The Developer menu (slice 1.10): until the backend drives them, show
-//! every screen in any of its seven states, and go straight to any screen.
+//! The Developer menu (slices 1.10, 1.11), in the menu bar and under your
+//! avatar on the rail:
 //!
-//! - **Screen state** (menu bar → Developer, or your menu on the rail →
-//!   Developer): loading, empty, populated, error, offline, reconnecting or
-//!   permission denied, for every screen at once (`ui-kit::screen::set_state`).
 //! - **Go to a screen…** (⌘⌥O): every screen of the inventory, by area; type
 //!   to filter, ↑ ↓, Enter goes there (`AppView::show_screen`).
+//! - **Network**: what the simulated server does (`MockBackend`): normal,
+//!   offline (posts wait in the outbox), high latency (1.5 s round trips)
+//!   or flaky (every third command fails). **Restart server** drops the
+//!   connection; the app reconnects with backoff once it is back (2.5 s).
+//!   Screens, the status bar and screen readers follow.
+//! - **Screen state**: *Follow the connection* (the default), or force
+//!   loading, empty, populated, error, offline, reconnecting or permission
+//!   denied on every screen at once (`ui-kit::screen::set_state`).
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, Menu, MenuItem as OsMenuItem, ParentElement, Render, Role,
     StatefulInteractiveElement, Styled, Subscription, Window, actions, div, prelude::*, px,
 };
+use kizuna_session::{Network, Simulation};
 use kizuna_ui_kit::focus::Step;
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
 use kizuna_ui_kit::screen::{self, ScreenState};
@@ -40,9 +46,28 @@ actions!(
         /// Show every screen reconnecting.
         ShowReconnecting,
         /// Show every screen without permission.
-        ShowPermissionDenied
+        ShowPermissionDenied,
+        /// Screens follow the connection again.
+        FollowConnection,
+        /// Simulate a good network.
+        NetworkNormal,
+        /// Simulate no network.
+        NetworkOffline,
+        /// Simulate slow round trips.
+        NetworkHighLatency,
+        /// Simulate failing commands.
+        NetworkFlaky,
+        /// Simulate a server restart.
+        RestartServer
     ]
 );
+
+/// Applies `simulation` to the app's session.
+fn simulate(simulation: Simulation, cx: &mut App) {
+    if let Some(session) = kizuna_session::session(cx) {
+        session.update(cx, |s, cx| s.simulate(simulation, cx));
+    }
+}
 
 const DEVELOPER: &str = "Developer";
 
@@ -72,6 +97,20 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &ShowPermissionDenied, cx: &mut App| {
         screen::set_state(ScreenState::PermissionDenied, cx);
     });
+    cx.on_action(|_: &FollowConnection, cx: &mut App| screen::follow_connection(cx));
+    cx.on_action(|_: &NetworkNormal, cx: &mut App| {
+        simulate(Simulation::Network(Network::Normal), cx);
+    });
+    cx.on_action(|_: &NetworkOffline, cx: &mut App| {
+        simulate(Simulation::Network(Network::Offline), cx);
+    });
+    cx.on_action(|_: &NetworkHighLatency, cx: &mut App| {
+        simulate(Simulation::Network(Network::HighLatency), cx);
+    });
+    cx.on_action(|_: &NetworkFlaky, cx: &mut App| {
+        simulate(Simulation::Network(Network::Flaky), cx);
+    });
+    cx.on_action(|_: &RestartServer, cx: &mut App| simulate(Simulation::RestartServer, cx));
 }
 
 /// The menu bar's Developer menu.
@@ -83,8 +122,22 @@ pub fn menu() -> Menu {
             OsMenuItem::action("Go to a Screen…", GoToScreen),
             OsMenuItem::separator(),
             OsMenuItem::submenu(Menu {
+                name: "Network".into(),
+                items: vec![
+                    OsMenuItem::action("Normal", NetworkNormal),
+                    OsMenuItem::action("Offline", NetworkOffline),
+                    OsMenuItem::action("High Latency", NetworkHighLatency),
+                    OsMenuItem::action("Flaky (1 in 3 Commands Fail)", NetworkFlaky),
+                ],
+                disabled: false,
+            }),
+            OsMenuItem::action("Restart Server", RestartServer),
+            OsMenuItem::separator(),
+            OsMenuItem::submenu(Menu {
                 name: "Screen State".into(),
                 items: vec![
+                    OsMenuItem::action("Follow the Connection", FollowConnection),
+                    OsMenuItem::separator(),
                     OsMenuItem::action("Loading", ShowLoading),
                     OsMenuItem::action("Empty", ShowEmpty),
                     OsMenuItem::action("Populated", ShowPopulated),
@@ -104,31 +157,59 @@ pub fn menu() -> Menu {
 #[must_use]
 pub fn menu_items(cx: &App) -> Vec<MenuItem> {
     let now = screen::state(cx);
+    let forced = screen::forced(cx);
+    let network = kizuna_session::session(cx).map(|s| s.read(cx).network());
+    let mut states =
+        vec![MenuItem::new("dev:state:follow", "Follow the connection").checked(forced.is_none())];
+    states.extend(ScreenState::ALL.iter().map(|s| {
+        MenuItem::new(format!("dev:state:{}", s.id()), s.label())
+            .checked(forced == Some(*s))
+            .group("Force")
+    }));
     vec![
         MenuItem::new("dev:screens", "Go to a screen…")
             .keys(registry::display(cx, "dev.go-to-screen"))
             .group(DEVELOPER),
-        MenuItem::new("dev:state", "Screen state")
-            .detail(now.label())
+        MenuItem::new("dev:network", "Network")
+            .detail(network.unwrap_or_default().label())
             .group(DEVELOPER)
             .submenu(
-                ScreenState::ALL
+                Network::ALL
                     .iter()
-                    .map(|s| {
-                        MenuItem::new(format!("dev:state:{}", s.id()), s.label()).checked(*s == now)
+                    .map(|n| {
+                        MenuItem::new(format!("dev:network:{}", n.id()), n.label())
+                            .checked(network == Some(*n))
                     })
                     .collect(),
             ),
+        MenuItem::new("dev:restart", "Restart server").group(DEVELOPER),
+        MenuItem::new("dev:state", "Screen state")
+            .detail(if forced.is_some() {
+                now.label()
+            } else {
+                "Following the connection"
+            })
+            .group(DEVELOPER)
+            .submenu(states),
     ]
 }
 
 /// Applies a Developer pick from your menu; false if `id` isn't one.
 pub fn pick(id: &str, cx: &mut App) -> bool {
-    let Some(state) = id.strip_prefix("dev:state:") else {
+    if id == "dev:restart" {
+        simulate(Simulation::RestartServer, cx);
+    } else if id == "dev:state:follow" {
+        screen::follow_connection(cx);
+    } else if let Some(state) = id.strip_prefix("dev:state:") {
+        if let Some(s) = ScreenState::ALL.iter().find(|s| s.id() == state) {
+            screen::set_state(*s, cx);
+        }
+    } else if let Some(network) = id.strip_prefix("dev:network:") {
+        if let Some(n) = Network::ALL.iter().find(|n| n.id() == network) {
+            simulate(Simulation::Network(*n), cx);
+        }
+    } else {
         return false;
-    };
-    if let Some(s) = ScreenState::ALL.iter().find(|s| s.id() == state) {
-        screen::set_state(*s, cx);
     }
     true
 }

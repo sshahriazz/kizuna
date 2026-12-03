@@ -22,6 +22,7 @@ kizuna-contract-health.workspace = true
 kizuna-feature-conversations.workspace = true
 kizuna-feature-messaging.workspace = true
 kizuna-feature-people.workspace = true
+kizuna-session.workspace = true
 kizuna-feature-notifications.workspace = true
 kizuna-feature-settings.workspace = true
 kizuna-feature-overlays.workspace = true

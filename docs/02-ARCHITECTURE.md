@@ -786,7 +786,7 @@ flowchart TB
   SE -- Events / Replies (bounded channel) --> ST
 ```
 
-- **Threading:** GPUI owns the main thread. All networking, crypto and disk IO run on the sync thread's Tokio runtime and talk to the main thread through bounded channels. Stores apply event batches once per frame, so a burst of 1,000 events causes one re-render, not 1,000.
+- **Threading:** GPUI owns the main thread. All networking, crypto and disk IO run on the sync thread's Tokio runtime and talk to the main thread through bounded channels. Stores apply event batches once per frame, so a burst of 1,000 events causes one re-render, not 1,000. The `Backend` trait is sans-IO (`send`, `poll(now)`, `next_wake`), so the same backend runs on the sync thread or, like `MockBackend` today, straight from GPUI timers (`client/session`, slice 1.11).
 - **Rendering performance:** variable-height virtual list with measured-height caching. Message bodies are pre-parsed into a render AST off the main thread. Images are decoded off-thread and cached by size.
 - **Offline-first:** recent channels are cached locally, so the app opens instantly from cache and then syncs deltas by `channel_seq`. Commands made offline wait in the outbox (idempotency keys make replay safe).
 - **Failure isolation in the client:** a panic in the sync engine is caught, the engine restarts (the same supervision idea, applied client-side), and the UI shows "Reconnecting". The UI never crashes because the network did.

@@ -78,5 +78,7 @@ Window "Kizuna"
     MenuItem "Settings…" · keys ⌘, · focusable
     MenuItem "System Console…" · focusable
     MenuItem "Go to a screen…" · keys ⌥⌘O · focusable
+    MenuItem "Network" · collapsed · focusable
+    MenuItem "Restart server" · focusable
     MenuItem "Screen state" · collapsed · focusable
     MenuItem "Sign out" · focusable

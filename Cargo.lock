@@ -3702,6 +3702,7 @@ dependencies = [
  "kizuna-feature-settings",
  "kizuna-notices",
  "kizuna-rich-text",
+ "kizuna-session",
  "kizuna-ui-kit",
  "log",
  "objc2 0.6.5",
@@ -3754,6 +3755,7 @@ dependencies = [
  "gpui-pre",
  "kizuna-client-core",
  "kizuna-rich-text",
+ "kizuna-session",
  "kizuna-ui-kit",
 ]
 
@@ -3856,6 +3858,15 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "kizuna-session"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-ui-kit",
 ]
 
 [[package]]

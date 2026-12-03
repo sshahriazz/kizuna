@@ -30,6 +30,8 @@
 //!
 //! The content is mock data (`client-core::mock`).
 
+#[cfg(test)]
+mod connection_tests;
 mod navigate;
 mod notifications;
 mod overlays;
@@ -422,7 +424,7 @@ impl ShellView {
             .into_iter()
             .map(|row| (row, cx.focus_handle()))
             .collect();
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             // The pane's pieces are drawn here: draw again when it changes.
             cx.observe(&pane, |_, _, cx| cx.notify()),
             cx.subscribe_in(
@@ -455,6 +457,10 @@ impl ShellView {
             kizuna_ui_kit::theme::follow_system_appearance(window, cx),
             a11y::follow(window, cx),
         ];
+        // The status bar shows the connection: draw again when it changes.
+        if let Some(session) = kizuna_session::session(cx) {
+            subscriptions.push(cx.observe(&session, |_, _, cx| cx.notify()));
+        }
         Self {
             root: cx.focus_handle(),
             regions,

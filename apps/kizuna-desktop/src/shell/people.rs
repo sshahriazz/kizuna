@@ -314,11 +314,17 @@ mod tests {
 
         // "View profile": yours, in the panel.
         press(&view, cx, "enter");
-        // Above Settings, the System Console, the Developer items and
-        // "Sign out".
-        key(&view, cx, "end");
-        for _ in 0..5 {
-            key(&view, cx, "up");
+        // Its place among your menu's first items (presence and you).
+        let at = cx
+            .update(|_, cx| {
+                people::presence_items(cx)
+                    .iter()
+                    .position(|i| i.id.as_ref() == "profile")
+            })
+            .expect("a View profile item");
+        key(&view, cx, "home");
+        for _ in 0..at {
+            key(&view, cx, "down");
         }
         assert_eq!(press(&view, cx, "enter"), "button:Set a status");
         assert_eq!(

@@ -6,6 +6,9 @@
 //!   from the OS or the person, ⌘+ / ⌘− / ⌘0).
 //! - [`follow`]: per window, applies the text size as the window's rem size;
 //!   the type ramp is in rems, so all text scales and spacing does not.
+//! - [`live_region`]: tells screen readers what just changed (the
+//!   connection went offline, a message couldn't be sent) without moving
+//!   focus.
 //! - [`Snapshot`]: GPUI's AccessKit tree (`Window::debug_a11y_tree_json`) as
 //!   plain data, for the Gallery inspector and the CI snapshot tests, with
 //!   [`Snapshot::problems`] listing what a screen reader would trip over.
@@ -203,6 +206,35 @@ pub fn follow<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Subscript
 #[must_use]
 pub fn text(id: impl Into<ElementId>, text: impl Into<SharedString>) -> gpui::Text {
     gpui::Text::new(id.into(), text.into())
+}
+
+/// Says `message` to screen readers when it appears or changes, without
+/// moving focus: a live region that takes no space and shows nothing.
+/// `urgent` interrupts (errors); otherwise it waits for a pause. Keep it
+/// drawn while the message stands; change the text to announce again.
+#[must_use]
+pub fn live_region(
+    id: impl Into<ElementId>,
+    message: impl Into<SharedString>,
+    urgent: bool,
+) -> gpui::Stateful<gpui::Div> {
+    use gpui::accesskit;
+    use gpui::prelude::*;
+    let (role, live) = if urgent {
+        (gpui::Role::Alert, accesskit::Live::Assertive)
+    } else {
+        (gpui::Role::Status, accesskit::Live::Polite)
+    };
+    gpui::div()
+        .id(id)
+        .role(role)
+        .aria_label(message.into())
+        .a11y_synthetic_children(move |b| b.parent_node().set_live(live))
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_0()
+        .overflow_hidden()
 }
 
 /// Turns on the accessibility tree of a window, as assistive technology would.

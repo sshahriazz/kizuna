@@ -329,7 +329,7 @@ message Error {
 │                (single source of truth for UI; apply Events)          │
 ├─────────────────────────────────────────────────────────────────────┤
 │ client-core    CommandBus · SyncEngine · OfflineOutbox · LocalStore   │
-│ (no GPUI dep)  trait Backend { send(Command), events() -> Stream }    │
+│ (no GPUI dep)  trait Backend { send(Command), poll(now) -> [Event] }  │
 │                ├─ MockBackend  (scripted data, latency, failures)     │
 │                └─ LiveBackend  (WebSocket, resume, backoff)           │
 ├─────────────────────────────────────────────────────────────────────┤
@@ -339,7 +339,7 @@ message Error {
 
 - `client-core` runs networking on a **dedicated Tokio runtime thread**. It talks to GPUI through bounded async channels. Events are applied to Stores on the foreground thread, and Stores notify observers. The UI never blocks on I/O.
 - **Optimistic updates.** A Command first applies a *pending* mutation to the Store (for example, a message with `state = Sending`). It is reconciled by the `Reply`/`Event`, or rolled back with an inline error and a **Retry** action.
-- **The `Backend` trait is the seam that makes UI-first work possible.** Every screen is built against `MockBackend` first. `MockBackend` has a developer menu that can simulate *offline, high latency, error rate, slow consumer, server restart*.
+- **The `Backend` trait is the seam that makes UI-first work possible.** Every screen is built against `MockBackend` first. `MockBackend` has a developer menu that can simulate *offline, high latency, error rate and server restart* (slice 1.11); *slow consumer* comes with the sync engine. The trait is sans-IO: the caller passes the time, polls for events and asks when to poll next, so backends need no runtime and the mock is deterministic under test clocks. The desktop drives it from GPUI timers (`kizuna-session`); the live backend runs the same calls on the sync thread.
 
 ### 6.2 Design system (`client/ui-kit`)
 

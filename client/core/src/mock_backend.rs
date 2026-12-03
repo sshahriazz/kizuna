@@ -1,0 +1,448 @@
+//! A simulated server (slice 1.11): answers every command after a delay,
+//! and simulates the faults the Developer menu picks. Deterministic: it
+//! uses no clock or randomness of its own, so the same calls at the same
+//! times always give the same events.
+//!
+//! - **Network**
+//!   - *Normal:* replies after [`BASE_RTT`].
+//!   - *Offline:* no connection; commands wait in the outbox and go out,
+//!     in order, once the network is back.
+//!   - *High latency:* replies after [`HIGH_LATENCY`].
+//!   - *Flaky:* every [`FLAKY_EVERY`]th command fails.
+//! - **Restart server:** the connection drops. Reconnect attempts back off
+//!   (1 s, 2 s, 4 s… up to 30 s) until the server is up again, after
+//!   [`RESTART_DOWN`]. Commands in flight when it dropped are sent again
+//!   (their ids are idempotency keys).
+
+use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
+
+use crate::backend::{Backend, BackendError, Command, CommandId, Event, Reply, Status};
+
+/// Opening a connection takes this long.
+pub const CONNECT: Duration = Duration::from_millis(300);
+/// The round trip on a good network.
+pub const BASE_RTT: Duration = Duration::from_millis(12);
+/// The round trip on "High latency".
+pub const HIGH_LATENCY: Duration = Duration::from_millis(1500);
+/// On "Flaky", every this-many-th command fails.
+pub const FLAKY_EVERY: u64 = 3;
+/// A restarted server is down this long.
+pub const RESTART_DOWN: Duration = Duration::from_millis(2500);
+/// The longest wait between reconnect attempts.
+pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
+
+/// The network the mock simulates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Network {
+    #[default]
+    Normal,
+    Offline,
+    HighLatency,
+    Flaky,
+}
+
+impl Network {
+    pub const ALL: [Self; 4] = [Self::Normal, Self::Offline, Self::HighLatency, Self::Flaky];
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Offline => "Offline",
+            Self::HighLatency => "High latency",
+            Self::Flaky => "Flaky (1 in 3 commands fail)",
+        }
+    }
+
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Offline => "offline",
+            Self::HighLatency => "high-latency",
+            Self::Flaky => "flaky",
+        }
+    }
+
+    fn rtt(self) -> Duration {
+        match self {
+            Self::HighLatency => HIGH_LATENCY,
+            _ => BASE_RTT,
+        }
+    }
+}
+
+/// A fault to simulate (Developer → Network).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Simulation {
+    Network(Network),
+    RestartServer,
+}
+
+/// A command on its way: its answer arrives at `due`.
+#[derive(Debug, Clone)]
+struct InFlight {
+    id: CommandId,
+    command: Command,
+    due: Instant,
+    result: Result<Reply, BackendError>,
+}
+
+/// The simulated server. Starts connecting at `now` (see [`MockBackend::new`]).
+#[derive(Debug)]
+pub struct MockBackend {
+    network: Network,
+    status: Status,
+    /// While connecting: when it is up.
+    connect_at: Option<Instant>,
+    /// After a restart: when the server is back.
+    down_until: Option<Instant>,
+    in_flight: Vec<InFlight>,
+    outbox: VecDeque<(CommandId, Command)>,
+    events: Vec<Event>,
+    next_id: CommandId,
+    /// Commands dispatched (Flaky fails every third).
+    dispatched: u64,
+    /// The last post's place, per server.
+    seq: u64,
+    /// Where each post went: sent again (its id is the idempotency key),
+    /// it gets the same answer and isn't posted twice.
+    posted: HashMap<CommandId, u64>,
+}
+
+impl MockBackend {
+    /// A backend that starts connecting at `now` and is up [`CONNECT`] later.
+    #[must_use]
+    pub fn new(now: Instant) -> Self {
+        Self {
+            network: Network::Normal,
+            status: Status::Connecting,
+            connect_at: Some(now + CONNECT),
+            down_until: None,
+            in_flight: Vec::new(),
+            outbox: VecDeque::new(),
+            events: Vec::new(),
+            next_id: 1,
+            dispatched: 0,
+            seq: 1000,
+            posted: HashMap::new(),
+        }
+    }
+
+    /// A backend already connected (tests that don't care about start-up).
+    #[must_use]
+    pub fn connected() -> Self {
+        Self {
+            status: Status::Connected { rtt: BASE_RTT },
+            connect_at: None,
+            ..Self::new(Instant::now())
+        }
+    }
+
+    /// The network simulated now.
+    #[must_use]
+    pub fn network(&self) -> Network {
+        self.network
+    }
+
+    /// Commands waiting in the outbox.
+    #[must_use]
+    pub fn queued(&self) -> usize {
+        self.outbox.len()
+    }
+
+    fn set_status(&mut self, status: Status) {
+        if self.status != status {
+            self.status = status;
+            self.events.push(Event::Status(status));
+        }
+    }
+
+    /// Sends `command` now: its answer comes after the network's delay.
+    fn dispatch(&mut self, id: CommandId, command: Command, now: Instant) {
+        self.dispatched += 1;
+        let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
+        let result = if fails {
+            Err(BackendError::Server(
+                "The server couldn't take it just now.".into(),
+            ))
+        } else {
+            match command {
+                Command::Post { .. } => {
+                    let seq = *self.posted.entry(id).or_insert_with(|| {
+                        self.seq += 1;
+                        self.seq
+                    });
+                    Ok(Reply::Posted { seq })
+                }
+                Command::Ping => Ok(Reply::Pong),
+            }
+        };
+        self.in_flight.push(InFlight {
+            id,
+            command,
+            due: now + self.network.rtt(),
+            result,
+        });
+    }
+
+    /// Up: everything in the outbox goes out, oldest first.
+    fn connect(&mut self, now: Instant) {
+        self.connect_at = None;
+        self.down_until = None;
+        self.set_status(Status::Connected {
+            rtt: self.network.rtt(),
+        });
+        while let Some((id, command)) = self.outbox.pop_front() {
+            self.dispatch(id, command, now);
+        }
+    }
+
+    /// The connection dropped: what was in flight goes back to the outbox
+    /// (in order), to be sent again.
+    fn drop_in_flight(&mut self) {
+        self.in_flight.sort_by_key(|f| f.id);
+        for f in self.in_flight.drain(..).rev() {
+            self.outbox.push_front((f.id, f.command));
+        }
+    }
+
+    fn backoff(attempt: u32) -> Duration {
+        let secs = 1u64 << attempt.saturating_sub(1).min(5);
+        Duration::from_secs(secs).min(BACKOFF_MAX)
+    }
+}
+
+impl Backend for MockBackend {
+    fn send(&mut self, command: Command, now: Instant) -> CommandId {
+        let id = self.next_id;
+        self.next_id += 1;
+        if self.status.is_connected() {
+            self.dispatch(id, command, now);
+        } else {
+            self.outbox.push_back((id, command));
+            self.events.push(Event::Queued(id));
+        }
+        id
+    }
+
+    fn poll(&mut self, now: Instant) -> Vec<Event> {
+        match self.status {
+            Status::Connecting if self.connect_at.is_some_and(|at| at <= now) => {
+                self.connect(now);
+            }
+            Status::Reconnecting { attempt, retry_at } if retry_at <= now => {
+                if self.down_until.is_some_and(|until| until > now) {
+                    let attempt = attempt + 1;
+                    self.set_status(Status::Reconnecting {
+                        attempt,
+                        retry_at: now + Self::backoff(attempt),
+                    });
+                } else {
+                    self.connect(now);
+                }
+            }
+            _ => {}
+        }
+        // Answers, in the order they arrive.
+        self.in_flight.sort_by_key(|f| (f.due, f.id));
+        let arrived = self.in_flight.iter().take_while(|f| f.due <= now).count();
+        for f in self.in_flight.drain(..arrived) {
+            self.events.push(Event::Reply(f.id, f.result));
+        }
+        std::mem::take(&mut self.events)
+    }
+
+    fn next_wake(&self) -> Option<Instant> {
+        let mut next = self.in_flight.iter().map(|f| f.due).min();
+        let mut consider = |at: Instant| next = Some(next.map_or(at, |n: Instant| n.min(at)));
+        match self.status {
+            Status::Connecting => {
+                if let Some(at) = self.connect_at {
+                    consider(at);
+                }
+            }
+            Status::Reconnecting { retry_at, .. } => consider(retry_at),
+            _ => {}
+        }
+        next
+    }
+
+    fn status(&self) -> Status {
+        self.status
+    }
+
+    fn simulate(&mut self, simulation: Simulation, now: Instant) -> bool {
+        match simulation {
+            Simulation::Network(Network::Offline) => {
+                self.network = Network::Offline;
+                self.connect_at = None;
+                self.down_until = None;
+                self.drop_in_flight();
+                self.set_status(Status::Offline);
+            }
+            Simulation::Network(network) => {
+                let was_offline = self.network == Network::Offline;
+                self.network = network;
+                if was_offline {
+                    self.connect_at = Some(now + CONNECT);
+                    self.set_status(Status::Connecting);
+                } else if self.status.is_connected() {
+                    self.set_status(Status::Connected { rtt: network.rtt() });
+                }
+            }
+            Simulation::RestartServer => {
+                if self.network == Network::Offline {
+                    return true;
+                }
+                self.down_until = Some(now + RESTART_DOWN);
+                self.connect_at = None;
+                self.drop_in_flight();
+                self.set_status(Status::Reconnecting {
+                    attempt: 1,
+                    retry_at: now + Self::backoff(1),
+                });
+            }
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn post(text: &str) -> Command {
+        Command::Post {
+            conversation: "design".into(),
+            text: text.into(),
+        }
+    }
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn it_connects_then_answers_after_a_round_trip() {
+        let t = Instant::now();
+        let mut b = MockBackend::new(t);
+        assert_eq!(b.status(), Status::Connecting);
+        assert_eq!(b.next_wake(), Some(t + CONNECT));
+        assert_eq!(
+            b.poll(t + CONNECT),
+            [Event::Status(Status::Connected { rtt: BASE_RTT })]
+        );
+        let at = t + CONNECT;
+        let id = b.send(post("hi"), at);
+        assert!(b.poll(at).is_empty(), "not yet");
+        assert_eq!(b.next_wake(), Some(at + BASE_RTT));
+        assert_eq!(
+            b.poll(at + BASE_RTT),
+            [Event::Reply(id, Ok(Reply::Posted { seq: 1001 }))]
+        );
+        assert_eq!(b.next_wake(), None, "nothing pending");
+    }
+
+    #[test]
+    fn offline_commands_wait_and_go_out_in_order_when_back() {
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        assert!(b.simulate(Simulation::Network(Network::Offline), t));
+        assert_eq!(b.poll(t), [Event::Status(Status::Offline)]);
+        let first = b.send(post("one"), t);
+        let second = b.send(post("two"), t);
+        assert_eq!(b.poll(t), [Event::Queued(first), Event::Queued(second)]);
+        assert_eq!(b.queued(), 2);
+        assert_eq!(b.next_wake(), None, "offline: nothing until it's back");
+
+        b.simulate(Simulation::Network(Network::Normal), t);
+        assert_eq!(b.poll(t), [Event::Status(Status::Connecting)]);
+        let up = t + CONNECT;
+        assert_eq!(
+            b.poll(up),
+            [Event::Status(Status::Connected { rtt: BASE_RTT })]
+        );
+        assert_eq!(
+            b.poll(up + BASE_RTT),
+            [
+                Event::Reply(first, Ok(Reply::Posted { seq: 1001 })),
+                Event::Reply(second, Ok(Reply::Posted { seq: 1002 })),
+            ]
+        );
+    }
+
+    #[test]
+    fn high_latency_slows_answers_and_shows_in_the_round_trip() {
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        b.simulate(Simulation::Network(Network::HighLatency), t);
+        assert_eq!(
+            b.poll(t),
+            [Event::Status(Status::Connected { rtt: HIGH_LATENCY })]
+        );
+        let id = b.send(Command::Ping, t);
+        assert!(b.poll(t + ms(1000)).is_empty());
+        assert_eq!(
+            b.poll(t + HIGH_LATENCY),
+            [Event::Reply(id, Ok(Reply::Pong))]
+        );
+    }
+
+    #[test]
+    fn flaky_fails_every_third_command() {
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        b.simulate(Simulation::Network(Network::Flaky), t);
+        let ids: Vec<_> = (0..6).map(|i| b.send(post(&i.to_string()), t)).collect();
+        let failed: Vec<CommandId> = b
+            .poll(t + BASE_RTT)
+            .into_iter()
+            .filter_map(|e| match e {
+                Event::Reply(id, Err(_)) => Some(id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(failed, [ids[2], ids[5]]);
+    }
+
+    #[test]
+    fn a_restart_backs_off_then_reconnects_and_resends() {
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        let id = b.send(post("in flight"), t);
+        b.simulate(Simulation::RestartServer, t);
+        assert_eq!(
+            b.poll(t),
+            [Event::Status(Status::Reconnecting {
+                attempt: 1,
+                retry_at: t + ms(1000)
+            })]
+        );
+        // 1 s: still down; try again 2 s later.
+        assert_eq!(
+            b.poll(t + ms(1000)),
+            [Event::Status(Status::Reconnecting {
+                attempt: 2,
+                retry_at: t + ms(3000)
+            })]
+        );
+        // 3 s: up (it was down 2.5 s); what was in flight is sent again.
+        assert_eq!(
+            b.poll(t + ms(3000)),
+            [Event::Status(Status::Connected { rtt: BASE_RTT })]
+        );
+        assert_eq!(
+            b.poll(t + ms(3000) + BASE_RTT),
+            [Event::Reply(id, Ok(Reply::Posted { seq: 1001 }))],
+            "answered once"
+        );
+    }
+
+    #[test]
+    fn backoff_doubles_up_to_the_cap() {
+        let waits: Vec<u64> = (1..=8).map(|a| MockBackend::backoff(a).as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+    }
+}

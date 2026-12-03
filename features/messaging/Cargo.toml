@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 gpui.workspace = true
 kizuna-client-core.workspace = true
+kizuna-session.workspace = true
 kizuna-rich-text.workspace = true
 kizuna-ui-kit.workspace = true
 

@@ -1018,6 +1018,8 @@ pub fn shortcuts() -> Vec<Shortcut> {
 /// Theme, fonts and every shortcut (kit + app) bound from the registry.
 pub fn init(cx: &mut App) {
     kizuna_ui_kit::init(cx);
+    // No live backend yet: the simulated server (Developer → Network).
+    kizuna_session::init_mock(cx);
     kizuna_feature_people::init(cx);
     dev::install(cx);
     registry::register(cx, shortcuts());

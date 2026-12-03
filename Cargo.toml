@@ -24,6 +24,7 @@ kizuna-contract-health = { path = "contracts/health" }
 kizuna-client-core = { path = "client/core" }
 kizuna-ui-kit = { path = "client/ui-kit" }
 kizuna-rich-text = { path = "client/rich-text" }
+kizuna-session = { path = "client/session" }
 # ── client features (one per UI area; never depend on each other)
 kizuna-feature-admin = { path = "features/admin" }
 kizuna-feature-agents = { path = "features/agents" }

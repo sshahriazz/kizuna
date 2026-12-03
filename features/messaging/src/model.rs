@@ -237,8 +237,13 @@ pub struct Unfurl {
 pub enum Delivery {
     #[default]
     Sent,
-    /// Written while offline: sent when the connection is back.
+    /// On its way: the server hasn't answered yet.
+    Sending,
+    /// Written while offline or reconnecting: it waits in the outbox and
+    /// is sent when the connection is back.
     Queued,
+    /// The server couldn't take it: Retry from its actions (or the row).
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

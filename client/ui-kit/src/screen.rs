@@ -92,21 +92,65 @@ impl ScreenState {
     }
 }
 
-#[derive(Default)]
-struct Shown(ScreenState);
+/// What screens show: the connection's state, unless a developer forced
+/// one (Developer → Screen state).
+#[derive(Default, Clone, Copy)]
+struct Shown {
+    forced: Option<ScreenState>,
+    connection: ScreenState,
+}
 
 impl Global for Shown {}
 
-/// The state screens show (populated unless a developer picked another).
-#[must_use]
-pub fn state(cx: &App) -> ScreenState {
-    cx.try_global::<Shown>().map(|s| s.0).unwrap_or_default()
+fn shown(cx: &App) -> Shown {
+    cx.try_global::<Shown>().copied().unwrap_or_default()
 }
 
-/// Shows every screen in `state` and redraws the windows.
+/// The state screens show: what the developer forced, else what the
+/// connection allows (populated, offline or reconnecting).
+#[must_use]
+pub fn state(cx: &App) -> ScreenState {
+    let s = shown(cx);
+    s.forced.unwrap_or(s.connection)
+}
+
+/// Shows every screen in `state`, whatever the connection does, and
+/// redraws the windows (Developer → Screen state; tests).
 pub fn set_state(state: ScreenState, cx: &mut App) {
-    cx.set_global(Shown(state));
+    cx.set_global(Shown {
+        forced: Some(state),
+        ..shown(cx)
+    });
     cx.refresh_windows();
+}
+
+/// Screens follow the connection again (Developer → Screen state →
+/// Follow the connection).
+pub fn follow_connection(cx: &mut App) {
+    cx.set_global(Shown {
+        forced: None,
+        ..shown(cx)
+    });
+    cx.refresh_windows();
+}
+
+/// Whether a developer forced the state ([`set_state`]).
+#[must_use]
+pub fn forced(cx: &App) -> Option<ScreenState> {
+    shown(cx).forced
+}
+
+/// What the connection allows screens to show (`kizuna-session` sets it):
+/// populated when connected, else offline or reconnecting, with a banner.
+pub fn set_connection_state(state: ScreenState, cx: &mut App) {
+    let before = shown(cx);
+    if before.connection != state {
+        cx.set_global(Shown {
+            connection: state,
+            ..before
+        });
+        cx.refresh_windows();
+    }
 }
 
 // ── what a screen is ────────────────────────────────────────────────────────

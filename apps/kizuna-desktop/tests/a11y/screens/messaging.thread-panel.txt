@@ -90,6 +90,10 @@ Window "Kizuna"
           Label "Three tomorrow the it fixing it I on looks looks doc build to a a before."
         ListItem "Noah Williams, 11:17, Again the doc change review look can I fixing design notes a review take take is tomorrow." · 15 of 15
           Label "Again the doc change review look can I fixing design notes a review take take is tomorrow."
+          Toolbar "Message actions"
+            Button "Add a reaction"
+            Button "Reply"
+            Button "More actions"
     MultilineTextInput "Message" · collapsed · focusable
       TextRun ""
     Button "Attach a file" · focusable

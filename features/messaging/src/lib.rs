@@ -35,6 +35,7 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_client_core::rules::countdown;
 use kizuna_rich_text::{Fragment, Line, Marks, Mention};
+use kizuna_session::{Command, CommandId, SessionEvent};
 use kizuna_ui_kit::button::{ButtonStyle, icon_button};
 use kizuna_ui_kit::focus;
 use kizuna_ui_kit::icon::{self, Icon};
@@ -52,7 +53,8 @@ use kizuna_ui_kit::{
     TypographyExt, a11y, shortcuts as registry, typography,
 };
 
-use model::{Attachment, Block, Body, Delivery, Inline};
+pub use model::Delivery;
+use model::{Attachment, Block, Body, Inline};
 pub use model::{Conversation, Id, Log, Message, Parent, Posting};
 pub use panels::{PanelKind, SidePanel, SidePanelEvent};
 pub use threads::{ThreadsEvent, ThreadsInbox};
@@ -386,6 +388,8 @@ pub struct MessagePane {
     send_button: FocusHandle,
     cancel_button: FocusHandle,
     close_button: FocusHandle,
+    /// Your posts on their way, by the session's command id.
+    outgoing: HashMap<CommandId, (Conversation, Id)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -478,8 +482,16 @@ impl MessagePane {
             send_button: stop(cx),
             cancel_button: stop(cx),
             close_button: stop(cx),
+            outgoing: HashMap::new(),
             _subscriptions: vec![submitted],
         };
+        // Replies to your posts, and the connection, from the session.
+        if let Some(session) = kizuna_session::session(cx) {
+            let heard = cx.subscribe(&session, |pane, _, e: &SessionEvent, cx| {
+                pane.session_event(e, cx);
+            });
+            pane._subscriptions.push(heard);
+        }
         pane.insert(log, cx);
         pane
     }
@@ -871,10 +883,15 @@ impl MessagePane {
         let own = m.author == mock::ME;
         let author = m.author;
         let pinned = m.pinned;
+        let failed = m.delivery == Delivery::Failed;
         let can_post = self.can_post();
         let at = at.unwrap_or_else(|| self.menu_point(cx));
         let key = |id: &str, cx: &App| registry::display(cx, id);
-        let items = vec![
+        let mut items = Vec::new();
+        if failed {
+            items.push(MenuItem::new("retry", "Retry sending").group("Couldn't send"));
+        }
+        items.extend([
             MenuItem::new("react", "Add a reaction")
                 .keys(key("messaging.react", cx))
                 .submenu(emoji_items()),
@@ -893,7 +910,7 @@ impl MessagePane {
                 .keys(key("messaging.delete", cx))
                 .disabled(!own)
                 .danger(),
-        ];
+        ]);
         let menu = self.menu.open(
             Kind::Menu,
             |p: &mut Self| &mut p.menu,
@@ -909,6 +926,7 @@ impl MessagePane {
                 "thread" => pane.open_thread(id, cx),
                 "edit" => pane.edit(id, window, cx),
                 "pin" => pane.toggle_pin(id, cx),
+                "retry" => pane.retry(id, cx),
                 "delete" => pane.delete(id, window, cx),
                 "profile" => pane.show_profile(author, None, cx),
                 "copy" => {
@@ -1109,14 +1127,26 @@ impl MessagePane {
             Mode::Reply(id) => Some(id),
             _ => None,
         };
-        let delivery = if screen::state(cx) == ScreenState::Offline {
+        let text = self.composer.read(cx).editor().plain_text();
+        // Through the session when there is one (the app); a pane on its
+        // own (tests, the Gallery) posts at once, or queues while forced
+        // offline.
+        let session = kizuna_session::session(cx);
+        let delivery = if session.is_some() {
+            Delivery::Sending
+        } else if screen::state(cx) == ScreenState::Offline {
             Delivery::Queued
         } else {
             Delivery::Sent
         };
+        let conversation = self.conversation;
         let open = self.current_mut();
         let before = open.log.entries.len();
-        open.log.send(blocks, attachments, reply_to, delivery);
+        let id = open.log.send(blocks, attachments, reply_to, delivery);
+        if let Some(session) = session {
+            self.post_through(&session, conversation, id, text, cx);
+        }
+        let open = self.current_mut();
         let added = open.log.entries.len() - before;
         let list = open.list.clone();
         list.update(cx, |l, cx| {
@@ -1132,6 +1162,116 @@ impl MessagePane {
             self.start_slow(secs, cx);
         }
         cx.notify();
+    }
+
+    /// Sends message `id` of `conversation` through `session`.
+    fn post_through(
+        &mut self,
+        session: &Entity<kizuna_session::Session>,
+        conversation: Conversation,
+        id: Id,
+        text: String,
+        cx: &mut Context<Self>,
+    ) {
+        let command = Command::Post {
+            conversation: format!("{conversation:?}"),
+            text,
+        };
+        let sent = session.update(cx, |s, cx| s.send(command, cx));
+        self.outgoing.insert(sent, (conversation, id));
+    }
+
+    /// Retry sending your message `id` (it failed).
+    pub fn retry(&mut self, id: Id, cx: &mut Context<Self>) {
+        let Some(session) = kizuna_session::session(cx) else {
+            return;
+        };
+        let conversation = self.conversation;
+        let Some(m) = self.current_mut().log.message_mut(id) else {
+            return;
+        };
+        if m.delivery != Delivery::Failed {
+            return;
+        }
+        m.delivery = Delivery::Sending;
+        let text = m.plain_text();
+        self.post_through(&session, conversation, id, text, cx);
+        self.changed(id, cx);
+    }
+
+    /// The session heard from the server about one of your posts (or the
+    /// connection).
+    fn session_event(&mut self, event: &SessionEvent, cx: &mut Context<Self>) {
+        match event {
+            SessionEvent::Queued(sent) => {
+                if let Some(&(conversation, id)) = self.outgoing.get(sent) {
+                    self.set_delivery(conversation, id, Delivery::Queued, cx);
+                }
+            }
+            SessionEvent::Status(status) if status.is_connected() => {
+                // The outbox goes out now.
+                let queued: Vec<(Conversation, Id)> = self.outgoing.values().copied().collect();
+                for (conversation, id) in queued {
+                    let is_queued = self
+                        .open
+                        .get(&conversation)
+                        .and_then(|o| o.log.message(id))
+                        .is_some_and(|m| m.delivery == Delivery::Queued);
+                    if is_queued {
+                        self.set_delivery(conversation, id, Delivery::Sending, cx);
+                    }
+                }
+            }
+            SessionEvent::Reply(sent, result) => {
+                let Some((conversation, id)) = self.outgoing.remove(sent) else {
+                    return;
+                };
+                if result.is_ok() {
+                    self.set_delivery(conversation, id, Delivery::Sent, cx);
+                } else {
+                    self.set_delivery(conversation, id, Delivery::Failed, cx);
+                    if let Some(session) = kizuna_session::session(cx) {
+                        session.update(cx, |s, cx| {
+                            s.announce(
+                                "Your message couldn't be sent. Retry from its actions.",
+                                true,
+                                cx,
+                            );
+                        });
+                    }
+                }
+            }
+            SessionEvent::Status(_) => {}
+        }
+    }
+
+    fn set_delivery(
+        &mut self,
+        conversation: Conversation,
+        id: Id,
+        delivery: Delivery,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = self.open.get_mut(&conversation) else {
+            return;
+        };
+        let Some(m) = open.log.message_mut(id) else {
+            return;
+        };
+        if m.delivery == delivery {
+            return;
+        }
+        m.delivery = delivery;
+        if let Some(position) = open.log.position_of(id) {
+            open.list.update(cx, |l, cx| l.remeasure(position, cx));
+        }
+        cx.notify();
+    }
+
+    /// Message `id`'s delivery in the conversation shown (tests).
+    #[must_use]
+    pub fn delivery(&self, id: Id) -> Option<Delivery> {
+        self.log().message(id).map(|m| m.delivery)
     }
 
     fn clear_composer(&mut self, cx: &mut Context<Self>) {
@@ -1754,19 +1894,30 @@ impl MessagePane {
             }
             _ => None,
         };
-        let offline = (state == ScreenState::Offline).then(|| {
+        let waiting = match state {
+            ScreenState::Offline => Some((
+                "Offline: messages are queued",
+                "Offline: messages are queued and sent when you're back.",
+            )),
+            ScreenState::Reconnecting => Some((
+                "Reconnecting: messages are queued",
+                "Reconnecting: messages are queued and sent when the connection is back.",
+            )),
+            _ => None,
+        };
+        let offline = waiting.map(|(text, label)| {
             div()
                 .id("composer-offline")
                 .debug_selector(|| "composer-offline".into())
                 .role(Role::Status)
-                .aria_label("Offline: messages are queued and sent when you're back.")
+                .aria_label(label)
                 .flex()
                 .items_center()
                 .gap(px(space::S1))
                 .type_style(&typography::CAPTION)
                 .text_color(c.warning_text)
                 .child(icon::icon(Icon::CloudOff, c.warning))
-                .child("Offline: messages are queued")
+                .child(text)
         });
         let keys = |id: &str, cx: &App| registry::display(cx, id).map(SharedString::from);
         let attach = div().debug_selector(|| "attach".into()).child(tooltip(
@@ -1911,7 +2062,10 @@ fn draw_row(
     let look = row::Look {
         toolbar: keyboard || hovered,
         thread: conversation.is_thread(),
-        offline: screen::state(cx) == ScreenState::Offline,
+        offline: matches!(
+            screen::state(cx),
+            ScreenState::Offline | ScreenState::Reconnecting
+        ),
     };
     row::row(&open.log, position, &look, pane, cx.theme())
 }
