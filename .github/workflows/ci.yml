@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # Platform-independent crates on Linux: formatting, layer rules, lints, tests.
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo fmt --all --check
+      - run: cargo xtask check-boundaries
+      - run: cargo clippy --workspace --exclude kizuna-desktop --all-targets -- -D warnings
+      - run: cargo nextest run --workspace --exclude kizuna-desktop
+
+  # GPUI desktop client on macOS (Metal).
+  desktop:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Metal toolchain (separate component since Xcode 26)
+        run: xcrun metal --version || sudo xcodebuild -downloadComponent MetalToolchain
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo clippy -p kizuna-desktop --all-targets -- -D warnings
+      - run: cargo nextest run -p kizuna-desktop
+
+  # Licences (open-source-only policy), advisories, bans, sources.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
+
+  # Release builds + binary size budgets (main only: fat LTO builds are slow).
+  size:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [checks, desktop]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Metal toolchain
+        run: xcrun metal --version || sudo xcodebuild -downloadComponent MetalToolchain
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just size

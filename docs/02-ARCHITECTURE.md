@@ -162,64 +162,80 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 
 ---
 
-## 3. Repository and crate layout
+## 3. Repository and module structure
 
-### 3.1 Tree
+### 3.1 Goals
+
+1. **Decoupled modules with one clear responsibility.** A module (bounded context) owns its data, logic and storage end to end.
+2. **No code shared between modules.** Modules interact only through **published contracts** (commands and events). Two modules needing similar code each keep their own copy, because decoupling beats DRY across a boundary.
+3. **Independent, concurrent development.** Several developers and agents can each build a different module at the same time, on separate branches or worktrees, without editing the same files or waiting on each other.
+
+### 3.2 Layers and dependency rules (enforced by `cargo xtask check-boundaries` in CI)
+
+| Layer | Directory | Contains | May depend on | Must never depend on |
+|---|---|---|---|---|
+| **Platform** | `platform/*` | Generic plumbing with **zero business logic**: build info, actor kernel, telemetry, config, test kit | other platform crates, external crates | contracts, modules, client, apps |
+| **Contracts** | `contracts/*` | One crate per context: its *published* commands, replies and events (protobuf-generated) + `contracts/envelope` (wire frame) | `contracts/envelope`, external crates | platform, modules, client, apps |
+| **Server modules** | `modules/*` | One crate per bounded context (identity, directory, messaging…): types, actors, storage, migrations, and the **ports it needs** (traits it defines itself) | platform, **its own contract**, contracts of modules whose events/commands it consumes | **any other module**, client, apps |
+| **Client foundation** | `client/*` | `client-core` (backend trait, sync engine, local store), `ui-kit` (design system) | platform, contracts | features, apps |
+| **Client features** | `features/*` | One crate per UI feature area (onboarding, messaging pane, settings…): views + stores for that feature only | client foundation, platform, contracts | **any other feature**, modules, apps |
+| **Apps** | `apps/*` | Composition roots: `kizuna` (server) and `kizuna-desktop` (client). Wire modules/features together and **implement ports by adapting one module's contract to another's port** | everything | n/a |
+| **Tooling** | `xtask`, `tools/*` | boundary check, codegen, load generator, chaos runner | anything (never shipped) | n/a |
+
+**Ports are owned by the consumer.** If Messaging must check permissions, *Messaging* defines `trait PermissionCheck` in its own crate. The `kizuna` app implements it by calling Access through its contract. Neither module knows the other exists, and there is no shared `domain` crate.
+
+### 3.3 Tree
 
 ```
 kizuna/
-├─ Cargo.toml                    # [workspace], shared lints: forbid(unsafe_code) in app crates
-├─ rust-toolchain.toml           # pinned stable
-├─ deny.toml                     # licence allowlist, bans, advisories
-├─ justfile                      # doctor, dev, test, test-e2e, load, chaos, gallery, licences
-├─ proto/                        # *.proto: single source of truth for the protocol
-├─ crates/
-│  ├─ proto/                     # prost-generated types + descriptors (shared)
-│  ├─ domain/                    # pure types: ids, Permissions bitflags, validation, ports (traits). No IO.
-│  ├─ kernel/                    # supervisors, strategies, registry, pubsub, bounded refs, ops tree
-│  ├─ jobs/                      # JobQueue port + Apalis adapter + uniqueness/rate limit/pruning + dashboard feed
-│  ├─ crypto/                    # envelope encryption, KeyCache, Argon2id, AAD helpers, zeroize
-│  ├─ telemetry/                 # tracing/OTel/metrics setup, Sensitive<T> redaction
-│  ├─ server/
-│  │  ├─ ctx-identity/           # each ctx-*: commands, events, actors, repo (sqlx), migrations/
-│  │  ├─ ctx-directory/
-│  │  ├─ ctx-access/
-│  │  ├─ ctx-conversation/
-│  │  ├─ ctx-messaging/
-│  │  ├─ ctx-readstate/          # read state + notifications
-│  │  ├─ ctx-media/
-│  │  ├─ ctx-search/
-│  │  ├─ ctx-compliance/
-│  │  ├─ ctx-audit/
-│  │  ├─ ctx-integration/
-│  │  ├─ ctx-ops/
-│  │  ├─ gateway/                # WebSocket, SessionActor, router, rate limits, subscriptions
-│  │  ├─ agent-gateway/          # MCP server (Phase 19)
-│  │  └─ app/                    # bin kizuna: config, role selection, composition root
-│  └─ client/
-│     ├─ client-core/            # Backend trait, Live/Mock backends, SyncEngine, LocalStore. No GPUI.
-│     ├─ ui-kit/                 # GPUI design system + Gallery
-│     └─ desktop/                # bin kizuna-desktop: stores, views, windows
-├─ tools/
-│  ├─ loadgen/                   # N simulated clients, scenario scripts
-│  ├─ chaos/                     # scenario runner (talks to ops + Toxiproxy)
-│  ├─ audit-verify/              # verifies audit hash chains + anchors
-│  └─ xtask/                     # boundary lint, codegen, licence register
-├─ deploy/
-│  ├─ Dockerfile                 # distroless, static binary, ~25 MB image
-│  ├─ kizuna.example.toml         # one config file (DB URL, OpenBao, object store, roles, limits)
-│  ├─ kizuna.service              # systemd unit (non-container installs)
-│  └─ postgresql.small.conf      # tuned for 1 vCPU / 2 GB (Database doc §7)
-└─ docs/                         # these documents + adr/
+├─ Cargo.toml                 # workspace; members are GLOBS (apps/*, platform/*, contracts/*, modules/*, client/*, features/*)
+├─ rust-toolchain.toml        # pinned toolchain
+├─ deny.toml                  # licence allowlist, advisories, bans, sources
+├─ clippy.toml · rustfmt.toml
+├─ justfile                   # check, desktop, server, deny, boundaries…
+├─ .github/workflows/ci.yml   # fmt · boundaries · clippy · test · deny (affected crates)
+├─ platform/
+│  ├─ build-info/             # version + git commit for binaries
+│  ├─ kernel/                 # (Phase 2) supervisors, registry, pubsub, bounded mailboxes on kameo
+│  ├─ telemetry/              # (Phase 0.3) tracing, metrics, OTLP, redaction
+│  └─ testkit/                # (Phase 2) fakes, deterministic clocks, contract-test harness
+├─ contracts/
+│  ├─ envelope/               # (Phase 2) Frame, Command/Event envelopes (namespaced payloads)
+│  └─ identity/ …             # one per context, added with the context
+├─ modules/
+│  └─ identity/ …             # one per context; each has MODULE.md, migrations/, tests/
+├─ client/
+│  ├─ core/                   # (Phase 1) Backend trait, Mock/Live backends, sync engine, local store
+│  └─ ui-kit/                 # (Phase 1) tokens, components, gallery
+├─ features/
+│  └─ onboarding/ …           # (Phase 1+) one per UI feature area
+├─ apps/
+│  ├─ kizuna/                 # server binary (composition root)
+│  └─ kizuna-desktop/         # desktop binary (composition root)
+├─ xtask/                     # cargo xtask check-boundaries | new-module <name> | …
+├─ tools/                     # loadgen, chaos (later phases)
+├─ deploy/                    # Dokploy compose services + scripts
+└─ docs/
 ```
 
-### 3.2 Boundary enforcement (compile-time)
+### 3.4 What makes concurrent development work
 
-- A `ctx-*` crate may depend on `proto`, `domain`, `kernel`, `jobs`, `crypto` and `telemetry`. It may **never** depend on another `ctx-*`. `cargo xtask lint-boundaries` checks the dependency graph and fails CI on a violation.
-- Cross-context synchronous needs are **ports** in `domain` (for example `trait Authorizer`, `trait ChannelDirectory`). Only `app` wires concrete implementations together.
-- Each context has its own Postgres schema and DB role with grants on that schema only (Database doc §2). A stray cross-schema query fails at runtime, in tests.
+| Mechanism | Why it matters |
+|---|---|
+| **Contract-first changes** | A module's contract crate is the only thing other teams depend on. Contract changes are small, separate PRs, checked by `buf breaking` (protobuf) so they never break consumers silently |
+| **No central hotspot files** | Workspace members are globs (adding a module never edits the root `Cargo.toml`). The protocol envelope carries **namespaced payloads** (`identity.*`, `messaging.*`) instead of one giant `oneof`, so adding a command never edits a shared proto. The app wires each module through a single `register()` call |
+| **Self-contained modules** | Each module owns its Postgres schema, migrations and DB role, ships in-memory fakes for its ports, and passes `cargo test -p kizuna-<module>` alone, with no other module running |
+| **`MODULE.md` per module** | Responsibility, owned data, contract in/out, ports, events consumed/emitted, owner. It is the brief for whoever (human or agent) works on that module |
+| **Consumer-driven contract tests** | Producers publish golden event samples; consumers test against them. A producer change that breaks a consumer fails the producer's CI |
+| **Isolated workspaces** | One branch (and git worktree) per slice per worker. Unfinished work merges behind feature flags (trunk-based) |
+| **Affected-only CI** | CI computes changed crates (and their reverse dependencies) from `cargo metadata` and tests only those, so parallel PRs stay fast |
+| **Scaffolding** | `cargo xtask new-module <name>` creates the module crate, its contract crate, `MODULE.md`, migrations dir and test skeleton with the correct dependencies |
 
----
+### 3.5 Other boundary guarantees
+
+- Each module has its own Postgres schema and DB role with grants on that schema only (Database doc §2). A stray cross-schema query fails at runtime, in tests.
+- `#![forbid(unsafe_code)]` workspace-wide (`[workspace.lints]`).
+- Crate names are prefixed `kizuna-` (`kizuna-module-identity`, `kizuna-contract-identity`, `kizuna-feature-onboarding`), so the layer is visible in every `Cargo.toml`.
 
 ## 4. Runtime model
 
@@ -231,7 +247,7 @@ kizuna/
 | Panics | `panic = "unwind"` in **all** profiles (required: kameo catches handler panics and reports them to the supervisor). `abort` is forbidden by a CI check |
 | CPU-heavy work | Argon2, encryption of large blobs, image decoding and search queries run on the blocking pool, each behind its **own semaphore** (Argon2: 2, image decoding: 1 in a child process, search queries: 2), never on actor threads. On one core this is what keeps chat responsive while someone uploads a photo |
 | Allocator | mimalloc (MIT), with `MIMALLOC_PURGE_DELAY` tuned so freed memory returns to the OS. RSS is exported as a metric and compared with the budget (§12.1) |
-| Binary | Release profile: `lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, stripped. Static musl build, so the image is the binary plus CA certificates |
+| Binaries and release profiles | Set from day one in the workspace `Cargo.toml`, with sizes measured (2026-12-03, slice 0.1): **`release`** (server: `opt-level 3`, fat LTO, 1 codegen unit, symbols stripped, no debug info) gives `kizuna` 0.54 MB; **`release-small`** (desktop: same with `opt-level "s"`) gives `kizuna-desktop` 4.90 MB versus 5.70 MB at opt 3 (`"z"`: 3.84 MB, kept as an option pending frame-time benchmarks in slice 1.3); **`release-debug`** (same code plus packed line tables, for profiling and crash symbolication). `panic = "abort"` is never used, because actors must survive panics. `just size` enforces budgets (server ≤ 25 MB, desktop ≤ 40 MB) in CI. Server container builds are static musl, so the image is the binary plus CA certificates |
 | Blocking-call hygiene | `clippy::disallowed_methods` bans `std::thread::sleep`, blocking file IO and `std::sync::Mutex` in async crates |
 | Scheduling fairness | Tokio is cooperative, not preemptive like the BEAM. The kernel puts a **processing-time watchdog** on every handler: > 10 ms emits a warning metric, > 250 ms marks the actor *unhealthy* and the supervisor may restart it. Tokio's coop budget is left on |
 | Shared state | Forbidden between actors except **immutable `Arc` snapshots** (for example `Arc<PermissionSnapshot>`) swapped atomically (`arc-swap`). No locks shared across actors |

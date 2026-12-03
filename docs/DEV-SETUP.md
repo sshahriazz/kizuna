@@ -39,11 +39,19 @@ Without item 3 nobody can ever create a new OpenBao root token. Without item 2 y
 echo 'export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH"' >> ~/.zshrc
 
 brew install gh git nats-server valkey          # NATS + Valkey for running the server locally
+brew install just cargo-nextest cargo-deny      # task runner, test runner, licence/advisory gate
 brew install node                               # or use nvm; needed for the Dokploy CLI
 npm install -g @dokploy/cli                     # Dokploy CLI (tested with 0.30.7)
-# Rust toolchain (for building kizuna / kizuna-desktop):
+# Rust toolchain (rust-toolchain.toml pins the exact version; rustup installs it on first build):
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+# Xcode (App Store) is required for the GPUI desktop client: it compiles Metal shaders.
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+xcodebuild -downloadComponent MetalToolchain     # separate download since Xcode 26
+xcrun metal --version                            # must print "Apple metal version …"
 ```
+
+Then, in the repo: `just check` runs every CI gate locally (format, layer boundaries, clippy, tests, licences), `just desktop` starts the client, and `just size` builds the shippable binaries and enforces the size budgets.
 
 ### 2.2 Get the code
 

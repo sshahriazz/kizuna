@@ -196,7 +196,7 @@ Each context is its own crate, Postgres schema, supervisor subtree and event str
 **Boundary rules**
 
 - A context **may** read another context's *events* and keep its own projection of them. For example, Messaging keeps a local projection of channel → workspace so it does not have to query Conversation.
-- A context **may not** read another context's tables, import its crate, or call its actors directly. Synchronous cross-context checks, such as a permission check on send, go through a **port**: a trait in `domain`, implemented by the owning context and injected at composition time. The hot path uses in-memory projections, never cross-schema SQL.
+- A context **may not** read another context's tables, import its crate, or call its actors directly. Synchronous cross-context checks, such as a permission check on send, go through a **port**: a trait defined by the *consuming* context in its own crate, implemented in the `kizuna` app by adapting the owning context's contract, and injected at composition time. There is no shared domain crate; modules share nothing but published contracts (Architecture §3). The hot path uses in-memory projections, never cross-schema SQL.
 - **Authorization lives in one place** (Access), but it is *evaluated* at the edge of every Command handler through the `Authorizer` port.
 
 ### 4.3 Context map (who publishes to whom)
@@ -255,13 +255,12 @@ message Command {
   uint64 req_id          = 1;         // client-chosen, echoed in Reply
   bytes  idempotency_key = 2;         // 16 random bytes; REQUIRED on mutating commands
   TraceContext trace     = 3;         // W3C traceparent
-  oneof cmd {
-    kizuna.messaging.v1.SendMessage   message_send   = 100;
-    kizuna.messaging.v1.EditMessage   message_edit   = 101;
-    kizuna.messaging.v1.FetchHistory  history_fetch  = 102;
-    // … one entry per Command in the catalogue
-  }
+  string type           = 4;         // namespaced: "messaging.send", "identity.login", …
+  bytes  payload         = 5;         // that module's own protobuf message (from its contract crate)
 }
+// No central oneof listing every command: each module owns its namespace and its
+// payload types in contracts/<module>, so modules add commands without editing a
+// shared file (Architecture §3.4). The gateway routes by the `type` prefix.
 
 message Reply {
   uint64 req_id = 1;
@@ -272,7 +271,8 @@ message Event {
   uint64 session_seq = 1;             // per-session, gap-free: used for RESUME
   Scope  scope       = 2;             // workspace_id / channel_id
   uint64 channel_seq = 3;             // per-channel, gap-free: used for HISTORY SYNC
-  oneof evt { /* MessageCreated, PresenceUpdated, … */ }
+  string type        = 4;            // namespaced: "messaging.MessageCreated", …
+  bytes  payload     = 5;            // the owning module's event message
 }
 
 message Error {

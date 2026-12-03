@@ -1,0 +1,11 @@
+[package]
+name = "kizuna-build-info"
+description = "Platform: version and git commit of the running binary (no business logic)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lints]
+workspace = true
