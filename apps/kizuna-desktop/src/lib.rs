@@ -8,6 +8,7 @@
 //! Phase 1 moves this into `features/onboarding` on top of `client/ui-kit`.
 
 pub mod licences;
+pub mod logging;
 
 use std::time::Duration;
 
@@ -859,7 +860,15 @@ pub fn key_bindings() -> Vec<KeyBinding> {
 
 /// Starts the desktop application and blocks until it quits.
 pub fn run() {
+    logging::init();
     gpui_platform::application().run(|cx: &mut App| {
+        // A GPUI build without a real text system (e.g. `font-kit` off on macOS)
+        // draws every window without any text. Refuse to start instead.
+        if cx.text_system().all_font_names().is_empty() {
+            log::error!("no fonts available: GPUI was built without a text system");
+            eprintln!("kizuna-desktop: cannot render text (GPUI text system missing); exiting");
+            std::process::exit(1);
+        }
         cx.bind_keys(key_bindings());
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         cx.set_menus(vec![Menu {
@@ -1201,6 +1210,19 @@ mod tests {
             assert!(v.licences().is_none(), "Esc closes the screen");
             assert!(v.licences_button_focus.is_focused(window), "focus returns");
         });
+    }
+
+    /// The test platform renders no text, so only the manifest can catch this.
+    #[test]
+    fn macos_text_rendering_is_enabled() {
+        let manifest: toml::Table = include_str!("../Cargo.toml").parse().unwrap();
+        let features = manifest["dependencies"]["gpui_platform"]["features"]
+            .as_array()
+            .expect("gpui_platform must list features");
+        assert!(
+            features.iter().any(|f| f.as_str() == Some("font-kit")),
+            "gpui_platform needs the `font-kit` feature or macOS windows show no text"
+        );
     }
 
     #[test]

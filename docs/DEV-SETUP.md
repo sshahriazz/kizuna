@@ -270,3 +270,5 @@ If the lost device held the operator token, also create a new operator token (§
 | A host serves `TRAEFIK DEFAULT CERT` | DNS not pointing at the server yet, or Let's Encrypt still issuing (check `dig +short <host>`) |
 | OpenBao sealed after a restart | The seal key in the `kizuna-vault` Dokploy env changed or is missing; restore it from `vault.env` |
 | Need to rotate the OpenBao seal key | Set the new key as `OPENBAO_SEAL_KEY`, the old as `previous_key` in the compose config, bump `OPENBAO_SEAL_KEY_ID`, redeploy |
+| Desktop window shows backgrounds but no text, or exits with "cannot render text" | GPUI built without a text system: `gpui_platform` needs `features = ["font-kit"]` in `apps/kizuna-desktop/Cargo.toml` (a unit test guards this) |
+| Desktop misbehaves with no message | Run it with `KIZUNA_LOG=debug just desktop`: GPUI's own warnings and errors go to stderr (default level `warn`) |

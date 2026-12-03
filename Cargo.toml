@@ -47,6 +47,8 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 # One blocking reqwest client is shared by the three exporters (one helper thread).
 # OpenObserve is the only backend: no Prometheus/Grafana crates or endpoints (ADR 025).
 tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
+# The `log` facade GPUI reports through; the desktop prints it (apps/kizuna-desktop/src/logging.rs).
+log = { version = "0.4", features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "smallvec", "registry"] }
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"] }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"] }
