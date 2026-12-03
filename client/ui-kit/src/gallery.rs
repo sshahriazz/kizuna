@@ -25,6 +25,7 @@
 //! dividers), each in every state; the text fields gain error and disabled.
 
 mod components;
+pub mod history;
 mod overlays;
 
 use gpui::{
@@ -50,12 +51,13 @@ use crate::tokens::{
     shadow_token, space,
 };
 use crate::typography::{self, TYPE_STYLES, TypographyExt};
+use crate::virtual_list::VirtualList;
 use crate::{
     FocusGlow, FocusNext, FocusPrev, NextRegion, PrevRegion, ShowShortcuts, ToggleInspector,
 };
 
 /// Gallery sections, in order (also the targets of the section index).
-pub const SECTIONS: [&str; 13] = [
+pub const SECTIONS: [&str; 14] = [
     "Colours",
     "Contrast",
     "Type",
@@ -69,6 +71,7 @@ pub const SECTIONS: [&str; 13] = [
     "Choices",
     "People",
     "Status",
+    "Virtual list",
 ];
 
 /// The demo list on the Keyboard page (type a letter to jump).
@@ -126,6 +129,10 @@ pub struct Gallery {
     demo: overlays::Demo,
     /// The component sections.
     parts: components::Components,
+    /// The Virtual list page: 100 000 messages, and "New message".
+    history: Entity<VirtualList>,
+    history_new: FocusHandle,
+    _history: Subscription,
     /// The last search submitted with Enter.
     searched: Option<String>,
     /// Messages sent from the composer, as markdown.
@@ -245,6 +252,7 @@ impl Gallery {
                 }
             }),
         ];
+        let (history, older) = history::channel(cx);
         Self {
             root_focus: cx.focus_handle(),
             regions: Regions::new(&REGIONS, cx),
@@ -275,6 +283,9 @@ impl Gallery {
             created: None,
             demo: overlays::Demo::new(cx),
             parts: components::Components::new(cx),
+            history,
+            history_new: stop(cx),
+            _history: older,
             searched: None,
             sent: Vec::new(),
             _fields: fields,
@@ -368,6 +379,16 @@ impl Gallery {
         }
         if let Some(name) = self.parts.focused_name(window) {
             return Some(name);
+        }
+        let history = self.history.read(cx);
+        for (name, handle) in [
+            ("messages", gpui::Focusable::focus_handle(history, cx)),
+            ("jump", history.jump_focus().clone()),
+            ("button:New message", self.history_new.clone()),
+        ] {
+            if handle.is_focused(window) {
+                return Some(name.to_owned());
+            }
         }
         if let Some(name) = self
             .inspector
@@ -746,6 +767,7 @@ impl Gallery {
             "h-choices",
             "h-people",
             "h-status",
+            "h-virtual-list",
         ];
         div()
             .id(("section", index))
@@ -1603,6 +1625,7 @@ impl Render for Gallery {
             self.section(10, &theme, self.choices(cx)),
             self.section(11, &theme, self.people(cx)),
             self.section(12, &theme, self.status(cx)),
+            self.section(13, &theme, self.virtual_list(cx)),
         ];
         let wide = self.size_class == SizeClass::Wide;
         // Beside the content when wide, below it otherwise.
@@ -2424,6 +2447,8 @@ mod tests {
             "status:Retry now",
             "status:Write a message",
             "status:Try again",
+            "messages",
+            "button:New message",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -2480,6 +2505,8 @@ mod tests {
             "status:Retry now",
             "status:Write a message",
             "status:Try again",
+            "messages",
+            "button:New message",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -2520,7 +2547,7 @@ mod tests {
             walk(&view, cx, "down", 2),
             ["section:Contrast", "section:Type"]
         );
-        assert_eq!(key(&view, cx, "end"), "section:Status");
+        assert_eq!(key(&view, cx, "end"), "section:Virtual list");
         assert_eq!(key(&view, cx, "m"), "section:Motion", "type-ahead");
         assert_eq!(key(&view, cx, "home"), "section:Colours");
         assert_eq!(
@@ -2753,5 +2780,253 @@ mod tests {
             cx.update(|_, cx| theme::set_preference(preference, cx));
             cx.run_until_parked();
         }
+    }
+
+    // ── Virtual list (slice 1.8) ────────────────────────────────────────────
+
+    fn history<R>(
+        view: &Entity<Gallery>,
+        cx: &mut VisualTestContext,
+        f: impl FnOnce(&VirtualList) -> R,
+    ) -> R {
+        view.read_with(cx, |g, cx| f(g.history.read(cx)))
+    }
+
+    fn row_bounds(cx: &mut VisualTestContext, position: usize) -> Option<gpui::Bounds<Pixels>> {
+        // Selectors are `&'static str`; a few leaked bytes per test.
+        cx.debug_bounds(Box::leak(format!("row-{position}").into_boxed_str()))
+    }
+
+    /// Whether the row at `position` is drawn wholly inside the list.
+    fn shows(cx: &mut VisualTestContext, position: usize) -> bool {
+        let frame = cx.debug_bounds("history-frame").expect("list drawn");
+        row_bounds(cx, position).is_some_and(|b| {
+            b.top() >= frame.top() - px(1.0) && b.bottom() <= frame.bottom() + px(1.0)
+        })
+    }
+
+    fn wheel_list(cx: &mut VisualTestContext, dy: f32) {
+        let frame = cx.debug_bounds("history-frame").expect("list drawn");
+        cx.simulate_event(gpui::ScrollEvent {
+            position: frame.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(dy))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn the_list_opens_at_the_newest_and_lays_out_only_what_shows(cx: &mut TestAppContext) {
+        let (view, cx) = open_tall(cx);
+        let newest = history::MESSAGES - 1;
+        assert!(shows(cx, newest), "newest message at the bottom");
+        assert_eq!(
+            history(&view, cx, |l| (l.total(), l.loaded(), l.first_loaded())),
+            (
+                history::MESSAGES,
+                history::PAGE,
+                history::MESSAGES - history::PAGE
+            )
+        );
+        let on_screen = history(&view, cx, VirtualList::rows_on_screen);
+        assert!(
+            (5..40).contains(&on_screen.len()),
+            "a screenful, not the page: {on_screen:?}"
+        );
+        assert_eq!(on_screen.last(), Some(&newest));
+        // Far rows were never drawn.
+        assert!(row_bounds(cx, history::MESSAGES - history::PAGE).is_none());
+    }
+
+    #[gpui::test]
+    fn prepending_history_keeps_what_you_read_in_place(cx: &mut TestAppContext) {
+        let (view, cx) = open_tall(cx);
+        // Scrolled up a little: reading, not at the bottom.
+        wheel_list(cx, 300.0);
+        let reading = history(&view, cx, VirtualList::rows_on_screen);
+        let anchor = reading[reading.len() / 2];
+        let before = row_bounds(cx, anchor).expect("drawn");
+        let page = view.read_with(cx, |g, _| g.scroll.offset());
+
+        view.update(cx, |g, cx| {
+            g.history.update(cx, |l, cx| l.prepend(history::PAGE, cx))
+        });
+        // Known at once, before the next frame.
+        assert_eq!(history(&view, cx, VirtualList::rows_on_screen), reading);
+        cx.run_until_parked();
+        assert_eq!(row_bounds(cx, anchor), Some(before), "no jump");
+        assert_eq!(history(&view, cx, VirtualList::rows_on_screen), reading);
+        assert_eq!(
+            history(&view, cx, VirtualList::first_loaded),
+            history::MESSAGES - 2 * history::PAGE
+        );
+        assert_eq!(
+            view.read_with(cx, |g, _| g.scroll.offset()),
+            page,
+            "the page stays still"
+        );
+    }
+
+    #[gpui::test]
+    fn scrolling_up_loads_older_pages_without_jumping(cx: &mut TestAppContext) {
+        let (view, cx) = open_tall(cx);
+        let first = history(&view, cx, VirtualList::first_loaded);
+        let mut loads = 0;
+        for _ in 0..200 {
+            let reading = history(&view, cx, VirtualList::rows_on_screen);
+            let anchor = reading[0];
+            let before = row_bounds(cx, anchor).expect("drawn");
+            let loaded = history(&view, cx, VirtualList::loaded);
+            wheel_list(cx, 400.0);
+            if history(&view, cx, VirtualList::loaded) > loaded {
+                loads += 1;
+                // The wheel moved the view 400 px; the load moved it no
+                // further.
+                let after = row_bounds(cx, anchor).expect("still drawn");
+                assert!(
+                    (f32::from(after.top() - before.top()) - 400.0).abs() < 1.0,
+                    "{before:?} → {after:?}"
+                );
+            }
+            if loads == 2 {
+                break;
+            }
+        }
+        assert_eq!(loads, 2, "two older pages loaded");
+        assert_eq!(
+            history(&view, cx, VirtualList::first_loaded),
+            first - 2 * history::PAGE
+        );
+    }
+
+    #[gpui::test]
+    fn arrows_page_keys_home_and_end_move_between_messages(cx: &mut TestAppContext) {
+        let (view, cx) = open_tall(cx);
+        let newest = history::MESSAGES - 1;
+        tab_to(&view, cx, "messages");
+        let active = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            history(view, cx, VirtualList::active).expect("a message is active")
+        };
+        assert_eq!(active(&view, cx), newest, "arriving starts at the newest");
+
+        // ↑ onto a message already in view moves nothing on screen.
+        let still = row_bounds(cx, newest).expect("drawn");
+        assert_eq!(key(&view, cx, "up"), "messages");
+        assert_eq!(active(&view, cx), newest - 1);
+        assert_eq!(row_bounds(cx, newest), Some(still), "no scroll");
+
+        // Far enough up, the active message is always brought into view.
+        for n in 2..=60 {
+            key(&view, cx, "up");
+            assert_eq!(active(&view, cx), newest - n);
+            assert!(shows(cx, newest - n), "message {} shows", newest - n);
+        }
+        // ↓ onto the next message, already in view: nothing moves.
+        let from = active(&view, cx);
+        let still = row_bounds(cx, from + 1).expect("drawn");
+        key(&view, cx, "down");
+        assert_eq!(active(&view, cx), from + 1);
+        assert_eq!(row_bounds(cx, from + 1), Some(still), "no scroll");
+        key(&view, cx, "up");
+        // Page Up moves a screenful, less one row kept for context.
+        let screen = history(&view, cx, VirtualList::rows_on_screen).len();
+        let from = active(&view, cx);
+        key(&view, cx, "pageup");
+        let paged = active(&view, cx);
+        assert_eq!(paged, from - (screen - 1));
+        assert!(shows(cx, paged));
+        // (The screenful is measured each time: rows cut off at an edge
+        // don't count.)
+        let screen = history(&view, cx, VirtualList::rows_on_screen).len();
+        key(&view, cx, "pagedown");
+        let paged_down = active(&view, cx);
+        assert_eq!(paged_down, paged + (screen - 1));
+        assert!(shows(cx, paged_down));
+        key(&view, cx, "down");
+        assert_eq!(active(&view, cx), paged_down + 1);
+        assert!(shows(cx, paged_down + 1));
+
+        // End: the newest, back at the bottom.
+        key(&view, cx, "end");
+        assert_eq!(active(&view, cx), newest);
+        assert!(shows(cx, newest));
+        assert!(history(&view, cx, VirtualList::is_at_bottom));
+        key(&view, cx, "down");
+        assert_eq!(active(&view, cx), newest, "stops at the end");
+
+        // Home: the oldest loaded; nearing it loads the page before, and
+        // the active message stays the same message.
+        let oldest = history(&view, cx, VirtualList::first_loaded);
+        key(&view, cx, "home");
+        assert_eq!(active(&view, cx), oldest);
+        assert!(shows(cx, oldest));
+        assert!(
+            history(&view, cx, VirtualList::first_loaded) < oldest,
+            "older page loaded"
+        );
+        assert!(shows(cx, oldest), "and it did not move");
+        // Tab leaves the list.
+        assert_eq!(key(&view, cx, "tab"), "button:New message");
+    }
+
+    #[gpui::test]
+    fn new_messages_follow_at_the_bottom_and_wait_on_a_pill_when_scrolled_up(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) = open_tall(cx);
+        let newest = history::MESSAGES - 1;
+        let push = |view: &Entity<Gallery>, cx: &mut VisualTestContext, n: usize| {
+            view.update(cx, |g, cx| g.history.update(cx, |l, cx| l.push(n, cx)));
+            cx.run_until_parked();
+        };
+        // At the bottom: the new message comes into view.
+        push(&view, cx, 1);
+        assert!(shows(cx, newest + 1));
+        assert_eq!(history(&view, cx, VirtualList::unseen), 0);
+        assert!(cx.debug_bounds("jump-to-latest").is_none());
+
+        // Scrolled up: what you read stays; the pill counts what arrived.
+        wheel_list(cx, 600.0);
+        let reading = history(&view, cx, VirtualList::rows_on_screen);
+        push(&view, cx, 2);
+        assert_eq!(history(&view, cx, VirtualList::rows_on_screen), reading);
+        assert_eq!(history(&view, cx, VirtualList::unseen), 2);
+        wait(cx, 600);
+        let pill = cx.debug_bounds("jump-to-latest").expect("pill shows");
+        assert!(!shows(cx, newest + 3));
+
+        // The pill jumps back down, and new messages follow again.
+        let target = pill.center();
+        cx.simulate_mouse_down(target, MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_up(target, MouseButton::Left, gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert!(shows(cx, newest + 3));
+        assert_eq!(history(&view, cx, VirtualList::unseen), 0);
+        assert!(cx.debug_bounds("jump-to-latest").is_none());
+        assert_eq!(focused(&view, cx), "messages", "focus lands in the list");
+        push(&view, cx, 1);
+        assert!(shows(cx, newest + 4));
+    }
+
+    #[gpui::test]
+    fn the_wheel_over_the_list_never_scrolls_the_page(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        // Bring the list into the 800-px window.
+        cx.update(|window, cx| {
+            view.update(cx, |g, _| {
+                g.scroll.scroll_to_item(13);
+            });
+            window.refresh();
+        });
+        cx.run_until_parked();
+        let page = view.read_with(cx, |g, _| g.scroll.offset());
+        let reading = history(&view, cx, VirtualList::rows_on_screen);
+        wheel_list(cx, 300.0);
+        assert_eq!(view.read_with(cx, |g, _| g.scroll.offset()), page);
+        assert_ne!(
+            history(&view, cx, VirtualList::rows_on_screen),
+            reading,
+            "the list scrolled"
+        );
     }
 }

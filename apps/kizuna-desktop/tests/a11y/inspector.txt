@@ -8,19 +8,20 @@ Window "Kizuna Gallery"
     RadioButton "High contrast" · toggled false · 4 of 4 · focusable
   Button "Accessibility inspector" · toggled true · keys Alt+Meta+I · focusable
   Navigation "Sections" · focusable
-    Link "Go to Colours" · 1 of 13 · focusable
-    Link "Go to Contrast" · 2 of 13 · focusable
-    Link "Go to Type" · 3 of 13 · focusable
-    Link "Go to Spacing and shape" · 4 of 13 · focusable
-    Link "Go to Depth" · 5 of 13 · focusable
-    Link "Go to Motion" · 6 of 13 · focusable
-    Link "Go to Keyboard" · 7 of 13 · focusable
-    Link "Go to Text input" · 8 of 13 · focusable
-    Link "Go to Overlays" · 9 of 13 · focusable
-    Link "Go to Buttons" · 10 of 13 · focusable
-    Link "Go to Choices" · 11 of 13 · focusable
-    Link "Go to People" · 12 of 13 · focusable
-    Link "Go to Status" · 13 of 13 · focusable
+    Link "Go to Colours" · 1 of 14 · focusable
+    Link "Go to Contrast" · 2 of 14 · focusable
+    Link "Go to Type" · 3 of 14 · focusable
+    Link "Go to Spacing and shape" · 4 of 14 · focusable
+    Link "Go to Depth" · 5 of 14 · focusable
+    Link "Go to Motion" · 6 of 14 · focusable
+    Link "Go to Keyboard" · 7 of 14 · focusable
+    Link "Go to Text input" · 8 of 14 · focusable
+    Link "Go to Overlays" · 9 of 14 · focusable
+    Link "Go to Buttons" · 10 of 14 · focusable
+    Link "Go to Choices" · 11 of 14 · focusable
+    Link "Go to People" · 12 of 14 · focusable
+    Link "Go to Status" · 13 of 14 · focusable
+    Link "Go to Virtual list" · 14 of 14 · focusable
   Main "Gallery content" · focusable
     Heading "Colours" · level 2
     Label "Semantic tokens: what views use. Values change with the theme."
@@ -412,6 +413,19 @@ Window "Kizuna Gallery"
     Label "Today"
     Label "New messages"
     Status "Nothing yet"
+    Heading "Virtual list" · level 2
+    Label "100,000 made-up messages. Only the rows on screen are laid out; older pages load as you near the top, and what you are r…"
+    List "Messages in #design" · focusable
+      ListItem "Priya Raman, 21:04, I looks doc review again a take to doc can lunch fixing a server before ship someone good here lunch…" · 99993 of 100000
+      ListItem "Priya Raman, 21:06, On take ready thanks should to fixing on change is is review review here staging looks." · 99994 of 100000
+      ListItem "Mei Chen, 21:08, Please can a change moved someone my green fixing doc for deploy here should tomorrow it." · 99995 of 100000
+      ListItem "Mei Chen, 21:10, Today please my take doc we looks for server is review." · 99996 of 100000
+      ListItem "Mateo Silva, 21:12, Looks good meeting test build to I my look for a doc it please someone look it is green take ship th…" · 99997 of 100000
+      ListItem "Mateo Silva, 21:14, To review here is fixing." · 99998 of 100000
+      ListItem "Mateo Silva, 21:16, Should to ready I test a my ready tomorrow to my can we the design three." · 99999 of 100000
+      ListItem "Lukas Becker, 21:18, Lunch is on moved test moved look server change today design is ready the fixing for a flaky deploy…" · 100000 of 100000
+    Button "New message" · focusable
+    Label "Loaded 200 of 100,000"
   Complementary "Accessibility inspector"
     Heading "Accessibility" · level 2
     List "Settings the interface follows"
@@ -424,7 +438,7 @@ Window "Kizuna Gallery"
       Button "Bigger text" · keys Meta+= · focusable
       Button "Text size as the system's" · keys Meta+0 · focusable
     Heading "What a screen reader gets" · level 3
-    Label "414 nodes · 41 tab stops · focus: outside this tree"
+    Label "428 nodes · 43 tab stops · focus: outside this tree"
     Label "No problems found."
     List "Accessibility tree"
       … the window's tree

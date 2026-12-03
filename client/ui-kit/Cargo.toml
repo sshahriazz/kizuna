@@ -17,6 +17,14 @@ serde_json.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+# The frame-time bench: the platform's real text shaping and its headless GPU
+# renderer (no window opens).
+gpui_platform = { workspace = true, features = ["test-support", "font-kit"] }
+
+# `just bench-list`: no frame over 16 ms with 100 000 messages (slice 1.8).
+[[bench]]
+name = "virtual_list"
+harness = false
 
 [lints]
 workspace = true

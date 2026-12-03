@@ -52,6 +52,11 @@ desktop:
 gallery:
     cargo run -p kizuna-desktop -- --gallery
 
+# Frame-time bench: 100 000 messages scrolled, loaded and appended with real text
+# shaping and GPU rendering, headless (no window). Fails on any frame over 16 ms (slice 1.8).
+bench-list:
+    cargo bench -p kizuna-ui-kit --bench virtual_list
+
 # Accessibility-tree snapshots from real windows (slice 1.3, macOS). Opens and
 # focuses a few windows for ~15 s: don't type meanwhile. `UPDATE=1 just a11y` rewrites them.
 a11y:

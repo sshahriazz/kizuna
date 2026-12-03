@@ -4,8 +4,9 @@
 //! taller than the pane. Drag the thumb, or press the track to jump there.
 //!
 //! Place [`scrollbar`] as the last child of a `relative()` box that holds
-//! the scrolling element (which `track_scroll`s the same handle). It is
-//! drawn and handled at paint time from the handle's current state, so it
+//! the scrolling element (which `track_scroll`s the same handle), or
+//! [`list_scrollbar`] over a GPUI `list` (the [`crate::virtual_list`]). It
+//! is drawn and handled at paint time from the current scroll state, so it
 //! never lags a frame behind the content. Keyboard and screen-reader users
 //! scroll by moving focus, as everywhere else; the bar is pointer-only.
 
@@ -13,7 +14,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, DispatchPhase, ElementId, HitboxBehavior, IntoElement, MouseButton,
+    App, Bounds, DispatchPhase, ElementId, HitboxBehavior, IntoElement, ListState, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, ScrollEvent, ScrollHandle,
     Styled, Window, canvas, fill, point, px, size,
 };
@@ -72,18 +73,79 @@ struct BarState {
     drag: Rc<Cell<Option<Drag>>>,
 }
 
-/// The scrollbar for `handle`, overlaid on the right edge of its parent.
+/// What a bar scrolls: distances in px, `scrolled` counted down from the top.
+trait Source {
+    fn viewport(&self) -> f32;
+    fn max(&self) -> f32;
+    fn scrolled(&self) -> f32;
+    fn scroll_to(&self, y: f32);
+    /// A thumb drag starts (`true`) or ends.
+    fn dragging(&self, _: bool) {}
+}
+
+impl Source for ScrollHandle {
+    fn viewport(&self) -> f32 {
+        f32::from(self.bounds().size.height)
+    }
+    fn max(&self) -> f32 {
+        f32::from(self.max_offset().y)
+    }
+    fn scrolled(&self) -> f32 {
+        -f32::from(self.offset().y)
+    }
+    fn scroll_to(&self, y: f32) {
+        self.set_offset(point(self.offset().x, px(-y)));
+    }
+}
+
+impl Source for ListState {
+    fn viewport(&self) -> f32 {
+        f32::from(self.viewport_bounds().size.height)
+    }
+    fn max(&self) -> f32 {
+        f32::from(self.max_offset_for_scrollbar().y)
+    }
+    fn scrolled(&self) -> f32 {
+        -f32::from(self.scroll_px_offset_for_scrollbar().y)
+    }
+    fn scroll_to(&self, y: f32) {
+        self.set_offset_from_scrollbar(point(px(0.0), px(-y)));
+    }
+    fn dragging(&self, started: bool) {
+        // The list keeps its height steady while the thumb is held, though
+        // rows coming into view get measured.
+        if started {
+            self.scrollbar_drag_started();
+        } else {
+            self.scrollbar_drag_ended();
+        }
+    }
+}
+
+/// The scrollbar for a scroll area, overlaid on the right edge of its parent.
 #[derive(IntoElement)]
 pub struct Scrollbar {
     id: ElementId,
-    handle: ScrollHandle,
+    source: Rc<dyn Source>,
 }
 
+/// The bar for a pane that `track_scroll`s `handle`.
 #[must_use]
 pub fn scrollbar(id: impl Into<ElementId>, handle: &ScrollHandle) -> Scrollbar {
     Scrollbar {
         id: id.into(),
-        handle: handle.clone(),
+        source: Rc::new(handle.clone()),
+    }
+}
+
+/// The bar for a GPUI `list`. Rows it has not laid out yet count as no
+/// height, so the thumb settles as the reader scrolls (as in every chat app
+/// with lazy history).
+#[must_use]
+pub fn list_scrollbar(id: impl Into<ElementId>, state: &ListState) -> Scrollbar {
+    Scrollbar {
+        id: id.into(),
+        source: Rc::new(state.clone()),
     }
 }
 
@@ -95,13 +157,13 @@ impl RenderOnce for Scrollbar {
             .read(cx)
             .drag
             .clone();
-        let handle = self.handle;
+        let handle = self.source;
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::BlockMouse),
             move |bounds, hitbox, window, _| {
-                let viewport = f32::from(handle.bounds().size.height);
-                let max = f32::from(handle.max_offset().y);
-                let scrolled = -f32::from(handle.offset().y);
+                let viewport = handle.viewport();
+                let max = handle.max();
+                let scrolled = handle.scrolled();
                 let Some((top, height)) = thumb(viewport, max, scrolled) else {
                     return;
                 };
@@ -119,13 +181,13 @@ impl RenderOnce for Scrollbar {
                 let set = {
                     let handle = handle.clone();
                     move |new_top: f32, window: &mut Window| {
-                        let y = scrolled_for(viewport, max, new_top);
-                        handle.set_offset(point(handle.offset().x, px(-y)));
+                        handle.scroll_to(scrolled_for(viewport, max, new_top));
                         window.refresh();
                     }
                 };
                 window.on_mouse_event({
                     let (drag, hitbox, set) = (drag.clone(), hitbox.clone(), set.clone());
+                    let handle = handle.clone();
                     move |e: &MouseDownEvent, phase, window, cx| {
                         if phase != DispatchPhase::Bubble
                             || e.button != MouseButton::Left
@@ -133,6 +195,7 @@ impl RenderOnce for Scrollbar {
                         {
                             return;
                         }
+                        handle.dragging(true);
                         let y = e.position.y - bounds.top();
                         let on_thumb = (top..top + height).contains(&f32::from(y));
                         // A press on the track jumps there (thumb centred).
@@ -152,7 +215,7 @@ impl RenderOnce for Scrollbar {
                     }
                 });
                 window.on_mouse_event({
-                    let drag = drag.clone();
+                    let (drag, handle) = (drag.clone(), handle.clone());
                     move |e: &MouseMoveEvent, phase, window, cx| {
                         if phase != DispatchPhase::Capture {
                             return;
@@ -162,6 +225,7 @@ impl RenderOnce for Scrollbar {
                         };
                         if e.pressed_button != Some(MouseButton::Left) {
                             drag.set(None);
+                            handle.dragging(false);
                             window.refresh();
                             return;
                         }
@@ -176,10 +240,8 @@ impl RenderOnce for Scrollbar {
                         if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
                             return;
                         }
-                        let delta = e.delta.pixel_delta(px(20.0));
-                        let offset = handle.offset();
-                        let y = (offset.y + delta.y).clamp(-handle.max_offset().y, px(0.0));
-                        handle.set_offset(point(offset.x, y));
+                        let delta = f32::from(e.delta.pixel_delta(px(20.0)).y);
+                        handle.scroll_to((handle.scrolled() - delta).clamp(0.0, handle.max()));
                         window.refresh();
                         cx.stop_propagation();
                     }
@@ -188,6 +250,7 @@ impl RenderOnce for Scrollbar {
                     let drag = drag.clone();
                     move |_: &MouseUpEvent, phase, window, _| {
                         if phase == DispatchPhase::Capture && drag.take().is_some() {
+                            handle.dragging(false);
                             window.refresh();
                         }
                     }

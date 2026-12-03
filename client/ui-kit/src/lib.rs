@@ -17,6 +17,10 @@
 //! dialogs, sheets and toasts: stacking, placement, focus in and back out)
 //! and [`button`].
 //!
+//! Slice 1.8: [`virtual_list`] (100 000-row lists that lay out only what is
+//! on screen, keep their place when history is prepended, and tell screen
+//! readers each row's position in the whole set).
+//!
 //! Slice 1.4: [`text_editor`] (text fields and the Notion-style rich-text
 //! editor, on `kizuna-rich-text`) and the [`clipboard`] it reads and writes.
 
@@ -43,6 +47,7 @@ pub mod text_editor;
 pub mod theme;
 pub mod tokens;
 pub mod typography;
+pub mod virtual_list;
 
 pub use responsive::SizeClass;
 pub use shortcuts::Shortcut;
@@ -74,6 +79,10 @@ actions!(
         SelectFirst,
         /// Last item in a list.
         SelectLast,
+        /// A screenful up in a long list.
+        SelectPageUp,
+        /// A screenful down in a long list.
+        SelectPageDown,
         /// Close the topmost overlay, or go back (Esc).
         Dismiss,
         /// Open the keyboard shortcut sheet (⌘/).
@@ -162,6 +171,20 @@ pub fn shortcuts() -> Vec<Shortcut> {
             Some(ANY_ROVING),
         ),
         Shortcut::new::<SelectLast>("kit.list-last", "Last item", LISTS, "end", Some(ANY_ROVING)),
+        Shortcut::new::<SelectPageUp>(
+            "kit.list-page-up",
+            "A screenful up",
+            LISTS,
+            "pageup",
+            Some(ROVING),
+        ),
+        Shortcut::new::<SelectPageDown>(
+            "kit.list-page-down",
+            "A screenful down",
+            LISTS,
+            "pagedown",
+            Some(ROVING),
+        ),
         Shortcut::new::<TextBigger>(
             "kit.text-bigger",
             "Bigger text",
