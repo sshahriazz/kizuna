@@ -2,8 +2,8 @@
 resolver = "3"
 # Members are globs so adding a module, contract, feature or app never edits this file
 # (no merge hotspot for parallel work). Layers and rules: docs/02-ARCHITECTURE.md §3.
-# Add "contracts/*", "modules/*", "client/*", "features/*" when their first crate lands.
-members = ["apps/*", "platform/*", "xtask"]
+# Add "modules/*" and "features/*" when their first crate lands.
+members = ["apps/*", "platform/*", "contracts/*", "client/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,15 +14,43 @@ publish = false
 [workspace.dependencies]
 # ── platform crates (path deps; layer rules enforced by `cargo xtask check-boundaries`)
 kizuna-build-info = { path = "platform/build-info" }
+kizuna-config = { path = "platform/config" }
+kizuna-health = { path = "platform/health" }
+# ── contracts
+kizuna-contract-health = { path = "contracts/health" }
+# ── client foundation
+kizuna-client-core = { path = "client/core" }
 
 # ── UI: GPUI from Zed's current published prerelease line, pinned exactly (pre-1.0, API moves)
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
 
+# ── server runtime and infrastructure clients (TLS: rustls + aws-lc-rs everywhere)
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres"] }
+# No `nkeys` feature: it pulls ed25519-dalek 2 → curve25519-dalek 4 (RUSTSEC-2026-0620, not
+# exploitable on stable, but unused here). Re-add for NKey/JWT auth once ed25519-dalek supports
+# curve25519-dalek ≥ 5.1. `aws-lc-rs` instead of `ring`: one TLS crypto backend everywhere.
+async-nats = { version = "0.53", default-features = false, features = [
+    "server_2_10", "server_2_11", "server_2_12", "server_2_14",
+    "aws-lc-rs", "jetstream", "kv", "websockets", "nuid",
+] }
+redis = { version = "1", default-features = false, features = ["tokio-comp", "aio"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2"] }
+object_store = { version = "0.14", default-features = false, features = ["aws"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+
+# ── client networking (blocking, off the UI thread)
+ureq = { version = "3", features = ["json"] }
+
 # ── general
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+tower = { version = "0.5", features = ["util"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

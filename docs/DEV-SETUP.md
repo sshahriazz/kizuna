@@ -95,11 +95,20 @@ Expected output ends with `ALL CHECKS PASSED` (16 checks: TLS on all 5 hosts, Op
 
 ```bash
 createdb kizuna_dev                              # in Postgres.app 18
-nats-server -js -sd ~/.kizuna/nats &             # local NATS with JetStream (or use wss://nats-dev.bitbound.app)
-valkey-server --maxmemory 128mb --maxmemory-policy allkeys-lfu &   # local L2 cache
+just nats                                        # local NATS WITH JetStream (Homebrew's service starts it without)
+brew services start valkey                       # local L2 cache (an installed Redis works too: same protocol)
 ```
 
-Once the server exists (Phase 0), `kizuna doctor` reads `~/.kizuna/secrets/dev/` and checks all of the above.
+Then check and run the server (config: `config/kizuna.dev.toml`; it names secrets, whose values come from `~/.kizuna/secrets/dev/`):
+
+```bash
+just doctor     # checks all 7 dependencies once; exit 1 if a required one fails
+just serve      # http://127.0.0.1:7400/livez and /readyz, probes every second
+just desktop    # splash: "Server: reachable/unreachable" + live dependency checklist
+just e2e        # builds, runs doctor, starts serve, asserts /livez and /readyz
+```
+
+Required dependencies (`/readyz` returns 503 without them): PostgreSQL ≥ 18, NATS with JetStream, OpenBao (unsealed). Optional ones (Valkey, OpenSearch, OpenObserve, S3) only mark the node **degraded**.
 
 ---
 

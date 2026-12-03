@@ -1099,6 +1099,7 @@ Not used: PG18's OAuth authentication. OpenBao dynamic credentials already cover
 
   *Growth:* add `synchronous_standby_names = 'ANY 1 (standby_a)'` for RPO 0, and PgBouncer only once several app nodes share a database.
 - **Pools:** one small `sqlx` pool per context (bulkheads). The total across all contexts is ≤ 30 connections at the design point (messaging 8, identity 3, jobs 4, the others 2 each). Each pool has acquire timeouts and a circuit breaker (Architecture §8).
+- **Driver:** `sqlx` everywhere (compile-time-checked SQL, built-in pool and per-module migrations; Apalis requires it). `tokio-postgres` (rust-postgres) is faster for raw throughput thanks to automatic pipelining; if Phase 6 profiling shows the message writer is the bottleneck, only the messaging module switches, behind its `MessageStore` port.
 - **Batching:** ChannelActor writes use multi-row `INSERT … SELECT unnest(…)`, one round trip per batch. Read-state updates are coalesced (1–2 s) by UserActor.
 
 ---

@@ -1,0 +1,47 @@
+# Kizuna server configuration: local development.
+#
+# Endpoints and the NAMES of secrets only. Secret values are resolved from the
+# environment, then from KEY=VALUE files in [secrets].dir (restored on a new
+# device with deploy/dokploy/scripts/pull-dev-secrets.sh, see docs/DEV-SETUP.md).
+
+[server]
+listen = "127.0.0.1:7400"
+
+[secrets]
+dir = "~/.kizuna/secrets/dev"
+
+# Local Postgres.app 18 (user = your macOS login).
+[postgres]
+url = "postgres://localhost:5432/kizuna_dev"
+min_major_version = 18
+
+# Local NATS with JetStream (`just nats`). To use the shared dev NATS instead:
+#   url = "wss://nats-dev.bitbound.app"
+#   user = "kizuna"
+#   password_secret = "NATS_PASSWORD"
+[nats]
+url = "nats://127.0.0.1:4222"
+
+# Local Valkey/Redis (the L2 cache; protocol-compatible).
+[valkey]
+url = "redis://127.0.0.1:6379"
+
+# Shared dev services on Dokploy (*-dev.bitbound.app).
+# Dev uses the OpenSearch admin account; a least-privilege search user arrives in Phase 12.
+[opensearch]
+url = "https://search-dev.bitbound.app"
+user = "admin"
+password_secret = "OPENSEARCH_ADMIN_PASSWORD"
+
+[openobserve]
+url = "https://observe-dev.bitbound.app"
+
+[openbao]
+url = "https://vault-dev.bitbound.app"
+
+[s3]
+endpoint = "https://s3-dev.bitbound.app"
+region = "us-east-1"
+bucket = "kizuna-dev-files"
+access_key_secret = "S3_APP_ACCESS_KEY"
+secret_key_secret = "S3_APP_SECRET_KEY"

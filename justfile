@@ -34,13 +34,39 @@ test:
 deny:
     cargo deny --log-level error check
 
-# Run the desktop client (debug build).
+# Run the desktop client (debug build). Polls KIZUNA_SERVER_URL (default http://127.0.0.1:7400).
 desktop:
     cargo run -p kizuna-desktop
 
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}
+
+# Run a server node: /livez, /readyz, dependency probes every second.
+serve:
+    cargo run -p kizuna-server -- serve
+
+# Check every dependency once (exit 1 if a required one fails).
+doctor:
+    cargo run -q -p kizuna-server -- doctor
+
+# Local NATS with JetStream (Homebrew's service starts it WITHOUT JetStream).
+nats:
+    mkdir -p ~/.kizuna/nats
+    nats-server -js -sd ~/.kizuna/nats -a 127.0.0.1 -p 4222 -m 8222
+
+# End-to-end: build, run `doctor`, start `serve`, assert /livez and /readyz over HTTP.
+e2e:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build -q -p kizuna-server
+    ./target/debug/kizuna doctor
+    ./target/debug/kizuna serve & pid=$!
+    trap 'kill $pid 2>/dev/null' EXIT
+    for _ in $(seq 1 100); do curl -sf -o /dev/null http://127.0.0.1:7400/livez && break; sleep 0.1; done
+    test "$(curl -s http://127.0.0.1:7400/livez)" = ok && echo "✓ /livez ok"
+    for _ in $(seq 1 50); do code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7400/readyz); [ "$code" = 200 ] && break; sleep 0.1; done
+    test "$code" = 200 && echo "✓ /readyz 200 ($(curl -s http://127.0.0.1:7400/readyz | python3 -c 'import sys,json; print(json.load(sys.stdin)["overall"])'))"
 
 # Optimised, shippable binaries in target/dist/.
 dist:
