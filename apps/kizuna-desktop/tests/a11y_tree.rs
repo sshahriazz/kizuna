@@ -115,6 +115,7 @@ mod macos {
         WindowOptions, px, size,
     };
     use kizuna_client_core::health::ServerStatus;
+    use kizuna_desktop::shell::ShellView;
     use kizuna_desktop::{AppIdentity, SplashView};
     use kizuna_ui_kit::a11y::{self, Snapshot};
     use kizuna_ui_kit::gallery::Gallery;
@@ -212,7 +213,9 @@ mod macos {
         });
     }
 
-    const SCREENS: [&str; 6] = [
+    const SCREENS: [&str; 8] = [
+        "shell",
+        "shell-details",
         "splash",
         "licences",
         "gallery-wide",
@@ -252,6 +255,20 @@ mod macos {
                 };
                 cx.open_window(options("Kizuna Gallery", width, 760.0, cx), |window, cx| {
                     cx.new(|cx| Gallery::new(window, cx))
+                })?
+                .into()
+            }
+            // The app shell, with default sizes (no saved state, so the
+            // snapshot is the same on every machine); then with the right
+            // panel open.
+            "shell" | "shell-details" => {
+                let details = name == "shell-details";
+                cx.open_window(options("Kizuna", 1200.0, 760.0, cx), move |window, cx| {
+                    let view = cx.new(|cx| ShellView::new(None, window, cx));
+                    if details {
+                        view.update(cx, |v, cx| v.toggle_right_panel(window, cx));
+                    }
+                    view
                 })?
                 .into()
             }

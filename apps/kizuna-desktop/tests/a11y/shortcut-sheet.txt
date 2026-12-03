@@ -432,86 +432,90 @@ Window "Kizuna Gallery"
     Button "Close keyboard shortcuts" · keys Escape · focusable
     List "Shortcuts"
       Heading "General" · level 3
-      ListItem "Show keyboard shortcuts: ⌘/" · 1 of 76 · keys Meta+/ · focusable
-      ListItem "Close or go back: Esc" · 2 of 76 · keys Escape · focusable
-      ListItem "Activate the focused control: Enter or Space" · 3 of 76 · focusable
+      ListItem "Show keyboard shortcuts: ⌘/" · 1 of 79 · keys Meta+/ · focusable
+      ListItem "Close or go back: Esc" · 2 of 79 · keys Escape · focusable
+      ListItem "Activate the focused control: Enter or Space" · 3 of 79 · focusable
       Heading "Lists, menus and options" · level 3
-      ListItem "Open the context menu: ⇧F10" · 4 of 76 · keys Shift+F10 · focusable
-      ListItem "Open the context menu (Menu key): not bound" · 5 of 76 · focusable
-      ListItem "Next item: ↓" · 6 of 76 · keys ArrowDown · focusable
-      ListItem "Previous item: ↑" · 7 of 76 · keys ArrowUp · focusable
-      ListItem "Next option: →" · 8 of 76 · keys ArrowRight · focusable
-      ListItem "Previous option: ←" · 9 of 76 · keys ArrowLeft · focusable
-      ListItem "First item: Home" · 10 of 76 · keys Home · focusable
-      ListItem "Last item: End" · 11 of 76 · keys End · focusable
-      ListItem "A screenful up: Page then Up" · 12 of 76 · keys PageUp · focusable
-      ListItem "A screenful down: Page then Down" · 13 of 76 · keys PageDown · focusable
-      ListItem "Open submenu: →" · 14 of 76 · keys ArrowRight · focusable
-      ListItem "Close submenu: ←" · 15 of 76 · keys ArrowLeft · focusable
-      ListItem "Jump to an item: type its first letters" · 16 of 76 · focusable
+      ListItem "Open the context menu: ⇧F10" · 4 of 79 · keys Shift+F10 · focusable
+      ListItem "Open the context menu (Menu key): not bound" · 5 of 79 · focusable
+      ListItem "Next item: ↓" · 6 of 79 · keys ArrowDown · focusable
+      ListItem "Previous item: ↑" · 7 of 79 · keys ArrowUp · focusable
+      ListItem "Next option: →" · 8 of 79 · keys ArrowRight · focusable
+      ListItem "Previous option: ←" · 9 of 79 · keys ArrowLeft · focusable
+      ListItem "First item: Home" · 10 of 79 · keys Home · focusable
+      ListItem "Last item: End" · 11 of 79 · keys End · focusable
+      ListItem "A screenful up: Page then Up" · 12 of 79 · keys PageUp · focusable
+      ListItem "A screenful down: Page then Down" · 13 of 79 · keys PageDown · focusable
+      ListItem "Open submenu: →" · 14 of 79 · keys ArrowRight · focusable
+      ListItem "Close submenu: ←" · 15 of 79 · keys ArrowLeft · focusable
+      ListItem "Jump to an item: type its first letters" · 16 of 79 · focusable
       Heading "Moving around" · level 3
-      ListItem "Next control: ⇥" · 17 of 76 · keys Tab · focusable
-      ListItem "Previous control: ⇧⇥" · 18 of 76 · keys Shift+Tab · focusable
-      ListItem "Next pane: F6" · 19 of 76 · keys F6 · focusable
-      ListItem "Previous pane: ⇧F6" · 20 of 76 · keys Shift+F6 · focusable
+      ListItem "Next control: ⇥" · 17 of 79 · keys Tab · focusable
+      ListItem "Previous control: ⇧⇥" · 18 of 79 · keys Shift+Tab · focusable
+      ListItem "Next pane: F6" · 19 of 79 · keys F6 · focusable
+      ListItem "Previous pane: ⇧F6" · 20 of 79 · keys Shift+F6 · focusable
       Heading "Accessibility" · level 3
-      ListItem "Bigger text: ⌘=" · 21 of 76 · keys Meta+= · focusable
-      ListItem "Smaller text: ⌘-" · 22 of 76 · keys Meta+- · focusable
-      ListItem "Text size as the system's: ⌘0" · 23 of 76 · keys Meta+0 · focusable
-      ListItem "Accessibility inspector: ⌥⌘I" · 24 of 76 · keys Alt+Meta+I · focusable
+      ListItem "Bigger text: ⌘=" · 21 of 79 · keys Meta+= · focusable
+      ListItem "Smaller text: ⌘-" · 22 of 79 · keys Meta+- · focusable
+      ListItem "Text size as the system's: ⌘0" · 23 of 79 · keys Meta+0 · focusable
+      ListItem "Accessibility inspector: ⌥⌘I" · 24 of 79 · keys Alt+Meta+I · focusable
+      Heading "Layout" · level 3
+      ListItem "Show or hide the sidebar: ⇧⌘D" · 25 of 79 · keys Shift+Meta+D · focusable
+      ListItem "Show or hide the right panel: ⌘." · 26 of 79 · keys Meta+. · focusable
       Heading "Text editing" · level 3
-      ListItem "Previous character: ←" · 25 of 76 · keys ArrowLeft · focusable
-      ListItem "Next character: →" · 26 of 76 · keys ArrowRight · focusable
-      ListItem "Line above: ↑" · 27 of 76 · keys ArrowUp · focusable
-      ListItem "Line below: ↓" · 28 of 76 · keys ArrowDown · focusable
-      ListItem "Select previous character: ⇧←" · 29 of 76 · keys Shift+ArrowLeft · focusable
-      ListItem "Select next character: ⇧→" · 30 of 76 · keys Shift+ArrowRight · focusable
-      ListItem "Select line above: ⇧↑" · 31 of 76 · keys Shift+ArrowUp · focusable
-      ListItem "Select line below: ⇧↓" · 32 of 76 · keys Shift+ArrowDown · focusable
-      ListItem "Previous word: ⌥←" · 33 of 76 · keys Alt+ArrowLeft · focusable
-      ListItem "Next word: ⌥→" · 34 of 76 · keys Alt+ArrowRight · focusable
-      ListItem "Select previous word: ⌥⇧←" · 35 of 76 · keys Alt+Shift+ArrowLeft · focusable
-      ListItem "Select next word: ⌥⇧→" · 36 of 76 · keys Alt+Shift+ArrowRight · focusable
-      ListItem "Start of line: ⌘←" · 37 of 76 · keys Meta+ArrowLeft · focusable
-      ListItem "End of line: ⌘→" · 38 of 76 · keys Meta+ArrowRight · focusable
-      ListItem "Select to start of line: ⇧⌘←" · 39 of 76 · keys Shift+Meta+ArrowLeft · focusable
-      ListItem "Select to end of line: ⇧⌘→" · 40 of 76 · keys Shift+Meta+ArrowRight · focusable
-      ListItem "Start of text: ⌘↑" · 41 of 76 · keys Meta+ArrowUp · focusable
-      ListItem "End of text: ⌘↓" · 42 of 76 · keys Meta+ArrowDown · focusable
-      ListItem "Select to start of text: ⇧⌘↑" · 43 of 76 · keys Shift+Meta+ArrowUp · focusable
-      ListItem "Select to end of text: ⇧⌘↓" · 44 of 76 · keys Shift+Meta+ArrowDown · focusable
-      ListItem "Delete previous character: ⌫" · 45 of 76 · keys Backspace · focusable
-      ListItem "Delete next character: ⌦" · 46 of 76 · keys Delete · focusable
-      ListItem "Delete previous word: ⌥⌫" · 47 of 76 · keys Alt+Backspace · focusable
-      ListItem "Delete next word: ⌥⌦" · 48 of 76 · keys Alt+Delete · focusable
-      ListItem "Delete to start of line: ⌘⌫" · 49 of 76 · keys Meta+Backspace · focusable
-      ListItem "New line or send: ↩" · 50 of 76 · keys Enter · focusable
-      ListItem "New line: ⇧↩" · 51 of 76 · keys Shift+Enter · focusable
-      ListItem "Nest list item: ⇥" · 52 of 76 · keys Tab · focusable
-      ListItem "Un-nest list item: ⇧⇥" · 53 of 76 · keys Shift+Tab · focusable
-      ListItem "Select all: ⌘A" · 54 of 76 · keys Meta+A · focusable
-      ListItem "Copy: ⌘C" · 55 of 76 · keys Meta+C · focusable
-      ListItem "Cut: ⌘X" · 56 of 76 · keys Meta+X · focusable
-      ListItem "Paste: ⌘V" · 57 of 76 · keys Meta+V · focusable
-      ListItem "Paste as plain text: ⇧⌘V" · 58 of 76 · keys Shift+Meta+V · focusable
-      ListItem "Undo: ⌘Z" · 59 of 76 · keys Meta+Z · focusable
-      ListItem "Redo: ⇧⌘Z" · 60 of 76 · keys Shift+Meta+Z · focusable
+      ListItem "Previous character: ←" · 27 of 79 · keys ArrowLeft · focusable
+      ListItem "Next character: →" · 28 of 79 · keys ArrowRight · focusable
+      ListItem "Line above: ↑" · 29 of 79 · keys ArrowUp · focusable
+      ListItem "Line below: ↓" · 30 of 79 · keys ArrowDown · focusable
+      ListItem "Select previous character: ⇧←" · 31 of 79 · keys Shift+ArrowLeft · focusable
+      ListItem "Select next character: ⇧→" · 32 of 79 · keys Shift+ArrowRight · focusable
+      ListItem "Select line above: ⇧↑" · 33 of 79 · keys Shift+ArrowUp · focusable
+      ListItem "Select line below: ⇧↓" · 34 of 79 · keys Shift+ArrowDown · focusable
+      ListItem "Previous word: ⌥←" · 35 of 79 · keys Alt+ArrowLeft · focusable
+      ListItem "Next word: ⌥→" · 36 of 79 · keys Alt+ArrowRight · focusable
+      ListItem "Select previous word: ⌥⇧←" · 37 of 79 · keys Alt+Shift+ArrowLeft · focusable
+      ListItem "Select next word: ⌥⇧→" · 38 of 79 · keys Alt+Shift+ArrowRight · focusable
+      ListItem "Start of line: ⌘←" · 39 of 79 · keys Meta+ArrowLeft · focusable
+      ListItem "End of line: ⌘→" · 40 of 79 · keys Meta+ArrowRight · focusable
+      ListItem "Select to start of line: ⇧⌘←" · 41 of 79 · keys Shift+Meta+ArrowLeft · focusable
+      ListItem "Select to end of line: ⇧⌘→" · 42 of 79 · keys Shift+Meta+ArrowRight · focusable
+      ListItem "Start of text: ⌘↑" · 43 of 79 · keys Meta+ArrowUp · focusable
+      ListItem "End of text: ⌘↓" · 44 of 79 · keys Meta+ArrowDown · focusable
+      ListItem "Select to start of text: ⇧⌘↑" · 45 of 79 · keys Shift+Meta+ArrowUp · focusable
+      ListItem "Select to end of text: ⇧⌘↓" · 46 of 79 · keys Shift+Meta+ArrowDown · focusable
+      ListItem "Delete previous character: ⌫" · 47 of 79 · keys Backspace · focusable
+      ListItem "Delete next character: ⌦" · 48 of 79 · keys Delete · focusable
+      ListItem "Delete previous word: ⌥⌫" · 49 of 79 · keys Alt+Backspace · focusable
+      ListItem "Delete next word: ⌥⌦" · 50 of 79 · keys Alt+Delete · focusable
+      ListItem "Delete to start of line: ⌘⌫" · 51 of 79 · keys Meta+Backspace · focusable
+      ListItem "New line or send: ↩" · 52 of 79 · keys Enter · focusable
+      ListItem "New line: ⇧↩" · 53 of 79 · keys Shift+Enter · focusable
+      ListItem "Nest list item: ⇥" · 54 of 79 · keys Tab · focusable
+      ListItem "Un-nest list item: ⇧⇥" · 55 of 79 · keys Shift+Tab · focusable
+      ListItem "Select all: ⌘A" · 56 of 79 · keys Meta+A · focusable
+      ListItem "Copy: ⌘C" · 57 of 79 · keys Meta+C · focusable
+      ListItem "Cut: ⌘X" · 58 of 79 · keys Meta+X · focusable
+      ListItem "Paste: ⌘V" · 59 of 79 · keys Meta+V · focusable
+      ListItem "Paste as plain text: ⇧⌘V" · 60 of 79 · keys Shift+Meta+V · focusable
+      ListItem "Undo: ⌘Z" · 61 of 79 · keys Meta+Z · focusable
+      ListItem "Redo: ⇧⌘Z" · 62 of 79 · keys Shift+Meta+Z · focusable
       Heading "Formatting" · level 3
-      ListItem "Bold: ⌘B" · 61 of 76 · keys Meta+B · focusable
-      ListItem "Italic: ⌘I" · 62 of 76 · keys Meta+I · focusable
-      ListItem "Strikethrough: ⇧⌘X" · 63 of 76 · keys Shift+Meta+X · focusable
-      ListItem "Inline code: ⌘E" · 64 of 76 · keys Meta+E · focusable
-      ListItem "Spoiler: not bound" · 65 of 76 · focusable
-      ListItem "Bulleted list: ⇧⌘8" · 66 of 76 · keys Shift+Meta+8 · focusable
-      ListItem "Numbered list: ⇧⌘7" · 67 of 76 · keys Shift+Meta+7 · focusable
-      ListItem "Quote: ⇧⌘9" · 68 of 76 · keys Shift+Meta+9 · focusable
-      ListItem "Code block: ⌥⇧⌘C" · 69 of 76 · keys Alt+Shift+Meta+C · focusable
-      ListItem "Add or edit link: ⌘K" · 70 of 76 · keys Meta+K · focusable
+      ListItem "Bold: ⌘B" · 63 of 79 · keys Meta+B · focusable
+      ListItem "Italic: ⌘I" · 64 of 79 · keys Meta+I · focusable
+      ListItem "Strikethrough: ⇧⌘X" · 65 of 79 · keys Shift+Meta+X · focusable
+      ListItem "Inline code: ⌘E" · 66 of 79 · keys Meta+E · focusable
+      ListItem "Spoiler: not bound" · 67 of 79 · focusable
+      ListItem "Bulleted list: ⇧⌘8" · 68 of 79 · keys Shift+Meta+8 · focusable
+      ListItem "Numbered list: ⇧⌘7" · 69 of 79 · keys Shift+Meta+7 · focusable
+      ListItem "Quote: ⇧⌘9" · 70 of 79 · keys Shift+Meta+9 · focusable
+      ListItem "Code block: ⌥⇧⌘C" · 71 of 79 · keys Alt+Shift+Meta+C · focusable
+      ListItem "Add or edit link: ⌘K" · 72 of 79 · keys Meta+K · focusable
       Heading "Blocks and menus" · level 3
-      ListItem "Move block up: ⌥⇧↑" · 71 of 76 · keys Alt+Shift+ArrowUp · focusable
-      ListItem "Move block down: ⌥⇧↓" · 72 of 76 · keys Alt+Shift+ArrowDown · focusable
-      ListItem "Duplicate block: ⌘D" · 73 of 76 · keys Meta+D · focusable
-      ListItem "Move to the formatting toolbar: ⌥F10" · 74 of 76 · keys Alt+F10 · focusable
+      ListItem "Move block up: ⌥⇧↑" · 73 of 79 · keys Alt+Shift+ArrowUp · focusable
+      ListItem "Move block down: ⌥⇧↓" · 74 of 79 · keys Alt+Shift+ArrowDown · focusable
+      ListItem "Duplicate block: ⌘D" · 75 of 79 · keys Meta+D · focusable
+      ListItem "Move to the formatting toolbar: ⌥F10" · 76 of 79 · keys Alt+F10 · focusable
       Heading "Application" · level 3
-      ListItem "Quit Kizuna: ⌘Q" · 75 of 76 · keys Meta+Q · focusable
-      ListItem "Open the Gallery: ⇧⌘G" · 76 of 76 · keys Shift+Meta+G · focusable
+      ListItem "Quit Kizuna: ⌘Q" · 77 of 79 · keys Meta+Q · focusable
+      ListItem "Open the Gallery: ⇧⌘G" · 78 of 79 · keys Shift+Meta+G · focusable
+      ListItem "Server status and diagnostics: not bound" · 79 of 79 · focusable

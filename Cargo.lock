@@ -3656,6 +3656,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "kizuna-contract-health",
+ "serde",
  "serde_json",
  "ureq",
 ]
@@ -3781,6 +3782,7 @@ dependencies = [
  "gpui-pre-platform",
  "kizuna-rich-text",
  "log",
+ "serde",
  "serde_json",
 ]
 

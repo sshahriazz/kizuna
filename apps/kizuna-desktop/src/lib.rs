@@ -7,12 +7,16 @@
 //! Slice 0.5: Diagnostics → "Open-source licences" ([`licences`]).
 //! Slice 1.2: every shortcut lives in the kit's registry; ⌘/ shows them all
 //! (also Help → Keyboard Shortcuts); the licences list has type-ahead.
+//! Slice 1.9: the main window is the app [`shell`] (rail, sidebar, main pane,
+//! right panel; sizes saved between runs). The splash with the server status
+//! and Diagnostics opens from Window → Server status (or `--splash`).
 //! Phase 1 moves this into `features/onboarding` on top of `client/ui-kit`.
 
 pub mod clipboard;
 pub mod licences;
 pub mod logging;
 pub mod os_access;
+pub mod shell;
 
 use std::time::Duration;
 
@@ -41,7 +45,9 @@ actions!(
         /// Quit Kizuna.
         Quit,
         /// Open the design-system Gallery window.
-        OpenGallery
+        OpenGallery,
+        /// Open the server status and Diagnostics window.
+        OpenServerStatus
     ]
 );
 
@@ -993,6 +999,13 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "secondary-shift-g",
             None,
         ),
+        Shortcut::new::<OpenServerStatus>(
+            "app.server-status",
+            "Server status and diagnostics",
+            APP,
+            "",
+            None,
+        ),
     ]
 }
 
@@ -1004,9 +1017,11 @@ pub fn init(cx: &mut App) {
 }
 
 /// Starts the desktop application and blocks until it quits.
-/// `--gallery` opens the design-system Gallery instead of the splash.
+/// `--gallery` opens the design-system Gallery instead of the shell,
+/// `--splash` the server status window.
 pub fn run() {
     let gallery_only = std::env::args().skip(1).any(|a| a == "--gallery");
+    let splash_only = std::env::args().skip(1).any(|a| a == "--splash");
     logging::init();
     gpui_platform::application().run(move |cx: &mut App| {
         // A GPUI build without a real text system (e.g. `font-kit` off on macOS)
@@ -1029,6 +1044,11 @@ pub fn run() {
                 log::error!("opening the Gallery: {err:#}");
             }
         });
+        cx.on_action(|_: &OpenServerStatus, cx: &mut App| {
+            if let Err(err) = open_splash(cx) {
+                log::error!("opening the server status: {err:#}");
+            }
+        });
         cx.set_menus(vec![
             Menu {
                 name: "Kizuna".into(),
@@ -1037,7 +1057,10 @@ pub fn run() {
             },
             Menu {
                 name: "Window".into(),
-                items: vec![MenuItem::action("Gallery", OpenGallery)],
+                items: vec![
+                    MenuItem::action("Server status", OpenServerStatus),
+                    MenuItem::action("Gallery", OpenGallery),
+                ],
                 disabled: false,
             },
             // Menus show each action's keys from the registry's bindings.
@@ -1064,42 +1087,86 @@ pub fn run() {
             return;
         }
 
-        let identity = AppIdentity::current();
-        let title: SharedString = identity.window_title().into();
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(640.), px(640.)),
-                cx,
-            ))),
-            window_min_size: Some(kizuna_ui_kit::responsive::window_min_size()),
-            titlebar: Some(TitlebarOptions {
-                title: Some(title),
-                ..Default::default()
-            }),
-            ..Default::default()
+        let opened = if splash_only {
+            open_splash(cx)
+        } else {
+            open_shell(cx)
         };
-
-        let server_url = server_url_from_env();
-        let opened = cx.open_window(options, |window, cx| {
-            let view = cx.new(|cx| SplashView::polling(identity, server_url, cx));
-            // Follow the OS light/dark appearance for as long as the window lives.
-            // …and the OS accessibility settings and text size (⌘+ / ⌘−).
-            view.update(cx, |_, cx| {
-                kizuna_ui_kit::theme::follow_system_appearance(window, cx).detach();
-                a11y::follow(window, cx).detach();
-            });
-            // Keyboard navigation (Tab / Shift-Tab) starts from the window root.
-            let root = view.read(cx).root_focus().clone();
-            window.focus(&root, cx);
-            view
-        });
         if let Err(err) = opened {
             eprintln!("kizuna-desktop: failed to open the main window: {err:#}");
             cx.quit();
         }
         cx.activate(true);
     });
+}
+
+/// The main window: the app shell, with pane sizes from the last run.
+///
+/// # Errors
+/// If the window can't be opened.
+pub fn open_shell(cx: &mut App) -> gpui::Result<()> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(1200.), px(800.)),
+            cx,
+        ))),
+        window_min_size: Some(kizuna_ui_kit::responsive::window_min_size()),
+        titlebar: Some(TitlebarOptions {
+            title: Some(AppIdentity::current().name.into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let prefs = kizuna_client_core::prefs::Prefs::app();
+    if prefs.is_none() {
+        log::warn!("no home folder: pane sizes won't be saved");
+    }
+    cx.open_window(options, move |window, cx| {
+        let view = cx.new(|cx| shell::ShellView::new(prefs, window, cx));
+        let root = view.read(cx).root_focus().clone();
+        window.focus(&root, cx);
+        view
+    })?;
+    Ok(())
+}
+
+/// The server status window (the splash, with Diagnostics).
+///
+/// # Errors
+/// If the window can't be opened.
+pub fn open_splash(cx: &mut App) -> gpui::Result<()> {
+    let identity = AppIdentity::current();
+    let title: SharedString = identity.window_title().into();
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(640.), px(640.)),
+            cx,
+        ))),
+        window_min_size: Some(kizuna_ui_kit::responsive::window_min_size()),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let server_url = server_url_from_env();
+    cx.open_window(options, |window, cx| {
+        let view = cx.new(|cx| SplashView::polling(identity, server_url, cx));
+        // Follow the OS light/dark appearance for as long as the window lives.
+        // …and the OS accessibility settings and text size (⌘+ / ⌘−).
+        view.update(cx, |_, cx| {
+            kizuna_ui_kit::theme::follow_system_appearance(window, cx).detach();
+            a11y::follow(window, cx).detach();
+        });
+        // Keyboard navigation (Tab / Shift-Tab) starts from the window root.
+        let root = view.read(cx).root_focus().clone();
+        window.focus(&root, cx);
+        view
+    })?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 
 The delivery plan, phase by phase and slice by slice, with live status. This file is the **single source of truth** for what is done and what comes next. The reasoning behind each piece lives in the design docs ([software design](docs/01-SOFTWARE-DESIGN.md), [architecture](docs/02-ARCHITECTURE.md), [database](docs/03-DATABASE-DESIGN.md), [design language](docs/04-DESIGN-LANGUAGE.md)).
 
-**Progress:** 13 of 93 numbered slices done · current: **slice 1.9**
+**Progress:** 14 of 93 numbered slices done · current: **slice 1.10**
 
 **Status legend:** ✅ Done · 🚧 In progress · 🟡 Partly done · ⬜ To do
 
@@ -69,7 +69,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 | ✅ Done | 1.6 | **Overlay and focus layers** | Gallery: menu, context menu, popover, tooltip, dialog, sheet, toast | none | One overlay system: anchored positioning that flips at window edges, stacking order by elevation, Esc / click-outside dismissal, focus moved in and restored out, `aria-modal`-equivalent for dialogs, toasts announced politely (live region). **Test:** open/close every overlay by keyboard only; focus returns to the trigger |
 | ✅ Done | 1.7 | Core components | Gallery page per component, every state (all keyboard-operable, all labelled) | none | Component tests: focus, keyboard, disabled, a11y snapshot, motion respects reduce-motion |
 | ✅ Done | 1.8 | VirtualList | Gallery: 100k mock messages, anchored scroll, prepend without jump | none | Bench: no frame > 16 ms; prepend keeps the anchor; screen readers get position-in-set ("message 3,412 of 100,000") without materialising all rows; arrow-key navigation between messages |
-| ⬜ To do | 1.9 | App shell | Rail, sidebar, main and right panel; resizable (by keyboard too), collapsible, sizes persisted | none | Layout tests; sizes restored after restart; F6 region cycling works across the real shell |
+| ✅ Done | 1.9 | App shell | Rail, sidebar, main and right panel; resizable (by keyboard too), collapsible, sizes persisted | none | Layout tests; sizes restored after restart; F6 region cycling works across the real shell |
 | ⬜ To do | 1.10 | Mock screens | Every screen in §6.3 navigable with mock data, all states, **keyboard-only** | none | Screen-inventory checklist 100 %; navigation tests; a11y snapshot per screen |
 | ⬜ To do | 1.11 | Backend trait and MockBackend | Dev menu: simulate offline / latency / errors / server restart | none | Views show the right banners and states under each simulation; status changes are announced to screen readers |
 

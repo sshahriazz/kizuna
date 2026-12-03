@@ -12,6 +12,8 @@ log.workspace = true
 gpui.workspace = true
 # The editor's model: document, editing, paste (slice 1.4).
 kizuna-rich-text.workspace = true
+# Pane sizes saved between runs (slice 1.9).
+serde.workspace = true
 # Reads GPUI's accessibility-tree dump (slice 1.3).
 serde_json.workspace = true
 

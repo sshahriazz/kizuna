@@ -21,6 +21,9 @@
 //! on screen, keep their place when history is prepended, and tell screen
 //! readers each row's position in the whole set).
 //!
+//! Slice 1.9: [`shell`] (the app shell's pane layout for every window size,
+//! and splitters that resize panes by pointer and keyboard).
+//!
 //! Slice 1.4: [`text_editor`] (text fields and the Notion-style rich-text
 //! editor, on `kizuna-rich-text`) and the [`clipboard`] it reads and writes.
 
@@ -40,6 +43,7 @@ pub mod motion;
 pub mod overlay;
 pub mod responsive;
 pub mod scroll;
+pub mod shell;
 pub mod shortcut_sheet;
 pub mod shortcuts;
 pub mod status;
@@ -248,6 +252,7 @@ pub fn init(cx: &mut App) {
     cx.on_action(|_: &TextReset, cx: &mut App| a11y::set_text_scale(None, cx));
     shortcuts::register(cx, shortcuts());
     shortcuts::register(cx, menu::shortcuts());
+    shortcuts::register(cx, shell::shortcuts());
     shortcuts::register(cx, text_editor::shortcuts());
     shortcuts::apply(cx);
 }

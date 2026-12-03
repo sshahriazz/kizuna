@@ -1,0 +1,34 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "Kizuna" · selected · 1 of 3 · focusable
+      ListBoxOption "Design guild" · 2 of 3 · focusable
+      ListBoxOption "Open source" · 3 of 3 · focusable
+  Navigation "Sidebar" · focusable
+    ListBox "Channels"
+      ListBoxOption "# general" · 1 of 6 · focusable
+      ListBoxOption "# design" · selected · 2 of 6 · focusable
+      ListBoxOption "# dev-ops" · 3 of 6 · focusable
+      ListBoxOption "# deploys" · 4 of 6 · focusable
+      ListBoxOption "# music" · 5 of 6 · focusable
+      ListBoxOption "# random" · 6 of 6 · focusable
+  Splitter "Sidebar width" · focusable
+  Main "# design"
+    Heading "# design" · level 1
+    Label "Made-up messages for the shell"
+    Button "Channel details" · collapsed · focusable
+    List "Messages in #design" · focusable
+      ListItem "Priya Raman, 20:56, Flaky please lunch before moved can look review here look test doc good flaky moved review today tha…" · 99989 of 100000
+      ListItem "Mei Chen, 20:58, I it before today ship to." · 99990 of 100000
+      ListItem "Mei Chen, 21:00, For ship to design to test moved should build my design I notes a." · 99991 of 100000
+      ListItem "Mei Chen, 21:02, Can review should three is three ready green review deploy is." · 99992 of 100000
+      ListItem "Priya Raman, 21:04, I looks doc review again a take to doc can lunch fixing a server before ship someone good here lunch…" · 99993 of 100000
+      ListItem "Priya Raman, 21:06, On take ready thanks should to fixing on change is is review review here staging looks." · 99994 of 100000
+      ListItem "Mei Chen, 21:08, Please can a change moved someone my green fixing doc for deploy here should tomorrow it." · 99995 of 100000
+      ListItem "Mei Chen, 21:10, Today please my take doc we looks for server is review." · 99996 of 100000
+      ListItem "Mateo Silva, 21:12, Looks good meeting test build to I my look for a doc it please someone look it is green take ship th…" · 99997 of 100000
+      ListItem "Mateo Silva, 21:14, To review here is fixing." · 99998 of 100000
+      ListItem "Mateo Silva, 21:16, Should to ready I test a my ready tomorrow to my can we the design three." · 99999 of 100000
+      ListItem "Lukas Becker, 21:18, Lunch is on moved test moved look server change today design is ready the fixing for a flaky deploy…" · 100000 of 100000
+    MultilineTextInput "Message" · collapsed · focusable
+      TextRun ""
