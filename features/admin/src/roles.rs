@@ -17,18 +17,26 @@
 use std::collections::HashMap;
 
 use gpui::{
-    App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, Role as AxRole, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+    App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Render, Role as AxRole, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
+use kizuna_ui_kit::badge;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card::{self, list_box};
+use kizuna_ui_kit::choice::check_cell;
 use kizuna_ui_kit::choice::switch;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::layout::{columns, page_body};
+use kizuna_ui_kit::list_item::list_item;
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::segmented::swatch;
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
     ActiveTheme, FocusGlow, SelectFirst, SelectLast, SelectNext, SelectPrev, TextEditor,
     TextEditorEvent, Theme, TypographyExt, form, typography,
@@ -50,16 +58,7 @@ pub struct DraggedRole {
 
 impl Render for DraggedRole {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = cx.theme().colors;
-        div()
-            .px(px(space::S3))
-            .py(px(space::S1_5))
-            .rounded(px(radius::MD))
-            .bg(c.bg_overlay)
-            .border_1()
-            .border_color(c.border_subtle)
-            .type_style(&typography::BODY_STRONG)
-            .child(self.name.clone())
+        card::drag_ghost(self.name.clone(), cx.theme())
     }
 }
 
@@ -327,84 +326,49 @@ impl Roles {
                 } else {
                     format!("{} members", thousands(n))
                 };
-                div()
-                    .id(("role", i))
-                    .debug_selector(move || format!("role-{i}"))
-                    .role(AxRole::ListBoxOption)
-                    .aria_label(format!("{}, {members}", r.name))
-                    .aria_selected(active)
-                    .aria_position_in_set(i + 1)
-                    .aria_size_of_set(len)
-                    .when(active, |d| d.aria_active_descendant().bg(c.bg_selected))
-                    .h(px(40.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .px(px(space::S2))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .when(!owner, |d| {
-                        d.on_drag(
-                            DraggedRole {
-                                from: i,
-                                name: r.name.clone(),
-                            },
-                            |dragged, _, _, cx| cx.new(|_| dragged.clone()),
-                        )
-                    })
-                    .drag_over::<DraggedRole>(move |style, _, _, _| {
-                        style.border_t_2().border_color(c.accent_solid)
-                    })
-                    .on_drop(cx.listener(move |v, dragged: &DraggedRole, window, cx| {
-                        v.move_role(dragged.from, i, window, cx);
-                    }))
-                    .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
-                        if let ClickEvent::Mouse(_) = e {
-                            v.choose(i, w, cx);
-                            w.focus(&v.list, cx);
-                        }
-                    }))
-                    .child(
-                        div()
-                            .w(px(12.0))
-                            .text_color(c.text_muted)
-                            .type_style(&typography::SMALL)
-                            .child(if owner { "" } else { "⠿" }),
+                list_item(
+                    ("role", i),
+                    AxRole::ListBoxOption,
+                    format!("{}, {members}", r.name),
+                )
+                .debug_selector(move || format!("role-{i}"))
+                .selected(active)
+                .current(active)
+                .aria_position_in_set(i + 1)
+                .aria_size_of_set(len)
+                .when(!owner, |d| {
+                    d.on_drag(
+                        DraggedRole {
+                            from: i,
+                            name: r.name.clone(),
+                        },
+                        |dragged, _, _, cx| cx.new(|_| dragged.clone()),
                     )
-                    .child(
-                        div()
-                            .size(px(10.0))
-                            .rounded_full()
-                            .bg(r.colour.color(theme)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_primary)
-                            .child(r.name.clone()),
-                    )
-                    .when(owner, |d| d.child(icon::icon(Icon::Lock, c.text_muted)))
-                    .child(ui::muted(members, theme))
+                })
+                // The drop line: where the dragged role lands.
+                .drag_over::<DraggedRole>(move |style, _, _, _| {
+                    style.border_t_2().border_color(c.accent_solid)
+                })
+                .on_drop(cx.listener(move |v, dragged: &DraggedRole, window, cx| {
+                    v.move_role(dragged.from, i, window, cx);
+                }))
+                .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
+                    if let ClickEvent::Mouse(_) = e {
+                        v.choose(i, w, cx);
+                        w.focus(&v.list, cx);
+                    }
+                }))
+                .child(text::muted(if owner { "" } else { "⠿" }, theme).w(px(12.0)))
+                .child(badge::dot(r.colour.color(theme), 10.0))
+                .child(div().flex_1().min_w_0().truncate().child(r.name.clone()))
+                .when(owner, |d| d.child(icon::icon(Icon::Lock, c.text_muted)))
+                .child(text::muted(members, theme))
             })
             .collect();
-        div()
-            .id("role-list")
+        list_box("role-list", "Roles, most powerful first", theme)
             .track_focus(&self.list)
             .key_context(ROLE_LIST_CONTEXT)
             .role(AxRole::ListBox)
-            .aria_label("Roles, most powerful first")
-            .flex()
-            .flex_col()
-            .gap(px(space::S0_5))
-            .p(px(space::S1))
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(c.border_subtle)
-            .focus_glow_on(theme, c.bg_app)
             .on_action(cx.listener(|v, _: &SelectNext, w, cx| {
                 let next = v.active + 1;
                 v.choose(next, w, cx);
@@ -429,7 +393,6 @@ impl Roles {
     }
 
     fn editor(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let c = theme.colors;
         let Some(role) = self.admin.read(cx).roles.get(self.active).cloned() else {
             return div();
         };
@@ -439,40 +402,11 @@ impl Roles {
             .map(|(i, s)| {
                 let on = *s == role.colour;
                 let handle = self.swatches.handle(i);
-                div()
-                    .id(("swatch", i))
-                    .track_focus(&handle)
-                    .role(AxRole::RadioButton)
-                    .aria_label(s.label())
-                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                swatch(("swatch", i), s.color(theme), s.label(), on)
+                    .focusable(&handle)
                     .aria_position_in_set(i + 1)
                     .aria_size_of_set(Swatch::ALL.len())
-                    .size(px(28.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .border_2()
-                    .border_color(if on {
-                        c.text_primary
-                    } else {
-                        gpui::transparent_black()
-                    })
-                    .cursor_pointer()
-                    .focus_glow_on(theme, c.bg_app)
                     .on_click(cx.listener(move |v, _, _, cx| v.set_colour(i, cx)))
-                    .child(
-                        div()
-                            .size(px(20.0))
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(s.color(theme))
-                            .when(on, |d| {
-                                d.child(icon::icon(Icon::Check, c.text_on_avatar).size(px(12.0)))
-                            }),
-                    )
             })
             .collect();
         let swatches = focus::roving(
@@ -481,6 +415,7 @@ impl Roles {
                 .role(AxRole::RadioGroup)
                 .aria_label("Colour")
                 .flex()
+                .flex_wrap()
                 .gap(px(space::S1))
                 .children(swatches),
             Axis::Horizontal,
@@ -496,37 +431,29 @@ impl Roles {
         } else {
             "People who have it lose its permissions."
         };
-        ui::card(theme)
-            .p(px(space::S4))
+        card::panel(theme)
             .gap(px(space::S4))
             .flex_1()
             .min_w_0()
-            .child(ui::section(
+            .child(heading::section_heading(
                 "role-editor-title",
                 format!("Edit {}", role.name),
                 theme,
             ))
             .child(form::field("Name", self.name.clone(), theme))
             .child(form::field("Colour", swatches, theme))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::S1))
-                    .child(
-                        switch(
-                            "role-mention",
-                            "Anyone can mention this role",
-                            role.mentionable,
-                            &self.mention,
-                        )
-                        .on_click(cx.listener(|v, _, _, cx| v.toggle_mention(cx))),
-                    )
-                    .child(ui::muted(
-                        format!("@{} notifies everyone who has it.", role.name),
-                        theme,
-                    )),
-            )
+            .child(form::with_hint(
+                switch(
+                    "role-mention",
+                    "Anyone can mention this role",
+                    role.mentionable,
+                    &self.mention,
+                )
+                .on_click(cx.listener(|v, _, _, cx| v.toggle_mention(cx))),
+                "role-mention-hint",
+                format!("@{} notifies everyone who has it.", role.name),
+                theme,
+            ))
             .child(
                 div()
                     .flex()
@@ -544,7 +471,7 @@ impl Roles {
                         .disabled(!deletable)
                         .on_click(cx.listener(|v, _, w, cx| v.delete_active(w, cx))),
                     )
-                    .child(ui::muted(why, theme)),
+                    .child(text::muted(why, theme)),
             )
     }
 
@@ -580,16 +507,8 @@ impl Roles {
                     .flex_col()
                     .items_center()
                     .gap(px(space::S0_5))
-                    .child(div().size(px(8.0)).rounded_full().bg(r.colour.color(theme)))
-                    .child(
-                        div()
-                            .w_full()
-                            .text_center()
-                            .type_style(&typography::CAPTION)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(c.text_secondary)
-                            .child(r.name.clone()),
-                    )
+                    .child(badge::dot(r.colour.color(theme), 8.0))
+                    .child(text::caption(r.name.clone(), theme).w_full().text_center())
             }));
         let rows = PERMISSIONS.iter().enumerate().map(|(p, perm)| {
             div()
@@ -615,42 +534,12 @@ impl Roles {
                     let on = role.has(p);
                     let owner = role.is_owner();
                     let here = self.cell == (p, r);
-                    let check = div()
-                        .size(px(16.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(radius::SM))
-                        .border_1()
-                        .border_color(if on { c.accent_solid } else { c.border_control })
-                        .when(on, |d| {
-                            d.bg(c.accent_solid)
-                                .child(icon::icon(Icon::Check, c.text_on_accent).size(px(12.0)))
-                        })
-                        .when(owner, |d| d.opacity(0.4));
-                    div()
-                        .id(("cell", p * 32 + r))
+                    check_cell(("cell", p * 32 + r), format!("{perm}, {}", role.name), on)
                         .debug_selector(move || format!("cell-{p}-{r}"))
-                        .role(AxRole::CheckBox)
-                        .aria_label(format!("{perm}, {}", role.name))
-                        .aria_toggled(if on { Toggled::True } else { Toggled::False })
                         .aria_column_index(r + 2)
-                        .a11y_synthetic_children(move |b| {
-                            if owner {
-                                b.parent_node().set_disabled();
-                            }
-                        })
-                        .when(here, |d| d.aria_active_descendant())
+                        .current(here && focused)
+                        .disabled(owner)
                         .flex_1()
-                        .h_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(radius::SM))
-                        .when(here && focused, |d| {
-                            d.bg(c.bg_hover).border_2().border_color(c.focus_ring)
-                        })
-                        .when(!owner, |d| d.cursor_pointer().hover(|s| s.bg(c.bg_hover)))
                         .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
                             if let ClickEvent::Mouse(_) = e {
                                 v.cell = (p, r);
@@ -658,10 +547,9 @@ impl Roles {
                                 w.focus(&v.grid, cx);
                             }
                         }))
-                        .child(check)
                 }))
         });
-        div()
+        card::panel(theme)
             .id("permission-grid")
             .track_focus(&self.grid)
             .key_context(GRID)
@@ -669,18 +557,13 @@ impl Roles {
             .aria_label("Permissions by role")
             .aria_row_count(PERMISSIONS.len() + 1)
             .aria_column_count(roles.len() + 1)
-            .flex()
-            .flex_col()
-            .p(px(space::S3))
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(c.border_subtle)
-            .bg(c.bg_raised)
+            .gap_0()
             .focus_glow_on(theme, c.bg_raised)
             .on_action(cx.listener(|v, _: &CellUp, _, cx| v.step_cell(-1, 0, cx)))
             .on_action(cx.listener(|v, _: &CellDown, _, cx| v.step_cell(1, 0, cx)))
             .on_action(cx.listener(|v, _: &CellLeft, _, cx| v.step_cell(0, -1, cx)))
             .on_action(cx.listener(|v, _: &CellRight, _, cx| v.step_cell(0, 1, cx)))
+            // raw-ok: keyboard-only (Space on the grid); cells carry their own states
             .on_click(cx.listener(|v, e: &ClickEvent, _, cx| {
                 if let ClickEvent::Keyboard(_) = e {
                     v.toggle_cell(cx);
@@ -714,17 +597,18 @@ impl Render for Roles {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "roles",
                 "Roles",
-                "Roles decide what people can do. A role can manage the roles below it.",
+                Some(
+                    "Roles decide what people can do. A role can manage the roles below it.".into(),
+                ),
                 &theme,
             ))
+            // Side by side when there is room; the editor drops under the
+            // hierarchy in a narrow window rather than being squeezed.
             .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(space::S4))
+                columns()
                     .child(
                         div()
                             .w(px(280.0))
@@ -732,22 +616,30 @@ impl Render for Roles {
                             .flex()
                             .flex_col()
                             .gap(px(space::S2))
-                            .child(ui::section("hierarchy-title", "Hierarchy", &theme))
+                            .child(heading::section_heading(
+                                "hierarchy-title",
+                                "Hierarchy",
+                                &theme,
+                            ))
                             .child(hierarchy)
-                            .child(ui::muted(
+                            .child(text::muted(
                                 "Drag to reorder, or press ⌥⇧↑ / ⌥⇧↓. Owner stays on top.",
                                 &theme,
                             )),
                     )
-                    .child(editor),
+                    .child(div().flex_1().min_w(px(320.0)).child(editor)),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(space::S2))
-                    .child(ui::section("matrix-title", "Permissions", &theme))
-                    .child(ui::muted(
+                    .child(heading::section_heading(
+                        "matrix-title",
+                        "Permissions",
+                        &theme,
+                    ))
+                    .child(text::muted(
                         "Arrows move between cells; Space turns a permission on or off.",
                         &theme,
                     ))
@@ -767,7 +659,7 @@ impl Render for Roles {
                     .denied(
                         "Changing roles needs the Manage roles permission. Ask a workspace admin.",
                     )
-                    .child(ui::body("roles-scroll", &self.scroll, content)),
+                    .child(page_body("roles-scroll", &self.scroll, content)),
             )
             .children(self.dialog.render())
     }

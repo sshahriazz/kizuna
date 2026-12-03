@@ -7,7 +7,6 @@ Window "Kizuna"
     ListBoxOption "JetBrains Mono (font) 2.304, OFL-1.1" · 2 of <n>
     ListBoxOption "<crate>" · 3 of <n>
     ListBoxOption "<crate>" · 4 of <n>
-    ListBoxOption "<crate>" · 5 of <n>
   Document "Inter (font) 4.1 · OFL-1.1 · https://github.com/rsms/inter"
     Heading "Inter (font) 4.1 · OFL-1.1 · https://github.com/rsms/inter" · level 2
     Label "SIL Open Font License 1.1 (OFL-1.1)" (+93 lines)

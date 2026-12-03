@@ -14,15 +14,14 @@ use gpui::{
 };
 use kizuna_client_core::mock as core;
 use kizuna_ui_kit::button::{ButtonStyle, button};
-use kizuna_ui_kit::choice::{radio_group, switch};
+use kizuna_ui_kit::choice::{Select, radio_group, switch};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::menu::{self, ContextMenu, MenuItem};
 use kizuna_ui_kit::overlay::Slot;
-use kizuna_ui_kit::screen;
 use kizuna_ui_kit::tokens::space;
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, typography};
+use kizuna_ui_kit::{ActiveTheme, form, heading, screen};
 
-use crate::common::{self, Picker, stop};
+use crate::common::{self, stop};
 
 /// What the page asks of the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,9 +59,9 @@ pub struct NotificationSettings {
     level: usize,
     levels: RovingList,
     /// (channel id, index into [`OVERRIDES`], its select).
-    overrides: Vec<(&'static str, usize, Picker)>,
+    overrides: Vec<(&'static str, usize, Select)>,
     digest: usize,
-    digest_picker: Picker,
+    digest_picker: Select,
     menu: Slot<ContextMenu>,
     dnd: FocusHandle,
     preview: FocusHandle,
@@ -77,7 +76,7 @@ impl NotificationSettings {
         levels.select(1);
         let overrides = core::channels()
             .take(CHANNELS)
-            .map(|ch| (ch.id, if ch.muted { 3 } else { 0 }, Picker::new(cx)))
+            .map(|ch| (ch.id, if ch.muted { 3 } else { 0 }, Select::new(cx)))
             .collect();
         Self {
             desktop: true,
@@ -88,7 +87,7 @@ impl NotificationSettings {
             levels,
             overrides,
             digest: 2,
-            digest_picker: Picker::new(cx),
+            digest_picker: Select::new(cx),
             menu: Slot::default(),
             dnd: stop(cx),
             preview: stop(cx),
@@ -140,7 +139,7 @@ impl NotificationSettings {
             .enumerate()
             .map(|(i, o)| MenuItem::new(i.to_string(), *o).checked(i == *current))
             .collect();
-        common::open_menu(
+        menu::open_below(
             self,
             |v: &mut Self| &mut v.menu,
             format!("#{id} notifications"),
@@ -164,7 +163,7 @@ impl NotificationSettings {
             .enumerate()
             .map(|(i, d)| MenuItem::new(i.to_string(), *d).checked(i == current))
             .collect();
-        common::open_menu(
+        menu::open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Email digest",
@@ -185,7 +184,6 @@ impl Render for NotificationSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.levels.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let levels: Vec<SharedString> = LEVELS.iter().map(|&l| l.into()).collect();
         let this = cx.entity().downgrade();
         let radios = focus::roving(
@@ -218,27 +216,19 @@ impl Render for NotificationSettings {
             .iter()
             .enumerate()
             .map(|(ix, (id, o, picker))| {
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(space::S3))
-                    .py(px(space::S1))
-                    .child(
-                        div()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_primary)
-                            .child(format!("#{id}")),
-                    )
-                    .child(picker.render(
+                form::setting_row(
+                    format!("#{id}"),
+                    None,
+                    picker.render(
                         ("channel-override", ix),
                         format!("#{id}"),
                         OVERRIDES[*o],
                         menu_open,
                         &theme,
-                        cx,
-                        move |v, w, cx| v.open_override(ix, w, cx),
-                    ))
+                        cx.listener(move |v, _, w, cx| v.open_override(ix, w, cx)),
+                    ),
+                    &theme,
+                )
             })
             .collect();
         let digest = self.digest_picker.render(
@@ -247,16 +237,15 @@ impl Render for NotificationSettings {
             self.digest(),
             menu_open,
             &theme,
-            cx,
-            Self::open_digest,
+            cx.listener(|v, _, w, cx| v.open_digest(w, cx)),
         );
         screen::frame("settings.notifications", "notification settings", cx)
             .h_auto()
             .child(
                 common::body()
                     .child(
-                        common::group("notify-how", "How you're notified", None, &theme)
-                            .child(common::with_hint(
+                        heading::section("notify-how", "How you're notified", None, &theme)
+                            .child(form::with_hint(
                                 switch(
                                     "desktop-notifications",
                                     "Desktop notifications",
@@ -298,44 +287,42 @@ impl Render for NotificationSettings {
                             ),
                     )
                     .child(
-                        common::group(
+                        heading::section(
                             "notify-what",
                             "Notify me about",
-                            Some("Applies to every channel without its own setting."),
+                            Some("Applies to every channel without its own setting.".into()),
                             &theme,
                         )
                         .child(radios),
                     )
                     .child(
-                        common::group(
+                        heading::section(
                             "notify-channels",
                             "Channels",
-                            Some("Give a channel its own setting."),
-                            &theme,
-                        )
-                        .child(div().flex().flex_col().children(channel_rows)),
-                    )
-                    .child(
-                        common::group(
-                            "notify-email",
-                            "Email",
-                            Some("A summary of what you missed, if you weren't around."),
+                            Some("Give a channel its own setting.".into()),
                             &theme,
                         )
                         .child(
                             div()
                                 .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(space::S3))
-                                .child(
-                                    div()
-                                        .type_style(&typography::BODY)
-                                        .text_color(c.text_primary)
-                                        .child("Email digest"),
-                                )
-                                .child(digest),
+                                .flex_col()
+                                .gap(px(space::S2))
+                                .children(channel_rows),
                         ),
+                    )
+                    .child(
+                        heading::section(
+                            "notify-email",
+                            "Email",
+                            Some("A summary of what you missed, if you weren't around.".into()),
+                            &theme,
+                        )
+                        .child(form::setting_row(
+                            "Email digest",
+                            None,
+                            digest,
+                            &theme,
+                        )),
                     )
                     .child(
                         div().flex().child(

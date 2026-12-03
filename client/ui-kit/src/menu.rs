@@ -81,7 +81,10 @@ pub struct MenuItem {
     pub keys: Option<SharedString>,
     /// More words that find it when filtering.
     pub keywords: Vec<SharedString>,
-    /// Items with the same group sit together under its heading.
+    /// Items with the same group sit together, set apart by a divider. A
+    /// group named for people ("Developer", "Presence": starting with a
+    /// capital) also gets that name as a heading; a lowercase id
+    /// ("danger") is only a divider.
     pub group: Option<SharedString>,
     /// On or off (a format that is active), if it toggles.
     pub checked: Option<bool>,
@@ -450,7 +453,7 @@ fn panel(theme: &Theme) -> gpui::Div {
         .p(px(space::S1))
         .rounded(px(radius::LG))
         .border_1()
-        .border_color(c.border_subtle)
+        .border_color(c.border_strong)
         .bg(c.bg_overlay)
         .text_color(c.text_primary)
         .type_style(&typography::BODY)
@@ -751,14 +754,23 @@ impl ContextMenu {
         let mut out = Vec::new();
         let mut group: Option<&SharedString> = None;
         for (ix, item) in items.iter().enumerate() {
-            if ix > 0 && item.group.as_ref() != group {
-                out.push(
-                    div()
-                        .my(px(space::S1))
-                        .h(px(1.0))
-                        .bg(theme.colors.border_subtle)
-                        .into_any_element(),
-                );
+            if item.group.as_ref() != group {
+                if ix > 0 {
+                    out.push(
+                        div()
+                            .my(px(space::S1))
+                            .h(px(1.0))
+                            .bg(theme.colors.border_subtle)
+                            .into_any_element(),
+                    );
+                }
+                if let Some(name) = item
+                    .group
+                    .clone()
+                    .filter(|g| g.chars().next().is_some_and(char::is_uppercase))
+                {
+                    out.push(heading(name, theme).into_any_element());
+                }
             }
             group = item.group.as_ref();
             let open = sub.is_none() && self.open_submenu() == Some(ix);
@@ -926,6 +938,38 @@ impl Render for ContextMenu {
                 .children(submenu),
         )
     }
+}
+
+/// Opens a menu named `label` of `items` below `at`, in `slot` of view `V`;
+/// `on_pick` gets the picked item's id once the menu has closed (focus has
+/// gone back). The menu of a [`crate::choice::Select`].
+#[allow(clippy::too_many_arguments)]
+pub fn open_below<V: 'static>(
+    view: &mut V,
+    slot: fn(&mut V) -> &mut crate::overlay::Slot<ContextMenu>,
+    label: impl Into<SharedString>,
+    items: Vec<MenuItem>,
+    at: gpui::Bounds<gpui::Pixels>,
+    window: &mut Window,
+    cx: &mut gpui::Context<V>,
+    on_pick: impl Fn(&mut V, &str, &mut Window, &mut gpui::Context<V>) + 'static,
+) {
+    let label: SharedString = label.into();
+    let menu = slot(view).open(
+        crate::overlay::Kind::Menu,
+        slot,
+        move |window, cx| ContextMenu::below(label, items, at, window, cx),
+        window,
+        cx,
+    );
+    let picked = cx.subscribe_in(&menu, window, move |v, _, e: &MenuEvent, window, cx| {
+        let MenuEvent::Pick(id) = e;
+        let id = id.clone();
+        slot(v).close(window, cx);
+        on_pick(v, &id, window, cx);
+        cx.notify();
+    });
+    slot(view).keep(picked);
 }
 
 #[cfg(test)]

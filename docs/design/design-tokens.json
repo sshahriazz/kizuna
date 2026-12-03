@@ -21,61 +21,79 @@
     "name": "bg-app",
     "value": {
      "light": "#ffffff",
-     "dark": "#101319",
+     "dark": "#15171d",
      "high-contrast": "#000000"
     },
-    "usage": "Main pane and message list background."
+    "usage": "Main pane and message list background (surface 0)."
    },
    {
     "name": "bg-sidebar",
     "value": {
-     "light": "#f4f7fc",
-     "dark": "#090c12",
+     "light": "#f1f3f8",
+     "dark": "#101217",
      "high-contrast": "#000000"
     },
-    "usage": "Channel sidebar background."
+    "usage": "Channel sidebar background: one step back from bg-app."
    },
    {
     "name": "bg-rail",
     "value": {
-     "light": "#eceef4",
-     "dark": "#090c12",
-     "high-contrast": "#090c12"
+     "light": "#e7eaf0",
+     "dark": "#0b0d11",
+     "high-contrast": "#000000"
     },
-    "usage": "Workspace rail background."
+    "usage": "Workspace rail background: the furthest back."
    },
    {
     "name": "bg-raised",
     "value": {
      "light": "#ffffff",
-     "dark": "#1e2229",
-     "high-contrast": "#101319"
+     "dark": "#1c1f26",
+     "high-contrast": "#0f1115"
     },
-    "usage": "Popovers, menus, modals (elevation 1–2)."
+    "usage": "Cards, attachments, the composer (surface 1): one step up from bg-app; always with border-subtle."
    },
    {
     "name": "bg-sunken",
     "value": {
-     "light": "#f4f7fc",
-     "dark": "#090c12",
-     "high-contrast": "#090c12"
+     "light": "#f6f7fa",
+     "dark": "#0e1014",
+     "high-contrast": "#000000"
     },
-    "usage": "Inputs, composer and code blocks."
+    "usage": "Text inputs and code blocks: set into the surface."
    },
    {
     "name": "bg-hover",
     "value": {
-     "light": "#eceef4",
-     "dark": "#1e2229",
-     "high-contrast": "#1e2229"
+     "light": "#1b21330b",
+     "dark": "#ffffff0e",
+     "high-contrast": "#ffffff24"
     },
-    "usage": "Row and ghost-button hover."
+    "usage": "State layer: hovered rows, items and ghost buttons. Translucent, so it reads on every surface and a chip inside a hovered row stays distinct."
+   },
+   {
+    "name": "bg-control",
+    "value": {
+     "light": "#1b213310",
+     "dark": "#ffffff14",
+     "high-contrast": "#ffffff1a"
+    },
+    "usage": "Resting fill of secondary buttons, chips, tags and inline code (translucent, like bg-hover)."
+   },
+   {
+    "name": "bg-pressed",
+    "value": {
+     "light": "#1b21331c",
+     "dark": "#ffffff21",
+     "high-contrast": "#ffffff38"
+    },
+    "usage": "State layer: pressed, and hovered chips or secondary buttons."
    },
    {
     "name": "bg-selected",
     "value": {
      "light": "#e4ecff",
-     "dark": "#272a66",
+     "dark": "#7c84f53d",
      "high-contrast": "#272a66"
     },
     "usage": "Selected channel or row; text-primary sits on it."
@@ -83,20 +101,20 @@
    {
     "name": "border-subtle",
     "value": {
-     "light": "#dbdee4",
-     "dark": "#1e2229",
+     "light": "#dfe2e8",
+     "dark": "#2a2e38",
      "high-contrast": "#6e737e"
     },
-    "usage": "Dividers and card edges."
+    "usage": "Dividers and card edges (never the same as a fill)."
    },
    {
     "name": "border-strong",
     "value": {
      "light": "#c4c7ce",
-     "dark": "#2a2e35",
+     "dark": "#3a3f4b",
      "high-contrast": "#a7abb3"
     },
-    "usage": "Emphasised dividers."
+    "usage": "Emphasised dividers; the edge of floating toolbars and menus."
    },
    {
     "name": "border-control",
@@ -609,43 +627,58 @@
    },
    {
     "name": "ink-0",
-    "value": "#090c12",
+    "value": "#0b0d11",
     "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
    },
    {
     "name": "ink-1",
-    "value": "#101319",
+    "value": "#0e1014",
     "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
    },
    {
     "name": "ink-2",
-    "value": "#161920",
+    "value": "#101217",
     "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
    },
    {
     "name": "ink-3",
-    "value": "#1e2229",
+    "value": "#15171d",
     "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
    },
    {
     "name": "ink-4",
-    "value": "#2a2e35",
+    "value": "#1c1f26",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "ink-5",
+    "value": "#242832",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "ink-6",
+    "value": "#2a2e38",
+    "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
+   },
+   {
+    "name": "ink-7",
+    "value": "#3a3f4b",
     "usage": "Dark-theme surface ladder: elevation is shown by lighter surfaces."
    },
    {
     "name": "bg-overlay",
     "value": {
      "light": "#ffffff",
-     "dark": "#262a31",
-     "high-contrast": "#101319"
+     "dark": "#242832",
+     "high-contrast": "#16181d"
     },
-    "usage": "Menus, popovers (level 3): one step lighter than bg-raised in dark."
+    "usage": "Menus, popovers, dialogs, floating toolbars (surface 2): one step up from bg-raised."
    },
    {
     "name": "bg-sidebar-translucent",
     "value": {
-     "light": "#f4f7fccc",
-     "dark": "#090c12b3",
+     "light": "#f1f3f8cc",
+     "dark": "#101217b3",
      "high-contrast": "#000000"
     },
     "usage": "Sidebar and rail over window vibrancy (macOS Blurred / Windows Mica); opaque fallback = bg-sidebar."
@@ -671,56 +704,74 @@
    {
     "name": "avatar-1",
     "value": {
-     "light": "#9f4d48",
-     "dark": "#9f4d48",
-     "high-contrast": "#70312e"
+     "light": "#c03f3a",
+     "dark": "#c03f3a",
+     "high-contrast": "#8f2a26"
     },
     "usage": "Avatar fallback (red): initials in text-on-avatar, picked from the user ID."
    },
    {
     "name": "avatar-2",
     "value": {
-     "light": "#915c08",
-     "dark": "#915c08",
-     "high-contrast": "#663d00"
+     "light": "#b04f12",
+     "dark": "#b04f12",
+     "high-contrast": "#7f3608"
     },
-    "usage": "Avatar fallback (amber): initials in text-on-avatar, picked from the user ID."
+    "usage": "Avatar fallback (orange): initials in text-on-avatar, picked from the user ID."
    },
    {
     "name": "avatar-3",
     "value": {
-     "light": "#3b793f",
-     "dark": "#3b793f",
-     "high-contrast": "#245427"
+     "light": "#2e7d3b",
+     "dark": "#2e7d3b",
+     "high-contrast": "#1d5a28"
     },
     "usage": "Avatar fallback (green): initials in text-on-avatar, picked from the user ID."
    },
    {
     "name": "avatar-4",
     "value": {
-     "light": "#007b82",
-     "dark": "#007b82",
-     "high-contrast": "#00555b"
+     "light": "#08797f",
+     "dark": "#08797f",
+     "high-contrast": "#00575c"
     },
     "usage": "Avatar fallback (teal): initials in text-on-avatar, picked from the user ID."
    },
    {
     "name": "avatar-5",
     "value": {
-     "light": "#3a6aa7",
-     "dark": "#3a6aa7",
-     "high-contrast": "#234877"
+     "light": "#2f68b8",
+     "dark": "#2f68b8",
+     "high-contrast": "#1f4c8c"
     },
     "usage": "Avatar fallback (blue): initials in text-on-avatar, picked from the user ID."
    },
    {
     "name": "avatar-6",
     "value": {
-     "light": "#7c5598",
-     "dark": "#7c5598",
-     "high-contrast": "#56386c"
+     "light": "#7a4cc0",
+     "dark": "#7a4cc0",
+     "high-contrast": "#5a3494"
     },
     "usage": "Avatar fallback (violet): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "avatar-7",
+    "value": {
+     "light": "#b23a78",
+     "dark": "#b23a78",
+     "high-contrast": "#86275a"
+    },
+    "usage": "Avatar fallback (pink): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "avatar-8",
+    "value": {
+     "light": "#5052c8",
+     "dark": "#5052c8",
+     "high-contrast": "#3a3c9c"
+    },
+    "usage": "Avatar fallback (indigo): initials in text-on-avatar, picked from the user ID."
    },
    {
     "name": "text-on-avatar",
@@ -729,7 +780,7 @@
      "dark": "#ffffff",
      "high-contrast": "#ffffff"
     },
-    "usage": "Initials on avatar-1 to avatar-6 (≥5:1; ≥8.5:1 in high contrast)."
+    "usage": "Initials on avatar-1 to avatar-8 (≥5:1; ≥8.2:1 in high contrast)."
    },
    {
     "name": "shimmer",
@@ -738,7 +789,7 @@
      "dark": "#ffffff0f",
      "high-contrast": "#ffffff1a"
     },
-    "usage": "The highlight that sweeps over skeleton blocks (bg-hover) while loading."
+    "usage": "The highlight that sweeps over skeleton blocks (bg-control) while loading."
    }
   ]
  },
@@ -1031,7 +1082,16 @@
      "dark": "0 0 0 2px rgba(151,163,250,0.95), 0 0 0 5px rgba(117,126,239,0.28)",
      "high-contrast": "0 0 0 2px rgba(255,255,255,1), 0 0 0 5px rgba(184,194,255,0.45)"
     },
-    "usage": "Keyboard focus: 2-px ring + soft accent glow (replaces the plain ring)."
+    "usage": "A focused field (composer, text field): 2-px ring + soft accent glow, outside the field."
+   },
+   {
+    "name": "ring-focus",
+    "value": {
+     "light": "inset 0 0 0 4px rgba(255,255,255,1), inset 0 0 0 2px rgba(91,94,227,1)",
+     "dark": "inset 0 0 0 4px rgba(16,19,25,1), inset 0 0 0 2px rgba(151,163,250,1)",
+     "high-contrast": "inset 0 0 0 4px rgba(0,0,0,1), inset 0 0 0 2px rgba(255,255,255,1)"
+    },
+    "usage": "Keyboard focus on a control (button, row, chip, card, tab, link): a 2-px ring with a 2-px halo inside it, drawn inside the control so neighbours can't cover it and containers can't clip it. The halo keeps the ring visible on accent fills."
    }
   ]
  },

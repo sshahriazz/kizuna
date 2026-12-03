@@ -9,16 +9,16 @@
 
 use gpui::{
     App, AppContext as _, Context, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    SharedString, StatefulInteractiveElement, Styled, Window,
 };
 use kizuna_client_core::mock as core;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::ButtonStyle;
-use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::overlay::{Dialog, DialogAction, Shape};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, typography};
+use kizuna_ui_kit::{ActiveTheme, card, media, text};
 
 use crate::mock::INVITE_LINK;
 
@@ -174,110 +174,65 @@ impl Render for ConfirmView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let c = theme.colors;
-        let square = |ic: Icon| {
-            div()
-                .flex_none()
-                .size(px(32.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(radius::MD))
-                .bg(c.bg_hover)
-                .child(icon::icon(ic, c.text_secondary))
-                .into_any_element()
+        let square =
+            |ic: Icon| media::icon_tile(ic, 32.0, Tone::Neutral, false, &theme).into_any_element();
+        let (leading, title, detail): (gpui::AnyElement, SharedString, SharedString) = match self
+            .kind
+        {
+            Confirm::LeaveChannel(id) | Confirm::DeleteChannel(id) => {
+                let ch = channel(id);
+                let private = ch.is_some_and(|c| c.private);
+                (
+                    square(if private { Icon::Lock } else { Icon::Hash }),
+                    format!("#{}", channel_name(id)).into(),
+                    ch.map_or_else(String::new, |c| {
+                        format!(
+                            "{} members{}",
+                            c.members,
+                            if private { " · private" } else { "" }
+                        )
+                    })
+                    .into(),
+                )
+            }
+            Confirm::LeaveWorkspace(id) => {
+                let ws = core::WORKSPACES.iter().find(|w| w.id == id);
+                (
+                    media::monogram(ws.map_or("?", |w| w.initials), c.accent_solid, 32.0, &theme)
+                        .into_any_element(),
+                    workspace_name(id).into(),
+                    "Workspace".into(),
+                )
+            }
+            Confirm::SignOut => {
+                let me = core::person_by_id(core::ME);
+                (
+                    avatar("confirm-avatar", me.id, me.name, 32.0)
+                        .decorative()
+                        .into_any_element(),
+                    me.name.into(),
+                    format!("@{} · chat.example.org", me.username).into(),
+                )
+            }
+            Confirm::RevokeInvite => (
+                square(Icon::ExternalLink),
+                "Invite link".into(),
+                INVITE_LINK.into(),
+            ),
         };
-        let (leading, title, detail): (gpui::AnyElement, SharedString, SharedString) =
-            match self.kind {
-                Confirm::LeaveChannel(id) | Confirm::DeleteChannel(id) => {
-                    let ch = channel(id);
-                    let private = ch.is_some_and(|c| c.private);
-                    (
-                        square(if private { Icon::Lock } else { Icon::Hash }),
-                        format!("#{}", channel_name(id)).into(),
-                        ch.map_or_else(String::new, |c| {
-                            format!(
-                                "{} members{}",
-                                c.members,
-                                if private { " · private" } else { "" }
-                            )
-                        })
-                        .into(),
-                    )
-                }
-                Confirm::LeaveWorkspace(id) => {
-                    let ws = core::WORKSPACES.iter().find(|w| w.id == id);
-                    (
-                        div()
-                            .flex_none()
-                            .size(px(32.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(radius::LG))
-                            .bg(c.accent_subtle)
-                            .type_style(&typography::SMALL)
-                            .text_color(c.accent_text)
-                            .child(ws.map_or("?", |w| w.initials))
-                            .into_any_element(),
-                        workspace_name(id).into(),
-                        "Workspace".into(),
-                    )
-                }
-                Confirm::SignOut => {
-                    let me = core::person_by_id(core::ME);
-                    (
-                        avatar("confirm-avatar", me.id, me.name, 32.0)
-                            .decorative()
-                            .into_any_element(),
-                        me.name.into(),
-                        format!("@{} · chat.example.org", me.username).into(),
-                    )
-                }
-                Confirm::RevokeInvite => (
-                    square(Icon::ExternalLink),
-                    "Invite link".into(),
-                    INVITE_LINK.into(),
-                ),
-            };
         let summary = format!("{title}, {detail}");
         screen::frame("overlays.confirm", "the details", cx)
             .h_auto()
             .child(
-                div()
+                card::well(&theme)
                     .id("confirm-subject")
                     .debug_selector(|| "confirm-subject".into())
                     .role(Role::Group)
                     .aria_label(summary)
-                    .flex()
+                    .flex_row()
                     .items_center()
-                    .gap(px(space::S3))
-                    .p(px(space::S3))
-                    .rounded(px(radius::LG))
-                    .border_1()
-                    .border_color(c.border_subtle)
-                    .bg(c.bg_sunken)
                     .child(leading)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::BODY_STRONG)
-                                    .text_color(c.text_primary)
-                                    .child(title),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_secondary)
-                                    .child(detail),
-                            ),
-                    ),
+                    .child(text::two_lines(title, detail, &theme)),
             )
     }
 }

@@ -56,17 +56,18 @@ pub use roles::Roles;
 
 use gpui::{
     AnyView, App, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, Subscription, Window, actions, div, prelude::*, px,
+    Focusable, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription,
+    Window, actions, div, prelude::*,
 };
 use kizuna_ui_kit::button::icon_button;
+use kizuna_ui_kit::choice::tab_panel;
 use kizuna_ui_kit::focus::{self, ROVING};
 use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::screen::{Place, ScreenInfo};
-use kizuna_ui_kit::tokens::{layout, radius, space};
+use kizuna_ui_kit::layout::split;
+use kizuna_ui_kit::list_item::{nav_heading, nav_item, side_nav};
+use kizuna_ui_kit::screen::{self, Place, ScreenInfo};
 use kizuna_ui_kit::{
     ActiveTheme, Dismiss, FocusGlow, SelectFirst, SelectLast, SelectNext, SelectPrev, Shortcut,
-    TypographyExt, typography,
 };
 
 const AREA: &str = "Settings: workspace";
@@ -404,81 +405,26 @@ impl Render for WorkspaceSettings {
         let theme = cx.theme().clone();
         let c = theme.colors;
         let title = format!("{} settings", self.admin.read(cx).name);
-        let header = div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(space::S2))
-            .h(px(layout::HEADER))
-            .px(px(space::S4))
-            .border_b_1()
-            .border_color(c.border_subtle)
-            .child(
-                div()
-                    .id("settings-heading")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .aria_label(title.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .type_style(&typography::TITLE_3)
-                    .child(title),
+        let header = screen::header("settings-heading", title, 1, &theme).child(
+            icon_button(
+                "close-settings",
+                Icon::X,
+                "Close settings",
+                &self.close,
+                &theme,
             )
-            .child(
-                icon_button(
-                    "close-settings",
-                    Icon::X,
-                    "Close settings",
-                    &self.close,
-                    &theme,
-                )
-                .aria_keyshortcuts("Escape")
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(AdminEvent::Close))),
-            );
+            .aria_keyshortcuts("Escape")
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(AdminEvent::Close))),
+        );
         let items = NAV.iter().enumerate().flat_map(|(i, (label, group))| {
             let selected = i == self.page;
-            let heading = group.map(|g| {
-                div()
-                    .id(("nav-group", i))
-                    .role(Role::Heading)
-                    .aria_level(2)
-                    .aria_label(g)
-                    .px(px(space::S2))
-                    .pt(px(if i == 0 { space::S1 } else { space::S4 }))
-                    .pb(px(space::S1))
-                    .type_style(&typography::CAPTION)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(c.text_muted)
-                    .child(g)
-                    .into_any_element()
-            });
-            let item = div()
-                .id(("nav", i))
+            let heading =
+                group.map(|g| nav_heading(("nav-group", i), g, i == 0, &theme).into_any_element());
+            let item = nav_item(("nav", i), *label, selected)
                 .debug_selector(move || format!("nav-{i}"))
-                .role(Role::Tab)
-                .aria_label(*label)
-                .aria_selected(selected)
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(NAV.len())
-                .when(selected, |d| d.aria_active_descendant().bg(c.bg_selected))
-                .h(px(32.0))
-                .flex()
-                .items_center()
-                .px(px(space::S2))
-                .rounded(px(radius::MD))
-                .type_style(if selected {
-                    &typography::BODY_STRONG
-                } else {
-                    &typography::BODY
-                })
-                .text_color(if selected {
-                    c.text_primary
-                } else {
-                    c.text_secondary
-                })
-                .cursor_pointer()
-                .hover(|s| s.bg(c.bg_hover))
+                .when(selected, |d| d.aria_active_descendant())
                 .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
                     if let ClickEvent::Mouse(_) = e {
                         v.go(i, cx);
@@ -489,23 +435,9 @@ impl Render for WorkspaceSettings {
                 .into_any_element();
             heading.into_iter().chain(std::iter::once(item))
         });
-        let nav = div()
-            .id("settings-nav")
+        let nav = side_nav("settings-nav", "Workspace settings", &theme)
             .track_focus(&self.nav)
             .key_context(ROVING)
-            .role(Role::TabList)
-            .aria_label("Workspace settings")
-            .aria_orientation(gpui::Orientation::Vertical)
-            .flex_none()
-            .w(px(224.0))
-            .h_full()
-            .flex()
-            .flex_col()
-            .gap(px(space::S0_5))
-            .p(px(space::S2))
-            .bg(c.bg_sidebar)
-            .border_r_1()
-            .border_color(c.border_subtle)
             .focus_glow_on(&theme, c.bg_sidebar)
             .on_action(cx.listener(|v, _: &SelectNext, _, cx| {
                 let next = (v.page + 1).min(SCREENS.len() - 1);
@@ -517,6 +449,7 @@ impl Render for WorkspaceSettings {
             }))
             .on_action(cx.listener(|v, _: &SelectFirst, _, cx| v.go(0, cx)))
             .on_action(cx.listener(|v, _: &SelectLast, _, cx| v.go(SCREENS.len() - 1, cx)))
+            // raw-ok: keyboard-only (Enter on the list); rows carry their own states
             .on_click(cx.listener(|v, e: &ClickEvent, w, cx| {
                 if let ClickEvent::Keyboard(_) = e {
                     v.enter(w, cx);
@@ -534,18 +467,14 @@ impl Render for WorkspaceSettings {
             .text_color(c.text_primary)
             .child(header)
             .child(
-                div().flex_1().min_h_0().flex().child(nav).child(
-                    div()
-                        .id("settings-page")
-                        .role(Role::TabPanel)
-                        .aria_label(NAV[self.page].0)
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
+                div().flex_1().min_h_0().child(split(
+                    nav,
+                    tab_panel("settings-page", NAV[self.page].0)
+                        .size_full()
                         .flex()
                         .flex_col()
                         .child(self.pages.view(self.page)),
-                ),
+                )),
             )
     }
 }

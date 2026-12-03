@@ -98,7 +98,7 @@ impl Render for Popover {
             .p(px(space::S3))
             .rounded(px(radius::LG))
             .border_1()
-            .border_color(c.border_subtle)
+            .border_color(c.border_strong)
             .bg(c.bg_overlay)
             .text_color(c.text_primary)
             .shadow(theme.shadow(Elevation::Overlay))

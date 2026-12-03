@@ -994,6 +994,9 @@ pub struct TextEditor {
     error: Option<SharedString>,
     /// Greyed out, skipped by Tab, not editable.
     disabled: bool,
+    /// No border, fill or focus glow of its own: the view around it draws
+    /// the frame (the message composer's card).
+    frameless: bool,
     /// Masked, unreadable by screen readers, never copied (PINs).
     secret: bool,
 }
@@ -1040,6 +1043,7 @@ impl TextEditor {
             toolbar_z: 0,
             error: None,
             disabled: false,
+            frameless: false,
             secret: false,
         }
     }
@@ -1137,6 +1141,14 @@ impl TextEditor {
         self.popup = None;
         self.overlay = None;
         cx.notify();
+    }
+
+    /// Draws no frame of its own (border, fill, focus glow): for an editor
+    /// inside a card that frames it, and shows its focus (the composer).
+    #[must_use]
+    pub fn frameless(mut self) -> Self {
+        self.frameless = true;
+        self
     }
 
     /// Starts disabled (see [`Self::set_disabled`]).
@@ -1772,12 +1784,16 @@ impl Render for TextEditor {
         let theme = cx.theme();
         let c = theme.colors;
         let config = self.editor.config();
-        // Design language §9: inputs are 32 px with `radius.md`; the rich
-        // editor (the composer) uses `radius.lg` and lifts when focused.
-        let mut focus_shadow = theme.shadow(Elevation::FocusGlow);
-        if config.rich {
-            focus_shadow.extend(theme.shadow(Elevation::Lifted));
-        }
+        // Design language §9: inputs are 32 px with `radius.md` and take the
+        // inset focus ring (no container can clip it); the rich editor (the
+        // composer) uses `radius.lg`, glows and lifts when focused.
+        let focus_shadow = if config.rich {
+            let mut glow = theme.shadow(Elevation::FocusGlow);
+            glow.extend(theme.shadow(Elevation::Lifted));
+            glow
+        } else {
+            theme.shadow(Elevation::FocusRing)
+        };
         let role = if self.secret {
             Role::PasswordInput
         } else if self.editor.config().multiline {
@@ -1986,19 +2002,21 @@ impl Render for TextEditor {
             .when(!config.multiline, |d| {
                 d.h(px(INPUT_HEIGHT)).flex().flex_col().justify_center()
             })
-            .rounded(px(if config.rich { radius::LG } else { radius::MD }))
-            .border_1()
-            .border_color(if invalid {
-                c.danger
-            } else if focused {
-                c.focus_ring
-            } else {
-                c.border_control
+            .when(!self.frameless, |d| {
+                d.rounded(px(if config.rich { radius::LG } else { radius::MD }))
+                    .border_1()
+                    .border_color(if invalid {
+                        c.danger
+                    } else if focused {
+                        c.focus_ring
+                    } else {
+                        c.border_control
+                    })
+                    .bg(c.bg_sunken)
+                    .when(focused, |d| d.shadow(focus_shadow))
             })
-            .bg(c.bg_sunken)
             .type_style(&typography::BODY)
             .text_color(c.text_primary)
-            .when(focused, |d| d.shadow(focus_shadow))
             .child(EditorElement { view: cx.entity() })
             .children(handles)
             .when(disabled, |d| {
@@ -2092,6 +2110,13 @@ impl Element for EditorElement {
                 AvailableSpace::Definite(w) => w,
                 _ => px(480.0),
             });
+            // A field can always shrink: asked for its smallest width, it
+            // answers 0, so it never pushes a row past its container (it
+            // still measures its height at a readable width).
+            let reported = match (known.width, available.width) {
+                (None, AvailableSpace::MinContent) => px(0.0),
+                _ => width,
+            };
             let laid = shape(&src, width, metrics, window);
             let mut height = laid.height.max(min_height);
             if let Some(fraction) = max_fraction {
@@ -2099,7 +2124,7 @@ impl Element for EditorElement {
                 height = height.min(max);
             }
             *out.borrow_mut() = Some(laid);
-            size(width, height)
+            size(reported, height)
         });
         (
             id,

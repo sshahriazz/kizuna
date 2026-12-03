@@ -14,7 +14,7 @@ use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, tooltip};
 use kizuna_ui_kit::tokens::{layout, radius, space};
-use kizuna_ui_kit::{ActiveTheme, FocusGlow, Theme, TypographyExt, typography};
+use kizuna_ui_kit::{ActiveTheme, Theme, card, tile};
 
 use super::{MoveWorkspaceDown, MoveWorkspaceUp, RAIL, ShellEvent, ShellView, WorkspaceRow};
 
@@ -47,43 +47,8 @@ pub(super) struct DraggedWorkspace {
 
 impl Render for DraggedWorkspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = theme.colors;
-        div()
-            .size(px(40.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(radius::LG))
-            .bg(c.accent_solid)
-            .text_color(c.text_on_accent)
-            .type_style(&typography::BODY_STRONG)
-            .shadow(theme.shadow(kizuna_ui_kit::Elevation::Overlay))
-            .child(self.initials.clone())
+        card::drag_ghost(self.initials.clone(), cx.theme())
     }
-}
-
-/// A count in a pill, for something already named elsewhere (screen
-/// readers hear the count in that name).
-pub(super) fn badge(count: u32, theme: &Theme) -> gpui::Div {
-    let c = theme.colors;
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_w(px(18.0))
-        .h(px(18.0))
-        .px(px(space::S1))
-        .rounded_full()
-        .bg(c.danger_solid)
-        .text_color(c.text_on_danger)
-        .type_style(&typography::MICRO)
-        .child(if count > 99 {
-            "99+".to_owned()
-        } else {
-            count.to_string()
-        })
 }
 
 impl ShellView {
@@ -140,28 +105,11 @@ impl ShellView {
                     }),
                 )
                 .child(
-                    div()
-                        .id(("workspace-button", i))
-                        .track_focus(&handle)
-                        .role(Role::ListBoxOption)
-                        .aria_label(w.label())
-                        .aria_selected(selected)
+                    tile::tile(("workspace-button", i), Role::ListBoxOption, w.label())
+                        .selected(selected)
+                        .focusable(&handle)
                         .aria_position_in_set(i + 1)
                         .aria_size_of_set(count)
-                        .size(px(40.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(radius::LG))
-                        .bg(if selected { c.accent_solid } else { c.bg_hover })
-                        .text_color(if selected {
-                            c.text_on_accent
-                        } else {
-                            c.text_primary
-                        })
-                        .type_style(&typography::BODY_STRONG)
-                        .cursor_pointer()
-                        .focus_glow_on(theme, if selected { c.accent_solid } else { c.bg_hover })
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.workspace = id.clone();
                             cx.notify();
@@ -174,7 +122,7 @@ impl ShellView {
                             .absolute()
                             .right(px(8.0))
                             .bottom(px(-4.0))
-                            .child(badge(w.mentions, theme)),
+                            .child(avatar::count_badge(w.mentions as usize, theme)),
                     )
                 })
         });
@@ -206,8 +154,6 @@ impl ShellView {
                 &self.add_workspace,
                 theme,
             )
-            .size(px(40.0))
-            .rounded(px(radius::LG))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ShellEvent::AddWorkspace))),
         );
         div()
@@ -286,27 +232,20 @@ impl ShellView {
         let presence = kizuna_feature_people::presence_of(me, cx);
         focus::name(&self.me_button, "button:You", cx);
         div().flex().justify_center().child(
-            div()
-                .id("me")
-                .track_focus(&self.me_button)
-                .role(Role::Button)
-                .aria_label(format!(
-                    "You: {}",
-                    avatar::Avatar::label(me.name, Some(presence))
-                ))
-                .aria_expanded(self.me_menu.is_open())
-                .relative()
-                .rounded_full()
-                .cursor_pointer()
-                .focus_glow(theme)
-                .on_click(cx.listener(|view, _, window, cx| view.open_me_menu(window, cx)))
-                .child(
-                    avatar::avatar("me-avatar", me.id, me.name, 36.0)
-                        .presence(presence)
-                        .on_surface(theme.colors.bg_sidebar)
-                        .decorative(),
-                )
-                .child(self.me_at.track()),
+            tile::avatar_button(
+                "me",
+                format!("You: {}", avatar::Avatar::label(me.name, Some(presence))),
+            )
+            .focusable(&self.me_button)
+            .aria_expanded(self.me_menu.is_open())
+            .on_click(cx.listener(|view, _, window, cx| view.open_me_menu(window, cx)))
+            .child(
+                avatar::avatar("me-avatar", me.id, me.name, 36.0)
+                    .presence(presence)
+                    .on_surface(theme.colors.bg_sidebar)
+                    .decorative(),
+            )
+            .child(self.me_at.track()),
         )
     }
 
@@ -321,11 +260,6 @@ impl ShellView {
                 items.push(
                     MenuItem::new("settings", "Settings…")
                         .keys(kizuna_ui_kit::shortcuts::display(cx, "shell.settings"))
-                        .group("You"),
-                );
-                items.push(
-                    MenuItem::new("console", "System Console…")
-                        .detail("Operators")
                         .group("You"),
                 );
                 items.extend(crate::dev::menu_items(cx));

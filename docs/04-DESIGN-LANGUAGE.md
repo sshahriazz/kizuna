@@ -36,55 +36,61 @@ Neutrals carry a faint indigo tint (hue 265, chroma ≤ 0.018), so greys feel re
 
 UI code uses **only** these names. Theme switching swaps the values.
 
+Surfaces step from back to front: **rail < sunken < sidebar < app < raised < overlay**, each a distinct value in every theme, so a card never melts into the page and a menu never melts into a card. Hover, button fills and pressed are **state layers** (`bg-hover`, `bg-control`, `bg-pressed`): translucent ink (light) or white (dark) laid over whatever surface is underneath, so a chip inside a hovered row is still a step apart from the row. The table is generated from `docs/design/design-tokens.json`.
+
 | Token | Light | Dark | High contrast | Use |
 |---|---|---|---|---|
-| `bg.app` | `#ffffff` | `#101319` | `#000000` | main pane / message list |
-| `bg.sidebar` | `#f4f7fc` | `#090c12` | `#000000` | channel sidebar |
-| `bg.rail` | `#eceef4` | `#090c12` | `#090c12` | workspace rail |
-| `bg.raised` | `#ffffff` | `#1e2229` | `#101319` | popovers, menus, modals |
-| `bg.sunken` | `#f4f7fc` | `#090c12` | `#090c12` | inputs, code blocks |
-| `bg.hover` | `#eceef4` | `#1e2229` | `#1e2229` | row/button hover |
-| `bg.selected` | `#e4ecff` | `#272a66` | `#272a66` | selected channel/row |
-| `border.subtle` | `#dbdee4` | `#1e2229` | `#6e737e` | dividers, card edges |
-| `border.strong` | `#c4c7ce` | `#2a2e35` | `#a7abb3` | emphasised dividers |
-| `border.control` | `#878c96` | `#6e737e` | `#c4c7ce` | input/checkbox outlines (≥3:1) |
-| `text.primary` | `#212327` | `#eceef4` | `#ffffff` | body text, names |
-| `text.secondary` | `#44484f` | `#c4c7ce` | `#eceef4` | secondary labels |
-| `text.muted` | `#595e67` | `#a7abb3` | `#dbdee4` | timestamps, hints |
-| `text.disabled` | `#a7abb3` | `#595e67` | `#595e67` | disabled controls (exempt from contrast) |
-| `accent.solid` | `#5b5ee3` | `#5b5ee3` | `#97a3fa` | primary buttons, active toggles |
-| `accent.solid.hover` | `#4a4db9` | `#4a4db9` | `#b8c2ff` | primary button hover/pressed |
-| `accent.subtle` | `#edf4ff` | `#1b1d47` | `#1b1d47` | accent-tinted backgrounds |
-| `accent.text` | `#4a4db9` | `#b8c2ff` | `#d3dbff` | links, accent labels |
-| `text.on-accent` | `#ffffff` | `#ffffff` | `#000000` | text on accent.solid |
-| `focus.ring` | `#757eef` | `#97a3fa` | `#b8c2ff` | keyboard focus ring |
-| `mention.bg` | `#e4ecff` | `#272a66` | `#272a66` | @mention highlight |
-| `mention.text` | `#383b8e` | `#d3dbff` | `#e4ecff` | @mention text |
-| `success` | `#0e8a40` | `#4ba162` | `#4ba162` | success icons |
-| `success.text` | `#0f7034` | `#7ebc8a` | `#a8d5b0` | success text |
-| `warning` | `#b97f1b` | `#cfa261` | `#cfa261` | warning icons |
-| `warning.text` | `#865000` | `#e4c192` | `#f3dab8` | warning text |
-| `danger` | `#ca3235` | `#dc5e59` | `#dc5e59` | destructive buttons, errors |
-| `danger.text` | `#a52a2b` | `#ee8b84` | `#fbb2ab` | error text |
-| `danger.solid` | `#ca3235` | `#ca3235` | `#fbb2ab` | danger buttons |
-| `danger.solid.hover` | `#a52a2b` | `#a52a2b` | `#ffcfca` | danger button hover/pressed |
-| `text.on-danger` | `#ffffff` | `#ffffff` | `#000000` | text on danger.solid |
-| `presence.online` | `#0e8a40` | `#4ba162` | `#4ba162` | online dot |
-| `presence.idle` | `#b97f1b` | `#cfa261` | `#cfa261` | idle moon |
-| `presence.dnd` | `#ca3235` | `#dc5e59` | `#dc5e59` | do-not-disturb |
-| `bg.overlay` | `#ffffff` | `#262a31` | `#101319` | menus, popovers (level 3) |
-| `bg.sidebar.translucent` | `#f4f7fccc` | `#090c12b3` | `#000000` | sidebar + rail over window vibrancy |
-| `scrim` | `#090c1266` | `#00000099` | `#000000cc` | backdrop behind modals |
-| `rim.light` | transparent | `#ffffff0f` | `#ffffff1a` | top-edge highlight on raised dark surfaces |
-| `presence.offline` | `#878c96` | `#6e737e` | `#878c96` | offline ring |
-| `avatar.1` | `#9f4d48` | `#9f4d48` | `#70312e` | avatar fallback, red (picked from the user ID) |
-| `avatar.2` | `#915c08` | `#915c08` | `#663d00` | avatar fallback, amber (picked from the user ID) |
-| `avatar.3` | `#3b793f` | `#3b793f` | `#245427` | avatar fallback, green (picked from the user ID) |
-| `avatar.4` | `#007b82` | `#007b82` | `#00555b` | avatar fallback, teal (picked from the user ID) |
-| `avatar.5` | `#3a6aa7` | `#3a6aa7` | `#234877` | avatar fallback, blue (picked from the user ID) |
-| `avatar.6` | `#7c5598` | `#7c5598` | `#56386c` | avatar fallback, violet (picked from the user ID) |
-| `text.on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | initials on an avatar colour (≥ 5:1; ≥ 8.5:1 high contrast) |
-| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff1a` | highlight sweeping over skeleton blocks |
+| `bg-app` | `#ffffff` | `#15171d` | `#000000` | Main pane and message list background (surface 0). |
+| `bg-sidebar` | `#f1f3f8` | `#101217` | `#000000` | Channel sidebar background: one step back from bg-app. |
+| `bg-rail` | `#e7eaf0` | `#0b0d11` | `#000000` | Workspace rail background: the furthest back. |
+| `bg-raised` | `#ffffff` | `#1c1f26` | `#0f1115` | Cards, attachments, the composer (surface 1): one step up from bg-app; always with border-subtle. |
+| `bg-sunken` | `#f6f7fa` | `#0e1014` | `#000000` | Text inputs and code blocks: set into the surface. |
+| `bg-hover` | `#1b21330b` | `#ffffff0e` | `#ffffff24` | State layer: hovered rows, items and ghost buttons. Translucent, so it reads on every surface and a chip inside a hovered row stays distinct. |
+| `bg-control` | `#1b213310` | `#ffffff14` | `#ffffff1a` | Resting fill of secondary buttons, chips, tags and inline code (translucent, like bg-hover). |
+| `bg-pressed` | `#1b21331c` | `#ffffff21` | `#ffffff38` | State layer: pressed, and hovered chips or secondary buttons. |
+| `bg-selected` | `#e4ecff` | `#7c84f53d` | `#272a66` | Selected channel or row; text-primary sits on it. |
+| `border-subtle` | `#dfe2e8` | `#2a2e38` | `#6e737e` | Dividers and card edges (never the same as a fill). |
+| `border-strong` | `#c4c7ce` | `#3a3f4b` | `#a7abb3` | Emphasised dividers; the edge of floating toolbars and menus. |
+| `border-control` | `#878c96` | `#6e737e` | `#c4c7ce` | Input, checkbox and toggle outlines (≥3:1 on bg-app). |
+| `text-primary` | `#212327` | `#eceef4` | `#ffffff` | Body text and names on every surface (≥4.5:1). |
+| `text-secondary` | `#44484f` | `#c4c7ce` | `#eceef4` | Secondary labels. |
+| `text-muted` | `#595e67` | `#a7abb3` | `#dbdee4` | Timestamps, hints, muted channels (≥4.5:1 on bg-app and bg-sidebar). |
+| `text-disabled` | `#a7abb3` | `#595e67` | `#595e67` | Disabled controls only (exempt from contrast; pair with a tooltip). |
+| `accent-solid` | `#5b5ee3` | `#5b5ee3` | `#97a3fa` | Primary buttons, active toggles, unread pills. |
+| `accent-solid-hover` | `#4a4db9` | `#4a4db9` | `#b8c2ff` | Primary hover/pressed: always deeper, never lighter. |
+| `accent-subtle` | `#edf4ff` | `#1b1d47` | `#1b1d47` | Accent-tinted backgrounds. |
+| `accent-text` | `#4a4db9` | `#b8c2ff` | `#d3dbff` | Links and accent labels on bg-app (≥4.5:1). |
+| `text-on-accent` | `#ffffff` | `#ffffff` | `#000000` | Text and icons on accent-solid (5.05:1 light and dark). |
+| `focus-ring` | `#757eef` | `#97a3fa` | `#b8c2ff` | 2-px keyboard focus ring, 2-px offset (≥3:1). |
+| `mention-bg` | `#e4ecff` | `#272a66` | `#272a66` | Background of a message that mentions you (plus a 2-px accent bar). |
+| `mention-text` | `#383b8e` | `#d3dbff` | `#e4ecff` | @mention text on mention-bg. |
+| `success` | `#0e8a40` | `#4ba162` | `#4ba162` | Success icons and dots. |
+| `success-text` | `#0f7034` | `#7ebc8a` | `#a8d5b0` | Success text on bg-app. |
+| `warning` | `#b97f1b` | `#cfa261` | `#cfa261` | Warning icons and the offline/reconnecting banner. |
+| `warning-text` | `#865000` | `#e4c192` | `#f3dab8` | Warning text on bg-app. |
+| `danger` | `#ca3235` | `#dc5e59` | `#dc5e59` | Destructive buttons and error icons. |
+| `danger-text` | `#a52a2b` | `#ee8b84` | `#fbb2ab` | Error text on bg-app. |
+| `danger-solid` | `#ca3235` | `#ca3235` | `#fbb2ab` | Danger buttons (irreversible actions): a fill text-on-danger reads on. |
+| `danger-solid-hover` | `#a52a2b` | `#a52a2b` | `#ffcfca` | Danger button hover/pressed. |
+| `text-on-danger` | `#ffffff` | `#ffffff` | `#000000` | Text on danger-solid (5.23:1 light and dark). |
+| `presence-online` | `#0e8a40` | `#4ba162` | `#4ba162` | Online: filled circle. |
+| `presence-idle` | `#b97f1b` | `#cfa261` | `#cfa261` | Idle: crescent. |
+| `presence-dnd` | `#ca3235` | `#dc5e59` | `#dc5e59` | Do not disturb: circle with a bar. |
+| `presence-offline` | `#878c96` | `#6e737e` | `#878c96` | Offline: hollow ring. |
+| `bg-overlay` | `#ffffff` | `#242832` | `#16181d` | Menus, popovers, dialogs, floating toolbars (surface 2): one step up from bg-raised. |
+| `bg-sidebar-translucent` | `#f1f3f8cc` | `#101217b3` | `#000000` | Sidebar and rail over window vibrancy (macOS Blurred / Windows Mica); opaque fallback = bg-sidebar. |
+| `scrim` | `#090c1266` | `#00000099` | `#000000cc` | Backdrop behind modals (level 4). |
+| `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff1a` | Top-edge highlight on raised dark surfaces. |
+| `avatar-1` | `#c03f3a` | `#c03f3a` | `#8f2a26` | Avatar fallback (red): initials in text-on-avatar, picked from the user ID. |
+| `avatar-2` | `#b04f12` | `#b04f12` | `#7f3608` | Avatar fallback (orange): initials in text-on-avatar, picked from the user ID. |
+| `avatar-3` | `#2e7d3b` | `#2e7d3b` | `#1d5a28` | Avatar fallback (green): initials in text-on-avatar, picked from the user ID. |
+| `avatar-4` | `#08797f` | `#08797f` | `#00575c` | Avatar fallback (teal): initials in text-on-avatar, picked from the user ID. |
+| `avatar-5` | `#2f68b8` | `#2f68b8` | `#1f4c8c` | Avatar fallback (blue): initials in text-on-avatar, picked from the user ID. |
+| `avatar-6` | `#7a4cc0` | `#7a4cc0` | `#5a3494` | Avatar fallback (violet): initials in text-on-avatar, picked from the user ID. |
+| `avatar-7` | `#b23a78` | `#b23a78` | `#86275a` | Avatar fallback (pink): initials in text-on-avatar, picked from the user ID. |
+| `avatar-8` | `#5052c8` | `#5052c8` | `#3a3c9c` | Avatar fallback (indigo): initials in text-on-avatar, picked from the user ID. |
+| `text-on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | Initials on avatar-1 to avatar-8 (≥5:1; ≥8.2:1 in high contrast). |
+| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff1a` | The highlight that sweeps over skeleton blocks (bg-control) while loading. |
 
 ### 2.3 Rules
 
@@ -155,12 +161,12 @@ Kizuna is calm but **not flat**. Depth tells you what sits above what and what y
 |---|---|
 | **Sidebar + rail** | Window vibrancy on macOS (`WindowBackgroundAppearance::Blurred`) and Mica on Windows 11, under `bg.sidebar.translucent`; the desktop wallpaper glows through faintly. Linux and "reduce transparency" fall back to the opaque `bg.sidebar` |
 | **Primary button** | `shadow-button`: a 1-px white top highlight (16 %) plus a contact shadow, so it reads as pressable. **Pressed:** `shadow-pressed`, an inset shadow so the surface *sinks*, plus 1 px of downward travel |
-| **Keyboard focus** | `glow-focus`: a 2-px accent ring plus a soft 5-px accent glow, replacing the plain outline |
+| **Keyboard focus** | `ring-focus` on controls: a 2-px ring over a 2-px halo (`bg-app`-like: white, ink, black in high contrast), drawn **inside** the control as inset shadows. It paints above the control's fill, so a neighbour can't cover it, a container's clip or scroll area can't cut it off, and no control needs spare padding around it; the halo keeps it visible on an accent fill. A bordered control's border takes `focus-ring` too. Text fields use the same ring; only the composer keeps `glow-focus` (ring + soft 5-px glow, outside) together with `shadow-2` |
 | **Cards and attachments** | Rest at level 1. On hover they **lift** to level 2 and travel 1 px up (`duration-fast`, `ease-standard`) |
 | **Modals** | Level 4 over `scrim` (40 % light, 60 % dark) |
 | **Dragged items** | Level 5, grow by 2 % (size spring), and the rest of the list makes room with `spring-gentle` |
 
-Rules: elevation always matches meaning (a menu is never level 1, a card never level 4). No coloured glows except the focus glow, no gradients beyond the rim light, and shadows always come from above.
+Rules: elevation always matches meaning (a menu is never level 1, a card never level 4). No coloured glows except the composer's focus glow, no gradients beyond the rim light, and shadows always come from above.
 
 ## 5. Layout
 
@@ -277,7 +283,7 @@ Motion explains **cause and effect**: where something came from, where it went, 
 
 | Component | Spec |
 |---|---|
-| **Button** | Height 32 (compact 28), padding 12 × 6, `radius.md`, Body strong 14. Variants: *primary* (`accent.solid`, `text.on-accent`, `shadow-button`; pressed = `shadow-pressed`), *secondary* (`bg.hover` fill, `text.primary`), *ghost* (transparent, hover `bg.hover`), *danger* (`danger.solid` fill, `text.on-danger`, only for irreversible actions; `danger` itself is too light for white text in dark themes). Pressed sinks 1 px. Disabled and loading as in §10: a loading button shows a 16-px spinner over its label (the width stays) and keeps focus |
+| **Button** | Height 32 (compact 28), padding 12 × 6, `radius.md`, Body strong 14. Variants: *primary* (`accent.solid`, `text.on-accent`, `shadow-button`; pressed = `shadow-pressed`), *secondary* (`bg.hover` fill, `text.primary`), *ghost* (transparent, hover `bg.hover`), *danger* (`danger.solid` fill, `text.on-danger`, only for irreversible actions; `danger` itself is too light for white text in dark themes). Pressed sinks 1 px. Disabled and loading as in §10: a loading button shows a 16-px spinner over its label (the width stays) and keeps focus. A *toggle* button (a pane's "Channel details") is `aria-pressed` and sits on `bg-selected` while on. Ghost is for buttons with an icon in headers and toolbars; a text-only action in content is secondary (or a link) |
 | **Icon button** | 32 × 32 (compact 28), `radius.md`, a 16-px icon in `text.secondary` (`text.primary` on hover, `bg.hover` fill); always with a tooltip naming it |
 | **Input** | Height 32, `bg.sunken`, 1-px `border.control`, `radius.md`; focus = 2-px `focus.ring` outside the border; error = `danger` border + a Small `danger.text` message below with a circle-alert icon (the field's description, announced when it appears); once shown, the error updates as the person types and clears when fixed. Disabled as in §10 (not editable) |
 | **Checkbox** | 16-px box, `radius.sm`, 1-px `border.control`; on = `accent.solid` fill with a 12-px check in `text.on-accent`; mixed = a minus ("select all" over a partly chosen list; a click turns everything on). The label is part of the target; Space toggles; the check grows in with `spring-snappy` |
@@ -290,10 +296,24 @@ Motion explains **cause and effect**: where something came from, where it went, 
 | **Selection toolbar** | A Menu surface in one row, 4-px padding, 2-px gaps; 28-px square buttons, `radius.md`; a format that is on uses `bg.selected` + `accent.text`; glyphs drawn in their own style (**B**, *I*, ~~S~~, `mono`); sits 4 px above the selection |
 | **Block handle** | ⠿ in Small `text.muted`, 16 px wide, line-high, in a 24-px gutter left of the rich editor's text; `bg.hover` on hover; open-hand cursor. While dragging, a 2-px `accent.solid` line shows where the block lands |
 | **Link dialog** | Menu surface, 320 px wide, 12-px padding: the address field, an error line in Small `danger.text`, then "Remove link" (ghost, `danger.text`) and "Apply" (`accent.solid`) right-aligned |
-| **Avatar** | Sizes 20 · 24 · 32 · 36 · 40 · 64 · 96, `radius.full`; fallback = initials (one below 28 px, else first and last word; SemiBold, 40 % of the size) in `text.on-avatar` on `avatar.1`–`avatar.6`, picked from the user ID (≥ 5:1; ≥ 8.5:1 in high contrast). Screen readers hear "name, presence" unless the name is already beside it |
+| **Avatar** | Sizes 20 · 24 · 32 · 36 · 40 · 64 · 96, `radius.full`; fallback = initials (one below 28 px, else first and last word; SemiBold, 40 % of the size) in `text-on-avatar` on `avatar-1`–`avatar-8`, picked from the user ID (≥ 5:1; ≥ 8.5:1 in high contrast). Screen readers hear "name, presence" unless the name is already beside it |
 | **Presence** | Badge on the avatar's bottom-right with a ring in the surface colour: 8 px (avatars ≤ 24), 10 px (≤ 40), 14 px (64), 18 px (96); ring 2 px (3 px on 64 and 96). Shape + colour: **online** filled circle · **idle** crescent · **do not disturb** circle with a bar · **offline** hollow ring |
-| **Unread pill** | Micro 11 / 600, min-width 18, height 18, `radius.full`, `accent.solid` + `text.on-accent`; "99+" above 99 (screen readers hear the exact count). Without a count: an 8-px `accent.solid` dot |
-| **Sidebar row** | Height 32, 16-px icon, Small 13; unread = Body strong + `text.primary`; selected = `bg.selected` + `text.primary`; muted = `text.muted` |
+| **Count badge** | Micro 11, min-width 18, height 18, `radius.full`; "99+" above 99 (screen readers hear the exact count). One component (`badge::count`) in two tones: `danger-solid` for mentions and direct messages (the rail, sidebar, lists), `accent-solid` for things waiting on you (agent approvals). Without a count: an 8-px `accent-solid` dot |
+| **List item** | Every row of a list, listbox, tree or side navigation (`list_item`). Heights: *nav* 30 (sidebar, side navigation), *line* 36 (one line), *tall* (content height, 8 px above and below: two lines). `radius.md`, 8-px (nav) or 12-px padding and gap, Body. Selected = `bg-selected`; *current* (the keyboard's row while focus stays in a field) = `bg-hover`. Weight never changes with state, so text never shifts; unread rows are semibold by content, not by state |
+| **Side navigation** | 224 px column on `bg-sidebar`, ruled off on the right, 8-px padding, 2-px gaps; nav list items; group labels in Caption semibold `text-muted` |
+| **Card** | One thing (a post, a pinned message, a result, a link preview, an option): `bg-raised`, 1-px `border-subtle`, `radius.lg`, 12-px padding, 8-px gaps. Hover = border up to `border-strong` + the hover layer; pressed one step deeper; a card that is a radio option is `accent-subtle` with an `accent-solid` border while chosen. No shadow at rest; a caller's row layout overrides the card's column. A *panel* is the same block when it only contains (a *toned panel* outlines it in a tone over its tint: the one block that warns); a *table* is a panel of 48-px rows ruled off from each other; a *well* is a recessed `bg-sunken` box |
+| **Chip** | 28 px (reactions 24), `radius.full`, Small. *Filter*: outlined in `border-subtle`, on = accent tint + `accent-solid` border + `accent-text`. *Removable* (a chosen recipient): accent tint, a 12-px ×, the whole chip removes it. *Reaction*: emoji + count on `bg-control`; yours on the accent tint with an accent border; the emoji hops (`spring-bouncy`, 4 px) when the count changes |
+| **Link** | Accent (`accent-text`) or plain (keeps the text colour: an author's name, a quoted reply). Underlined on hover, dimmed while pressed, the focus ring on the keyboard (the link carries `space-1` of room inside it, given back by a negative margin, so the ring never touches the glyphs) |
+| **Segmented control** | A `bg-control` track, 2-px inset; options 28 px, `radius.sm`; the chosen one raised on `bg-raised` with the button shadow, Body strong. A radio group |
+| **Swatch** | A 20-px colour in a 28-px ring; the chosen one ringed in `text-primary` with a check |
+| **Floating toolbar** | `bg-overlay`, `border-strong`, `radius.lg`, `shadow-3`, 2-px padding and gaps, 28-px icon tools; fades in (`duration-fast`). Its tools are not Tab stops: the keyboard acts through shortcuts named in their tooltips |
+| **Badges** | One `Tone` (neutral, accent, good, warning, danger) for the app. *Tag*: 20-px soft pill in the tone's tint. *Label*: square-cornered Caption on `bg-control` (a role, a file kind). *Pill*: outlined in the tone, Caption semibold (a state that matters). *Status*: a 6-px dot and a word |
+| **Text roles** | Features name what text is, never its size and colour: *strong* (Body strong primary), *secondary* (Small secondary), *muted* (Small muted), *caption* (Caption muted), *mono* (Code), *meta* (parts joined by " · "), *two lines* (strong over secondary), *quote*, *code block*, *key cap*. A row's *name* stands out by `Emphasis`: *unread* = semibold primary, *dimmed* = muted (muted channels, offline people). *Toned* = Caption in a tone with an optional 12-px icon (queued, failed, over a limit). Any role can be made a screen-reader Label with an id (`text::readable`) |
+| **Headings** | *Page title* Title 2 (level 2) + an intro in Small muted; *section* Body strong (level 3) + an optional Small secondary line, as a named group; *group label* Caption semibold muted over a group, lined up with its column (over list rows, `row_heading` insets it like the rows' text); `heading::title` sets the level and size the outline needs. A pane's top bar is `screen::header` (48 px, Title 3, ruled off below), with an optional *count* (Small muted after the title, heard as "Members, 14"), a *subtitle* on the title's baseline (a topic) and a *leading* control |
+| **Tile** | A 40-px `radius.lg` tile of initials or an icon (a workspace in the rail): at rest the hover layer, selected = `accent-solid` with `text-on-accent`. An *avatar button* is round, keeping `space-1` round its avatar so the focus ring (drawn inside) is never under the picture |
+| **Field trigger** | A button drawn as a 32-px field (`bg-app`, `border-subtle`, `radius.md`): an icon, the placeholder in `text-muted`, a key cap. Hover raises the border to `border-strong`. It opens the real field (the quick switcher) |
+| **Grid cell** | A checkbox cell filling its slot in a roving grid (permissions × roles); the grid keeps focus and its cursor cell shows `bg-hover` and the focus ring |
+| **Icon tile / monogram** | An icon on a rounded square in a tone's tint (28–40 px, `radius.md`; 40+ `radius.lg`); letters on a colour (`radius.lg`, 48+ `radius.xl`) |
 | **Message** | Avatar 36 + 12 gap; first line = author (Body strong) + time (Caption muted, tabular); body Body 14 / 20; hover = `bg.hover` + floating action bar (react · reply · thread · more) at top-right, `radius.md`, elevation 1. Consecutive messages by one author show no avatar or name (the text keeps its 48-px inset); a run starts with 16 px above it |
 | **Message list** | Newest at the bottom, on `bg.app`. Only the rows on screen (plus ~800 px either side) are laid out, so 100 000 messages cost what one screen does. At the bottom it stays there as messages arrive; scrolled up, nothing moves, and the "N new messages ↓" pill (compact primary button, `radius.full`, 16 px above the list's bottom edge) counts what arrived and jumps back down; far up with nothing new, the same pill reads "Jump to present". Older history loads a page at a time as the reader nears the oldest loaded message, and what is on screen does not move. The keyboard's place is a 2-px `focus.ring` frame inside the row, on `bg.hover`, so the text never shifts |
 | **Code block** | JetBrains Mono 13 / 20, `bg.sunken`, `radius.lg`, 12-px padding, copy button on hover |
@@ -315,10 +335,10 @@ Motion explains **cause and effect**: where something came from, where it went, 
 
 | State | Treatment |
 |---|---|
-| Hover | `bg.hover` (`duration-instant`); cards and attachments also lift to level 2 and travel 1 px up |
-| Pressed | Surface sinks: `shadow-pressed` + 1 px down, one colour step deeper; springs back on release (`spring-snappy`) |
+| Hover | The `bg-hover` state layer (`duration-instant`); a surface with its own fill keeps it (selected, chosen); cards and chips bring their border up to `border-strong` |
+| Pressed | One step deeper than hover: the `bg-pressed` layer (a translucent fill grows denser); buttons also sink 1 px (`shadow-pressed` on filled ones). Text links dim instead. Every clickable thing has hover and pressed; they come from the kit (`press.rs`), never from a feature |
 | Selected | `bg.selected` + `text.primary` (+ 2-px accent bar for the active channel) |
-| Focus (keyboard) | `glow-focus`: 2-px ring + soft accent glow, appearing over `duration-instant`; keyboard focus only (`:focus-visible` semantics) |
+| Focus (keyboard) | `ring-focus`: 2-px ring over a 2-px halo, inside the control (never covered or clipped), appearing over `duration-instant`; keyboard focus only (`:focus-visible` semantics). Children paint above it, so a control whose child reaches its edge keeps `space-1` of padding, and what floats over a control (a message's toolbar) stays over its ring. In a list whose focus stays on the list (the message history), the keyboard's row takes the ring the same way, inside a row inset `space-2` from the left and clear of the scrollbar's 12-px track |
 | Disabled | 40 % opacity, no hover, `not-allowed` cursor; skipped by Tab and ignores the pointer, but screen readers still list it as unavailable; a tooltip (on hover) explains why when permissions are the reason |
 | Loading | Skeleton blocks in `bg.hover` with a synced 1.2-s shimmer sweep (static under reduced motion); in a control, a spinner over its label (busy, focus kept, presses ignored); never a full-screen spinner |
 | Empty | Short sentence + one primary action (e.g. "No messages yet. Say hello 👋" + composer focus) |
@@ -349,7 +369,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 | **Roving focus** | Arrow keys move, Home/End jump, type-ahead letters find (channels, people, menu items), Enter/Space activate |
 | **Message list** | One tab stop. ↑/↓ moves between messages (arriving starts at the newest one on screen), Page Up / Page Down by a screenful less one, Home / End to the oldest loaded and the newest; the view scrolls only when the message isn't wholly in view. Enter opens actions; R reply, T thread, E edit (own), + react, P pin, Delete (own, with confirmation). Esc returns to the composer |
 | **Overlays** | Focus moves into the overlay and returns to its trigger on close. Esc always closes the topmost overlay. Only modals (dialogs, sheets) trap Tab and F6. While a menu, popover, dialog or sheet is open nothing behind it is hovered, clicked or scrolled; a click outside closes it (except alert dialogs). Stacking: menus, popovers, dialogs and sheets stack in the order they opened (a menu opened from a dialog sits over it); toasts over all of them; tooltips over everything |
-| **Visible focus** | Always `glow-focus` for keyboard focus; never removed, never colour-only |
+| **Visible focus** | Always `ring-focus` for keyboard focus (`glow-focus` on the composer); never removed, never clipped, never colour-only |
 | **No traps** | Outside modals, focus can always leave a widget with Tab, F6 or Esc |
 | **Shortcuts** | One registry: every shortcut is rebindable (Settings → Keybindings), conflict-checked, shown in tooltips and menus, and listed on the **⌘/** sheet. Core set: ⌘K switcher · ⌥↑/↓ previous/next channel · ⌥⇧↑/↓ previous/next unread · ⌘⇧A threads · ↑ (empty composer) edit last message · Esc mark read / close |
 | **Rebinding rules** | A new binding is refused when it collides with another shortcut in the same key context, is not a real key, or is a plain character without ⌘ / Ctrl / ⌥ (it would swallow typing). `secondary-` means ⌘ on macOS and Ctrl elsewhere; key caps follow each OS (`⌘/` vs `ctrl-/`) |
@@ -390,7 +410,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 
 ## 13. From language to code
 
-- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json`, and `contrast.rs` re-runs the 93 WCAG checks in CI.
+- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json`, and `contrast.rs` re-runs the 129 WCAG checks in CI (translucent fills are composited over the surface they sit on before measuring).
 - The theme follows the OS: GPUI's window appearance is observed and the theme swaps live (cross-fade `motion.standard`); the user can override in Settings → Appearance.
 - Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check (`cargo xtask check-boundaries`) rejects colour literals outside `ui-kit`.
 - Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
@@ -402,4 +422,6 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 - Long lists are `ui-kit::virtual_list` (slice 1.8) over GPUI's `list`: the owner draws a row from its position in the whole set and loads older pages on `NeedOlder`; the list keeps the anchor, the keyboard place, the pill and the accessibility positions. `rows_on_screen()` says what the reader can see. `scroll::list_scrollbar` is its bar. A headless bench (`just bench-list`: real text shaping and GPU, no window) fails if any frame of a 100 000-message scroll takes over 16 ms.
 - Text fields and the composer are `ui-kit::text_editor` over the `client/rich-text` model (ADR 026): one view, configured as single-line, plain multi-line or rich. Editor shortcuts live in the registry under the `Editor` key context, so they show on the ⌘/ sheet and can be rebound.
 - Accessibility (§11.1, §11.3) comes from `client/ui-kit`: `a11y` (OS settings, text size, `a11y::text`, the tree as data with its `problems()`) and `inspector` (the pane). Each window's root view calls `a11y::follow`; the app reads OS settings in `apps/kizuna-desktop/src/os_access.rs` (safe `objc2` calls, no `unsafe`).
+- **Features compose; the kit draws.** Features and apps build screens from kit components only: `button`, `list_item` (rows, side navigation), `card` (cards, panels, tables, wells, list boxes), `chip`, `link`, `segmented` (and swatches), `toolbar`, `choice` (incl. `Select`), `badge`, `text`, `heading`, `media`, `status`, `form`, `layout`, `overlay`, `menu`. Every clickable component wires hover, pressed, the focus ring and disabled through one core (`ui-kit/src/press.rs`), so they cannot drift. `cargo xtask check-boundaries` fails when a feature or app spells a hover or pressed state, a pointer cursor or a shadow, or puts `on_click` on a raw `div()`; a real exception carries `// raw-ok: <why>` and is counted.
+- The Gallery shows every component in every state ("Lists, cards and chips"; "Text, badges and boxes"), and a test clicks each one.
 - Changes to this document come first; token changes then follow in code.

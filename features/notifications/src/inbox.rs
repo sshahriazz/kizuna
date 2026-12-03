@@ -21,9 +21,11 @@ use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::choice::{tab_panel, tabs};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::screen::{self, ScreenState};
-use kizuna_ui_kit::tokens::{layout, radius, space};
-use kizuna_ui_kit::{ActiveTheme, FocusGlow, Theme, TypographyExt, typography};
+use kizuna_ui_kit::text::{self, Emphasis};
+use kizuna_ui_kit::tokens::{layout, space};
+use kizuna_ui_kit::{ActiveTheme, Theme, TypographyExt, typography};
 
 use crate::{INBOX_LIST, ToggleRead};
 
@@ -425,34 +427,25 @@ impl Inbox {
                         .text_color(c.text_muted)
                         .child(format!("“{}”", item.text)),
                 ),
-            _ => div()
-                .min_w_0()
-                .truncate()
-                .text_color(if item.unread {
-                    c.text_primary
+            // Bold while unread, like a channel with something new.
+            _ => text::name(
+                item.text,
+                if item.unread {
+                    Emphasis::Unread
                 } else {
-                    c.text_secondary
-                })
-                .child(item.text),
+                    Emphasis::Normal
+                },
+                theme,
+            )
+            .when(!item.unread, |d| d.text_color(c.text_secondary)),
         };
-        div()
-            .id(("inbox-item", id as usize))
+        list_item(("inbox-item", id as usize), Role::ListItem, item.label())
+            .density(Density::Tall)
             .debug_selector(move || format!("inbox-item-{id}"))
-            .track_focus(&handle)
-            .role(Role::ListItem)
-            .aria_label(item.label())
+            .focusable(&handle)
             .aria_position_in_set(pos + 1)
             .aria_size_of_set(self.shown.len())
-            .flex_none()
-            .flex()
             .items_start()
-            .gap(px(space::S3))
-            .px(px(space::S3))
-            .py(px(space::S2))
-            .rounded(px(radius::LG))
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
-            .focus_glow(theme)
             .on_click(cx.listener(move |v, _, _, cx| v.open(pos, cx)))
             .child(
                 div().flex_none().pt(px(space::S0_5)).child(
@@ -473,13 +466,7 @@ impl Inbox {
                             .gap(px(space::S1_5))
                             .min_w_0()
                             .child(icon::icon(item.kind.icon(), c.accent_text))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .type_style(&typography::BODY_STRONG)
-                                    .text_color(c.text_primary)
-                                    .child(who.name),
-                            )
+                            .child(text::strong(who.name, theme).flex_none())
                             .child(
                                 div()
                                     .flex_1()
@@ -489,34 +476,34 @@ impl Inbox {
                                     .text_color(c.text_secondary)
                                     .child(item.kind.verb()),
                             )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(item.when),
-                            )
+                            .child(text::caption(item.when, theme).flex_none())
                             .child(div().flex_none().size(px(8.0)).when(item.unread, |d| {
                                 d.child(unread_dot(("inbox-unread", id as usize), theme))
                             })),
                     )
                     .child(
-                        what.type_style(&typography::BODY)
-                            .font_weight(if item.unread {
-                                FontWeight::MEDIUM
-                            } else {
-                                FontWeight::NORMAL
-                            }),
+                        // The style is the wrapper's so the name's own
+                        // weight (semibold while unread) wins.
+                        div()
+                            .min_w_0()
+                            .type_style(&typography::BODY)
+                            .when(
+                                item.unread && matches!(item.kind, InboxKind::Reaction(_)),
+                                |d| d.font_weight(FontWeight::MEDIUM),
+                            )
+                            .child(what),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(space::S1))
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
                             .child(icon::icon(item.target.icon(), c.text_muted))
-                            .child(item.target.place()),
+                            // The icon already says "channel": no second "#".
+                            .child(text::caption(
+                                item.target.place().trim_start_matches('#').to_owned(),
+                                theme,
+                            )),
                     ),
             )
             .into_any_element()
@@ -528,7 +515,6 @@ impl Render for Inbox {
         self.tabs.sync(window);
         self.list.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let unread = self.unread();
         focus::name(&self.preview, "button:Preview a notification", cx);
         focus::name(&self.mark_all, "button:Mark all read", cx);
@@ -599,15 +585,15 @@ impl Render for Inbox {
             .child(
                 screen::header("inbox-title", "Inbox", 1, &theme)
                     .child(
-                        div()
-                            .flex_none()
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_muted)
-                            .child(if unread == 0 {
+                        text::muted(
+                            if unread == 0 {
                                 "All caught up".to_owned()
                             } else {
                                 format!("{unread} unread")
-                            }),
+                            },
+                            &theme,
+                        )
+                        .flex_none(),
                     )
                     .child(
                         button(
@@ -618,6 +604,7 @@ impl Render for Inbox {
                             &theme,
                         )
                         .compact()
+                        .leading_icon(Icon::Bell)
                         .on_click(cx.listener(|_, _, _, cx| {
                             cx.emit(InboxEvent::PreviewNotification);
                         })),
@@ -631,6 +618,7 @@ impl Render for Inbox {
                             &theme,
                         )
                         .compact()
+                        .leading_icon(Icon::Check)
                         .disabled(unread == 0)
                         .on_click(cx.listener(|v, _, window, cx| {
                             v.mark_all_read(cx);

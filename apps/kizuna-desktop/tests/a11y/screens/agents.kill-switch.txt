@@ -17,13 +17,13 @@ Window "Kizuna"
   TabPanel "Kill switch"
     Heading "Kill switch" · level 2
     Button "Stop all agents" · focusable
-    Heading "Pause one agent" · level 3
-    Label "A paused agent keeps its access but does nothing until you turn it back on."
-    List "Agents"
-      ListItem "Release assistant, running"
-        Switch "Pause Release assistant" · toggled false · focusable
-      ListItem "Notes taker, running"
-        Switch "Pause Notes taker" · toggled false · focusable
+    Group "Pause one agent"
+      Heading "Pause one agent" · level 3
+      List "Agents"
+        ListItem "Release assistant, running"
+          Switch "Pause Release assistant" · toggled false · focusable
+        ListItem "Notes taker, running"
+          Switch "Pause Notes taker" · toggled false · focusable
   Status "Connected, round trip 12 ms. All changes synced."
     Label "Connected"
     Label "12 ms"

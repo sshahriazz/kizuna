@@ -75,8 +75,8 @@ use kizuna_ui_kit::shell::{
 };
 use kizuna_ui_kit::tokens::{layout, space};
 use kizuna_ui_kit::{
-    ActiveTheme, Dismiss, Elevation, FocusNext, FocusPrev, NextRegion, PrevRegion, Shortcut,
-    SizeClass, Theme, TypographyExt, a11y, shortcuts as registry, typography,
+    ActiveTheme, Dismiss, FocusNext, FocusPrev, NextRegion, PrevRegion, Shortcut, SizeClass, Theme,
+    TypographyExt, a11y, card, shortcuts as registry, text, typography,
 };
 use serde::{Deserialize, Serialize};
 
@@ -784,25 +784,12 @@ impl ShellView {
         if self.route == Route::Saved {
             // Nothing saved yet: saving messages comes with the server.
             return main
-                .child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .h(px(layout::HEADER))
-                        .px(px(space::S4))
-                        .border_b_1()
-                        .border_color(c.border_subtle)
-                        .child(
-                            div()
-                                .id("channel-title")
-                                .role(Role::Heading)
-                                .aria_level(1)
-                                .aria_label(title.clone())
-                                .type_style(&typography::TITLE_3)
-                                .child(title),
-                        ),
-                )
+                .child(kizuna_ui_kit::screen::header(
+                    "channel-title",
+                    title,
+                    1,
+                    theme,
+                ))
                 .child(
                     region("messages-region", MESSAGES)
                         .flex_1()
@@ -917,25 +904,8 @@ impl ShellView {
             .bg(c.bg_raised)
             .child(kizuna_ui_kit::screen::marker("shell.right-panel", cx))
             .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .h(px(layout::HEADER))
-                    .px(px(space::S4))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
-                    .child(
-                        div()
-                            .id("details-title")
-                            .role(Role::Heading)
-                            .aria_level(2)
-                            .aria_label("Channel details")
-                            .type_style(&typography::TITLE_3)
-                            .child("Channel details"),
-                    )
-                    .child(tooltip(
+                kizuna_ui_kit::screen::header("details-title", "Channel details", 2, theme).child(
+                    tooltip(
                         "tip-close-details",
                         "Close details",
                         registry::display(cx, "shell.toggle-right-panel").map(Into::into),
@@ -951,7 +921,8 @@ impl ShellView {
                             view.change(cx, |s| s.right_open = false);
                             view.regions.focus(MESSAGES, window, cx);
                         })),
-                    )),
+                    ),
+                ),
             )
             .child(
                 div()
@@ -959,19 +930,20 @@ impl ShellView {
                     .flex()
                     .flex_col()
                     .gap(px(space::S2))
-                    .type_style(&typography::BODY)
-                    .child(a11y::text("details-name", title))
-                    .child(
-                        div()
-                            .text_color(c.text_secondary)
-                            .child(a11y::text("details-topic", topic)),
-                    )
+                    .child(text::readable("details-name", title, text::strong, theme))
+                    .child(text::readable(
+                        "details-topic",
+                        topic,
+                        text::secondary,
+                        theme,
+                    ))
                     .when(!members.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .text_color(c.text_secondary)
-                                .child(a11y::text("details-members", members)),
-                        )
+                        d.child(text::readable(
+                            "details-members",
+                            members,
+                            text::muted,
+                            theme,
+                        ))
                     })
                     .when(matches!(self.route, Route::Channel(_)), |d| {
                         d.child(self.details_links(theme, cx))
@@ -1037,19 +1009,20 @@ pub fn presence(p: mock::Presence) -> Presence {
     }
 }
 
-/// A pane drawn over the main pane: from `left` px, or against the right edge.
+/// A pane drawn over the main pane, on the kit's floating surface: from
+/// `left` px, or against the right edge.
 fn overlay(id: &'static str, theme: &Theme, width: f32, left: Option<f32>) -> Stateful<Div> {
-    let base = div()
+    let base = card::floating(theme)
         .id(id)
         .absolute()
         .top_0()
         .bottom_0()
         .w(px(width))
-        .shadow(theme.shadow(Elevation::Overlay))
-        .border_color(theme.colors.border_subtle);
+        // The pane's own fill stops at the surface's rounded corners.
+        .overflow_hidden();
     match left {
-        Some(x) => base.left(px(x)).border_r_1(),
-        None => base.right_0().border_l_1(),
+        Some(x) => base.left(px(x)),
+        None => base.right_0(),
     }
 }
 
@@ -1094,7 +1067,29 @@ impl ShellView {
                     .child(self.details(&theme, window, cx)),
             );
         }
-        // Panes over the main pane come last, so they are on top.
+        // Panes over the main pane come last, so they are on top, over a
+        // scrim that dims what they cover; a click on it closes them.
+        let sidebar_over = matches!(arrangement.sidebar, Placement::Overlay(_));
+        let right_over = matches!(arrangement.right, Placement::Overlay(_));
+        if sidebar_over || right_over {
+            row = row.child(
+                kizuna_ui_kit::overlay::scrim("overlay-scrim", &theme)
+                    .debug_selector(|| "overlay-scrim".into())
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(layout::RAIL))
+                    .right_0()
+                    .on_click(cx.listener(move |v, _, window, cx| {
+                        if right_over {
+                            v.toggle_right_panel(window, cx);
+                        } else {
+                            v.sidebar_peek = false;
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
         if let Placement::Overlay(w) = arrangement.sidebar {
             row = row.child(
                 overlay("sidebar-overlay", &theme, w, Some(layout::RAIL))
@@ -1464,8 +1459,8 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(
             width(cx, "details"),
-            Some(500.0 - 1.0),
-            "full width, less its rule"
+            Some(500.0 - 2.0),
+            "full width, less its floating surface's border"
         );
     }
 

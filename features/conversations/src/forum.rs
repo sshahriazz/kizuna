@@ -8,20 +8,23 @@
 use std::collections::BTreeSet;
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Toggled, Window, div, prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::*, px,
 };
 use kizuna_client_core::mock::{self, ForumPost};
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card::card;
+use kizuna_ui_kit::chip::chip;
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
-use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{Elevation, radius, space};
-use kizuna_ui_kit::{ActiveTheme, FocusGlow, Theme, TypographyExt, typography};
+use kizuna_ui_kit::menu::{self, ContextMenu, MenuItem};
+use kizuna_ui_kit::overlay::Slot;
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, Theme, layout, screen, text};
 
 /// How the posts are ordered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,8 +78,7 @@ pub struct ForumGrid {
     posts: Vec<&'static ForumPost>,
     cards: RovingList,
     tag_buttons: Vec<FocusHandle>,
-    sort_button: FocusHandle,
-    sort_at: TriggerBounds,
+    sort_select: Select,
     sort_menu: Slot<ContextMenu>,
     clear_button: FocusHandle,
 }
@@ -86,7 +88,7 @@ impl EventEmitter<ForumEvent> for ForumGrid {}
 impl Focusable for ForumGrid {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         if self.cards.is_empty() {
-            self.sort_button.clone()
+            self.sort_select.focus.clone()
         } else {
             self.cards.handle(self.cards.active())
         }
@@ -112,8 +114,7 @@ impl ForumGrid {
             posts: Vec::new(),
             cards: RovingList::new(Vec::new(), false, cx),
             tag_buttons: mock::FORUM_TAGS.iter().map(|_| stop(cx)).collect(),
-            sort_button: stop(cx),
-            sort_at: TriggerBounds::default(),
+            sort_select: Select::new(cx).compact(),
             sort_menu: Slot::default(),
             clear_button: stop(cx),
         };
@@ -193,27 +194,26 @@ impl ForumGrid {
     }
 
     fn open_sort(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let trigger = self.sort_at.get();
+        let at = self.sort_select.at.get();
         let current = self.sort;
         let items = Sort::ALL
             .iter()
             .map(|s| MenuItem::new(s.id(), s.label()).checked(*s == current))
             .collect();
-        let menu = self.sort_menu.open(
-            Kind::Menu,
+        menu::open_below(
+            self,
             |v: &mut Self| &mut v.sort_menu,
-            move |window, cx| ContextMenu::below("Sort posts", items, trigger, window, cx),
+            "Sort posts",
+            items,
+            at,
             window,
             cx,
+            |v, id, _, cx| {
+                if let Some(sort) = Sort::ALL.into_iter().find(|s| s.id() == id) {
+                    v.set_sort(sort, cx);
+                }
+            },
         );
-        let picked = cx.subscribe_in(&menu, window, |v, _, e: &MenuEvent, window, cx| {
-            let MenuEvent::Pick(id) = e;
-            v.sort_menu.close(window, cx);
-            if let Some(sort) = Sort::ALL.into_iter().find(|s| s.id() == id.as_ref()) {
-                v.set_sort(sort, cx);
-            }
-        });
-        self.sort_menu.keep(picked);
     }
 
     fn label(post: &ForumPost) -> String {
@@ -246,35 +246,20 @@ impl ForumGrid {
         let who = mock::person_by_id(post.author);
         let id = post.id;
         focus::name(&handle, format!("post:{}", post.title), cx);
-        let stat = |ic: Icon, text: String| {
+        let stat = |ic: Icon, value: String| {
             div()
                 .flex()
                 .items_center()
                 .gap(px(space::S1))
                 .child(icon::icon(ic, c.text_muted))
-                .child(text)
+                .child(text::caption(value, theme))
         };
-        div()
-            .id(("post", ix))
+        card(("post", ix), Role::ListItem, Self::label(post))
+            .focusable(&handle)
             .debug_selector(move || format!("post-{id}"))
-            .track_focus(&handle)
-            .role(Role::ListItem)
-            .aria_label(Self::label(post))
             .aria_position_in_set(ix + 1)
             .aria_size_of_set(self.posts.len())
             .w(px(CARD))
-            .flex()
-            .flex_col()
-            .gap(px(space::S2))
-            .p(px(space::S4))
-            .rounded(px(radius::LG))
-            .bg(c.bg_raised)
-            .border_1()
-            .border_color(c.border_subtle)
-            .shadow(theme.shadow(Elevation::Raised))
-            .cursor_pointer()
-            .hover(|s| s.border_color(c.border_strong))
-            .focus_glow(theme)
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(ForumEvent::Open(id))))
             .when(post.pinned, |d| {
                 d.child(
@@ -282,42 +267,24 @@ impl ForumGrid {
                         .flex()
                         .items_center()
                         .gap(px(space::S1))
-                        .type_style(&typography::CAPTION)
-                        .text_color(c.text_muted)
                         .child(icon::icon(Icon::Pin, c.text_muted))
-                        .child("Pinned"),
+                        .child(text::caption("Pinned", theme)),
                 )
             })
-            .child(
-                div()
-                    .type_style(&typography::BODY_STRONG)
-                    .text_color(c.text_primary)
-                    .child(post.title),
-            )
+            .child(text::strong(post.title, theme))
             .child(
                 div()
                     .h(px(40.0))
                     .overflow_hidden()
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_secondary)
-                    .child(post.preview),
+                    .child(text::secondary(post.preview, theme)),
             )
             .when(!post.tags.is_empty(), |d| {
                 d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(space::S1))
-                        .children(post.tags.iter().map(|t| {
-                            div()
-                                .px(px(space::S2))
-                                .rounded_full()
-                                .bg(c.accent_subtle)
-                                .type_style(&typography::CAPTION)
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(c.accent_text)
-                                .child(*t)
-                        })),
+                    div().flex().flex_wrap().gap(px(space::S1)).children(
+                        post.tags
+                            .iter()
+                            .map(|t| badge::tag(*t, Tone::Accent, theme)),
+                    ),
                 )
             })
             .child(
@@ -326,8 +293,6 @@ impl ForumGrid {
                     .items_center()
                     .gap(px(space::S3))
                     .pt(px(space::S1))
-                    .type_style(&typography::CAPTION)
-                    .text_color(c.text_secondary)
                     .child(
                         div()
                             .flex_1()
@@ -336,10 +301,10 @@ impl ForumGrid {
                             .items_center()
                             .gap(px(space::S1_5))
                             .child(avatar(("post-author", ix), who.id, who.name, 20.0).decorative())
-                            .child(div().truncate().child(who.name)),
+                            .child(text::caption(who.name, theme).truncate()),
                     )
                     .child(stat(Icon::MessageSquare, post.replies.to_string()))
-                    .child(div().child(format!("👍 {}", post.votes)))
+                    .child(text::caption(format!("👍 {}", post.votes), theme))
                     .child(stat(Icon::Clock, ago(post.active))),
             )
     }
@@ -357,34 +322,10 @@ impl Render for ForumGrid {
                 let on = self.tags.contains(tag);
                 let handle = self.tag_buttons[i].clone();
                 focus::name(&handle, format!("tag:{tag}"), cx);
-                div()
-                    .id(("tag", i))
+                chip(("tag", i), *tag, on)
+                    .focusable(&handle)
                     .debug_selector(move || format!("tag-{tag}"))
-                    .track_focus(&handle)
-                    .role(Role::Button)
-                    .aria_label(*tag)
-                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                    .h(px(28.0))
-                    .px(px(space::S3))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .border_1()
-                    .cursor_pointer()
-                    .type_style(&typography::SMALL)
-                    .map(|d| {
-                        if on {
-                            d.bg(c.accent_subtle)
-                                .border_color(c.accent_solid)
-                                .text_color(c.accent_text)
-                        } else {
-                            d.border_color(c.border_subtle).text_color(c.text_secondary)
-                        }
-                    })
-                    .hover(|s| s.bg(c.bg_hover))
-                    .focus_glow(&theme)
                     .on_click(cx.listener(move |v, _, _, cx| v.toggle_tag(tag, cx)))
-                    .child(*tag)
             })
             .collect();
         let cards: Vec<_> = self
@@ -395,20 +336,12 @@ impl Render for ForumGrid {
             .map(|(i, p)| self.card(i, p, &theme, cx).into_any_element())
             .collect();
         let grid = focus::roving(
-            div()
-                .id("forum-grid")
-                .role(Role::List)
-                .aria_label("Posts")
-                .flex()
-                .flex_wrap()
-                .gap(px(space::S3))
-                .children(cards),
+            layout::grid("forum-grid", "Posts").children(cards),
             Axis::Both,
             |v: &mut Self| &mut v.cards,
             |_, _, _, _| {},
             cx,
         );
-        let sort_label = format!("Sort: {}", self.sort.label());
         let none = self.posts.is_empty();
         div()
             .id("forum")
@@ -438,23 +371,14 @@ impl Render for ForumGrid {
                             .children(tags),
                     )
                     .child(div().flex_1())
-                    .child(
-                        div()
-                            .relative()
-                            .child(
-                                button(
-                                    "forum-sort",
-                                    sort_label,
-                                    ButtonStyle::Secondary,
-                                    &self.sort_button,
-                                    &theme,
-                                )
-                                .compact()
-                                .aria_expanded(self.sort_menu.is_open())
-                                .on_click(cx.listener(|v, _, w, cx| v.open_sort(w, cx))),
-                            )
-                            .child(self.sort_at.track()),
-                    ),
+                    .child(self.sort_select.render(
+                        "forum-sort",
+                        "Sort",
+                        self.sort.label(),
+                        self.sort_menu.is_open(),
+                        &theme,
+                        cx.listener(|v, _, w, cx| v.open_sort(w, cx)),
+                    )),
             )
             .child(
                 div()

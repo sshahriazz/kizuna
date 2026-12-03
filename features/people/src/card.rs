@@ -4,16 +4,16 @@
 //! profile". The shell puts it in a popover.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, SharedString, Styled, Window, div, prelude::*, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, Styled, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::ActiveTheme;
 use kizuna_ui_kit::avatar::avatar;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{Theme, TypographyExt, a11y, typography};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{Theme, a11y, badge, heading, text, typography};
 
 use crate::{local_time, presence_name, presence_of, status_of};
 
@@ -59,20 +59,6 @@ impl ProfileCard {
     }
 }
 
-/// A small label in a pill ("Admin").
-pub(crate) fn role_chip(role: &str, theme: &Theme) -> impl IntoElement + use<> {
-    let c = theme.colors;
-    div()
-        .flex_none()
-        .px(px(space::S1_5))
-        .py(px(space::S0_5))
-        .rounded(px(radius::SM))
-        .bg(c.bg_hover)
-        .type_style(&typography::CAPTION)
-        .text_color(c.text_secondary)
-        .child(role.to_owned())
-}
-
 /// The status line: "🌴 Away until Monday · until Monday".
 pub(crate) fn status_line(
     id: &'static str,
@@ -85,16 +71,7 @@ pub(crate) fn status_line(
         Some(u) => format!("{emoji} {text}, {u}"),
         None => format!("{emoji} {text}"),
     };
-    Some(
-        div()
-            .px(px(space::S2))
-            .py(px(space::S1_5))
-            .rounded(px(radius::MD))
-            .bg(theme.colors.bg_app)
-            .type_style(&typography::SMALL)
-            .text_color(theme.colors.text_primary)
-            .child(a11y::text(id, words)),
-    )
+    Some(kizuna_ui_kit::card::well(theme).child(a11y::text(id, words)))
 }
 
 impl Render for ProfileCard {
@@ -106,6 +83,8 @@ impl Render for ProfileCard {
         let presence = presence_of(p, cx);
         let (time, compared) = local_time(p);
         let id = p.id;
+        let handle = format!("@{} · {}", p.username, p.pronouns);
+        let when = format!("{time} local time, {compared}");
         let primary = if mine {
             button(
                 "card-status",
@@ -158,39 +137,31 @@ impl Render for ProfileCard {
                             .flex()
                             .flex_col()
                             .gap(px(space::S0_5))
-                            .child(
-                                div()
-                                    .id("card-name")
-                                    .role(Role::Heading)
-                                    .aria_level(2)
-                                    .aria_label(p.name)
-                                    .type_style(&typography::TITLE_3)
-                                    .child(p.name),
-                            )
-                            .child(
-                                div()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_secondary)
-                                    .child(a11y::text(
-                                        "card-handle",
-                                        format!("@{} · {}", p.username, p.pronouns),
-                                    )),
-                            )
+                            .child(heading::title(
+                                "card-name",
+                                p.name,
+                                2,
+                                &typography::TITLE_3,
+                                &theme,
+                            ))
+                            .child(text::readable(
+                                "card-handle",
+                                handle,
+                                text::secondary,
+                                &theme,
+                            ))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
                                     .gap(px(space::S1_5))
-                                    .child(
-                                        div()
-                                            .type_style(&typography::SMALL)
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(a11y::text(
-                                                "card-presence",
-                                                presence_name(presence),
-                                            )),
-                                    )
-                                    .child(role_chip(p.role, &theme)),
+                                    .child(text::readable(
+                                        "card-presence",
+                                        presence_name(presence),
+                                        text::secondary,
+                                        &theme,
+                                    ))
+                                    .child(badge::label(p.role, &theme)),
                             ),
                     ),
             )
@@ -200,13 +171,13 @@ impl Render for ProfileCard {
                     .flex()
                     .flex_col()
                     .gap(px(space::S0_5))
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_secondary)
-                    .child(a11y::text("card-title", p.title))
-                    .child(a11y::text(
-                        "card-time",
-                        format!("{time} local time, {compared}"),
-                    )),
+                    .child(text::readable(
+                        "card-title",
+                        p.title,
+                        text::secondary,
+                        &theme,
+                    ))
+                    .child(text::readable("card-time", when, text::secondary, &theme)),
             )
             .child(
                 div().flex().gap(px(space::S2)).child(primary).child(

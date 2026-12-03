@@ -28,14 +28,12 @@ Window "Kizuna"
       Button "Do not disturb schedule…" · focusable
     Group "Notify me about"
       Heading "Notify me about" · level 3
-      Label "Applies to every channel without its own setting."
       RadioGroup "Notify me about"
         RadioButton "All new messages" · toggled false · 1 of 3 · focusable
         RadioButton "Mentions and direct messages" · toggled true · 2 of 3 · focusable
         RadioButton "Nothing" · toggled false · 3 of 3 · focusable
     Group "Channels"
       Heading "Channels" · level 3
-      Label "Give a channel its own setting."
       Button "#announcements: Use default" · collapsed · focusable
       Button "#general: Use default" · collapsed · focusable
       Button "#design: Use default" · collapsed · focusable
@@ -43,7 +41,6 @@ Window "Kizuna"
       Button "#dev-ops: Use default" · collapsed · focusable
     Group "Email"
       Heading "Email" · level 3
-      Label "A summary of what you missed, if you weren't around."
       Button "Email digest: Weekly" · collapsed · focusable
     Button "Preview a notification" · focusable
   Status "Connected, round trip 12 ms. All changes synced."

@@ -12,12 +12,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnimationExt, App, ClickEvent, CursorStyle, Div, ElementId, FocusHandle, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, Role, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::*, px,
+    AnimationExt, App, ClickEvent, Div, ElementId, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Toggled, Window, div, prelude::*, px,
 };
 
-use crate::FocusGlow;
 use crate::button::{Button, ButtonStyle, button};
 use crate::focus::RovingList;
 use crate::icon::{self, Icon};
@@ -26,7 +25,7 @@ use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{radius, space};
 use crate::typography::{self, TypographyExt};
 
-type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+use crate::press::OnClick;
 
 /// The row every choice control sits in: focus, label, disabled, click.
 fn row(
@@ -39,37 +38,27 @@ fn row(
     theme: &Theme,
 ) -> Stateful<Div> {
     let c = theme.colors;
-    div()
+    let base = div()
         .id(id)
         .role(role)
         .aria_label(label)
-        .a11y_synthetic_children(move |b| {
-            if disabled {
-                b.parent_node().set_disabled();
-            }
-        })
         .flex()
         .items_center()
         .gap(px(space::S2))
         .py(px(space::S1))
         .px(px(space::S1_5))
+        // The hover fill reaches past the control, but the control itself
+        // lines up with the field labels and hints around it.
+        .mx(px(-space::S1_5))
         .rounded(px(radius::MD))
         .type_style(&typography::BODY)
-        .text_color(c.text_primary)
-        .when(disabled, |d| {
-            d.opacity(0.4).cursor(CursorStyle::OperationNotAllowed)
-        })
-        .when(!disabled, |d| {
-            let d = d
-                .track_focus(focus)
-                .cursor_pointer()
-                .hover(move |s| s.bg(c.bg_hover))
-                .focus_glow(theme);
-            match on_click {
-                Some(f) => d.on_click(move |e, w, cx| f(e, w, cx)),
-                None => d,
-            }
-        })
+        .text_color(c.text_primary);
+    crate::press::Press {
+        focus: Some(focus.clone()),
+        disabled,
+        on_click,
+    }
+    .wire(base, crate::press::Feel::layer(theme), theme)
 }
 
 // ── checkbox ────────────────────────────────────────────────────────────────
@@ -197,13 +186,16 @@ impl RenderOnce for Checkbox {
         )
         .aria_toggled(self.value.toggled())
         .child(box_)
-        .child(self.label)
+        .child(div().flex_1().min_w_0().child(self.label))
     }
 }
 
 // ── switch ──────────────────────────────────────────────────────────────────
 
-const TRACK_W: f32 = 32.0;
+/// Width of a switch's track.
+pub const TRACK_W: f32 = 32.0;
+/// Side of a checkbox's box and a radio's circle.
+pub const MARK: f32 = 16.0;
 const TRACK_H: f32 = 20.0;
 const KNOB: f32 = 14.0;
 const INSET: f32 = (TRACK_H - KNOB) / 2.0;
@@ -301,7 +293,7 @@ impl RenderOnce for Switch {
         )
         .aria_toggled(if on { Toggled::True } else { Toggled::False })
         .child(track)
-        .child(self.label)
+        .child(div().flex_1().min_w_0().child(self.label))
     }
 }
 
@@ -320,7 +312,6 @@ pub fn radio_group(
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let c = theme.colors;
     let id: ElementId = id.into();
     let on_select = Rc::new(on_select);
     let rows = options
@@ -329,23 +320,7 @@ pub fn radio_group(
         .map(|(i, option)| {
             let is_on = i == selected;
             let on_select = on_select.clone();
-            let dot = div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(16.0))
-                .rounded_full()
-                .border_1()
-                .border_color(if is_on {
-                    c.accent_solid
-                } else {
-                    c.border_control
-                })
-                .when(is_on, |d| {
-                    d.bg(c.accent_solid)
-                        .child(div().size(px(6.0)).rounded_full().bg(c.text_on_accent))
-                });
+            let dot = radio_mark(is_on, theme);
             row(
                 ElementId::NamedInteger(format!("{id}-option").into(), i as u64),
                 Role::RadioButton,
@@ -401,12 +376,11 @@ pub fn tabs(
         .map(|(i, tab)| {
             let is_on = i == selected;
             let on_select = on_select.clone();
-            div()
+            let tab = div()
                 .id(ElementId::NamedInteger(
                     format!("{id}-tab").into(),
                     i as u64,
                 ))
-                .track_focus(&list.handle(i))
                 .role(Role::Tab)
                 .aria_label(tab.clone())
                 .aria_selected(is_on)
@@ -428,10 +402,6 @@ pub fn tabs(
                 } else {
                     c.text_secondary
                 })
-                .cursor_pointer()
-                .hover(move |s| s.text_color(c.text_primary).bg(c.bg_hover))
-                .focus_glow(theme)
-                .on_click(move |_, w, cx| on_select(i, w, cx))
                 .child(tab.clone())
                 .when(is_on, |d| {
                     d.child(
@@ -444,7 +414,17 @@ pub fn tabs(
                             .rounded_full()
                             .bg(c.accent_solid),
                     )
-                })
+                });
+            crate::press::Press {
+                focus: Some(list.handle(i)),
+                disabled: false,
+                on_click: Some(Rc::new(
+                    move |_: &ClickEvent, w: &mut Window, cx: &mut App| {
+                        on_select(i, w, cx);
+                    },
+                )),
+            }
+            .wire(tab, crate::press::Feel::layer(theme), theme)
         })
         .collect::<Vec<_>>();
     div()
@@ -478,7 +458,160 @@ pub fn select_button(
 ) -> Button {
     let (label, value) = (label.into(), value.into());
     button(id, value.clone(), ButtonStyle::Secondary, focus, theme)
-        .aria_label(format!("{label}: {value}"))
-        .gap(px(space::S1_5))
-        .child(icon::icon(Icon::ChevronDown, theme.colors.text_secondary))
+        .spoken(format!("{label}: {value}"))
+        .trailing_icon(Icon::ChevronDown)
+        // Its own width (never stretched by a form column), at least wide
+        // enough that a column of selects lines up; value left, chevron
+        // right.
+        .self_start()
+        .min_w(px(128.0))
+}
+
+/// A select: its [`select_button`] and where the button was drawn, so its
+/// menu opens below it (from the keyboard too). Open the menu with
+/// [`crate::menu::open_below`].
+pub struct Select {
+    pub focus: FocusHandle,
+    pub at: crate::overlay::TriggerBounds,
+    compact: bool,
+}
+
+impl Select {
+    pub fn new(cx: &mut App) -> Self {
+        Self {
+            focus: cx.focus_handle().tab_stop(true),
+            at: crate::overlay::TriggerBounds::default(),
+            compact: false,
+        }
+    }
+
+    /// 28 px tall, for a filter over a list or a toolbar.
+    #[must_use]
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
+    /// The button, named "`label`: `value`"; `open` while its menu is.
+    pub fn render(
+        &self,
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+        open: bool,
+        theme: &Theme,
+        on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Div {
+        div()
+            .relative()
+            .flex_none()
+            .child(
+                select_button(id, label, value, &self.focus, theme)
+                    .when(self.compact, Button::compact)
+                    .aria_expanded(open)
+                    .on_click(on_click),
+            )
+            .child(self.at.track())
+    }
+}
+
+// ── marks ───────────────────────────────────────────────────────────────────
+
+/// A checkbox's box, for a row that is chosen as a whole (a person to add):
+/// the row carries the role and the state; this is only the picture.
+pub fn check_mark(on: bool, theme: &Theme) -> Div {
+    let c = theme.colors;
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(16.0))
+        .rounded(px(radius::SM))
+        .border_1()
+        .border_color(if on { c.accent_solid } else { c.border_control })
+        .when(on, |d| {
+            d.bg(c.accent_solid)
+                .child(icon::icon(Icon::Check, c.text_on_accent).size(px(12.0)))
+        })
+}
+
+/// A radio button's circle, for a row or card that is chosen as a whole.
+pub fn radio_mark(on: bool, theme: &Theme) -> Div {
+    let c = theme.colors;
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(16.0))
+        .rounded_full()
+        .border_1()
+        .border_color(if on { c.accent_solid } else { c.border_control })
+        .when(on, |d| {
+            d.bg(c.accent_solid)
+                .child(div().size(px(6.0)).rounded_full().bg(c.text_on_accent))
+        })
+}
+
+// ── grid cells ──────────────────────────────────────────────────────────────
+
+/// A checkbox cell in a grid. Build it with [`check_cell`].
+#[derive(IntoElement)]
+pub struct CheckCell {
+    base: Stateful<Div>,
+    press: crate::press::Press,
+    on: bool,
+    current: bool,
+}
+
+crate::press::pressable_element!(CheckCell);
+
+/// A `CheckBox` cell named `label`, ticked when `on`, filling its slot in
+/// a grid (a permission per role). The grid keeps focus and moves a
+/// cursor: mark the cursor's cell [`current`](CheckCell::current).
+pub fn check_cell(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> CheckCell {
+    CheckCell {
+        base: div()
+            .id(id)
+            .role(Role::CheckBox)
+            .aria_label(label.into())
+            .aria_toggled(if on { Toggled::True } else { Toggled::False }),
+        press: crate::press::Press::default(),
+        on,
+        current: false,
+    }
+}
+
+impl CheckCell {
+    /// The grid's cursor while the grid has focus (the active
+    /// descendant): drawn with the focus ring, since the grid's focus is
+    /// here.
+    #[must_use]
+    pub fn current(mut self, current: bool) -> Self {
+        self.current = current;
+        self
+    }
+}
+
+impl RenderOnce for CheckCell {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme: Theme = cx.theme().clone();
+        let c = theme.colors;
+        let base = self
+            .base
+            .when(self.current, |d| {
+                d.aria_active_descendant()
+                    .bg(c.bg_hover)
+                    .shadow(theme.shadow(crate::tokens::Elevation::FocusRing))
+            })
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(radius::SM))
+            .child(check_mark(self.on, &theme));
+        self.press
+            .wire(base, crate::press::Feel::layer(&theme), &theme)
+    }
 }

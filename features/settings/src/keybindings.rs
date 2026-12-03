@@ -11,19 +11,22 @@
 //! ↑ ↓ Home End; Enter changes the shortcut).
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement, IntoElement, Keystroke,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement,
+    IntoElement, Keystroke, ParentElement, Render, Role, SharedString, Styled, Subscription,
     Window, div, prelude::*, px,
 };
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::screen;
+use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
 use kizuna_ui_kit::shortcuts::{self, ShortcutRegistry};
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, Theme, TypographyExt, typography};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{
+    ActiveTheme, TextEditor, TextEditorEvent, Theme, a11y, card, screen, status, text,
+};
 
-use crate::common::{self, stop};
+use crate::common::stop;
 
 /// One shortcut as listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,15 +251,7 @@ impl KeybindingSettings {
         self.notice = Some(format!("{} is back to {now}.", b.label).into());
     }
 
-    fn row(
-        &self,
-        ix: usize,
-        b: &Binding,
-        window: &Window,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let c = theme.colors;
+    fn row(&self, ix: usize, b: &Binding, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let handle = self.list.handle(ix);
         focus::name(&handle, format!("shortcut:{}", b.label), cx);
         let recording = self.recording == Some(b.id);
@@ -268,70 +263,28 @@ impl KeybindingSettings {
             if b.changed { ", changed" } else { "" }
         );
         let id = b.id;
-        common::list_row(
-            ("shortcut", ix),
-            &handle,
-            label,
-            handle.is_focused(window),
-            theme,
-        )
-        .debug_selector(move || format!("shortcut-{id}"))
-        .aria_position_in_set(ix + 1)
-        .aria_size_of_set(self.shown.len())
-        .py(px(space::S1_5))
-        .on_click(cx.listener(move |v, _, w, cx| {
-            v.list.select(ix);
-            v.start_recording(w, cx);
-        }))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .type_style(&typography::BODY)
-                .text_color(c.text_primary)
-                .child(b.label),
-        )
-        .when(b.changed && !recording, |d| {
-            d.child(
-                div()
-                    .type_style(&typography::CAPTION)
-                    .text_color(c.accent_text)
-                    .child("Changed"),
-            )
-        })
-        .child(if recording {
-            div()
-                .type_style(&typography::SMALL)
-                .text_color(c.accent_text)
-                .child("Press the new keys…")
-                .into_any_element()
-        } else {
-            keycap(keys, theme).into_any_element()
-        })
-        .into_any_element()
-    }
-}
-
-/// Keys as a key cap, or "Not set".
-fn keycap(keys: Option<String>, theme: &Theme) -> impl IntoElement {
-    let c = theme.colors;
-    match keys {
-        Some(k) => div()
-            .flex_none()
-            .px(px(space::S1_5))
-            .py(px(space::S0_5))
-            .rounded(px(radius::SM))
-            .border_1()
-            .border_color(c.border_strong)
-            .bg(c.bg_sunken)
-            .type_style(&typography::CODE)
-            .text_color(c.text_secondary)
-            .child(k),
-        None => div()
-            .flex_none()
-            .type_style(&typography::SMALL)
-            .text_color(c.text_muted)
-            .child("Not set"),
+        list_item(("shortcut", ix), Role::ListItem, label)
+            .focusable(&handle)
+            .debug_selector(move || format!("shortcut-{id}"))
+            .aria_position_in_set(ix + 1)
+            .aria_size_of_set(self.shown.len())
+            .on_click(cx.listener(move |v, _, w, cx| {
+                v.list.select(ix);
+                v.start_recording(w, cx);
+            }))
+            .child(div().flex_1().min_w_0().truncate().child(b.label))
+            .when(b.changed && !recording, |d| {
+                d.child(badge::tag("Changed", Tone::Accent, theme))
+            })
+            .child(if recording {
+                badge::status("Press the new keys…", Tone::Accent, theme).into_any_element()
+            } else {
+                match keys {
+                    Some(k) => text::keycap(k, theme).into_any_element(),
+                    None => text::muted("Not set", theme).flex_none().into_any_element(),
+                }
+            })
+            .into_any_element()
     }
 }
 
@@ -341,14 +294,14 @@ impl Render for KeybindingSettings {
         let theme = cx.theme().clone();
         let c = theme.colors;
         // Rows under their category's heading.
-        let mut groups: Vec<gpui::AnyElement> = Vec::new();
+        let mut groups: Vec<AnyElement> = Vec::new();
         let mut i = 0;
         while i < self.shown.len() {
             let category = self.shown[i].category;
             let mut rows = Vec::new();
             while i < self.shown.len() && self.shown[i].category == category {
                 let b = self.shown[i].clone();
-                rows.push(self.row(i, &b, window, &theme, cx));
+                rows.push(self.row(i, &b, &theme, cx));
                 i += 1;
             }
             groups.push(
@@ -358,22 +311,20 @@ impl Render for KeybindingSettings {
                     .aria_label(category)
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
-                            .px(px(space::S3))
-                            .pt(px(space::S3))
-                            .pb(px(space::S1))
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(category),
-                    )
+                    .child(row_heading(
+                        SharedString::from(format!("category-{category}-heading")),
+                        category,
+                        3,
+                        Density::Line,
+                        &theme,
+                    ))
                     .children(rows)
                     .into_any_element(),
             );
         }
         let empty = self.shown.is_empty();
         let list = focus::roving(
-            common::list_box("shortcuts", "Shortcuts", &theme).children(groups),
+            card::list_box("shortcuts", "Shortcuts", &theme).children(groups),
             Axis::Vertical,
             |v: &mut Self| &mut v.list,
             |_, _, _, cx| cx.notify(),
@@ -381,14 +332,11 @@ impl Render for KeybindingSettings {
         );
         let selected = self.selected().cloned();
         let recording = self.recording.is_some();
-        let actions = div()
-            .flex()
+        // The picked shortcut and what to do with it.
+        let actions = card::well(&theme)
+            .flex_row()
             .flex_wrap()
             .items_center()
-            .gap(px(space::S2))
-            .p(px(space::S3))
-            .rounded(px(radius::LG))
-            .bg(c.bg_sunken)
             .child(
                 div()
                     .flex_1()
@@ -396,10 +344,8 @@ impl Render for KeybindingSettings {
                     .flex()
                     .items_center()
                     .gap(px(space::S2))
-                    .type_style(&typography::BODY)
-                    .text_color(c.text_primary)
-                    .child(kizuna_ui_kit::icon::icon(Icon::Keyboard, c.text_muted))
-                    .child(kizuna_ui_kit::a11y::text(
+                    .child(icon::icon(Icon::Keyboard, c.text_muted))
+                    .child(a11y::text(
                         "shortcut-selected",
                         selected
                             .as_ref()
@@ -434,34 +380,35 @@ impl Render for KeybindingSettings {
                 .on_click(cx.listener(|v, _, _, cx| v.reset_selected(cx))),
             );
         let message = match (&self.error, &self.notice, self.recording) {
-            (Some(e), _, _) => Some(("shortcut-error", e.clone(), c.danger_text)),
+            (Some(e), _, _) => Some(("shortcut-error", e.clone(), Tone::Danger)),
             (None, _, Some(_)) => Some((
                 "shortcut-recording",
                 "Press the new keys. Esc cancels.".into(),
-                c.accent_text,
+                Tone::Accent,
             )),
-            (None, Some(n), None) => Some(("shortcut-notice", n.clone(), c.text_secondary)),
+            (None, Some(n), None) => Some(("shortcut-notice", n.clone(), Tone::Neutral)),
             (None, None, None) => None,
         };
         screen::frame("settings.keybindings", "shortcuts", cx)
             .h_auto()
             .child(
-                common::body()
+                div()
                     .id("keybindings")
+                    .w_full()
+                    .flex()
+                    .flex_col()
                     .track_focus(&self.container)
                     .gap(px(space::S3))
                     .child(self.search.clone())
                     .child(actions)
-                    .when_some(message, |d, (id, text, color)| {
-                        d.child(common::status_line(id, text, color))
+                    .when_some(message, |d, (id, line, tone)| {
+                        d.child(
+                            status::live_line(id, line, tone, &theme)
+                                .debug_selector(move || id.to_owned()),
+                        )
                     })
                     .child(if empty {
-                        div()
-                            .p(px(space::S4))
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_secondary)
-                            .child("No shortcuts match.")
-                            .into_any_element()
+                        status::inline_empty("No shortcuts match.", &theme).into_any_element()
                     } else {
                         list.into_any_element()
                     }),

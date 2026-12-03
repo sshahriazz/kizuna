@@ -44,7 +44,7 @@ The user's requested stages map to the docs like this:
 | **Community member** (Discord-like) | Big servers, roles, presence, reactions, forum channels, low latency |
 | **Workspace admin** | Roles and permissions, moderation, audit log, retention, exports |
 | **Compliance officer** | Retention policies, legal hold, eDiscovery export, access reviews, erasure |
-| **Operator / SRE** | Live supervision tree, health, SLO dashboards, chaos controls, safe deploys |
+| **Operator / SRE** | Health, SLO dashboards and alerts (OpenObserve), safe deploys and restarts (Dokploy), live supervision tree and job actions (`kizuna` CLI), chaos tooling in dev/staging |
 | **AI agent** (last phase) | The same capabilities as a user, under delegated, scoped, audited grants |
 
 ### 1.3 One workspace, two flavours
@@ -113,7 +113,7 @@ Phase numbers refer to §9.
 | **Search** | Full-text with filters, permission-aware; quick switcher (⌘K) | 12 |
 | **Notifications** | In-app inbox, OS notifications, per-scope preferences, DND schedule | 13 |
 | **Compliance** | Data export, erasure, retention, legal hold, eDiscovery, audit viewer | 10, 14 |
-| **Ops** | System Console (supervision tree, nodes, events, chaos), SLO dashboards | 2, 15 |
+| **Ops** | No in-app UI. OpenObserve dashboards and alerts (metrics, logs, traces, SLOs), Dokploy (deploys, restarts), `kizuna` CLI (`doctor`, `ops tree`, `jobs`, `dlq`) for live state and actions | 2, 15 |
 | **Integrations** | Incoming/outgoing webhooks, slash commands, bot accounts, API tokens | 18 |
 | **AI** | Agent principals, delegated grants, MCP server, approvals, kill switch | 19 |
 
@@ -148,7 +148,7 @@ Phase numbers refer to §9.
 5. **Secure by default.** Deny by default. Encrypt in transit and at rest, with application-level encryption for user content. Audit every security-relevant action. Collect the minimum data. No `unsafe` in application crates.
 6. **Observable by default.** Every Command carries a trace context. Every actor exports mailbox depth, processing time and restart counts. If we cannot see it, it is not done.
 7. **Backpressure everywhere.** Queues are bounded. Slow consumers get told to resync, not buffered without limit. When overloaded we shed load early and by priority.
-8. **Every slice is visible, testable and has UI.** No phase is "backend only". Even the actor kernel ships with a UI (the System Console).
+8. **Every slice is visible and testable.** No phase is "backend only". User-facing slices ship UI. Ops-only slices (the actor kernel, event bus, jobs, caching) are made visible through a versioned OpenObserve dashboard or alert (`deploy/openobserve/dashboards/`) or a `kizuna` CLI command, not through in-app screens.
 9. **Open source only, no strings attached.** Every library and every piece of infrastructure must be free, OSI-approved open source with no paid tier needed for the features we use. Linked Rust crates must be permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CC0), MPL-2.0 or AGPL. `cargo-deny` enforces this in CI and rejects GPL, LGPL, SSPL, BUSL and commercial licences. Infrastructure runs as separate, unmodified services, and permissive licences are preferred there too. The approved list is in Architecture §2.2.
 10. **Durable work goes through the job system, never through `tokio::spawn`.** Anything that must happen *eventually*, even across crashes and deploys (exports, erasure, retention, thumbnails, scheduled messages, reminders, webhooks, re-indexing), is a **durable job** enqueued *in the same database transaction* as the change that caused it. This is the Oban model, implemented with Apalis + apalis-postgres (Architecture §7).
 11. **Accessible and keyboard-first, from the first component.** Every control is reachable and operable by keyboard alone, has a visible focus, and exposes a role, label and state to screen readers (VoiceOver, Narrator/NVDA, Orca) through GPUI's AccessKit support. This is tested automatically (focus-order walks and accessibility-tree snapshots in CI), never retrofitted.
@@ -191,7 +191,7 @@ Each context is its own crate, Postgres schema, supervisor subtree and event str
 | 9 | **Search** | derived search index (rebuildable) | `search.query` | none | Messaging, Media, Access |
 | 10 | **Compliance** | retention policies, legal holds, data-subject requests, data keys | `retention.set`, `hold.create`, `dsr.export`, `dsr.erase` | `ErasureCompleted`, `RetentionApplied` | all (read via events) |
 | 11 | **Audit** | append-only, hash-chained audit log | `audit.query` (admin) | none (sink) | all |
-| 12 | **Ops** | node membership, actor tree snapshots, chaos controls | `ops.tree`, `ops.kill`, `ops.drain` | `NodeJoined`, `ActorRestarted` | kernel |
+| 12 | **Ops** | node membership, actor tree snapshots, chaos controls (dev/staging only, driven by `tools/chaos`) | `ops.tree`, `ops.kill`, `ops.drain` | `NodeJoined`, `ActorRestarted` | kernel |
 | 13 | **Integration & Agents** | webhooks, bots, API tokens, agent grants | `webhook.*`, `agent.grant`, `agent.revoke` | `GrantIssued`, `AgentActed` | Identity, Access |
 
 **Boundary rules**
@@ -318,7 +318,7 @@ message Error {
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Views (GPUI)   WorkspaceRail · Sidebar · MessagePane · Composer ·     │
-│                RightPanel · Modals · Overlays · SystemConsole         │
+│                RightPanel · Modals · Overlays                         │
 ├─────────────────────────────────────────────────────────────────────┤
 │ View models    Entity<ChannelView>, Entity<ComposerState>, …          │
 │                (derived, per-window UI state)                         │
@@ -367,7 +367,6 @@ Every screen has these states: **loading (skeleton) · empty · populated · err
 | **Notifications** | Inbox (mentions, replies, reactions) · OS notification · DND schedule |
 | **Settings: user** | Profile · Sessions and devices (revoke) · Notifications · Appearance (theme, density, font size) · Accessibility · Keybindings · Privacy (export my data, delete my account, consents) · Security activity |
 | **Settings: workspace** | Overview · Roles (editor, hierarchy drag, permission matrix) · Channel permissions (overwrites) · Members (search, roles, kick/ban/timeout) · Invites · Moderation (slow mode, bans) · Audit log viewer · Retention · Legal holds · eDiscovery export · Integrations · Agents |
-| **System Console** (operators) | Supervision tree (live, restart counters, mailbox depth) · Nodes and channel placement · Event tail · Metrics sparklines · Chaos controls (dev/staging only) |
 | **Agents** (Phase 19) | Connect agent · Grant consent screen (scopes, expiry) · Agent activity feed · Pending approvals · Kill switch |
 
 ### 6.4 Keyboard-first
@@ -452,12 +451,12 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 | UI | GPUI `TestAppContext` + Gallery screenshots | Views react correctly to Store changes; no visual regressions |
 | End-to-end | Headless client(s) against a real server in compose | Full slices: "A sends, B receives within X ms" |
 | Load | `tools/loadgen` (Rust, simulates N clients with realistic behaviour) against the server in a container limited to `--cpus=1 --memory=2g` | Connection, fan-out, latency and memory-budget targets (§1.4) |
-| Chaos | `tools/chaos` + Toxiproxy + System Console | Isolation and recovery targets; runs in CI nightly |
+| Chaos | `tools/chaos` CLI + Toxiproxy (dev/staging only); results in the nightly CI report | Isolation and recovery targets; runs in CI nightly |
 | Security | `cargo-deny`, `cargo-audit`, `cargo-vet`, SAST, DAST, pen-test before GA | Supply chain and app security |
 | Migration lint | `squawk` | No locking or unsafe DDL |
 
 **Definition of Done for every slice:**
-1. The UI screen is implemented in all states (§6.3) and visible in the app, **fully operable by keyboard** (focus order tested) and **labelled for screen readers** (accessibility-tree snapshot tested).
+1. For a user-facing slice, the UI screen is implemented in all states (§6.3) and visible in the app, **fully operable by keyboard** (focus order tested) and **labelled for screen readers** (accessibility-tree snapshot tested). For an ops-only slice, its OpenObserve dashboard JSON or `kizuna` CLI command ships instead.
 2. Protocol messages are added, with golden tests.
 3. The server handler is implemented, with a supervision placement documented.
 4. Unit, integration and **one end-to-end test** are green.

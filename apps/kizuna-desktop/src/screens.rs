@@ -18,7 +18,6 @@ pub fn all() -> Vec<&'static ScreenInfo> {
     all.extend(kizuna_feature_settings::SCREENS.iter());
     all.extend(kizuna_feature_overlays::SCREENS.iter());
     all.extend(kizuna_feature_admin::SCREENS.iter());
-    all.extend(kizuna_feature_console::SCREENS.iter());
     all.extend(kizuna_feature_agents::SCREENS.iter());
     all
 }

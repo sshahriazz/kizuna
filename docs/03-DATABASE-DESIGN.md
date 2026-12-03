@@ -988,7 +988,7 @@ CREATE TABLE jobs.queue_controls (              -- pause/resume + rate limits + 
   updated_at       timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE jobs.dead_letters (                -- exhausted jobs, visible and replayable in the Console
+CREATE TABLE jobs.dead_letters (                -- exhausted jobs, listed and replayable with `kizuna jobs`
   job_id       text PRIMARY KEY,                -- Apalis task id
   queue        text NOT NULL,
   kind         text NOT NULL,
@@ -1052,7 +1052,7 @@ All of these were verified against the local **PostgreSQL 18.7** (Postgres.app) 
 | **`NOT NULL … NOT VALID`** | Online migrations (§13) | Add NOT NULL without a long table lock, `VALIDATE` later |
 | **`pg_upgrade` keeps planner statistics** | Future major upgrades (19+) | No slow post-upgrade `ANALYZE` window |
 | **MD5 deprecated** | `password_encryption = scram-sha-256`; OpenBao issues SCRAM roles | Stronger DB credentials |
-| **`pg_stat_io`** (now including WAL) and `EXPLAIN` with `BUFFERS` by default | System Console "Database" panel; slow-query analysis | I/O visibility without extra tools |
+| **`pg_stat_io`** (now including WAL) and `EXPLAIN` with `BUFFERS` by default | OpenObserve **Database** dashboard (sampled by `kizuna`); slow-query analysis | I/O visibility without extra tools |
 
 Not used: PG18's OAuth authentication. OpenBao dynamic credentials already cover database access.
 
@@ -1173,8 +1173,8 @@ message EventEnvelope {
 | `EVT_MESSAGING` | `evt.messaging.p{0..63}.>` | 7 days / 1 GB | 1 → 3 | **search indexer (OpenSearch)**, notify, compliance, analytics |
 | `EVT_MEDIA` | `evt.media.>` | 7 days / 64 MB | 1 → 3 | messaging (attachment ready), search |
 | `AUDIT` | `audit.>` | work queue (until acked) / 256 MB | 1 → 3 | AuditWriter × 16 chain streams |
-| `OPS` | `ops.>` | 1 hour / 16 MB (memory) | 1 | System Console |
-| `DLQ` | `dlq.{consumer}.>` | 30 days / 64 MB | 1 → 3 | Console (inspect / replay), alerts |
+| `OPS` | `ops.>` | 1 hour / 16 MB (memory) | 1 | `kizuna ops` CLI, metrics |
+| `DLQ` | `dlq.{consumer}.>` | 30 days / 64 MB | 1 → 3 | `kizuna dlq ls` / `kizuna dlq replay`, OpenObserve alerts |
 
 File storage for every stream except `OPS`. Discard policy is `old` for event streams and `new` (reject + alert) for `AUDIT`, so audit events are never silently dropped. Messaging subjects carry a **partition token** `p = hash(channel_id) % 64`, so consumers scale out while keeping per-channel ordering.
 
@@ -1240,7 +1240,7 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 | Backup restorability | latest backup restored to scratch, checks pass | page on-call |
 | Key coverage | every `key_id` referenced exists (active or destroyed) | alert |
 
-Results feed metrics and the System Console "Data health" panel.
+Results feed metrics, the OpenObserve **Data health** dashboard and its alerts.
 
 ---
 

@@ -64,6 +64,12 @@ bench-list:
 a11y:
     KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" KIZUNA_A11Y_ONLY="${ONLY:-}" cargo test -p kizuna-desktop --test a11y_tree
 
+# Screenshots of the shell, the Gallery and every screen, drawn headless (no
+# window opens, nothing takes focus): target/shots/<theme>/<screen>.png.
+# THEMES=dark ONLY=settings WIDTH=480 SUFFIX=-narrow HOVER=x,y TAB=n just shots
+shots:
+    cargo test -p kizuna-desktop --test shots
+
 # The screen-inventory checklist (slice 1.10): every item of the software design
 # §6.3 shown by some screen; `UPDATE=1 just inventory` rewrites docs/design/screen-inventory.md.
 inventory:

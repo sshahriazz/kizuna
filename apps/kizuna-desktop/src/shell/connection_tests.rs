@@ -101,7 +101,7 @@ fn offline_then_back(cx: &mut TestAppContext) {
     );
     assert!(cx.debug_bounds("composer-offline").is_some());
     let parts = bar(cx);
-    assert_eq!((parts.pill.as_str(), parts.tone), ("Offline", Tone::Down));
+    assert_eq!((parts.pill.as_str(), parts.tone), ("Offline", Tone::Danger));
     let (said, urgent) = heard(cx).unwrap();
     assert!(said.starts_with("You're offline."), "{said}");
     assert!(!urgent);

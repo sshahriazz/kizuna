@@ -17,4 +17,4 @@ Window "Kizuna"
       ListItem "Not a sequence like 123456: not met" · 3 of 4
       ListItem "Both PINs match: not met" · 4 of 4
     Button "Create account" · focusable
-    Button "I have an account" · focusable
+    Link "I have an account" · focusable

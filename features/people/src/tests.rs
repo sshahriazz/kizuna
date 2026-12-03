@@ -164,7 +164,7 @@ fn the_status_editor_fills_from_suggestions(cx: &mut TestAppContext) {
 
     // Tab, Tab: the suggestions; ↓ Enter picks "Commuting".
     tab(cx);
-    assert_eq!(focused(cx), "button:Until 17:00");
+    assert_eq!(focused(cx), "button:Clear after: Until 17:00");
     tab(cx);
     assert_eq!(focused(cx), "preset:In a meeting");
     key(cx, "down");
@@ -187,7 +187,7 @@ fn the_status_editor_fills_from_suggestions(cx: &mut TestAppContext) {
         view.read_with(cx, |v, _| v.clear_after()),
         ClearAfter::ThisWeek
     );
-    assert_eq!(focused(cx), "button:This week");
+    assert_eq!(focused(cx), "button:Clear after: This week");
 
     // The emoji menu.
     cx.update(|window, cx| {
@@ -195,7 +195,7 @@ fn the_status_editor_fills_from_suggestions(cx: &mut TestAppContext) {
         window.focus_prev(cx);
     });
     cx.run_until_parked();
-    assert_eq!(focused(cx), "button:Emoji 🚌");
+    assert_eq!(focused(cx), "button:Emoji: 🚌");
     press(cx, "enter");
     key(cx, "home");
     press(cx, "enter");

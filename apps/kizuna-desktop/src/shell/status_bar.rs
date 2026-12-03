@@ -14,19 +14,15 @@ use gpui::{
 };
 use kizuna_session::Status;
 use kizuna_ui_kit::screen::{self, ScreenState};
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{Theme, TypographyExt, a11y, typography};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{Theme, TypographyExt, a11y, badge, typography};
 
 /// Height of the bar.
 pub const HEIGHT: f32 = 24.0;
 
-/// How the pill's dot looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Good,
-    Waiting,
-    Down,
-}
+/// How the connection's dot looks: the kit's one [`Tone`] (good: connected;
+/// warning: waiting; danger: down).
+pub use kizuna_ui_kit::badge::Tone;
 
 /// What the bar says: the pill, the round trip in ms (if connected), the
 /// sync state and the dot.
@@ -42,14 +38,14 @@ pub struct Parts {
 #[must_use]
 pub fn forced_parts(state: ScreenState) -> Parts {
     let (pill, rtt, sync, tone) = match state {
-        ScreenState::Offline => ("Offline", None, "3 changes waiting to send", Tone::Down),
+        ScreenState::Offline => ("Offline", None, "3 changes waiting to send", Tone::Danger),
         ScreenState::Reconnecting => (
             "Reconnecting…",
             None,
             "Changes send when back",
-            Tone::Waiting,
+            Tone::Warning,
         ),
-        ScreenState::Loading => ("Connecting…", None, "Syncing", Tone::Waiting),
+        ScreenState::Loading => ("Connecting…", None, "Syncing", Tone::Warning),
         _ => ("Connected", Some(12), "All changes synced", Tone::Good),
     };
     Parts {
@@ -66,8 +62,8 @@ pub fn forced_parts(state: ScreenState) -> Parts {
 pub fn live_parts(status: Status, waiting: usize, sending: usize) -> Parts {
     let tone = match status {
         Status::Connected { .. } => Tone::Good,
-        Status::Offline => Tone::Down,
-        Status::Connecting | Status::Reconnecting { .. } => Tone::Waiting,
+        Status::Offline => Tone::Danger,
+        Status::Connecting | Status::Reconnecting { .. } => Tone::Warning,
     };
     let rtt = match status {
         Status::Connected { rtt } if !rtt.is_zero() => Some(rtt.as_millis()),
@@ -110,11 +106,6 @@ pub fn status_bar(theme: &Theme, cx: &App) -> impl IntoElement + use<> {
         sync,
         tone,
     } = parts(cx);
-    let dot = match tone {
-        Tone::Down => c.danger,
-        Tone::Waiting => c.warning,
-        Tone::Good => c.success,
-    };
     let rtt_text = rtt.map(|ms| format!("{ms} ms"));
     let label = match &rtt_text {
         Some(rtt) => format!("{pill}, round trip {rtt}. {sync}."),
@@ -157,15 +148,10 @@ pub fn status_bar(theme: &Theme, cx: &App) -> impl IntoElement + use<> {
                 .items_center()
                 .gap(px(space::S2))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::S1))
-                        .px(px(space::S1_5))
-                        .rounded(px(radius::SM))
-                        .bg(c.bg_hover)
-                        .child(div().size(px(6.0)).rounded_full().bg(dot))
-                        .child(a11y::text("connection", pill)),
+                    badge::status(pill.clone(), tone, theme)
+                        .id("connection")
+                        .role(Role::Label)
+                        .aria_label(pill),
                 )
                 .children(rtt_text.map(|rtt| a11y::text("rtt", rtt))),
         )
@@ -196,7 +182,7 @@ mod tests {
         let offline = live_parts(Status::Offline, 2, 2);
         assert_eq!(
             (offline.rtt, offline.tone),
-            (None, Tone::Down),
+            (None, Tone::Danger),
             "no round trip"
         );
         assert_eq!(offline.sync, "2 changes waiting to send");
@@ -209,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_forced_state_shows_what_it_would() {
-        assert_eq!(forced_parts(ScreenState::Offline).tone, Tone::Down);
+        assert_eq!(forced_parts(ScreenState::Offline).tone, Tone::Danger);
         assert!(
             forced_parts(ScreenState::Reconnecting)
                 .pill

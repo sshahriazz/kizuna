@@ -81,8 +81,16 @@ pub const RED: Scale = Scale {
 };
 pub const SCALES: [Scale; 5] = [NEUTRAL, INDIGO, GREEN, AMBER, RED];
 
-/// Dark-theme surfaces, darkest first (`ink-0` … `ink-4`).
-pub const INK: [Hex; 5] = [0x090c12ff, 0x101319ff, 0x161920ff, 0x1e2229ff, 0x2a2e35ff];
+/// Dark-theme surfaces and edges, darkest first (`ink-0` … `ink-7`): rail,
+/// sunken, sidebar, app, raised, overlay, then the two border steps. Each
+/// surface is one visible step from its neighbours, so a card never melts
+/// into the pane under it and an edge never matches a fill.
+pub const INK: [Hex; 8] = [
+    0x0b0d11ff, 0x0e1014ff, 0x101217ff, 0x15171dff, 0x1c1f26ff, 0x242832ff, 0x2a2e38ff, 0x3a3f4bff,
+];
+
+/// The ink that light-theme state layers are made of (a cool near-black).
+pub const STATE_INK: Hex = 0x1b2133ff;
 
 /// Light, dark and high contrast: the same design with different values (§1.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -176,15 +184,17 @@ pub fn color_token(name: &str) -> Option<&'static ColorToken> {
 }
 
 semantic_colors! {
-    bg_app "bg-app" [WHITE, INK[1], BLACK] "Main pane and message list background.";
-    bg_sidebar "bg-sidebar" [NEUTRAL.at(50), INK[0], BLACK] "Channel sidebar background.";
-    bg_rail "bg-rail" [NEUTRAL.at(100), INK[0], INK[0]] "Workspace rail background.";
-    bg_raised "bg-raised" [WHITE, INK[3], INK[1]] "Popovers, menus, modals (elevation 1–2).";
-    bg_sunken "bg-sunken" [NEUTRAL.at(50), INK[0], INK[0]] "Inputs, composer and code blocks.";
-    bg_hover "bg-hover" [NEUTRAL.at(100), INK[3], INK[3]] "Row and ghost-button hover.";
-    bg_selected "bg-selected" [INDIGO.at(100), INDIGO.at(900), INDIGO.at(900)] "Selected channel or row; text-primary sits on it.";
-    border_subtle "border-subtle" [NEUTRAL.at(200), INK[3], NEUTRAL.at(600)] "Dividers and card edges.";
-    border_strong "border-strong" [NEUTRAL.at(300), INK[4], NEUTRAL.at(400)] "Emphasised dividers.";
+    bg_app "bg-app" [WHITE, INK[3], BLACK] "Main pane and message list background (surface 0).";
+    bg_sidebar "bg-sidebar" [0xf1f3f8ff, INK[2], BLACK] "Channel sidebar background: one step back from bg-app.";
+    bg_rail "bg-rail" [0xe7eaf0ff, INK[0], BLACK] "Workspace rail background: the furthest back.";
+    bg_raised "bg-raised" [WHITE, INK[4], 0x0f1115ff] "Cards, attachments, the composer (surface 1): one step up from bg-app; always with border-subtle.";
+    bg_sunken "bg-sunken" [0xf6f7faff, INK[1], BLACK] "Text inputs and code blocks: set into the surface.";
+    bg_hover "bg-hover" [with_alpha(STATE_INK, 0x0b), with_alpha(WHITE, 0x0e), with_alpha(WHITE, 0x24)] "State layer: hovered rows, items and ghost buttons. Translucent, so it reads on every surface and a chip inside a hovered row stays distinct.";
+    bg_control "bg-control" [with_alpha(STATE_INK, 0x10), with_alpha(WHITE, 0x14), with_alpha(WHITE, 0x1a)] "Resting fill of secondary buttons, chips, tags and inline code (translucent, like bg-hover).";
+    bg_pressed "bg-pressed" [with_alpha(STATE_INK, 0x1c), with_alpha(WHITE, 0x21), with_alpha(WHITE, 0x38)] "State layer: pressed, and hovered chips or secondary buttons.";
+    bg_selected "bg-selected" [INDIGO.at(100), with_alpha(0x7c84f5ff, 0x3d), INDIGO.at(900)] "Selected channel or row; text-primary sits on it.";
+    border_subtle "border-subtle" [0xdfe2e8ff, INK[6], NEUTRAL.at(600)] "Dividers and card edges (never the same as a fill).";
+    border_strong "border-strong" [NEUTRAL.at(300), INK[7], NEUTRAL.at(400)] "Emphasised dividers; the edge of floating toolbars and menus.";
     border_control "border-control" [NEUTRAL.at(500), NEUTRAL.at(600), NEUTRAL.at(300)] "Input, checkbox and toggle outlines (≥3:1 on bg-app).";
     text_primary "text-primary" [NEUTRAL.at(950), NEUTRAL.at(100), WHITE] "Body text and names on every surface (≥4.5:1).";
     text_secondary "text-secondary" [NEUTRAL.at(800), NEUTRAL.at(300), NEUTRAL.at(100)] "Secondary labels.";
@@ -211,18 +221,20 @@ semantic_colors! {
     presence_idle "presence-idle" [AMBER.at(500), AMBER.at(400), AMBER.at(400)] "Idle: crescent.";
     presence_dnd "presence-dnd" [RED.at(600), RED.at(500), RED.at(500)] "Do not disturb: circle with a bar.";
     presence_offline "presence-offline" [NEUTRAL.at(500), NEUTRAL.at(600), NEUTRAL.at(500)] "Offline: hollow ring.";
-    bg_overlay "bg-overlay" [WHITE, 0x262a31ff, INK[1]] "Menus, popovers (level 3): one step lighter than bg-raised in dark.";
-    bg_sidebar_translucent "bg-sidebar-translucent" [with_alpha(NEUTRAL.at(50), 0xcc), with_alpha(INK[0], 0xb3), BLACK] "Sidebar and rail over window vibrancy (macOS Blurred / Windows Mica); opaque fallback = bg-sidebar.";
-    scrim "scrim" [with_alpha(INK[0], 0x66), with_alpha(BLACK, 0x99), with_alpha(BLACK, 0xcc)] "Backdrop behind modals (level 4).";
+    bg_overlay "bg-overlay" [WHITE, INK[5], 0x16181dff] "Menus, popovers, dialogs, floating toolbars (surface 2): one step up from bg-raised.";
+    bg_sidebar_translucent "bg-sidebar-translucent" [with_alpha(0xf1f3f8ff, 0xcc), with_alpha(INK[2], 0xb3), BLACK] "Sidebar and rail over window vibrancy (macOS Blurred / Windows Mica); opaque fallback = bg-sidebar.";
+    scrim "scrim" [with_alpha(0x090c12ff, 0x66), with_alpha(BLACK, 0x99), with_alpha(BLACK, 0xcc)] "Backdrop behind modals (level 4).";
     rim_light "rim-light" [with_alpha(WHITE, 0x00), with_alpha(WHITE, 0x0f), with_alpha(WHITE, 0x1a)] "Top-edge highlight on raised dark surfaces.";
-    avatar_1 "avatar-1" [0x9f4d48ff, 0x9f4d48ff, 0x70312eff] "Avatar fallback (red): initials in text-on-avatar, picked from the user ID.";
-    avatar_2 "avatar-2" [0x915c08ff, 0x915c08ff, 0x663d00ff] "Avatar fallback (amber): initials in text-on-avatar, picked from the user ID.";
-    avatar_3 "avatar-3" [0x3b793fff, 0x3b793fff, 0x245427ff] "Avatar fallback (green): initials in text-on-avatar, picked from the user ID.";
-    avatar_4 "avatar-4" [0x007b82ff, 0x007b82ff, 0x00555bff] "Avatar fallback (teal): initials in text-on-avatar, picked from the user ID.";
-    avatar_5 "avatar-5" [0x3a6aa7ff, 0x3a6aa7ff, 0x234877ff] "Avatar fallback (blue): initials in text-on-avatar, picked from the user ID.";
-    avatar_6 "avatar-6" [0x7c5598ff, 0x7c5598ff, 0x56386cff] "Avatar fallback (violet): initials in text-on-avatar, picked from the user ID.";
-    text_on_avatar "text-on-avatar" [WHITE, WHITE, WHITE] "Initials on avatar-1 to avatar-6 (≥5:1; ≥8.5:1 in high contrast).";
-    shimmer "shimmer" [with_alpha(WHITE, 0x99), with_alpha(WHITE, 0x0f), with_alpha(WHITE, 0x1a)] "The highlight that sweeps over skeleton blocks (bg-hover) while loading.";
+    avatar_1 "avatar-1" [0xc03f3aff, 0xc03f3aff, 0x8f2a26ff] "Avatar fallback (red): initials in text-on-avatar, picked from the user ID.";
+    avatar_2 "avatar-2" [0xb04f12ff, 0xb04f12ff, 0x7f3608ff] "Avatar fallback (orange): initials in text-on-avatar, picked from the user ID.";
+    avatar_3 "avatar-3" [0x2e7d3bff, 0x2e7d3bff, 0x1d5a28ff] "Avatar fallback (green): initials in text-on-avatar, picked from the user ID.";
+    avatar_4 "avatar-4" [0x08797fff, 0x08797fff, 0x00575cff] "Avatar fallback (teal): initials in text-on-avatar, picked from the user ID.";
+    avatar_5 "avatar-5" [0x2f68b8ff, 0x2f68b8ff, 0x1f4c8cff] "Avatar fallback (blue): initials in text-on-avatar, picked from the user ID.";
+    avatar_6 "avatar-6" [0x7a4cc0ff, 0x7a4cc0ff, 0x5a3494ff] "Avatar fallback (violet): initials in text-on-avatar, picked from the user ID.";
+    avatar_7 "avatar-7" [0xb23a78ff, 0xb23a78ff, 0x86275aff] "Avatar fallback (pink): initials in text-on-avatar, picked from the user ID.";
+    avatar_8 "avatar-8" [0x5052c8ff, 0x5052c8ff, 0x3a3c9cff] "Avatar fallback (indigo): initials in text-on-avatar, picked from the user ID.";
+    text_on_avatar "text-on-avatar" [WHITE, WHITE, WHITE] "Initials on avatar-1 to avatar-8 (≥5:1; ≥8.2:1 in high contrast).";
+    shimmer "shimmer" [with_alpha(WHITE, 0x99), with_alpha(WHITE, 0x0f), with_alpha(WHITE, 0x1a)] "The highlight that sweeps over skeleton blocks (bg-control) while loading.";
 }
 
 /// One shadow layer: offset, blur, spread, colour (RGB) with its alpha.
@@ -298,8 +310,12 @@ pub enum Elevation {
     Button,
     /// A pressed button (the surface sinks).
     Pressed,
-    /// Keyboard focus: 2-px ring plus a soft accent glow.
+    /// A focused field: 2-px ring plus a soft accent glow, outside.
     FocusGlow,
+    /// Keyboard focus on a control: a 2-px ring with a 2-px halo inside
+    /// it, drawn inside the control's bounds so neighbours can't cover it
+    /// and containers can't clip it.
+    FocusRing,
 }
 
 /// A shadow token: its layers in each variant.
@@ -403,6 +419,24 @@ pub const SHADOWS: &[ShadowToken] = &[
         light: &[outline(2.0, 0x5b5ee3, 0.95), outline(5.0, 0x5b5ee3, 0.22)],
         dark: &[outline(2.0, 0x97a3fa, 0.95), outline(5.0, 0x757eef, 0.28)],
         high_contrast: &[outline(2.0, WHITE_RGB, 1.0), outline(5.0, 0xb8c2ff, 0.45)],
+    },
+    ShadowToken {
+        name: "ring-focus",
+        elevation: Elevation::FocusRing,
+        // The halo is listed first: inset layers paint in order, so the ring
+        // lands on top of it and the halo shows as the 2 px inside the ring.
+        light: &[
+            inset(0.0, 0.0, 4.0, WHITE_RGB, 1.0),
+            inset(0.0, 0.0, 2.0, 0x5b5ee3, 1.0),
+        ],
+        dark: &[
+            inset(0.0, 0.0, 4.0, LIGHT_INK, 1.0),
+            inset(0.0, 0.0, 2.0, 0x97a3fa, 1.0),
+        ],
+        high_contrast: &[
+            inset(0.0, 0.0, 4.0, 0, 1.0),
+            inset(0.0, 0.0, 2.0, WHITE_RGB, 1.0),
+        ],
     },
 ];
 

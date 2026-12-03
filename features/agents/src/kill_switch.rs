@@ -8,21 +8,25 @@
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, prelude::*, px,
 };
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::choice::switch;
-use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::layout::page_body;
 use kizuna_ui_kit::overlay::{Dialog, DialogAction, DialogEvent, Kind, Shape, Slot};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::status::{Severity, banner};
-use kizuna_ui_kit::tokens::{Elevation, radius, space};
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, form, typography};
+use kizuna_ui_kit::status::{self, Severity, banner};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, card, heading, media, text, typography};
 
 use crate::model::Agents;
 
 pub struct KillSwitch {
     model: Entity<Agents>,
+    scroll: ScrollHandle,
     /// **Stop all agents**, and **Resume agents** in its place.
     main: FocusHandle,
     switches: Vec<FocusHandle>,
@@ -41,6 +45,7 @@ impl KillSwitch {
         let observed = cx.observe(model, |_, _, cx| cx.notify());
         Self {
             model: model.clone(),
+            scroll: ScrollHandle::new(),
             main: cx.focus_handle().tab_stop(true),
             switches: Vec::new(),
             dialog: Slot::default(),
@@ -94,7 +99,6 @@ impl KillSwitch {
 impl Render for KillSwitch {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let (stopped, agents): (bool, Vec<(SharedString, SharedString, bool)>) = {
             let m = self.model.read(cx);
             (
@@ -115,7 +119,7 @@ impl Render for KillSwitch {
             .map(|(i, (name, maker, paused))| {
                 let who = name.clone();
                 let on = *paused;
-                div()
+                card::panel_row(i == 0, &theme)
                     .id(("agent-pause", i))
                     .role(Role::ListItem)
                     .aria_label(format!(
@@ -128,37 +132,27 @@ impl Render for KillSwitch {
                             "running"
                         }
                     ))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S3))
-                    .py(px(space::S2))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(
-                                div()
-                                    .type_style(&typography::BODY_STRONG)
-                                    .child(name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(format!(
-                                        "by {maker} · {}",
-                                        if stopped {
-                                            "Stopped with all agents"
-                                        } else if on {
-                                            "Paused"
-                                        } else {
-                                            "Running"
-                                        }
-                                    )),
-                            ),
+                            .child(text::strong(name.clone(), &theme))
+                            .child(text::meta(
+                                [
+                                    format!("by {maker}"),
+                                    if stopped {
+                                        "Stopped with all agents"
+                                    } else if on {
+                                        "Paused"
+                                    } else {
+                                        "Running"
+                                    }
+                                    .to_owned(),
+                                ],
+                                &theme,
+                            )),
                     )
                     .child(
                         switch(("pause", i), format!("Pause {name}"), on, &self.switches[i])
@@ -195,30 +189,22 @@ impl Render for KillSwitch {
                 )
                 .into_any_element()
         } else {
-            div()
-                .flex()
+            card::toned_panel(Tone::Danger, &theme)
+                .flex_row()
                 .items_center()
-                .gap(px(space::S4))
-                .p(px(space::S4))
-                .rounded(px(radius::LG))
-                .bg(c.bg_raised)
-                .border_1()
-                .border_color(c.danger)
-                .shadow(theme.shadow(Elevation::Raised))
-                .child(icon::icon(Icon::CircleAlert, c.danger).size(px(icon::MEDIUM)))
+                .child(media::icon_tile(Icon::CircleAlert, 40.0, Tone::Danger, true, &theme))
                 .child(
                     div()
                         .flex_1()
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .gap(px(space::S1))
-                        .child(div().type_style(&typography::BODY_STRONG).child("Stop every agent now"))
-                        .child(
-                            div()
-                                .type_style(&typography::SMALL)
-                                .text_color(c.text_secondary)
-                                .child("For when an agent misbehaves. Nothing they started finishes; you can resume them later."),
-                        ),
+                        .child(text::strong("Stop every agent now", &theme))
+                        .child(text::secondary(
+                            "For when an agent misbehaves. Nothing they started finishes; you can resume them later.",
+                            &theme,
+                        )),
                 )
                 .child(
                     button("agents-stop", "Stop all agents", ButtonStyle::Danger, &self.main, &theme)
@@ -226,55 +212,53 @@ impl Render for KillSwitch {
                 )
                 .into_any_element()
         };
-        div()
-            .size_full()
+        let content = div()
             .flex()
             .flex_col()
-            .child(screen::header("kill-heading", "Kill switch", 2, &theme))
+            .gap(px(space::S6))
+            .child(heading::title(
+                "kill-heading",
+                "Kill switch",
+                2,
+                &typography::TITLE_2,
+                &theme,
+            ))
             .child(
                 screen::frame("agents.kill-switch", "agents", cx)
-                    .flex_1()
-                    .min_h_0()
+                    .h_auto()
                     .denied("The kill switch is for workspace admins. Ask a workspace admin.")
                     .child(
-                        div()
-                            .id("kill-scroll")
-                            .size_full()
-                            .overflow_y_scroll()
-                            .child(
                                 div()
                                     .max_w(px(720.0))
                                     .flex()
                                     .flex_col()
                                     .gap(px(space::S4))
-                                    .p(px(space::S4))
                                     .child(main)
                                     .child(
-                                        div()
-                                            .id("pause-heading")
-                                            .role(Role::Heading)
-                                            .aria_level(3)
-                                            .aria_label("Pause one agent")
-                                            .type_style(&typography::BODY_STRONG)
-                                            .child("Pause one agent"),
-                                    )
-                                    .child(form::hint(
-                                        "pause-hint",
-                                        "A paused agent keeps its access but does nothing until you turn it back on.",
-                                        &theme,
-                                    ))
-                                    .child(
-                                        div()
-                                            .id("agent-switches")
-                                            .role(Role::List)
-                                            .aria_label("Agents")
-                                            .flex()
-                                            .flex_col()
-                                            .children(rows),
+                                        heading::section(
+                                            "pause",
+                                            "Pause one agent",
+                                            Some("A paused agent keeps its access but does nothing until you turn it back on.".into()),
+                                            &theme,
+                                        )
+                                        .child(
+                                            card::table(&theme)
+                                                .id("agent-switches")
+                                                .role(Role::List)
+                                                .aria_label("Agents")
+                                                .when(rows.is_empty(), |d| {
+                                                    d.child(status::inline_empty("No agents connected.", &theme))
+                                                })
+                                                .children(rows),
+                                        ),
                                     ),
-                            ),
                     ),
-            )
+            );
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(page_body("kill-scroll", &self.scroll, content))
             .children(self.dialog.render())
     }
 }

@@ -5,20 +5,21 @@
 //! group; an existing conversation with exactly them opens instead.
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::Tone;
+use kizuna_ui_kit::chip::removable_chip;
+use kizuna_ui_kit::choice::check_mark;
 use kizuna_ui_kit::focus::{self, Step};
-use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, TextEditor, TextEditorEvent, TypographyExt, typography,
-};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, status, text};
 
 use crate::presence;
 
@@ -180,23 +181,9 @@ impl Render for NewDm {
             .map(|(person, handle)| {
                 let p = mock::person_by_id(person);
                 focus::name(&handle, format!("button:Remove {}", p.name), cx);
-                div()
-                    .id(SharedString::from(format!("chip-{person}")))
+                removable_chip(SharedString::from(format!("chip-{person}")), p.name)
+                    .focusable(&handle)
                     .debug_selector(move || format!("chip-{person}"))
-                    .track_focus(&handle)
-                    .role(Role::Button)
-                    .aria_label(format!("Remove {}", p.name))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S1))
-                    .h(px(28.0))
-                    .pl(px(space::S0_5))
-                    .pr(px(space::S2))
-                    .rounded_full()
-                    .bg(c.accent_subtle)
-                    .text_color(c.accent_text)
-                    .cursor_pointer()
-                    .focus_glow(&theme)
                     .on_click(cx.listener(move |v, _, w, cx| v.remove_chip(person, w, cx)))
                     .child(
                         avatar(
@@ -207,8 +194,6 @@ impl Render for NewDm {
                         )
                         .decorative(),
                     )
-                    .child(div().type_style(&typography::SMALL).child(p.name))
-                    .child(icon::icon(Icon::X, c.accent_text))
             })
             .collect();
         let options: Vec<_> = self
@@ -222,21 +207,11 @@ impl Render for NewDm {
                     .expect("a person");
                 let on = item.checked == Some(true);
                 let id = p.id;
-                div()
-                    .id(("person", pos))
+                list_item(("person", pos), Role::ListBoxOption, item.label.clone())
+                    .density(Density::Tall)
+                    .selected(on)
+                    .current(pos == active)
                     .debug_selector(move || format!("person-{id}"))
-                    .role(Role::ListBoxOption)
-                    .aria_label(item.label.clone())
-                    .aria_selected(on)
-                    .when(pos == active, |d| d.aria_active_descendant().bg(c.bg_hover))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S3))
-                    .px(px(space::S3))
-                    .py(px(space::S1_5))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
                     .on_click(cx.listener(move |v, _, _, cx| v.toggle(id, cx)))
                     .child(
                         avatar(("person-avatar", pos), p.id, p.name, 28.0)
@@ -244,39 +219,12 @@ impl Render for NewDm {
                             .on_surface(c.bg_raised)
                             .decorative(),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .type_style(&typography::BODY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(c.text_primary)
-                                    .child(item.label.clone()),
-                            )
-                            .children(item.detail.clone().map(|d| {
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(d)
-                            })),
-                    )
-                    .child(
-                        div()
-                            .size(px(18.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(radius::SM))
-                            .border_1()
-                            .border_color(if on { c.accent_solid } else { c.border_control })
-                            .when(on, |d| d.bg(c.accent_solid))
-                            .when(on, |d| d.child(icon::icon(Icon::Check, c.text_on_accent))),
-                    )
+                    .child(text::two_lines(
+                        item.label.clone(),
+                        item.detail.clone().unwrap_or_default(),
+                        &theme,
+                    ))
+                    .child(check_mark(on, &theme))
             })
             .collect();
         let none = options.is_empty();
@@ -323,23 +271,14 @@ impl Render for NewDm {
                     .gap(px(space::S0_5))
                     .children(options)
                     .when(none, |d| {
-                        d.child(
-                            div()
-                                .p(px(space::S3))
-                                .type_style(&typography::SMALL)
-                                .text_color(c.text_muted)
-                                .child("Nobody by that name."),
-                        )
+                        d.child(status::inline_empty("Nobody by that name.", &theme))
                     }),
             )
-            .child(
-                div()
-                    .id("new-dm-summary")
-                    .role(Role::Status)
-                    .aria_label(self.summary())
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_secondary)
-                    .child(self.summary()),
-            )
+            .child(status::live_line(
+                "new-dm-summary",
+                self.summary(),
+                Tone::Neutral,
+                &theme,
+            ))
     }
 }

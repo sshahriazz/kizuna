@@ -1,5 +1,5 @@
-//! Full pages in the shell (slice 1.10): Settings, Workspace settings, the
-//! System Console and Agents. A page takes the place of the sidebar, the
+//! Full pages in the shell (slice 1.10): Settings, Workspace settings and
+//! Agents. A page takes the place of the sidebar, the
 //! main pane and the right panel; the rail stays. Each has its own
 //! navigation (focus goes there when it opens) and closes with its × or Esc,
 //! back to the conversation with focus in the messages.
@@ -22,8 +22,6 @@ pub enum PageKind {
     Settings,
     /// The workspace's settings (workspace menu).
     Workspace,
-    /// The operators' System Console.
-    Console,
     /// Agents.
     Agents,
 }
@@ -161,17 +159,6 @@ impl ShellView {
 }
 
 use kizuna_feature_agents::{AgentsEvent, AgentsPage};
-use kizuna_feature_console::{ConsoleEvent, SystemConsole};
-
-impl Page for SystemConsole {
-    fn select(&mut self, screen: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        SystemConsole::select(self, screen, window, cx)
-    }
-    fn current(&self) -> &'static str {
-        SystemConsole::current(self)
-    }
-}
-
 impl Page for AgentsPage {
     fn select(&mut self, screen: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         AgentsPage::select(self, screen, window, cx)
@@ -182,27 +169,6 @@ impl Page for AgentsPage {
 }
 
 impl ShellView {
-    /// Your menu → System Console (operators), at `screen` if given.
-    pub fn open_console(
-        &mut self,
-        screen: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.page() != Some(PageKind::Console) {
-            let view = cx.new(|cx| SystemConsole::new(window, cx));
-            let events = cx.subscribe_in(
-                &view,
-                window,
-                |shell, _, ConsoleEvent::Close, window, cx| shell.close_page(window, cx),
-            );
-            self.open_page(PageKind::Console, view, vec![events], window, cx);
-        }
-        if let Some(screen) = screen {
-            self.select_on_page(screen, window, cx);
-        }
-    }
-
     /// Workspace settings → Agents, at `screen` if given.
     pub fn open_agents(
         &mut self,
@@ -322,18 +288,6 @@ mod tests {
         page.update(cx, |_, cx| cx.emit(SettingsEvent::OpenDndSchedule));
         cx.run_until_parked();
         assert!(view.read_with(cx, |v, _| v.dnd_schedule().is_some()));
-    }
-
-    /// Your menu → System Console; Esc closes it.
-    #[gpui::test]
-    fn the_console_from_your_menu(cx: &mut TestAppContext) {
-        let (view, cx) = open(cx);
-        view.update_in(cx, |v, window, cx| v.me_menu_pick("console", window, cx));
-        cx.run_until_parked();
-        assert_eq!(view.read_with(cx, |v, _| v.page()), Some(PageKind::Console));
-        assert!(cx.debug_bounds("console.supervision:populated").is_some());
-        key(&view, cx, "escape");
-        assert_eq!(view.read_with(cx, |v, _| v.page()), None);
     }
 
     /// Workspace menu → Workspace settings; its Agents link opens Agents.

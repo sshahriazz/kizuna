@@ -150,6 +150,7 @@ pub fn row(position: usize, theme: &Theme) -> Row {
             .child(div().flex_1().min_w_0().child(body))
     };
     Row {
+        space_before: 0.0,
         label: label.into(),
         element: element.into_any_element(),
     }

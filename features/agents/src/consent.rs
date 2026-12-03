@@ -13,16 +13,19 @@
 
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, px,
 };
 use kizuna_client_core::mock;
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::choice::{Check, checkbox, radio_group};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, Theme, TypographyExt, form, typography};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::status::{self, Severity};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, card, form, heading, media, screen, text, toolbar, typography};
 
 use crate::model::{AgentInfo, Agents, Expiry, Scope, catalogue};
 
@@ -37,6 +40,7 @@ pub enum ConsentEvent {
 
 pub struct Consent {
     model: Entity<Agents>,
+    scroll: ScrollHandle,
     agent: AgentInfo,
     scopes: [bool; Scope::ALL.len()],
     scope_boxes: Vec<FocusHandle>,
@@ -69,6 +73,7 @@ impl Consent {
             .collect();
         let mut view = Self {
             model: model.clone(),
+            scroll: ScrollHandle::new(),
             agent: catalogue(0),
             scopes: [false; Scope::ALL.len()],
             scope_boxes: Scope::ALL
@@ -195,18 +200,6 @@ impl Consent {
             .update(cx, |m, cx| m.grant(agent, scopes, channels, expiry, cx));
         cx.emit(ConsentEvent::Granted(name));
     }
-
-    fn section(id: &'static str, title: &'static str, theme: &Theme) -> impl IntoElement {
-        div()
-            .id(id)
-            .role(Role::Heading)
-            .aria_level(3)
-            .aria_label(title)
-            .pt(px(space::S2))
-            .type_style(&typography::BODY_STRONG)
-            .text_color(theme.colors.text_primary)
-            .child(title)
-    }
 }
 
 impl Render for Consent {
@@ -214,85 +207,59 @@ impl Render for Consent {
         self.channel_list.sync(window);
         self.expiry_list.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let workspace = mock::WORKSPACES[0].name;
         let a = &self.agent;
-        let who = div()
+        let who = card::panel(&theme)
             .id("consent-who")
             .role(Role::Region)
             .aria_label(format!("{} by {}", a.name, a.maker))
-            .flex()
+            .flex_row()
             .items_start()
-            .gap(px(space::S3))
-            .p(px(space::S4))
-            .rounded(px(radius::LG))
-            .bg(c.bg_raised)
-            .border_1()
-            .border_color(c.border_subtle)
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(40.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(radius::MD))
-                    .bg(c.accent_subtle)
-                    .child(icon::icon(Icon::User, c.accent_text)),
-            )
+            .child(media::icon_tile(
+                Icon::User,
+                40.0,
+                Tone::Accent,
+                false,
+                &theme,
+            ))
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .gap(px(space::S1))
-                    .child(
-                        div()
-                            .type_style(&typography::BODY_STRONG)
-                            .child(format!("{} wants access to {workspace}", a.name)),
-                    )
-                    .child(
-                        div()
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_muted)
-                            .child(if a.custom {
-                                "A custom agent. Only connect agents you trust.".to_owned()
-                            } else {
-                                format!("Made by {}", a.maker)
-                            }),
-                    )
-                    .child(
-                        div()
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_secondary)
-                            .child(a.description.clone()),
-                    ),
+                    .child(text::two_lines(
+                        format!("{} wants access to {workspace}", a.name),
+                        if a.custom {
+                            "A custom agent. Only connect agents you trust.".to_owned()
+                        } else {
+                            format!("Made by {}", a.maker)
+                        },
+                        &theme,
+                    ))
+                    .child(text::secondary(a.description.clone(), &theme)),
             );
         let scope_rows: Vec<_> = Scope::ALL
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        checkbox(
-                            ("scope", i),
-                            s.label(),
-                            if self.scopes[i] {
-                                Check::On
-                            } else {
-                                Check::Off
-                            },
-                            &self.scope_boxes[i],
-                        )
-                        .on_click(cx.listener(move |v, _, _, cx| v.toggle_scope(i, cx))),
+                form::with_hint_under_mark(
+                    checkbox(
+                        ("scope", i),
+                        s.label(),
+                        if self.scopes[i] {
+                            Check::On
+                        } else {
+                            Check::Off
+                        },
+                        &self.scope_boxes[i],
                     )
-                    .child(div().pl(px(space::S8)).child(form::hint(
-                        ("scope-hint", i),
-                        s.explanation(),
-                        &theme,
-                    )))
+                    .on_click(cx.listener(move |v, _, _, cx| v.toggle_scope(i, cx))),
+                    ("scope-hint", i),
+                    s.explanation(),
+                    &theme,
+                )
             })
             .collect();
         let needs_channels = self.needs_channels();
@@ -323,7 +290,8 @@ impl Render for Consent {
                 .aria_label("Channels")
                 .flex()
                 .flex_wrap()
-                .gap(px(space::S1))
+                .gap_x(px(space::S4))
+                .gap_y(px(space::S2))
                 .children(channel_boxes),
             Axis::Both,
             |v: &mut Self| &mut v.channel_list,
@@ -358,30 +326,29 @@ impl Render for Consent {
             cx,
         );
         let name = a.name.clone();
-        div()
-            .size_full()
+        let content = div()
             .flex()
             .flex_col()
-            .child(screen::header("consent-heading", format!("Connect {name}"), 2, &theme))
+            .gap(px(space::S6))
+            .child(heading::title(
+                "consent-heading",
+                format!("Connect {name}"),
+                2,
+                &typography::TITLE_2,
+                &theme,
+            ))
             .child(
                 screen::frame("agents.consent", "the request", cx)
-                    .flex_1()
-                    .min_h_0()
+                    .h_auto()
                     .denied("Granting access to agents needs the Manage agents permission. Ask a workspace admin.")
                     .child(
-                        div()
-                            .id("consent-scroll")
-                            .size_full()
-                            .overflow_y_scroll()
-                            .child(
                                 div()
                                     .max_w(px(640.0))
                                     .flex()
                                     .flex_col()
                                     .gap(px(space::S3))
-                                    .p(px(space::S4))
                                     .child(who)
-                                    .child(Self::section("consent-scopes", "What it can do", &theme))
+                                    .child(heading::section_heading("consent-scopes", "What it can do", &theme).mt(px(space::S2)))
                                     .child(
                                         div()
                                             .id("consent-scope-list")
@@ -392,7 +359,7 @@ impl Render for Consent {
                                             .gap(px(space::S1))
                                             .children(scope_rows),
                                     )
-                                    .child(Self::section("consent-channels-heading", "Channels", &theme))
+                                    .child(heading::section_heading("consent-channels-heading", "Channels", &theme).mt(px(space::S2)))
                                     .child(form::hint(
                                         "consent-channels-hint",
                                         if needs_channels {
@@ -403,28 +370,15 @@ impl Render for Consent {
                                         &theme,
                                     ))
                                     .child(channels)
-                                    .child(Self::section("consent-expiry-heading", "Access lasts", &theme))
+                                    .child(heading::section_heading("consent-expiry-heading", "Access lasts", &theme).mt(px(space::S2)))
                                     .child(expiry)
                                     .children(self.problem.map(|p| {
-                                        div()
-                                            .id("consent-problem")
+                                        status::callout("consent-problem", Severity::Danger, p, &theme)
                                             .debug_selector(|| "consent-problem".into())
-                                            .role(Role::Alert)
-                                            .aria_label(p)
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(space::S1_5))
-                                            .type_style(&typography::SMALL)
-                                            .text_color(c.danger_text)
-                                            .child(icon::icon(Icon::CircleAlert, c.danger))
-                                            .child(p)
                                     }))
                                     .child(
-                                        div()
-                                            .flex()
-                                            .justify_end()
-                                            .gap(px(space::S2))
-                                            .pt(px(space::S2))
+                                        toolbar::actions()
+                                            .mt(px(space::S2))
                                             .child(
                                                 button("consent-cancel", "Cancel", ButtonStyle::Secondary, &self.cancel, &theme)
                                                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ConsentEvent::Cancelled))),
@@ -434,8 +388,12 @@ impl Render for Consent {
                                                     .on_click(cx.listener(|v, _, w, cx| v.grant(w, cx))),
                                             ),
                                     ),
-                            ),
                     ),
-            )
+            );
+        div().size_full().flex().flex_col().child(page_body(
+            "consent-scroll",
+            &self.scroll,
+            content,
+        ))
     }
 }

@@ -28,7 +28,6 @@ kizuna-session = { path = "client/session" }
 # ── client features (one per UI area; never depend on each other)
 kizuna-feature-admin = { path = "features/admin" }
 kizuna-feature-agents = { path = "features/agents" }
-kizuna-feature-console = { path = "features/console" }
 kizuna-feature-conversations = { path = "features/conversations" }
 kizuna-feature-messaging = { path = "features/messaging" }
 kizuna-feature-notifications = { path = "features/notifications" }

@@ -236,6 +236,57 @@ pub fn spring_curve(config: SpringConfig) -> gpui::Animation {
     gpui::Animation::new(duration).with_easing(easing)
 }
 
+/// How high a [`hop`] lifts, in pixels.
+pub const HOP_LIFT: f32 = 4.0;
+
+/// `child` jumps up and settles, on the bouncy spring: celebration-scale
+/// feedback only (a reaction you just added, an unread count going up). It
+/// moves with `top`, so nothing around it shifts. `occurrence` names this
+/// hop: 0 is "none" (the child sits still), and each new value plays it once.
+/// Under reduce motion the child never moves.
+pub fn hop(
+    id: impl Into<gpui::ElementId>,
+    occurrence: usize,
+    child: impl gpui::IntoElement,
+) -> impl gpui::IntoElement {
+    use gpui::{AnimationExt as _, ParentElement as _, Styled as _, prelude::FluentBuilder as _};
+    let id: gpui::ElementId = id.into();
+    let key = gpui::ElementId::NamedInteger(format!("{id}-hop").into(), occurrence as u64);
+    gpui::div().relative().child(child).with_animation(
+        key,
+        spring_curve(SPRING_BOUNCY),
+        move |d, t| {
+            // A spring runs 0 → 1 with overshoot; the lift is how far it is
+            // from rest, so it rises at once and settles with a bounce.
+            let lift = if occurrence == 0 {
+                0.0
+            } else {
+                HOP_LIFT * (1.0 - t)
+            };
+            d.when(lift != 0.0, |d| d.top(gpui::px(-lift)))
+        },
+    )
+}
+
+/// [`hop`] each time `value` changes after the element keyed `id` first
+/// showed it (an unread count, a reaction's count changed by someone else).
+pub fn hop_on_change<T: PartialEq + Clone + 'static>(
+    id: impl Into<gpui::ElementId>,
+    value: &T,
+    child: impl gpui::IntoElement,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> impl gpui::IntoElement {
+    let id: gpui::ElementId = id.into();
+    let n = changes(
+        gpui::ElementId::NamedChild(std::sync::Arc::new(id.clone()), "hop".into()),
+        value,
+        window,
+        cx,
+    );
+    hop(id, n, child)
+}
+
 pub const SPRINGS: &[SpringToken] = &[
     SpringToken {
         name: "spring-snappy",

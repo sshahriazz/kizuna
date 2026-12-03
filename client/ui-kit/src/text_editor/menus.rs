@@ -16,13 +16,13 @@ use kizuna_rich_text::{Mention, Trigger, TriggerKind};
 use super::commands::{self, Effect, id};
 use super::link::{LinkDialog, LinkEvent};
 use super::{MAC, TextEditor};
+use crate::Dismiss;
 use crate::focus::{self, Axis, Step};
 use crate::menu::{ContextMenu, ListBox, MenuEvent, MenuItem, listbox_a11y, listbox_popup};
 use crate::overlay::{self, Kind, lock_scroll};
 use crate::theme::{ActiveTheme, Theme};
 use crate::tokens::{Elevation, radius, space};
 use crate::typography::{self, TypographyExt};
-use crate::{Dismiss, FocusGlow};
 
 /// Who can be mentioned: the app answers a query with people (or channels).
 pub trait MentionSource {
@@ -672,7 +672,7 @@ impl TextEditor {
                 .p(px(space::S1))
                 .rounded(px(radius::LG))
                 .border_1()
-                .border_color(theme.colors.border_subtle)
+                .border_color(theme.colors.border_strong)
                 .bg(theme.colors.bg_overlay)
                 .shadow(theme.shadow(Elevation::Overlay))
                 .children(buttons),
@@ -874,9 +874,8 @@ fn toolbar_button(
         id::CODE => text.font_family(typography::MONO),
         _ => text,
     };
-    div()
+    let base = div()
         .id(("toolbar-button", i))
-        .track_focus(handle)
         .role(Role::Button)
         .aria_label(item.label.clone())
         .when_some(item.keys.clone(), |d, k| d.aria_keyshortcuts(k))
@@ -895,16 +894,25 @@ fn toolbar_button(
         .rounded(px(radius::MD))
         .bg(fill)
         .text_color(if on { c.accent_text } else { c.text_primary })
-        .cursor_pointer()
-        .hover(move |s| s.bg(c.bg_hover))
-        .focus_glow_on(theme, fill)
-        .child(text)
-        .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {
-            let mouse = matches!(e, ClickEvent::Mouse(_));
-            if mouse {
-                window.focus(&t.focus, cx);
-            }
-            t.run_command(&id, window, cx);
-        }))
-        .into_any_element()
+        .child(text);
+    let feel = if on {
+        crate::press::Feel::on(fill, theme)
+    } else {
+        crate::press::Feel::layer(theme)
+    };
+    crate::press::Press {
+        focus: Some(handle.clone()),
+        disabled: false,
+        on_click: Some(std::rc::Rc::new(cx.listener(
+            move |t, e: &ClickEvent, window, cx| {
+                let mouse = matches!(e, ClickEvent::Mouse(_));
+                if mouse {
+                    window.focus(&t.focus, cx);
+                }
+                t.run_command(&id, window, cx);
+            },
+        ))),
+    }
+    .wire(base, feel, theme)
+    .into_any_element()
 }

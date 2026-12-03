@@ -10,15 +10,16 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
+use kizuna_ui_kit::badge::Tone;
+use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::choice::select_button;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
+use kizuna_ui_kit::list_item::list_item;
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, TextEditor, TextEditorEvent, TypographyExt, form, typography,
-};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, form};
+use kizuna_ui_kit::{screen, text};
 
 use crate::presence::{MyStatus, me};
 use crate::{NOW, clock};
@@ -282,32 +283,23 @@ impl Render for StatusEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.presets.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let emoji = self.emoji.clone();
-        focus::name(&self.emoji_button, format!("button:Emoji {emoji}"), cx);
         let emoji_button = div()
-            .id("status-emoji")
-            .debug_selector(|| "status-emoji".into())
-            .track_focus(&self.emoji_button)
-            .role(Role::Button)
-            .aria_label(format!("Emoji: {emoji}"))
-            .aria_expanded(self.menu.is_open())
             .relative()
             .flex_none()
-            .size(px(36.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(radius::MD))
-            .border_1()
-            .border_color(c.border_control)
-            .bg(c.bg_raised)
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
-            .focus_glow(&theme)
-            .text_size(px(18.0))
-            .on_click(cx.listener(|v, _, w, cx| v.open_emoji_menu(w, cx)))
-            .child(emoji)
+            .child(
+                button(
+                    "status-emoji",
+                    emoji.clone(),
+                    ButtonStyle::Secondary,
+                    &self.emoji_button,
+                    &theme,
+                )
+                .spoken(format!("Emoji: {emoji}"))
+                .debug_selector(|| "status-emoji".into())
+                .aria_expanded(self.menu.is_open())
+                .on_click(cx.listener(|v, _, w, cx| v.open_emoji_menu(w, cx))),
+            )
             .child(self.emoji_at.track());
         let length = self.text(cx).chars().count();
         let clear_label = self.clear.label();
@@ -317,38 +309,19 @@ impl Render for StatusEditor {
             .map(|(i, (emoji, text, clear))| {
                 let handle = self.presets.handle(i);
                 focus::name(&handle, format!("preset:{text}"), cx);
-                div()
-                    .id(("preset", i))
-                    .debug_selector(move || format!("preset-{i}"))
-                    .track_focus(&handle)
-                    .role(Role::ListItem)
-                    .aria_label(format!("{emoji} {text}, clears: {}", clear.label()))
-                    .aria_position_in_set(i + 1)
-                    .aria_size_of_set(PRESETS.len())
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .px(px(space::S2))
-                    .py(px(space::S1_5))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .focus_glow(&theme)
-                    .on_click(cx.listener(move |v, _, w, cx| v.use_preset(i, w, cx)))
-                    .child(div().flex_none().w(px(24.0)).child(*emoji))
-                    .child(
-                        div()
-                            .flex_1()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_primary)
-                            .child(*text),
-                    )
-                    .child(
-                        div()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(clear.label()),
-                    )
+                list_item(
+                    ("preset", i),
+                    Role::ListItem,
+                    format!("{emoji} {text}, clears: {}", clear.label()),
+                )
+                .debug_selector(move || format!("preset-{i}"))
+                .focusable(&handle)
+                .aria_position_in_set(i + 1)
+                .aria_size_of_set(PRESETS.len())
+                .on_click(cx.listener(move |v, _, w, cx| v.use_preset(i, w, cx)))
+                .child(div().flex_none().w(px(24.0)).child(*emoji))
+                .child(div().flex_1().min_w_0().truncate().child(*text))
+                .child(text::caption(clear.label(), &theme))
             })
             .collect();
         let presets = focus::roving(
@@ -381,17 +354,15 @@ impl Render for StatusEditor {
                             .child(emoji_button)
                             .child(div().flex_1().child(self.field.clone())),
                     )
-                    .child(
-                        div()
-                            .id("status-length")
-                            .type_style(&typography::CAPTION)
-                            .text_color(if length > MAX_LEN {
-                                c.danger_text
-                            } else {
-                                c.text_muted
-                            })
-                            .child(format!("{length} / {MAX_LEN}")),
-                    )
+                    .child({
+                        let count = format!("{length} / {MAX_LEN}");
+                        if length > MAX_LEN {
+                            text::toned(count, Tone::Danger, None, &theme)
+                        } else {
+                            text::caption(count, &theme)
+                        }
+                        .id("status-length")
+                    })
                     .child(form::field(
                         "Clear after",
                         div()
@@ -415,12 +386,7 @@ impl Render for StatusEditor {
                             .flex()
                             .flex_col()
                             .gap(px(space::S1))
-                            .child(
-                                div()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child("Suggestions"),
-                            )
+                            .child(text::caption("Suggestions", &theme))
                             .child(presets),
                     ),
             )

@@ -12,15 +12,20 @@ use gpui::{
     prelude::*, px,
 };
 use kizuna_client_core::mock;
+use kizuna_ui_kit::ActiveTheme;
 use kizuna_ui_kit::avatar::initials;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::media::monogram;
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, typography};
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
 
 use crate::model::{Admin, Swatch};
-use crate::ui::{self, Tone};
 
 /// What the page asks of the settings (which pass it to the shell).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,7 +148,6 @@ impl Agents {
 impl Render for Agents {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let cards: Vec<_> = self
             .agents
             .iter()
@@ -157,27 +161,19 @@ impl Render for Agents {
                     .collect::<Vec<_>>()
                     .join(", ");
                 let status = if a.active { "Active" } else { "Paused" };
-                ui::card(&theme)
+                card::panel(&theme)
                     .id(("agent", i))
                     .role(Role::ListItem)
                     .aria_label(format!("{}, {status}: {}", a.name, a.does))
-                    .p(px(space::S4))
                     .flex_row()
                     .items_start()
                     .gap(px(space::S3))
-                    .child(
-                        div()
-                            .size(px(36.0))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(radius::LG))
-                            .bg(a.colour.color(&theme))
-                            .text_color(c.text_on_avatar)
-                            .type_style(&typography::BODY_STRONG)
-                            .child(initials(&a.name, 2)),
-                    )
+                    .child(monogram(
+                        initials(&a.name, 2),
+                        a.colour.color(&theme),
+                        36.0,
+                        &theme,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -190,37 +186,35 @@ impl Render for Agents {
                                     .flex()
                                     .items_center()
                                     .gap(px(space::S2))
-                                    .child(
-                                        div()
-                                            .type_style(&typography::BODY_STRONG)
-                                            .text_color(c.text_primary)
-                                            .child(a.name.clone()),
-                                    )
-                                    .child(ui::status(
+                                    .child(text::strong(a.name.clone(), &theme))
+                                    .child(badge::status(
                                         status,
                                         if a.active { Tone::Good } else { Tone::Neutral },
                                         &theme,
                                     )),
                             )
-                            .child(
-                                div()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_secondary)
-                                    .child(a.does.clone()),
-                            )
-                            .child(ui::muted(
-                                format!("In {channels} · connected by {} on {}", by.name, a.since),
+                            .child(text::secondary(a.does.clone(), &theme))
+                            .child(text::meta(
+                                [
+                                    format!("In {channels}"),
+                                    format!("connected by {} on {}", by.name, a.since),
+                                ],
                                 &theme,
                             )),
                     )
                     .child(
                         button(
                             ("agent-toggle", i),
-                            format!("{} {}", if a.active { "Pause" } else { "Resume" }, a.name),
+                            if a.active { "Pause" } else { "Resume" },
                             ButtonStyle::Secondary,
                             &self.toggles[i],
                             &theme,
                         )
+                        .spoken(format!(
+                            "{} {}",
+                            if a.active { "Pause" } else { "Resume" },
+                            a.name
+                        ))
                         .compact()
                         .on_click(cx.listener(move |v, _: &ClickEvent, _, cx| v.toggle(i, cx))),
                     )
@@ -230,10 +224,10 @@ impl Render for Agents {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "agents",
                 "Agents",
-                "AI agents connected to the workspace. They only see the channels they're in, and everything they post is labelled.",
+                Some("AI agents connected to the workspace. They only see the channels they're in, and everything they post is labelled.".into()),
                 &theme,
             ))
             .child(
@@ -279,7 +273,7 @@ impl Render for Agents {
                     "Connect an agent to put it to work.",
                 )
                 .denied("Agents need the Manage integrations permission. Ask a workspace admin.")
-                .child(ui::body("agents-scroll", &self.scroll, content)),
+                .child(page_body("agents-scroll", &self.scroll, content)),
         )
     }
 }

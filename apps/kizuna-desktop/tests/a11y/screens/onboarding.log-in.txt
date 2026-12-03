@@ -10,4 +10,4 @@ Window "Kizuna"
       TextRun ""
     Button "Log in" · focusable
     Label "Mock server: any username logs in with PIN 402917."
-    Button "Create an account" · focusable
+    Link "Create an account" · focusable

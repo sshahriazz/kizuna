@@ -27,7 +27,6 @@ kizuna-feature-notifications.workspace = true
 kizuna-feature-settings.workspace = true
 kizuna-feature-overlays.workspace = true
 kizuna-feature-admin.workspace = true
-kizuna-feature-console.workspace = true
 kizuna-feature-agents.workspace = true
 kizuna-feature-onboarding.workspace = true
 kizuna-notices.workspace = true
@@ -47,9 +46,15 @@ objc2-foundation.workspace = true
 name = "a11y_tree"
 harness = false
 
+# Headless screenshots of every screen (review tool); runs outside nextest.
+[[test]]
+name = "shots"
+harness = false
+
 [dev-dependencies]
 toml.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["font-kit", "test-support"] }
 
 [lints]
 workspace = true

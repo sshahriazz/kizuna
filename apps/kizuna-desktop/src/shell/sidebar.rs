@@ -13,17 +13,19 @@ use gpui::{
 };
 use kizuna_client_core::mock::{self, ChannelKind};
 use kizuna_ui_kit::avatar;
+use kizuna_ui_kit::badge::{self, Tone};
+use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::focus::{self, ROVING, typed_letter};
 use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::Kind;
-use kizuna_ui_kit::tokens::{layout, radius, space};
+use kizuna_ui_kit::text::Emphasis;
+use kizuna_ui_kit::tokens::{layout, space};
 use kizuna_ui_kit::{
-    FocusGlow, SelectFirst, SelectLast, SelectNext, SelectPrev, Theme, TypographyExt, shortcuts,
-    typography,
+    SelectFirst, SelectLast, SelectNext, SelectPrev, Theme, form, shortcuts, text,
 };
 
-use super::rail::badge;
 use super::{Route, ShellView};
 
 /// The views above the channels.
@@ -293,7 +295,6 @@ impl ShellView {
             .iter()
             .find(|w| w.id == self.workspace)
             .map_or_else(|| "Workspace".into(), |w| w.name.clone());
-        focus::name(&self.header_button, format!("button:{workspace}"), cx);
         focus::name(&self.search_button, "button:Search", cx);
         let header = div()
             .flex_none()
@@ -304,64 +305,31 @@ impl ShellView {
             .border_b_1()
             .border_color(c.border_subtle)
             .child(
-                div()
-                    .id("workspace-menu")
-                    .track_focus(&self.header_button)
-                    .role(Role::Button)
-                    .aria_label(format!("{workspace}: workspace menu"))
-                    .aria_expanded(self.header_menu.is_open())
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S1))
-                    .h(px(36.0))
-                    .px(px(space::S2))
-                    .rounded(px(radius::MD))
-                    .type_style(&typography::TITLE_3)
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(c.bg_hover))
-                    .focus_glow(theme)
-                    .on_click(cx.listener(|view, _, window, cx| view.open_header_menu(window, cx)))
-                    .child(div().flex_1().min_w_0().truncate().child(workspace))
-                    .child(icon::icon(Icon::ChevronDown, c.text_secondary))
-                    .child(self.header_at.track()),
+                // Tests find it as "button:<workspace>"; screen readers hear
+                // what it opens.
+                button(
+                    "workspace-menu",
+                    workspace.clone(),
+                    ButtonStyle::Ghost,
+                    &self.header_button,
+                    theme,
+                )
+                .trailing_icon(Icon::ChevronDown)
+                .aria_label(format!("{workspace}: workspace menu"))
+                .aria_expanded(self.header_menu.is_open())
+                .flex_1()
+                .min_w_0()
+                .on_click(cx.listener(|view, _, window, cx| view.open_header_menu(window, cx)))
+                .child(self.header_at.track()),
             );
         let search_keys = shortcuts::display(cx, "overlays.quick-switcher");
         let search_aria = shortcuts::aria_keys(cx, "overlays.quick-switcher");
-        let search = div()
-            .id("search-trigger")
-            .track_focus(&self.search_button)
-            .role(Role::Button)
-            .aria_label("Search")
+        let search = form::field_trigger("search-trigger", "Search", Icon::Search, "Search", theme)
+            .focusable(&self.search_button)
             .when_some(search_aria, |d, k| d.aria_keyshortcuts(k))
             .mx(px(space::S2))
-            .flex()
-            .items_center()
-            .gap(px(space::S2))
-            .h(px(32.0))
-            .px(px(space::S2))
-            .rounded(px(radius::MD))
-            .border_1()
-            .border_color(c.border_subtle)
-            .bg(c.bg_app)
-            .type_style(&typography::SMALL)
-            .text_color(c.text_muted)
-            .cursor_pointer()
-            .hover(move |s| s.border_color(c.border_strong))
-            .focus_glow_on(theme, c.bg_app)
             .on_click(cx.listener(|view, _, window, cx| view.open_search(window, cx)))
-            .child(icon::icon(Icon::Search, c.text_muted))
-            .child(div().flex_1().child("Search"))
-            .children(search_keys.map(|k| {
-                div()
-                    .px(px(space::S1))
-                    .rounded(px(radius::SM))
-                    .bg(c.bg_hover)
-                    .type_style(&typography::CAPTION)
-                    .child(k)
-            }));
+            .children(search_keys.map(|k| text::keycap(k, theme)));
         let tree = div()
             .id("sidebar-tree")
             .key_context(ROVING)
@@ -422,22 +390,15 @@ impl ShellView {
         let handle = self.row_focus(row);
         focus::name(&handle, row.test_name(), cx);
         let selected = super::sidebar::row_of(self.route) == Some(row);
-        let base = div()
-            .id(row.element_id())
-            .track_focus(&handle)
-            .role(Role::TreeItem)
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(space::S2))
-            .h(px(30.0))
-            .px(px(space::S2))
-            .rounded(px(radius::MD))
-            .cursor_pointer()
-            .when(selected, |d| d.bg(c.bg_selected))
-            .hover(move |s| s.bg(if selected { c.bg_selected } else { c.bg_hover }))
-            .focus_glow_on(theme, if selected { c.bg_selected } else { c.bg_hover })
-            .on_click(cx.listener(move |view, _, window, cx| view.activate_row(row, window, cx)));
+        // Each arm names the row; the row's look and states are the kit's.
+        let item = |label: String| {
+            list_item(row.element_id(), Role::TreeItem, label)
+                .density(Density::Nav)
+                .focusable(&handle)
+                .on_click(
+                    cx.listener(move |view, _, window, cx| view.activate_row(row, window, cx)),
+                )
+        };
         match row {
             Row::Shortcut(s) => {
                 let count = if s == Shortcut::Inbox {
@@ -450,24 +411,22 @@ impl ShellView {
                 } else {
                     s.label().to_owned()
                 };
-                base.aria_label(label)
+                item(label)
+                    .selected(selected)
                     .aria_level(1)
-                    .aria_selected(selected)
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_secondary)
-                    .child(icon::icon(s.icon(), c.text_muted))
-                    .child(div().flex_1().child(s.label()))
-                    .when(count > 0, |d| d.child(badge(count, theme)))
+                    .child(lead(icon::icon(s.icon(), c.text_muted)))
+                    .child(div().flex_1().min_w_0().truncate().child(s.label()))
+                    .when(count > 0, |d| {
+                        d.child(avatar::count_badge(count as usize, theme))
+                    })
             }
             Row::Category(_) | Row::DmHeader => {
                 let open = !self.collapsed.contains(&row);
-                base.aria_label(row.label())
+                // A category's header: a row of the tree that folds.
+                item(row.label())
                     .aria_level(1)
                     .aria_expanded(open)
                     .mt(px(space::S2))
-                    .h(px(26.0))
-                    .type_style(&typography::CAPTION)
-                    .text_color(c.text_muted)
                     .child(icon::icon(
                         if open {
                             Icon::ChevronDown
@@ -476,7 +435,7 @@ impl ShellView {
                         },
                         c.text_muted,
                     ))
-                    .child(row.label().to_uppercase())
+                    .child(text::caption(row.label().to_uppercase(), theme))
             }
             Row::Channel(id) => {
                 let ch = mock::channel_by_id(id);
@@ -512,27 +471,27 @@ impl ShellView {
                     Icon::Hash
                 };
                 let bright = (ch.unread || ch.mentions > 0) && !ch.muted;
-                base.aria_label(label)
+                item(label)
+                    .selected(selected)
                     .aria_level(2)
-                    .aria_selected(selected)
-                    .type_style(if bright {
-                        &typography::BODY_STRONG
-                    } else {
-                        &typography::SMALL
-                    })
-                    .text_color(if selected || bright {
-                        c.text_primary
-                    } else if ch.muted {
-                        c.text_muted
-                    } else {
-                        c.text_secondary
-                    })
-                    .child(icon::icon(glyph, c.text_muted))
-                    .child(div().flex_1().min_w_0().truncate().child(ch.name))
+                    .child(lead(icon::icon(glyph, c.text_muted)))
+                    .child(text::name(
+                        ch.name,
+                        if ch.muted && !selected {
+                            Emphasis::Dimmed
+                        } else if bright {
+                            Emphasis::Unread
+                        } else {
+                            Emphasis::Normal
+                        },
+                        theme,
+                    ))
                     .when(ch.muted, |d| {
                         d.child(icon::icon(Icon::BellOff, c.text_muted))
                     })
-                    .when(ch.mentions > 0, |d| d.child(badge(ch.mentions, theme)))
+                    .when(ch.mentions > 0, |d| {
+                        d.child(avatar::count_badge(ch.mentions as usize, theme))
+                    })
             }
             Row::Dm(id) => {
                 let dm = dm(id);
@@ -555,16 +514,15 @@ impl ShellView {
                             Some(presence.label()),
                         )
                     }
+                    // A group: how many are in it, where a face would be.
                     group => (
                         div()
+                            .flex_none()
                             .size(px(20.0))
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded_full()
-                            .bg(c.bg_hover)
-                            .type_style(&typography::MICRO)
-                            .child(format!("{}", group.len() + 1))
+                            .child(badge::count(group.len() + 1, Tone::Neutral, theme))
                             .into_any_element(),
                         None,
                     ),
@@ -579,22 +537,22 @@ impl ShellView {
                 if dm.unread > 0 {
                     label.push_str(&format!(", {} unread", dm.unread));
                 }
-                base.aria_label(label)
+                item(label)
+                    .selected(selected)
                     .aria_level(2)
-                    .aria_selected(selected)
-                    .type_style(if dm.unread > 0 {
-                        &typography::BODY_STRONG
-                    } else {
-                        &typography::SMALL
+                    .child(lead(face))
+                    .child(text::name(
+                        title,
+                        if dm.unread > 0 {
+                            Emphasis::Unread
+                        } else {
+                            Emphasis::Normal
+                        },
+                        theme,
+                    ))
+                    .when(dm.unread > 0, |d| {
+                        d.child(avatar::count_badge(dm.unread as usize, theme))
                     })
-                    .text_color(if selected || dm.unread > 0 {
-                        c.text_primary
-                    } else {
-                        c.text_secondary
-                    })
-                    .child(face)
-                    .child(div().flex_1().min_w_0().truncate().child(title))
-                    .when(dm.unread > 0, |d| d.child(badge(dm.unread, theme)))
             }
         }
     }
@@ -656,6 +614,21 @@ impl ShellView {
         self.open_switcher(window, cx);
     }
 }
+
+/// A row's leading icon or face, in a slot as wide as a DM's avatar, so
+/// every name in the sidebar starts at the same place.
+fn lead(el: impl IntoElement) -> gpui::Div {
+    div()
+        .flex_none()
+        .w(px(LEAD))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(el)
+}
+
+/// Width of [`lead`]: a DM's 20-px avatar.
+const LEAD: f32 = 20.0;
 
 #[derive(Clone, Copy)]
 enum Step {

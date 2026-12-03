@@ -8,32 +8,36 @@ Window "Kizuna Gallery"
     RadioButton "High contrast" · toggled false · 4 of 4 · focusable
   Button "Accessibility inspector" · toggled true · keys Alt+Meta+I · focusable
   Navigation "Sections" · focusable
-    Link "Go to Colours" · 1 of 14 · focusable
-    Link "Go to Contrast" · 2 of 14 · focusable
-    Link "Go to Type" · 3 of 14 · focusable
-    Link "Go to Spacing and shape" · 4 of 14 · focusable
-    Link "Go to Depth" · 5 of 14 · focusable
-    Link "Go to Motion" · 6 of 14 · focusable
-    Link "Go to Keyboard" · 7 of 14 · focusable
-    Link "Go to Text input" · 8 of 14 · focusable
-    Link "Go to Overlays" · 9 of 14 · focusable
-    Link "Go to Buttons" · 10 of 14 · focusable
-    Link "Go to Choices" · 11 of 14 · focusable
-    Link "Go to People" · 12 of 14 · focusable
-    Link "Go to Status" · 13 of 14 · focusable
-    Link "Go to Virtual list" · 14 of 14 · focusable
+    Link "Go to Colours" · 1 of 16 · focusable
+    Link "Go to Contrast" · 2 of 16 · focusable
+    Link "Go to Type" · 3 of 16 · focusable
+    Link "Go to Spacing and shape" · 4 of 16 · focusable
+    Link "Go to Depth" · 5 of 16 · focusable
+    Link "Go to Motion" · 6 of 16 · focusable
+    Link "Go to Keyboard" · 7 of 16 · focusable
+    Link "Go to Text input" · 8 of 16 · focusable
+    Link "Go to Overlays" · 9 of 16 · focusable
+    Link "Go to Buttons" · 10 of 16 · focusable
+    Link "Go to Choices" · 11 of 16 · focusable
+    Link "Go to People" · 12 of 16 · focusable
+    Link "Go to Status" · 13 of 16 · focusable
+    Link "Go to Virtual list" · 14 of 16 · focusable
+    Link "Go to Lists, cards and chips" · 15 of 16 · focusable
+    Link "Go to Text, badges and boxes" · 16 of 16 · focusable
   Main "Gallery content" · focusable
     Heading "Colours" · level 2
     Label "Semantic tokens: what views use. Values change with the theme."
     List "Semantic colour tokens"
       ListItem "bg-app #ffffff"
-      ListItem "bg-sidebar #f4f7fc"
-      ListItem "bg-rail #eceef4"
+      ListItem "bg-sidebar #f1f3f8"
+      ListItem "bg-rail #e7eaf0"
       ListItem "bg-raised #ffffff"
-      ListItem "bg-sunken #f4f7fc"
-      ListItem "bg-hover #eceef4"
+      ListItem "bg-sunken #f6f7fa"
+      ListItem "bg-hover #1b21330b"
+      ListItem "bg-control #1b213310"
+      ListItem "bg-pressed #1b21331c"
       ListItem "bg-selected #e4ecff"
-      ListItem "border-subtle #dbdee4"
+      ListItem "border-subtle #dfe2e8"
       ListItem "border-strong #c4c7ce"
       ListItem "border-control #878c96"
       ListItem "text-primary #212327"
@@ -62,15 +66,17 @@ Window "Kizuna Gallery"
       ListItem "presence-dnd #ca3235"
       ListItem "presence-offline #878c96"
       ListItem "bg-overlay #ffffff"
-      ListItem "bg-sidebar-translucent #f4f7fccc"
+      ListItem "bg-sidebar-translucent #f1f3f8cc"
       ListItem "scrim #090c1266"
       ListItem "rim-light #ffffff00"
-      ListItem "avatar-1 #9f4d48"
-      ListItem "avatar-2 #915c08"
-      ListItem "avatar-3 #3b793f"
-      ListItem "avatar-4 #007b82"
-      ListItem "avatar-5 #3a6aa7"
-      ListItem "avatar-6 #7c5598"
+      ListItem "avatar-1 #c03f3a"
+      ListItem "avatar-2 #b04f12"
+      ListItem "avatar-3 #2e7d3b"
+      ListItem "avatar-4 #08797f"
+      ListItem "avatar-5 #2f68b8"
+      ListItem "avatar-6 #7a4cc0"
+      ListItem "avatar-7 #b23a78"
+      ListItem "avatar-8 #5052c8"
       ListItem "text-on-avatar #ffffff"
       ListItem "shimmer #ffffff99"
     Heading "Scales" · level 3
@@ -135,23 +141,36 @@ Window "Kizuna Gallery"
       ListItem "red 900 #5b1817"
       ListItem "red 950 #40100f"
     List "ink scale"
-      ListItem "ink 0 #090c12"
-      ListItem "ink 1 #101319"
-      ListItem "ink 2 #161920"
-      ListItem "ink 3 #1e2229"
-      ListItem "ink 4 #2a2e35"
+      ListItem "ink 0 #0b0d11"
+      ListItem "ink 1 #0e1014"
+      ListItem "ink 2 #101217"
+      ListItem "ink 3 #15171d"
+      ListItem "ink 4 #1c1f26"
+      ListItem "ink 5 #242832"
+      ListItem "ink 6 #2a2e38"
+      ListItem "ink 7 #3a3f4b"
     Heading "Contrast" · level 2
-    Label "31 pairs checked against WCAG 2.2 AA (4.5:1 text, 3:1 UI) · 0 failing"
+    Label "43 pairs checked against WCAG 2.2 AA (4.5:1 text, 3:1 UI) · 0 failing"
     List "Contrast checks"
       ListItem "text-primary on bg-app: 15.74 to 1, minimum 4.5, pass"
-      ListItem "text-primary on bg-sidebar: 14.66 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-sidebar: 14.18 to 1, minimum 4.5, pass"
       ListItem "text-primary on bg-raised: 15.74 to 1, minimum 4.5, pass"
       ListItem "text-secondary on bg-app: 9.19 to 1, minimum 4.5, pass"
-      ListItem "text-secondary on bg-sidebar: 8.56 to 1, minimum 4.5, pass"
+      ListItem "text-secondary on bg-sidebar: 8.28 to 1, minimum 4.5, pass"
       ListItem "text-muted on bg-app: 6.52 to 1, minimum 4.5, pass"
-      ListItem "text-muted on bg-sidebar: 6.07 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-sidebar: 5.87 to 1, minimum 4.5, pass"
       ListItem "text-primary on bg-selected: 13.30 to 1, minimum 4.5, pass"
-      ListItem "text-primary on bg-hover: 13.57 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-hover: 14.44 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-hover: 13.08 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-hover: 5.42 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-pressed: 12.72 to 1, minimum 4.5, pass"
+      ListItem "text-secondary on bg-control: 8.14 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-selected: 13.30 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-selected: 5.51 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-raised: 6.52 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-overlay: 15.74 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-overlay: 6.52 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-sunken: 6.08 to 1, minimum 4.5, pass"
       ListItem "accent-text on bg-app: 6.88 to 1, minimum 4.5, pass"
       ListItem "text-on-accent on accent-solid: 5.05 to 1, minimum 4.5, pass"
       ListItem "text-on-accent on accent-solid-hover: 6.88 to 1, minimum 4.5, pass"
@@ -161,19 +180,21 @@ Window "Kizuna Gallery"
       ListItem "danger-text on bg-app: 7.08 to 1, minimum 4.5, pass"
       ListItem "text-on-danger on danger-solid: 5.23 to 1, minimum 4.5, pass"
       ListItem "text-on-danger on danger-solid-hover: 7.08 to 1, minimum 4.5, pass"
-      ListItem "text-on-avatar on avatar-1: 5.79 to 1, minimum 4.5, pass"
-      ListItem "text-on-avatar on avatar-2: 5.62 to 1, minimum 4.5, pass"
-      ListItem "text-on-avatar on avatar-3: 5.26 to 1, minimum 4.5, pass"
-      ListItem "text-on-avatar on avatar-4: 5.05 to 1, minimum 4.5, pass"
-      ListItem "text-on-avatar on avatar-5: 5.53 to 1, minimum 4.5, pass"
-      ListItem "text-on-avatar on avatar-6: 5.82 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-1: 5.23 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-2: 5.29 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-3: 5.11 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-4: 5.18 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-5: 5.54 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-6: 5.80 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-7: 5.57 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-8: 6.21 to 1, minimum 4.5, pass"
       ListItem "border-control on bg-app: 3.38 to 1, minimum 3, pass"
       ListItem "focus-ring on bg-app: 3.51 to 1, minimum 3, pass"
       ListItem "accent-solid on bg-app: 5.05 to 1, minimum 3, pass"
-      ListItem "presence-online on bg-sidebar: 4.14 to 1, minimum 3, pass"
-      ListItem "presence-idle on bg-sidebar: 3.20 to 1, minimum 3, pass"
-      ListItem "presence-dnd on bg-sidebar: 4.87 to 1, minimum 3, pass"
-      ListItem "presence-offline on bg-sidebar: 3.14 to 1, minimum 3, pass"
+      ListItem "presence-online on bg-sidebar: 4.00 to 1, minimum 3, pass"
+      ListItem "presence-idle on bg-sidebar: 3.09 to 1, minimum 3, pass"
+      ListItem "presence-dnd on bg-sidebar: 4.71 to 1, minimum 3, pass"
+      ListItem "presence-offline on bg-sidebar: 3.04 to 1, minimum 3, pass"
     Heading "Type" · level 2
     List "Type ramp"
       ListItem "display: Inter 30/36 · 700. Welcome to Kizuna"
@@ -232,7 +253,8 @@ Window "Kizuna Gallery"
       ListItem "Level 5 · drag, shadow-5"
       ListItem "Button, shadow-button"
       ListItem "Pressed, shadow-pressed"
-      ListItem "Focus glow, glow-focus"
+      ListItem "Focus glow (fields), glow-focus"
+      ListItem "Focus ring (controls), ring-focus"
     Button "Press me: primary button demo" · focusable
     Status "Not pressed yet"
     Heading "Motion" · level 2
@@ -426,6 +448,77 @@ Window "Kizuna Gallery"
       ListItem "Lukas Becker, 21:18, Lunch is on moved test moved look server change today design is ready the fixing for a flaky deploy…" · 100000 of 100000
     Button "New message" · focusable
     Label "Loaded 200 of 100,000"
+    Heading "Lists, cards and chips" · level 2
+    Label "Everything a feature makes clickable is one of these (or a button, a menu item, a field or a choice). They share one set…"
+    Heading "List items" · level 3
+    ListItem "One line (36 px)"
+    ListItem "Navigation (30 px)"
+    ListItem "Two lines"
+    ListBoxOption "Selected" · selected
+    ListBoxOption "Current (the keyboard's row)"
+    ListItem "Disabled"
+    Heading "Side navigation" · level 3
+    Heading "Workspace" · level 2
+    Tab "Overview" · selected
+    Tab "Members"
+    Heading "Cards and panels" · level 3
+    ListItem
+    RadioButton · toggled true
+    RadioButton · toggled false
+    Heading "Chips and reactions" · level 3
+    Button "Has files" · toggled true
+    Button "Has links" · toggled false
+    Button "Remove Ada Okafor"
+    Button "🎉 3, including you" · toggled true
+    Button "👀 1" · toggled false
+    Button "Add a reaction"
+    Heading "Links" · level 3
+    Link "Open the spec"
+    Link "Ada Okafor"
+    Heading "Segmented control and swatches" · level 3
+    RadioGroup "Permission"
+      RadioButton "Allow" · toggled false
+      RadioButton "Inherit" · toggled true
+      RadioButton "Deny" · toggled false
+    RadioButton "Red" · toggled true
+    RadioButton "Teal" · toggled false
+    RadioButton "Indigo" · toggled false
+    Heading "Tiles and field triggers" · level 3
+    ListBoxOption "Kizuna" · selected
+    ListBoxOption "Design guild"
+    Button "You: Ada Okafor, online"
+    Button "Search"
+    Heading "Grid cells (the current one ringed)" · level 3
+    CheckBox "Manage channels, Admin" · toggled true
+    CheckBox "Manage channels, Member" · toggled false
+    CheckBox "Manage channels, Owner" · toggled true
+    Status "Nothing pressed yet"
+    Heading "Text, badges and boxes" · level 2
+    Label "What a feature composes to show things. Features never pick a size, a colour, a border or a shadow by hand."
+    Heading "Text roles" · level 3
+    Code "pub const RAIL: f32 = 64.0;" (+1 lines)
+    Heading "Names, tones and headers" · level 3
+    Label "New messages"
+    Heading "Members, 14" · level 2
+    Label "A header with a count and a subtitle"
+    Heading "Headings" · level 3
+    Heading "Page title" · level 2
+    Label "One or two sentences about the page."
+    Group "Section"
+      Heading "Section" · level 3
+    Heading "Group label" · level 3
+    Heading "Badges" · level 3
+    Heading "Tiles, monograms and stacks" · level 3
+    Heading "Notices and boxes" · level 3
+    Status "Messages older than 90 days are deleted."
+    Status "Changes saved."
+    Heading "Rows and fields" · level 3
+    Label "https://kizuna.app/i/kz-Q4mR"
+    Heading "Toolbars" · level 3
+    Toolbar "Message actions"
+      Button "Add a reaction"
+      Button "Reply"
+      Button "More"
   Complementary "Accessibility inspector"
     Heading "Accessibility" · level 2
     List "Settings the interface follows"
@@ -438,7 +531,10 @@ Window "Kizuna Gallery"
       Button "Bigger text" · keys Meta+= · focusable
       Button "Text size as the system's" · keys Meta+0 · focusable
     Heading "What a screen reader gets" · level 3
-    Label "428 nodes · 43 tab stops · focus: outside this tree"
-    Label "No problems found."
+    Label "521 nodes · 43 tab stops · focus: outside this tree"
+    List "3 problems"
+      ListItem "ListItem has no accessible name (element "card-plain")"
+      ListItem "RadioButton has no accessible name (element "card-on")"
+      ListItem "RadioButton has no accessible name (element "card-off")"
     List "Accessibility tree"
       … the window's tree

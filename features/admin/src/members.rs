@@ -10,31 +10,34 @@
 //! Roles, Time out, Kick and Ban.
 
 use gpui::{
-    App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, Role, ScrollStrategy,
-    StatefulInteractiveElement, Styled, Subscription, UniformListScrollHandle, Window, div,
-    prelude::*, px, uniform_list,
+    App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Render, Role, ScrollStrategy, StatefulInteractiveElement, Styled,
+    Subscription, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::focus::{self, ROVING};
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::list_item::{Density, list_item};
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
 use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::toolbar::action_bar;
 use kizuna_ui_kit::{
     ActiveTheme, FocusGlow, SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp,
-    SelectPrev, TextEditor, TextEditorEvent, Theme, TypographyExt, typography,
+    SelectPrev, TextEditor, TextEditorEvent, Theme,
 };
 
 use crate::model::{Admin, DELETE_MESSAGES, Standing, TIMEOUTS, thousands};
-use crate::ui::{self, ActionForm, Ask, Picker, Tone};
+use crate::ui::{self, ActionForm, Ask};
 
-/// Every row is this tall, so only those on screen are laid out.
-const ROW: f32 = 52.0;
 /// Rows a Page Up / Page Down moves.
 const PAGE_ROWS: usize = 8;
 
@@ -55,7 +58,7 @@ pub struct Members {
     active: usize,
     list: FocusHandle,
     scroll: UniformListScrollHandle,
-    roles: Picker,
+    roles: Select,
     time_out: FocusHandle,
     kick: FocusHandle,
     ban: FocusHandle,
@@ -100,7 +103,7 @@ impl Members {
             active: 0,
             list,
             scroll: UniformListScrollHandle::new(),
-            roles: Picker::new(cx),
+            roles: Select::new(cx),
             time_out: cx.focus_handle().tab_stop(true),
             kick: cx.focus_handle().tab_stop(true),
             ban: cx.focus_handle().tab_stop(true),
@@ -220,7 +223,7 @@ impl Members {
             })
             .collect();
         let at = self.roles.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             format!("Roles of {}", person.name),
@@ -366,7 +369,6 @@ impl Members {
     }
 
     fn row(&self, ix: usize, theme: &Theme, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let c = theme.colors;
         let p = self.shown[ix];
         let active = ix == self.active;
         let admin = self.admin.read(cx);
@@ -396,24 +398,14 @@ impl Members {
             label.push_str(&format!(", {n}"));
         }
         let id = p.id;
-        div()
-            .id(("admin-member", ix))
+        list_item(("admin-member", ix), Role::ListBoxOption, label)
+            .density(Density::Tall)
             .debug_selector(move || format!("admin-member-{id}"))
-            .role(Role::ListBoxOption)
-            .aria_label(label)
-            .aria_selected(active)
+            .selected(active)
+            .current(active)
             .aria_position_in_set(ix + 1)
             .aria_size_of_set(self.shown.len())
-            .when(active, |d| d.aria_active_descendant().bg(c.bg_selected))
-            .h(px(ROW))
             .w_full()
-            .flex()
-            .items_center()
-            .gap(px(space::S3))
-            .px(px(space::S3))
-            .rounded(px(radius::MD))
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
             .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
                 if let ClickEvent::Mouse(_) = e {
                     v.go(ix, cx);
@@ -428,15 +420,8 @@ impl Members {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
-                            .truncate()
-                            .type_style(&typography::BODY)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(c.text_primary)
-                            .child(p.name),
-                    )
-                    .child(ui::muted(format!("@{}", p.username), theme).truncate()),
+                    .child(text::strong(p.name, theme).truncate())
+                    .child(text::muted(format!("@{}", p.username), theme).truncate()),
             )
             .child(
                 div()
@@ -445,13 +430,17 @@ impl Members {
                     .flex()
                     .gap(px(space::S1))
                     .overflow_hidden()
-                    .children(
-                        roles
-                            .into_iter()
-                            .map(|(n, col)| ui::chip(n, Some(col), theme)),
-                    ),
+                    .children(roles.into_iter().map(|(n, col)| {
+                        div()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::S1))
+                            .child(badge::dot(col, 8.0))
+                            .child(badge::label(n, theme))
+                    })),
             )
-            .children(note.map(|n| ui::status(n, tone, theme)))
+            .children(note.map(|n| badge::status(n, tone, theme)))
             .into_any_element()
     }
 }
@@ -481,23 +470,7 @@ impl Render for Members {
         let banned = standing == Some(Standing::Banned);
         let open = self.menu.is_open();
         let who = active.map_or_else(String::new, |p| p.name.to_owned());
-        let actions = div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(space::S2))
-            .px(px(space::S8))
-            .py(px(space::S3))
-            .border_t_1()
-            .border_color(c.border_subtle)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .type_style(&typography::BODY_STRONG)
-                    .child(who),
-            )
+        let actions = action_bar((!who.is_empty()).then(|| who.into()), &theme)
             .child(self.roles.render(
                 "member-roles",
                 "Roles",
@@ -563,6 +536,7 @@ impl Render for Members {
             }))
             .on_action(cx.listener(|v, _: &SelectFirst, _, cx| v.go(0, cx)))
             .on_action(cx.listener(|v, _: &SelectLast, _, cx| v.go(usize::MAX, cx)))
+            // raw-ok: keyboard-only (Enter on the list); rows carry their own states
             .on_click(cx.listener(|v, e: &ClickEvent, w, cx| {
                 if let ClickEvent::Keyboard(_) = e {
                     w.focus(&v.roles.focus, cx);
@@ -582,10 +556,10 @@ impl Render for Members {
                     .flex()
                     .flex_col()
                     .gap(px(space::S4))
-                    .child(ui::title(
+                    .child(heading::page_title(
                         "members",
                         format!("Members · {total}"),
-                        "Everyone in the workspace and their roles. Choose someone to change their roles, time them out, kick or ban them.",
+                        Some("Everyone in the workspace and their roles. Choose someone to change their roles, time them out, kick or ban them.".into()),
                         &theme,
                     ))
                     .child(
@@ -600,7 +574,7 @@ impl Render for Members {
                             }))
                             .on_action(cx.listener(|_, _: &MoveUp, _, _| {}))
                             .child(icon::icon(Icon::Search, c.text_muted))
-                            .child(div().flex_1().child(self.search.clone())),
+                            .child(div().flex_1().min_w_0().child(self.search.clone())),
                     ),
             )
             .child(

@@ -6,22 +6,29 @@
 //! Keys: name, description, "Change", the default channel (a select), Save.
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, ScrollHandle, SharedString, Styled, Window, div,
-    prelude::*, px,
+    App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, ScrollHandle, SharedString, Styled, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::initials;
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::choice::Select;
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::media::monogram;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::Slot;
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::status::live_line;
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, TypographyExt, form, typography};
 
 use crate::model::{Admin, Swatch, thousands};
-use crate::ui::{self, Picker};
+use crate::ui;
 
 /// Messages sent this week (mock).
 const MESSAGES_THIS_WEEK: usize = 18_406;
@@ -43,8 +50,8 @@ pub struct Overview {
     saved: Saved,
     /// "Changes saved." after Save, until the next change.
     just_saved: bool,
-    change: Picker,
-    default_channel: Picker,
+    change: Select,
+    default_channel: Select,
     save: FocusHandle,
     menu: Slot<ContextMenu>,
     scroll: ScrollHandle,
@@ -95,8 +102,8 @@ impl Overview {
             channel: saved.channel,
             saved,
             just_saved: false,
-            change: Picker::new(cx),
-            default_channel: Picker::new(cx),
+            change: Select::new(cx),
+            default_channel: Select::new(cx),
             save: cx.focus_handle().tab_stop(true),
             menu: Slot::default(),
             scroll: ScrollHandle::new(),
@@ -190,7 +197,7 @@ impl Overview {
             .map(|s| MenuItem::new(s.label(), s.label()).checked(*s == self.colour))
             .collect();
         let at = self.change.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Icon colour",
@@ -212,7 +219,7 @@ impl Overview {
             .map(|c| MenuItem::new(c.id, format!("#{}", c.name)).checked(c.id == self.channel))
             .collect();
         let at = self.default_channel.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Default channel",
@@ -247,14 +254,12 @@ impl Render for Overview {
             .flex()
             .gap(px(space::S3))
             .children(stats.iter().enumerate().map(|(i, (label, value))| {
-                ui::card(&theme)
+                card::panel(&theme)
                     .id(("stat", i))
                     .role(Role::Group)
                     .aria_label(format!("{label}: {value}"))
                     .flex_1()
-                    .p(px(space::S4))
-                    .gap(px(space::S1))
-                    .child(ui::muted(*label, &theme))
+                    .child(text::muted(*label, &theme))
                     .child(
                         div()
                             .type_style(&typography::TITLE_2)
@@ -267,23 +272,13 @@ impl Render for Overview {
             .items_center()
             .gap(px(space::S4))
             .child(
-                div()
+                monogram(letters.clone(), self.colour.color(&theme), 64.0, &theme)
                     .id("workspace-icon")
                     .role(Role::Image)
                     .aria_label(format!(
                         "Workspace icon: {letters} on {}",
                         self.colour.label()
-                    ))
-                    .size(px(64.0))
-                    .rounded(px(radius::XL))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(self.colour.color(&theme))
-                    .text_color(c.text_on_avatar)
-                    .text_size(px(24.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(letters),
+                    )),
             )
             .child(
                 div()
@@ -298,17 +293,17 @@ impl Render for Overview {
                         &theme,
                         cx.listener(|v, _, w, cx| v.open_colours(w, cx)),
                     ))
-                    .child(ui::muted("Its initials on a colour.", &theme)),
+                    .child(text::muted("Its initials on a colour.", &theme)),
             );
         let channel = format!("#{}", self.channel);
         let content = div()
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "overview",
                 "Overview",
-                "How the workspace looks to everyone in it.",
+                Some("How the workspace looks to everyone in it.".into()),
                 &theme,
             ))
             .child(stats)
@@ -330,7 +325,7 @@ impl Render for Overview {
                         &theme,
                         cx.listener(|v, _, w, cx| v.open_channels(w, cx)),
                     ))
-                    .child(ui::muted(
+                    .child(text::muted(
                         "New members start here, and everyone is in it.",
                         &theme,
                     )),
@@ -353,14 +348,9 @@ impl Render for Overview {
                     )
                     .when(self.just_saved, |d| {
                         d.child(
-                            div()
-                                .id("overview-saved")
+                            live_line("overview-saved", "Changes saved.", Tone::Good, &theme)
                                 .debug_selector(|| "overview-saved".into())
-                                .role(Role::Status)
-                                .aria_label("Changes saved")
-                                .type_style(&typography::SMALL)
-                                .text_color(c.success_text)
-                                .child("Changes saved."),
+                                .aria_label("Changes saved"),
                         )
                     }),
             );
@@ -372,7 +362,7 @@ impl Render for Overview {
                 screen::frame("admin.overview", "the workspace overview", cx)
                     .denied("Changing the workspace needs the Manage workspace permission. Ask the owner.")
                     .empty(Icon::Settings, "Nothing to show", "This workspace has no details yet.")
-                    .child(ui::body("overview-scroll", &self.scroll, content)),
+                    .child(page_body("overview-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
     }

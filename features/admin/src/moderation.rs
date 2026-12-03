@@ -15,16 +15,22 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::choice::switch;
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
+use kizuna_ui_kit::status::inline_empty;
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::tokens::space;
-use kizuna_ui_kit::{ActiveTheme, TextEditor, TypographyExt, form, typography};
+use kizuna_ui_kit::{ActiveTheme, TextEditor, form};
 
 use crate::model::Admin;
-use crate::ui::{self, Ask, Picker};
+use crate::ui::{self, Ask};
 
 /// Slow mode choices.
 pub const SLOW_MODE: [&str; 8] = [
@@ -42,7 +48,7 @@ pub struct Moderation {
     admin: Entity<Admin>,
     /// Channel id → index into [`SLOW_MODE`].
     slow: HashMap<&'static str, usize>,
-    pickers: Vec<(&'static str, Picker)>,
+    pickers: Vec<(&'static str, Select)>,
     block_links: bool,
     filter_words: bool,
     links_switch: FocusHandle,
@@ -78,7 +84,7 @@ impl Moderation {
             slow: HashMap::from([("general", 3)]),
             pickers: mock::channels()
                 .filter(|c| c.kind != mock::ChannelKind::Forum)
-                .map(|c| (c.id, Picker::new(cx)))
+                .map(|c| (c.id, Select::new(cx)))
                 .collect(),
             block_links: true,
             filter_words: false,
@@ -131,7 +137,7 @@ impl Moderation {
         else {
             return;
         };
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             format!("Slow mode in #{channel}"),
@@ -228,23 +234,25 @@ impl Render for Moderation {
             .map(|(i, (channel, picker))| {
                 let channel = *channel;
                 let value = self.slow_mode(channel);
-                ui::row(i == 0, &theme)
+                card::panel_row(i == 0, &theme)
                     .child(icon::icon(Icon::Hash, c.text_muted))
                     .child(
-                        div()
-                            .flex_1()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_primary)
-                            .child(channel),
+                        form::setting_row(
+                            channel,
+                            None,
+                            picker.render(
+                                ("slow-mode", i),
+                                format!("Slow mode in #{channel}"),
+                                value,
+                                open,
+                                &theme,
+                                cx.listener(move |v, _, w, cx| v.open_slow(channel, w, cx)),
+                            ),
+                            &theme,
+                        )
+                        .flex_1()
+                        .min_w_0(),
                     )
-                    .child(picker.render(
-                        ("slow-mode", i),
-                        format!("Slow mode in #{channel}"),
-                        value,
-                        open,
-                        &theme,
-                        cx.listener(move |v, _, w, cx| v.open_slow(channel, w, cx)),
-                    ))
             })
             .collect();
         let ban_rows: Vec<_> = bans
@@ -252,7 +260,7 @@ impl Render for Moderation {
             .enumerate()
             .map(|(i, b)| {
                 let by = mock::person_by_id(b.by);
-                ui::row(i == 0, &theme)
+                card::panel_row(i == 0, &theme)
                     .id(("ban", i))
                     .role(Role::ListItem)
                     .aria_label(format!(
@@ -265,13 +273,8 @@ impl Render for Moderation {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(
-                                div()
-                                    .type_style(&typography::BODY_STRONG)
-                                    .text_color(c.text_primary)
-                                    .child(b.who.clone()),
-                            )
-                            .child(ui::muted(b.reason.clone(), &theme)),
+                            .child(text::strong(b.who.clone(), &theme))
+                            .child(text::muted(b.reason.clone(), &theme)),
                     )
                     .child(
                         div()
@@ -281,9 +284,9 @@ impl Render for Moderation {
                             .items_center()
                             .gap(px(space::S1_5))
                             .child(avatar(("ban-by", i), by.id, by.name, 20.0).decorative())
-                            .child(ui::muted(by.name, &theme).truncate()),
+                            .child(text::muted(by.name, &theme).truncate()),
                     )
-                    .child(ui::muted(b.when.clone(), &theme).w(px(90.0)).flex_none())
+                    .child(text::muted(b.when.clone(), &theme).w(px(90.0)).flex_none())
                     .child(
                         button(
                             ("unban", i),
@@ -302,10 +305,10 @@ impl Render for Moderation {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "moderation",
                 "Moderation",
-                "Slow things down, keep spam out, and see who is banned.",
+                Some("Slow things down, keep spam out, and see who is banned.".into()),
                 &theme,
             ))
             .child(
@@ -313,13 +316,13 @@ impl Render for Moderation {
                     .flex()
                     .flex_col()
                     .gap(px(space::S2))
-                    .child(ui::section("slow-mode-title", "Slow mode", &theme))
-                    .child(ui::muted(
+                    .child(heading::section_heading("slow-mode-title", "Slow mode", &theme))
+                    .child(text::muted(
                         "How long people wait between messages in a channel. Moderators aren't slowed.",
                         &theme,
                     ))
                     .child(
-                        ui::card(&theme)
+                        card::table(&theme)
                             .id("slow-mode")
                             .role(Role::Group)
                             .aria_label("Slow mode")
@@ -331,12 +334,11 @@ impl Render for Moderation {
                     .flex()
                     .flex_col()
                     .gap(px(space::S2))
-                    .child(ui::section("automod-title", "Automod", &theme))
+                    .child(heading::section_heading("automod-title", "Automod", &theme))
                     .child(
-                        ui::card(&theme)
-                            .p(px(space::S3))
+                        card::panel(&theme)
                             .gap(px(space::S2))
-                            .child(
+                            .child(form::with_hint(
                                 switch(
                                     "automod-links",
                                     "Block links from new members",
@@ -344,12 +346,11 @@ impl Render for Moderation {
                                     &self.links_switch,
                                 )
                                 .on_click(cx.listener(|v, _, _, cx| v.toggle(false, cx))),
-                            )
-                            .child(ui::muted(
+                                "automod-links-hint",
                                 "People who joined in the last 10 minutes can't post links.",
                                 &theme,
                             ))
-                            .child(
+                            .child(form::with_hint(
                                 switch(
                                     "automod-words",
                                     "Filter listed words",
@@ -357,8 +358,7 @@ impl Render for Moderation {
                                     &self.words_switch,
                                 )
                                 .on_click(cx.listener(|v, _, _, cx| v.toggle(true, cx))),
-                            )
-                            .child(ui::muted(
+                                "automod-words-hint",
                                 "Messages with these words are held until a moderator looks.",
                                 &theme,
                             ))
@@ -372,15 +372,15 @@ impl Render for Moderation {
                     .flex()
                     .flex_col()
                     .gap(px(space::S2))
-                    .child(ui::section("bans-title", format!("Bans · {}", bans.len()), &theme))
+                    .child(heading::section_heading("bans-title", format!("Bans · {}", bans.len()), &theme))
                     .child(
-                        ui::card(&theme)
+                        card::table(&theme)
                             .id("bans")
                             .role(Role::List)
                             .aria_label(format!("Bans, {}", bans.len()))
                             .children(ban_rows)
                             .when(no_bans, |d| {
-                                d.child(div().p(px(space::S4)).child(ui::muted("No one is banned.", &theme)))
+                                d.child(inline_empty("No one is banned.", &theme))
                             }),
                     ),
             );
@@ -392,7 +392,7 @@ impl Render for Moderation {
                 screen::frame("admin.moderation", "moderation settings", cx)
 .empty(Icon::CircleCheck, "Nothing to moderate", "No slow mode, automod or bans yet.")
                     .denied("Moderation needs the Manage messages or Ban members permission. Ask a workspace admin.")
-                    .child(ui::body("moderation-scroll", &self.scroll, content)),
+                    .child(page_body("moderation-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
             .children(self.dialog.render())

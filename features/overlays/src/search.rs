@@ -14,22 +14,26 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Render, Role,
     ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription,
-    Toggled, Window, div, prelude::*, px,
+    Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock as core;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card::card;
+use kizuna_ui_kit::chip::chip;
 use kizuna_ui_kit::choice::select_button;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::{self, Icon};
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use kizuna_ui_kit::status;
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::text_editor::MoveDown;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, TextEditor, TextEditorEvent, Theme, TypographyExt, typography,
-};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, Theme, TypographyExt, typography};
 
 use crate::mock::{self, Attachment, Message};
 
@@ -471,17 +475,14 @@ impl SearchOverlay {
     }
 
     fn context_line(m: &Message, id: &'static str, theme: &Theme) -> impl IntoElement {
-        let c = theme.colors;
         let who = core::person_by_id(m.author).name;
         div()
             .id(id)
             .flex()
             .gap(px(space::S1_5))
             .pl(px(32.0))
-            .type_style(&typography::SMALL)
-            .text_color(c.text_muted)
-            .child(div().flex_none().font_weight(FontWeight::MEDIUM).child(who))
-            .child(div().flex_1().min_w_0().truncate().child(m.text))
+            .child(text::secondary(who, theme).flex_none())
+            .child(text::muted(m.text, theme).flex_1().min_w_0().truncate())
     }
 
     fn result(
@@ -519,34 +520,14 @@ impl SearchOverlay {
                 .flex()
                 .items_center()
                 .gap(px(space::S1))
-                .px(px(space::S2))
-                .py(px(space::S0_5))
-                .rounded(px(radius::SM))
-                .border_1()
-                .border_color(c.border_subtle)
-                .type_style(&typography::CAPTION)
-                .text_color(c.text_secondary)
                 .child(icon::icon(ic, c.text_muted))
-                .child(name)
+                .child(badge::label(name, theme))
         });
-        div()
-            .id(("result", ix))
+        card(("result", ix), Role::ListItem, Self::label(m))
             .debug_selector(move || format!("result-{id}"))
-            .track_focus(&handle)
-            .role(Role::ListItem)
-            .aria_label(Self::label(m))
+            .focusable(&handle)
             .aria_position_in_set(ix + 1)
             .aria_size_of_set(self.results.len())
-            .flex()
-            .flex_col()
-            .gap(px(space::S1))
-            .p(px(space::S3))
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(c.border_subtle)
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
-            .focus_glow(theme)
             .on_click(cx.listener(move |v, _, _, cx| v.jump(ix, cx)))
             .children(before.map(|b| Self::context_line(b, "before", theme)))
             .child(
@@ -566,18 +547,8 @@ impl SearchOverlay {
                                     .flex()
                                     .items_baseline()
                                     .gap(px(space::S2))
-                                    .child(
-                                        div()
-                                            .type_style(&typography::BODY_STRONG)
-                                            .text_color(c.text_primary)
-                                            .child(who.name),
-                                    )
-                                    .child(
-                                        div()
-                                            .type_style(&typography::CAPTION)
-                                            .text_color(c.text_muted)
-                                            .child(m.when()),
-                                    ),
+                                    .child(text::strong(who.name, theme))
+                                    .child(text::caption(m.when(), theme)),
                             )
                             .child(
                                 div()
@@ -598,44 +569,18 @@ impl SearchOverlay {
         let handle = self.has_buttons[i].clone();
         let label = has.label();
         focus::name(&handle, format!("toggle:{label}"), cx);
-        div()
-            .id(("has", i))
+        chip(("has", i), label, on)
             .debug_selector(move || format!("has-{label}"))
-            .track_focus(&handle)
-            .role(Role::Button)
-            .aria_label(label)
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            .h(px(32.0))
-            .px(px(space::S3))
-            .flex()
-            .items_center()
-            .gap(px(space::S1_5))
-            .rounded_full()
-            .border_1()
-            .cursor_pointer()
-            .type_style(&typography::SMALL)
-            .map(|d| {
-                if on {
-                    d.bg(c.accent_subtle)
-                        .border_color(c.accent_solid)
-                        .text_color(c.accent_text)
-                } else {
-                    d.border_color(c.border_subtle).text_color(c.text_secondary)
-                }
-            })
-            .hover(|s| s.bg(c.bg_hover))
-            .focus_glow(theme)
+            .focusable(&handle)
             .on_click(cx.listener(move |v, _, _, cx| v.toggle_has(has, cx)))
             .child(icon::icon(
                 has.icon(),
                 if on { c.accent_text } else { c.text_muted },
             ))
-            .child(label)
             .into_any_element()
     }
 
     fn start(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let c = theme.colors;
         let recent: Vec<_> = mock::RECENT_SEARCHES
             .iter()
             .enumerate()
@@ -658,17 +603,12 @@ impl SearchOverlay {
             .flex_col()
             .gap(px(space::S3))
             .py(px(space::S2))
-            .child(
-                div()
-                    .id("recent-searches-heading")
-                    .role(Role::Heading)
-                    .aria_level(3)
-                    .aria_label("Recent searches")
-                    .type_style(&typography::CAPTION)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(c.text_muted)
-                    .child("Recent searches"),
-            )
+            .child(heading::group_label(
+                "recent-searches-heading",
+                "Recent searches",
+                3,
+                theme,
+            ))
             .child(
                 div()
                     .id("recent-searches")
@@ -717,12 +657,7 @@ impl Render for SearchOverlay {
                 .flex()
                 .items_center()
                 .gap(px(space::S1_5))
-                .child(
-                    div()
-                        .type_style(&typography::SMALL)
-                        .text_color(c.text_muted)
-                        .child(label),
-                )
+                .child(text::muted(label, &theme))
                 .child(
                     select_button(id, label, value, handle, &theme)
                         .compact()
@@ -777,27 +712,14 @@ impl Render for SearchOverlay {
                     .count();
                 let name = m.channel;
                 rows.push(
-                    div()
-                        .id(("channel-heading", ix))
-                        .role(Role::Heading)
-                        .aria_level(3)
-                        .aria_label(format!("#{name}, {n} results"))
-                        .flex()
-                        .items_center()
-                        .gap(px(space::S1))
-                        .pt(px(if ix == 0 { 0.0 } else { space::S2 }))
-                        .type_style(&typography::SMALL)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c.text_secondary)
-                        .child(icon::icon(Icon::Hash, c.text_muted))
-                        .child(name)
-                        .child(
-                            div()
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(c.text_muted)
-                                .child(format!("· {n}")),
-                        )
-                        .into_any_element(),
+                    heading::group_label(
+                        ("channel-heading", ix),
+                        format!("#{name} · {n}"),
+                        3,
+                        &theme,
+                    )
+                    .aria_label(format!("#{name}, {n} results"))
+                    .into_any_element(),
                 );
             }
             rows.push(self.result(ix, m, &words, &theme, cx));
@@ -882,25 +804,17 @@ impl Render for SearchOverlay {
                             .flex()
                             .items_center()
                             .gap(px(space::S1_5))
-                            .child(
-                                div()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_muted)
-                                    .child("Has"),
-                            )
+                            .child(text::muted("Has", &theme))
                             .children(toggles),
                     ),
             )
             .when(!summary.is_empty(), |d| {
-                d.child(
-                    div()
-                        .id("search-summary")
-                        .role(Role::Status)
-                        .aria_label(summary.clone())
-                        .type_style(&typography::CAPTION)
-                        .text_color(c.text_muted)
-                        .child(summary.clone()),
-                )
+                d.child(status::live_line(
+                    "search-summary",
+                    summary.clone(),
+                    Tone::Neutral,
+                    &theme,
+                ))
             })
             .child(
                 screen::frame("overlays.search", "results", cx)

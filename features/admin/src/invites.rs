@@ -15,15 +15,23 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::choice::Select;
+use kizuna_ui_kit::form::copy_field;
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
+use kizuna_ui_kit::status::inline_empty;
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::tokens::space;
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, form, typography};
+use kizuna_ui_kit::toolbar::actions;
+use kizuna_ui_kit::{ActiveTheme, form};
 
 use crate::model::Admin;
-use crate::ui::{self, Ask, Picker};
+use crate::ui::{self, Ask};
 
 /// How long a new invite lasts.
 pub const EXPIRY: [&str; 5] = ["30 minutes", "1 hour", "1 day", "7 days", "Never"];
@@ -96,8 +104,8 @@ pub struct Invites {
     fresh: Option<SharedString>,
     copied: bool,
     create: FocusHandle,
-    expiry_picker: Picker,
-    uses_picker: Picker,
+    expiry_picker: Select,
+    uses_picker: Select,
     cancel: FocusHandle,
     confirm_create: FocusHandle,
     copy: FocusHandle,
@@ -127,8 +135,8 @@ impl Invites {
             fresh: None,
             copied: false,
             create: stop(cx),
-            expiry_picker: Picker::new(cx),
-            uses_picker: Picker::new(cx),
+            expiry_picker: Select::new(cx),
+            uses_picker: Select::new(cx),
             cancel: stop(cx),
             confirm_create: stop(cx),
             copy: stop(cx),
@@ -257,7 +265,7 @@ impl Invites {
             .map(|(i, e)| MenuItem::new(i.to_string(), *e).checked(i == self.expiry))
             .collect();
         let at = self.expiry_picker.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Expires after",
@@ -280,7 +288,7 @@ impl Invites {
             .map(|(i, (l, _))| MenuItem::new(i.to_string(), *l).checked(i == self.max_uses))
             .collect();
         let at = self.uses_picker.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Max uses",
@@ -303,13 +311,16 @@ impl Render for Invites {
         let c = theme.colors;
         let open = self.menu.is_open();
         let form_box = self.creating.then(|| {
-            ui::card(&theme)
+            card::panel(&theme)
                 .id("invite-form")
                 .role(Role::Group)
                 .aria_label("New invite")
-                .p(px(space::S4))
                 .gap(px(space::S4))
-                .child(ui::section("invite-form-title", "New invite", &theme))
+                .child(heading::section_heading(
+                    "invite-form-title",
+                    "New invite",
+                    &theme,
+                ))
                 .child(
                     div()
                         .flex()
@@ -340,10 +351,7 @@ impl Render for Invites {
                         )),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(px(space::S2))
+                    actions()
                         .child(
                             button(
                                 "invite-cancel",
@@ -369,42 +377,27 @@ impl Render for Invites {
         let fresh = self.fresh.clone().and_then(|code| {
             let invite = self.invites.iter().find(|i| i.code == code)?;
             Some(
-                ui::card(&theme)
+                card::panel(&theme)
                     .id("invite-fresh")
                     .role(Role::Status)
                     .aria_label(format!("Invite {code} created"))
-                    .p(px(space::S3))
-                    .flex_row()
-                    .items_center()
-                    .gap(px(space::S3))
+                    .child(text::strong(format!("Invite {code} is ready"), &theme))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
                             .flex()
-                            .flex_col()
+                            .items_center()
+                            .gap(px(space::S2))
+                            .child(copy_field("invite-fresh-link", invite.link(), true, &theme))
                             .child(
-                                div()
-                                    .type_style(&typography::BODY_STRONG)
-                                    .child(format!("Invite {code} is ready")),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::CODE)
-                                    .text_color(c.text_secondary)
-                                    .child(invite.link()),
+                                button(
+                                    "invite-copy",
+                                    if self.copied { "Copied" } else { "Copy link" },
+                                    ButtonStyle::Secondary,
+                                    &self.copy,
+                                    &theme,
+                                )
+                                .on_click(cx.listener(|v, _, _, cx| v.copy_link(cx))),
                             ),
-                    )
-                    .child(
-                        button(
-                            "invite-copy",
-                            if self.copied { "Copied" } else { "Copy link" },
-                            ButtonStyle::Secondary,
-                            &self.copy,
-                            &theme,
-                        )
-                        .on_click(cx.listener(|v, _, _, cx| v.copy_link(cx))),
                     ),
             )
         });
@@ -415,7 +408,7 @@ impl Render for Invites {
             .map(|(i, inv)| {
                 let by = mock::person_by_id(inv.by);
                 let revoke = self.revoke[i].clone();
-                ui::row(i == 0, &theme)
+                card::panel_row(i == 0, &theme)
                     .id(("invite", i))
                     .role(Role::ListItem)
                     .aria_label(format!(
@@ -425,43 +418,38 @@ impl Render for Invites {
                         inv.uses_label(),
                         inv.expires
                     ))
-                    .child(
-                        div()
-                            .w(px(96.0))
-                            .flex_none()
-                            .type_style(&typography::CODE)
-                            .text_color(c.text_primary)
-                            .child(inv.code.clone()),
-                    )
+                    .child(text::mono(inv.code.clone(), &theme).w(px(96.0)).flex_none())
                     .child(
                         div()
                             .flex_1()
-                            .min_w_0()
+                            .min_w(px(20.0))
+                            .overflow_hidden()
                             .flex()
                             .items_center()
                             .gap(px(space::S2))
                             .child(avatar(("invite-by", i), by.id, by.name, 20.0).decorative())
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::SMALL)
-                                    .child(by.name),
-                            ),
+                            .child(text::secondary(by.name, &theme).truncate()),
                     )
-                    .child(ui::muted(inv.uses_label(), &theme).w(px(72.0)).flex_none())
                     .child(
-                        ui::muted(inv.expires.clone(), &theme)
-                            .w(px(110.0))
+                        text::muted(inv.uses_label(), &theme)
+                            .w(px(72.0))
                             .flex_none(),
+                    )
+                    .child(
+                        text::muted(inv.expires.clone(), &theme)
+                            .w(px(110.0))
+                            .min_w_0()
+                            .truncate(),
                     )
                     .child(
                         button(
                             ("invite-revoke", i),
-                            format!("Revoke {}", inv.code),
+                            "Revoke",
                             ButtonStyle::Ghost,
                             &revoke,
                             &theme,
                         )
+                        .spoken(format!("Revoke {}", inv.code))
                         .compact()
                         .fg(c.danger_text)
                         .on_click(cx.listener(move |v, _: &ClickEvent, w, cx| v.revoke(i, w, cx))),
@@ -478,10 +466,10 @@ impl Render for Invites {
                     .flex()
                     .items_start()
                     .gap(px(space::S4))
-                    .child(div().flex_1().child(ui::title(
+                    .child(div().flex_1().min_w_0().child(heading::page_title(
                         "invites",
                         "Invites",
-                        "Links that let people join the workspace. Revoke one to stop it working.",
+                        Some("Links that let people join the workspace. Revoke one to stop it working.".into()),
                         &theme,
                     )))
                     .child(
@@ -503,16 +491,16 @@ impl Render for Invites {
             .children(form_box)
             .children(fresh)
             .child(
-                ui::card(&theme)
+                card::table(&theme)
                     .id("invite-list")
                     .role(Role::List)
                     .aria_label(format!("Active invites, {}", self.invites.len()))
                     .children(rows)
                     .when(none, |d| {
-                        d.child(div().p(px(space::S4)).child(ui::muted(
+                        d.child(inline_empty(
                             "No active invites. Create one to bring people in.",
                             &theme,
-                        )))
+                        ))
                     }),
             );
         div()
@@ -523,7 +511,7 @@ impl Render for Invites {
                 screen::frame("admin.invites", "invites", cx)
                     .empty(Icon::Users, "No invites", "Create an invite to bring people in.")
                     .denied("Managing invites needs the Manage invites permission. Ask a workspace admin.")
-                    .child(ui::body("invites-scroll", &self.scroll, content)),
+                    .child(page_body("invites-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
             .children(self.dialog.render())

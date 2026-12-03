@@ -7,19 +7,23 @@
 //! goes to the highlighted one ([`QuickSwitcherEvent::Open`]).
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::{Presence, avatar, unread_dot, unread_pill};
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::focus::Step;
-use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
+use kizuna_ui_kit::media;
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use kizuna_ui_kit::text::{self, Emphasis};
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, Theme, TypographyExt, typography};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, Theme};
 
 /// Where the switcher goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,18 +266,8 @@ impl QuickSwitcher {
     /// The leading picture of a result.
     fn leading(target: Target, pos: usize, theme: &Theme) -> gpui::AnyElement {
         let c = theme.colors;
-        let square = |ic: Icon| {
-            div()
-                .flex_none()
-                .size(px(28.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(radius::MD))
-                .bg(c.bg_hover)
-                .child(icon::icon(ic, c.text_secondary))
-                .into_any_element()
-        };
+        let square =
+            |ic: Icon| media::icon_tile(ic, 28.0, Tone::Neutral, false, theme).into_any_element();
         match target {
             Target::Channel(id) => {
                 let ch = mock::channel_by_id(id);
@@ -377,87 +371,62 @@ impl Render for QuickSwitcher {
                 group.clone_from(&item.group);
                 let name = item.group.clone().unwrap_or_default();
                 rows.push(
-                    div()
-                        .id(("group", pos))
-                        .role(Role::Heading)
-                        .aria_level(3)
-                        .aria_label(name.clone())
-                        .px(px(space::S3))
-                        .pt(px(space::S2))
-                        .pb(px(space::S1))
-                        .type_style(&typography::CAPTION)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c.text_muted)
-                        .child(name)
-                        .into_any_element(),
+                    row_heading(("group", pos), name, 3, Density::Line, &theme).into_any_element(),
                 );
             }
             let (bold, count, dot) = Self::hints(target);
             let is_channel = matches!(target, Target::Channel(_));
             let selector = item.id.to_string();
             rows.push(
-                div()
-                    .id(("result", pos))
-                    .debug_selector(move || format!("go-{selector}"))
-                    .role(Role::ListBoxOption)
-                    .aria_label(Self::label(target, item))
-                    .aria_selected(pos == active)
-                    .aria_position_in_set(pos + 1)
-                    .aria_size_of_set(total)
-                    .when(pos == active, |d| d.aria_active_descendant().bg(c.bg_hover))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S3))
-                    .px(px(space::S3))
-                    .py(px(space::S1_5))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .on_click(cx.listener(move |v, _, _, cx| v.open(pos, cx)))
-                    .child(Self::leading(target, pos, &theme))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::BODY)
-                                    .font_weight(if bold {
-                                        FontWeight::SEMIBOLD
-                                    } else {
-                                        FontWeight::NORMAL
-                                    })
-                                    .text_color(if bold || !is_channel {
-                                        c.text_primary
-                                    } else {
-                                        c.text_secondary
-                                    })
-                                    .child(item.label.clone()),
+                list_item(
+                    ("result", pos),
+                    Role::ListBoxOption,
+                    Self::label(target, item),
+                )
+                .density(if item.detail.is_some() {
+                    Density::Tall
+                } else {
+                    Density::Line
+                })
+                .current(pos == active)
+                .debug_selector(move || format!("go-{selector}"))
+                .aria_selected(pos == active)
+                .aria_position_in_set(pos + 1)
+                .aria_size_of_set(total)
+                .on_click(cx.listener(move |v, _, _, cx| v.open(pos, cx)))
+                .child(Self::leading(target, pos, &theme))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            // A read channel is secondary, not muted: not `Dimmed`.
+                            text::name(
+                                item.label.clone(),
+                                if bold {
+                                    Emphasis::Unread
+                                } else {
+                                    Emphasis::Normal
+                                },
+                                &theme,
                             )
-                            .children(item.detail.clone().map(|d| {
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(d)
-                            })),
-                    )
-                    .when(count > 0, |d| {
-                        d.child(unread_pill(("result-count", pos), count as usize, &theme))
-                    })
-                    .when(dot, |d| d.child(unread_dot(("result-dot", pos), &theme)))
-                    .when(pos == active, |d| {
-                        d.child(
-                            div()
-                                .type_style(&typography::CAPTION)
-                                .text_color(c.text_muted)
-                                .child("↵"),
+                            .flex_none()
+                            .when(!bold && is_channel, |d| d.text_color(c.text_secondary)),
                         )
-                    })
-                    .into_any_element(),
+                        .children(
+                            item.detail
+                                .clone()
+                                .map(|d| text::caption(d, &theme).truncate()),
+                        ),
+                )
+                .when(count > 0, |d| {
+                    d.child(unread_pill(("result-count", pos), count as usize, &theme))
+                })
+                .when(dot, |d| d.child(unread_dot(("result-dot", pos), &theme)))
+                .when(pos == active, |d| d.child(text::caption("↵", &theme)))
+                .into_any_element(),
             );
         }
         let none = rows.is_empty();
@@ -510,11 +479,9 @@ impl Render for QuickSwitcher {
                 div()
                     .flex()
                     .gap(px(space::S4))
-                    .type_style(&typography::CAPTION)
-                    .text_color(c.text_muted)
-                    .child("↑ ↓ to move")
-                    .child("↵ to go")
-                    .child("Esc to close"),
+                    .child(text::caption("↑ ↓ to move", &theme))
+                    .child(text::caption("↵ to go", &theme))
+                    .child(text::caption("Esc to close", &theme)),
             )
     }
 }

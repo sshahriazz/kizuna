@@ -22,7 +22,6 @@ Window "Kizuna"
     Heading "Sessions and devices" · level 2
     Group "Where you're signed in"
       Heading "Where you're signed in" · level 3
-      Label "Revoke anything you don't recognise, then change your PIN."
       List "Sessions"
         ListItem "MacBook Pro, Kizuna 0.4.2 for macOS, Lagos, Nigeria, Active now, this device" · 1 of 5 · focusable
         ListItem "iPhone 15, Kizuna 0.4.1 for iOS, Lagos, Nigeria, 2 hours ago" · 2 of 5 · focusable
@@ -35,7 +34,6 @@ Window "Kizuna"
           Button "Revoke Pixel 8" · focusable
     Group "Everywhere else"
       Heading "Everywhere else" · level 3
-      Label "Signs out every session except this device."
       Button "Sign out of all other sessions" · focusable
   Status "Connected, round trip 12 ms. All changes synced."
     Label "Connected"

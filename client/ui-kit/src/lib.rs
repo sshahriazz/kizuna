@@ -33,7 +33,10 @@
 
 pub mod a11y;
 pub mod avatar;
+pub mod badge;
 pub mod button;
+pub mod card;
+pub mod chip;
 pub mod choice;
 pub mod clipboard;
 pub mod contrast;
@@ -41,21 +44,31 @@ pub mod focus;
 pub mod fonts;
 pub mod form;
 pub mod gallery;
+pub mod heading;
 pub mod icon;
 pub mod inspector;
+pub mod layout;
+pub mod link;
+pub mod list_item;
+pub mod media;
 pub mod menu;
 pub mod motion;
 pub mod overlay;
+mod press;
 pub mod responsive;
 pub mod screen;
 pub mod scroll;
+pub mod segmented;
 pub mod shell;
 pub mod shortcut_sheet;
 pub mod shortcuts;
 pub mod status;
+pub mod text;
 pub mod text_editor;
 pub mod theme;
+pub mod tile;
 pub mod tokens;
+pub mod toolbar;
 pub mod typography;
 pub mod virtual_list;
 
@@ -226,12 +239,22 @@ pub fn shortcuts() -> Vec<Shortcut> {
     ]
 }
 
-/// A visible `glow-focus` ring when an element has keyboard focus (§11.1).
+/// The `ring-focus` ring when an element has keyboard focus (§11.1).
 ///
-/// GPUI paints a shadow under the whole element, so the ring needs an opaque
-/// fill inside it: [`focus_glow`](Self::focus_glow) uses the hover fill (for
-/// transparent controls); elements with their own fill pass it to
+/// The ring is drawn *inside* the element (inset shadows: a 2-px ring over a
+/// 2-px halo), above its fill. So a neighbour painted later can't cover it,
+/// a parent's `overflow_hidden` or scroll area can't clip it, and it needs
+/// no padding around the element. The halo keeps it visible on an accent
+/// fill. A bordered element's border takes the ring colour too, so the
+/// border doesn't eat into the ring.
+///
+/// [`focus_glow`](Self::focus_glow) also gives a transparent control the
+/// hover fill; elements with their own fill pass it to
 /// [`focus_glow_on`](Self::focus_glow_on) so focus never hides "selected".
+/// Translucent fills (the state layers) are laid over `bg-app` first.
+///
+/// Children paint above the ring: a control whose child covers its edge
+/// (an image to the rim) keeps `space-1` of padding.
 pub trait FocusGlow: InteractiveElement + Sized {
     #[must_use]
     fn focus_glow(self, theme: &Theme) -> Self {
@@ -240,8 +263,10 @@ pub trait FocusGlow: InteractiveElement + Sized {
 
     #[must_use]
     fn focus_glow_on(self, theme: &Theme, fill: Hsla) -> Self {
-        let glow = theme.shadow(Elevation::FocusGlow);
-        self.focus_visible(move |s| s.shadow(glow.clone()).bg(fill))
+        let ring = theme.shadow(Elevation::FocusRing);
+        let border = theme.colors.focus_ring;
+        let fill = theme.colors.bg_app.blend(fill);
+        self.focus_visible(move |s| s.shadow(ring.clone()).bg(fill).border_color(border))
     }
 }
 

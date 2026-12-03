@@ -39,7 +39,7 @@ services:
 
   openobserve:
     # Distroless image (no shell, wget or curl), so no Docker healthcheck is possible.
-    # Health is probed externally via GET /healthz by `kizuna doctor` and the System Console.
+    # Health is probed externally via GET /healthz by `kizuna doctor` and OpenObserve.
     image: public.ecr.aws/zinclabs/openobserve:v1.2.0
     restart: unless-stopped
     environment:

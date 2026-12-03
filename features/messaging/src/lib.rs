@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Role, SharedString,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Point, Role, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, actions, div,
     point, prelude::*, px,
 };
@@ -36,21 +36,25 @@ use kizuna_client_core::mock;
 use kizuna_client_core::rules::countdown;
 use kizuna_rich_text::{Fragment, Line, Marks, Mention};
 use kizuna_session::{Command, CommandId, SessionEvent};
-use kizuna_ui_kit::button::{ButtonStyle, icon_button};
+use kizuna_ui_kit::badge::Tone;
+use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
+use kizuna_ui_kit::card;
 use kizuna_ui_kit::focus;
+use kizuna_ui_kit::form::field_frame;
 use kizuna_ui_kit::icon::{self, Icon};
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::motion;
 use kizuna_ui_kit::overlay::{Dialog, DialogAction, DialogEvent, Shape};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds, tooltip};
 use kizuna_ui_kit::screen::{self, Place, ScreenInfo, ScreenState};
-use kizuna_ui_kit::status::progress;
+use kizuna_ui_kit::status::{live_line, progress};
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::text_editor::{MentionOption, MentionSource};
-use kizuna_ui_kit::tokens::{Elevation, layout, radius, space};
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::virtual_list::{Row, VirtualList, VirtualListEvent};
 use kizuna_ui_kit::{
-    ActiveTheme, Dismiss, FocusGlow, OpenContextMenu, Shortcut, TextEditor, TextEditorEvent,
-    TypographyExt, a11y, shortcuts as registry, typography,
+    ActiveTheme, Dismiss, OpenContextMenu, Shortcut, TextEditor, TextEditorEvent,
+    shortcuts as registry,
 };
 
 pub use model::Delivery;
@@ -442,7 +446,11 @@ impl MessagePane {
     fn with_log(log: Log, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let conversation = log.conversation;
         let composer = cx.new(|cx| {
+            // One line to start, growing as you write; the composer's card
+            // is its frame.
             TextEditor::rich("Message", cx)
+                .frameless()
+                .min_lines(1.0)
                 .placeholder(placeholder(conversation))
                 .submit_on_enter(true)
                 .mentions(People)
@@ -1317,7 +1325,6 @@ impl MessagePane {
     /// and details.
     pub fn header(&mut self, chrome: Chrome, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let keys = |id: &str, cx: &App| registry::display(cx, id).map(SharedString::from);
         let (title, topic, members, pins) = match self.conversation {
             Conversation::Channel(id) => {
@@ -1361,6 +1368,7 @@ impl MessagePane {
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(MessagePaneEvent::ShowChannels))),
             )
         });
+        // "👥 14" on screen, "Members, 14" to screen readers and tests.
         let count_button = |id: &'static str,
                             handle: &FocusHandle,
                             ic: Icon,
@@ -1368,31 +1376,12 @@ impl MessagePane {
                             label: String,
                             event: MessagePaneEvent,
                             cx: &mut Context<Self>| {
-            focus::name(handle, format!("button:{label}"), cx);
-            div()
-                .id(id)
+            button(id, n.to_string(), ButtonStyle::Ghost, handle, &theme)
+                .compact()
+                .leading_icon(ic)
+                .spoken(label)
                 .debug_selector(move || id.into())
-                .track_focus(handle)
-                .role(Role::Button)
-                .aria_label(label)
-                .flex()
-                .items_center()
-                .gap(px(space::S1))
-                .h(px(28.0))
-                .px(px(space::S2))
-                .rounded(px(radius::MD))
-                .cursor_pointer()
-                .text_color(c.text_secondary)
-                .hover(|s| s.bg(c.bg_hover).text_color(c.text_primary))
-                .focus_glow(&theme)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
-                .child(icon::icon(ic, c.text_secondary))
-                .child(
-                    div()
-                        .type_style(&typography::SMALL)
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(n.to_string()),
-                )
         };
         let members = members.map(|n| {
             count_button(
@@ -1443,40 +1432,13 @@ impl MessagePane {
                 &theme,
             )
             .aria_expanded(chrome.details_open)
-            .when(chrome.details_open, |b| b.bg(c.bg_selected))
+            .toggled(chrome.details_open)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(MessagePaneEvent::ToggleDetails))),
         );
-        div()
-            .id("channel-header")
+        screen::header("channel-title", title, 1, &theme)
             .debug_selector(|| "channel-header".into())
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(space::S2))
-            .h(px(layout::HEADER))
-            .px(px(space::S4))
-            .border_b_1()
-            .border_color(c.border_subtle)
-            .children(channels)
-            .child(
-                div()
-                    .id("channel-title")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .aria_label(title.clone())
-                    .flex_none()
-                    .type_style(&typography::TITLE_3)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_muted)
-                    .child(a11y::text("channel-topic", topic)),
-            )
+            .when_some(channels, |h, b| h.leading(b))
+            .subtitle("channel-topic", topic)
             .children(members)
             .children(pins)
             .child(call)
@@ -1488,7 +1450,6 @@ impl MessagePane {
     /// A thread's header: "Thread", where it is, and a close button.
     fn thread_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let place = match self.conversation {
             Conversation::Thread(model::Parent::Post(_), _) => {
                 format!("#{}", model::FORUM)
@@ -1502,48 +1463,26 @@ impl MessagePane {
             "Thread".to_owned()
         };
         let keys = registry::display(cx, "kit.dismiss").map(SharedString::from);
-        div()
-            .id("thread-header")
+        screen::header("thread-title", title, 2, &theme)
             .debug_selector(|| "thread-header".into())
             .child(screen::marker("messaging.thread-panel", cx))
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(space::S2))
-            .h(px(layout::HEADER))
-            .px(px(space::S4))
-            .border_b_1()
-            .border_color(c.border_subtle)
             .child(
-                div()
-                    .id("thread-title")
-                    .role(Role::Heading)
-                    .aria_level(2)
-                    .aria_label(title.clone())
-                    .flex_none()
-                    .max_w(px(220.0))
-                    .truncate()
-                    .type_style(&typography::TITLE_3)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_muted)
-                    .child(a11y::text(
-                        "thread-place",
-                        format!(
-                            "{place} · {}",
-                            if replies == 1 {
-                                "1 reply".to_owned()
-                            } else {
-                                format!("{replies} replies")
-                            }
-                        ),
-                    )),
+                text::readable(
+                    "thread-place",
+                    format!(
+                        "{place} · {}",
+                        if replies == 1 {
+                            "1 reply".to_owned()
+                        } else {
+                            format!("{replies} replies")
+                        }
+                    ),
+                    text::muted,
+                    &theme,
+                )
+                .flex_none()
+                .max_w(px(220.0))
+                .truncate(),
             )
             .child(tooltip(
                 "tip-close-thread",
@@ -1623,23 +1562,15 @@ impl MessagePane {
         let state = screen::state(cx);
         let typing = self.typing(window, cx);
         let body: AnyElement = match model::posting(self.conversation) {
-            Posting::Closed(why) => div()
+            Posting::Closed(why) => card::well(&theme)
                 .id("composer-closed")
                 .debug_selector(|| "composer-closed".into())
                 .role(Role::Status)
                 .aria_label(why)
-                .flex()
+                .flex_row()
                 .items_center()
-                .gap(px(space::S2))
-                .p(px(space::S3))
-                .rounded(px(radius::LG))
-                .bg(c.bg_sunken)
-                .border_1()
-                .border_color(c.border_subtle)
-                .type_style(&typography::SMALL)
-                .text_color(c.text_secondary)
                 .child(icon::icon(Icon::Lock, c.text_muted))
-                .child(why)
+                .child(text::secondary(why, &theme))
                 .into_any_element(),
             _ if !matches!(
                 state,
@@ -1651,21 +1582,23 @@ impl MessagePane {
             {
                 div().into_any_element()
             }
-            posting => self.writer(posting, state, cx),
+            posting => self.writer(posting, state, window, cx),
         };
         div()
             .flex()
             .flex_col()
             .px(px(space::S4))
-            .pb(px(space::S3))
+            .pt(px(space::S1))
+            .pb(px(space::S1))
             // Esc leaves replying or editing.
             .on_action(cx.listener(|p, _: &Dismiss, _, cx| {
                 if !p.cancel_mode(cx) {
                     cx.propagate();
                 }
             }))
-            .child(typing)
             .child(body)
+            // Under the composer, in line with the text you write.
+            .child(div().pl(px(space::S6)).child(typing))
             .child(screen::marker("messaging.typing", cx))
             .child(screen::marker("messaging.composer", cx))
             .into_any_element()
@@ -1696,12 +1629,7 @@ impl MessagePane {
             .role(Role::Status)
             .aria_label(text.clone())
             .child(div().flex().items_center().gap(px(2.0)).children(dots))
-            .child(
-                div()
-                    .type_style(&typography::CAPTION)
-                    .text_color(c.text_secondary)
-                    .child(text),
-            )
+            .child(text::caption(text, cx.theme()))
             .into_any_element()
     }
 
@@ -1709,6 +1637,7 @@ impl MessagePane {
         &mut self,
         posting: Posting,
         state: ScreenState,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme().clone();
@@ -1746,29 +1675,14 @@ impl MessagePane {
                 .border_b_1()
                 .border_color(c.border_subtle)
                 .child(icon::icon(ic, c.accent_text))
+                .child(text::strong(title, &theme).flex_none())
                 .child(
-                    div()
-                        .flex_none()
-                        .type_style(&typography::SMALL)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c.text_primary)
-                        .child(title),
-                )
-                .child(
-                    div()
+                    text::muted(quote.unwrap_or_default(), &theme)
                         .flex_1()
                         .min_w_0()
-                        .truncate()
-                        .type_style(&typography::SMALL)
-                        .text_color(c.text_muted)
-                        .children(quote),
+                        .truncate(),
                 )
-                .child(
-                    div()
-                        .type_style(&typography::CAPTION)
-                        .text_color(c.text_muted)
-                        .child("Esc to cancel"),
-                )
+                .child(text::caption("Esc to cancel", &theme))
                 .child(
                     icon_button(
                         "cancel-mode",
@@ -1805,20 +1719,14 @@ impl MessagePane {
                     };
                     let name = u.name.clone();
                     focus::name(&u.remove, format!("button:Remove {name}"), cx);
-                    div()
+                    card::well(&theme)
                         .id(("upload", i))
                         .debug_selector(move || format!("upload-{i}"))
                         .role(Role::ListItem)
                         .aria_label(format!("{name}, {state}"))
-                        .flex()
+                        .flex_row()
                         .items_center()
-                        .gap(px(space::S2))
                         .w(px(220.0))
-                        .p(px(space::S2))
-                        .rounded(px(radius::MD))
-                        .bg(c.bg_sunken)
-                        .border_1()
-                        .border_color(c.border_subtle)
                         .child(icon::icon(Icon::File, c.text_secondary))
                         .child(
                             div()
@@ -1827,19 +1735,9 @@ impl MessagePane {
                                 .flex()
                                 .flex_col()
                                 .gap(px(space::S0_5))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .type_style(&typography::SMALL)
-                                        .text_color(c.text_primary)
-                                        .child(name.clone()),
-                                )
+                                .child(text::strong(name.clone(), &theme).truncate())
                                 .child(if u.done() {
-                                    div()
-                                        .type_style(&typography::CAPTION)
-                                        .text_color(c.text_muted)
-                                        .child(state)
-                                        .into_any_element()
+                                    text::caption(state, &theme).into_any_element()
                                 } else {
                                     progress(
                                         ("upload-progress", i),
@@ -1872,24 +1770,26 @@ impl MessagePane {
                 };
                 Some(
                     div()
-                        .id("slow-mode")
-                        .debug_selector(|| "slow-mode".into())
-                        .role(Role::Status)
-                        .aria_label(text.clone())
                         .flex()
                         .items_center()
                         .gap(px(space::S1))
-                        .type_style(&typography::CAPTION)
-                        .text_color(if left > 0 {
-                            c.warning_text
-                        } else {
-                            c.text_muted
-                        })
                         .child(icon::icon(
                             Icon::Clock,
                             if left > 0 { c.warning } else { c.text_muted },
                         ))
-                        .child(text),
+                        .child(
+                            live_line(
+                                "slow-mode",
+                                text,
+                                if left > 0 {
+                                    Tone::Warning
+                                } else {
+                                    Tone::Neutral
+                                },
+                                &theme,
+                            )
+                            .debug_selector(|| "slow-mode".into()),
+                        ),
                 )
             }
             _ => None,
@@ -1907,17 +1807,15 @@ impl MessagePane {
         };
         let offline = waiting.map(|(text, label)| {
             div()
-                .id("composer-offline")
-                .debug_selector(|| "composer-offline".into())
-                .role(Role::Status)
-                .aria_label(label)
                 .flex()
                 .items_center()
                 .gap(px(space::S1))
-                .type_style(&typography::CAPTION)
-                .text_color(c.warning_text)
                 .child(icon::icon(Icon::CloudOff, c.warning))
-                .child(text)
+                .child(
+                    live_line("composer-offline", text, Tone::Warning, &theme)
+                        .debug_selector(|| "composer-offline".into())
+                        .aria_label(label),
+                )
         });
         let keys = |id: &str, cx: &App| registry::display(cx, id).map(SharedString::from);
         let attach = div().debug_selector(|| "attach".into()).child(tooltip(
@@ -1969,26 +1867,26 @@ impl MessagePane {
             .fg(c.accent_text)
             .on_click(cx.listener(|p, _, w, cx| p.send(w, cx))),
         );
-        div()
-            .id("composer")
+        // The card is the field's frame: it lifts and rings in the accent
+        // while you write (design language §9, "focused composer").
+        let writing = self
+            .composer
+            .read(cx)
+            .focus_handle()
+            .contains_focused(window, cx);
+        field_frame("composer", writing, &theme)
             .debug_selector(|| "composer".into())
-            .flex()
-            .flex_col()
-            .rounded(px(radius::LG))
-            .bg(c.bg_raised)
-            .border_1()
-            .border_color(c.border_subtle)
-            .shadow(theme.shadow(Elevation::Raised))
             .children(banner)
             .children(uploads)
-            .child(div().p(px(space::S2)).child(self.composer.clone()))
+            .child(div().pt(px(space::S1)).child(self.composer.clone()))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(space::S1))
-                    .px(px(space::S2))
-                    .pb(px(space::S2))
+                    .pl(px(space::S4))
+                    .pr(px(space::S2))
+                    .pb(px(space::S1_5))
                     .child(attach)
                     .child(emoji)
                     .child(div().flex_1())
@@ -2041,6 +1939,7 @@ fn draw_row(
     cx: &mut App,
 ) -> Row {
     let empty = || Row {
+        space_before: 0.0,
         label: SharedString::default(),
         element: div().into_any_element(),
     };

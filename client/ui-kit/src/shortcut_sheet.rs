@@ -198,20 +198,7 @@ impl ShortcutSheet {
 /// A key cap: `⌘/`, `Tab`, `F6`.
 #[must_use]
 pub fn keycap(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement {
-    let c = theme.colors;
-    div()
-        .px(px(space::S1_5))
-        .py(px(space::S0_5))
-        .min_w(px(24.0))
-        .flex()
-        .justify_center()
-        .rounded(px(radius::SM))
-        .border_1()
-        .border_color(c.border_strong)
-        .bg(c.bg_sunken)
-        .type_style(&typography::SMALL)
-        .text_color(c.text_secondary)
-        .child(text.into())
+    crate::text::keycap(text, theme)
 }
 
 impl Render for ShortcutSheet {
@@ -244,11 +231,9 @@ impl Render for ShortcutSheet {
 
         let close = div()
             .id("sheet-close")
-            .track_focus(&self.close)
             .role(Role::Button)
             .aria_label("Close keyboard shortcuts")
             .aria_keyshortcuts("Escape")
-            .cursor_pointer()
             .flex()
             .items_center()
             .gap(px(space::S1_5))
@@ -257,14 +242,19 @@ impl Render for ShortcutSheet {
             .rounded(px(radius::MD))
             .type_style(&typography::SMALL)
             .text_color(c.text_secondary)
-            .hover(move |s| s.bg(c.bg_hover))
-            .focus_glow(&theme)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
             .child("Close")
             .child(keycap(
                 crate::shortcuts::display(cx, "kit.dismiss").unwrap_or_else(|| "Esc".into()),
                 &theme,
             ));
+        let close = crate::press::Press {
+            focus: Some(self.close.clone()),
+            disabled: false,
+            on_click: Some(std::rc::Rc::new(
+                cx.listener(|_, _, _, cx| cx.emit(DismissEvent)),
+            )),
+        }
+        .wire(close, crate::press::Feel::layer(&theme), &theme);
 
         let dialog = div()
             .id("shortcut-sheet")

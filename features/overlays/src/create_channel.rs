@@ -9,20 +9,20 @@
 //! category menu and the "Private channel" switch (Space).
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock::{self as core, ChannelKind};
-use kizuna_ui_kit::choice::{select_button, switch, tab_panel, tabs};
+use kizuna_ui_kit::card::card;
+use kizuna_ui_kit::choice::{radio_mark, select_button, switch, tab_panel, tabs};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, TextEditor, TextEditorEvent, TypographyExt, form, typography,
-};
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, form};
 
 /// The longest channel name.
 pub const NAME_MAX: usize = 80;
@@ -390,7 +390,6 @@ impl CreateChannel {
 
     fn channel_form(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let name = self.channel_name.read(cx).editor().plain_text();
         let rules = channel_rules(&name);
         let types: Vec<_> = TYPES
@@ -399,62 +398,23 @@ impl CreateChannel {
             .map(|(i, (_, label, about))| {
                 let on = i == self.channel_type;
                 let handle = self.types.handle(i);
-                div()
-                    .id(("channel-type", i))
+                card(("channel-type", i), Role::RadioButton, *label)
+                    .checked(on)
                     .debug_selector(move || format!("type-{i}"))
-                    .track_focus(&handle)
-                    .role(Role::RadioButton)
-                    .aria_label(*label)
+                    .focusable(&handle)
                     .aria_description(*about)
-                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
                     .aria_position_in_set(i + 1)
                     .aria_size_of_set(TYPES.len())
-                    .flex()
+                    .flex_row()
                     .items_start()
-                    .gap(px(space::S2))
-                    .px(px(space::S2))
-                    .py(px(space::S1_5))
-                    .rounded(px(radius::MD))
-                    .border_1()
-                    .border_color(if on { c.accent_solid } else { c.border_subtle })
-                    .when(on, |d| d.bg(c.accent_subtle))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .focus_glow(&theme)
                     .on_click(cx.listener(move |v, _, _, cx| v.set_type(i, cx)))
-                    .child(
-                        div()
-                            .mt(px(2.0))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(16.0))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(if on { c.accent_solid } else { c.border_control })
-                            .when(on, |d| {
-                                d.bg(c.accent_solid)
-                                    .child(div().size(px(6.0)).rounded_full().bg(c.text_on_accent))
-                            }),
-                    )
+                    .child(radio_mark(on, &theme).mt(px(2.0)))
                     .child(
                         div()
                             .flex()
                             .flex_col()
-                            .child(
-                                div()
-                                    .type_style(&typography::BODY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(c.text_primary)
-                                    .child(*label),
-                            )
-                            .child(
-                                div()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_secondary)
-                                    .child(*about),
-                            ),
+                            .child(text::strong(*label, &theme))
+                            .child(text::secondary(*about, &theme)),
                     )
             })
             .collect();

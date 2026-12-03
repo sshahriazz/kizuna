@@ -21,15 +21,17 @@ use gpui::{
 };
 use kizuna_client_core::mock::{self, Health};
 use kizuna_client_core::rules;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::screen::{self, Place, ScreenInfo, frame};
-use kizuna_ui_kit::status::error_state;
-use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::status::{Severity, callout, error_state};
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
-    ActiveTheme, Dismiss, FocusGlow, FocusNext, FocusPrev, TextEditor, TextEditorEvent, Theme,
-    TypographyExt, a11y, form, typography,
+    ActiveTheme, Dismiss, FocusNext, FocusPrev, TextEditor, TextEditorEvent, Theme, TypographyExt,
+    a11y, card, form, heading, link, text, toolbar, typography,
 };
 
 /// The PIN every mock account takes.
@@ -557,82 +559,39 @@ impl Onboarding {
             let selected = i == self.server;
             let health = row.health_text();
             let tone = match row.health {
-                Some(Health::Reachable { .. }) => c.success_text,
-                Some(Health::Unreachable) => c.danger_text,
-                None => c.text_muted,
+                Some(Health::Reachable { .. }) => Tone::Good,
+                Some(Health::Unreachable) => Tone::Danger,
+                None => Tone::Neutral,
             };
-            div()
-                .id(("server", i))
-                .track_focus(&self.server_list.handle(i))
-                .role(Role::ListBoxOption)
-                .aria_label(format!("{}, {}, {health}", row.name, row.url))
-                .aria_selected(selected)
-                .aria_position_in_set(i + 1)
-                .aria_size_of_set(self.servers.len())
-                .flex()
-                .items_center()
-                .gap(px(space::S3))
-                .p(px(space::S3))
-                .rounded(px(radius::MD))
-                .border_1()
-                .border_color(if selected {
-                    c.accent_solid
-                } else {
-                    c.border_subtle
-                })
-                .when(selected, |d| d.bg(c.accent_subtle))
-                .hover(move |s| {
-                    s.bg(if selected {
-                        c.accent_subtle
-                    } else {
-                        c.bg_hover
-                    })
-                })
-                .focus_glow(theme)
-                .cursor_pointer()
-                // Enter (a keyboard click) or a double click continues.
-                .on_click(
-                    cx.listener(move |view, event: &gpui::ClickEvent, window, cx| {
-                        view.server = i;
-                        view.server_error = None;
-                        let go = match event {
-                            gpui::ClickEvent::Keyboard(_) => true,
-                            gpui::ClickEvent::Mouse(m) => m.up.click_count > 1,
-                            gpui::ClickEvent::Touch(_) => false,
-                        };
-                        if go {
-                            view.continue_with_server(window, cx);
-                        }
-                        cx.notify();
-                    }),
-                )
-                .child(kizuna_ui_kit::icon::icon(Icon::Monitor, c.text_secondary))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .type_style(&typography::BODY_STRONG)
-                                .child(row.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .type_style(&typography::SMALL)
-                                .text_color(c.text_secondary)
-                                .child(row.url.clone()),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .type_style(&typography::SMALL)
-                        .text_color(tone)
-                        .child(health),
-                )
+            list_item(
+                ("server", i),
+                Role::ListBoxOption,
+                format!("{}, {}, {health}", row.name, row.url),
+            )
+            .density(Density::Tall)
+            .focusable(&self.server_list.handle(i))
+            .selected(selected)
+            .aria_position_in_set(i + 1)
+            .aria_size_of_set(self.servers.len())
+            // Enter (a keyboard click) or a double click continues.
+            .on_click(
+                cx.listener(move |view, event: &gpui::ClickEvent, window, cx| {
+                    view.server = i;
+                    view.server_error = None;
+                    let go = match event {
+                        gpui::ClickEvent::Keyboard(_) => true,
+                        gpui::ClickEvent::Mouse(m) => m.up.click_count > 1,
+                        gpui::ClickEvent::Touch(_) => false,
+                    };
+                    if go {
+                        view.continue_with_server(window, cx);
+                    }
+                    cx.notify();
+                }),
+            )
+            .child(kizuna_ui_kit::icon::icon(Icon::Monitor, c.text_secondary))
+            .child(text::two_lines(row.name.clone(), row.url.clone(), theme))
+            .child(badge::status(health, tone, theme))
         });
         let list = div()
             .id("servers")
@@ -684,7 +643,7 @@ impl Onboarding {
             )
             .child(
                 form::field("Add a server", self.add_server.clone(), theme).child(
-                    div().flex().justify_end().child(
+                    toolbar::actions().child(
                         button(
                             "add-server",
                             "Add server",
@@ -735,18 +694,17 @@ impl Onboarding {
                         theme,
                     )),
             )
-            .child(
+            .child({
+                focus::name(&self.to_signup, "link:Create an account", cx);
                 div().pt(px(space::S2)).child(
-                    button(
-                        "to-sign-up",
-                        "Create an account",
-                        ButtonStyle::Ghost,
-                        &self.to_signup,
-                        theme,
-                    )
-                    .on_click(cx.listener(|view, _, window, cx| view.go(Step::SignUp, window, cx))),
-                ),
-            )
+                    link::link("to-sign-up", "Create an account")
+                        .focusable(&self.to_signup)
+                        .child("Create an account")
+                        .on_click(
+                            cx.listener(|view, _, window, cx| view.go(Step::SignUp, window, cx)),
+                        ),
+                )
+            })
     }
 
     fn sign_up_form(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -791,20 +749,20 @@ impl Onboarding {
                         .on_click(cx.listener(|view, _, window, cx| view.sign_up(window, cx))),
                     ),
             )
-            .child(div().pt(px(space::S2)).child(
-                button(
-                    "to-log-in",
-                    "I have an account",
-                    ButtonStyle::Ghost,
-                    &self.to_login,
-                    theme,
+            .child({
+                focus::name(&self.to_login, "link:I have an account", cx);
+                div().pt(px(space::S2)).child(
+                    link::link("to-log-in", "I have an account")
+                        .focusable(&self.to_login)
+                        .child("I have an account")
+                        .on_click(
+                            cx.listener(|view, _, window, cx| view.go(Step::LogIn, window, cx)),
+                        ),
                 )
-                .on_click(cx.listener(|view, _, window, cx| view.go(Step::LogIn, window, cx))),
-            ))
+            })
     }
 
     fn locked_out(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let c = theme.colors;
         frame(Step::LockedOut.screen().id, "the account's status", cx)
             .h_auto()
             .child(
@@ -812,25 +770,15 @@ impl Onboarding {
                     .flex()
                     .flex_col()
                     .gap(px(space::S4))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(space::S3))
-                            .child(kizuna_ui_kit::icon::icon(Icon::Lock, c.warning).size(px(24.0)))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .type_style(&typography::BODY)
-                                    .text_color(c.text_secondary)
-                                    .child(a11y::text(
-                                        "locked-why",
-                                        format!(
-                                            "After {} wrong PINs in a row, this account is locked for 15 minutes to keep it safe.",
-                                            rules::MAX_ATTEMPTS
-                                        ),
-                                    )),
-                            ),
-                    )
+                    .child(callout(
+                        "locked-why",
+                        Severity::Warning,
+                        format!(
+                            "After {} wrong PINs in a row, this account is locked for 15 minutes to keep it safe.",
+                            rules::MAX_ATTEMPTS
+                        ),
+                        theme,
+                    ))
                     .child(
                         div()
                             .type_style(&typography::TITLE_2)
@@ -855,25 +803,9 @@ impl Onboarding {
     }
 
     fn first_run(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let c = theme.colors;
+        // Under the card's level-1 title, each section's heading is level 2.
         let section = |id: &'static str, title: &'static str| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(space::S3))
-                .p(px(space::S4))
-                .rounded(px(radius::LG))
-                .border_1()
-                .border_color(c.border_subtle)
-                .child(
-                    div()
-                        .id(id)
-                        .role(Role::Heading)
-                        .aria_level(2)
-                        .aria_label(title)
-                        .type_style(&typography::TITLE_3)
-                        .child(title),
-                )
+            card::panel(theme).child(heading::section_heading(id, title, theme).aria_level(2))
         };
         frame(Step::FirstRun.screen().id, "your invitations", cx)
             .h_auto()
@@ -952,43 +884,39 @@ impl Render for Onboarding {
             Step::LockedOut => self.locked_out(&theme, cx).into_any_element(),
             Step::FirstRun => self.first_run(&theme, cx).into_any_element(),
         };
-        let card = div()
+        let card = card::floating(&theme)
             .id("onboarding-card")
             .role(Role::Main)
             .aria_label(title)
             .w_full()
             .max_w(px(440.0))
-            .flex()
-            .flex_col()
-            .gap(px(space::S4))
-            .p(px(space::S6))
-            .rounded(px(radius::XL))
-            .bg(c.bg_raised)
-            .border_1()
-            .border_color(c.border_subtle)
-            .shadow(theme.shadow(kizuna_ui_kit::Elevation::Overlay))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(space::S1))
+                    .gap(px(space::S4))
+                    .p(px(space::S6))
                     .child(
                         div()
-                            .id("step-title")
-                            .role(Role::Heading)
-                            .aria_level(1)
-                            .aria_label(title)
-                            .type_style(&typography::TITLE_1)
-                            .child(title),
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::S1))
+                            .child(heading::title(
+                                "step-title",
+                                title,
+                                1,
+                                &typography::TITLE_1,
+                                &theme,
+                            ))
+                            .child(text::readable(
+                                "step-subtitle",
+                                subtitle,
+                                text::secondary,
+                                &theme,
+                            )),
                     )
-                    .child(
-                        div()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_secondary)
-                            .child(a11y::text("step-subtitle", subtitle)),
-                    ),
-            )
-            .child(body);
+                    .child(body),
+            );
         div()
             .id("onboarding")
             .key_context("Onboarding")
@@ -1020,12 +948,12 @@ impl Render for Onboarding {
                             .text_color(c.accent_text)
                             .child(a11y::text("brand", "Kizuna")),
                     )
-                    .child(
-                        div()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_secondary)
-                            .child(a11y::text("tagline", "Chat that respects your time")),
-                    ),
+                    .child(text::readable(
+                        "tagline",
+                        "Chat that respects your time",
+                        text::secondary,
+                        &theme,
+                    )),
             )
             .child(card)
     }
@@ -1097,7 +1025,7 @@ mod tests {
         assert_eq!(focused(cx), "field:Username");
 
         // To sign up and back with Esc.
-        tab_to(cx, "button:Create an account");
+        tab_to(cx, "link:Create an account");
         press(cx, "enter");
         assert_eq!(step(&view, cx), Step::SignUp);
         assert_eq!(focused(cx), "field:Username");

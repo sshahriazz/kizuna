@@ -8,25 +8,27 @@
 //! wasn't me** button.
 
 use gpui::{
-    App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-    Window, div, prelude::*, px,
+    AnyElement, App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
+    Role, Styled, Window, div, prelude::*, px,
 };
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{Density, list_item};
+use kizuna_ui_kit::menu::{self, ContextMenu, MenuItem};
 use kizuna_ui_kit::overlay::{Dialog, DialogAction, Kind, Shape, Slot};
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, Theme, TypographyExt, typography};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, Theme, card, media, screen, status, text};
 
-use crate::common::{self, Picker, stop};
+use crate::common::{self, stop};
 use crate::mock::{EventKind, SECURITY_EVENTS, SecurityEvent};
 
 pub struct SecuritySettings {
     /// Only events of this kind (`None`: all).
     filter: Option<EventKind>,
-    picker: Picker,
+    picker: Select,
     menu: Slot<ContextMenu>,
     shown: Vec<SecurityEvent>,
     list: RovingList,
@@ -52,7 +54,7 @@ impl SecuritySettings {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let mut view = Self {
             filter: None,
-            picker: Picker::new(cx),
+            picker: Select::new(cx),
             menu: Slot::default(),
             shown: Vec::new(),
             list: RovingList::new(Vec::new(), false, cx),
@@ -112,7 +114,7 @@ impl SecuritySettings {
                         .map(|k| MenuItem::new(k.id(), k.plural()).checked(current == Some(*k))),
                 )
                 .collect();
-        common::open_menu(
+        menu::open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Show",
@@ -160,78 +162,69 @@ impl SecuritySettings {
         &self,
         ix: usize,
         e: &SecurityEvent,
-        window: &Window,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let c = theme.colors;
+    ) -> AnyElement {
         let handle = self.list.handle(ix);
         focus::name(&handle, format!("event:{}", e.what), cx);
         let active = ix == self.list.active();
         let button_focus = self.not_me[ix].clone().tab_stop(active);
-        let warn = e.kind == EventKind::FailedPin;
-        common::list_row(
-            ("event", ix),
-            &handle,
-            label(e),
-            handle.is_focused(window),
-            theme,
-        )
-        .debug_selector(move || format!("event-{ix}"))
-        .aria_position_in_set(ix + 1)
-        .aria_size_of_set(self.shown.len())
-        .on_click(cx.listener(move |v, _, w, cx| v.not_me(ix, w, cx)))
-        .child(
-            div()
-                .flex_none()
-                .size(px(32.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(c.bg_sunken)
-                .child(icon::icon(
-                    icon_for(e.kind),
-                    if warn { c.warning } else { c.text_secondary },
-                )),
-        )
-        .child(common::two_lines(
-            e.what,
-            format!("{} · {} · {}", e.when, e.device, e.place),
-            theme,
-        ))
-        .child(
-            button(
-                ("not-me", ix),
-                "This wasn't me",
-                ButtonStyle::Ghost,
-                &button_focus,
-                theme,
+        let tone = if e.kind == EventKind::FailedPin {
+            Tone::Warning
+        } else {
+            Tone::Neutral
+        };
+        list_item(("event", ix), Role::ListItem, label(e))
+            .density(Density::Tall)
+            .focusable(&handle)
+            .debug_selector(move || format!("event-{ix}"))
+            .aria_position_in_set(ix + 1)
+            .aria_size_of_set(self.shown.len())
+            .on_click(cx.listener(move |v, _, w, cx| v.not_me(ix, w, cx)))
+            .child(media::icon_tile(icon_for(e.kind), 32.0, tone, true, theme))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(text::strong(e.what, theme).truncate())
+                    .child(text::meta([e.when, e.device, e.place], theme)),
             )
-            .compact()
-            .aria_label(format!("This wasn't me: {}, {}", e.what, e.when))
-            .on_click(cx.listener(move |v, _, w, cx| {
-                cx.stop_propagation();
-                v.not_me(ix, w, cx);
-            })),
-        )
-        .into_any_element()
+            .child(
+                button(
+                    ("not-me", ix),
+                    "This wasn't me",
+                    ButtonStyle::Secondary,
+                    &button_focus,
+                    theme,
+                )
+                .compact()
+                .aria_label(format!("This wasn't me: {}, {}", e.what, e.when))
+                .on_click(cx.listener(move |v, _, w, cx| {
+                    cx.stop_propagation();
+                    v.not_me(ix, w, cx);
+                })),
+            )
+            .into_any_element()
     }
 }
+
+/// What the page shows, under its title (`security-about`).
+pub const ABOUT: &str = "The last 90 days. Times are in your time zone.";
 
 impl Render for SecuritySettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.list.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let shown = self.shown.clone();
         let rows: Vec<_> = shown
             .iter()
             .enumerate()
-            .map(|(ix, e)| self.row(ix, e, window, &theme, cx))
+            .map(|(ix, e)| self.row(ix, e, &theme, cx))
             .collect();
         let list = focus::roving(
-            common::list_box("security-events", "Security activity", &theme).children(rows),
+            card::list_box("security-events", "Security activity", &theme).children(rows),
             Axis::Vertical,
             |v: &mut Self| &mut v.list,
             |_, _, _, cx| cx.notify(),
@@ -243,41 +236,17 @@ impl Render for SecuritySettings {
             self.filter_label(),
             self.menu.is_open(),
             &theme,
-            cx,
-            Self::open_filter,
+            cx.listener(|v, _, w, cx| v.open_filter(w, cx)),
         );
         screen::frame("settings.security", "security activity", cx)
             .h_auto()
             .child(
                 common::body()
                     .gap(px(space::S4))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(space::S3))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(200.0))
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_secondary)
-                                    .child(kizuna_ui_kit::a11y::text(
-                                        "security-about",
-                                        "The last 90 days. Times are in your time zone.",
-                                    )),
-                            )
-                            .child(filter),
-                    )
+                    // The intro sits under the page title (`ABOUT`).
+                    .child(div().flex().child(filter))
                     .child(if self.shown.is_empty() {
-                        div()
-                            .p(px(space::S4))
-                            .rounded(px(radius::LG))
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_secondary)
-                            .child("Nothing of that kind lately.")
+                        status::inline_empty("Nothing of that kind lately.", &theme)
                             .into_any_element()
                     } else {
                         list.into_any_element()

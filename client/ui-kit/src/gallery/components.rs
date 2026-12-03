@@ -216,6 +216,502 @@ fn press(
 }
 
 impl Gallery {
+    /// Text roles, headings, badges, pictures, notices and form rows: what a
+    /// feature composes to show things.
+    pub(super) fn display(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        use crate::badge::{self, Tone};
+        use crate::card::{panel_row, table, well};
+        use crate::form::{copy_field, setting_row};
+        use crate::heading::{group_label, page_title, section};
+        use crate::media::{avatar_stack, icon_tile, monogram};
+        use crate::status::{callout, inline_empty, live_line};
+        use crate::text;
+        use crate::toolbar::{actions, floating, tool};
+
+        let theme = cx.theme().clone();
+        let c = theme.colors;
+        let roles = column()
+            .gap(px(space::S1))
+            .child(text::strong("Strong: a title in a row", &theme))
+            .child(text::secondary(
+                "Secondary: detail that carries meaning",
+                &theme,
+            ))
+            .child(text::muted("Muted: help and supporting detail", &theme))
+            .child(text::caption("Caption: timestamps and counts", &theme))
+            .child(text::mono("kz-Q4mR", &theme))
+            .child(text::meta(["Mac", "Lisbon", "now"], &theme))
+            .child(div().max_w(px(360.0)).child(text::two_lines(
+                "Two lines",
+                "A title over a line of detail; both truncate",
+                &theme,
+            )))
+            .child(text::quote("“Quoted text sits behind a rule.”", &theme))
+            .child(text::code_block(
+                "code",
+                "pub const RAIL: f32 = 64.0;\nlet gap = 8.0;",
+                &theme,
+            ))
+            .child(
+                row()
+                    .child(text::keycap("⌘K", &theme))
+                    .child(text::keycap("Esc", &theme)),
+            );
+        let headings = column()
+            .child(page_title(
+                "demo-page",
+                "Page title",
+                Some("One or two sentences about the page.".into()),
+                &theme,
+            ))
+            .child(
+                section(
+                    "demo-section",
+                    "Section",
+                    Some("A line about the section.".into()),
+                    &theme,
+                )
+                .child(text::secondary("The section's content.", &theme)),
+            )
+            .child(group_label("demo-group", "Group label", 3, &theme));
+        let tones = [
+            Tone::Neutral,
+            Tone::Accent,
+            Tone::Good,
+            Tone::Warning,
+            Tone::Danger,
+        ];
+        let names = ["Neutral", "Accent", "Good", "Warning", "Danger"];
+        let badges = column()
+            .child(
+                row().children(
+                    tones
+                        .iter()
+                        .zip(names)
+                        .map(|(&t, n)| badge::tag(n, t, &theme)),
+                ),
+            )
+            .child(
+                row().children(
+                    tones
+                        .iter()
+                        .zip(names)
+                        .map(|(&t, n)| badge::pill(n, t, &theme)),
+                ),
+            )
+            .child(
+                row().children(
+                    tones
+                        .iter()
+                        .zip(names)
+                        .map(|(&t, n)| badge::status(n, t, &theme)),
+                ),
+            )
+            .child(
+                row()
+                    .child(badge::label("Admin", &theme))
+                    .child(badge::label("PDF", &theme))
+                    .child(badge::count(3, Tone::Danger, &theme))
+                    .child(badge::count(12, Tone::Accent, &theme))
+                    .child(badge::count(120, Tone::Neutral, &theme))
+                    .child(badge::dot(c.avatar_3, 8.0)),
+            );
+        let media = row()
+            .gap(px(space::S3))
+            .child(icon_tile(Icon::Monitor, 40.0, Tone::Neutral, false, &theme))
+            .child(icon_tile(Icon::Bell, 32.0, Tone::Accent, false, &theme))
+            .child(icon_tile(Icon::CircleCheck, 32.0, Tone::Good, true, &theme))
+            .child(monogram("K", c.avatar_8, 40.0, &theme))
+            .child(avatar_stack(
+                "stack",
+                &PEOPLE.map(|(id, name, _)| (id, name)),
+                24.0,
+                4,
+            ));
+        let notices = column()
+            .max_w(px(520.0))
+            .child(callout(
+                "demo-callout",
+                Severity::Warning,
+                "Messages older than 90 days are deleted.",
+                &theme,
+            ))
+            .child(well(&theme).child(text::secondary(
+                "A well: a recessed box for a preview or a value.",
+                &theme,
+            )))
+            .child(table(&theme).child(inline_empty("Nothing here yet.", &theme)))
+            .child(live_line("demo-live", "Changes saved.", Tone::Good, &theme));
+        let rows = table(&theme)
+            .max_w(px(520.0))
+            .child(
+                panel_row(true, &theme).child(div().flex_1().child(setting_row(
+                    "Show link previews",
+                    Some("Under messages that link to a page.".into()),
+                    text::muted("On", &theme),
+                    &theme,
+                ))),
+            )
+            .child(
+                panel_row(false, &theme)
+                    .child(copy_field(
+                        "demo-copy",
+                        "https://kizuna.app/i/kz-Q4mR",
+                        true,
+                        &theme,
+                    ))
+                    .child(text::muted("A copy field", &theme)),
+            );
+        let bars = row()
+            .gap(px(space::S4))
+            .child(
+                floating("demo-toolbar", "Message actions", &theme)
+                    .child(tool("demo-tool-react", Icon::SmilePlus, "Add a reaction"))
+                    .child(tool("demo-tool-reply", Icon::Reply, "Reply"))
+                    .child(tool("demo-tool-more", Icon::Ellipsis, "More")),
+            )
+            .child(actions().child(text::muted("Actions sit on the right", &theme)));
+        let emphasis = column()
+            .gap(px(space::S1))
+            .max_w(px(360.0))
+            .child(
+                row()
+                    .gap(px(space::S3))
+                    .type_style(&typography::BODY)
+                    .text_color(c.text_secondary)
+                    .child(text::name(
+                        "design (unread)",
+                        text::Emphasis::Unread,
+                        &theme,
+                    ))
+                    .child(text::name("random", text::Emphasis::Normal, &theme))
+                    .child(text::name("muted-room", text::Emphasis::Dimmed, &theme)),
+            )
+            .child(
+                row()
+                    .gap(px(space::S3))
+                    .child(text::toned(
+                        "Queued: sends when you're back online",
+                        Tone::Warning,
+                        Some(Icon::Clock),
+                        &theme,
+                    ))
+                    .child(text::toned("81 / 80", Tone::Danger, None, &theme)),
+            )
+            .child(crate::status::toned_divider(
+                "new-divider",
+                "New messages",
+                Tone::Danger,
+                &theme,
+            ))
+            .child(
+                crate::card::toned_panel(Tone::Danger, &theme)
+                    .child(text::strong("Stop every agent", &theme))
+                    .child(text::muted(
+                        "A toned panel: for the one block that warns.",
+                        &theme,
+                    )),
+            )
+            .child(
+                crate::screen::header("demo-header", "Members", 2, &theme)
+                    .count(14)
+                    .subtitle("demo-header-about", "A header with a count and a subtitle")
+                    .border_1()
+                    .rounded(px(radius::MD)),
+            );
+        column()
+            .gap(px(space::S4))
+            .child(para(
+                "display-intro",
+                "What a feature composes to show things. Features never pick a size, a colour, a border or a shadow by hand.",
+                c.text_secondary,
+            ))
+            .child(subheading("h-text-roles", "Text roles"))
+            .child(roles)
+            .child(subheading("h-emphasis", "Names, tones and headers"))
+            .child(emphasis)
+            .child(subheading("h-headings", "Headings"))
+            .child(headings)
+            .child(subheading("h-badges", "Badges"))
+            .child(badges)
+            .child(subheading("h-media", "Tiles, monograms and stacks"))
+            .child(media)
+            .child(subheading("h-notices", "Notices and boxes"))
+            .child(notices)
+            .child(subheading("h-rows", "Rows and fields"))
+            .child(rows)
+            .child(subheading("h-bars", "Toolbars"))
+            .child(bars)
+    }
+
+    /// Lists, cards and chips: every clickable surface a feature composes.
+    pub(super) fn collections(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        use crate::card::{card, panel};
+        use crate::chip::{chip, icon_chip, reaction, removable_chip};
+        use crate::link::{link, text_link};
+        use crate::list_item::{Density, list_item, nav_heading, nav_item};
+        use crate::segmented::{segment, segmented, swatch};
+
+        let theme = cx.theme().clone();
+        let c = theme.colors;
+        let said = self
+            .parts
+            .pressed
+            .clone()
+            .unwrap_or_else(|| "Nothing pressed yet".into());
+        let mut item = |id: &'static str, text: &'static str, density: Density| {
+            list_item(id, Role::ListItem, text)
+                .debug_selector(move || id.into())
+                .density(density)
+                .on_click(press(text, cx))
+                .child(text)
+        };
+        let rows = column()
+            .max_w(px(360.0))
+            .gap(px(space::S0_5))
+            .child(item("li-line", "One line (36 px)", Density::Line))
+            .child(item("li-nav", "Navigation (30 px)", Density::Nav))
+            .child(
+                list_item("li-tall", Role::ListItem, "Two lines")
+                    .density(Density::Tall)
+                    .on_click(press("Two lines", cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child("Two lines")
+                            .child(caption("As tall as its content", c.text_muted)),
+                    ),
+            )
+            .child(
+                list_item("li-selected", Role::ListBoxOption, "Selected")
+                    .selected(true)
+                    .on_click(press("Selected", cx))
+                    .child("Selected"),
+            )
+            .child(
+                list_item(
+                    "li-current",
+                    Role::ListBoxOption,
+                    "Current (the keyboard's row)",
+                )
+                .current(true)
+                .on_click(press("Current", cx))
+                .child("Current (the keyboard's row)"),
+            )
+            .child(
+                list_item("li-disabled", Role::ListItem, "Disabled")
+                    .debug_selector(|| "li-disabled".into())
+                    .on_click(press("Disabled", cx))
+                    .disabled(true)
+                    .child("Disabled"),
+            );
+        let nav = column()
+            .w(px(crate::list_item::NAV_WIDTH))
+            .gap(px(space::S0_5))
+            .p(px(space::S2))
+            .rounded(px(radius::LG))
+            .bg(c.bg_sidebar)
+            .child(nav_heading("nav-h", "Workspace", true, &theme))
+            .child(
+                nav_item("nav-a", "Overview", true)
+                    .on_click(press("Overview", cx))
+                    .child("Overview"),
+            )
+            .child(
+                nav_item("nav-b", "Members", false)
+                    .on_click(press("Members", cx))
+                    .child("Members"),
+            );
+        let cards = row()
+            .items_start()
+            .gap(px(space::S3))
+            .child(
+                card("card-plain", Role::ListItem, "A card")
+                    .debug_selector(|| "card-plain".into())
+                    .w(px(220.0))
+                    .on_click(press("a card", cx))
+                    .child(div().type_style(&typography::BODY_STRONG).child("A card"))
+                    .child(caption("One thing you can open.", c.text_secondary)),
+            )
+            .child(
+                card("card-on", Role::RadioButton, "Chosen")
+                    .checked(true)
+                    .w(px(220.0))
+                    .on_click(press("a chosen card", cx))
+                    .child(div().type_style(&typography::BODY_STRONG).child("Chosen"))
+                    .child(caption("A card that is a radio option.", c.text_secondary)),
+            )
+            .child(
+                card("card-off", Role::RadioButton, "Not chosen")
+                    .checked(false)
+                    .w(px(220.0))
+                    .on_click(press("an unchosen card", cx))
+                    .child(
+                        div()
+                            .type_style(&typography::BODY_STRONG)
+                            .child("Not chosen"),
+                    )
+                    .child(caption("Hover it: the border comes up.", c.text_secondary)),
+            )
+            .child(
+                panel(&theme)
+                    .w(px(220.0))
+                    .child(div().type_style(&typography::BODY_STRONG).child("A panel"))
+                    .child(caption(
+                        "The same block, only a container.",
+                        c.text_secondary,
+                    )),
+            );
+        let chips = row()
+            .child(chip("chip-on", "Has files", true).on_click(press("Has files", cx)))
+            .child(
+                chip("chip-off", "Has links", false)
+                    .debug_selector(|| "chip-off".into())
+                    .on_click(press("Has links", cx)),
+            )
+            .child(removable_chip("chip-remove", "Ada Okafor").on_click(press("Remove Ada", cx)))
+            .child(
+                reaction("chip-mine", "🎉", 3, true)
+                    .aria_label("🎉 3, including you")
+                    .on_click(press("🎉", cx)),
+            )
+            .child(
+                reaction("chip-theirs", "👀", 1, false)
+                    .debug_selector(|| "chip-theirs".into())
+                    .aria_label("👀 1")
+                    .on_click(press("👀", cx)),
+            )
+            .child(
+                icon_chip("chip-add", Icon::SmilePlus, "Add a reaction")
+                    .on_click(press("Add a reaction", cx)),
+            );
+        let links = row()
+            .gap(px(space::S4))
+            .child(
+                link("link-a", "Open the spec")
+                    .on_click(press("the link", cx))
+                    .child("Open the spec"),
+            )
+            .child(
+                text_link("link-b", "Ada Okafor")
+                    .type_style(&typography::BODY_STRONG)
+                    .on_click(press("the name", cx))
+                    .child("Ada Okafor"),
+            );
+        let options = row()
+            .gap(px(space::S4))
+            .child(
+                segmented("seg", "Permission", &theme)
+                    .child(
+                        segment("seg-a", "Allow", false)
+                            .on_click(press("Allow", cx))
+                            .child("Allow"),
+                    )
+                    .child(
+                        segment("seg-b", "Inherit", true)
+                            .on_click(press("Inherit", cx))
+                            .child("Inherit"),
+                    )
+                    .child(
+                        segment("seg-c", "Deny", false)
+                            .debug_selector(|| "seg-c".into())
+                            .on_click(press("Deny", cx))
+                            .child("Deny"),
+                    ),
+            )
+            .child(
+                row()
+                    .gap(px(space::S1))
+                    .child(swatch("sw-a", c.avatar_1, "Red", true).on_click(press("Red", cx)))
+                    .child(
+                        swatch("sw-b", c.avatar_4, "Teal", false)
+                            .debug_selector(|| "sw-b".into())
+                            .on_click(press("Teal", cx)),
+                    )
+                    .child(
+                        swatch("sw-c", c.avatar_8, "Indigo", false).on_click(press("Indigo", cx)),
+                    ),
+            );
+        let tiles = row()
+            .gap(px(space::S3))
+            .items_center()
+            .child(
+                crate::tile::tile("tile-a", Role::ListBoxOption, "Kizuna")
+                    .selected(true)
+                    .on_click(press("the Kizuna tile", cx))
+                    .child("KZ"),
+            )
+            .child(
+                crate::tile::tile("tile-b", Role::ListBoxOption, "Design guild")
+                    .selected(false)
+                    .debug_selector(|| "tile-b".into())
+                    .on_click(press("the Design guild tile", cx))
+                    .child("DG"),
+            )
+            .child(
+                crate::tile::avatar_button("tile-me", "You: Ada Okafor, online")
+                    .on_click(press("your avatar", cx))
+                    .child(avatar("tile-me-avatar", "u-ada", "Ada Okafor", 36.0).decorative()),
+            )
+            .child(
+                crate::form::field_trigger(
+                    "field-trigger",
+                    "Search",
+                    Icon::Search,
+                    "Search",
+                    &theme,
+                )
+                .w(px(220.0))
+                .on_click(press("search", cx))
+                .child(crate::text::keycap("⌘K", &theme)),
+            );
+        let grid = row()
+            .gap(px(space::S1))
+            .h(px(36.0))
+            .w(px(220.0))
+            .child(
+                crate::choice::check_cell("cell-a", "Manage channels, Admin", true)
+                    .flex_1()
+                    .current(true)
+                    .on_click(press("a cell", cx)),
+            )
+            .child(
+                crate::choice::check_cell("cell-b", "Manage channels, Member", false)
+                    .flex_1()
+                    .on_click(press("a cell", cx)),
+            )
+            .child(
+                crate::choice::check_cell("cell-c", "Manage channels, Owner", true)
+                    .flex_1()
+                    .disabled(true),
+            );
+        column()
+            .gap(px(space::S4))
+            .child(para(
+                "collections-intro",
+                "Everything a feature makes clickable is one of these (or a button, a menu item, a field or a choice). They share one set of states: hover, pressed, the focus ring and disabled.",
+                c.text_secondary,
+            ))
+            .child(subheading("h-list-items", "List items"))
+            .child(rows)
+            .child(subheading("h-side-nav", "Side navigation"))
+            .child(nav)
+            .child(subheading("h-cards", "Cards and panels"))
+            .child(cards)
+            .child(subheading("h-chips", "Chips and reactions"))
+            .child(chips)
+            .child(subheading("h-links", "Links"))
+            .child(links)
+            .child(subheading("h-segmented", "Segmented control and swatches"))
+            .child(options)
+            .child(subheading("h-tiles", "Tiles and field triggers"))
+            .child(tiles)
+            .child(subheading("h-grid-cells", "Grid cells (the current one ringed)"))
+            .child(grid)
+            .child(status_line("collections-status", said, &theme))
+    }
+
     fn pressed(&mut self, what: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.parts.pressed = Some(what.into());
         cx.notify();

@@ -11,17 +11,19 @@
 
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, Global, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Toggled, Window, div,
-    prelude::*, px,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
+use kizuna_ui_kit::badge::Tone;
+use kizuna_ui_kit::chip::chip;
 use kizuna_ui_kit::choice::{Check, checkbox, select_button, switch};
 use kizuna_ui_kit::focus;
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, FocusGlow, TypographyExt, form, typography};
+use kizuna_ui_kit::status::{divider, live_line};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, form};
 
 /// The days of the week, Monday first: short and full names.
 pub const DAYS: [(&str, &str); 7] = [
@@ -233,7 +235,6 @@ impl DndSchedule {
 impl Render for DndSchedule {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let s = self.schedule;
         let on = s.enabled;
         let open = self.menu.is_open();
@@ -277,51 +278,14 @@ impl Render for DndSchedule {
                 let day_on = s.days[i];
                 let handle = self.days[i].clone();
                 focus::name(&handle, format!("toggle:{long}"), cx);
-                div()
-                    .id(("dnd-day", i))
-                    .debug_selector(move || format!("dnd-day-{i}"))
-                    .role(Role::Button)
+                // "Mon" on screen, "Monday" to screen readers.
+                chip(("dnd-day", i), *short, day_on)
                     .aria_label(*long)
-                    .aria_toggled(if day_on {
-                        Toggled::True
-                    } else {
-                        Toggled::False
-                    })
-                    .a11y_synthetic_children(move |b| {
-                        if !on {
-                            b.parent_node().set_disabled();
-                        }
-                    })
-                    .flex()
-                    .items_center()
-                    .justify_center()
+                    .debug_selector(move || format!("dnd-day-{i}"))
                     .w(px(44.0))
-                    .h(px(32.0))
-                    .rounded(px(radius::MD))
-                    .border_1()
-                    .type_style(&typography::SMALL)
-                    .map(|d| {
-                        if day_on {
-                            d.bg(c.accent_subtle)
-                                .border_color(c.accent_solid)
-                                .text_color(c.accent_text)
-                        } else {
-                            d.border_color(c.border_control)
-                                .text_color(c.text_secondary)
-                        }
-                    })
-                    .map(|d| {
-                        if on {
-                            d.track_focus(&handle)
-                                .cursor_pointer()
-                                .hover(|s| s.bg(c.bg_hover))
-                                .focus_glow(&theme)
-                                .on_click(cx.listener(move |v, _, _, cx| v.toggle_day(i, cx)))
-                        } else {
-                            d.opacity(0.4)
-                        }
-                    })
-                    .child(*short)
+                    .focusable(&handle)
+                    .disabled(!on)
+                    .on_click(cx.listener(move |v, _, _, cx| v.toggle_day(i, cx)))
             })
             .collect();
 
@@ -397,15 +361,11 @@ impl Render for DndSchedule {
                     )
                     .child(
                         div()
-                            .id("dnd-summary")
-                            .role(Role::Status)
-                            .aria_label(summary.clone())
-                            .pt(px(space::S2))
-                            .border_t_1()
-                            .border_color(c.border_subtle)
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_secondary)
-                            .child(summary),
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::S2))
+                            .child(divider(&theme))
+                            .child(live_line("dnd-summary", summary, Tone::Neutral, &theme)),
                     ),
             )
             .children(self.menu.render())

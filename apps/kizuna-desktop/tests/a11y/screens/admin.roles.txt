@@ -50,6 +50,7 @@ Window "Kizuna"
       RadioButton "Blue" · toggled false · 7 of 8 · focusable
       RadioButton "Violet" · toggled false · 8 of 8 · focusable
     Switch "Anyone can mention this role" · toggled false · focusable
+    Label "@Admin notifies everyone who has it."
     Button "Delete role" · focusable
     Heading "Permissions" · level 3
     Grid "Permissions by role" · focusable

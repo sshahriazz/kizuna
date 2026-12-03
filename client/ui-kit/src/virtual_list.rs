@@ -51,6 +51,9 @@ pub struct Row {
     /// What a screen reader hears for the row ("Mei Chen, 10:42, Hello").
     pub label: SharedString,
     pub element: AnyElement,
+    /// Space above the row that is not part of it (between groups of
+    /// messages): outside its hover fill and its focus ring.
+    pub space_before: f32,
 }
 
 /// Draws the row at a position in the whole set (0 = oldest).
@@ -381,6 +384,9 @@ impl Render for VirtualList {
         }
         self.check_older(cx);
         let focused = self.focus.is_focused(window);
+        // The ring is for the keyboard only (§10), like every focus ring.
+        let ringed = focused && window.last_input_was_keyboard();
+        let ring = theme.shadow(crate::tokens::Elevation::FocusRing);
         // Arriving (Tab, F6, a click): the newest row on screen is active.
         if focused && self.active.is_none() {
             self.active = self.newest_on_screen();
@@ -400,12 +406,17 @@ impl Render for VirtualList {
         let this = cx.entity().downgrade();
         let rows = gpui::list(self.state.clone(), move |ix, window, cx| {
             let position = first + ix;
-            let Row { label, element } = render_row(position, window, cx);
+            let Row {
+                label,
+                element,
+                space_before,
+            } = render_row(position, window, cx);
             let is_active = active == Some(ix);
             let drawn = drawn.clone();
             let near_top = this.clone();
             let this = this.clone();
-            div()
+            let ring = ring.clone();
+            let row = div()
                 .id(("row", position))
                 .debug_selector(move || format!("row-{position}"))
                 .role(Role::ListItem)
@@ -414,8 +425,18 @@ impl Render for VirtualList {
                 .aria_size_of_set(total)
                 .when(is_active, |d| d.aria_active_descendant())
                 .relative()
+                // A gutter: `space-2` on the left, the scrollbar's track on
+                // the right, so the hover fill and the ring never run under
+                // the scrollbar or against the pane's edge.
+                .ml(px(space::S2))
+                .mr(px(scroll::TRACK))
+                .rounded(px(radius::MD))
                 .hover(move |s| s.bg(c.bg_hover))
                 .when(is_active && focused, |d| d.bg(c.bg_hover))
+                // The keyboard's place: `ring-focus` drawn inside the row,
+                // under its children, so the message toolbar floats over it
+                // and nothing shifts.
+                .when(is_active && ringed, |d| d.shadow(ring))
                 .on_click(move |_, _, cx| {
                     this.update(cx, |list, cx| {
                         list.active = Some(ix);
@@ -439,20 +460,10 @@ impl Render for VirtualList {
                     )
                     .absolute()
                     .inset_0(),
-                )
-                // The keyboard's place: the focus ring, inside the row so
-                // nothing shifts.
-                .when(is_active && focused, |d| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(radius::MD))
-                            .border_2()
-                            .border_color(c.focus_ring),
-                    )
-                })
-                .into_any_element()
+                );
+            // Space between groups sits above the row, outside its fill
+            // and its ring.
+            div().pt(px(space_before)).child(row).into_any_element()
         })
         .size_full();
 

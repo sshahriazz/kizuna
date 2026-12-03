@@ -22,7 +22,6 @@ Window "Kizuna"
     Heading "Accessibility" · level 2
     Group "Seeing and hearing"
       Heading "Seeing and hearing" · level 3
-      Label "These add to your system's accessibility settings."
       Switch "Reduce motion" · toggled false · focusable
       Label "Things appear and move without animating."
       Switch "Always show focus rings" · toggled false · focusable

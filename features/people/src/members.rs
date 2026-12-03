@@ -17,22 +17,25 @@ use std::rc::Rc;
 
 use gpui::{
     App, AppContext as _, Bounds, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Role,
+    Focusable, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Role,
     ScrollStrategy, StatefulInteractiveElement, Styled, Subscription, UniformListScrollHandle,
     Window, canvas, div, prelude::*, px, uniform_list,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::{Avatar, avatar};
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::focus::{self, ROVING};
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::screen;
+use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
+use kizuna_ui_kit::text::{self, Emphasis};
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
-use kizuna_ui_kit::tokens::{layout, radius, space};
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
     ActiveTheme, FocusGlow, SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp,
-    SelectPrev, TextEditor, TextEditorEvent, Theme, TypographyExt, typography,
+    SelectPrev, TextEditor, TextEditorEvent, Theme,
 };
+use kizuna_ui_kit::{screen, status};
 
 use crate::{presence_of, status_of};
 
@@ -385,34 +388,42 @@ impl MemberList {
         .top_0()
         .left_0()
         .size_full();
-        let base = div()
-            .id(("member-row", ix))
+        // Every row is ROW tall (the list measures one), with the tracker
+        // that remembers where it was drawn.
+        let slot = div()
             .relative()
             .h(px(ROW))
             .w_full()
             .flex()
-            .items_center()
-            .px(px(space::S2))
+            .flex_col()
             .child(track);
         match self.items[ix] {
-            Item::Group(r, n) => base
-                .role(Role::Heading)
-                .aria_level(3)
-                .aria_label(format!("{}, {}", ROLES[r].1, thousands(n)))
-                .items_end()
-                .pb(px(space::S1))
-                .type_style(&typography::CAPTION)
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(c.text_muted)
-                .child(format!("{} — {}", ROLES[r].1, thousands(n)))
+            Item::Group(r, n) => slot
+                .justify_end()
+                .child(
+                    row_heading(
+                        ("member-row", ix),
+                        format!("{} — {}", ROLES[r].1, thousands(n)),
+                        3,
+                        Density::Line,
+                        theme,
+                    )
+                    .aria_label(format!("{}, {}", ROLES[r].1, thousands(n))),
+                )
                 .into_any_element(),
-            Item::More => base
-                .debug_selector(|| "members-more".into())
-                .role(Role::Status)
-                .aria_label("Loading more members")
-                .type_style(&typography::SMALL)
-                .text_color(c.text_muted)
-                .child("Loading more members…")
+            Item::More => slot
+                .justify_center()
+                .px(px(space::S2))
+                .child(
+                    status::live_line(
+                        ("member-row", ix),
+                        "Loading more members…",
+                        Tone::Neutral,
+                        theme,
+                    )
+                    .debug_selector(|| "members-more".into())
+                    .aria_label("Loading more members"),
+                )
                 .into_any_element(),
             Item::Member(p) => {
                 let active = ix == self.active;
@@ -420,52 +431,58 @@ impl MemberList {
                 let away = presence == kizuna_ui_kit::avatar::Presence::Offline;
                 let status = status_of(p, cx);
                 let id = p.id;
-                base.debug_selector(move || format!("member-{id}"))
-                    .role(Role::ListItem)
-                    .aria_label(self.label(p, cx))
-                    .aria_selected(active)
-                    .when(active, |d| d.aria_active_descendant().bg(c.bg_hover))
-                    .gap(px(space::S2))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
-                        if let ClickEvent::Mouse(_) = e {
-                            v.active = ix;
-                            v.open_active(w, cx);
-                        }
-                    }))
+                slot.justify_center()
                     .child(
-                        avatar(("member-avatar", ix), p.id, p.name, 28.0)
-                            .presence(presence)
-                            .on_surface(c.bg_raised)
-                            .decorative(),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
+                        list_item(("member-row", ix), Role::ListItem, self.label(p, cx))
+                            .current(active)
+                            .aria_selected(active)
+                            .debug_selector(move || format!("member-{id}"))
+                            .w_full()
+                            .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
+                                if let ClickEvent::Mouse(_) = e {
+                                    v.active = ix;
+                                    v.open_active(w, cx);
+                                }
+                            }))
+                            .child(
+                                avatar(("member-avatar", ix), p.id, p.name, 28.0)
+                                    .presence(presence)
+                                    .on_surface(c.bg_raised)
+                                    .decorative(),
+                            )
                             .child(
                                 div()
+                                    .flex_1()
+                                    .min_w_0()
                                     .flex()
-                                    .gap(px(space::S1))
-                                    .type_style(&typography::SMALL)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(if away { c.text_muted } else { c.text_primary })
-                                    .child(div().truncate().child(p.name))
-                                    .when(id == mock::ME, |d| {
-                                        d.child(div().text_color(c.text_muted).child("(you)"))
-                                    }),
-                            )
-                            .children(status.map(|(emoji, text, _)| {
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(format!("{emoji} {text}"))
-                            })),
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_baseline()
+                                            .gap(px(space::S1))
+                                            .child(
+                                                // Only as wide as the name, so
+                                                // "(you)" follows it.
+                                                text::name(
+                                                    p.name,
+                                                    if away {
+                                                        Emphasis::Dimmed
+                                                    } else {
+                                                        Emphasis::Normal
+                                                    },
+                                                    theme,
+                                                )
+                                                .flex_initial(),
+                                            )
+                                            .when(id == mock::ME, |d| {
+                                                d.child(text::muted("(you)", theme).flex_none())
+                                            }),
+                                    )
+                                    .children(status.map(|(emoji, line, _)| {
+                                        text::caption(format!("{emoji} {line}"), theme).truncate()
+                                    })),
+                            ),
                     )
                     .into_any_element()
             }
@@ -507,33 +524,9 @@ impl Render for MemberList {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .h(px(layout::HEADER))
-                    .px(px(space::S4))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
-                    .child(
-                        div()
-                            .id("members-heading")
-                            .role(Role::Heading)
-                            .aria_level(2)
-                            .aria_label(format!("Members, {total}"))
-                            .flex_1()
-                            .flex()
-                            .items_baseline()
-                            .gap(px(space::S2))
-                            .child(div().type_style(&typography::TITLE_3).child("Members"))
-                            .child(
-                                div()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_muted)
-                                    .child(total.clone()),
-                            ),
-                    )
+                // The heading says the count too ("Members, 14").
+                screen::header("members-heading", "Members", 2, &theme)
+                    .count(self.all.len())
                     .child(
                         icon_button(
                             "close-members",
@@ -595,6 +588,7 @@ impl Render for MemberList {
                                 let last = v.items.len().saturating_sub(1);
                                 v.go(last, false, cx);
                             }))
+                            // raw-ok: keyboard-only (Enter on the list); rows carry their own states
                             .on_click(cx.listener(|v, e: &ClickEvent, w, cx| {
                                 if let ClickEvent::Keyboard(_) = e {
                                     v.open_active(w, cx);

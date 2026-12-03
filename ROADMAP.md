@@ -8,7 +8,7 @@ The delivery plan, phase by phase and slice by slice, with live status. This fil
 
 ## How every slice is built
 
-Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**:
+Each slice is small (about 1–5 days), **visible** (something new on screen; an ops-only slice is made visible through an OpenObserve dashboard or a `kizuna` CLI command instead), **testable** (at least one automated end-to-end check) and **demoable**:
 
 1. Design the UI in GPUI against the mock backend (all states, keyboard-operable, screen-reader-labelled).
 2. Freeze the contract: commands and events in the contract crate, with golden tests.
@@ -24,7 +24,7 @@ A slice is **done** only when it meets the Definition of Done in the [software d
 |---|---|---|
 | 0 | Project setup | App window and server talk; CI green; local infra up |
 | 1 | Design system and full mock shell | The whole product is clickable with mock data |
-| 2 | Kernel and realtime foundation | Live connection, System Console shows the supervision tree, chaos buttons work |
+| 2 | Kernel and realtime foundation | Live connection, `kizuna ops tree` shows the supervision tree, kernel dashboards in OpenObserve, nightly chaos suite green |
 | 3 | Identity (fake auth) | Sign up, log in, sessions, profile |
 | 4 | Workspaces and membership | Create/join workspaces, member list, switcher |
 | 5 | Channels | Real channels and categories in the sidebar |
@@ -77,14 +77,14 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 2.1 | Actor kernel | **System Console**: live supervision tree with restart counters and mailbox depth | kameo supervisors (OneForOne / OneForAll / RestForOne, restart limits, bounded mailboxes) + thin `kernel` crate: escalation, partitioned supervisors, registry, hibernation, watchdog, lifecycle metrics | Property tests on strategies; killing a child restarts it within 50 ms |
+| ⬜ To do | 2.1 | Actor kernel | `kizuna ops tree`: live supervision tree with restart counters and mailbox depth; OpenObserve **Kernel** dashboard (`deploy/openobserve/dashboards/kernel.json`): restarts and mailbox depth over time | kameo supervisors (OneForOne / OneForAll / RestForOne, restart limits, bounded mailboxes) + thin `kernel` crate: escalation, partitioned supervisors, registry, hibernation, watchdog, lifecycle metrics | Property tests on strategies; killing a child restarts it within 50 ms |
 | ⬜ To do | 2.2 | Protocol | Diagnostics: negotiated protocol version | `proto` crate, envelope, codegen, golden files | `buf breaking` in CI; the fuzzer runs 10 min with no panic |
 | ⬜ To do | 2.3 | Gateway and sessions | Connection pill: **Connected · 12 ms**; reconnecting banner | WebSocket listener, Hello/Welcome/Heartbeat, `SessionActor` per connection under `SessionSupervisor` | 10k local connections stable; killing a SessionActor makes the client reconnect automatically |
 | ⬜ To do | 2.4 | Resume | Pill shows "Resumed" or "Resynced" after a blip | Session replay buffer, resume tokens | Toxiproxy 5 s cut → resume with 0 lost events |
-| ⬜ To do | 2.5 | Event bus (NATS JetStream) | Console **Events** tab: live tail, stream and consumer lag, DLQ with replay | Transactional outbox → relay → JetStream streams; durable consumers; core NATS for realtime; KV for membership | Kill the relay mid-batch → no lost or duplicated events; restart NATS → everything resumes |
-| ⬜ To do | 2.8 | Caching | Console **Cache** tab: hit ratio, evictions and memory per cache kind (L1 moka, L2 Valkey) | `cache` crate: L1 moka + L2 Valkey cache-aside, versioned keys, NATS `cache.inval.*` broadcasts, stampede protection, fail-open to Postgres | Change a profile → every node shows the new name in < 100 ms; stop Valkey → app keeps working (falls back to L1 + Postgres) |
-| ⬜ To do | 2.6 | Chaos controls | Console buttons: kill actor, add latency, crash subtree | `ops` context (dev/staging only, audited) | Nightly chaos suite green |
-| ⬜ To do | 2.7 | Durable jobs | Console **Jobs** tab: queues, counts by state, a job's attempts and errors, retry/cancel/discard buttons (our open replacement for "Oban Web") | `jobs` crate over Apalis + apalis-postgres: transactional enqueue, retries with backoff, cron, priorities, unique jobs, per-queue concurrency and rate limits, pruning; workers run under kernel supervisors | Enqueue in a rolled-back transaction → no job. Kill the node mid-job → the job is retried on another node. A cron "heartbeat" job is visible ticking in the UI |
+| ⬜ To do | 2.5 | Event bus (NATS JetStream) | OpenObserve **Events** dashboard (`deploy/openobserve/dashboards/events.json`): stream and consumer lag, DLQ size, lag alert; `kizuna ops events` live tail, `kizuna dlq ls` / `kizuna dlq replay` | Transactional outbox → relay → JetStream streams; durable consumers; core NATS for realtime; KV for membership | Kill the relay mid-batch → no lost or duplicated events; restart NATS → everything resumes |
+| ⬜ To do | 2.8 | Caching | OpenObserve **Cache** dashboard (`deploy/openobserve/dashboards/cache.json`): hit ratio, evictions and memory per cache kind (L1 moka, L2 Valkey) | `cache` crate: L1 moka + L2 Valkey cache-aside, versioned keys, NATS `cache.inval.*` broadcasts, stampede protection, fail-open to Postgres | Change a profile → every node shows the new name in < 100 ms; stop Valkey → app keeps working (falls back to L1 + Postgres) |
+| ⬜ To do | 2.6 | Chaos tooling | none (CLI and tests only): `tools/chaos` CLI kills an actor, adds latency (Toxiproxy), crashes a subtree; results in the nightly CI report | `ops` context (dev/staging only, audited) | Nightly chaos suite green |
+| ⬜ To do | 2.7 | Durable jobs | OpenObserve **Jobs** dashboard (`deploy/openobserve/dashboards/jobs.json`): queues, counts by state, failure alert; `kizuna jobs ls` / `kizuna jobs show` (a job's attempts and errors) and `kizuna jobs retry` / `cancel` / `discard` (our open replacement for "Oban Web") | `jobs` crate over Apalis + apalis-postgres: transactional enqueue, retries with backoff, cron, priorities, unique jobs, per-queue concurrency and rate limits, pruning; workers run under kernel supervisors | Enqueue in a rolled-back transaction → no job. Kill the node mid-job → the job is retried on another node. A cron "heartbeat" job is visible ticking in `kizuna jobs ls` and the Jobs dashboard |
 
 ### Phase 3: Identity (fake auth)
 
@@ -208,11 +208,11 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 15.1 | Small-box proof | Console: live connections, msgs/s, CPU, RSS, memory budget bars | `tools/loadgen` against the **1 vCPU / 2 GB** box | Published report meets every §1.4 target |
-| ⬜ To do | 15.2 | Graceful restart | Console "Restart node"; clients show nothing, or a short "Reconnecting" | `Control.Reconnect{jittered}` before shutdown; fast boot (< 2 s to ready) | Redeploy under load: 0 lost messages, 0 errors visible to users |
-| ⬜ To do | 15.3 | Game days | Console chaos scenarios | Kill the process, restart Postgres, fill the disk, exhaust memory, partition two cluster nodes | Runbooks written; recovery measured |
-| ⬜ To do | 15.4 | SLOs and alerts | Console SLO burn-rate widgets | Built-in SLO evaluator plus an alert webhook (to email/Slack/ntfy) | Burn-rate alert fires in a drill |
-| ⬜ To do | 15.5 | Cluster (same binary) | Console: nodes, channel placement map | `kizuna serve` × N: membership in NATS KV, routing by NATS request/reply, fan-out on NATS subjects, epoch-fenced ownership | `just cluster 3` locally; kill one of 3 nodes → channels re-homed, clients resumed < 5 s |
+| ⬜ To do | 15.1 | Small-box proof | OpenObserve **Capacity** dashboard (`deploy/openobserve/dashboards/capacity.json`): live connections, msgs/s, CPU, RSS, memory budget | `tools/loadgen` against the **1 vCPU / 2 GB** box | Published report meets every §1.4 target |
+| ⬜ To do | 15.2 | Graceful restart | Restart or redeploy from Dokploy; clients show nothing, or a short "Reconnecting" | `Control.Reconnect{jittered}` before shutdown; fast boot (< 2 s to ready) | Redeploy under load: 0 lost messages, 0 errors visible to users |
+| ⬜ To do | 15.3 | Game days | `tools/chaos` scenarios (staging), watched on the OpenObserve dashboards | Kill the process, restart Postgres, fill the disk, exhaust memory, partition two cluster nodes | Runbooks written; recovery measured |
+| ⬜ To do | 15.4 | SLOs and alerts | OpenObserve **SLO** dashboard (`deploy/openobserve/dashboards/slo.json`): burn-rate panels | Built-in SLO evaluator plus an alert webhook (to email/Slack/ntfy) | Burn-rate alert fires in a drill |
+| ⬜ To do | 15.5 | Cluster (same binary) | `kizuna ops nodes` / `kizuna ops placement`: nodes and channel placement; OpenObserve **Cluster** dashboard (`deploy/openobserve/dashboards/cluster.json`) | `kizuna serve` × N: membership in NATS KV, routing by NATS request/reply, fan-out on NATS subjects, epoch-fenced ownership | `just cluster 3` locally; kill one of 3 nodes → channels re-homed, clients resumed < 5 s |
 
 ### Phase 16: Production identity (unlocks real data)
 

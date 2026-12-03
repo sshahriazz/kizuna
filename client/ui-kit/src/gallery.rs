@@ -57,7 +57,7 @@ use crate::{
 };
 
 /// Gallery sections, in order (also the targets of the section index).
-pub const SECTIONS: [&str; 14] = [
+pub const SECTIONS: [&str; 16] = [
     "Colours",
     "Contrast",
     "Type",
@@ -72,6 +72,8 @@ pub const SECTIONS: [&str; 14] = [
     "People",
     "Status",
     "Virtual list",
+    "Lists, cards and chips",
+    "Text, badges and boxes",
 ];
 
 /// The demo list on the Keyboard page (type a letter to jump).
@@ -86,7 +88,7 @@ const CONTENT: &str = "Content";
 const INSPECTOR: &str = "Inspector";
 
 /// Elevations shown on the Depth page, with a short label.
-const DEPTH: [(Elevation, &str); 8] = [
+const DEPTH: [(Elevation, &str); 9] = [
     (Elevation::Raised, "Level 1 · raised"),
     (Elevation::Lifted, "Level 2 · lifted"),
     (Elevation::Overlay, "Level 3 · overlay"),
@@ -94,7 +96,8 @@ const DEPTH: [(Elevation, &str); 8] = [
     (Elevation::Drag, "Level 5 · drag"),
     (Elevation::Button, "Button"),
     (Elevation::Pressed, "Pressed"),
-    (Elevation::FocusGlow, "Focus glow"),
+    (Elevation::FocusGlow, "Focus glow (fields)"),
+    (Elevation::FocusRing, "Focus ring (controls)"),
 ];
 
 pub struct Gallery {
@@ -333,6 +336,12 @@ impl Gallery {
     }
 
     /// Opens or closes the ⌘/ sheet.
+    /// Scrolls section `index` to the top (as picking it in the index does).
+    pub fn show_section(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.scroll.scroll_to_item(index);
+        cx.notify();
+    }
+
     pub fn toggle_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sheet.toggle(|g: &mut Self| &mut g.sheet, window, cx);
     }
@@ -625,6 +634,8 @@ impl Gallery {
                         })
                         .when(!selected, |d| d.text_color(c.text_secondary))
                         .focus_glow_on(&theme, if selected { c.bg_selected } else { c.bg_hover })
+                        .active(|s| s.opacity(0.75))
+                        .cursor_pointer()
                         .on_click(move |_, _, cx| theme::set_preference(preference, cx))
                         .child(preference.label())
                     }),
@@ -703,6 +714,8 @@ impl Gallery {
                         )
                         .type_style(&typography::SMALL)
                         .when(self.inspector.is_some(), |d| d.bg(c.bg_selected))
+                        .active(|s| s.opacity(0.75))
+                        .cursor_pointer()
                         .on_click(cx.listener(|view, _, window, cx| {
                             view.toggle_inspector(window, cx);
                         }))
@@ -736,6 +749,7 @@ impl Gallery {
                     .aria_size_of_set(SECTIONS.len())
                     .type_style(&typography::SMALL)
                     .text_color(c.text_secondary)
+                    .active(move |s| s.bg(c.bg_pressed))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.scroll.scroll_to_item(i);
                         cx.notify();
@@ -768,6 +782,8 @@ impl Gallery {
             "h-people",
             "h-status",
             "h-virtual-list",
+            "h-collections",
+            "h-display",
         ];
         div()
             .id(("section", index))
@@ -1096,9 +1112,10 @@ impl Gallery {
             .justify_end()
             .p(px(space::S3))
             .rounded(px(radius::LG))
-            .when(elevation != Elevation::FocusGlow && !on_accent, |d| {
-                d.border_1().border_color(c.border_subtle)
-            })
+            .when(
+                !matches!(elevation, Elevation::FocusGlow | Elevation::FocusRing) && !on_accent,
+                |d| d.border_1().border_color(c.border_subtle),
+            )
             .bg(surface)
             .shadow(theme.shadow(elevation))
             .child(
@@ -1389,6 +1406,8 @@ impl Gallery {
                 .when(selected, |d| d.bg(c.bg_selected).text_color(c.text_primary))
                 .when(!selected, |d| d.text_color(c.text_secondary))
                 .focus_glow_on(&theme, if selected { c.bg_selected } else { c.bg_hover })
+                .active(|s| s.opacity(0.75))
+                .cursor_pointer()
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.opened_channel = Some(i);
                     cx.notify();
@@ -1626,6 +1645,8 @@ impl Render for Gallery {
             self.section(11, &theme, self.people(cx)),
             self.section(12, &theme, self.status(cx)),
             self.section(13, &theme, self.virtual_list(cx)),
+            self.section(14, &theme, self.collections(cx)),
+            self.section(15, &theme, self.display(cx)),
         ];
         let wide = self.size_class == SizeClass::Wide;
         // Beside the content when wide, below it otherwise.
@@ -2110,6 +2131,35 @@ mod tests {
     }
 
     #[gpui::test]
+    fn every_kit_surface_answers_a_click_and_disabled_ones_do_not(cx: &mut TestAppContext) {
+        let (view, cx) = open_tall(cx);
+        let pressed = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            parts(view, cx, |p| p.pressed.as_ref().map(ToString::to_string)).unwrap_or_default()
+        };
+        for (selector, said) in [
+            ("li-line", "Pressed One line (36 px)"),
+            ("card-plain", "Pressed a card"),
+            ("chip-off", "Pressed Has links"),
+            ("chip-theirs", "Pressed 👀"),
+            ("seg-c", "Pressed Deny"),
+            ("sw-b", "Pressed Teal"),
+        ] {
+            let at = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(at, gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert_eq!(pressed(&view, cx), said, "{selector}");
+        }
+        let disabled = cx.debug_bounds("li-disabled").expect("drawn").center();
+        cx.simulate_click(disabled, gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(
+            pressed(&view, cx),
+            "Pressed Teal",
+            "a disabled row ignores clicks"
+        );
+    }
+
+    #[gpui::test]
     fn buttons_work_by_keyboard_and_disabled_or_loading_ones_ignore_presses(
         cx: &mut TestAppContext,
     ) {
@@ -2547,7 +2597,7 @@ mod tests {
             walk(&view, cx, "down", 2),
             ["section:Contrast", "section:Type"]
         );
-        assert_eq!(key(&view, cx, "end"), "section:Virtual list");
+        assert_eq!(key(&view, cx, "end"), "section:Text, badges and boxes");
         assert_eq!(key(&view, cx, "m"), "section:Motion", "type-ahead");
         assert_eq!(key(&view, cx, "home"), "section:Colours");
         assert_eq!(

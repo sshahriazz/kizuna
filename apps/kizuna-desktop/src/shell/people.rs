@@ -172,8 +172,6 @@ impl ShellView {
             Picked::Other => {
                 if id == "settings" {
                     self.open_settings(None, window, cx);
-                } else if id == "console" {
-                    self.open_console(None, window, cx);
                 } else if id == "dnd:schedule" {
                     self.open_dnd_schedule(window, cx);
                 } else if id == "sign-out" {

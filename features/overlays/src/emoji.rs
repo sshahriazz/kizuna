@@ -10,21 +10,21 @@
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, Global, InteractiveElement, IntoElement, ParentElement, Render, Role, ScrollHandle,
+    Global, InteractiveElement, IntoElement, ParentElement, Render, Role, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, actions, div,
     prelude::*, px,
 };
 use kizuna_ui_kit::choice::select_button;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen::{self, ScreenState};
 use kizuna_ui_kit::text_editor::MoveDown;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, Shortcut, TextEditor, TextEditorEvent, TypographyExt, typography,
-};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, Shortcut, TextEditor, TextEditorEvent};
+use kizuna_ui_kit::{text, toolbar};
 
 use crate::mock::{self, EMOJI, Emoji, EmojiCategory, SkinTone};
 
@@ -365,40 +365,17 @@ impl EmojiPicker {
                 let handle = self.tabs.handle(i);
                 let cat = *cat;
                 focus::name(&handle, format!("tab:{}", cat.label()), cx);
-                div()
-                    .id(("emoji-tab", i))
+                list_item(("emoji-tab", i), Role::Tab, cat.label())
+                    .density(Density::Nav)
+                    .selected(on)
                     .debug_selector(move || format!("emoji-tab-{}", cat.label()))
-                    .track_focus(&handle)
-                    .role(Role::Tab)
-                    .aria_label(cat.label())
-                    .aria_selected(on)
+                    .focusable(&handle)
                     .aria_position_in_set(i + 1)
                     .aria_size_of_set(EmojiCategory::ALL.len())
-                    .relative()
-                    .flex_none()
-                    .size(px(32.0))
-                    .flex()
-                    .items_center()
+                    .w(px(32.0))
                     .justify_center()
-                    .rounded_t(px(radius::MD))
-                    .cursor_pointer()
-                    .when(!on, |d| d.opacity(0.7))
-                    .hover(|s| s.bg(c.bg_hover).opacity(1.0))
-                    .focus_glow(&theme)
                     .on_click(cx.listener(move |v, _, _, cx| v.set_category(cat, cx)))
                     .child(div().text_size(px(16.0)).child(cat.glyph()))
-                    .when(on, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .bottom_0()
-                                .left(px(space::S1))
-                                .right(px(space::S1))
-                                .h(px(2.0))
-                                .rounded_full()
-                                .bg(c.accent_solid),
-                        )
-                    })
             })
             .collect();
         focus::roving(
@@ -429,7 +406,6 @@ impl Render for EmojiPicker {
         self.grid.sync(window);
         self.tabs.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let searching = !self.query(cx).trim().is_empty();
         let heading = if searching {
             "Search results"
@@ -447,24 +423,13 @@ impl Render for EmojiPicker {
                 let glyph = self.glyph(e);
                 focus::name(&handle, format!("emoji:{}", e.name), cx);
                 let name = e.name;
-                div()
-                    .id(("emoji", i))
+                list_item(("emoji", i), Role::ListItem, e.name)
                     .debug_selector(move || format!("emoji-{name}"))
-                    .track_focus(&handle)
-                    .role(Role::ListItem)
-                    .aria_label(e.name)
+                    .focusable(&handle)
                     .aria_position_in_set(i + 1)
                     .aria_size_of_set(total)
-                    .flex_none()
-                    .size(px(CELL))
-                    .flex()
-                    .items_center()
+                    .w(px(CELL))
                     .justify_center()
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .text_size(px(22.0))
-                    .hover(|s| s.bg(c.bg_hover))
-                    .focus_glow(&theme)
                     .on_hover(cx.listener(move |v, on: &bool, _, cx| {
                         if *on {
                             v.hovered = Some(i);
@@ -472,7 +437,7 @@ impl Render for EmojiPicker {
                         }
                     }))
                     .on_click(cx.listener(move |v, _, _, cx| v.pick(i, cx)))
-                    .child(glyph)
+                    .child(div().text_size(px(22.0)).child(glyph))
             })
             .collect();
         let grid = focus::roving(
@@ -505,19 +470,14 @@ impl Render for EmojiPicker {
         );
         let active = self.active(window);
         let tone_glyph = self.tone.apply("✋");
-        let footer = div()
-            .flex()
-            .items_center()
-            .gap(px(space::S2))
-            .pt(px(space::S2))
-            .border_t_1()
-            .border_color(c.border_subtle)
+        let footer = toolbar::action_bar(None, &theme)
             .child(
                 div()
                     .id("emoji-active")
                     .role(Role::Status)
                     .aria_label(active.map_or(SharedString::default(), |e| e.name.into()))
-                    .flex_1()
+                    // Takes the room the bar's own (empty) text slot would.
+                    .w_full()
                     .min_w_0()
                     .flex()
                     .items_center()
@@ -526,31 +486,15 @@ impl Render for EmojiPicker {
                         active.map(|e| div().flex_none().text_size(px(24.0)).child(self.glyph(e))),
                     )
                     .children(active.map(|e| {
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::SMALL)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(c.text_primary)
-                                    .child(e.name),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(
-                                        e.keywords
-                                            .iter()
-                                            .map(|k| format!(":{k}:"))
-                                            .collect::<Vec<_>>()
-                                            .join(" "),
-                                    ),
-                            )
+                        text::two_lines(
+                            e.name,
+                            e.keywords
+                                .iter()
+                                .map(|k| format!(":{k}:"))
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                            &theme,
+                        )
                     })),
             )
             .child(
@@ -585,17 +529,12 @@ impl Render for EmojiPicker {
             .on_action(cx.listener(|v, _: &MoveDown, w, cx| v.enter_grid(w, cx)))
             .child(self.field.clone())
             .child(self.tabs(cx))
-            .child(
-                div()
-                    .id("emoji-heading")
-                    .role(Role::Heading)
-                    .aria_level(3)
-                    .aria_label(heading)
-                    .type_style(&typography::CAPTION)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(c.text_muted)
-                    .child(heading),
-            )
+            .child(kizuna_ui_kit::heading::group_label(
+                "emoji-heading",
+                heading,
+                3,
+                &theme,
+            ))
             .child(
                 div().h(px(5.0 * CELL + 4.0 * space::S0_5)).child(
                     screen::frame("overlays.emoji", "emoji", cx)

@@ -74,6 +74,10 @@ pub struct Button {
     filled: bool,
     disabled: bool,
     loading: bool,
+    leading: Option<Icon>,
+    trailing: Option<Icon>,
+    /// `Some`: a toggle (`aria-pressed`); `Some(true)` shows it on.
+    toggled: Option<bool>,
     on_click: Option<OnClick>,
 }
 
@@ -89,7 +93,7 @@ pub fn button(
     let c = theme.colors;
     let (bg, fg, hover_bg) = match style {
         ButtonStyle::Primary => (c.accent_solid, c.text_on_accent, c.accent_solid_hover),
-        ButtonStyle::Secondary => (c.bg_hover, c.text_primary, c.bg_selected),
+        ButtonStyle::Secondary => (c.bg_control, c.text_primary, c.bg_pressed),
         ButtonStyle::Ghost => (gpui::transparent_black(), c.text_primary, c.bg_hover),
         ButtonStyle::Danger => (c.danger_solid, c.text_on_danger, c.danger_solid_hover),
     };
@@ -128,6 +132,9 @@ pub fn button(
         filled,
         disabled: false,
         loading: false,
+        leading: None,
+        trailing: None,
+        toggled: None,
         on_click: None,
     }
 }
@@ -167,6 +174,9 @@ pub fn icon_button(
         filled: false,
         disabled: false,
         loading: false,
+        leading: None,
+        trailing: None,
+        toggled: None,
         on_click: None,
     }
 }
@@ -195,6 +205,24 @@ impl Button {
         self
     }
 
+    /// The name a screen reader says (and tests find), when the visible label
+    /// is a short verb in a row: "Revoke" on screen, "Revoke invite K7Q2" spoken.
+    #[must_use]
+    pub fn spoken(mut self, name: impl Into<SharedString>) -> Self {
+        let name = name.into();
+        self.name = format!("button:{name}").into();
+        self.base = self.base.aria_label(name);
+        self
+    }
+
+    /// A toggle (`aria-pressed`), on or off: a button that opens a pane
+    /// and shows while the pane is open (a header's "Channel details").
+    #[must_use]
+    pub fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
+        self
+    }
+
     /// 28 px tall (compact density, inside banners and toolbars).
     #[must_use]
     pub fn compact(mut self) -> Self {
@@ -203,6 +231,21 @@ impl Button {
         } else {
             self.base.h(px(COMPACT_HEIGHT)).px(px(space::S2))
         };
+        self
+    }
+
+    /// An icon before the label, in the label's colour (a count: "👥 14").
+    #[must_use]
+    pub fn leading_icon(mut self, icon: Icon) -> Self {
+        self.leading = Some(icon);
+        self
+    }
+
+    /// An icon after the label (a select's chevron), in the secondary text
+    /// colour.
+    #[must_use]
+    pub fn trailing_icon(mut self, icon: Icon) -> Self {
+        self.trailing = Some(icon);
         self
     }
 
@@ -250,8 +293,29 @@ impl RenderOnce for Button {
             filled,
             disabled,
             loading,
+            leading,
+            trailing,
+            toggled,
             on_click,
         } = self;
+        // A toggle that is on (a pane's button while the pane is open) sits
+        // on `bg-selected`; hover keeps it and pressing deepens it.
+        let on = toggled == Some(true) && !filled;
+        let (hover_bg, glow_on) = if on {
+            (theme.colors.bg_selected, theme.colors.bg_selected)
+        } else {
+            (hover_bg, glow_on)
+        };
+        if let Some(t) = toggled {
+            base = base.aria_toggled(if t {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            });
+        }
+        if on {
+            base = base.bg(theme.colors.bg_selected);
+        }
         base = base.group(GROUP).a11y_synthetic_children(move |b| {
             let node = b.parent_node();
             if disabled {
@@ -269,6 +333,13 @@ impl RenderOnce for Button {
             base = base.track_focus(&focus).focus_glow_on(&theme, glow_on);
             if !loading {
                 let pressed = filled.then(|| theme.shadow(Elevation::Pressed));
+                // Pressing goes one state deeper than hovering (filled
+                // buttons deepen their own colour; the rest add a layer).
+                let active_bg = if filled {
+                    hover_bg
+                } else {
+                    hover_bg.blend(theme.colors.bg_pressed.opacity(0.6))
+                };
                 base = base
                     .cursor_pointer()
                     .hover(move |s| {
@@ -279,7 +350,7 @@ impl RenderOnce for Button {
                         }
                     })
                     .active(move |s| {
-                        let s = s.bg(hover_bg).top(px(1.0));
+                        let s = s.bg(active_bg).top(px(1.0));
                         match pressed.clone() {
                             Some(shadow) => s.shadow(shadow),
                             None => s,
@@ -291,7 +362,20 @@ impl RenderOnce for Button {
             }
         }
         let shown = match content {
-            Content::Label(label) => div().child(label).into_any_element(),
+            Content::Label(label) => div()
+                .flex()
+                .items_center()
+                .gap(px(space::S1_5))
+                .min_w_0()
+                // With a trailing icon (a select) the label sits left and
+                // the icon right, however wide the button is.
+                .when(trailing.is_some(), |d| d.flex_1().justify_between())
+                .when_some(leading, |d, i| d.child(icon::icon(i, fg)))
+                .child(div().min_w_0().truncate().child(label))
+                .when_some(trailing, |d, i| {
+                    d.child(icon::icon(i, theme.colors.text_secondary))
+                })
+                .into_any_element(),
             Content::Icon(i) => icon::icon(i, fg)
                 .when_some(hover_fg.filter(|_| !disabled && !loading), |svg, hover| {
                     svg.group_hover(GROUP, move |s| s.text_color(hover))

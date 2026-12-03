@@ -1,247 +1,19 @@
-//! What the settings pages share: their layout (a scrolling column with a
-//! title), section headings, chips, select buttons that open a menu, and
-//! the confirmation dialog destructive actions ask with.
+//! What the settings pages share that the kit does not have: the
+//! confirmation dialog destructive actions ask with, the small form inside
+//! one, and a removable list of chips picked from a menu.
 
 use gpui::{
-    AnyView, App, Bounds, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable,
-    FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::*, px,
+    AnyView, App, Context, Div, ElementId, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div,
+    prelude::*, px,
 };
 use kizuna_ui_kit::button::ButtonStyle;
-use kizuna_ui_kit::choice::select_button;
-use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
-use kizuna_ui_kit::overlay::{Dialog, DialogAction, DialogEvent, Kind, Shape, Slot, TriggerBounds};
-use kizuna_ui_kit::scroll::scrollbar;
-use kizuna_ui_kit::tokens::{layout, radius, space};
-use kizuna_ui_kit::{ActiveTheme, TextEditor, Theme, TypographyExt, form, typography};
-
-/// A page's body: a scrolling column, as wide as text reads well.
-pub fn body(id: &'static str, scroll: &ScrollHandle, content: impl IntoElement) -> Div {
-    div()
-        .relative()
-        .flex_1()
-        .min_h_0()
-        .child(
-            div()
-                .id(id)
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(scroll)
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(px(layout::READING_MAX))
-                        .px(px(space::S8))
-                        .py(px(space::S6))
-                        .flex()
-                        .flex_col()
-                        .gap(px(space::S6))
-                        .child(content),
-                ),
-        )
-        .child(scrollbar(
-            ElementId::Name(format!("{id}-scrollbar").into()),
-            scroll,
-        ))
-}
-
-/// A page's title (a level-2 heading) and one or two sentences about it.
-pub fn title(
-    id: &'static str,
-    title: impl Into<SharedString>,
-    intro: impl Into<SharedString>,
-    theme: &Theme,
-) -> Div {
-    let title = title.into();
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(space::S1))
-        .child(
-            div()
-                .id(ElementId::Name(format!("{id}-title").into()))
-                .role(Role::Heading)
-                .aria_level(2)
-                .aria_label(title.clone())
-                .type_style(&typography::TITLE_2)
-                .text_color(theme.colors.text_primary)
-                .child(title),
-        )
-        .child(form::hint(
-            ElementId::Name(format!("{id}-intro").into()),
-            intro,
-            theme,
-        ))
-}
-
-/// A section's heading (level 3).
-pub fn section(
-    id: &'static str,
-    title: impl Into<SharedString>,
-    theme: &Theme,
-) -> impl IntoElement {
-    let title = title.into();
-    div()
-        .id(id)
-        .role(Role::Heading)
-        .aria_level(3)
-        .aria_label(title.clone())
-        .type_style(&typography::BODY_STRONG)
-        .text_color(theme.colors.text_primary)
-        .child(title)
-}
-
-/// A bordered box around a group of rows.
-pub fn card(theme: &Theme) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .rounded(px(radius::LG))
-        .border_1()
-        .border_color(theme.colors.border_subtle)
-        .bg(theme.colors.bg_raised)
-}
-
-/// One row of a [`card`]: rule above all but the first.
-pub fn row(first: bool, theme: &Theme) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(space::S3))
-        .px(px(space::S4))
-        .py(px(space::S2))
-        .min_h(px(48.0))
-        .when(!first, |d| {
-            d.border_t_1().border_color(theme.colors.border_subtle)
-        })
-}
-
-/// Small text in a muted colour.
-pub fn muted(text: impl Into<SharedString>, theme: &Theme) -> Div {
-    div()
-        .type_style(&typography::SMALL)
-        .text_color(theme.colors.text_muted)
-        .child(text.into())
-}
-
-/// A small rounded label; with a dot of `dot` (a role's colour) before it.
-pub fn chip(text: impl Into<SharedString>, dot: Option<gpui::Hsla>, theme: &Theme) -> Div {
-    let c = theme.colors;
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(px(space::S1))
-        .px(px(space::S2))
-        .py(px(space::S0_5))
-        .rounded_full()
-        .border_1()
-        .border_color(c.border_subtle)
-        .bg(c.bg_app)
-        .type_style(&typography::CAPTION)
-        .text_color(c.text_secondary)
-        .children(dot.map(|d| div().size(px(8.0)).rounded_full().bg(d)))
-        .child(text.into())
-}
-
-/// A status label: "Active", "Banned", "Timed out until 12:20".
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Neutral,
-    Good,
-    Warning,
-    Danger,
-}
-
-pub fn status(text: impl Into<SharedString>, tone: Tone, theme: &Theme) -> Div {
-    let c = theme.colors;
-    let (fg, dot) = match tone {
-        Tone::Neutral => (c.text_muted, c.presence_offline),
-        Tone::Good => (c.success_text, c.success),
-        Tone::Warning => (c.warning_text, c.warning),
-        Tone::Danger => (c.danger_text, c.danger),
-    };
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(px(space::S1))
-        .type_style(&typography::CAPTION)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(fg)
-        .child(div().size(px(6.0)).rounded_full().bg(dot))
-        .child(text.into())
-}
-
-// ── selects ─────────────────────────────────────────────────────────────────
-
-/// A select: the button reading its value and where it was drawn (its menu
-/// opens below it, from the keyboard too).
-pub struct Picker {
-    pub focus: FocusHandle,
-    pub at: TriggerBounds,
-}
-
-impl Picker {
-    pub fn new(cx: &mut App) -> Self {
-        Self {
-            focus: cx.focus_handle().tab_stop(true),
-            at: TriggerBounds::default(),
-        }
-    }
-
-    /// The button, named "`label`: `value`".
-    pub fn render(
-        &self,
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        value: impl Into<SharedString>,
-        open: bool,
-        theme: &Theme,
-        on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Div {
-        div()
-            .relative()
-            .flex_none()
-            .child(
-                select_button(id, label, value, &self.focus, theme)
-                    .aria_expanded(open)
-                    .on_click(on_click),
-            )
-            .child(self.at.track())
-    }
-}
-
-/// Opens a menu named `label` below `at` in `slot` of view `V`; `on_pick`
-/// gets the picked item's id, then the menu closes (focus goes back).
-#[allow(clippy::too_many_arguments)]
-pub fn open_menu<V: 'static>(
-    view: &mut V,
-    slot: fn(&mut V) -> &mut Slot<ContextMenu>,
-    label: impl Into<SharedString>,
-    items: Vec<MenuItem>,
-    at: Bounds<Pixels>,
-    window: &mut Window,
-    cx: &mut Context<V>,
-    on_pick: impl Fn(&mut V, &str, &mut Window, &mut Context<V>) + 'static,
-) {
-    let label = label.into();
-    let menu = slot(view).open(
-        Kind::Menu,
-        slot,
-        move |window, cx| ContextMenu::below(label, items, at, window, cx),
-        window,
-        cx,
-    );
-    let picked = cx.subscribe_in(&menu, window, move |v, _, e: &MenuEvent, window, cx| {
-        let MenuEvent::Pick(id) = e;
-        let id = id.clone();
-        slot(v).close(window, cx);
-        on_pick(v, &id, window, cx);
-        cx.notify();
-    });
-    slot(view).keep(picked);
-}
+use kizuna_ui_kit::chip::removable_chip;
+use kizuna_ui_kit::choice::Select;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
+use kizuna_ui_kit::overlay::{Dialog, DialogAction, DialogEvent, Kind, Shape, Slot};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, Theme, form};
 
 // ── confirmations ───────────────────────────────────────────────────────────
 
@@ -332,7 +104,7 @@ struct Choice {
     label: &'static str,
     options: &'static [&'static str],
     chosen: usize,
-    picker: Picker,
+    picker: Select,
 }
 
 /// A small form for a confirmation: selects (a duration, how much history
@@ -357,7 +129,7 @@ impl ActionForm {
                     label,
                     options,
                     chosen,
-                    picker: Picker::new(cx),
+                    picker: Select::new(cx),
                 })
                 .collect(),
             reason: reason.then(|| {
@@ -395,7 +167,7 @@ impl ActionForm {
             .collect();
         let at = choice.picker.at.get();
         let label = choice.label;
-        open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             label,
@@ -469,14 +241,14 @@ impl Render for ActionForm {
 /// that can each be removed.
 pub struct Chips {
     pub items: Vec<(&'static str, FocusHandle)>,
-    pub add: Picker,
+    pub add: Select,
 }
 
 impl Chips {
     pub fn new(ids: &[&'static str], cx: &mut App) -> Self {
         let mut chips = Self {
             items: Vec::new(),
-            add: Picker::new(cx),
+            add: Select::new(cx),
         };
         for id in ids {
             chips.toggle(id, cx);
@@ -527,37 +299,18 @@ pub fn chips<V: 'static>(
     on_remove: OnChip<V>,
     on_add: OnAdd<V>,
 ) -> Div {
-    let c = theme.colors;
     let items: Vec<_> = chips
         .items
         .iter()
         .enumerate()
         .map(|(i, (chip, handle))| {
             let chip = *chip;
-            let name = name_of(chip);
-            div()
-                .flex()
-                .items_center()
-                .gap(px(space::S0_5))
-                .pl(px(space::S2))
-                .rounded_full()
-                .border_1()
-                .border_color(c.border_subtle)
-                .bg(c.bg_app)
-                .type_style(&typography::SMALL)
-                .text_color(c.text_primary)
-                .child(name.clone())
-                .child(
-                    kizuna_ui_kit::button::icon_button(
-                        ElementId::NamedInteger(format!("{id}-remove").into(), i as u64),
-                        kizuna_ui_kit::icon::Icon::X,
-                        format!("Remove {name}"),
-                        handle,
-                        theme,
-                    )
-                    .compact()
-                    .on_click(cx.listener(move |v, _, w, cx| on_remove(v, chip, w, cx))),
-                )
+            removable_chip(
+                ElementId::NamedInteger(format!("{id}-remove").into(), i as u64),
+                name_of(chip),
+            )
+            .focusable(handle)
+            .on_click(cx.listener(move |v, _, w, cx| on_remove(v, chip, w, cx)))
         })
         .collect();
     let add = div()
@@ -567,7 +320,7 @@ pub fn chips<V: 'static>(
             kizuna_ui_kit::button::button(
                 ElementId::Name(format!("{id}-add").into()),
                 add_label,
-                ButtonStyle::Ghost,
+                ButtonStyle::Secondary,
                 &chips.add.focus,
                 theme,
             )

@@ -9,17 +9,20 @@
 //! the name and URL fields. Then **Continue** (Enter in a field too).
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::*, px,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::*, px,
 };
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card::card;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{Elevation, radius, space};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, TextEditor, TextEditorEvent, Theme, TypographyExt, form, typography,
+    ActiveTheme, TextEditor, TextEditorEvent, Theme, form, heading, layout, media, screen, text,
+    typography,
 };
 
 use crate::model::{AgentInfo, Agents, CATALOGUE, catalogue};
@@ -53,6 +56,7 @@ pub fn url_problem(url: &str) -> Option<&'static str> {
 
 pub struct ConnectAgent {
     model: Entity<Agents>,
+    scroll: ScrollHandle,
     cards: RovingList,
     selected: usize,
     name: Entity<TextEditor>,
@@ -93,6 +97,7 @@ impl ConnectAgent {
         ];
         Self {
             model: model.clone(),
+            scroll: ScrollHandle::new(),
             cards: RovingList::new(labels, true, cx),
             selected: 0,
             name,
@@ -190,88 +195,51 @@ impl ConnectAgent {
         let connected = ix < CUSTOM && self.model.read(cx).is_connected(&name);
         let handle = self.cards.handle(ix);
         focus::name(&handle, format!("agent:{name}"), cx);
-        div()
-            .id(("agent-card", ix))
-            .debug_selector(move || format!("agent-card-{ix}"))
-            .track_focus(&handle)
-            .role(Role::RadioButton)
-            .aria_label(format!(
+        card(
+            ("agent-card", ix),
+            Role::RadioButton,
+            format!(
                 "{name}, {maker}{}. {description}",
                 if connected { ", connected" } else { "" }
-            ))
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            .aria_position_in_set(ix + 1)
-            .aria_size_of_set(CUSTOM + 1)
-            .w(px(260.0))
-            .flex()
-            .flex_col()
-            .gap(px(space::S2))
-            .p(px(space::S4))
-            .rounded(px(radius::LG))
-            .bg(if on { c.accent_subtle } else { c.bg_raised })
-            .border_1()
-            .border_color(if on { c.accent_solid } else { c.border_subtle })
-            .shadow(theme.shadow(Elevation::Raised))
-            .cursor_pointer()
-            .hover(|s| s.border_color(c.border_strong))
-            .focus_glow_on(theme, if on { c.accent_subtle } else { c.bg_raised })
-            .on_click(cx.listener(move |v, _, _, cx| v.choose(ix, cx)))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(32.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(radius::MD))
-                            .bg(c.bg_hover)
-                            .child(icon::icon(
-                                if ix < CUSTOM { Icon::User } else { Icon::Plus },
-                                c.accent_text,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(div().type_style(&typography::BODY_STRONG).child(name))
-                            .child(
-                                div()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(maker),
-                            ),
-                    )
-                    .when(on, |d| {
-                        d.child(icon::icon(Icon::CircleCheck, c.accent_text))
-                    }),
-            )
-            .child(
-                div()
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_secondary)
-                    .child(description),
-            )
-            .when(connected, |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::S1))
-                        .type_style(&typography::CAPTION)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c.success_text)
-                        .child(icon::icon(Icon::Check, c.success))
-                        .child("Connected: continue to change its access"),
+            ),
+        )
+        .checked(on)
+        .debug_selector(move || format!("agent-card-{ix}"))
+        .focusable(&handle)
+        .aria_position_in_set(ix + 1)
+        .aria_size_of_set(CUSTOM + 1)
+        .w(px(260.0))
+        .on_click(cx.listener(move |v, _, _, cx| v.choose(ix, cx)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::S2))
+                .child(media::icon_tile(
+                    if ix < CUSTOM { Icon::User } else { Icon::Plus },
+                    32.0,
+                    Tone::Accent,
+                    false,
+                    theme,
+                ))
+                .child(text::two_lines(name, maker, theme))
+                .when(on, |d| {
+                    d.child(icon::icon(Icon::CircleCheck, c.accent_text))
+                }),
+        )
+        .child(text::secondary(description, theme))
+        .when(connected, |d| {
+            // A definite width, so the line wraps inside the card.
+            d.child(
+                badge::status(
+                    "Connected: continue to change its access",
+                    Tone::Good,
+                    theme,
                 )
-            })
+                .w_full()
+                .min_w_0(),
+            )
+        })
     }
 }
 
@@ -279,18 +247,12 @@ impl Render for ConnectAgent {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.cards.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let cards: Vec<_> = (0..=CUSTOM)
             .map(|i| self.card(i, &theme, cx).into_any_element())
             .collect();
         let picker = focus::roving(
-            div()
-                .id("agent-cards")
+            layout::grid("agent-cards", "Agent")
                 .role(Role::RadioGroup)
-                .aria_label("Agent")
-                .flex()
-                .flex_wrap()
-                .gap(px(space::S3))
                 .children(cards),
             Axis::Both,
             |v: &mut Self| &mut v.cards,
@@ -298,31 +260,30 @@ impl Render for ConnectAgent {
             cx,
         );
         let custom = self.selected == CUSTOM;
-        div()
-            .size_full()
+        let content = div()
             .flex()
             .flex_col()
-            .child(screen::header("connect-heading", "Connect agent", 2, &theme))
+            .gap(px(space::S6))
+            .child(heading::title(
+                "connect-heading",
+                "Connect agent",
+                2,
+                &typography::TITLE_2,
+                &theme,
+            ))
             .child(
                 screen::frame("agents.connect", "agents", cx)
-                    .flex_1()
-                    .min_h_0()
+                    .h_auto()
                     .denied("Connecting agents needs the Manage agents permission. Ask a workspace admin.")
                     .child(
                         div()
-                            .id("connect-scroll")
-                            .size_full()
-                            .overflow_y_scroll()
                             .flex()
                             .flex_col()
                             .gap(px(space::S4))
-                            .p(px(space::S4))
-                            .child(
-                                div()
-                                    .type_style(&typography::BODY)
-                                    .text_color(c.text_secondary)
-                                    .child("Agents act in the workspace with only the access you grant on the next screen. You can pause or stop them at any time."),
-                            )
+                            .child(text::secondary(
+                                "Agents act in the workspace with only the access you grant on the next screen. You can pause or stop them at any time.",
+                                &theme,
+                            ))
                             .child(picker)
                             .when(custom, |d| {
                                 d.child(
@@ -351,6 +312,11 @@ impl Render for ConnectAgent {
                                 ),
                             ),
                     ),
-            )
+            );
+        div().size_full().flex().flex_col().child(page_body(
+            "connect-scroll",
+            &self.scroll,
+            content,
+        ))
     }
 }

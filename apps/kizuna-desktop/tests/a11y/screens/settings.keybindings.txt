@@ -27,9 +27,11 @@ Window "Kizuna"
     Button "Reset"
     List "Shortcuts"
       Group "General"
+        Heading "General" · level 3
         ListItem "Show keyboard shortcuts: ⌘/" · 1 of 105 · focusable
         ListItem "Close or go back: Esc" · 2 of 105 · focusable
       Group "Lists, menus and options"
+        Heading "Lists, menus and options" · level 3
         ListItem "Open the context menu: ⇧F10" · 3 of 105 · focusable
         ListItem "Open the context menu (Menu key): not set" · 4 of 105 · focusable
         ListItem "Next item: ↓" · 5 of 105 · focusable
@@ -45,21 +47,25 @@ Window "Kizuna"
         ListItem "Emoji picker: a row up: ↑" · 15 of 105 · focusable
         ListItem "Emoji picker: a row down: ↓" · 16 of 105 · focusable
       Group "Moving around"
+        Heading "Moving around" · level 3
         ListItem "Next control: ⇥" · 17 of 105 · focusable
         ListItem "Previous control: ⇧⇥" · 18 of 105 · focusable
         ListItem "Next pane: F6" · 19 of 105 · focusable
         ListItem "Previous pane: ⇧F6" · 20 of 105 · focusable
       Group "Accessibility"
+        Heading "Accessibility" · level 3
         ListItem "Bigger text: ⌘=" · 21 of 105 · focusable
         ListItem "Smaller text: ⌘-" · 22 of 105 · focusable
         ListItem "Text size as the system's: ⌘0" · 23 of 105 · focusable
         ListItem "Accessibility inspector: ⌥⌘I" · 24 of 105 · focusable
       Group "Layout"
+        Heading "Layout" · level 3
         ListItem "Show or hide the sidebar: ⇧⌘D" · 25 of 105 · focusable
         ListItem "Show or hide the right panel: ⌘." · 26 of 105 · focusable
         ListItem "Move a workspace up the rail: ⌥⇧↑" · 27 of 105 · focusable
         ListItem "Move a workspace down the rail: ⌥⇧↓" · 28 of 105 · focusable
       Group "Text editing"
+        Heading "Text editing" · level 3
         ListItem "Previous character: ←" · 29 of 105 · focusable
         ListItem "Next character: →" · 30 of 105 · focusable
         ListItem "Line above: ↑" · 31 of 105 · focusable
@@ -97,6 +103,7 @@ Window "Kizuna"
         ListItem "Undo: ⌘Z" · 63 of 105 · focusable
         ListItem "Redo: ⇧⌘Z" · 64 of 105 · focusable
       Group "Formatting"
+        Heading "Formatting" · level 3
         ListItem "Bold: ⌘B" · 65 of 105 · focusable
         ListItem "Italic: ⌘I" · 66 of 105 · focusable
         ListItem "Strikethrough: ⇧⌘X" · 67 of 105 · focusable
@@ -108,17 +115,21 @@ Window "Kizuna"
         ListItem "Code block: ⌥⇧⌘C" · 73 of 105 · focusable
         ListItem "Add or edit link: ⇧⌘U" · 74 of 105 · focusable
       Group "Blocks and menus"
+        Heading "Blocks and menus" · level 3
         ListItem "Move block up: ⌥⇧↑" · 75 of 105 · focusable
         ListItem "Move block down: ⌥⇧↓" · 76 of 105 · focusable
         ListItem "Duplicate block: ⌘D" · 77 of 105 · focusable
         ListItem "Move to the formatting toolbar: ⌥F10" · 78 of 105 · focusable
       Group "Application"
+        Heading "Application" · level 3
         ListItem "Quit Kizuna: ⌘Q" · 79 of 105 · focusable
         ListItem "Open the Gallery: ⇧⌘G" · 80 of 105 · focusable
         ListItem "Server status and diagnostics: not set" · 81 of 105 · focusable
       Group "Developer"
+        Heading "Developer" · level 3
         ListItem "Go to a screen: ⌥⌘O" · 82 of 105 · focusable
       Group "Going places"
+        Heading "Going places" · level 3
         ListItem "All threads: ⇧⌘A" · 83 of 105 · focusable
         ListItem "All direct messages: ⇧⌘K" · 84 of 105 · focusable
         ListItem "Inbox: ⇧⌘I" · 85 of 105 · focusable
@@ -127,6 +138,7 @@ Window "Kizuna"
         ListItem "Settings: ⌘," · 88 of 105 · focusable
         ListItem "New message: ⌘N" · 89 of 105 · focusable
       Group "Messages"
+        Heading "Messages" · level 3
         ListItem "Open a message's actions: ↩" · 90 of 105 · focusable
         ListItem "Reply: R" · 91 of 105 · focusable
         ListItem "Reply in thread: T" · 92 of 105 · focusable
@@ -137,8 +149,10 @@ Window "Kizuna"
         ListItem "Delete your message: ⌦" · 97 of 105 · focusable
         ListItem "Delete your message: ⌫" · 98 of 105 · focusable
       Group "Inbox"
+        Heading "Inbox" · level 3
         ListItem "Mark read or unread: M" · 99 of 105 · focusable
       Group "Workspace settings"
+        Heading "Workspace settings" · level 3
         ListItem "Move a role up: ⌥⇧↑" · 100 of 105 · focusable
         ListItem "Move a role down: ⌥⇧↓" · 101 of 105 · focusable
         ListItem "Cell above: ↑" · 102 of 105 · focusable

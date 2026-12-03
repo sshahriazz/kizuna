@@ -8,16 +8,16 @@
 //! then **Sign out of all other sessions**.
 
 use gpui::{
-    App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    App, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
+    SharedString, Styled, Window, div, prelude::*,
 };
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::overlay::{Dialog, DialogAction, DialogEvent, Kind, Shape, Slot};
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, typography};
+use kizuna_ui_kit::{ActiveTheme, card, heading, media, screen, status, text};
 
 use crate::common::{self, stop};
 use crate::mock::{self, Session};
@@ -190,53 +190,38 @@ impl SessionSettings {
         cx.notify();
     }
 
-    fn row(
-        &self,
-        ix: usize,
-        s: &Session,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn row(&self, ix: usize, s: &Session, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let handle = self.list.handle(ix);
         focus::name(&handle, format!("session:{}", s.device), cx);
         let active = ix == self.list.active();
-        let shown = handle.is_focused(window);
         let revoke = self.revoke_buttons[ix].clone().tab_stop(active);
         let device = s.device;
-        common::list_row(("session", ix), &handle, label(s), shown, &theme)
+        list_item(("session", ix), Role::ListItem, label(s))
+            .density(Density::Tall)
+            .focusable(&handle)
             .debug_selector(move || format!("session-{device}"))
             .aria_position_in_set(ix + 1)
             .aria_size_of_set(self.sessions.len())
             .on_click(cx.listener(move |v, _, w, cx| v.confirm_revoke(ix, w, cx)))
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(36.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(radius::MD))
-                    .bg(c.bg_sunken)
-                    .child(icon::icon(Icon::Monitor, c.text_secondary)),
-            )
-            .child(common::two_lines(
-                s.device,
-                format!("{} · {} · {}", s.app, s.place, s.active),
+            .child(media::icon_tile(
+                Icon::Monitor,
+                36.0,
+                Tone::Neutral,
+                false,
                 &theme,
             ))
-            .child(if s.this_device {
+            .child(
                 div()
-                    .flex_none()
-                    .px(px(space::S2))
-                    .py(px(space::S0_5))
-                    .rounded_full()
-                    .bg(c.accent_subtle)
-                    .type_style(&typography::CAPTION)
-                    .text_color(c.accent_text)
-                    .child("This device")
-                    .into_any_element()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(text::strong(s.device, &theme).truncate())
+                    .child(text::meta([s.app, s.place, s.active], &theme)),
+            )
+            .child(if s.this_device {
+                badge::tag("This device", Tone::Accent, &theme).into_any_element()
             } else {
                 button(
                     ("revoke", ix),
@@ -260,15 +245,14 @@ impl Render for SessionSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.list.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let rows: Vec<_> = self
             .sessions
             .iter()
             .enumerate()
-            .map(|(ix, s)| self.row(ix, s, window, cx).into_any_element())
+            .map(|(ix, s)| self.row(ix, s, cx).into_any_element())
             .collect();
         let list = focus::roving(
-            common::list_box("sessions", "Sessions", &theme).children(rows),
+            card::list_box("sessions", "Sessions", &theme).children(rows),
             Axis::Vertical,
             |v: &mut Self| &mut v.list,
             |_, _, _, cx| cx.notify(),
@@ -280,22 +264,27 @@ impl Render for SessionSettings {
             .child(
                 common::body()
                     .child(
-                        common::group(
+                        heading::section(
                             "sessions-group",
                             "Where you're signed in",
-                            Some("Revoke anything you don't recognise, then change your PIN."),
+                            Some(
+                                "Revoke anything you don't recognise, then change your PIN.".into(),
+                            ),
                             &theme,
                         )
                         .child(list)
                         .when_some(self.notice.clone(), |d, n| {
-                            d.child(common::status_line("sessions-notice", n, c.text_secondary))
+                            d.child(
+                                status::live_line("sessions-notice", n, Tone::Neutral, &theme)
+                                    .debug_selector(|| "sessions-notice".into()),
+                            )
                         }),
                     )
                     .child(
-                        common::group(
+                        heading::section(
                             "sessions-all",
                             "Everywhere else",
-                            Some("Signs out every session except this device."),
+                            Some("Signs out every session except this device.".into()),
                             &theme,
                         )
                         .child(

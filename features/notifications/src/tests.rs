@@ -301,7 +301,7 @@ fn the_dnd_schedule_is_set_by_keyboard(cx: &mut TestAppContext) {
 
     // From: Enter opens the times; typing 2 1 jumps to 21:00.
     tab(cx);
-    assert_eq!(focused(cx), "button:18:00");
+    assert_eq!(focused(cx), "button:From: 18:00");
     press(cx, "enter");
     assert!(view.read_with(cx, |v, _| v.menu_open()));
     key(cx, "2");
@@ -309,11 +309,15 @@ fn the_dnd_schedule_is_set_by_keyboard(cx: &mut TestAppContext) {
     press(cx, "enter");
     assert!(!view.read_with(cx, |v, _| v.menu_open()));
     assert_eq!(view.read_with(cx, |v, _| v.schedule().from), 21 * 60);
-    assert_eq!(focused(cx), "button:21:00", "focus back on the select");
+    assert_eq!(
+        focused(cx),
+        "button:From: 21:00",
+        "focus back on the select"
+    );
 
     // To: End is 23:30.
     tab(cx);
-    assert_eq!(focused(cx), "button:09:00");
+    assert_eq!(focused(cx), "button:To: 09:00");
     press(cx, "enter");
     key(cx, "end");
     press(cx, "enter");
@@ -358,7 +362,7 @@ fn the_dnd_schedule_is_set_by_keyboard(cx: &mut TestAppContext) {
     press(cx, "space");
     assert!(view.read_with(cx, |v, _| v.schedule().enabled));
     tab(cx);
-    assert_eq!(focused(cx), "button:21:00");
+    assert_eq!(focused(cx), "button:From: 21:00");
 
     // Saved, the next editor starts from it.
     let s = view.read_with(cx, |v, _| v.schedule());

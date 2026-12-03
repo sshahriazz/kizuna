@@ -9,35 +9,41 @@
 //! (one tab stop per row: ← → choose).
 
 use gpui::{
-    App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
-    Toggled, Window, div, prelude::*, px,
+    App, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled, Window, div,
+    prelude::*, px,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card::{self, list_box};
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::focus::{self, ROVING, ROVING_ROW, RovingList, Step};
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::{columns, page_body};
+use kizuna_ui_kit::list_item::{Density, list_item};
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, SelectFirst, SelectLast, SelectNext, SelectPrev, Theme, TypographyExt,
-    typography,
-};
+use kizuna_ui_kit::segmented::{segment, segmented};
+use kizuna_ui_kit::status::inline_empty;
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, SelectFirst, SelectLast, SelectNext, SelectPrev, Theme};
+use kizuna_ui_kit::{form, heading};
 
 use crate::model::{Admin, Overwrite, PERMISSIONS, Target, Tri};
-use crate::ui::{self, Ask, Picker};
+use crate::ui::{self, Ask};
 
 pub struct ChannelPermissions {
     admin: Entity<Admin>,
     channel: &'static str,
-    channel_picker: Picker,
+    channel_picker: Select,
     list: FocusHandle,
     /// The chosen overwrite.
     active: usize,
-    add: Picker,
+    add: Select,
     remove: FocusHandle,
     /// Each permission's Allow / Inherit / Deny.
     rows: Vec<RovingList>,
@@ -75,10 +81,10 @@ impl ChannelPermissions {
         Self {
             admin,
             channel: "security",
-            channel_picker: Picker::new(cx),
+            channel_picker: Select::new(cx),
             list,
             active: 0,
-            add: Picker::new(cx),
+            add: Select::new(cx),
             remove: cx.focus_handle().tab_stop(true),
             rows,
             menu: Slot::default(),
@@ -164,7 +170,7 @@ impl ChannelPermissions {
             .map(|c| MenuItem::new(c.id, format!("#{}", c.name)).checked(c.id == self.channel))
             .collect();
         let at = self.channel_picker.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Channel",
@@ -204,7 +210,7 @@ impl ChannelPermissions {
             .map(|(t, n, g)| MenuItem::new(t.key(), n).group(g))
             .collect();
         let at = self.add.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Add an overwrite for",
@@ -293,14 +299,14 @@ impl ChannelPermissions {
                 let (kind, mark) = match &o.target {
                     Target::Role(id) => (
                         "Role",
-                        div()
-                            .size(px(10.0))
-                            .mx(px(space::S1_5))
-                            .rounded_full()
-                            .bg(admin
+                        badge::dot(
+                            admin
                                 .role(id)
-                                .map_or(c.text_muted, |r| r.colour.color(theme)))
-                            .into_any_element(),
+                                .map_or(c.text_muted, |r| r.colour.color(theme)),
+                            10.0,
+                        )
+                        .mx(px(space::S1_5))
+                        .into_any_element(),
                     ),
                     Target::Member(p) => (
                         "Member",
@@ -315,62 +321,32 @@ impl ChannelPermissions {
                     1 => "1 change".to_owned(),
                     n => format!("{n} changes"),
                 };
-                div()
-                    .id(("overwrite", i))
-                    .debug_selector(move || format!("overwrite-{i}"))
-                    .role(Role::ListBoxOption)
-                    .aria_label(format!("{name}, {kind}, {changes}"))
-                    .aria_selected(active)
-                    .aria_position_in_set(i + 1)
-                    .aria_size_of_set(len)
-                    .when(active, |d| d.aria_active_descendant().bg(c.bg_selected))
-                    .h(px(40.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .px(px(space::S2))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
-                        if let ClickEvent::Mouse(_) = e {
-                            v.choose(i, cx);
-                            w.focus(&v.list, cx);
-                        }
-                    }))
-                    .child(mark)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::BODY)
-                                    .text_color(c.text_primary)
-                                    .child(name),
-                            )
-                            .child(ui::muted(format!("{kind} · {changes}"), theme)),
-                    )
+                list_item(
+                    ("overwrite", i),
+                    Role::ListBoxOption,
+                    format!("{name}, {kind}, {changes}"),
+                )
+                .density(Density::Tall)
+                .debug_selector(move || format!("overwrite-{i}"))
+                .selected(active)
+                .current(active)
+                .aria_position_in_set(i + 1)
+                .aria_size_of_set(len)
+                .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
+                    if let ClickEvent::Mouse(_) = e {
+                        v.choose(i, cx);
+                        w.focus(&v.list, cx);
+                    }
+                }))
+                .child(mark)
+                .child(text::two_lines(name, format!("{kind} · {changes}"), theme))
             })
             .collect();
-        div()
-            .id("overwrite-list")
+        list_box("overwrite-list", "Overwrites", theme)
             .track_focus(&self.list)
             .key_context(ROVING)
             .role(Role::ListBox)
-            .aria_label("Overwrites")
-            .flex()
-            .flex_col()
-            .gap(px(space::S0_5))
-            .p(px(space::S1))
             .min_h(px(48.0))
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(c.border_subtle)
-            .focus_glow_on(theme, c.bg_app)
             .on_action(cx.listener(|v, _: &SelectNext, _, cx| {
                 let next = v.active + 1;
                 v.choose(next, cx);
@@ -382,20 +358,15 @@ impl ChannelPermissions {
             .on_action(cx.listener(|v, _: &SelectFirst, _, cx| v.choose(0, cx)))
             .on_action(cx.listener(|v, _: &SelectLast, _, cx| v.choose(usize::MAX, cx)))
             .when(rows.is_empty(), |d| {
-                d.child(div().p(px(space::S2)).child(ui::muted(
+                d.child(inline_empty(
                     "No overwrites: everyone has what their roles allow.",
                     theme,
-                )))
+                ))
             })
             .children(rows)
     }
 
-    fn values(
-        &mut self,
-        o: &Overwrite,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn values(&mut self, o: &Overwrite, theme: &Theme, cx: &mut Context<Self>) -> Vec<gpui::Div> {
         let c = theme.colors;
         let rows: Vec<_> = PERMISSIONS
             .iter()
@@ -415,78 +386,39 @@ impl ChannelPermissions {
                             Tri::Deny => (Icon::X, c.danger),
                         };
                         let t = *t;
-                        div()
-                            .id(("tri", p * 3 + i))
+                        segment(("tri", p * 3 + i), t.label(), on)
                             .debug_selector(move || format!("tri-{p}-{i}"))
-                            .track_focus(&handle)
-                            .role(Role::RadioButton)
-                            .aria_label(t.label())
-                            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                            .focusable(&handle)
                             .aria_position_in_set(i + 1)
                             .aria_size_of_set(3)
-                            .flex()
-                            .items_center()
-                            .gap(px(space::S1))
-                            .h(px(28.0))
-                            .px(px(space::S2))
-                            .rounded(px(radius::SM))
-                            .type_style(if on {
-                                &typography::BODY_STRONG
-                            } else {
-                                &typography::BODY
-                            })
-                            .text_color(if on { c.text_primary } else { c.text_secondary })
-                            .when(on, |d| d.bg(c.bg_selected))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(c.bg_hover))
-                            .focus_glow_on(theme, if on { c.bg_selected } else { c.bg_hover })
                             .on_click(cx.listener(move |v, _, _, cx| v.set(p, t, cx)))
                             .child(icon::icon(glyph, if on { tint } else { c.text_muted }))
                             .child(t.label())
                     })
                     .collect();
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S3))
-                    .py(px(space::S1))
-                    .when(p > 0, |d| d.border_t_1().border_color(c.border_subtle))
-                    .child(
-                        div()
-                            .flex_1()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_primary)
-                            .child(*perm),
-                    )
-                    .child(
-                        div()
-                            .id(("tri-group", p))
-                            .key_context(ROVING_ROW)
-                            .role(Role::RadioGroup)
-                            .aria_label(*perm)
-                            .flex()
-                            .gap(px(space::S0_5))
-                            .p(px(space::S0_5))
-                            .rounded(px(radius::MD))
-                            .border_1()
-                            .border_color(c.border_subtle)
-                            .on_action(cx.listener(move |v, _: &SelectNext, w, cx| {
-                                v.step(p, Step::Next, w, cx);
-                            }))
-                            .on_action(cx.listener(move |v, _: &SelectPrev, w, cx| {
-                                v.step(p, Step::Prev, w, cx);
-                            }))
-                            .on_action(cx.listener(move |v, _: &SelectFirst, w, cx| {
-                                v.step(p, Step::First, w, cx);
-                            }))
-                            .on_action(cx.listener(move |v, _: &SelectLast, w, cx| {
-                                v.step(p, Step::Last, w, cx);
-                            }))
-                            .children(segments),
-                    )
+                let group = segmented(("tri-group", p), *perm, theme)
+                    .key_context(ROVING_ROW)
+                    .on_action(cx.listener(move |v, _: &SelectNext, w, cx| {
+                        v.step(p, Step::Next, w, cx);
+                    }))
+                    .on_action(cx.listener(move |v, _: &SelectPrev, w, cx| {
+                        v.step(p, Step::Prev, w, cx);
+                    }))
+                    .on_action(cx.listener(move |v, _: &SelectFirst, w, cx| {
+                        v.step(p, Step::First, w, cx);
+                    }))
+                    .on_action(cx.listener(move |v, _: &SelectLast, w, cx| {
+                        v.step(p, Step::Last, w, cx);
+                    }))
+                    .children(segments);
+                card::panel_row(false, theme).child(
+                    form::setting_row(*perm, None, group, theme)
+                        .flex_1()
+                        .min_w_0(),
+                )
             })
             .collect();
-        div().flex().flex_col().children(rows)
+        rows
     }
 }
 
@@ -508,10 +440,10 @@ impl Render for ChannelPermissions {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "channel-permissions",
                 "Channel permissions",
-                "Overwrites change what a role or a member can do in one channel. Deny beats allow, and a member's overwrite beats their roles'.",
+                Some("Overwrites change what a role or a member can do in one channel. Deny beats allow, and a member's overwrite beats their roles'.".into()),
                 &theme,
             ))
             .child(
@@ -519,13 +451,7 @@ impl Render for ChannelPermissions {
                     .flex()
                     .items_center()
                     .gap(px(space::S3))
-                    .child(
-                        div()
-                            .type_style(&typography::SMALL)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.colors.text_secondary)
-                            .child("Channel"),
-                    )
+                    .child(text::secondary("Channel", &theme))
                     .child(self.channel_picker.render(
                         "perm-channel",
                         "Channel",
@@ -536,10 +462,7 @@ impl Render for ChannelPermissions {
                     )),
             )
             .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(space::S4))
+                columns()
                     .child(
                         div()
                             .w(px(260.0))
@@ -547,11 +470,12 @@ impl Render for ChannelPermissions {
                             .flex()
                             .flex_col()
                             .gap(px(space::S2))
-                            .child(ui::section("overwrites-title", format!("Overwrites in {channel}"), &theme))
+                            .child(heading::section_heading("overwrites-title", format!("Overwrites in {channel}"), &theme))
                             .child(list)
                             .child(
                                 div()
                                     .flex()
+                                    .flex_wrap()
                                     .gap(px(space::S2))
                                     .child(self.add.render(
                                         "add-overwrite",
@@ -575,22 +499,22 @@ impl Render for ChannelPermissions {
                             ),
                     )
                     .child(
-                        ui::card(&theme)
+                        card::table(&theme)
                             .flex_1()
-                            .min_w_0()
-                            .p(px(space::S4))
-                            .gap(px(space::S2))
-                            .child(ui::section(
-                                "overwrite-values-title",
-                                target.map_or_else(
-                                    || "Permissions".to_owned(),
-                                    |t| format!("{t} in {channel}"),
+                            .min_w(px(340.0))
+                            .child(card::panel_row(true, &theme).child(
+                                heading::section_heading(
+                                    "overwrite-values-title",
+                                    target.map_or_else(
+                                        || "Permissions".to_owned(),
+                                        |t| format!("{t} in {channel}"),
+                                    ),
+                                    &theme,
                                 ),
-                                &theme,
                             ))
-                            .children(values)
+                            .children(values.into_iter().flatten())
                             .when(active.is_none(), |d| {
-                                d.child(ui::muted(
+                                d.child(inline_empty(
                                     "Add an overwrite to change what someone can do here.",
                                     &theme,
                                 ))
@@ -605,7 +529,7 @@ impl Render for ChannelPermissions {
                 screen::frame("admin.channel-permissions", "channel permissions", cx)
 .empty(Icon::Lock, "No overwrites anywhere", "Every channel follows the roles. Add an overwrite to change one.")
                     .denied("Changing channel permissions needs the Manage channels permission. Ask a workspace admin.")
-                    .child(ui::body("channel-permissions-scroll", &self.scroll, content)),
+                    .child(page_body("channel-permissions-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
             .children(self.dialog.render())

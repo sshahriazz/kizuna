@@ -15,16 +15,21 @@ use gpui::{
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::tokens::space;
-use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, TypographyExt, form, typography};
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, form};
 
 use crate::model::{Admin, now_label};
-use crate::ui::{self, Ask, Chips, Tone};
+use crate::ui::{self, Ask, Chips};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hold {
@@ -193,7 +198,7 @@ impl LegalHolds {
             .map(|p| MenuItem::new(p.id, p.name).checked(self.custodians.contains(p.id)))
             .collect();
         let at = self.custodians.add.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Custodians",
@@ -212,7 +217,7 @@ impl LegalHolds {
             })
             .collect();
         let at = self.channels.add.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Channels",
@@ -228,7 +233,6 @@ impl LegalHolds {
 impl Render for LegalHolds {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let cards: Vec<_> = self
             .holds
             .iter()
@@ -247,28 +251,20 @@ impl Render for LegalHolds {
                     .collect::<Vec<_>>()
                     .join(", ");
                 let status = if h.active { "Active" } else { "Released" };
-                ui::card(&theme)
+                card::panel(&theme)
                     .id(("hold", i))
                     .role(Role::ListItem)
                     .aria_label(format!(
                         "{}, {status}, custodians: {custodians}, channels: {channels}, created {}",
                         h.name, h.created
                     ))
-                    .p(px(space::S4))
-                    .gap(px(space::S2))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(space::S3))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .type_style(&typography::BODY_STRONG)
-                                    .text_color(c.text_primary)
-                                    .child(h.name.clone()),
-                            )
-                            .child(ui::status(
+                            .child(text::strong(h.name.clone(), &theme).flex_1())
+                            .child(badge::status(
                                 status,
                                 if h.active { Tone::Good } else { Tone::Neutral },
                                 &theme,
@@ -277,11 +273,12 @@ impl Render for LegalHolds {
                                 d.child(
                                     button(
                                         ("hold-release", i),
-                                        format!("Release {}", h.name),
+                                        "Release",
                                         ButtonStyle::Secondary,
                                         &self.release[i],
                                         &theme,
                                     )
+                                    .spoken(format!("Release {}", h.name))
                                     .compact()
                                     .on_click(cx.listener(
                                         move |v, _: &ClickEvent, w, cx| {
@@ -296,7 +293,7 @@ impl Render for LegalHolds {
                             .flex()
                             .items_center()
                             .gap(px(space::S2))
-                            .child(ui::muted("Custodians", &theme).w(px(96.0)).flex_none())
+                            .child(text::muted("Custodians", &theme).w(px(96.0)).flex_none())
                             .children(h.custodians.iter().enumerate().map(|(j, p)| {
                                 let person = mock::person_by_id(p);
                                 div()
@@ -312,7 +309,7 @@ impl Render for LegalHolds {
                                         )
                                         .decorative(),
                                     )
-                                    .child(div().type_style(&typography::SMALL).child(person.name))
+                                    .child(text::secondary(person.name, &theme))
                             })),
                     )
                     .child(
@@ -320,24 +317,27 @@ impl Render for LegalHolds {
                             .flex()
                             .items_center()
                             .gap(px(space::S2))
-                            .child(ui::muted("Channels", &theme).w(px(96.0)).flex_none())
+                            .child(text::muted("Channels", &theme).w(px(96.0)).flex_none())
                             .children(
                                 h.channels
                                     .iter()
-                                    .map(|ch| ui::chip(ui::channel_name(ch), None, &theme)),
+                                    .map(|ch| badge::label(ui::channel_name(ch), &theme)),
                             ),
                     )
-                    .child(ui::muted(format!("Created {}", h.created), &theme))
+                    .child(text::muted(format!("Created {}", h.created), &theme))
             })
             .collect();
         let can = self.can_create(cx);
-        let form_card = ui::card(&theme)
+        let form_card = card::panel(&theme)
             .id("hold-form")
             .role(Role::Group)
             .aria_label("Create a hold")
-            .p(px(space::S4))
             .gap(px(space::S4))
-            .child(ui::section("hold-form-title", "Create a hold", &theme))
+            .child(heading::section_heading(
+                "hold-form-title",
+                "Create a hold",
+                &theme,
+            ))
             .child(form::field("Name", self.name.clone(), &theme))
             .child(ui::chips(
                 "hold-custodians",
@@ -384,7 +384,7 @@ impl Render for LegalHolds {
                         .on_click(cx.listener(|v, _, w, cx| v.create_hold(w, cx))),
                     )
                     .when(!can, |d| {
-                        d.child(ui::muted(
+                        d.child(text::muted(
                             "Give it a name and at least one custodian or channel.",
                             &theme,
                         ))
@@ -394,10 +394,10 @@ impl Render for LegalHolds {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "legal-holds",
                 "Legal holds",
-                "A hold keeps every message and file from its custodians in its channels, whatever the retention settings say, until it's released. Held messages are kept even if someone deletes them.",
+                Some("A hold keeps every message and file from its custodians in its channels, whatever the retention settings say, until it's released. Held messages are kept even if someone deletes them.".into()),
                 &theme,
             ))
             .child(
@@ -423,7 +423,7 @@ impl Render for LegalHolds {
                         "Create a hold to keep messages whatever the retention settings say.",
                     )
                     .denied("Legal holds are for compliance admins. Ask the workspace owner.")
-                    .child(ui::body("holds-scroll", &self.scroll, content)),
+                    .child(page_body("holds-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
             .children(self.dialog.render())

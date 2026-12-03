@@ -331,6 +331,15 @@ impl<T: Render + EventEmitter<DismissEvent>> Slot<T> {
     }
 }
 
+/// A dimmed backdrop over the content behind something that covers it (a
+/// sidebar or panel sliding over a narrow window); it fades in, and a
+/// click on it (`on_click`) dismisses what it sits under. Not a control:
+/// no hover, no Tab stop (Esc dismisses from the keyboard).
+pub fn scrim(id: impl Into<gpui::ElementId>, theme: &crate::Theme) -> gpui::Stateful<gpui::Div> {
+    use gpui::{InteractiveElement as _, Styled as _};
+    gpui::div().id(id).bg(theme.colors.scrim)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

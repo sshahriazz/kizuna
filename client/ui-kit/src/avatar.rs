@@ -1,7 +1,7 @@
 //! People (§9): avatars with presence, the unread pill and the unread dot.
 //!
-//! An avatar without a picture shows the person's initials on one of six
-//! muted colours (`avatar-1` … `avatar-6`, each ≥ 5:1 with its
+//! An avatar without a picture shows the person's initials on one of eight
+//! colours (`avatar-1` … `avatar-8`, each ≥ 5:1 with its
 //! `text-on-avatar` initials), picked from the user ID so a person keeps
 //! their colour everywhere. Presence never relies on colour alone: online is
 //! a filled circle, idle a crescent, do not disturb a circle with a bar,
@@ -13,8 +13,6 @@ use gpui::{
 };
 
 use crate::theme::{ActiveTheme, Theme};
-use crate::tokens::space;
-use crate::typography::{self, TypographyExt};
 
 /// Avatar sizes (§9).
 pub const SIZES: [f32; 7] = [20.0, 24.0, 32.0, 36.0, 40.0, 64.0, 96.0];
@@ -69,7 +67,10 @@ pub fn initials(name: &str, max: usize) -> String {
     }
 }
 
-/// Which of the six avatar colours `user_id` gets (0–5), stable everywhere.
+/// How many avatar colours there are.
+pub const HUES: usize = 8;
+
+/// Which of the [`HUES`] avatar colours `user_id` gets, stable everywhere.
 #[must_use]
 pub fn hue_index(user_id: &str) -> usize {
     // FNV-1a: tiny, fixed across runs and platforms.
@@ -78,13 +79,14 @@ pub fn hue_index(user_id: &str) -> usize {
         hash ^= u32::from(byte);
         hash = hash.wrapping_mul(0x0100_0193);
     }
-    (hash % 6) as usize
+    (hash % HUES as u32) as usize
 }
 
 fn hue(theme: &Theme, user_id: &str) -> Hsla {
     let c = theme.colors;
     [
-        c.avatar_1, c.avatar_2, c.avatar_3, c.avatar_4, c.avatar_5, c.avatar_6,
+        c.avatar_1, c.avatar_2, c.avatar_3, c.avatar_4, c.avatar_5, c.avatar_6, c.avatar_7,
+        c.avatar_8,
     ][hue_index(user_id)]
 }
 
@@ -159,7 +161,12 @@ impl RenderOnce for Avatar {
         let c = theme.colors;
         let size = self.size;
         let surface = self.surface.unwrap_or(c.bg_app);
-        let letters = initials(&self.name, if size < 28.0 { 1 } else { 2 });
+        // Two letters need room: below 32 px one reads better than two
+        // squeezed; either way the letters keep clear of the edge (and of
+        // the presence badge in the corner).
+        let two = size >= 32.0;
+        let letters = initials(&self.name, if two { 2 } else { 1 });
+        let ratio = if two { 0.36 } else { 0.46 };
         let face = div()
             .size_full()
             .rounded_full()
@@ -169,7 +176,7 @@ impl RenderOnce for Avatar {
             .overflow_hidden()
             .bg(hue(&theme, &self.user_id))
             .text_color(c.text_on_avatar)
-            .text_size(px((size * 0.4).round()))
+            .text_size(px((size * ratio).round()))
             .line_height(px(size))
             .font_weight(FontWeight::SEMIBOLD)
             .child(letters);
@@ -240,32 +247,23 @@ fn presence_badge(presence: Presence, size: f32, surface: Hsla, theme: &Theme) -
         .child(shape)
 }
 
-/// The unread count: Micro on `accent.solid`, at least 18 × 18; "99+" above
-/// 99. Screen readers hear "12 unread".
+/// A count of things meant for you (mentions, direct messages): Micro on
+/// `danger.solid`, at least 18 × 18; "99+" above 99. The one count badge of
+/// the app (sidebar, rail, lists, the quick switcher); unnamed, for a count
+/// already in its row's name. Plain "something new" is the
+/// [`unread_dot`].
+#[must_use]
+pub fn count_badge(count: usize, theme: &Theme) -> Div {
+    crate::badge::count(count, crate::badge::Tone::Danger, theme)
+}
+
+/// The [`count_badge`] on its own, named for screen readers ("12 unread").
 #[must_use]
 pub fn unread_pill(id: impl Into<ElementId>, count: usize, theme: &Theme) -> Stateful<Div> {
-    let c = theme.colors;
-    let shown = if count > 99 {
-        "99+".to_owned()
-    } else {
-        count.to_string()
-    };
-    div()
+    count_badge(count, theme)
         .id(id)
         .role(Role::Status)
         .aria_label(format!("{count} unread"))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_w(px(18.0))
-        .h(px(18.0))
-        .px(px(space::S1))
-        .rounded_full()
-        .bg(c.accent_solid)
-        .text_color(c.text_on_accent)
-        .type_style(&typography::MICRO)
-        .child(shown)
 }
 
 /// An 8-px `accent.solid` dot: something new, without a count (a muted
@@ -300,8 +298,8 @@ mod tests {
     #[test]
     fn a_person_keeps_their_colour() {
         assert_eq!(hue_index("p1"), hue_index("p1"));
-        // The six colours all get used.
-        let mut seen = [false; 6];
+        // Every colour gets used.
+        let mut seen = [false; HUES];
         for i in 0..60 {
             seen[hue_index(&format!("user-{i}"))] = true;
         }

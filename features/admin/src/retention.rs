@@ -12,16 +12,22 @@ use gpui::{
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::choice::Select;
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::Slot;
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::status::{Severity, banner};
+use kizuna_ui_kit::status::Severity;
+use kizuna_ui_kit::status::{callout, inline_empty};
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::tokens::space;
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, form, typography};
+use kizuna_ui_kit::toolbar::actions;
+use kizuna_ui_kit::{ActiveTheme, form};
 
 use crate::model::Admin;
-use crate::ui::{self, Picker};
 
 /// How long messages are kept.
 pub const PERIODS: [&str; 4] = ["Keep forever", "1 year", "90 days", "30 days"];
@@ -29,7 +35,7 @@ pub const PERIODS: [&str; 4] = ["Keep forever", "1 year", "90 days", "30 days"];
 struct Override {
     channel: &'static str,
     period: usize,
-    picker: Picker,
+    picker: Select,
     remove: FocusHandle,
 }
 
@@ -45,12 +51,12 @@ enum Choosing {
 pub struct Retention {
     admin: Entity<Admin>,
     default: usize,
-    default_picker: Picker,
+    default_picker: Select,
     overrides: Vec<Override>,
     new_channel: Option<&'static str>,
     new_period: usize,
-    channel_picker: Picker,
-    period_picker: Picker,
+    channel_picker: Select,
+    period_picker: Select,
     add: FocusHandle,
     menu: Slot<ContextMenu>,
     scroll: ScrollHandle,
@@ -67,12 +73,12 @@ impl Retention {
         let mut view = Self {
             admin,
             default: 1,
-            default_picker: Picker::new(cx),
+            default_picker: Select::new(cx),
             overrides: Vec::new(),
             new_channel: None,
             new_period: 2,
-            channel_picker: Picker::new(cx),
-            period_picker: Picker::new(cx),
+            channel_picker: Select::new(cx),
+            period_picker: Select::new(cx),
             add: cx.focus_handle().tab_stop(true),
             menu: Slot::default(),
             scroll: ScrollHandle::new(),
@@ -87,7 +93,7 @@ impl Retention {
         self.overrides.push(Override {
             channel,
             period,
-            picker: Picker::new(cx),
+            picker: Select::new(cx),
             remove: cx.focus_handle().tab_stop(true),
         });
     }
@@ -158,7 +164,7 @@ impl Retention {
                 )
             }
         };
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             label,
@@ -245,34 +251,45 @@ impl Render for Retention {
             .enumerate()
             .map(|(i, o)| {
                 let channel = o.channel;
-                ui::row(i == 0, &theme)
+                card::panel_row(i == 0, &theme)
                     .id(("retention-override", i))
                     .role(Role::ListItem)
                     .aria_label(format!("#{channel}: {}", PERIODS[o.period]))
                     .child(icon::icon(Icon::Hash, c.text_muted))
-                    .child(div().flex_1().type_style(&typography::BODY).child(channel))
-                    .child(o.picker.render(
-                        ("retention-period", i),
-                        format!("Keep messages in #{channel}"),
-                        PERIODS[o.period],
-                        open,
-                        &theme,
-                        cx.listener(move |v, _, w, cx| v.open(Choosing::Override(channel), w, cx)),
-                    ))
                     .child(
-                        button(
-                            ("retention-remove", i),
-                            format!("Remove #{channel}"),
-                            ButtonStyle::Ghost,
-                            &o.remove,
+                        form::setting_row(
+                            channel,
+                            None,
+                            actions()
+                                .child(o.picker.render(
+                                    ("retention-period", i),
+                                    format!("Keep messages in #{channel}"),
+                                    PERIODS[o.period],
+                                    open,
+                                    &theme,
+                                    cx.listener(move |v, _, w, cx| {
+                                        v.open(Choosing::Override(channel), w, cx);
+                                    }),
+                                ))
+                                .child(
+                                    button(
+                                        ("retention-remove", i),
+                                        format!("Remove #{channel}"),
+                                        ButtonStyle::Secondary,
+                                        &o.remove,
+                                        &theme,
+                                    )
+                                    .compact()
+                                    .on_click(cx.listener(
+                                        move |v, _: &ClickEvent, w, cx| {
+                                            v.remove_override(channel, w, cx);
+                                        },
+                                    )),
+                                ),
                             &theme,
                         )
-                        .compact()
-                        .on_click(cx.listener(
-                            move |v, _: &ClickEvent, w, cx| {
-                                v.remove_override(channel, w, cx);
-                            },
-                        )),
+                        .flex_1()
+                        .min_w_0(),
                     )
             })
             .collect();
@@ -284,20 +301,19 @@ impl Render for Retention {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "retention",
                 "Retention",
-                "How long messages are kept before they're deleted for everyone.",
+                Some("How long messages are kept before they're deleted for everyone.".into()),
                 &theme,
             ))
             .child(
-                ui::card(&theme)
+                card::panel(&theme)
                     .id("retention-explained")
                     .role(Role::Note)
                     .aria_label("What gets deleted")
-                    .p(px(space::S4))
                     .gap(px(space::S2))
-                    .child(ui::section("retention-what", "What gets deleted", &theme))
+                    .child(heading::section_heading("retention-what", "What gets deleted", &theme))
                     .child(form::hint(
                         "retention-what-1",
                         "When a message is older than the period, it's deleted for everyone, with its files, reactions and thread replies. Deletion runs every night at 02:00 and can't be undone.",
@@ -324,11 +340,11 @@ impl Render for Retention {
                         &theme,
                         cx.listener(|v, _, w, cx| v.open(Choosing::Default, w, cx)),
                     ))
-                    .child(ui::muted("Every channel without an override.", &theme)),
+                    .child(text::muted("Every channel without an override.", &theme)),
                 &theme,
             ))
             .when(self.default == 3, |d| {
-                d.child(banner(
+                d.child(callout(
                     "retention-short",
                     Severity::Warning,
                     "30 days is short: anything older goes tonight.",
@@ -340,18 +356,18 @@ impl Render for Retention {
                     .flex()
                     .flex_col()
                     .gap(px(space::S2))
-                    .child(ui::section("retention-overrides-title", "Channel overrides", &theme))
+                    .child(heading::section_heading("retention-overrides-title", "Channel overrides", &theme))
                     .child(
-                        ui::card(&theme)
+                        card::table(&theme)
                             .id("retention-overrides")
                             .role(Role::List)
                             .aria_label(format!("Channel overrides, {}", self.overrides.len()))
                             .children(rows)
                             .when(none, |d| {
-                                d.child(div().p(px(space::S4)).child(ui::muted(
+                                d.child(inline_empty(
                                     "No overrides: every channel follows the default.",
                                     &theme,
-                                )))
+                                ))
                             }),
                     )
                     .child(
@@ -408,7 +424,7 @@ impl Render for Retention {
                         "Set a period to delete old messages automatically.",
                     )
                     .denied("Retention is set by the workspace owner. Ask Ada Okafor.")
-                    .child(ui::body("retention-scroll", &self.scroll, content)),
+                    .child(page_body("retention-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
     }

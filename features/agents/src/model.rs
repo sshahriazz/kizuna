@@ -321,7 +321,7 @@ impl Agents {
                 agent: r.into(),
                 action: "Post a message".into(),
                 place: "#deploys".into(),
-                preview: "0.9.3 release notes: presence is faster, threads keep their scroll, and the System Console shows mailbox depth.".into(),
+                preview: "0.9.3 release notes: presence is faster, threads keep their scroll, and search finds messages in attachments.".into(),
                 minutes_ago: 4,
             },
             Approval {

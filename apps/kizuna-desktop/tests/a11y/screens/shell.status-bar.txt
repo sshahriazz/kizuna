@@ -39,35 +39,46 @@ Window "Kizuna"
     Button "Members, 14" · focusable
     Button "Pinned messages, 4" · focusable
     Button "Start a call"
-    Button "Channel details" · collapsed · focusable
+    Button "Channel details" · toggled false · collapsed · focusable
     List "Messages in #design" · focusable
+      ListItem "Lukas Becker, 09:31, The token change, for the record (tokens.rs):" (+3 lines) · 334 of 341
+        Link "Lukas Becker"
+        Label "The token change, for the record (tokens.rs):"
+        Code "Code, rust"
       ListItem "Ada Okafor, 09:40, Will do after standup." · 335 of 341
+        Link "Ada Okafor"
         Label "Will do after standup."
       ListItem "Aiko Tanaka, 09:52, message deleted" · 336 of 341
+        Link "Aiko Tanaka"
       ListItem "Reply to Priya Raman: Noah Williams, 10:04, The high-contrast ring is 3 px; I checked it yesterday." · 337 of 341
+        Link "Reply to Priya Raman: Much calmer. @Ada Okafor can you check the focus ring in high contrast?"
+        Link "Noah Williams"
         Label "The high-contrast ring is 3 px; I checked it yesterday."
       ListItem "Mei Chen pinned a message. 10:06" · 338 of 341
       ListItem "New messages" · 339 of 341
+        Label "New messages"
       ListItem "Mateo Silva, 10:30, The spec, with the measurements:, attachment rail-spec.pdf, reactions: 🎉 1" · 340 of 341
+        Link "Mateo Silva"
         Label "The spec, with the measurements:"
         Group "File rail-spec.pdf, 2.4 MB"
-        Button "🎉 1"
+        Button "🎉 1" · toggled false
         Button "Add a reaction"
       ListItem "Mei Chen, 10:42, @Ada Okafor thanks! Merging after lunch., reactions: ❤️ 2" · 341 of 341
+        Link "Mei Chen"
         Label "@Ada Okafor thanks! Merging after lunch."
-        Button "❤️ 2"
+        Button "❤️ 2" · toggled false
         Button "Add a reaction"
         Toolbar "Message actions"
           Button "Add a reaction"
           Button "Reply"
           Button "Reply in thread"
           Button "More actions"
-    Status "Mei Chen is typing…"
     MultilineTextInput "Message" · collapsed · focusable
       TextRun ""
     Button "Attach a file" · focusable
     Button "Emoji" · focusable
     Button "Send" · focusable
+    Status "Mei Chen is typing…"
   Status "Connected, round trip 12 ms. All changes synced."
     Label "Connected"
     Label "12 ms"

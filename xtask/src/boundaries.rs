@@ -112,6 +112,83 @@ pub fn colour_literals(source: &str) -> Vec<usize> {
         .collect()
 }
 
+/// What features and apps may not spell by hand (docs/04-DESIGN-LANGUAGE.md
+/// §9.4): pointer states and elevation belong to kit components.
+const HAND_STYLED: [(&str, &str); 8] = [
+    (".hover(|", "a hover state"),
+    (".hover(move |", "a hover state"),
+    (".active(|", "a pressed state"),
+    (".active(move |", "a pressed state"),
+    (".cursor_pointer()", "a pointer cursor"),
+    (".pressable", "a pressable mixin"),
+    (".group_hover(", "a group hover state"),
+    (".shadow(", "an elevation"),
+];
+
+/// 1-based lines where a feature or app builds UI the kit owns: a clickable
+/// raw `div()`, or a pointer state or elevation spelled by hand. A line (or
+/// the chain it is in, for clicks) marked `// raw-ok: <why>` is let through.
+#[must_use]
+pub fn hand_built(source: &str) -> Vec<(usize, &'static str)> {
+    fn indent(line: &str) -> usize {
+        line.len() - line.trim_start().len()
+    }
+    fn calls_div(line: &str) -> bool {
+        line.match_indices("div()").any(|(at, _)| {
+            line[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
+        })
+    }
+    let lines: Vec<&str> = source.lines().collect();
+    let excused = |i: usize| {
+        lines[i].contains("raw-ok:")
+            || (i > 0 && lines[i - 1].trim_start().starts_with("// raw-ok:"))
+    };
+    let mut found = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let code = line.split("//").next().unwrap_or_default();
+        if excused(i) {
+            continue;
+        }
+        if let Some((_, what)) = HAND_STYLED.iter().find(|(p, _)| code.contains(p)) {
+            found.push((i + 1, *what));
+            continue;
+        }
+        if !code.contains(".on_click(") {
+            continue;
+        }
+        let at = indent(line);
+        // The chain's head: the nearest line above at this indent or less
+        // that is not itself a link of the chain (`.x(…)`) or a closing bracket.
+        let head = if line.trim_start().starts_with('.') {
+            let mut j = i;
+            loop {
+                if j == 0 {
+                    break None;
+                }
+                j -= 1;
+                let t = lines[j].trim_start();
+                if t.is_empty() || t.starts_with("//") || indent(lines[j]) > at {
+                    continue;
+                }
+                if indent(lines[j]) == at && (t.starts_with('.') || t.starts_with([')', ']', '}']))
+                {
+                    continue;
+                }
+                break Some(j);
+            }
+        } else {
+            Some(i)
+        };
+        if head.is_some_and(|h| calls_div(lines[h])) {
+            found.push((i + 1, "a clickable div"));
+        }
+    }
+    found
+}
+
 fn rust_files(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -210,6 +287,7 @@ pub fn run() -> Result<bool> {
 
     // Design tokens (docs/04-DESIGN-LANGUAGE.md §13): only the UI kit may spell colours.
     let mut scanned = 0;
+    let mut excused = 0;
     for (dir, c) in &by_dir {
         if !matches!(c.layer, Layer::Client | Layer::Feature | Layer::App) || c.name == UI_KIT {
             continue;
@@ -223,11 +301,25 @@ pub fn run() -> Result<bool> {
                     file.strip_prefix(&root).unwrap_or(&file).display()
                 ));
             }
+            if matches!(c.layer, Layer::Feature | Layer::App) {
+                excused += text.matches("raw-ok:").count();
+                for (line, what) in hand_built(&text) {
+                    problems.push(format!(
+                        "{}:{line}: {what} built by hand; compose a kizuna-ui-kit component \
+                         (button, list_item, card, chip, link, segment…) or mark it `// raw-ok: <why>`",
+                        file.strip_prefix(&root).unwrap_or(&file).display()
+                    ));
+                }
+            }
         }
     }
 
     if problems.is_empty() {
         println!("token check ok: no raw colours in {scanned} client/app source files");
+        println!(
+            "kit check ok: features and apps compose kit components \
+             ({excused} raw-ok exceptions)"
+        );
         println!(
             "boundaries ok: {} workspace crates, {edges} internal dependency edges checked",
             by_dir.len()
@@ -260,6 +352,28 @@ mod tests {
             &c("kizuna-module-access", Layer::Module),
         );
         assert!(v.unwrap().contains("must not depend on other modules"));
+    }
+
+    #[test]
+    fn hand_built_states_and_clicks_are_found() {
+        let bare = "        div()\n            .id(\"a\")\n            .on_click(go)\n";
+        assert_eq!(hand_built(bare), vec![(3, "a clickable div")]);
+        let styled =
+            "        x\n            .hover(|s| s.bg(c.bg_hover))\n            .shadow(s)\n";
+        assert_eq!(
+            hand_built(styled),
+            vec![(2, "a hover state"), (3, "an elevation")]
+        );
+        let excused = "        div()\n            // raw-ok: a scrim\n            .on_click(go)\n";
+        assert!(hand_built(excused).is_empty());
+    }
+
+    #[test]
+    fn kit_components_are_not_hand_built() {
+        let src = "            .child(\n                button(\n                    \"save\",\n                    &theme,\n                )\n                .on_click(go),\n            )\n";
+        assert!(hand_built(src).is_empty());
+        let item = "        list_item(id, Role::Tab, \"x\")\n            .on_click(go)\n";
+        assert!(hand_built(item).is_empty());
     }
 
     #[test]

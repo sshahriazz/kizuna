@@ -41,7 +41,9 @@ Window "Kizuna"
       Button "Slow mode in #random: Off" · collapsed · focusable
     Heading "Automod" · level 3
     Switch "Block links from new members" · toggled true · focusable
+    Label "People who joined in the last 10 minutes can't post links."
     Switch "Filter listed words" · toggled false · focusable
+    Label "Messages with these words are held until a moderator looks."
     Heading "Bans · 3" · level 3
     List "Bans, 3"
       ListItem "promo.deals, banned by Elena Petrova Today 09:01: Spam links in four channels"

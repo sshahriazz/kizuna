@@ -94,7 +94,7 @@ fn colour_scales_and_ink_match() {
         assert_eq!(actual, expected, "{name}");
         checked += 1;
     }
-    assert_eq!(checked, 5 * 11 + 5);
+    assert_eq!(checked, 5 * 11 + 8);
 }
 
 /// Parses `0 1px 2px rgba(0,0,0,0.40), inset 0 1px 0 rgba(255,255,255,0.06)`.

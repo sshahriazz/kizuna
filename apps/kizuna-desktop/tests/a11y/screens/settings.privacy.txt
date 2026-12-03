@@ -22,11 +22,9 @@ Window "Kizuna"
     Heading "Privacy" · level 2
     Group "Export my data"
       Heading "Export my data" · level 3
-      Label "A copy of your profile, messages and files, as a zip archive."
       Button "Export my data" · focusable
     Group "Consents"
       Heading "Consents" · level 3
-      Label "What you've agreed to. Switch any off at any time."
       Switch "Product analytics" · toggled true · focusable
       Label "Which features get used, never what you write. Granted on 14 March 2026."
       Switch "Crash reports" · toggled true · focusable
@@ -37,7 +35,6 @@ Window "Kizuna"
       Label "Now and then, an invitation to try something early. Granted on 2 June 2026."
     Group "Delete my account"
       Heading "Delete my account" · level 3
-      Label "Deletes your account, your messages and your files after 30 days."
       Button "Delete my account…" · focusable
       Label "Workspaces you own need a new owner first."
   Status "Connected, round trip 12 ms. All changes synced."

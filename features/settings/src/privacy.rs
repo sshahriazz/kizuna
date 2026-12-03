@@ -15,18 +15,19 @@ use std::time::Duration;
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, px,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
+    Task, Window, div, px,
 };
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::choice::switch;
 use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::link::link;
 use kizuna_ui_kit::overlay::{Dialog, Kind, Shape, Slot};
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::status::{Severity, banner};
-use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::status::{self, Severity};
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, TextEditor, TextEditorEvent, TypographyExt, form, typography,
+    ActiveTheme, TextEditor, TextEditorEvent, form, heading, screen, text, toolbar,
 };
 
 use crate::common::{self, stop};
@@ -197,32 +198,25 @@ impl PrivacySettings {
     fn export_section(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
         let c = theme.colors;
-        let link = div()
-            .id("export-link")
+        let link = link("export-link", format!("Download {}", export_file()))
+            .focusable(&self.link)
             .debug_selector(|| "export-link".into())
-            .track_focus(&self.link)
-            .role(Role::Link)
-            .aria_label(format!("Download {}", export_file()))
             .flex()
             .items_center()
             .gap(px(space::S1))
-            .rounded(px(radius::SM))
-            .px(px(space::S0_5))
-            .text_color(c.accent_text)
-            .underline()
-            .cursor_pointer()
-            .focus_glow(&theme)
             .child(icon::icon(Icon::Download, c.accent_text))
             .child(export_file());
         kizuna_ui_kit::focus::name(&self.link, "link:export", cx);
         let status = match self.export {
             Export::NotAsked => None,
             Export::Preparing => Some(
-                common::status_line(
+                status::live_line(
                     "export-status",
                     "Preparing your export… We'll keep going if you leave this page.",
-                    c.text_secondary,
+                    Tone::Neutral,
+                    &theme,
                 )
+                .debug_selector(|| "export-status".into())
                 .into_any_element(),
             ),
             Export::Ready => Some(
@@ -231,25 +225,19 @@ impl PrivacySettings {
                     .flex_wrap()
                     .items_center()
                     .gap(px(space::S2))
-                    .child(common::status_line(
-                        "export-status",
-                        "Ready:",
-                        c.success_text,
-                    ))
-                    .child(link)
                     .child(
-                        div()
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_muted)
-                            .child("The link works for 7 days."),
+                        status::live_line("export-status", "Ready:", Tone::Good, &theme)
+                            .debug_selector(|| "export-status".into()),
                     )
+                    .child(link)
+                    .child(text::muted("The link works for 7 days.", &theme))
                     .into_any_element(),
             ),
         };
-        common::group(
+        heading::section(
             "privacy-export",
             "Export my data",
-            Some("A copy of your profile, messages and files, as a zip archive."),
+            Some("A copy of your profile, messages and files, as a zip archive.".into()),
             &theme,
         )
         .child(
@@ -272,7 +260,6 @@ impl PrivacySettings {
 impl Render for PrivacySettings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let consents: Vec<_> = self
             .consents
             .iter()
@@ -282,7 +269,7 @@ impl Render for PrivacySettings {
                     Some(date) => format!("{} Granted on {date}.", consent.about),
                     None => format!("{} Not granted.", consent.about),
                 };
-                common::with_hint(
+                form::with_hint(
                     switch(
                         ("consent", ix),
                         consent.name,
@@ -302,7 +289,7 @@ impl Render for PrivacySettings {
                 .flex_col()
                 .gap(px(space::S2))
                 .child(
-                    banner(
+                    status::callout(
                         "deletion-scheduled",
                         Severity::Danger,
                         format!(
@@ -312,8 +299,6 @@ impl Render for PrivacySettings {
                         &theme,
                     )
                     .debug_selector(|| "deletion-scheduled".into())
-                    .rounded(px(radius::MD))
-                    .border_1()
                     .child(
                         button(
                             "undo-delete",
@@ -349,33 +334,30 @@ impl Render for PrivacySettings {
                 common::body()
                     .child(export)
                     .child(
-                        common::group(
+                        heading::section(
                             "privacy-consents",
                             "Consents",
-                            Some("What you've agreed to. Switch any off at any time."),
+                            Some("What you've agreed to. Switch any off at any time.".into()),
                             &theme,
                         )
                         .children(consents),
                     )
                     .child(
-                        common::group(
+                        heading::section(
                             "privacy-delete",
                             "Delete my account",
                             Some(
-                                "Deletes your account, your messages and your files after 30 days.",
+                                "Deletes your account, your messages and your files after 30 days."
+                                    .into(),
                             ),
                             &theme,
                         )
                         .child(delete)
-                        .child(
-                            div()
-                                .type_style(&typography::SMALL)
-                                .text_color(c.text_muted)
-                                .child(kizuna_ui_kit::a11y::text(
-                                    "delete-note",
-                                    "Workspaces you own need a new owner first.",
-                                )),
-                        ),
+                        .child(form::hint(
+                            "delete-note",
+                            "Workspaces you own need a new owner first.",
+                            &theme,
+                        )),
                     ),
             )
             .children(self.dialog.render())
@@ -455,10 +437,7 @@ impl Render for DeleteConfirm {
                 &theme,
             ))
             .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(space::S2))
+                toolbar::actions()
                     .child(
                         button(
                             "confirm-cancel",

@@ -52,7 +52,7 @@ fn body(label: SharedString, keys: Option<SharedString>, cx: &App) -> gpui::Stat
         .py(px(space::S1))
         .rounded(px(radius::SM))
         .border_1()
-        .border_color(c.border_subtle)
+        .border_color(c.border_strong)
         .bg(c.bg_overlay)
         .text_color(c.text_primary)
         .type_style(&typography::CAPTION)

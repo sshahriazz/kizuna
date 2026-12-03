@@ -199,7 +199,7 @@ fn the_profile_edits_and_saves(cx: &mut TestAppContext) {
     tab(cx);
     assert_eq!(focused(cx), "field:Title");
     tab(cx);
-    assert_eq!(focused(cx), "button:Lagos (UTC+1)");
+    assert_eq!(focused(cx), "button:Time zone: Lagos (UTC+1)");
     press(cx, "enter");
     assert!(profile.read_with(cx, |v, _| v.menu_open()));
     key(cx, "home");
@@ -209,7 +209,7 @@ fn the_profile_edits_and_saves(cx: &mut TestAppContext) {
         "Honolulu (UTC−10)"
     );
     assert!(!profile.read_with(cx, |v, _| v.saved()), "changed since");
-    assert_eq!(focused(cx), "button:Honolulu (UTC−10)");
+    assert_eq!(focused(cx), "button:Time zone: Honolulu (UTC−10)");
     tab(cx);
     assert_eq!(focused(cx), "button:Save");
     press(cx, "enter");
@@ -302,7 +302,7 @@ fn notifications_switch_choose_and_ask_the_shell(cx: &mut TestAppContext) {
     // The first channel's own setting.
     tab(cx);
     let (channel, before) = view.read_with(cx, |v, _| v.overrides()[0]);
-    assert_eq!(focused(cx), format!("button:{before}"));
+    assert_eq!(focused(cx), format!("button:#{channel}: {before}"));
     press(cx, "enter");
     assert!(view.read_with(cx, |v, _| v.menu_open()));
     key(cx, "end");
@@ -312,7 +312,7 @@ fn notifications_switch_choose_and_ask_the_shell(cx: &mut TestAppContext) {
         (channel, "Nothing")
     );
 
-    tab_to(cx, "button:Weekly");
+    tab_to(cx, "button:Email digest: Weekly");
     press(cx, "enter");
     key(cx, "home");
     press(cx, "enter");
@@ -564,7 +564,7 @@ fn security_activity_filters_and_advises(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("settings.security:populated").is_some());
     assert_eq!(view.read_with(cx, |v, _| v.shown().len()), 8);
 
-    assert_eq!(focused(cx), "button:All activity");
+    assert_eq!(focused(cx), "button:Show: All activity");
     press(cx, "enter");
     assert!(view.read_with(cx, |v, _| v.menu_open()));
     key(cx, "down");
@@ -574,7 +574,7 @@ fn security_activity_filters_and_advises(cx: &mut TestAppContext) {
     press(cx, "enter");
     let kinds: Vec<_> = view.read_with(cx, |v, _| v.shown().iter().map(|e| e.kind).collect());
     assert_eq!(kinds, [mock::EventKind::FailedPin; 2]);
-    assert_eq!(focused(cx), "button:Failed PIN attempts");
+    assert_eq!(focused(cx), "button:Show: Failed PIN attempts");
 
     tab(cx);
     assert_eq!(focused(cx), "event:3 failed PIN attempts");

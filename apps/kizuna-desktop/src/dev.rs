@@ -13,19 +13,19 @@
 //!   denied on every screen at once (`ui-kit::screen::set_state`).
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, Menu, MenuItem as OsMenuItem, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, Subscription, Window, actions, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, actions, div, px,
 };
 use kizuna_session::{Network, Simulation};
 use kizuna_ui_kit::focus::Step;
+use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
 use kizuna_ui_kit::screen::{self, ScreenState};
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
-use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
-    ActiveTheme, Shortcut, TextEditor, TextEditorEvent, TypographyExt, shortcuts as registry,
-    typography,
+    ActiveTheme, Shortcut, TextEditor, TextEditorEvent, shortcuts as registry, text,
 };
 
 actions!(
@@ -287,7 +287,6 @@ impl ScreenPicker {
 impl Render for ScreenPicker {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let active = self.options.active_pos();
         let mut rows = Vec::new();
         let mut group = None;
@@ -295,50 +294,40 @@ impl Render for ScreenPicker {
             if item.group != group {
                 group.clone_from(&item.group);
                 rows.push(
-                    div()
-                        .pt(px(space::S2))
-                        .px(px(space::S2))
-                        .type_style(&typography::CAPTION)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c.text_muted)
-                        .child(item.group.clone().unwrap_or_default())
-                        .into_any_element(),
+                    row_heading(
+                        ("screen-group", pos),
+                        item.group.clone().unwrap_or_default(),
+                        3,
+                        Density::Tall,
+                        &theme,
+                    )
+                    .into_any_element(),
                 );
             }
             let id = item.id.clone();
+            let on = pos == active;
             rows.push(
-                div()
-                    .id(("screen-option", pos))
-                    .role(Role::ListBoxOption)
-                    .aria_label(item.label.clone())
-                    .aria_selected(pos == active)
-                    .when(pos == active, |d| d.aria_active_descendant().bg(c.bg_hover))
-                    .flex()
-                    .flex_col()
-                    .px(px(space::S2))
-                    .py(px(space::S1))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        if let Some(s) = crate::screens::by_id(&id) {
-                            cx.emit(ScreenPickerEvent::Go(s.id));
-                        }
-                    }))
-                    .child(
-                        div()
-                            .type_style(&typography::BODY)
-                            .text_color(c.text_primary)
-                            .child(item.label.clone()),
-                    )
-                    .children(item.detail.clone().map(|d| {
-                        div()
-                            .truncate()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(d)
-                    }))
-                    .into_any_element(),
+                // Focus stays in the field: the highlighted screen is the
+                // current row (and the one Enter picks).
+                list_item(
+                    ("screen-option", pos),
+                    Role::ListBoxOption,
+                    item.label.clone(),
+                )
+                .density(Density::Tall)
+                .current(on)
+                .aria_selected(on)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    if let Some(s) = crate::screens::by_id(&id) {
+                        cx.emit(ScreenPickerEvent::Go(s.id));
+                    }
+                }))
+                .child(text::two_lines(
+                    item.label.clone(),
+                    item.detail.clone().unwrap_or_default(),
+                    &theme,
+                ))
+                .into_any_element(),
             );
         }
         div()

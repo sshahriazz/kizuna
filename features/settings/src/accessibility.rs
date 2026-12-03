@@ -12,8 +12,7 @@
 
 use gpui::{App, Context, FocusHandle, IntoElement, ParentElement, Render, Styled, Window};
 use kizuna_ui_kit::choice::switch;
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::{ActiveTheme, a11y};
+use kizuna_ui_kit::{ActiveTheme, a11y, form, heading, screen};
 
 use crate::common::{self, stop};
 use crate::{Choices, choices, set_choices};
@@ -108,7 +107,7 @@ impl Render for AccessibilitySettings {
                 } else {
                     (*help).to_owned()
                 };
-                common::with_hint(
+                form::with_hint(
                     switch(*id, *label, get(&now, ix), &self.switches[ix])
                         .on_click(move |_, _, cx| Self::toggle(ix, cx)),
                     gpui::ElementId::Name(format!("{id}-hint").into()),
@@ -121,10 +120,10 @@ impl Render for AccessibilitySettings {
             .h_auto()
             .child(
                 common::body().child(
-                    common::group(
+                    heading::section(
                         "a11y-group",
                         "Seeing and hearing",
-                        Some("These add to your system's accessibility settings."),
+                        Some("These add to your system's accessibility settings.".into()),
                         &theme,
                     )
                     .children(rows),

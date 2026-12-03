@@ -13,11 +13,13 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
 use kizuna_ui_kit::button::icon_button;
+use kizuna_ui_kit::card::card;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::{self, Icon};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{layout, radius, space};
-use kizuna_ui_kit::{ActiveTheme, FocusGlow, Theme, TypographyExt, typography};
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, Theme, TypographyExt, typography};
 
 use crate::MessagePane;
 use crate::model::{Attachment, Id, Message, day_label, size_text};
@@ -210,34 +212,15 @@ impl SidePanel {
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(name),
                         )
-                        .child(
-                            div()
-                                .type_style(&typography::CAPTION)
-                                .text_color(c.text_muted)
-                                .child(detail),
-                        )
+                        .child(text::caption(detail, theme))
                 }))
                 .into_any_element(),
         };
-        div()
-            .id(("panel-item", ix))
+        card(("panel-item", ix), Role::ListItem, self.label(m))
             .debug_selector(move || format!("panel-item-{id}"))
-            .track_focus(&handle)
-            .role(Role::ListItem)
-            .aria_label(self.label(m))
+            .focusable(&handle)
             .aria_position_in_set(ix + 1)
             .aria_size_of_set(self.ids.len())
-            .flex()
-            .flex_col()
-            .gap(px(space::S1_5))
-            .p(px(space::S3))
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(c.border_subtle)
-            .bg(c.bg_app)
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
-            .focus_glow(theme)
             .on_click(cx.listener(move |v, _, w, cx| v.jump(id, w, cx)))
             .child(
                 div()
@@ -245,19 +228,8 @@ impl SidePanel {
                     .items_center()
                     .gap(px(space::S2))
                     .child(avatar(("panel-avatar", ix), p.id, p.name, 20.0).decorative())
-                    .child(
-                        div()
-                            .flex_1()
-                            .type_style(&typography::SMALL)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(p.name),
-                    )
-                    .child(
-                        div()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(format!("{} · {}", day_label(m.day), m.time())),
-                    ),
+                    .child(text::strong(p.name, theme).flex_1().min_w_0().truncate())
+                    .child(text::meta([day_label(m.day), m.time()], theme).flex_none()),
             )
             .child(body)
     }
@@ -275,7 +247,6 @@ impl Render for SidePanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.list.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let kind = self.kind;
         let ids = self.ids.clone();
         let cards: Vec<_> = {
@@ -328,33 +299,9 @@ impl Render for SidePanel {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .h(px(layout::HEADER))
-                    .px(px(space::S4))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
-                    .child(
-                        div()
-                            .id("panel-heading")
-                            .role(Role::Heading)
-                            .aria_level(2)
-                            .aria_label(format!("{}, {}", kind.title(), self.ids.len()))
-                            .flex_1()
-                            .flex()
-                            .items_baseline()
-                            .gap(px(space::S2))
-                            .child(div().type_style(&typography::TITLE_3).child(kind.title()))
-                            .child(
-                                div()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_muted)
-                                    .child(self.ids.len().to_string()),
-                            ),
-                    )
+                // "Pinned messages, 4": the count is part of the heading.
+                screen::header("panel-heading", kind.title(), 2, &theme)
+                    .count(self.ids.len())
                     .child(
                         icon_button("close-panel", Icon::X, close_label, &self.close, &theme)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(SidePanelEvent::Close))),

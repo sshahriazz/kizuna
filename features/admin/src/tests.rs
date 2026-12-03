@@ -170,11 +170,11 @@ fn the_overview_saves_its_changes(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), "field:Workspace name");
     key(cx, "end");
     type_in(cx, " HQ");
-    tab_to(cx, "button:#general");
+    tab_to(cx, "button:Default channel: #general");
     press(cx, "enter");
     key(cx, "home");
     press(cx, "enter");
-    assert_eq!(focused(cx), "button:#announcements");
+    assert_eq!(focused(cx), "button:Default channel: #announcements");
     tab(cx);
     assert_eq!(focused(cx), "button:Save");
     press(cx, "enter");
@@ -287,7 +287,7 @@ fn roles_reorder_edit_and_toggle_permissions(cx: &mut TestAppContext) {
 fn channel_overwrites_take_three_ways(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     show(&view, "admin.channel-permissions", cx);
-    assert_eq!(focused(cx), "button:#security");
+    assert_eq!(focused(cx), "button:Channel: #security");
     tab(cx);
     assert_eq!(focused(cx), "list:Overwrites");
     let channel = |view: &Entity<WorkspaceSettings>, cx: &mut VisualTestContext| {
@@ -296,7 +296,7 @@ fn channel_overwrites_take_three_ways(cx: &mut TestAppContext) {
     assert_eq!(channel(&view, cx).len(), 3);
     key(cx, "down");
     tab(cx);
-    assert_eq!(focused(cx), "button:Add overwrite");
+    assert_eq!(focused(cx), "button:Add overwrite: Add overwrite");
     tab(cx);
     assert_eq!(focused(cx), "button:Remove overwrite");
     tab(cx);
@@ -313,7 +313,7 @@ fn channel_overwrites_take_three_ways(cx: &mut TestAppContext) {
     assert_eq!(channel(&view, cx)[1].values[1], Tri::Allow);
 
     // Add an overwrite for a role, from the menu.
-    tab_to(cx, "button:Add overwrite");
+    tab_to(cx, "button:Add overwrite: Add overwrite");
     press(cx, "enter");
     press(cx, "enter");
     let names: Vec<_> = channel(&view, cx)
@@ -346,7 +346,7 @@ fn members_get_roles_time_outs_and_bans(cx: &mut TestAppContext) {
 
     // Enter: the actions. Roles: a menu of checked roles.
     press(cx, "enter");
-    assert_eq!(focused(cx), "button:Roles");
+    assert_eq!(focused(cx), "button:Roles: Roles");
     press(cx, "enter");
     assert!(members.read_with(cx, |m, _| m.menu_open()));
     key(cx, "down");
@@ -367,7 +367,7 @@ fn members_get_roles_time_outs_and_bans(cx: &mut TestAppContext) {
     back(cx);
     assert_eq!(focused(cx), "field:Reason");
     back(cx);
-    assert_eq!(focused(cx), "button:1 hour");
+    assert_eq!(focused(cx), "button:Duration: 1 hour");
     tab_to(cx, "button:Cancel");
     tab(cx);
     assert_eq!(focused(cx), "button:Time out");
@@ -388,12 +388,15 @@ fn members_get_roles_time_outs_and_bans(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), "field:Reason");
     type_in(cx, "Spam");
     back(cx);
-    assert_eq!(focused(cx), "button:Last hour");
+    assert_eq!(focused(cx), "button:Delete their messages from: Last hour");
     press(cx, "enter");
     key(cx, "down");
     key(cx, "down");
     press(cx, "enter");
-    assert_eq!(focused(cx), "button:Last 24 hours");
+    assert_eq!(
+        focused(cx),
+        "button:Delete their messages from: Last 24 hours"
+    );
     tab_to(cx, "button:Cancel");
     tab(cx);
     assert_eq!(focused(cx), "button:Ban");
@@ -439,7 +442,7 @@ fn kicked_members_leave_the_list(cx: &mut TestAppContext) {
         members.read_with(cx, |m, _| m.active().map(|p| p.id)),
         Some("ada")
     );
-    tab_to(cx, "button:Roles");
+    tab_to(cx, "button:Roles: Roles");
     tab(cx);
     assert_ne!(focused(cx), "button:Time out", "disabled: skipped");
 }
@@ -451,13 +454,13 @@ fn invites_are_created_and_revoked(cx: &mut TestAppContext) {
     let invites = cx.update(|_, cx| view.read(cx).pages.invites.clone());
     assert_eq!(focused(cx), "button:Create invite");
     press(cx, "enter");
-    assert_eq!(focused(cx), "button:7 days");
+    assert_eq!(focused(cx), "button:Expires after: 7 days");
     tab(cx);
-    assert_eq!(focused(cx), "button:No limit");
+    assert_eq!(focused(cx), "button:Max uses: No limit");
     press(cx, "enter");
     key(cx, "down");
     press(cx, "enter");
-    assert_eq!(focused(cx), "button:1 use");
+    assert_eq!(focused(cx), "button:Max uses: 1 use");
     tab(cx);
     tab(cx);
     assert_eq!(focused(cx), "button:Create");
@@ -501,9 +504,13 @@ fn moderation_sets_slow_mode_and_unbans(cx: &mut TestAppContext) {
         page.read_with(cx, |p, _| p.slow_mode("general")),
         "30 seconds"
     );
-    assert_eq!(focused(cx), "button:Off", "#announcements");
+    assert_eq!(
+        focused(cx),
+        "button:Slow mode in #announcements: Off",
+        "#announcements"
+    );
     tab(cx);
-    assert_eq!(focused(cx), "button:30 seconds");
+    assert_eq!(focused(cx), "button:Slow mode in #general: 30 seconds");
     press(cx, "enter");
     key(cx, "end");
     press(cx, "enter");
@@ -531,9 +538,9 @@ fn the_audit_log_filters_and_opens_entries(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     show(&view, "admin.audit-log", cx);
     let page = cx.update(|_, cx| view.read(cx).pages.audit.clone());
-    assert_eq!(focused(cx), "button:Anyone");
+    assert_eq!(focused(cx), "button:Actor: Anyone");
     tab(cx);
-    assert_eq!(focused(cx), "button:All actions");
+    assert_eq!(focused(cx), "button:Action: All actions");
     tab(cx);
     assert_eq!(focused(cx), "list:Audit log");
     assert_eq!(page.read_with(cx, |p, cx| p.count(cx)), 40);
@@ -553,11 +560,11 @@ fn the_audit_log_filters_and_opens_entries(cx: &mut TestAppContext) {
     // Only Ada's.
     back(cx);
     back(cx);
-    assert_eq!(focused(cx), "button:Anyone");
+    assert_eq!(focused(cx), "button:Actor: Anyone");
     press(cx, "enter");
     key(cx, "down");
     press(cx, "enter");
-    assert_eq!(focused(cx), "button:Ada Okafor");
+    assert_eq!(focused(cx), "button:Actor: Ada Okafor");
     let ada = admin(&view, cx, |a| {
         a.log.iter().filter(|e| e.actor == "ada").count()
     });
@@ -569,7 +576,7 @@ fn retention_overrides_are_added_and_removed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     show(&view, "admin.retention", cx);
     let page = cx.update(|_, cx| view.read(cx).pages.retention.clone());
-    assert_eq!(focused(cx), "button:1 year");
+    assert_eq!(focused(cx), "button:Workspace default: 1 year");
     assert_eq!(
         page.read_with(cx, |p, _| p.overrides()),
         [("random", "30 days"), ("deploys", "90 days")]
@@ -617,7 +624,7 @@ fn ediscovery_exports_become_ready(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     show(&view, "admin.ediscovery", cx);
     let page = cx.update(|_, cx| view.read(cx).pages.ediscovery.clone());
-    assert_eq!(focused(cx), "button:1 Nov 2026");
+    assert_eq!(focused(cx), "button:From: 1 Nov 2026");
     tab_to(cx, "option:JSON");
     key(cx, "down");
     assert_eq!(page.read_with(cx, |p, _| p.format()), "EML");

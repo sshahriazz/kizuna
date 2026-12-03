@@ -74,5 +74,6 @@ Window "Kizuna"
     Label "All changes synced"
   Dialog "Notification from Kizuna: Mei Chen in #design"
     Button "Close notification" · focusable
+    Group "Mei Chen in #design"
     Button "Mark as read" · focusable
     Button "Reply" · focusable

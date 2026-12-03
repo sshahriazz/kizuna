@@ -9,31 +9,33 @@
 use std::collections::HashSet;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Window, div, prelude::*, px,
 };
-use kizuna_ui_kit::choice::select_button;
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
-use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::list_item::{Density, list_item};
+use kizuna_ui_kit::menu::{self, ContextMenu, MenuItem};
+use kizuna_ui_kit::overlay::Slot;
 use kizuna_ui_kit::screen::{self, ScreenState};
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, FocusGlow, Theme, TypographyExt, typography};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, Theme, heading, text, typography};
 
 use crate::model::{ActionKind, Activity, Agents, ago};
 
 pub struct ActivityFeed {
     model: Entity<Agents>,
+    scroll: ScrollHandle,
     /// Only this agent's entries.
     filter: Option<SharedString>,
     /// Ids of the entries shown, in order.
     shown: Vec<u32>,
     open: HashSet<u32>,
     rows: RovingList,
-    filter_button: FocusHandle,
-    filter_at: TriggerBounds,
+    filter_select: Select,
     menu: Slot<ContextMenu>,
     _subscriptions: Vec<Subscription>,
 }
@@ -41,7 +43,7 @@ pub struct ActivityFeed {
 impl Focusable for ActivityFeed {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         if self.rows.is_empty() {
-            self.filter_button.clone()
+            self.filter_select.focus.clone()
         } else {
             self.rows.handle(self.rows.active())
         }
@@ -68,12 +70,12 @@ impl ActivityFeed {
         let observed = cx.observe(model, |v, _, cx| v.rebuild(cx));
         let mut view = Self {
             model: model.clone(),
+            scroll: ScrollHandle::new(),
             filter: None,
             shown: Vec::new(),
             open: HashSet::new(),
             rows: RovingList::new(Vec::new(), false, cx),
-            filter_button: cx.focus_handle().tab_stop(true),
-            filter_at: TriggerBounds::default(),
+            filter_select: Select::new(cx).compact(),
             menu: Slot::default(),
             _subscriptions: vec![observed],
         };
@@ -181,20 +183,17 @@ impl ActivityFeed {
             let on = current.as_ref() == Some(&n);
             MenuItem::new(n.clone(), n).checked(on)
         }));
-        let at = self.filter_at.get();
-        let menu = self.menu.open(
-            Kind::Menu,
+        let at = self.filter_select.at.get();
+        menu::open_below(
+            self,
             |v: &mut Self| &mut v.menu,
-            move |window, cx| ContextMenu::below("Agent", items, at, window, cx),
+            "Agent",
+            items,
+            at,
             window,
             cx,
+            |v, id, _, cx| v.set_filter((!id.is_empty()).then(|| id.to_owned().into()), cx),
         );
-        let picked = cx.subscribe_in(&menu, window, |v, _, e: &MenuEvent, window, cx| {
-            let MenuEvent::Pick(id) = e;
-            v.menu.close(window, cx);
-            v.set_filter((!id.is_empty()).then(|| id.clone()), cx);
-        });
-        self.menu.keep(picked);
     }
 
     fn row(
@@ -214,84 +213,67 @@ impl ActivityFeed {
             ActionKind::AskedApproval | ActionKind::Paused => c.warning,
             _ => c.accent_text,
         };
-        div()
-            .id(("activity", ix))
-            .debug_selector(move || format!("activity-{id}"))
-            .track_focus(&handle)
-            .role(Role::ListItem)
-            .aria_label(format!("{} {}, {}", a.agent, a.summary, ago(a.minutes_ago)))
-            .aria_expanded(open)
-            .aria_position_in_set(ix + 1)
-            .aria_size_of_set(self.shown.len())
-            .flex()
-            .flex_col()
-            .gap(px(space::S1))
-            .px(px(space::S3))
-            .py(px(space::S2))
-            .rounded(px(radius::MD))
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
-            .focus_glow(theme)
-            .on_click(cx.listener(move |v, _, _, cx| {
-                let open = v.open.contains(&id);
-                v.set_open(id, !open, cx);
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .child(icon::icon(
-                        if open {
-                            Icon::ChevronDown
-                        } else {
-                            Icon::ChevronRight
-                        },
-                        c.text_muted,
-                    ))
-                    .child(icon::icon(kind_icon(a.kind), tone))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .gap(px(space::S1))
-                            .type_style(&typography::BODY)
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(a.agent.clone()),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_color(c.text_secondary)
-                                    .child(a.summary.clone()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(ago(a.minutes_ago)),
-                    ),
-            )
-            .when(open, |d| {
-                d.child(
+        list_item(
+            ("activity", ix),
+            Role::ListItem,
+            format!("{} {}, {}", a.agent, a.summary, ago(a.minutes_ago)),
+        )
+        .density(Density::Tall)
+        .debug_selector(move || format!("activity-{id}"))
+        .focusable(&handle)
+        .aria_expanded(open)
+        .aria_position_in_set(ix + 1)
+        .aria_size_of_set(self.shown.len())
+        .on_click(cx.listener(move |v, _, _, cx| {
+            let open = v.open.contains(&id);
+            v.set_open(id, !open, cx);
+        }))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(space::S1))
+                .child(
                     div()
-                        .id(("activity-details", ix))
-                        .debug_selector(move || format!("activity-details-{id}"))
                         .flex()
-                        .flex_col()
-                        .gap(px(space::S1))
-                        .pl(px(space::S10))
-                        .type_style(&typography::SMALL)
-                        .text_color(c.text_secondary)
-                        .children(a.details.iter().cloned()),
+                        .items_center()
+                        .gap(px(space::S2))
+                        .child(icon::icon(
+                            if open {
+                                Icon::ChevronDown
+                            } else {
+                                Icon::ChevronRight
+                            },
+                            c.text_muted,
+                        ))
+                        .child(icon::icon(kind_icon(a.kind), tone))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap(px(space::S1))
+                                .child(text::strong(a.agent.clone(), theme).flex_none())
+                                .child(text::secondary(a.summary.clone(), theme).truncate()),
+                        )
+                        .child(text::caption(ago(a.minutes_ago), theme).flex_none()),
                 )
-            })
+                .when(open, |d| {
+                    d.child(
+                        div()
+                            .id(("activity-details", ix))
+                            .debug_selector(move || format!("activity-details-{id}"))
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::S1))
+                            .pl(px(space::S10))
+                            .children(a.details.iter().map(|l| text::secondary(l.clone(), theme))),
+                    )
+                }),
+        )
     }
 }
 
@@ -337,33 +319,34 @@ impl Render for ActivityFeed {
             .clone()
             .unwrap_or_else(|| SharedString::from("All agents"));
         let none = self.shown.is_empty();
-        div()
-            .size_full()
+        let content = div()
             .flex()
             .flex_col()
+            .gap(px(space::S6))
             .child(
-                screen::header("activity-heading", "Agent activity", 2, &theme).child(
-                    div()
-                        .relative()
-                        .child(
-                            select_button(
-                                "activity-filter",
-                                "Agent",
-                                filter_label,
-                                &self.filter_button,
-                                &theme,
-                            )
-                            .compact()
-                            .aria_expanded(self.menu.is_open())
-                            .on_click(cx.listener(|v, _, w, cx| v.open_filter(w, cx))),
-                        )
-                        .child(self.filter_at.track()),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::S4))
+                    .child(div().flex_1().min_w_0().child(heading::title(
+                        "activity-heading",
+                        "Agent activity",
+                        2,
+                        &typography::TITLE_2,
+                        &theme,
+                    )))
+                    .child(self.filter_select.render(
+                        "activity-filter",
+                        "Agent",
+                        filter_label,
+                        self.menu.is_open(),
+                        &theme,
+                        cx.listener(|v, _, w, cx| v.open_filter(w, cx)),
+                    )),
             )
             .child(
                 screen::frame("agents.activity", "agent activity", cx)
-                    .flex_1()
-                    .min_h_0()
+                    .h_auto()
                     .empty(
                         Icon::Inbox,
                         "Nothing yet",
@@ -371,15 +354,13 @@ impl Render for ActivityFeed {
                     )
                     .denied("Agent activity is for workspace admins. Ask a workspace admin.")
                     .when(none, |f| f.state(ScreenState::Empty))
-                    .child(
-                        div()
-                            .id("activity-scroll")
-                            .size_full()
-                            .overflow_y_scroll()
-                            .p(px(space::S3))
-                            .child(list),
-                    ),
-            )
+                    .child(list),
+            );
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(page_body("activity-scroll", &self.scroll, content))
             .children(self.menu.render())
     }
 }

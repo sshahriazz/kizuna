@@ -120,7 +120,6 @@ impl ShellView {
                 );
             }
             id if id.starts_with("admin.") => self.open_workspace_settings(Some(id), window, cx),
-            id if id.starts_with("console.") => self.open_console(Some(id), window, cx),
             id if id.starts_with("agents.") => self.open_agents(Some(id), window, cx),
             id if id.starts_with("settings.") => self.open_settings(Some(id), window, cx),
             _ => return false,

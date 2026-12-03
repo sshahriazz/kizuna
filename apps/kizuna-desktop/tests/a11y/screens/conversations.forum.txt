@@ -38,7 +38,7 @@ Window "Kizuna"
     Label "One post per idea; vote with reactions"
     Button "Members, 42" · focusable
     Button "Start a call"
-    Button "Channel details" · collapsed · focusable
+    Button "Channel details" · toggled false · collapsed · focusable
     Group "Filter by tag"
       Button "Design" · toggled false · focusable
       Button "Performance" · toggled false · focusable

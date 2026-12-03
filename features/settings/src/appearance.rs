@@ -14,17 +14,13 @@
 
 use gpui::{
     Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    SharedString, Styled, Window, div, prelude::*, px,
 };
-use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
+use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::choice::radio_group;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, ThemePreference, TypographyExt, a11y, shortcuts, theme, typography,
-};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, ThemePreference, a11y, form, heading, screen, shortcuts, theme};
 
 use crate::common::{self, stop};
 use crate::{Density, choices, set_choices};
@@ -90,7 +86,6 @@ impl AppearanceSettings {
 impl Render for AppearanceSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let pref = theme::preference(cx);
         let pref_ix = ThemePreference::ALL
             .iter()
@@ -151,42 +146,38 @@ impl Render for AppearanceSettings {
             .items_center()
             .gap(px(space::S2))
             .child(
-                icon_button(
+                // A secondary button showing the sign, named in words.
+                button(
                     "text-smaller",
-                    Icon::Minus,
-                    "Smaller text",
+                    "−",
+                    ButtonStyle::Secondary,
                     &self.smaller,
                     &theme,
                 )
+                .spoken("Smaller text")
                 .when(scale <= a11y::TEXT_SCALE_MIN + 0.001, |b| {
                     b.aria_description("Already the smallest")
                 })
                 .on_click(|_, _, cx| a11y::step_text_scale(-1, cx)),
             )
             .child(
-                div()
-                    .id("text-size")
+                // A value to read, not to edit.
+                form::copy_field("text-size", format!("{percent} %"), false, &theme)
                     .debug_selector(|| "text-size".into())
                     .role(Role::Status)
                     .aria_label(format!("Text size {percent} %"))
-                    .min_w(px(64.0))
-                    .h(px(32.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(radius::MD))
-                    .bg(c.bg_sunken)
-                    .type_style(&typography::BODY_STRONG)
-                    .child(format!("{percent} %")),
+                    .flex_none()
+                    .min_w(px(64.0)),
             )
             .child(
-                icon_button(
+                button(
                     "text-bigger",
-                    Icon::Plus,
-                    "Bigger text",
+                    "+",
+                    ButtonStyle::Secondary,
                     &self.bigger,
                     &theme,
                 )
+                .spoken("Bigger text")
                 .when(scale >= a11y::TEXT_SCALE_MAX - 0.001, |b| {
                     b.aria_description("Already the biggest")
                 })
@@ -196,7 +187,7 @@ impl Render for AppearanceSettings {
                 button(
                     "text-reset",
                     "Reset",
-                    ButtonStyle::Ghost,
+                    ButtonStyle::Secondary,
                     &self.reset,
                     &theme,
                 )
@@ -207,32 +198,30 @@ impl Render for AppearanceSettings {
             .child(
                 common::body()
                     .child(
-                        common::group(
+                        heading::section(
                             "appearance-theme",
                             "Theme",
-                            Some("Match system follows your computer's light or dark mode."),
+                            Some("Match system follows your computer's light or dark mode.".into()),
                             &theme,
                         )
                         .child(themes),
                     )
                     .child(
-                        common::group(
+                        heading::section(
                             "appearance-density",
                             "Density",
-                            Some("Compact fits more messages on screen, with smaller avatars."),
+                            Some(
+                                "Compact fits more messages on screen, with smaller avatars."
+                                    .into(),
+                            ),
                             &theme,
                         )
                         .child(densities),
                     )
                     .child(
-                        common::group("appearance-size", "Text size", None, &theme)
+                        heading::section("appearance-size", "Text size", None, &theme)
                             .child(size)
-                            .child(
-                                div()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_muted)
-                                    .child(a11y::text("text-size-hint", hint)),
-                            ),
+                            .child(form::hint("text-size-hint", hint, &theme)),
                     ),
             )
     }

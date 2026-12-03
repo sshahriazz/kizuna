@@ -168,7 +168,7 @@ pub enum Place {
     Panel,
     /// Over the window: dialogs, popovers, pickers.
     Overlay,
-    /// A full-window page over the shell (settings, console); Esc returns.
+    /// A full-window page over the shell (settings, workspace settings, agents); Esc returns.
     Page,
 }
 
@@ -462,37 +462,159 @@ impl RenderOnce for Frame {
     }
 }
 
-/// A screen's heading row: a title (`Heading`, level `level`), then
-/// whatever is added (buttons go on the right).
+/// A screen's heading row. Build it with [`header`].
+#[derive(IntoElement)]
+pub struct Header {
+    base: Div,
+    id: ElementId,
+    title: SharedString,
+    level: usize,
+    count: Option<usize>,
+    subtitle: Option<(ElementId, SharedString)>,
+    leading: Vec<gpui::AnyElement>,
+    trailing: Vec<gpui::AnyElement>,
+}
+
+/// A screen's heading row, `layout-header` tall: what is added with
+/// [`Header::leading`], the title (`Heading`, level `level`), then whatever
+/// is added as children (buttons go on the right).
 pub fn header(
     id: impl Into<ElementId>,
     title: impl Into<SharedString>,
     level: usize,
     theme: &Theme,
-) -> Div {
+) -> Header {
     let c = theme.colors;
-    let title = title.into();
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(px(space::S2))
-        .h(px(crate::tokens::layout::HEADER))
-        .px(px(space::S4))
-        .border_b_1()
-        .border_color(c.border_subtle)
-        .child(
-            div()
-                .id(id)
-                .role(gpui::Role::Heading)
-                .aria_level(level)
-                .aria_label(title.clone())
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .type_style(&crate::typography::TITLE_3)
-                .child(title),
-        )
+    Header {
+        base: div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(space::S2))
+            .h(px(crate::tokens::layout::HEADER))
+            .px(px(space::S4))
+            .border_b_1()
+            .border_color(c.border_subtle),
+        id: id.into(),
+        title: title.into(),
+        level,
+        count: None,
+        subtitle: None,
+        leading: Vec::new(),
+        trailing: Vec::new(),
+    }
+}
+
+impl Header {
+    /// How many things the screen lists, shown muted after the title and
+    /// heard with it ("Members, 14").
+    #[must_use]
+    pub fn count(mut self, count: usize) -> Self {
+        self.count = Some(count);
+        self
+    }
+
+    /// A line after the title, on its baseline (a channel's topic): muted,
+    /// truncating first, a screen reader `Label` with `id`.
+    #[must_use]
+    pub fn subtitle(mut self, id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
+        let text = text.into();
+        self.subtitle = (!text.is_empty()).then(|| (id.into(), text));
+        self
+    }
+
+    /// Something before the title (the button that shows a hidden sidebar).
+    #[must_use]
+    pub fn leading(mut self, element: impl IntoElement) -> Self {
+        self.leading.push(element.into_any_element());
+        self
+    }
+}
+
+/// `n` with thousands grouped ("1,284").
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(d);
+    }
+    out
+}
+
+impl Styled for Header {
+    fn style(&mut self) -> &mut gpui::StyleRefinement {
+        Styled::style(&mut self.base)
+    }
+}
+
+impl InteractiveElement for Header {
+    fn interactivity(&mut self) -> &mut gpui::Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl ParentElement for Header {
+    fn extend(&mut self, elements: impl IntoIterator<Item = gpui::AnyElement>) {
+        self.trailing.extend(elements);
+    }
+}
+
+impl RenderOnce for Header {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let c = theme.colors;
+        let spoken: SharedString = match self.count {
+            Some(n) => format!("{}, {}", self.title, grouped(n)).into(),
+            None => self.title.clone(),
+        };
+        let heading = div()
+            .id(self.id)
+            .role(gpui::Role::Heading)
+            .aria_level(self.level)
+            .aria_label(spoken)
+            .flex_none()
+            .max_w_full()
+            .min_w_0()
+            .flex()
+            .items_baseline()
+            .gap(px(space::S2))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .type_style(&crate::typography::TITLE_3)
+                    .text_color(c.text_primary)
+                    .child(self.title),
+            )
+            .children(self.count.map(|n| {
+                div()
+                    .flex_none()
+                    .type_style(&crate::typography::SMALL)
+                    .text_color(c.text_muted)
+                    .child(grouped(n))
+            }));
+        self.base
+            .children(self.leading)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(space::S3))
+                    .child(heading)
+                    .children(self.subtitle.map(|(id, t)| {
+                        crate::text::spoken(crate::text::muted(t.clone(), &theme), id, t)
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                    })),
+            )
+            .children(self.trailing)
+    }
 }
 
 use crate::TypographyExt as _;

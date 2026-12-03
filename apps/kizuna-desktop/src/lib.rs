@@ -27,21 +27,23 @@ pub mod shell;
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, ClipboardItem, Context, FocusHandle, FontWeight, Hsla, KeyDownEvent, Menu,
-    MenuItem, Role, ScrollStrategy, SharedString, Task, TitlebarOptions, UniformListScrollHandle,
-    Window, WindowBounds, WindowOptions, actions, div, prelude::*, px, size, uniform_list,
+    App, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, Menu, MenuItem, Role,
+    ScrollStrategy, SharedString, Task, TitlebarOptions, UniformListScrollHandle, Window,
+    WindowBounds, WindowOptions, actions, div, prelude::*, px, size, uniform_list,
 };
 use kizuna_client_core::health::{
     ServerStatus, TraceRef, fetch_diagnostics, fetch_status, server_url_from_env,
 };
 use kizuna_contract_health::{CheckState, Diagnostics, Overall, trace_url};
+use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::focus::{ROVING, TypeAhead, typed_letter};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::shortcut_sheet::SheetSlot;
-use kizuna_ui_kit::tokens::Colors;
 use kizuna_ui_kit::{
-    ActiveTheme, Dismiss, FocusGlow, FocusNext, FocusPrev, SelectFirst, SelectLast, SelectNext,
-    SelectPrev, Shortcut, ShowShortcuts, SizeClass, TypographyExt, a11y, shortcuts as registry,
-    typography,
+    ActiveTheme, Dismiss, FocusNext, FocusPrev, SelectFirst, SelectLast, SelectNext, SelectPrev,
+    Shortcut, ShowShortcuts, SizeClass, TypographyExt, a11y, badge, card, heading, link,
+    shortcuts as registry, text, typography,
 };
 use licences::LicencesModel;
 
@@ -92,14 +94,8 @@ impl AppIdentity {
     }
 }
 
-/// Visual tone of a line, mapped to colours at render time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Good,
-    Warn,
-    Bad,
-    Muted,
-}
+/// Visual tone of a line: the kit's one [`Tone`](kizuna_ui_kit::badge::Tone).
+pub use kizuna_ui_kit::badge::Tone;
 
 /// One row of the dependency checklist.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,19 +142,19 @@ impl StatusPanel {
         match status {
             ServerStatus::Unknown => Self {
                 headline: format!("Server: checking {server_url} …"),
-                tone: Tone::Muted,
+                tone: Tone::Neutral,
                 rows: Vec::new(),
             },
             ServerStatus::Unreachable(reason) => Self {
                 headline: format!("Server: unreachable · {reason}"),
-                tone: Tone::Bad,
+                tone: Tone::Danger,
                 rows: Vec::new(),
             },
             ServerStatus::Reachable(r) => {
                 let (state, tone) = match r.overall {
                     Overall::Ready => ("ready", Tone::Good),
-                    Overall::Degraded => ("degraded", Tone::Warn),
-                    Overall::NotReady => ("not ready", Tone::Bad),
+                    Overall::Degraded => ("degraded", Tone::Warning),
+                    Overall::NotReady => ("not ready", Tone::Danger),
                 };
                 let rows = r
                     .checks
@@ -166,9 +162,9 @@ impl StatusPanel {
                     .map(|c| {
                         let (mark, tone) = match (c.state, c.required) {
                             (CheckState::Ok, _) => ("✓", Tone::Good),
-                            (CheckState::Failing, true) => ("✗", Tone::Bad),
-                            (CheckState::Failing, false) => ("!", Tone::Warn),
-                            (CheckState::Pending, _) => ("…", Tone::Muted),
+                            (CheckState::Failing, true) => ("✗", Tone::Danger),
+                            (CheckState::Failing, false) => ("!", Tone::Warning),
+                            (CheckState::Pending, _) => ("…", Tone::Neutral),
                         };
                         CheckRow {
                             mark,
@@ -222,9 +218,9 @@ impl EnvironmentBadge {
         }
         // Production is the one place a mistake hurts: make it impossible to miss.
         let tone = match (environment, d.deployment.mode.as_str()) {
-            ("prod" | "production", _) => Tone::Bad,
-            (_, "prod") => Tone::Warn,
-            _ => Tone::Muted,
+            ("prod" | "production", _) => Tone::Danger,
+            (_, "prod") => Tone::Warning,
+            _ => Tone::Neutral,
         };
         Some(Self {
             text: environment.to_ascii_uppercase(),
@@ -508,21 +504,10 @@ impl SplashView {
     }
 }
 
-/// Colour of a status tone in the active theme (text-grade contrast).
-fn tone(c: &Colors, tone: Tone) -> Hsla {
-    match tone {
-        Tone::Good => c.success_text,
-        Tone::Warn => c.warning_text,
-        Tone::Bad => c.danger_text,
-        Tone::Muted => c.text_muted,
-    }
-}
-
 impl SplashView {
     fn render_diagnostics(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = self.diagnostics_panel();
         let theme = cx.theme().clone();
-        let c = theme.colors;
         // Each row is a list item named by what it says; rows with controls
         // are named by their label and the controls speak for themselves.
         let row = |label: &'static str, spoken: String, value: gpui::AnyElement| {
@@ -531,15 +516,10 @@ impl SplashView {
                 .role(Role::ListItem)
                 .aria_label(spoken)
                 .flex()
+                .items_center()
                 .gap_3()
-                .type_style(&typography::BODY)
-                .child(
-                    div()
-                        .w(px(120.))
-                        .text_color(tone(&c, Tone::Muted))
-                        .child(label),
-                )
-                .child(div().flex_1().child(value))
+                .child(text::muted(label, &theme).flex_none().w(px(120.)))
+                .child(div().flex_1().min_w_0().child(value))
         };
         let rows = panel.rows.into_iter().map(|(label, value)| {
             let spoken = format!("{label}: {value}");
@@ -558,51 +538,34 @@ impl SplashView {
                 let copy_id = id.clone();
                 div()
                     .flex()
+                    .items_center()
                     .gap_2()
                     .child(
-                        div()
-                            .id("last-trace-link")
-                            .track_focus(&self.trace_link_focus)
-                            .role(Role::Link)
-                            .aria_label(format!("Open trace {id} in OpenObserve"))
-                            .cursor_pointer()
-                            .rounded_sm()
-                            .px_1()
-                            .font_family(typography::MONO)
-                            .text_color(c.accent_text)
-                            .underline()
-                            .focus_glow(&theme)
-                            .hover(move |s| s.bg(c.bg_hover))
+                        link::link("last-trace-link", format!("Open trace {id} in OpenObserve"))
+                            .focusable(&self.trace_link_focus)
                             .on_click(move |_, _, cx| cx.open_url(&url))
-                            .child(id),
+                            .child(div().font_family(typography::MONO).child(id)),
                     )
                     .child(
-                        div()
-                            .id("copy-trace-id")
-                            .track_focus(&self.copy_focus)
-                            .role(Role::Button)
-                            .aria_label("Copy trace ID")
-                            .cursor_pointer()
-                            .rounded_sm()
-                            .px_1()
-                            .text_color(tone(&c, Tone::Muted))
-                            .focus_glow(&theme)
-                            .hover(move |s| s.bg(c.bg_hover))
-                            .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()));
-                            })
-                            .child("Copy"),
+                        button(
+                            "copy-trace-id",
+                            "Copy",
+                            ButtonStyle::Ghost,
+                            &self.copy_focus,
+                            &theme,
+                        )
+                        .compact()
+                        .spoken("Copy trace ID")
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()));
+                        }),
                     )
                     .into_any_element()
             }
-            (Some(id), None) => div()
-                .font_family(typography::MONO)
-                .child(format!("{id} (telemetry export off)"))
-                .into_any_element(),
-            _ => div()
-                .text_color(tone(&c, Tone::Muted))
-                .child("—")
-                .into_any_element(),
+            (Some(id), None) => {
+                text::mono(format!("{id} (telemetry export off)"), &theme).into_any_element()
+            }
+            _ => text::muted("—", &theme).into_any_element(),
         };
 
         div()
@@ -611,15 +574,10 @@ impl SplashView {
             .flex_col()
             .gap_1()
             .mt_4()
+            // The splash's one level-1 heading is the app's name.
             .child(
-                div()
-                    .id("diagnostics-heading")
-                    .role(Role::Heading)
-                    .aria_level(2)
-                    .aria_label("Diagnostics")
-                    .type_style(&typography::BODY)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Diagnostics"),
+                heading::section_heading("diagnostics-heading", "Diagnostics", &theme)
+                    .aria_level(2),
             )
             .child(
                 div()
@@ -637,21 +595,20 @@ impl SplashView {
                         div()
                             .flex()
                             .child(
-                                div()
-                                    .id("open-licences")
-                                    .track_focus(&self.licences_button_focus)
-                                    .role(Role::Button)
-                                    .aria_label("Open-source licences")
-                                    .cursor_pointer()
-                                    .rounded_sm()
-                                    .px_1()
-                                    .text_color(c.accent_text)
-                                    .focus_glow(&theme)
-                                    .hover(move |s| s.bg(c.bg_hover))
-                                    .on_click(cx.listener(|view, _, window, cx| {
+                                button(
+                                    "open-licences",
+                                    "Open-source licences…",
+                                    ButtonStyle::Ghost,
+                                    &self.licences_button_focus,
+                                    &theme,
+                                )
+                                .compact()
+                                .spoken("Open-source licences")
+                                .on_click(cx.listener(
+                                    |view, _, window, cx| {
                                         view.open_licences(window, cx);
-                                    }))
-                                    .child("Open-source licences…"),
+                                    },
+                                )),
                             )
                             .into_any_element(),
                     )),
@@ -665,7 +622,6 @@ impl SplashView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let compact = class == SizeClass::Compact;
         let count = model.len();
         let selected = model.selected();
@@ -677,46 +633,33 @@ impl SplashView {
                 let Some(model) = view.licences.as_ref() else {
                     return Vec::new();
                 };
+                let theme = cx.theme().clone();
                 range
                     .filter_map(|ix| {
                         let krate = model.crate_at(ix)?;
                         let is_selected = ix == model.selected();
                         Some(
-                            div()
-                                .id(("licence-crate", ix))
-                                .role(Role::ListBoxOption)
-                                .aria_label(format!(
-                                    "{} {}, {}",
-                                    krate.name, krate.version, krate.license
-                                ))
-                                .aria_selected(is_selected)
-                                .aria_position_in_set(ix + 1)
-                                .aria_size_of_set(count)
-                                .when(is_selected, |d| d.aria_active_descendant())
-                                .min_h(px(36.))
-                                .px_2()
-                                .flex()
-                                .flex_col()
-                                .justify_center()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .when(is_selected, |d| d.bg(c.bg_selected))
-                                .hover(move |d| d.bg(c.bg_hover))
-                                .on_click(cx.listener(move |view, _, window, cx| {
-                                    view.select_licence(|m| m.select(ix), cx);
-                                    window.focus(&view.licences_list_focus, cx);
-                                }))
-                                .child(
-                                    div()
-                                        .type_style(&typography::BODY)
-                                        .child(format!("{} {}", krate.name, krate.version)),
-                                )
-                                .child(
-                                    div()
-                                        .type_style(&typography::CAPTION)
-                                        .text_color(tone(&c, Tone::Muted))
-                                        .child(krate.license.clone()),
-                                ),
+                            list_item(
+                                ("licence-crate", ix),
+                                Role::ListBoxOption,
+                                format!("{} {}, {}", krate.name, krate.version, krate.license),
+                            )
+                            .density(Density::Tall)
+                            .selected(is_selected)
+                            // Focus stays on the list: the selected crate is
+                            // its active descendant.
+                            .current(is_selected)
+                            .aria_position_in_set(ix + 1)
+                            .aria_size_of_set(count)
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.select_licence(|m| m.select(ix), cx);
+                                window.focus(&view.licences_list_focus, cx);
+                            }))
+                            .child(text::two_lines(
+                                format!("{} {}", krate.name, krate.version),
+                                krate.license.clone(),
+                                &theme,
+                            )),
                         )
                     })
                     .collect()
@@ -753,39 +696,35 @@ impl SplashView {
                     .items_center()
                     .gap_3()
                     .child(
-                        div()
-                            .id("licences-back")
-                            .track_focus(&self.licences_back_focus)
-                            .role(Role::Button)
-                            .aria_label("Back")
-                            .aria_keyshortcuts("Escape")
-                            .cursor_pointer()
-                            .rounded_sm()
-                            .px_1()
-                            .text_color(c.accent_text)
-                            .hover(move |s| s.bg(c.bg_hover))
-                            .focus_glow(&theme)
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.close_licences(window, cx);
-                            }))
-                            .child("← Back (Esc)"),
+                        button(
+                            "licences-back",
+                            "Back",
+                            ButtonStyle::Ghost,
+                            &self.licences_back_focus,
+                            &theme,
+                        )
+                        .compact()
+                        .leading_icon(Icon::ChevronLeft)
+                        .aria_keyshortcuts("Escape")
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.close_licences(window, cx);
+                        })),
                     )
                     .child(
-                        div()
-                            .id("licences-heading")
-                            .role(Role::Heading)
-                            .aria_level(1)
-                            .aria_label("Open-source licences")
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Open-source licences"),
+                        heading::section_heading(
+                            "licences-heading",
+                            "Open-source licences",
+                            &theme,
+                        )
+                        .aria_level(1),
                     ),
             )
-            .child(
-                div()
-                    .type_style(&typography::CAPTION)
-                    .text_color(tone(&c, Tone::Muted))
-                    .child(a11y::text("licences-summary", model.summary())),
-            )
+            .child(text::readable(
+                "licences-summary",
+                model.summary(),
+                text::caption,
+                &theme,
+            ))
             .child(
                 div()
                     .flex()
@@ -794,24 +733,19 @@ impl SplashView {
                     .min_h_0()
                     .gap_3()
                     .child(
-                        div()
-                            .id("licence-crate-list")
-                            .track_focus(&self.licences_list_focus)
+                        card::list_box("licence-crate-list", "Third-party software", &theme)
+                            // A list box: one option is selected at a time.
                             .role(Role::ListBox)
-                            .aria_label("Third-party software")
+                            .track_focus(&self.licences_list_focus)
                             .flex_none()
                             // Compact windows stack the list above the text.
                             .when(compact, |d| d.w_full().h(px(180.)))
                             .when(!compact, |d| d.w(px(240.)).h_full())
-                            .rounded_md()
-                            .border_1()
-                            .border_color(c.border_strong)
-                            .focus_glow_on(&theme, c.bg_app)
                             .child(list),
                     )
                     .child(
                         // Keyed by selection, so each crate's text starts scrolled to the top.
-                        div()
+                        card::well(&theme)
                             .id(("licence-text", selected))
                             .role(Role::Document)
                             .aria_label(heading.clone())
@@ -820,26 +754,12 @@ impl SplashView {
                             .min_h_0()
                             .when(!compact, |d| d.h_full())
                             .overflow_y_scroll()
-                            .p_2()
-                            .rounded_md()
-                            .bg(c.bg_sunken)
                             .child(
-                                div()
-                                    .id("licence-heading")
-                                    .role(Role::Heading)
-                                    .aria_level(2)
-                                    .aria_label(heading.clone())
-                                    .type_style(&typography::BODY)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .mb_2()
-                                    .child(heading),
+                                heading::section_heading("licence-heading", heading, &theme)
+                                    .aria_level(2),
                             )
                             .child(
-                                div()
-                                    .w_full()
-                                    .type_style(&typography::CAPTION)
-                                    .font_family(typography::MONO)
-                                    .child(a11y::text("licence-body", body)),
+                                text::readable("licence-body", body, text::mono, &theme).w_full(),
                             ),
                     ),
             )
@@ -879,27 +799,18 @@ impl Render for SplashView {
                 .role(Role::ListItem)
                 .aria_label(row.spoken())
                 .flex()
+                .items_center()
                 .gap_3()
-                .type_style(&typography::BODY)
                 .child(
                     div()
+                        .flex_none()
                         .w(px(14.))
-                        .text_color(tone(&c, row.tone))
+                        .text_color(row.tone.text(&theme))
                         .child(row.mark),
                 )
-                .child(div().w(px(96.)).child(row.name))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_color(tone(&c, Tone::Muted))
-                        .child(row.detail),
-                )
-                .child(
-                    div()
-                        .w(px(56.))
-                        .text_color(tone(&c, Tone::Muted))
-                        .child(row.latency),
-                )
+                .child(div().flex_none().w(px(96.)).child(row.name))
+                .child(text::muted(row.detail, &theme).flex_1().min_w_0())
+                .child(text::muted(row.latency, &theme).flex_none().w(px(56.)))
         });
 
         div()
@@ -918,61 +829,46 @@ impl Render for SplashView {
             .bg(c.bg_app)
             .text_color(c.text_primary)
             .type_style(&typography::BODY)
-            .child(
-                div()
-                    .id("app-name")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .aria_label(self.identity.name)
-                    .type_style(&typography::DISPLAY)
-                    .font_weight(FontWeight::BOLD)
-                    .child(self.identity.name),
-            )
-            .child(
-                div()
-                    .text_color(tone(&c, Tone::Muted))
-                    .child(a11y::text("tagline", self.identity.tagline)),
-            )
+            .child(heading::title(
+                "app-name",
+                self.identity.name,
+                1,
+                &typography::DISPLAY,
+                &theme,
+            ))
+            .child(text::readable(
+                "tagline",
+                self.identity.tagline,
+                text::muted,
+                &theme,
+            ))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(
-                        div()
-                            .type_style(&typography::CAPTION)
-                            .text_color(tone(&c, Tone::Muted))
-                            .child(a11y::text("version", self.identity.version_line())),
-                    )
+                    .child(text::readable(
+                        "version",
+                        self.identity.version_line(),
+                        text::caption,
+                        &theme,
+                    ))
                     .children(
-                        EnvironmentBadge::from_diagnostics(self.diagnostics.as_ref()).map(
-                            |badge| {
-                                div()
-                                    .id("environment-badge")
-                                    .role(Role::Status)
-                                    .aria_label(badge.label)
-                                    .px_2()
-                                    .rounded_full()
-                                    .border_1()
-                                    .border_color(tone(&c, badge.tone))
-                                    .text_color(tone(&c, badge.tone))
-                                    .type_style(&typography::CAPTION)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(badge.text)
-                            },
-                        ),
+                        EnvironmentBadge::from_diagnostics(self.diagnostics.as_ref()).map(|env| {
+                            badge::pill(env.text, env.tone, &theme)
+                                .id("environment-badge")
+                                .role(Role::Status)
+                                .aria_label(env.label)
+                        }),
                     ),
             )
             .child(
-                div()
+                text::strong(panel.headline.clone(), &theme)
                     .id("server-status")
                     .role(Role::Status)
                     .aria_label(panel.headline.clone())
                     .mt_4()
-                    .type_style(&typography::BODY)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(tone(&c, panel.tone))
-                    .child(panel.headline),
+                    .text_color(panel.tone.text(&theme)),
             )
             .child(
                 div()
@@ -1219,10 +1115,10 @@ mod tests {
     #[test]
     fn unknown_and_unreachable_have_no_rows() {
         let p = StatusPanel::from_status(URL, &ServerStatus::Unknown);
-        assert_eq!((p.tone, p.rows.len()), (Tone::Muted, 0));
+        assert_eq!((p.tone, p.rows.len()), (Tone::Neutral, 0));
         let p =
             StatusPanel::from_status(URL, &ServerStatus::Unreachable("connection refused".into()));
-        assert_eq!(p.tone, Tone::Bad);
+        assert_eq!(p.tone, Tone::Danger);
         assert!(p.headline.contains("unreachable") && p.headline.contains("connection refused"));
     }
 
@@ -1248,8 +1144,8 @@ mod tests {
             marks,
             [
                 ("postgres", "✓", Tone::Good),
-                ("opensearch", "!", Tone::Warn),
-                ("nats", "…", Tone::Muted)
+                ("opensearch", "!", Tone::Warning),
+                ("nats", "…", Tone::Neutral)
             ]
         );
         assert_eq!(p.rows[0].latency, "4 ms");
@@ -1325,10 +1221,10 @@ mod tests {
         let badge = |e, m| EnvironmentBadge::from_diagnostics(Some(&deployed(e, m))).unwrap();
         assert_eq!(
             (badge("dev", "dev").text.as_str(), badge("dev", "dev").tone),
-            ("DEV", Tone::Muted)
+            ("DEV", Tone::Neutral)
         );
-        assert_eq!(badge("staging", "prod").tone, Tone::Warn);
-        assert_eq!(badge("prod", "prod").tone, Tone::Bad);
+        assert_eq!(badge("staging", "prod").tone, Tone::Warning);
+        assert_eq!(badge("prod", "prod").tone, Tone::Danger);
         assert_eq!(
             badge("prod", "prod").label,
             "Server environment: prod, prod mode"

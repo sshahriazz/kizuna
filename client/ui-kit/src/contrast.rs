@@ -29,6 +29,8 @@ impl Kind {
 pub struct Check {
     pub fg: &'static str,
     pub bg: &'static str,
+    /// The surface a translucent `bg` (a state layer) is laid over.
+    pub on: &'static str,
     pub kind: Kind,
 }
 
@@ -36,6 +38,7 @@ const fn text(fg: &'static str, bg: &'static str) -> Check {
     Check {
         fg,
         bg,
+        on: "bg-app",
         kind: Kind::Text,
     }
 }
@@ -43,7 +46,17 @@ const fn ui(fg: &'static str, bg: &'static str) -> Check {
     Check {
         fg,
         bg,
+        on: "bg-app",
         kind: Kind::Ui,
+    }
+}
+/// `fg` text on the state layer `bg` laid over the surface `on`.
+const fn text_on(fg: &'static str, bg: &'static str, on: &'static str) -> Check {
+    Check {
+        fg,
+        bg,
+        on,
+        kind: Kind::Text,
     }
 }
 
@@ -58,6 +71,16 @@ pub const CHECKS: &[Check] = &[
     text("text-muted", "bg-sidebar"),
     text("text-primary", "bg-selected"),
     text("text-primary", "bg-hover"),
+    text_on("text-primary", "bg-hover", "bg-sidebar"),
+    text_on("text-muted", "bg-hover", "bg-sidebar"),
+    text("text-primary", "bg-pressed"),
+    text("text-secondary", "bg-control"),
+    text_on("text-primary", "bg-selected", "bg-sidebar"),
+    text_on("text-muted", "bg-selected", "bg-sidebar"),
+    text("text-muted", "bg-raised"),
+    text("text-primary", "bg-overlay"),
+    text("text-muted", "bg-overlay"),
+    text("text-muted", "bg-sunken"),
     text("accent-text", "bg-app"),
     text("text-on-accent", "accent-solid"),
     text("text-on-accent", "accent-solid-hover"),
@@ -73,6 +96,8 @@ pub const CHECKS: &[Check] = &[
     text("text-on-avatar", "avatar-4"),
     text("text-on-avatar", "avatar-5"),
     text("text-on-avatar", "avatar-6"),
+    text("text-on-avatar", "avatar-7"),
+    text("text-on-avatar", "avatar-8"),
     ui("border-control", "bg-app"),
     ui("focus-ring", "bg-app"),
     ui("accent-solid", "bg-app"),
@@ -81,6 +106,21 @@ pub const CHECKS: &[Check] = &[
     ui("presence-dnd", "bg-sidebar"),
     ui("presence-offline", "bg-sidebar"),
 ];
+
+/// `fg` laid over the opaque `bg` (alpha compositing in sRGB, as GPUI draws).
+#[must_use]
+pub fn composite(fg: Hex, bg: Hex) -> Hex {
+    let alpha = f64::from(fg & 0xff) / 255.0;
+    let mix = |shift: u32| {
+        let f = f64::from((fg >> shift) & 0xff);
+        let b = f64::from((bg >> shift) & 0xff);
+        // In 0..=255 by construction.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let v = (alpha * f + (1.0 - alpha) * b).round() as u32;
+        v << shift
+    };
+    mix(24) | mix(16) | mix(8) | 0xff
+}
 
 /// Relative luminance of an sRGB colour (alpha ignored).
 #[must_use]
@@ -132,9 +172,12 @@ pub fn audit(variant: Variant) -> Vec<Outcome> {
                     .unwrap_or_else(|| panic!("unknown colour token {name}"))
                     .value(variant)
             };
+            // Translucent layers are measured where they are drawn.
+            let bg = composite(value(check.bg), value(check.on));
+            let fg = composite(value(check.fg), bg);
             Outcome {
                 check,
-                ratio: contrast_ratio(value(check.fg), value(check.bg)),
+                ratio: contrast_ratio(fg, bg),
                 minimum: check.kind.minimum(variant),
             }
         })
@@ -173,8 +216,8 @@ mod tests {
         assert!(failures.is_empty(), "{failures:#?}");
         assert_eq!(
             CHECKS.len() * Variant::ALL.len(),
-            93,
-            "the documented 93 checks"
+            129,
+            "the documented 129 checks"
         );
     }
 
@@ -186,7 +229,7 @@ mod tests {
             "text-primary on bg-app"
         );
         assert!(
-            (light[10].ratio - 5.05).abs() < 0.01,
+            (light[20].ratio - 5.05).abs() < 0.01,
             "text-on-accent on accent-solid"
         );
     }

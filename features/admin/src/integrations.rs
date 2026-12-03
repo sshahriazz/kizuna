@@ -12,17 +12,26 @@ use gpui::{
     Styled, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::choice::switch;
-use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::form::copy_field;
+use kizuna_ui_kit::heading;
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::media::icon_tile;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::status::inline_empty;
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, TypographyExt, form, typography};
 
 use crate::model::Admin;
-use crate::ui::{self, Ask, Picker};
+use crate::ui::{self, Ask};
 
 /// Tokens new webhooks get, in turn (made up).
 const TOKENS: [&str; 4] = ["Zq81mT4cXw", "pR3vN0aLke", "Hd72sYqB5j", "c9WmE1tKuf"];
@@ -54,7 +63,7 @@ pub struct Integrations {
     rows: Vec<Row>,
     name: Entity<TextEditor>,
     channel: &'static str,
-    channel_picker: Picker,
+    channel_picker: Select,
     add: FocusHandle,
     copy: FocusHandle,
     /// The webhook just made: its name and address.
@@ -89,7 +98,7 @@ impl Integrations {
             rows: Vec::new(),
             name,
             channel: "deploys",
-            channel_picker: Picker::new(cx),
+            channel_picker: Select::new(cx),
             add: cx.focus_handle().tab_stop(true),
             copy: cx.focus_handle().tab_stop(true),
             fresh: None,
@@ -243,7 +252,7 @@ impl Integrations {
             .map(|c| MenuItem::new(c.id, format!("#{}", c.name)).checked(c.id == self.channel))
             .collect();
         let at = self.channel_picker.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Channel",
@@ -276,7 +285,7 @@ impl Render for Integrations {
                     Kind::Webhook => "Webhook",
                     Kind::Bot => "Bot",
                 };
-                ui::row(i == 0, &theme)
+                card::panel_row(i == 0, &theme)
                     .id(("integration", i))
                     .role(Role::ListItem)
                     .aria_label(format!(
@@ -286,23 +295,16 @@ impl Render for Integrations {
                         by.name,
                         if it.enabled { "on" } else { "off" }
                     ))
-                    .child(
-                        div()
-                            .size(px(32.0))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(radius::MD))
-                            .bg(c.bg_hover)
-                            .child(icon::icon(
-                                match it.kind {
-                                    Kind::Webhook => Icon::ExternalLink,
-                                    Kind::Bot => Icon::MessageSquare,
-                                },
-                                c.text_secondary,
-                            )),
-                    )
+                    .child(icon_tile(
+                        match it.kind {
+                            Kind::Webhook => Icon::ExternalLink,
+                            Kind::Bot => Icon::MessageSquare,
+                        },
+                        32.0,
+                        Tone::Neutral,
+                        false,
+                        &theme,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -319,8 +321,12 @@ impl Render for Integrations {
                                     })
                                     .child(it.name.clone()),
                             )
-                            .child(ui::muted(
-                                format!("{kind} · #{} · added by {}", it.channel, by.name),
+                            .child(text::meta(
+                                [
+                                    kind.to_owned(),
+                                    format!("#{}", it.channel),
+                                    format!("added by {}", by.name),
+                                ],
                                 &theme,
                             )),
                     )
@@ -355,7 +361,7 @@ impl Render for Integrations {
                 .flex()
                 .flex_col()
                 .gap(px(space::S1))
-                .child(ui::muted(
+                .child(text::muted(
                     format!("{name} is ready. Post JSON to this address; keep it secret."),
                     &theme,
                 ))
@@ -364,18 +370,7 @@ impl Render for Integrations {
                         .flex()
                         .items_center()
                         .gap(px(space::S2))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .px(px(space::S2))
-                                .py(px(space::S1_5))
-                                .rounded(px(radius::MD))
-                                .bg(c.bg_sunken)
-                                .type_style(&typography::CODE)
-                                .child(url),
-                        )
+                        .child(copy_field("webhook-url", url, true, &theme))
                         .child(
                             button(
                                 "webhook-copy",
@@ -388,23 +383,26 @@ impl Render for Integrations {
                         ),
                 )
         });
-        let form_card = ui::card(&theme)
+        let form_card = card::panel(&theme)
             .id("webhook-form")
             .role(Role::Group)
             .aria_label("Add a webhook")
-            .p(px(space::S4))
             .gap(px(space::S4))
-            .child(ui::section("webhook-form-title", "Add a webhook", &theme))
+            .child(heading::section_heading(
+                "webhook-form-title",
+                "Add a webhook",
+                &theme,
+            ))
             .child(
                 div()
                     .flex()
                     .items_end()
                     .gap(px(space::S3))
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(form::field("Name", self.name.clone(), &theme)),
-                    )
+                    .child(div().flex_1().min_w_0().child(form::field(
+                        "Name",
+                        self.name.clone(),
+                        &theme,
+                    )))
                     .child(form::field(
                         "Channel",
                         self.channel_picker.render(
@@ -434,23 +432,23 @@ impl Render for Integrations {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "integrations",
                 "Integrations",
-                "Webhooks post into a channel from other tools; bots read and reply. Turn one off to pause it.",
+                Some("Webhooks post into a channel from other tools; bots read and reply. Turn one off to pause it.".into()),
                 &theme,
             ))
             .child(
-                ui::card(&theme)
+                card::table(&theme)
                     .id("integration-list")
                     .role(Role::List)
                     .aria_label(format!("Integrations, {}", self.rows.len()))
                     .children(rows)
                     .when(none, |d| {
-                        d.child(div().p(px(space::S4)).child(ui::muted(
+                        d.child(inline_empty(
                             "No integrations yet. Add a webhook to post from other tools.",
                             &theme,
-                        )))
+                        ))
                     }),
             )
             .child(form_card);
@@ -462,7 +460,7 @@ impl Render for Integrations {
                 screen::frame("admin.integrations", "integrations", cx)
 .empty(Icon::ExternalLink, "No integrations yet", "Add a webhook to post from other tools.")
                     .denied("Integrations need the Manage integrations permission. Ask a workspace admin.")
-                    .child(ui::body("integrations-scroll", &self.scroll, content)),
+                    .child(page_body("integrations-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
             .children(self.dialog.render())

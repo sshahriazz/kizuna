@@ -298,7 +298,7 @@ fn activity_opens_rows_and_filters_by_agent(cx: &mut TestAppContext) {
     let (view, cx) = open(cx, "agents.activity");
     let feed = view.read_with(cx, |v, _| v.activity().clone());
     tab(cx);
-    assert_eq!(focused(cx), "button:All agents");
+    assert_eq!(focused(cx), "button:Agent: All agents");
     tab(cx);
     assert_eq!(
         focused(cx),
@@ -321,7 +321,7 @@ fn activity_opens_rows_and_filters_by_agent(cx: &mut TestAppContext) {
 
     // Only one agent's.
     back(cx);
-    assert_eq!(focused(cx), "button:All agents");
+    assert_eq!(focused(cx), "button:Agent: All agents");
     press(cx, "enter");
     assert!(feed.read_with(cx, |f, _| f.menu_open()));
     key(cx, "down");
@@ -335,7 +335,7 @@ fn activity_opens_rows_and_filters_by_agent(cx: &mut TestAppContext) {
     });
     assert_eq!(agents.len(), 3);
     assert!(agents.iter().all(|a| a == "Notes taker"));
-    assert_eq!(focused(cx), "button:Notes taker");
+    assert_eq!(focused(cx), "button:Agent: Notes taker");
 }
 
 #[gpui::test]

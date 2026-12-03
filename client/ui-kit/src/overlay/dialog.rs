@@ -187,7 +187,7 @@ impl Dialog {
         cx.emit(DismissEvent);
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn footer(&self, more_below: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.actions.is_empty() {
             return None;
         }
@@ -215,6 +215,12 @@ impl Dialog {
                 .gap(px(space::S2))
                 .p(px(space::S4))
                 .pt(px(space::S2))
+                // Content scrolls on under the footer: a rule says so.
+                .when(more_below, |d| {
+                    d.pt(px(space::S3))
+                        .border_t_1()
+                        .border_color(theme.colors.border_subtle)
+                })
                 .children(buttons)
                 .into_any_element(),
         )
@@ -232,6 +238,11 @@ impl Render for Dialog {
             Shape::Side => "sheet",
         };
         let description = self.body.join(" ");
+        // Last frame's scroll position: is there more above or below?
+        let offset = self.scroll.offset().y;
+        let max = self.scroll.max_offset().y;
+        let more_above = offset < px(-0.5);
+        let more_below = max > px(0.5) && -offset < max - px(0.5);
         let header = div()
             .flex()
             .items_center()
@@ -239,6 +250,11 @@ impl Render for Dialog {
             .gap(px(space::S3))
             .p(px(space::S4))
             .pb(px(space::S2))
+            .when(more_above, |d| {
+                d.pb(px(space::S3))
+                    .border_b_1()
+                    .border_color(c.border_subtle)
+            })
             .child(
                 div()
                     .id("dialog-title")
@@ -265,6 +281,8 @@ impl Render for Dialog {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .px(px(space::S4))
+            // Room for the first field's focus ring.
+            .pt(px(space::S1))
             .pb(px(space::S2))
             .type_style(&typography::BODY)
             .text_color(c.text_secondary)
@@ -275,7 +293,7 @@ impl Render for Dialog {
                     .map(|(i, t)| crate::a11y::text(("dialog-text", i), t.clone())),
             )
             .children(self.content.clone());
-        let footer = self.footer(cx);
+        let footer = self.footer(more_below, cx);
         let mut panel = div()
             .id(selector)
             .debug_selector(move || selector.into())
@@ -303,8 +321,8 @@ impl Render for Dialog {
             .flex()
             .flex_col()
             .border_1()
-            .border_color(c.border_subtle)
-            .bg(c.bg_raised)
+            .border_color(c.border_strong)
+            .bg(c.bg_overlay)
             .text_color(c.text_primary)
             .shadow(theme.shadow(Elevation::Modal))
             .child(header)

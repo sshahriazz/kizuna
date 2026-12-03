@@ -15,19 +15,26 @@ use gpui::{
     px,
 };
 use kizuna_client_core::mock;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card;
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::choice::radio_group;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::Slot;
 use kizuna_ui_kit::screen;
+use kizuna_ui_kit::status::live_line;
 use kizuna_ui_kit::status::progress;
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::tokens::space;
-use kizuna_ui_kit::{ActiveTheme, TypographyExt, form, typography};
+use kizuna_ui_kit::{ActiveTheme, form};
 
 use crate::model::{Admin, now_label};
-use crate::ui::{self, Chips, Picker, Tone};
+use crate::ui::{self, Chips};
 
 /// Where a range can start.
 pub const FROM: [&str; 4] = ["1 Sep 2026", "1 Oct 2026", "1 Nov 2026", "1 Dec 2026"];
@@ -96,8 +103,8 @@ pub struct Ediscovery {
     admin: Entity<Admin>,
     from: usize,
     to: usize,
-    from_picker: Picker,
-    to_picker: Picker,
+    from_picker: Select,
+    to_picker: Select,
     custodians: Chips,
     channels: Chips,
     format: usize,
@@ -126,8 +133,8 @@ impl Ediscovery {
             admin,
             from: 2,
             to: 3,
-            from_picker: Picker::new(cx),
-            to_picker: Picker::new(cx),
+            from_picker: Select::new(cx),
+            to_picker: Select::new(cx),
             custodians: Chips::new(&["mateo"], cx),
             channels: Chips::new(&["dev-ops"], cx),
             format: 0,
@@ -243,7 +250,7 @@ impl Ediscovery {
             .enumerate()
             .map(|(i, o)| MenuItem::new(i.to_string(), *o).checked(i == current))
             .collect();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             label,
@@ -268,7 +275,7 @@ impl Ediscovery {
             .map(|p| MenuItem::new(p.id, p.name).checked(self.custodians.contains(p.id)))
             .collect();
         let at = self.custodians.add.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Custodians",
@@ -287,7 +294,7 @@ impl Ediscovery {
             })
             .collect();
         let at = self.channels.add.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Channels",
@@ -337,18 +344,18 @@ impl Render for Ediscovery {
             .map(|(i, e)| {
                 let state = if e.ready() {
                     if e.downloaded {
-                        ui::status("Downloaded", Tone::Neutral, &theme)
+                        badge::status("Downloaded", Tone::Neutral, &theme)
                     } else {
-                        ui::status("Ready", Tone::Good, &theme)
+                        badge::status("Ready", Tone::Good, &theme)
                     }
                 } else {
-                    ui::status(
+                    badge::status(
                         format!("Preparing… {:.0} %", e.progress * 100.0),
                         Tone::Warning,
                         &theme,
                     )
                 };
-                ui::row(i == 0, &theme)
+                card::panel_row(i == 0, &theme)
                     .id(("export", i))
                     .role(Role::ListItem)
                     .aria_label(format!(
@@ -370,14 +377,9 @@ impl Render for Ediscovery {
                             .flex()
                             .flex_col()
                             .gap(px(space::S0_5))
-                            .child(
-                                div()
-                                    .type_style(&typography::BODY_STRONG)
-                                    .text_color(c.text_primary)
-                                    .child(e.name.clone()),
-                            )
-                            .child(ui::muted(
-                                format!("{} · {} · {}", e.range, e.format, e.when),
+                            .child(text::strong(e.name.clone(), &theme))
+                            .child(text::meta(
+                                [e.range.clone(), e.format.into(), e.when.clone()],
                                 &theme,
                             ))
                             .when(!e.ready(), |d| {
@@ -389,18 +391,19 @@ impl Render for Ediscovery {
                             }),
                     )
                     .when(e.ready(), |d| {
-                        d.child(ui::muted(e.size.clone(), &theme).w(px(72.0)).flex_none())
+                        d.child(text::muted(e.size.clone(), &theme).w(px(72.0)).flex_none())
                     })
                     .child(state)
                     .when(e.ready(), |d| {
                         d.child(
                             button(
                                 ("export-download", i),
-                                format!("Download {}", e.name),
-                                ButtonStyle::Ghost,
+                                "Download",
+                                ButtonStyle::Secondary,
                                 &self.download[i],
                                 &theme,
                             )
+                            .spoken(format!("Download {}", e.name))
                             .compact()
                             .on_click(cx.listener(
                                 move |v, _: &ClickEvent, _, cx| {
@@ -414,13 +417,16 @@ impl Render for Ediscovery {
                     })
             })
             .collect();
-        let form_card = ui::card(&theme)
+        let form_card = card::panel(&theme)
             .id("export-form")
             .role(Role::Group)
             .aria_label("New export")
-            .p(px(space::S4))
             .gap(px(space::S4))
-            .child(ui::section("export-form-title", "New export", &theme))
+            .child(heading::section_heading(
+                "export-form-title",
+                "New export",
+                &theme,
+            ))
             .child(
                 div()
                     .flex()
@@ -451,12 +457,12 @@ impl Render for Ediscovery {
                     )),
             )
             .when(self.from > self.to, |d| {
-                d.child(
-                    div()
-                        .type_style(&typography::SMALL)
-                        .text_color(c.danger_text)
-                        .child("The range ends before it starts."),
-                )
+                d.child(live_line(
+                    "export-range-error",
+                    "The range ends before it starts.",
+                    Tone::Danger,
+                    &theme,
+                ))
             })
             .child(ui::chips(
                 "export-custodians",
@@ -504,10 +510,10 @@ impl Render for Ediscovery {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(ui::title(
+            .child(heading::page_title(
                 "ediscovery",
                 "eDiscovery export",
-                "Export the messages of chosen people in chosen channels, for a legal or compliance review. Exports include deleted messages under a legal hold.",
+                Some("Export the messages of chosen people in chosen channels, for a legal or compliance review. Exports include deleted messages under a legal hold.".into()),
                 &theme,
             ))
             .child(form_card)
@@ -516,9 +522,9 @@ impl Render for Ediscovery {
                     .flex()
                     .flex_col()
                     .gap(px(space::S2))
-                    .child(ui::section("exports-title", "Exports", &theme))
+                    .child(heading::section_heading("exports-title", "Exports", &theme))
                     .child(
-                        ui::card(&theme)
+                        card::table(&theme)
                             .id("exports")
                             .role(Role::List)
                             .aria_label(format!("Exports, {}", self.exports.len()))
@@ -537,7 +543,7 @@ impl Render for Ediscovery {
                         "Choose people, channels and dates, then start an export.",
                     )
                     .denied("eDiscovery is for compliance admins. Ask the workspace owner.")
-                    .child(ui::body("ediscovery-scroll", &self.scroll, content)),
+                    .child(page_body("ediscovery-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
     }

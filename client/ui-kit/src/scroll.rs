@@ -21,8 +21,8 @@ use gpui::{
 
 use crate::theme::ActiveTheme;
 
-/// Width of the bar's hit area.
-const TRACK: f32 = 12.0;
+/// Width of the bar's hit area (rows keep clear of it).
+pub const TRACK: f32 = 12.0;
 /// Thumb width at rest and while hovered or dragged.
 const THIN: f32 = 6.0;
 const THICK: f32 = 8.0;

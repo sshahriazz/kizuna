@@ -11,16 +11,19 @@ use std::collections::HashMap;
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::*, px,
+    ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, prelude::*, px,
 };
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::layout::page_body;
 use kizuna_ui_kit::overlay::{Dialog, DialogAction, DialogEvent, Kind, Shape, Slot};
 use kizuna_ui_kit::screen::{self, ScreenState};
-use kizuna_ui_kit::tokens::{Elevation, radius, space};
+use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
-    ActiveTheme, TextEditor, TextEditorEvent, Theme, TypographyExt, form, typography,
+    ActiveTheme, TextEditor, TextEditorEvent, Theme, card, form, heading, status, text, toolbar,
+    typography,
 };
 
 use crate::model::{Agents, Approval, ago};
@@ -53,6 +56,7 @@ impl Render for DenyReason {
 
 pub struct Approvals {
     model: Entity<Agents>,
+    scroll: ScrollHandle,
     /// (Approve, Deny) of each request, by id.
     buttons: HashMap<u32, (FocusHandle, FocusHandle)>,
     dialog: Slot<Dialog>,
@@ -76,6 +80,7 @@ impl Approvals {
         });
         let mut view = Self {
             model: model.clone(),
+            scroll: ScrollHandle::new(),
             buttons: HashMap::new(),
             dialog: Slot::default(),
             _subscriptions: vec![observed],
@@ -225,7 +230,7 @@ impl Approvals {
             a.action.to_lowercase(),
             a.place
         );
-        div()
+        card::panel(theme)
             .id(("approval", ix))
             .debug_selector(move || format!("approval-{id}"))
             .role(Role::ListItem)
@@ -234,51 +239,21 @@ impl Approvals {
                 ago(a.minutes_ago),
                 a.preview
             ))
-            .flex()
-            .flex_col()
-            .gap(px(space::S2))
-            .p(px(space::S4))
-            .rounded(px(radius::LG))
-            .bg(c.bg_raised)
-            .border_1()
-            .border_color(c.border_subtle)
-            .shadow(theme.shadow(Elevation::Raised))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(space::S2))
                     .child(icon::icon(Icon::Clock, c.warning))
-                    .child(
-                        div()
-                            .flex_1()
-                            .type_style(&typography::BODY_STRONG)
-                            .child(what.clone()),
-                    )
-                    .child(
-                        div()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(format!("Asked {}", ago(a.minutes_ago))),
-                    ),
+                    .child(text::strong(what.clone(), theme).flex_1().min_w_0())
+                    .child(text::caption(
+                        format!("Asked {}", ago(a.minutes_ago)),
+                        theme,
+                    )),
             )
+            .child(text::quote(a.preview.clone(), theme))
             .child(
-                div()
-                    .px(px(space::S3))
-                    .py(px(space::S2))
-                    .rounded(px(radius::MD))
-                    .bg(c.bg_sunken)
-                    .border_l_2()
-                    .border_color(c.border_strong)
-                    .type_style(&typography::SMALL)
-                    .text_color(c.text_primary)
-                    .child(a.preview.clone()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(space::S2))
+                toolbar::actions()
                     .child(
                         button(("deny", ix), "Deny", ButtonStyle::Secondary, deny, theme)
                             .aria_label(format!("Deny: {what}"))
@@ -303,7 +278,6 @@ impl Approvals {
 impl Render for Approvals {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let approvals: Vec<Approval> = self.model.read(cx).approvals().to_vec();
         let n = approvals.len();
         let cards: Vec<_> = approvals
@@ -316,25 +290,32 @@ impl Render for Approvals {
             1 => "1 waiting".to_owned(),
             n => format!("{n} waiting"),
         };
-        div()
-            .size_full()
+        let content = div()
             .flex()
             .flex_col()
+            .gap(px(space::S6))
             .child(
-                screen::header("approvals-heading", "Pending approvals", 2, &theme).child(
-                    div()
-                        .id("approvals-count")
-                        .role(Role::Status)
-                        .aria_label(count.clone())
-                        .type_style(&typography::SMALL)
-                        .text_color(c.text_muted)
-                        .child(count),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::S4))
+                    .child(div().flex_1().min_w_0().child(heading::title(
+                        "approvals-heading",
+                        "Pending approvals",
+                        2,
+                        &typography::TITLE_2,
+                        &theme,
+                    )))
+                    .child(status::live_line(
+                        "approvals-count",
+                        count,
+                        Tone::Neutral,
+                        &theme,
+                    )),
             )
             .child(
                 screen::frame("agents.approvals", "approvals", cx)
-                    .flex_1()
-                    .min_h_0()
+                    .h_auto()
                     .empty(
                         Icon::CircleCheck,
                         "Nothing waiting",
@@ -346,23 +327,21 @@ impl Render for Approvals {
                     .when(n == 0, |f| f.state(ScreenState::Empty))
                     .child(
                         div()
-                            .id("approvals-scroll")
-                            .size_full()
-                            .overflow_y_scroll()
-                            .child(
-                                div()
-                                    .id("approval-list")
-                                    .role(Role::List)
-                                    .aria_label("Pending approvals")
-                                    .max_w(px(720.0))
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(space::S3))
-                                    .p(px(space::S4))
-                                    .children(cards),
-                            ),
+                            .id("approval-list")
+                            .role(Role::List)
+                            .aria_label("Pending approvals")
+                            .max_w(px(720.0))
+                            .flex()
+                            .flex_col()
+                            .gap(px(space::S3))
+                            .children(cards),
                     ),
-            )
+            );
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(page_body("approvals-scroll", &self.scroll, content))
             .children(self.dialog.render())
     }
 }

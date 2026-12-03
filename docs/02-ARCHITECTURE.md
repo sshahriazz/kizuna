@@ -283,7 +283,7 @@ kizuna/
 | hibernate | *ours:* `Hibernate` policy: an idle actor stops itself and is lazily re-spawned on its next message (state reloaded from DB) |
 | Phoenix.PubSub | *ours:* `kernel::PubSub` (local fan-out) + NATS adapter (cluster) |
 | Oban | `jobs` crate over **Apalis** (§7) |
-| `:telemetry` / Observer | metrics + traces + the **System Console** (live supervision tree, fed by a kameo lifecycle hook) |
+| `:telemetry` / Observer | metrics + traces to OpenObserve + **`kizuna ops tree`** (live supervision tree in the CLI, fed by a kameo lifecycle hook) |
 
 ### 5.2 Restart semantics
 
@@ -310,7 +310,7 @@ on child exit(reason):
 2. A restarted actor is reachable through the Registry under the same key within 50 ms.
 3. A restart storm is bounded by intensity and escalates instead of looping forever.
 4. Shutdown is ordered (reverse start order), and graceful timeouts are respected.
-5. Every lifecycle event is emitted to the `ops` stream (the System Console) and to metrics.
+5. Every lifecycle event is emitted to the `ops` stream (read by the `kizuna ops` CLI) and to metrics.
 
 ---
 
@@ -399,7 +399,7 @@ flowchart TD
 | Pruning completed jobs | `JobPruner` (keep 7 days, configurable) | **ours** |
 | Orphan rescue (node died mid-job) | `Rescuer`: heartbeat / lock expiry → requeue | Apalis + **ours** |
 | Pause / resume / cancel / retry / discard | Commands `ops.jobs.*` (audited) | **ours** |
-| Dashboard ("Oban Web") | **System Console → Jobs tab** in GPUI | **ours** (open source, part of the app) |
+| Dashboard ("Oban Web") | OpenObserve **Jobs** dashboard and alerts (as code) for history; `kizuna jobs ls` / `show` / `retry` / `cancel` / `discard` for live state and actions | **ours** (open source, no in-app UI) |
 | Telemetry | spans per attempt, metrics: queued, running, latency, failures by kind | **ours** |
 
 All of this lives behind a `JobQueue` port. If Apalis ever stalls, Underway or graphile_worker become a new adapter, and the features above (which are ours) stay unchanged.
@@ -508,7 +508,7 @@ Full-jitter exponential backoff (base 250 ms, cap 30 s). An immediate retry happ
 
 ### 9.5 Erasure (GDPR Art. 17), as a durable workflow job
 
-`dsr.erase` → identity status set to `pending_erasure` and an `erase_user` workflow job enqueued **in the same transaction**. After the grace period the steps run: (1) check legal holds → (2) destroy the user's DEKs in the KeyStore (OpenBao KV) and append to the erasure ledger → (3) tombstone the profile as "Deleted user" → (4) purge search documents → (5) delete attachment objects → (6) revoke sessions → (7) write evidence to the audit log → (8) notify. Every step is idempotent and retried on failure. Progress is visible in the user's privacy screen and in the admin console.
+`dsr.erase` → identity status set to `pending_erasure` and an `erase_user` workflow job enqueued **in the same transaction**. After the grace period the steps run: (1) check legal holds → (2) destroy the user's DEKs in the KeyStore (OpenBao KV) and append to the erasure ledger → (3) tombstone the profile as "Deleted user" → (4) purge search documents → (5) delete attachment objects → (6) revoke sessions → (7) write evidence to the audit log → (8) notify. Every step is idempotent and retried on failure. Progress is visible in the user's privacy screen and in the admin settings.
 
 ---
 
@@ -528,7 +528,7 @@ Full-jitter exponential backoff (base 250 ms, cap 30 s). An immediate retry happ
 | NATS down or restarting | client reconnect, health check | events and cross-node fan-out | single node: realtime stays in-process, outbox accumulates and relays catch up; cluster: NATS R3 survives one node loss | Single node: none visible. Cluster: cross-node delivery delayed seconds, no loss |
 | Valkey down | pool errors, breaker | L2 cache only | cache-aside falls through to L1 / Postgres; rate limits fall back to per-node limits | Slightly higher latency; nothing breaks |
 | OpenSearch down | health check, breaker | search only | indexer pauses (JetStream keeps events); queries return `UNAVAILABLE`; quick switcher uses its local index | "Search temporarily unavailable"; chat unaffected |
-| OpenObserve down | exporter errors | telemetry only | OTLP exporter buffers (bounded) then drops; System Console still shows live in-process metrics | Operators lose history for the gap; users unaffected |
+| OpenObserve down | exporter errors | telemetry only | OTLP exporter buffers (bounded) then drops; `kizuna doctor` and the `kizuna ops` CLI still read live in-process state | Operators lose history for the gap; users unaffected |
 | `kizuna` process crash (OOM, bug) | container restart policy | n/a (single process) | restart < 2 s to ready; actors rebuilt lazily from Postgres; clients reconnect with jitter and resume or resync | 2–5 s "Reconnecting" for everyone; **no acked data lost** |
 | Memory pressure | RSS vs budget (§12.1) | gateway admission stops new sessions at 85 % of budget; caches shrink; typing/presence shed | automatic as load drops | New connections refused politely (`Control.Reconnect{after_ms}`); existing users unaffected |
 | Disk nearly full | free-space metric | jobs pause; event-log retention tightened | alert; retention/pruning jobs; operator action | Writes refused only at the hard floor (5 %) |
@@ -658,7 +658,7 @@ Each node writes `nodes.{node_id}` (roles, version, address) into the NATS KV bu
 | **Request / reply** | `cmd.node.{node_id}` | Routing commands to the node that owns a channel or user |
 | **KV buckets** | `kizuna_nodes` (TTL 5 s), `kizuna_owners` (TTL 10 s), `kizuna_config`, `kizuna_flags` | Membership, ownership leases, live config, feature flags |
 | **Cache invalidation** | `cache.inval.{kind}` | Tells every node to drop L1 entries (§12.6) |
-| **Ops stream** | `ops.>` (JetStream, 1 h) | System Console: supervision events, metrics snapshots, job events |
+| **Ops stream** | `ops.>` (JetStream, 1 h) | `kizuna ops` CLI: supervision events, metrics snapshots, job events |
 
 ### 12.4 Ownership, routing and fan-out
 
@@ -715,11 +715,11 @@ flowchart LR
 2. **Permissions are never cached with a TTL.** They are pushed: a role or overwrite change rebuilds the `PermissionSnapshot` in the WorkspaceActor and broadcasts `cache.inval.perm.{workspace}`, so a revoke takes effect on every node within milliseconds.
 3. **Stampede protection:** moka `get_with` coalesces concurrent misses, Valkey fills take a short lock key (`SET NX PX 2000`), and TTLs get ±10 % jitter.
 4. **Fail open to the database:** if Valkey is down, reads go L1 → Postgres and rate limits fall back to per-node buckets (§10).
-5. **Observable:** hit ratio, evictions, fill latency and memory for every cache kind feed the System Console "Cache" tab and OpenObserve.
+5. **Observable:** hit ratio, evictions, fill latency and memory for every cache kind feed the OpenObserve **Cache** dashboard.
 
 ## 13. Observability
 
-**One container, OpenObserve, plus the built-in System Console.** No Prometheus, no Grafana (no Loki, Tempo, Mimir or Alertmanager either): OpenObserve stores, queries, dashboards and alerts on all three signals (ADR 025).
+**One container, OpenObserve.** Dokploy handles deploys and restarts; the `kizuna` CLI shows live in-process state. There is no in-app operator console (dropped 2026-12-04). No Prometheus, no Grafana (no Loki, Tempo, Mimir or Alertmanager either): OpenObserve stores, queries, dashboards and alerts on all three signals (ADR 025).
 
 ```mermaid
 flowchart LR
@@ -728,7 +728,7 @@ flowchart LR
   PG[(Postgres pg_stat_*)] -. sampled by kizuna .-> APP
   VK[(Valkey INFO)] -. sampled by kizuna .-> APP
   OO --> UI["Dashboards · log search · trace explorer · alerts"]
-  APP -- "ops stream (NATS)" --> SC["System Console in kizuna-desktop<br/>(live, admins only)"]
+  APP -- "ops stream (NATS)" --> CLI["kizuna CLI<br/>(doctor, ops, jobs, dlq)"]
 ```
 
 | Signal | Implementation |
@@ -738,8 +738,8 @@ flowchart LR
 | **Metrics** | OpenTelemetry metrics API → OTLP push every `metrics_interval_secs`. Now: `http.server.request.duration` (route *template*, method, status) and `process.cpu.utilization` / `process.memory.usage`. Planned: golden signals per command; **actor metrics** (mailbox depth, processing time, restarts, live counts); gateway; DB pools and `pg_stat_io`; NATS (stream and consumer lag, from `/jsz`); Valkey (hit ratio, memory); OpenSearch (index lag, query latency); jobs. **No `/metrics` endpoint** (ADR 025). **No exemplars yet:** the Rust OpenTelemetry SDK (0.33) does not record them, so a metric point cannot name its trace. Request ↔ trace ↔ log correlation goes through the trace ID on spans and logs; the request's own duration is on its span |
 | **Logs** | `tracing` events. Stdout: compact text (ANSI only on a terminal). OpenObserve: OTLP log records carrying the active `trace_id` and `span_id`, so OpenObserve's "View trace" / "View logs" links work in both directions |
 | **Redaction** | By field name (`password`, `pin`, `secret`, `token`, `authorization`, `cookie`, `email`, `phone`, `api_key`, …; whole words, so `pin_hash` is caught and `spinner` is not), applied on **all three paths**: the stdout formatter, a span processor (span and span-event attributes) and a log processor (log attributes). `kizuna_config::Secret` prints `[redacted]`. Message text is not inspected: secrets must never be interpolated into messages |
-| **Dashboards and alerts** | OpenObserve dashboards and alerts, **kept as code** in `deploy/observability/` and applied by `kizuna doctor --apply-observability`. SLO burn-rate alerts: delivery p99 < 100 ms, send success ≥ 99.9 %, connect success ≥ 99.9 % |
-| **System Console** (in `kizuna-desktop`, admins only, audited) | The *live* view: supervision tree, restarts, mailbox depth, placement map, cache hit ratios, jobs, JetStream lag, chaos controls. It works even if OpenObserve is down, because it reads the NATS ops stream and in-process ring buffers |
+| **Dashboards and alerts** | OpenObserve dashboards and alerts, **kept as code** in `deploy/openobserve/` (`dashboards/`, `alerts/`) and applied by `kizuna doctor --apply-observability`. SLO burn-rate alerts: delivery p99 < 100 ms, send success ≥ 99.9 %, connect success ≥ 99.9 % |
+| **`kizuna` CLI** (operators, audited) | The *live* view and actions: `kizuna doctor`, `kizuna ops tree` / `nodes` / `placement` / `events`, `kizuna jobs …`, `kizuna dlq replay`. It works even if OpenObserve is down, because it reads the NATS ops stream and in-process ring buffers. Chaos is not here: it stays dev/staging tooling (`tools/chaos` + Toxiproxy) |
 | **Health and diagnostics** | `/livez`, `/readyz` (dependencies healthy and not draining; state *changes* are logged, steady state is silent), `/diagz` (version, uptime, live CPU/RSS, telemetry link template; shown in the desktop Diagnostics panel) |
 | **Resilience** | Exporters use bounded batch queues (2,048 spans / 2,048 log records) and a 5 s HTTP timeout; when full, new telemetry is dropped. If OpenObserve is unreachable, requests are unaffected (verified: sub-millisecond `/readyz` with OpenObserve down) and shutdown stays bounded (3 s). Telemetry never blocks or slows the app |
 
@@ -848,7 +848,6 @@ flowchart TB
 | TLS | rustls + the OS trust store via `rustls-platform-verifier` |
 | Assets | fonts (Inter, JetBrains Mono: SIL OFL 1.1), icons (Lucide: ISC) and Fluent translations embedded at compile time |
 | Secrets | OS keychain through `keyring` (Keychain / Credential Manager / Secret Service) |
-| System Console | built in, shown only to admins (same binary, no separate tool) |
 | Updates | self-update: download the new binary, verify its **ed25519 signature**, atomically swap, relaunch. Release channels: stable / beta |
 | Targets | macOS (universal aarch64 + x86_64), Windows (x86_64, aarch64), Linux (x86_64, aarch64) |
 | Size / memory targets | < 40 MB on disk, < 250 MB RAM with 5 workspaces open |
@@ -902,7 +901,7 @@ flowchart LR
 | 019 | **Single clusterable server binary** (`kizuna`) and **single client binary** (`kizuna-desktop`); infrastructure services run alongside (Postgres, NATS, Valkey, OpenSearch, OpenObserve) | Accepted |
 | 021 | Two-level cache: L1 in-process (moka) + L2 Valkey, invalidated over NATS | Accepted |
 | 022 | OpenSearch for search (Tantivy embedded only for `--dev` / fallback) | Accepted |
-| 023 | OpenObserve as the single-container observability backend (OTLP), plus the built-in System Console | Accepted |
+| 023 | OpenObserve as the single-container observability backend (OTLP). The in-app System Console was dropped on 2026-12-04: OpenObserve (dashboards, alerts), Dokploy (deploys, restarts) and the `kizuna` CLI (live state, job and DLQ actions) cover operations, so the chat client carries no devops UI | Accepted |
 | 024 | **Own UI kit (`client/ui-kit`); GPUI Kit not adopted.** Evaluated 2026-12-03: GPUI Kit 0.12 (Longbridge, Apache-2.0) pins the same `gpui-pre =0.3.15`, passes our licence/advisory policy, and has 75+ components. Rejected because (1) its theme expresses colours, fonts and radius but not our depth system (layered elevation, rim light, tactile states) or motion system (springs, choreography), so the defining parts of the design language would fight the library; (2) adopting it ties our GPUI upgrades to its release cadence; (3) owning the components keeps the design language, accessibility and performance (100k-message lists) fully under our control. Cost accepted: we build text input (IME, selection), virtual lists, menus/popovers, dialogs and focus handling ourselves | Accepted |
 | 020 | PostgreSQL 18 minimum; UUIDv7 keys everywhere (replaces ADR 012 Snowflake) | Accepted |
 | 026 | **Rich text: Notion-style editor on proven crates, own GPUI view.** The composer and all text fields share one model (`client/rich-text`, no GPUI) and one view (`ui-kit::text_editor`). The document is a **Loro** rich text: one text, inline marks, block types as marks on line breaks (Quill-style), mentions as object characters; Loro was chosen over yrs for its richer mark semantics (expand rules per mark), Unicode/UTF-8 position APIs, cursor-restoring undo and snapshot/merge, which also make drafts sync across devices (6.4). Paste reads HTML with **html5ever** and markdown with **pulldown-cmark**; the clipboard's HTML flavour comes from **arboard** (GPUI's clipboard is text-only). Markdown converts as you type and markers disappear (WYSIWYG); `/` commands, the selection toolbar and the mention picker come in slice 1.5. Rejected: a home-grown document core (large, already solved) and visible-marker editing | Accepted |

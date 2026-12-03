@@ -11,11 +11,14 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::{avatar, unread_dot};
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card::card;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::media::avatar_stack;
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{layout, radius, space};
-use kizuna_ui_kit::{ActiveTheme, FocusGlow, Theme, TypographyExt, typography};
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::{layout, space};
+use kizuna_ui_kit::{ActiveTheme, Theme, TypographyExt, typography};
 
 use crate::model::{Log, Message, Parent};
 use crate::row::thread_text;
@@ -200,33 +203,27 @@ impl ThreadsInbox {
             .as_ref()
             .map(|t| thread_text(t.replies, t.last))
             .unwrap_or_default();
-        let people = f
+        let people: Vec<(&str, &str)> = f
             .root
             .thread
             .as_ref()
-            .map(|t| t.people.clone())
+            .map(|t| {
+                t.people
+                    .iter()
+                    .map(|p| {
+                        let p = mock::person_by_id(p);
+                        (p.id, p.name)
+                    })
+                    .collect()
+            })
             .unwrap_or_default();
         let place = f.place();
         focus::name(&handle, format!("thread:{place}:{}", who.name), cx);
-        div()
-            .id(("followed", ix))
+        card(("followed", ix), Role::ListItem, f.label())
             .debug_selector(move || format!("followed-{ix}"))
-            .track_focus(&handle)
-            .role(Role::ListItem)
-            .aria_label(f.label())
+            .focusable(&handle)
             .aria_position_in_set(ix + 1)
             .aria_size_of_set(self.threads.len())
-            .flex()
-            .flex_col()
-            .gap(px(space::S1_5))
-            .p(px(space::S3))
-            .rounded(px(radius::LG))
-            .border_1()
-            .border_color(c.border_subtle)
-            .bg(c.bg_raised)
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
-            .focus_glow(theme)
             .on_click(cx.listener(move |v, _, _, cx| v.open(ix, cx)))
             .child(
                 div()
@@ -246,20 +243,8 @@ impl ThreadsInbox {
                     .gap(px(space::S2))
                     .min_w_0()
                     .child(avatar(("root-avatar", ix), who.id, who.name, 24.0).decorative())
-                    .child(
-                        div()
-                            .flex_none()
-                            .type_style(&typography::BODY_STRONG)
-                            .text_color(c.text_primary)
-                            .child(who.name),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(f.root.time()),
-                    ),
+                    .child(text::strong(who.name, theme).flex_none())
+                    .child(text::caption(f.root.time(), theme).flex_none()),
             )
             .child(
                 div()
@@ -273,18 +258,12 @@ impl ThreadsInbox {
                     .flex()
                     .items_center()
                     .gap(px(space::S2))
-                    .child(div().flex().children(people.iter().take(4).enumerate().map(
-                        |(i, p)| {
-                            let p = mock::person_by_id(p);
-                            avatar(
-                                gpui::ElementId::Name(format!("followed-{ix}-{i}").into()),
-                                p.id,
-                                p.name,
-                                20.0,
-                            )
-                            .decorative()
-                        },
-                    )))
+                    .child(avatar_stack(
+                        gpui::ElementId::Name(format!("followed-{ix}-people").into()),
+                        &people,
+                        20.0,
+                        4,
+                    ))
                     .child(
                         div()
                             .type_style(&typography::SMALL)
@@ -300,7 +279,6 @@ impl Render for ThreadsInbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.list.sync(window);
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let unread = self.unread();
         focus::name(&self.mark_read, "button:Mark all read", cx);
         let items: Vec<_> = self
@@ -330,34 +308,17 @@ impl Render for ThreadsInbox {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .h(px(layout::HEADER))
-                    .px(px(space::S4))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
+                screen::header("threads-title", "Threads", 1, &theme)
                     .child(
-                        div()
-                            .id("threads-title")
-                            .role(Role::Heading)
-                            .aria_level(1)
-                            .aria_label("Threads")
-                            .type_style(&typography::TITLE_3)
-                            .child("Threads"),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_muted)
-                            .child(if unread == 0 {
+                        text::muted(
+                            if unread == 0 {
                                 "All caught up".to_owned()
                             } else {
                                 format!("{unread} with new replies")
-                            }),
+                            },
+                            &theme,
+                        )
+                        .flex_none(),
                     )
                     .child(
                         button(
@@ -368,6 +329,7 @@ impl Render for ThreadsInbox {
                             &theme,
                         )
                         .compact()
+                        .leading_icon(Icon::Check)
                         .disabled(unread == 0)
                         .on_click(cx.listener(|v, _, _, cx| v.mark_all_read(cx))),
                     ),

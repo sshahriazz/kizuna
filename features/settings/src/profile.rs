@@ -7,20 +7,19 @@
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Window, div, prelude::*, px,
+    ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock as core;
 use kizuna_ui_kit::avatar::{avatar, hue_index};
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
-use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::choice::Select;
+use kizuna_ui_kit::menu::{self, ContextMenu, MenuItem};
 use kizuna_ui_kit::overlay::Slot;
-use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, TypographyExt, form, typography};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, form, heading, screen, status};
 
-use crate::common::{self, Picker, stop};
+use crate::common::{self, stop};
 use crate::mock;
 
 /// The longest display name, in characters.
@@ -32,7 +31,7 @@ pub struct ProfileSettings {
     title: Entity<TextEditor>,
     username: &'static str,
     time_zone: usize,
-    zone_picker: Picker,
+    zone_picker: Select,
     menu: Slot<ContextMenu>,
     /// Index into [`mock::PICTURE_COLOURS`].
     picture: usize,
@@ -91,7 +90,7 @@ impl ProfileSettings {
                 .iter()
                 .position(|z| *z == me.timezone)
                 .unwrap_or(0),
-            zone_picker: Picker::new(cx),
+            zone_picker: Select::new(cx),
             menu: Slot::default(),
             picture: hue_index(core::ME),
             change_picture: stop(cx),
@@ -157,7 +156,7 @@ impl ProfileSettings {
             .map(|(i, z)| MenuItem::new(i.to_string(), *z).checked(i == current))
             .collect();
         let at = self.zone_picker.at.get();
-        common::open_menu(
+        menu::open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Time zone",
@@ -212,41 +211,28 @@ impl Render for ProfileSettings {
                         )
                         .on_click(cx.listener(|v, _, _, cx| v.next_picture(cx))),
                     )
-                    .child(
-                        div()
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_muted)
-                            .child(kizuna_ui_kit::a11y::text(
-                                "picture-now",
-                                format!("Your initials on {}", self.picture()),
-                            )),
-                    ),
+                    .child(form::hint(
+                        "picture-now",
+                        format!("Your initials on {}", self.picture()),
+                        &theme,
+                    )),
             );
-        let username = div()
-            .id("profile-username")
-            .role(Role::Group)
-            .aria_label(format!("Username: {}", self.username))
-            .flex()
-            .items_center()
-            .gap(px(space::S2))
-            .h(px(32.0))
-            .px(px(space::S2))
-            .rounded(px(radius::MD))
-            .bg(c.bg_sunken)
-            .border_1()
-            .border_color(c.border_subtle)
-            .type_style(&typography::BODY)
-            .text_color(c.text_secondary)
-            .child(kizuna_ui_kit::icon::icon(Icon::Lock, c.text_muted))
-            .child(format!("@{}", self.username));
+        // Read-only: it can't be changed.
+        let username = form::copy_field(
+            "profile-username",
+            format!("@{}", self.username),
+            false,
+            &theme,
+        )
+        .role(Role::Group)
+        .aria_label(format!("Username: {}", self.username));
         let zone = self.zone_picker.render(
             "time-zone",
             "Time zone",
             self.time_zone(),
             self.menu.is_open(),
             &theme,
-            cx,
-            Self::open_zones,
+            cx.listener(|v, _, w, cx| v.open_zones(w, cx)),
         );
         let save = div()
             .flex()
@@ -263,27 +249,26 @@ impl Render for ProfileSettings {
                 .on_click(cx.listener(|v, _, w, cx| v.save(w, cx))),
             )
             .when(self.saved, |d| {
-                d.child(common::status_line(
-                    "profile-saved",
-                    "Saved",
-                    c.success_text,
-                ))
+                d.child(
+                    status::live_line("profile-saved", "Saved", Tone::Good, &theme)
+                        .debug_selector(|| "profile-saved".into()),
+                )
             });
         screen::frame("settings.profile", "your profile", cx)
             .h_auto()
             .child(
                 common::body()
                     .child(
-                        common::group(
+                        heading::section(
                             "profile-picture-group",
                             "Picture",
-                            Some("Shown next to your messages and in the member list."),
+                            Some("Shown next to your messages and in the member list.".into()),
                             &theme,
                         )
                         .child(picture),
                     )
                     .child(
-                        common::group("profile-about", "About you", None, &theme)
+                        heading::section("profile-about", "About you", None, &theme)
                             .child(form::field("Display name", self.name.clone(), &theme))
                             .child(
                                 form::field("Username", username, &theme).child(form::hint(

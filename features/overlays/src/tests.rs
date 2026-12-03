@@ -248,7 +248,7 @@ fn search_filters_and_jumps_in_context(cx: &mut TestAppContext) {
     type_in(cx, "deploy");
     assert!(view.read_with(cx, |v, _| v.results().len()) > 3);
     tab(cx);
-    assert_eq!(focused(cx), "button:Any channel");
+    assert_eq!(focused(cx), "button:In: Any channel");
     tab(cx);
     tab(cx);
     tab(cx);
@@ -265,7 +265,7 @@ fn search_filters_and_jumps_in_context(cx: &mut TestAppContext) {
     for _ in 0..4 {
         back(cx);
     }
-    assert_eq!(focused(cx), "button:Any channel");
+    assert_eq!(focused(cx), "button:In: Any channel");
     press(cx, "enter");
     assert!(view.read_with(cx, |v, _| v.menu_open()));
     key(cx, "end");
@@ -334,7 +334,7 @@ fn the_emoji_picker_moves_by_rows_and_picks(cx: &mut TestAppContext) {
 
     // Skin tone, by keyboard: the last one (dark).
     tab(cx);
-    assert_eq!(focused(cx), "button:✋");
+    assert_eq!(focused(cx), "button:Skin tone: ✋");
     press(cx, "enter");
     assert!(view.read_with(cx, |v, _| v.menu_open()));
     key(cx, "end");
@@ -378,13 +378,13 @@ fn the_invite_form_copies_and_invites(cx: &mut TestAppContext) {
 
     // Expires after: the first choice; Max uses: the last.
     tab(cx);
-    assert_eq!(focused(cx), "button:7 days");
+    assert_eq!(focused(cx), "button:Expires after: 7 days");
     press(cx, "enter");
     key(cx, "home");
     press(cx, "enter");
     assert_eq!(view.read_with(cx, |v, _| v.expiry()), Expiry::HalfHour);
     tab(cx);
-    assert_eq!(focused(cx), "button:No limit");
+    assert_eq!(focused(cx), "button:Max uses: No limit");
     press(cx, "enter");
     key(cx, "end");
     press(cx, "enter");
@@ -451,7 +451,7 @@ fn create_channel_checks_the_name(cx: &mut TestAppContext) {
     key(cx, "down");
     assert_eq!(focused(cx), "radio:Forum");
     tab(cx);
-    assert_eq!(focused(cx), "button:General");
+    assert_eq!(focused(cx), "button:Category: General");
     press(cx, "enter");
     key(cx, "end");
     press(cx, "enter");

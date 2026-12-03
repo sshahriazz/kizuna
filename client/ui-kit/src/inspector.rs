@@ -195,6 +195,7 @@ impl Render for Inspector {
                     "A−",
                     "kit.text-smaller",
                 )
+                .cursor_pointer()
                 .on_click(|_, _, cx| a11y::step_text_scale(-1, cx)),
             )
             .child(
@@ -205,6 +206,7 @@ impl Render for Inspector {
                     "A+",
                     "kit.text-bigger",
                 )
+                .cursor_pointer()
                 .on_click(|_, _, cx| a11y::step_text_scale(1, cx)),
             )
             .child(
@@ -215,6 +217,7 @@ impl Render for Inspector {
                     "Reset",
                     "kit.text-reset",
                 )
+                .cursor_pointer()
                 .on_click(|_, _, cx| a11y::set_text_scale(None, cx)),
             )
             .child(caption(format!("{percent:.0} %"), c.text_muted));
@@ -294,6 +297,8 @@ impl Render for Inspector {
                     control("tree-turn-on", &self.turn_on, Role::Button, &theme)
                         .aria_label("Turn the tree on")
                         .bg(c.bg_hover)
+                        .active(|s| s.opacity(0.75))
+                        .cursor_pointer()
                         .on_click(cx.listener(|view, _, window, cx| {
                             view.activate(window, cx);
                             cx.notify();

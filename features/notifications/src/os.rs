@@ -18,10 +18,15 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
 use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
+use kizuna_ui_kit::card;
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{Density, list_item};
+use kizuna_ui_kit::media::monogram;
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{Elevation, radius, space};
-use kizuna_ui_kit::{ActiveTheme, Dismiss, TypographyExt, typography};
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::toolbar;
+use kizuna_ui_kit::{ActiveTheme, Dismiss};
 
 use crate::inbox::{InboxItem, InboxKind, InboxTarget};
 
@@ -125,7 +130,7 @@ impl Render for OsNotification {
         let n = self.notice.clone();
         let who = mock::person_by_id(n.from);
         let target = n.target;
-        div()
+        card::floating(&theme)
             .id("os-notification")
             .key_context("OsNotification")
             .role(Role::Dialog)
@@ -136,11 +141,6 @@ impl Render for OsNotification {
             }))
             .w(px(WIDTH))
             .max_w_full()
-            .rounded(px(radius::XL))
-            .border_1()
-            .border_color(c.border_subtle)
-            .bg(c.bg_overlay)
-            .shadow(theme.shadow(Elevation::Overlay))
             .overflow_hidden()
             .child(
                 screen::frame("notifications.os", "the notification", cx)
@@ -157,32 +157,9 @@ impl Render for OsNotification {
                                     .flex()
                                     .items_center()
                                     .gap(px(space::S1_5))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .size(px(16.0))
-                                            .rounded(px(radius::SM))
-                                            .bg(c.accent_solid)
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .type_style(&typography::MICRO)
-                                            .text_color(c.text_on_accent)
-                                            .child("K"),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .type_style(&typography::CAPTION)
-                                            .text_color(c.text_secondary)
-                                            .child("Kizuna"),
-                                    )
-                                    .child(
-                                        div()
-                                            .type_style(&typography::CAPTION)
-                                            .text_color(c.text_muted)
-                                            .child("now"),
-                                    )
+                                    .child(monogram("K", c.accent_solid, 16.0, &theme))
+                                    .child(text::caption("Kizuna", &theme).flex_1())
+                                    .child(text::caption("now", &theme))
                                     .child(
                                         icon_button(
                                             "os-notification-close",
@@ -200,13 +177,14 @@ impl Render for OsNotification {
                                     ),
                             )
                             // Who, and what they said.
+                            // A click opens it too (the keyboard has Reply).
                             .child(
-                                div()
-                                    .id("os-notification-body")
-                                    .flex()
+                                list_item("os-notification-body", Role::Group, n.title.clone())
+                                    .density(Density::Tall)
                                     .items_start()
-                                    .gap(px(space::S3))
-                                    .cursor_pointer()
+                                    // Its text lines up with the rows above
+                                    // and below.
+                                    .mx(px(-space::S3))
                                     .on_click(cx.listener(move |_, e: &gpui::ClickEvent, _, cx| {
                                         if let gpui::ClickEvent::Mouse(_) = e {
                                             cx.emit(NotificationEvent::Open(target));
@@ -223,28 +201,17 @@ impl Render for OsNotification {
                                             .flex()
                                             .flex_col()
                                             .gap(px(space::S0_5))
+                                            .child(text::strong(n.title.clone(), &theme).truncate())
                                             .child(
-                                                div()
-                                                    .truncate()
-                                                    .type_style(&typography::BODY_STRONG)
-                                                    .text_color(c.text_primary)
-                                                    .child(n.title.clone()),
-                                            )
-                                            .child(
-                                                div()
+                                                text::secondary(n.body.clone(), &theme)
                                                     .line_clamp(2)
-                                                    .type_style(&typography::SMALL)
-                                                    .text_color(c.text_secondary)
-                                                    .child(n.body.clone()),
+                                                    .text_ellipsis(),
                                             ),
                                     ),
                             )
                             // What to do.
                             .child(
-                                div()
-                                    .flex()
-                                    .justify_end()
-                                    .gap(px(space::S2))
+                                toolbar::actions()
                                     .child(
                                         button(
                                             "os-notification-mark-read",

@@ -11,24 +11,26 @@ use std::time::Duration;
 
 use gpui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
+    InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock as core;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button};
-use kizuna_ui_kit::choice::select_button;
+use kizuna_ui_kit::chip::removable_chip;
+use kizuna_ui_kit::choice::{check_mark, select_button};
 use kizuna_ui_kit::focus::{self, Step};
-use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::list_item;
 use kizuna_ui_kit::menu::{ContextMenu, ListBox, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::status::divider;
+use kizuna_ui_kit::status::{self, divider};
+use kizuna_ui_kit::text;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, TextEditor, TextEditorEvent, TypographyExt, a11y, form, typography,
-};
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, form};
 
 use crate::mock::{self, INVITE_LINK};
 
@@ -379,7 +381,6 @@ impl InviteForm {
 impl Render for InviteForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
-        let c = theme.colors;
         let workspace = core::WORKSPACES[0].name;
 
         let copy_label = if self.copied { "Copied" } else { "Copy link" };
@@ -387,28 +388,7 @@ impl Render for InviteForm {
             .flex()
             .items_center()
             .gap(px(space::S2))
-            .child(
-                div()
-                    .id("invite-link")
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(32.0))
-                    .flex()
-                    .items_center()
-                    .px(px(space::S3))
-                    .rounded(px(radius::MD))
-                    .border_1()
-                    .border_color(c.border_subtle)
-                    .bg(c.bg_sunken)
-                    .overflow_hidden()
-                    .type_style(&typography::CODE)
-                    .text_color(c.text_primary)
-                    .child(
-                        div()
-                            .truncate()
-                            .child(a11y::text("invite-link-text", INVITE_LINK)),
-                    ),
-            )
+            .child(form::copy_field("invite-link", INVITE_LINK, true, &theme))
             .child(
                 button(
                     "copy-link",
@@ -421,15 +401,7 @@ impl Render for InviteForm {
                     &self.copy_button,
                     &theme,
                 )
-                .gap(px(space::S1_5))
-                .child(icon::icon(
-                    if self.copied { Icon::Check } else { Icon::Copy },
-                    if self.copied {
-                        c.success
-                    } else {
-                        c.text_on_accent
-                    },
-                ))
+                .leading_icon(if self.copied { Icon::Check } else { Icon::Copy })
                 .on_click(cx.listener(|v, _, _, cx| v.copy_link(cx))),
             );
         let select = |id: &'static str,
@@ -481,35 +453,19 @@ impl Render for InviteForm {
             .map(|(username, handle)| {
                 let p = mock::candidate(username).expect("a candidate");
                 focus::name(&handle, format!("button:Remove {}", p.name), cx);
-                div()
-                    .id(SharedString::from(format!("chip-{username}")))
+                removable_chip(SharedString::from(format!("chip-{username}")), p.name)
                     .debug_selector(move || format!("chip-{username}"))
-                    .track_focus(&handle)
-                    .role(Role::Button)
-                    .aria_label(format!("Remove {}", p.name))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S1))
-                    .h(px(28.0))
-                    .pl(px(space::S0_5))
-                    .pr(px(space::S2))
-                    .rounded_full()
-                    .bg(c.accent_subtle)
-                    .text_color(c.accent_text)
-                    .cursor_pointer()
-                    .focus_glow(&theme)
+                    .focusable(&handle)
                     .on_click(cx.listener(move |v, _, w, cx| v.remove_chip(username, w, cx)))
                     .child(
                         avatar(
                             SharedString::from(format!("chip-avatar-{username}")),
                             p.username,
                             p.name,
-                            24.0,
+                            20.0,
                         )
                         .decorative(),
                     )
-                    .child(div().type_style(&typography::SMALL).child(p.name))
-                    .child(icon::icon(Icon::X, c.accent_text))
             })
             .collect();
         let active = self.options.active_pos();
@@ -521,57 +477,27 @@ impl Render for InviteForm {
                 let p = mock::candidate(&item.id).expect("a candidate");
                 let on = item.checked == Some(true);
                 let username = p.username;
-                div()
-                    .id(("candidate", pos))
-                    .debug_selector(move || format!("candidate-{username}"))
-                    .role(Role::ListBoxOption)
-                    .aria_label(format!("{}, @{}", p.name, p.username))
-                    .aria_selected(on)
-                    .when(pos == active, |d| d.aria_active_descendant().bg(c.bg_hover))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S3))
-                    .px(px(space::S3))
-                    .py(px(space::S1))
-                    .rounded(px(radius::MD))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(c.bg_hover))
-                    .on_click(cx.listener(move |v, _, _, cx| v.toggle(username, cx)))
-                    .child(avatar(("candidate-avatar", pos), p.username, p.name, 24.0).decorative())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_baseline()
-                            .gap(px(space::S2))
-                            .child(
-                                div()
-                                    .type_style(&typography::BODY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(c.text_primary)
-                                    .child(p.name),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .type_style(&typography::CAPTION)
-                                    .text_color(c.text_muted)
-                                    .child(format!("@{}", p.username)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .size(px(18.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(radius::SM))
-                            .border_1()
-                            .border_color(if on { c.accent_solid } else { c.border_control })
-                            .when(on, |d| d.bg(c.accent_solid))
-                            .when(on, |d| d.child(icon::icon(Icon::Check, c.text_on_accent))),
-                    )
+                list_item(
+                    ("candidate", pos),
+                    Role::ListBoxOption,
+                    format!("{}, @{}", p.name, p.username),
+                )
+                .current(pos == active)
+                .debug_selector(move || format!("candidate-{username}"))
+                .aria_selected(on)
+                .on_click(cx.listener(move |v, _, _, cx| v.toggle(username, cx)))
+                .child(avatar(("candidate-avatar", pos), p.username, p.name, 24.0).decorative())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(space::S2))
+                        .child(div().flex_none().child(p.name))
+                        .child(text::caption(format!("@{}", p.username), &theme).truncate()),
+                )
+                .child(check_mark(on, &theme))
             })
             .collect();
         let none = options.is_empty();
@@ -641,26 +567,18 @@ impl Render for InviteForm {
                             .gap(px(space::S0_5))
                             .children(options)
                             .when(none, |d| {
-                                d.child(
-                                    div()
-                                        .p(px(space::S3))
-                                        .type_style(&typography::SMALL)
-                                        .text_color(c.text_muted)
-                                        .child(
-                                            "Nobody with that username. Share the link instead.",
-                                        ),
-                                )
+                                d.child(status::inline_empty(
+                                    "Nobody with that username. Share the link instead.",
+                                    &theme,
+                                ))
                             }),
                     )
-                    .child(
-                        div()
-                            .id("invite-summary")
-                            .role(Role::Status)
-                            .aria_label(summary.clone())
-                            .type_style(&typography::SMALL)
-                            .text_color(c.text_secondary)
-                            .child(summary),
-                    ),
+                    .child(status::live_line(
+                        "invite-summary",
+                        summary,
+                        Tone::Neutral,
+                        &theme,
+                    )),
             )
             .children(self.menu.render())
     }

@@ -10,9 +10,16 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_ui_kit::Theme;
 use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::badge::{self, Tone};
+use kizuna_ui_kit::card::{self, card};
+use kizuna_ui_kit::chip::{icon_chip, reaction};
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::status::labelled_divider;
-use kizuna_ui_kit::tokens::{Elevation, radius, space};
+use kizuna_ui_kit::link::{link, text_link};
+use kizuna_ui_kit::media::{avatar_stack, icon_tile};
+use kizuna_ui_kit::status::{labelled_divider, toned_divider};
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::toolbar::{self, tool};
 use kizuna_ui_kit::typography::{self, TypographyExt};
 use kizuna_ui_kit::virtual_list::Row;
 
@@ -46,11 +53,11 @@ pub(crate) fn row(
     pane: &WeakEntity<MessagePane>,
     theme: &Theme,
 ) -> Row {
-    let c = theme.colors;
     match log.entries.get(position) {
         Some(Entry::Day(days)) => {
             let label = day_label(*days);
             Row {
+                space_before: 0.0,
                 label: label.clone().into(),
                 element: div()
                     .px(px(space::S4))
@@ -68,6 +75,7 @@ pub(crate) fn row(
                 format!("{n} replies")
             };
             Row {
+                space_before: 0.0,
                 label: label.clone().into(),
                 element: div()
                     .px(px(space::S4))
@@ -78,25 +86,18 @@ pub(crate) fn row(
             }
         }
         Some(Entry::New) => Row {
+            space_before: 0.0,
             label: "New messages".into(),
             element: div()
                 .px(px(space::S4))
                 .py(px(space::S1))
                 .debug_selector(|| "new-messages".into())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(space::S2))
-                        .child(div().flex_1().h(px(1.0)).bg(c.danger))
-                        .child(
-                            div()
-                                .type_style(&typography::CAPTION)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(c.danger_text)
-                                .child("New messages"),
-                        ),
-                )
+                .child(toned_divider(
+                    "new-messages-label",
+                    "New messages",
+                    Tone::Danger,
+                    theme,
+                ))
                 .into_any_element(),
         },
         Some(Entry::Message(ix)) => {
@@ -104,6 +105,7 @@ pub(crate) fn row(
             message(log, position, m, look, pane, theme)
         }
         None => Row {
+            space_before: 0.0,
             label: SharedString::default(),
             element: div().into_any_element(),
         },
@@ -196,15 +198,16 @@ fn message(
                 .flex()
                 .items_center()
                 .gap(px(space::S1))
-                .type_style(&typography::CAPTION)
-                .text_color(c.text_muted)
                 .child(icon::icon(Icon::Pin, c.text_muted))
-                .child("Pinned"),
+                .child(text::caption("Pinned", theme)),
         );
     }
-    if let Some(to) = m.reply_to.and_then(|r| log.message(r)) {
-        content = content.child(reply_quote(id, to, pane, theme));
-    }
+    // What it answers sits on its own line above, so the avatar lines up
+    // with the author's name.
+    let quote = m
+        .reply_to
+        .and_then(|r| log.message(r))
+        .map(|to| reply_quote(id, to, pane, theme));
     if starts && !m.is_system() {
         content = content.child(
             div()
@@ -214,26 +217,16 @@ fn message(
                 .child({
                     let pane = pane.clone();
                     let author = person.id;
-                    div()
-                        .id(("author", position))
+                    text_link(("author", position), person.name)
                         .debug_selector(move || format!("author-{id}"))
-                        .type_style(&typography::BODY_STRONG)
-                        .text_color(c.text_primary)
-                        .cursor_pointer()
-                        .hover(|s| s.underline())
                         .on_click(move |e, _, cx| {
                             let at = gpui::Bounds::new(e.position(), gpui::size(px(1.0), px(1.0)));
                             pane.update(cx, |p, cx| p.show_profile(author, Some(at), cx))
                                 .ok();
                         })
-                        .child(person.name)
+                        .child(text::strong(person.name, theme))
                 })
-                .child(
-                    div()
-                        .type_style(&typography::CAPTION)
-                        .text_color(c.text_muted)
-                        .child(m.time()),
-                ),
+                .child(text::caption(m.time(), theme)),
         );
     }
     content =
@@ -247,10 +240,10 @@ fn message(
         content = content.child(unfurl(id, u, theme));
     }
     if !m.reactions.is_empty() {
-        content = content.child(reactions(m, pane, theme));
+        content = content.child(reactions(m, pane));
     }
     if let Some(t) = &m.thread {
-        content = content.child(thread_summary(id, t, pane, theme));
+        content = content.child(thread_summary(id, t, pane));
     }
 
     let gutter = if m.is_system() {
@@ -258,7 +251,7 @@ fn message(
             .flex_none()
             .w(px(AVATAR))
             .flex()
-            .justify_end()
+            .justify_center()
             .pt(px(space::S0_5))
             .child(icon::icon(Icon::Info, c.text_muted))
     } else if starts {
@@ -275,20 +268,27 @@ fn message(
         .debug_selector(move || format!("message-{id}"))
         .relative()
         .flex()
-        .gap(px(AVATAR_GAP))
+        .flex_col()
         .px(px(space::S4))
-        .pt(px(if starts { space::S4 } else { space::S0_5 }))
-        .pb(px(space::S0_5))
+        // The space between groups is the list's (outside the hover fill
+        // and the ring); inside, a row starting a group keeps `space-1`
+        // above and below, so short rows (an event) sit centred.
+        .pt(px(if starts { space::S1 } else { space::S0_5 }))
+        .pb(px(if m.is_system() {
+            space::S1
+        } else {
+            space::S0_5
+        }))
         // Mentions of you: a tint and a bar down the left edge.
         .when(me, |d| {
-            d.bg(c.mention_bg.opacity(0.35)).child(
+            d.bg(c.accent_solid.opacity(0.12)).child(
                 div()
                     .absolute()
                     .left_0()
                     .top_0()
                     .bottom_0()
-                    .w(px(2.0))
-                    .bg(c.mention_text),
+                    .w(px(3.0))
+                    .bg(c.accent_solid),
             )
         })
         .on_hover(move |hovered, _, cx| {
@@ -296,12 +296,19 @@ fn message(
                 .update(cx, |p, cx| p.set_hovered(id, *hovered, cx))
                 .ok();
         })
-        .child(gutter)
-        .child(content)
+        .children(quote.map(|q| div().pl(px(AVATAR + AVATAR_GAP)).pb(px(space::S1)).child(q)))
+        .child(
+            div()
+                .flex()
+                .gap(px(AVATAR_GAP))
+                .child(gutter)
+                .child(content),
+        )
         .when(look.toolbar && !m.is_system() && !m.is_deleted(), |d| {
             d.child(toolbar(id, m.author == mock::ME, look.thread, pane, theme))
         });
     Row {
+        space_before: if starts { space::S3 } else { 0.0 },
         label: label(log, m).into(),
         element: element.into_any_element(),
     }
@@ -344,12 +351,7 @@ fn body(id: Id, m: &Message, theme: &Theme) -> Div {
                             .child(name),
                     )
                     .child(text.clone())
-                    .child(
-                        div()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(m.time()),
-                    ),
+                    .child(text::caption(m.time(), theme)),
             );
         }
         Body::Blocks(blocks) => {
@@ -375,48 +377,42 @@ fn delivery_note(
     pane: &WeakEntity<MessagePane>,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let c = theme.colors;
-    let note = |selector: String| {
-        div()
-            .debug_selector(move || selector)
-            .flex()
-            .items_center()
-            .gap(px(space::S1))
-            .type_style(&typography::CAPTION)
-    };
     Some(match m.delivery {
         Delivery::Sent => return None,
         Delivery::Queued if !offline => return None,
-        Delivery::Sending => note(format!("sending-{id}"))
-            .text_color(c.text_muted)
-            .child("Sending…")
+        Delivery::Sending => div()
+            .debug_selector(move || format!("sending-{id}"))
+            .child(text::caption("Sending…", theme))
             .into_any_element(),
-        Delivery::Queued => note(format!("queued-{id}"))
-            .text_color(c.warning_text)
-            .child(icon::icon(Icon::Clock, c.warning))
-            .child("Queued: sends when you're back online")
-            .into_any_element(),
+        Delivery::Queued => text::toned(
+            "Queued: sends when you're back online",
+            Tone::Warning,
+            Some(Icon::Clock),
+            theme,
+        )
+        .debug_selector(move || format!("queued-{id}"))
+        .into_any_element(),
         Delivery::Failed => {
             let pane = pane.clone();
-            note(format!("failed-{id}"))
-                .text_color(c.danger_text)
-                .child(icon::icon(Icon::CircleAlert, c.danger))
-                .child("Couldn't send.")
-                .child(
-                    div()
-                        .id(("retry", id as usize))
-                        .debug_selector(move || format!("retry-{id}"))
-                        .role(Role::Button)
-                        .aria_label("Retry sending")
-                        .text_color(c.accent_text)
-                        .cursor_pointer()
-                        .hover(|s| s.underline())
-                        .on_click(move |_, _, cx| {
-                            let _ = pane.update(cx, |p, cx| p.retry(id, cx));
-                        })
-                        .child("Retry"),
-                )
-                .into_any_element()
+            text::toned(
+                "Couldn't send.",
+                Tone::Danger,
+                Some(Icon::CircleAlert),
+                theme,
+            )
+            .debug_selector(move || format!("failed-{id}"))
+            .child(
+                // An action, so a button to screen readers, drawn as
+                // an inline link in the line that says it failed.
+                link(("retry", id as usize), "Retry sending")
+                    .role(Role::Button)
+                    .debug_selector(move || format!("retry-{id}"))
+                    .on_click(move |_, _, cx| {
+                        let _ = pane.update(cx, |p, cx| p.retry(id, cx));
+                    })
+                    .child("Retry"),
+            )
+            .into_any_element()
         }
     })
 }
@@ -523,7 +519,6 @@ fn code_block(
     edited: bool,
     theme: &Theme,
 ) -> AnyElement {
-    let c = theme.colors;
     let label = if lang.is_empty() {
         "Code".to_owned()
     } else {
@@ -534,29 +529,16 @@ fn code_block(
         .flex_col()
         .gap(px(space::S1))
         .child(
-            div()
-                .id(ElementId::Name(format!("code-{id}-{ix}").into()))
-                .role(Role::Code)
-                .aria_label(label)
-                .max_w(px(640.0))
-                .p(px(space::S3))
-                .rounded(px(radius::MD))
-                .bg(c.bg_sunken)
-                .border_1()
-                .border_color(c.border_subtle)
-                .type_style(&typography::CODE)
-                .text_color(c.text_primary)
-                .overflow_x_hidden()
-                .children(text.lines().map(|l| div().child(l.to_owned()))),
-        )
-        .when(edited, |d| {
-            d.child(
-                div()
-                    .type_style(&typography::CAPTION)
-                    .text_color(c.text_muted)
-                    .child("(edited)"),
+            text::code_block(
+                ElementId::Name(format!("code-{id}-{ix}").into()),
+                text,
+                theme,
             )
-        })
+            .aria_label(label)
+            .max_w(px(640.0))
+            .overflow_x_hidden(),
+        )
+        .when(edited, |d| d.child(text::caption("(edited)", theme)))
         .into_any_element()
 }
 
@@ -572,29 +554,30 @@ fn reply_quote(
     let who = mock::person_by_id(to.author);
     let target = to.id;
     let pane = pane.clone();
-    div()
-        .id(("reply-quote", id as usize))
-        .debug_selector(move || format!("reply-quote-{id}"))
-        .flex()
-        .items_center()
-        .gap(px(space::S1_5))
-        .min_w_0()
-        .cursor_pointer()
-        .type_style(&typography::SMALL)
-        .text_color(c.text_secondary)
-        .child(icon::icon(Icon::Reply, c.text_muted))
-        .child(avatar(("reply-avatar", id as usize), who.id, who.name, 16.0).decorative())
-        .child(
-            div()
-                .flex_none()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(c.text_primary)
-                .child(who.name),
-        )
-        .child(div().flex_1().min_w_0().truncate().child(to.plain_text()))
-        .on_click(move |_, window, cx| {
-            pane.update(cx, |p, cx| p.go_to(target, window, cx)).ok();
-        })
+    let quoted = to.plain_text();
+    text_link(
+        ("reply-quote", id as usize),
+        format!("Reply to {}: {quoted}", who.name),
+    )
+    .debug_selector(move || format!("reply-quote-{id}"))
+    .flex()
+    .items_center()
+    .gap(px(space::S1_5))
+    .min_w_0()
+    .child(icon::icon(Icon::Reply, c.text_muted))
+    .child(avatar(("reply-avatar", id as usize), who.id, who.name, 16.0).decorative())
+    .child(
+        div()
+            .flex_none()
+            .type_style(&typography::SMALL)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(c.text_primary)
+            .child(who.name),
+    )
+    .child(text::secondary(quoted, theme).flex_1().min_w_0().truncate())
+    .on_click(move |_, window, cx| {
+        pane.update(cx, |p, cx| p.go_to(target, window, cx)).ok();
+    })
 }
 
 /// Images in a grid of two columns (one alone is drawn wider); files as
@@ -652,16 +635,10 @@ fn attachments(id: Id, items: &[Attachment], theme: &Theme) -> impl IntoElement 
                             .child(icon::icon(Icon::Image, c.text_secondary).size(px(icon::LARGE))),
                     )
                     .child(
-                        div()
+                        badge::label(name.clone(), theme)
                             .absolute()
                             .bottom(px(space::S2))
-                            .left(px(space::S2))
-                            .px(px(space::S1_5))
-                            .rounded(px(radius::SM))
-                            .bg(c.bg_raised.opacity(0.9))
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_primary)
-                            .child(name.clone()),
+                            .left(px(space::S2)),
                     )
             }))
     });
@@ -669,54 +646,30 @@ fn attachments(id: Id, items: &[Attachment], theme: &Theme) -> impl IntoElement 
         let Attachment::File { name, bytes } = a else {
             unreachable!()
         };
-        div()
+        card::panel(theme)
             .id(ElementId::Name(format!("file-{id}-{i}").into()))
             .debug_selector(move || format!("file-{id}-{i}"))
             .role(Role::Group)
             .aria_label(format!("File {name}, {}", size_text(*bytes)))
-            .flex()
+            .flex_row()
             .items_center()
             .gap(px(space::S3))
             .w(px(320.0))
             .max_w(relative(1.0))
-            .p(px(space::S3))
-            .rounded(px(radius::LG))
-            .bg(c.bg_raised)
-            .border_1()
-            .border_color(c.border_subtle)
-            .shadow(theme.shadow(Elevation::Raised))
+            .child(icon_tile(Icon::File, 36.0, Tone::Accent, false, theme))
+            .child(text::two_lines(name.clone(), size_text(*bytes), theme))
+            // Files are names and sizes until file storage lands (Phase
+            // 11), so the download is shown, and says why it is not yet.
             .child(
-                div()
-                    .flex_none()
-                    .size(px(36.0))
-                    .rounded(px(radius::MD))
-                    .bg(c.accent_subtle)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon::icon(Icon::File, c.accent_text)),
+                toolbar::tool(
+                    ElementId::Name(format!("download-{id}-{i}").into()),
+                    Icon::Download,
+                    format!("Download {name}"),
+                )
+                .debug_selector(move || format!("download-{id}-{i}"))
+                .tip("Downloads come with file storage")
+                .disabled(true),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .truncate()
-                            .type_style(&typography::BODY_STRONG)
-                            .text_color(c.text_primary)
-                            .child(name.clone()),
-                    )
-                    .child(
-                        div()
-                            .type_style(&typography::CAPTION)
-                            .text_color(c.text_muted)
-                            .child(size_text(*bytes)),
-                    ),
-            )
-            .child(icon::icon(Icon::Download, c.text_secondary))
     });
     div()
         .flex()
@@ -732,54 +685,43 @@ fn attachments(id: Id, items: &[Attachment], theme: &Theme) -> impl IntoElement 
 fn unfurl(id: Id, u: &Unfurl, theme: &Theme) -> impl IntoElement {
     let c = theme.colors;
     let url = u.url;
-    div()
-        .id(("unfurl", id as usize))
-        .debug_selector(move || format!("unfurl-{id}"))
-        .role(Role::Link)
-        .aria_label(format!("{}: {}", u.site, u.title))
-        .aria_description(u.text)
-        .flex()
-        .max_w(px(480.0))
-        .rounded(px(radius::MD))
-        .overflow_hidden()
-        .bg(c.bg_raised)
-        .border_1()
-        .border_color(c.border_subtle)
-        .cursor_pointer()
-        .on_click(move |_, _, cx| cx.open_url(url))
-        .child(div().flex_none().w(px(3.0)).bg(c.accent_solid))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(space::S0_5))
-                .p(px(space::S3))
-                .child(
-                    div()
-                        .type_style(&typography::CAPTION)
-                        .text_color(c.text_muted)
-                        .child(u.site),
-                )
-                .child(
-                    div()
-                        .type_style(&typography::BODY_STRONG)
-                        .text_color(c.accent_text)
-                        .child(u.title),
-                )
-                .child(
-                    div()
-                        .type_style(&typography::SMALL)
-                        .text_color(c.text_secondary)
-                        .child(u.text),
-                ),
-        )
+    card(
+        ("unfurl", id as usize),
+        Role::Link,
+        format!("{}: {}", u.site, u.title),
+    )
+    .debug_selector(move || format!("unfurl-{id}"))
+    .aria_description(u.text)
+    .flex_row()
+    .max_w(px(480.0))
+    .on_click(move |_, _, cx| cx.open_url(url))
+    .child(
+        div()
+            .flex_none()
+            .w(px(3.0))
+            .rounded_full()
+            .bg(c.accent_solid),
+    )
+    .child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(space::S0_5))
+            .child(text::caption(u.site, theme))
+            .child(
+                div()
+                    .type_style(&typography::BODY_STRONG)
+                    .text_color(c.accent_text)
+                    .child(u.title),
+            )
+            .child(text::secondary(u.text, theme)),
+    )
 }
 
 /// "👍 3" pills (yours outlined in the accent), then "add a reaction".
-fn reactions(m: &Message, pane: &WeakEntity<MessagePane>, theme: &Theme) -> impl IntoElement {
-    let c = theme.colors;
+fn reactions(m: &Message, pane: &WeakEntity<MessagePane>) -> impl IntoElement {
     let id = m.id;
     let pills = m.reactions.iter().enumerate().map(|(i, r)| {
         let mine = r.by.contains(&mock::ME);
@@ -793,43 +735,18 @@ fn reactions(m: &Message, pane: &WeakEntity<MessagePane>, theme: &Theme) -> impl
         } else {
             count.to_string()
         };
-        div()
-            .id(ElementId::Name(format!("reaction-{id}-{i}").into()))
-            .debug_selector(move || format!("reaction-{id}-{emoji}"))
-            .role(Role::Button)
-            .aria_label(format!("{emoji} {who}"))
-            .flex()
-            .items_center()
-            .gap(px(space::S1))
-            .h(px(24.0))
-            .px(px(space::S2))
-            .rounded_full()
-            .border_1()
-            .cursor_pointer()
-            .map(|d| {
-                if mine {
-                    d.bg(c.accent_subtle).border_color(c.accent_solid)
-                } else {
-                    d.bg(c.bg_raised).border_color(c.border_subtle)
-                }
-            })
-            .hover(|s| s.bg(c.bg_hover))
-            .on_click(move |_, _, cx| {
-                pane.update(cx, |p, cx| p.toggle_reaction(id, emoji, cx))
-                    .ok();
-            })
-            .child(div().type_style(&typography::SMALL).child(emoji))
-            .child(
-                div()
-                    .type_style(&typography::CAPTION)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if mine {
-                        c.accent_text
-                    } else {
-                        c.text_secondary
-                    })
-                    .child(count.to_string()),
-            )
+        reaction(
+            ElementId::Name(format!("reaction-{id}-{i}").into()),
+            emoji,
+            count,
+            mine,
+        )
+        .debug_selector(move || format!("reaction-{id}-{emoji}"))
+        .aria_label(format!("{emoji} {who}"))
+        .on_click(move |_, _, cx| {
+            pane.update(cx, |p, cx| p.toggle_reaction(id, emoji, cx))
+                .ok();
+        })
     });
     let add_pane = pane.clone();
     div()
@@ -840,27 +757,17 @@ fn reactions(m: &Message, pane: &WeakEntity<MessagePane>, theme: &Theme) -> impl
         .pt(px(space::S1))
         .children(pills)
         .child(
-            div()
-                .id(("add-reaction", id as usize))
-                .role(Role::Button)
-                .aria_label("Add a reaction")
-                .flex()
-                .items_center()
-                .justify_center()
-                .h(px(24.0))
-                .w(px(32.0))
-                .rounded_full()
-                .border_1()
-                .border_color(c.border_subtle)
-                .cursor_pointer()
-                .hover(|s| s.bg(c.bg_hover))
-                .on_click(move |e: &ClickEvent, window, cx| {
-                    let at = e.position();
-                    add_pane
-                        .update(cx, |p, cx| p.open_reactions(id, Some(at), window, cx))
-                        .ok();
-                })
-                .child(icon::icon(Icon::SmilePlus, c.text_secondary)),
+            icon_chip(
+                ("add-reaction", id as usize),
+                Icon::SmilePlus,
+                "Add a reaction",
+            )
+            .on_click(move |e: &ClickEvent, window, cx| {
+                let at = e.position();
+                add_pane
+                    .update(cx, |p, cx| p.open_reactions(id, Some(at), window, cx))
+                    .ok();
+            }),
         )
 }
 
@@ -869,48 +776,38 @@ fn thread_summary(
     id: Id,
     t: &crate::model::Thread,
     pane: &WeakEntity<MessagePane>,
-    theme: &Theme,
 ) -> impl IntoElement {
-    let c = theme.colors;
     let pane = pane.clone();
     let text = thread_text(t.replies, t.last);
-    div()
-        .id(("thread", id as usize))
-        .debug_selector(move || format!("thread-{id}"))
+    let people: Vec<(&str, &str)> = t
+        .people
+        .iter()
+        .map(|p| {
+            let who = mock::person_by_id(p);
+            (who.id, who.name)
+        })
+        .collect();
+    // Opens the thread: a button to screen readers, drawn as a link.
+    link(("thread", id as usize), format!("Open thread: {text}"))
         .role(Role::Button)
-        .aria_label(format!("Open thread: {text}"))
+        .debug_selector(move || format!("thread-{id}"))
         .flex()
         .items_center()
         .gap(px(space::S2))
         .mt(px(space::S1))
-        .py(px(space::S1))
-        .px(px(space::S1_5))
-        .rounded(px(radius::MD))
-        .cursor_pointer()
-        .hover(|s| s.bg(c.bg_raised))
         .on_click(move |_, _, cx| {
             pane.update(cx, |p, cx| p.open_thread(id, cx)).ok();
         })
-        .child(
-            div()
-                .flex()
-                .gap(px(-4.0))
-                .children(t.people.iter().take(3).enumerate().map(|(i, p)| {
-                    let who = mock::person_by_id(p);
-                    avatar(
-                        ElementId::Name(format!("thread-{id}-{i}").into()),
-                        who.id,
-                        who.name,
-                        20.0,
-                    )
-                    .decorative()
-                })),
-        )
+        .child(avatar_stack(
+            ElementId::Name(format!("thread-{id}-people").into()),
+            &people,
+            20.0,
+            3,
+        ))
         .child(
             div()
                 .type_style(&typography::SMALL)
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(c.accent_text)
                 .child(text),
         )
 }
@@ -924,45 +821,23 @@ fn toolbar(
     pane: &WeakEntity<MessagePane>,
     theme: &Theme,
 ) -> impl IntoElement {
-    let c = theme.colors;
     type Act =
         fn(&mut MessagePane, Id, Point<gpui::Pixels>, &mut Window, &mut gpui::Context<MessagePane>);
     let tool = |name: &'static str, label: &'static str, ic: Icon, act: Act| {
         let pane = pane.clone();
-        div()
-            .id(ElementId::Name(format!("tool-{name}-{id}").into()))
-            .debug_selector(move || format!("tool-{name}"))
-            .role(Role::Button)
-            .aria_label(label)
-            .size(px(28.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(radius::SM))
-            .cursor_pointer()
-            .hover(|s| s.bg(c.bg_hover))
-            .on_click(move |e: &ClickEvent, window, cx| {
-                let at = e.position();
-                pane.update(cx, |p, cx| act(p, id, at, window, cx)).ok();
-            })
-            .child(icon::icon(ic, c.text_secondary))
+        tool(
+            ElementId::Name(format!("tool-{name}-{id}").into()),
+            ic,
+            label,
+        )
+        .tip(label)
+        .debug_selector(move || format!("tool-{name}"))
+        .on_click(move |e: &ClickEvent, window, cx| {
+            let at = e.position();
+            pane.update(cx, |p, cx| act(p, id, at, window, cx)).ok();
+        })
     };
-    div()
-        .id(("toolbar", id as usize))
-        .debug_selector(|| "message-toolbar".into())
-        .role(Role::Toolbar)
-        .aria_label("Message actions")
-        .absolute()
-        .top(px(-space::S2))
-        .right(px(space::S4))
-        .flex()
-        .gap(px(space::S0_5))
-        .p(px(space::S0_5))
-        .rounded(px(radius::MD))
-        .bg(c.bg_raised)
-        .border_1()
-        .border_color(c.border_subtle)
-        .shadow(theme.shadow(Elevation::Raised))
+    let bar = toolbar::floating(("toolbar", id as usize), "Message actions", theme)
         .child(tool(
             "react",
             "Add a reaction",
@@ -996,5 +871,12 @@ fn toolbar(
             |p, id, at, w, cx| {
                 p.open_actions(id, Some(at), w, cx);
             },
-        ))
+        ));
+    // Placed over the row's top-right corner; the bar itself is the kit's.
+    div()
+        .debug_selector(|| "message-toolbar".into())
+        .absolute()
+        .top(px(-space::S3))
+        .right(px(space::S4))
+        .child(bar)
 }

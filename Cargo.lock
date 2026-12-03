@@ -3692,7 +3692,6 @@ dependencies = [
  "kizuna-contract-health",
  "kizuna-feature-admin",
  "kizuna-feature-agents",
- "kizuna-feature-console",
  "kizuna-feature-conversations",
  "kizuna-feature-messaging",
  "kizuna-feature-notifications",
@@ -3723,15 +3722,6 @@ dependencies = [
 
 [[package]]
 name = "kizuna-feature-agents"
-version = "0.1.0"
-dependencies = [
- "gpui-pre",
- "kizuna-client-core",
- "kizuna-ui-kit",
-]
-
-[[package]]
-name = "kizuna-feature-console"
 version = "0.1.0"
 dependencies = [
  "gpui-pre",

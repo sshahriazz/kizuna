@@ -8,26 +8,30 @@
 use std::collections::BTreeSet;
 
 use gpui::{
-    App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    App, ClickEvent, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
 use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::card::{list_box, well};
+use kizuna_ui_kit::choice::Select;
 use kizuna_ui_kit::focus::{self, ROVING};
+use kizuna_ui_kit::heading;
 use kizuna_ui_kit::icon::{self, Icon};
-use kizuna_ui_kit::menu::{ContextMenu, MenuItem};
+use kizuna_ui_kit::layout::page_body;
+use kizuna_ui_kit::list_item::list_item;
+use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
 use kizuna_ui_kit::overlay::Slot;
 use kizuna_ui_kit::screen;
-use kizuna_ui_kit::tokens::{radius, space};
-use kizuna_ui_kit::{
-    ActiveTheme, FocusGlow, SelectFirst, SelectLast, SelectNext, SelectPrev, TypographyExt,
-    typography,
-};
+use kizuna_ui_kit::status::inline_empty;
+use kizuna_ui_kit::text;
+use kizuna_ui_kit::tokens::space;
+use kizuna_ui_kit::{ActiveTheme, SelectFirst, SelectLast, SelectNext, SelectPrev};
 
 use crate::model::{Admin, Entry};
-use crate::ui::{self, Picker};
+use crate::ui;
 
 pub struct AuditLog {
     admin: Entity<Admin>,
@@ -41,8 +45,8 @@ pub struct AuditLog {
     /// oldest, so new entries don't shift them).
     open: BTreeSet<usize>,
     list: FocusHandle,
-    actor_picker: Picker,
-    action_picker: Picker,
+    actor_picker: Select,
+    action_picker: Select,
     clear: FocusHandle,
     menu: Slot<ContextMenu>,
     scroll: ScrollHandle,
@@ -67,8 +71,8 @@ impl AuditLog {
             active: 0,
             open: BTreeSet::new(),
             list,
-            actor_picker: Picker::new(cx),
-            action_picker: Picker::new(cx),
+            actor_picker: Select::new(cx),
+            action_picker: Select::new(cx),
             clear: cx.focus_handle().tab_stop(true),
             menu: Slot::default(),
             scroll: ScrollHandle::new(),
@@ -166,7 +170,7 @@ impl AuditLog {
             }))
             .collect();
         let at = self.actor_picker.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Actor",
@@ -191,7 +195,7 @@ impl AuditLog {
                 }))
                 .collect();
         let at = self.action_picker.at.get();
-        ui::open_menu(
+        open_below(
             self,
             |v: &mut Self| &mut v.menu,
             "Action",
@@ -208,11 +212,10 @@ impl AuditLog {
 }
 
 impl Render for AuditLog {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let c = theme.colors;
         let open = self.menu.is_open();
-        let focused = self.list.is_focused(window);
         let entries: Vec<(usize, Entry)> = {
             let admin = self.admin.read(cx);
             self.shown(admin)
@@ -230,19 +233,13 @@ impl Render for AuditLog {
                 let expanded = self.open.contains(key);
                 let actor = mock::person_by_id(e.actor);
                 let detail = expanded.then(|| {
-                    div()
+                    well(&theme)
                         .id(("audit-detail", i))
                         .debug_selector(move || format!("audit-detail-{i}"))
                         .role(Role::Table)
                         .aria_label("Changes")
                         .ml(px(space::S8))
                         .mb(px(space::S2))
-                        .p(px(space::S3))
-                        .flex()
-                        .flex_col()
-                        .gap(px(space::S1))
-                        .rounded(px(radius::MD))
-                        .bg(c.bg_sunken)
                         .children(e.changes.iter().enumerate().map(
                             |(j, (field, before, after))| {
                                 div()
@@ -252,27 +249,14 @@ impl Render for AuditLog {
                                     .flex()
                                     .items_center()
                                     .gap(px(space::S2))
-                                    .type_style(&typography::SMALL)
                                     .child(
-                                        div()
+                                        text::secondary(field.clone(), &theme)
                                             .w(px(180.0))
-                                            .flex_none()
-                                            .text_color(c.text_secondary)
-                                            .child(field.clone()),
+                                            .flex_none(),
                                     )
-                                    .child(
-                                        div()
-                                            .text_color(c.text_muted)
-                                            .line_through()
-                                            .child(before.clone()),
-                                    )
+                                    .child(text::muted(before.clone(), &theme).line_through())
                                     .child(icon::icon(Icon::ChevronRight, c.text_muted))
-                                    .child(
-                                        div()
-                                            .text_color(c.text_primary)
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(after.clone()),
-                                    )
+                                    .child(text::strong(after.clone(), &theme))
                             },
                         ))
                 });
@@ -280,68 +264,46 @@ impl Render for AuditLog {
                     .flex()
                     .flex_col()
                     .child(
-                        div()
-                            .id(("audit", i))
-                            .debug_selector(move || format!("audit-{i}"))
-                            .role(Role::TreeItem)
-                            .aria_label(format!(
-                                "{} {}: {}, {}",
-                                actor.name, e.action, e.target, e.time
-                            ))
-                            .aria_expanded(expanded)
-                            .aria_selected(active)
-                            .aria_position_in_set(i + 1)
-                            .aria_size_of_set(n)
-                            .when(active, |d| d.aria_active_descendant().bg(c.bg_selected))
-                            .when(active && focused, |d| {
-                                d.border_2().border_color(c.focus_ring)
-                            })
-                            .h(px(40.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(space::S2))
-                            .px(px(space::S2))
-                            .rounded(px(radius::MD))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(c.bg_hover))
-                            .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
-                                if let ClickEvent::Mouse(_) = e {
-                                    v.active = i;
-                                    v.toggle_active(cx);
-                                    w.focus(&v.list, cx);
-                                }
-                            }))
-                            .child(icon::icon(
-                                if expanded {
-                                    Icon::ChevronDown
-                                } else {
-                                    Icon::ChevronRight
-                                },
-                                c.text_muted,
-                            ))
-                            .child(
-                                avatar(("audit-actor", i), actor.id, actor.name, 20.0).decorative(),
-                            )
-                            .child(
-                                div()
-                                    .w(px(120.0))
-                                    .flex_none()
-                                    .truncate()
-                                    .type_style(&typography::SMALL)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(c.text_primary)
-                                    .child(actor.name),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .type_style(&typography::SMALL)
-                                    .text_color(c.text_secondary)
-                                    .child(format!("{} · {}", e.action, e.target)),
-                            )
-                            .child(ui::muted(e.time.clone(), &theme).flex_none()),
+                        list_item(
+                            ("audit", i),
+                            Role::TreeItem,
+                            format!("{} {}: {}, {}", actor.name, e.action, e.target, e.time),
+                        )
+                        .debug_selector(move || format!("audit-{i}"))
+                        .aria_expanded(expanded)
+                        .selected(active)
+                        .current(active)
+                        .aria_position_in_set(i + 1)
+                        .aria_size_of_set(n)
+                        .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
+                            if let ClickEvent::Mouse(_) = e {
+                                v.active = i;
+                                v.toggle_active(cx);
+                                w.focus(&v.list, cx);
+                            }
+                        }))
+                        .child(icon::icon(
+                            if expanded {
+                                Icon::ChevronDown
+                            } else {
+                                Icon::ChevronRight
+                            },
+                            c.text_muted,
+                        ))
+                        .child(avatar(("audit-actor", i), actor.id, actor.name, 20.0).decorative())
+                        .child(
+                            text::strong(actor.name, &theme)
+                                .w(px(120.0))
+                                .flex_none()
+                                .truncate(),
+                        )
+                        .child(
+                            text::secondary(format!("{} · {}", e.action, e.target), &theme)
+                                .flex_1()
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .child(text::muted(e.time.clone(), &theme).flex_none()),
                     )
                     .children(detail)
             })
@@ -354,10 +316,10 @@ impl Render for AuditLog {
             .flex()
             .flex_col()
             .gap(px(space::S4))
-            .child(ui::title(
+            .child(heading::page_title(
                 "audit-log",
                 "Audit log",
-                "What admins and moderators did, newest first. Open an entry to see what changed.",
+                Some("What admins and moderators did, newest first. Open an entry to see what changed.".into()),
                 &theme,
             ))
             .child(
@@ -399,7 +361,7 @@ impl Render for AuditLog {
                         )
                     })
                     .child(div().flex_1())
-                    .child(ui::muted(
+                    .child(text::muted(
                         if n == 1 {
                             "1 entry".to_owned()
                         } else {
@@ -409,20 +371,10 @@ impl Render for AuditLog {
                     )),
             )
             .child(
-                div()
-                    .id("audit-list")
+                list_box("audit-list", "Audit log", &theme)
                     .track_focus(&self.list)
                     .key_context(ROVING)
                     .role(Role::Tree)
-                    .aria_label("Audit log")
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::S0_5))
-                    .p(px(space::S1))
-                    .rounded(px(radius::LG))
-                    .border_1()
-                    .border_color(c.border_subtle)
-                    .focus_glow_on(&theme, c.bg_app)
                     .on_action(cx.listener(|v, _: &SelectNext, _, cx| {
                         let next = v.active + 1;
                         v.go(next, cx);
@@ -433,6 +385,7 @@ impl Render for AuditLog {
                     }))
                     .on_action(cx.listener(|v, _: &SelectFirst, _, cx| v.go(0, cx)))
                     .on_action(cx.listener(|v, _: &SelectLast, _, cx| v.go(usize::MAX, cx)))
+                    // raw-ok: keyboard-only (Enter on the list); rows carry their own states
                     .on_click(cx.listener(|v, e: &ClickEvent, _, cx| {
                         if let ClickEvent::Keyboard(_) = e {
                             v.toggle_active(cx);
@@ -440,11 +393,7 @@ impl Render for AuditLog {
                     }))
                     .children(rows)
                     .when(none, |d| {
-                        d.child(
-                            div()
-                                .p(px(space::S3))
-                                .child(ui::muted("Nothing matches these filters.", &theme)),
-                        )
+                        d.child(inline_empty("Nothing matches these filters.", &theme))
                     }),
             );
         div()
@@ -461,7 +410,7 @@ impl Render for AuditLog {
                     .denied(
                         "The audit log needs the View audit log permission. Ask a workspace admin.",
                     )
-                    .child(ui::body("audit-scroll", &self.scroll, content)),
+                    .child(page_body("audit-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
     }

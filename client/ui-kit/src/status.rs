@@ -148,7 +148,7 @@ impl RenderOnce for Progress {
             .h(px(4.0))
             .rounded_full()
             .overflow_hidden()
-            .bg(c.bg_hover);
+            .bg(c.bg_pressed);
         match self.value {
             Some(value) => track
                 .aria_numeric_value(f64::from(value) * 100.0)
@@ -240,7 +240,7 @@ impl RenderOnce for Skeleton {
             .flex_none()
             .relative()
             .overflow_hidden()
-            .bg(c.bg_hover)
+            .bg(c.bg_control)
             .children(shimmer)
     }
 }
@@ -291,6 +291,17 @@ impl Severity {
         }
     }
 
+    /// The banner's fill: a wash of its colour over the surface (none in
+    /// high contrast, where the coloured edge and icon carry it).
+    #[must_use]
+    pub fn tint(self, theme: &Theme) -> Hsla {
+        if theme.variant == crate::tokens::Variant::HighContrast {
+            theme.colors.bg_sunken
+        } else {
+            self.color(theme).opacity(0.12)
+        }
+    }
+
     fn role(self) -> Role {
         match self {
             Self::Danger => Role::Alert,
@@ -323,9 +334,9 @@ pub fn banner(
         .min_h(px(36.0))
         .px(px(space::S3))
         .py(px(space::S1))
-        .bg(c.bg_sunken)
+        .bg(severity.tint(theme))
         .border_y_1()
-        .border_color(c.border_subtle)
+        .border_color(severity.color(theme).opacity(0.4))
         .child(icon::icon(severity.icon(), severity.color(theme)))
         .child(
             div()
@@ -428,8 +439,23 @@ pub fn labelled_divider(
     label: impl Into<SharedString>,
     theme: &Theme,
 ) -> Div {
+    toned_divider(id, label, crate::badge::Tone::Neutral, theme)
+}
+
+/// A [`labelled_divider`] in `tone`: the rule and label take the tone's
+/// colour ("New messages" in danger). Neutral is the plain divider.
+pub fn toned_divider(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    tone: crate::badge::Tone,
+    theme: &Theme,
+) -> Div {
     let c = theme.colors;
-    let rule = || div().flex_1().h(px(1.0)).bg(c.border_subtle);
+    let (line, ink) = match tone {
+        crate::badge::Tone::Neutral => (c.border_subtle, c.text_muted),
+        t => (t.solid(theme), t.text(theme)),
+    };
+    let rule = move || div().flex_1().h(px(1.0)).bg(line);
     div()
         .flex()
         .items_center()
@@ -439,8 +465,64 @@ pub fn labelled_divider(
         .child(
             div()
                 .type_style(&typography::CAPTION)
-                .text_color(c.text_muted)
+                .font_weight(if tone == crate::badge::Tone::Neutral {
+                    gpui::FontWeight::NORMAL
+                } else {
+                    gpui::FontWeight::SEMIBOLD
+                })
+                .text_color(ink)
                 .child(crate::a11y::text(id, label)),
         )
         .child(rule())
+}
+
+// ── inline notices ──────────────────────────────────────────────────────────
+
+/// A [`banner`] that sits in the content (a page, a card) rather than
+/// across a pane: rounded and outlined.
+#[must_use]
+pub fn callout(
+    id: impl Into<ElementId>,
+    severity: Severity,
+    message: impl Into<SharedString>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    banner(id, severity, message, theme)
+        .rounded(px(crate::tokens::radius::MD))
+        .border_1()
+        .border_color(severity.color(theme).opacity(0.4))
+}
+
+/// "Nothing here" inside a list or card that is otherwise empty: one line
+/// of muted text with room around it.
+#[must_use]
+pub fn inline_empty(text: impl Into<SharedString>, theme: &Theme) -> Div {
+    div()
+        .px(px(space::S4))
+        .py(px(space::S4))
+        .type_style(&typography::SMALL)
+        .text_color(theme.colors.text_muted)
+        .child(text.into())
+}
+
+/// A line that says what just happened ("Changes saved."), read out by
+/// screen readers when it changes; coloured by its tone.
+#[must_use]
+pub fn live_line(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    tone: crate::badge::Tone,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let text = text.into();
+    div()
+        .id(id)
+        .role(gpui::Role::Status)
+        .aria_label(text.clone())
+        .type_style(&typography::SMALL)
+        .text_color(match tone {
+            crate::badge::Tone::Neutral => theme.colors.text_secondary,
+            _ => tone.text(theme),
+        })
+        .child(text)
 }

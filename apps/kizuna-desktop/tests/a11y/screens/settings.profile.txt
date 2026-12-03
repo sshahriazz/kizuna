@@ -22,10 +22,9 @@ Window "Kizuna"
     Heading "Profile" · level 2
     Group "Picture"
       Heading "Picture" · level 3
-      Label "Shown next to your messages and in the member list."
       Image "Ada Okafor"
       Button "Change picture" · focusable
-      Label "Your initials on amber"
+      Label "Your initials on teal"
     Group "About you"
       Heading "About you" · level 3
       TextInput "Display name" · focusable
