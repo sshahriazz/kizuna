@@ -10,10 +10,11 @@ publish.workspace = true
 anyhow.workspace = true
 log.workspace = true
 gpui.workspace = true
+# Reads GPUI's accessibility-tree dump (slice 1.3).
+serde_json.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
-serde_json.workspace = true
 
 [lints]
 workspace = true

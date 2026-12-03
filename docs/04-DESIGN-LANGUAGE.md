@@ -2,7 +2,7 @@
 
 > **Personality:** calm & focused, with quiet depth and purposeful motion · **Accent:** indigo leaning violet · **Theme:** follows the OS (light and dark designed equally, plus high contrast)
 > **Implementation:** `client/ui-kit` design tokens (Phase 1, slice 1.1). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v1.2, 2026-12-03 (adds §5.1 adaptive layout; §11.2 keyboard rules as built). Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
+> **Status:** v1.3, 2026-12-03 (adds §5.1 adaptive layout; §11.2 keyboard rules and §11.3–11.4 screen-reader rules as built). Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
 
 ---
 
@@ -293,6 +293,10 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 - Target size ≥ 24 × 24 px (WCAG 2.5.8); rows and buttons are 32 px tall.
 - Colour is never the only signal (presence shapes, unread weight, error icons + text).
 - Respects OS settings: reduce motion, increase contrast, reduce transparency (vibrancy off), and text size (the whole type ramp scales 90–130 %).
+  - **Reduce motion:** animations show their end state (GPUI's `reduce_motion`, read from the OS at start and whenever a window becomes active).
+  - **Increase contrast:** "Follow system" switches to the high-contrast theme; an explicit theme choice still wins.
+  - **Reduce transparency:** recorded and shown in the inspector; it matters once translucent surfaces (vibrancy) arrive, which then fall back to opaque `bg-sidebar`.
+  - **Text size:** type is set in rems, and the window's rem follows the OS size (where the OS has one for apps) or the person's own: **⌘+ / ⌘− / ⌘0** step 10 % between 90 % and 130 %. Spacing does not scale; rows grow with their text (minimum heights, never fixed ones).
 
 ### 11.2 Keyboard model
 
@@ -321,10 +325,15 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 | Presence | Part of the person's label ("Mei Chen, online"), never a colour alone |
 | Buttons and icon buttons | Role button + label + shortcut (`keyshortcuts`) |
 | Menus, dialogs, toasts | Proper roles; dialogs are modal; toasts and new incoming messages are announced **politely** (they never interrupt typing); errors are announced assertively |
+| Headings and landmarks | Screen titles are headings (level 1, sections level 2–3); panes are landmarks (`Navigation`, `Main`, `Complementary`) with names |
+| Text | Plain strings are **not** in the tree. Text that is not already the name of its container is exposed with `a11y::text` (a `Label`); groups of facts are lists whose items are named by what they say ("text-muted on bg-app: 6.52 to 1, minimum 4.5, pass"). Symbols are spoken as words ("✓" → "ok", keys as `Meta+/`) |
+| Status lines | `Status` role, so changes are announced politely (server status, "Opened #design") |
 
 ### 11.4 How it's verified
 
-1. **CI, every commit:** accessibility-tree snapshots per component and screen (`debug_a11y_tree_json`), focus-order walks, contrast checks.
+1. **CI, every commit:** accessibility-tree snapshots per screen (`debug_a11y_tree_json` from real macOS windows, `apps/kizuna-desktop/tests/a11y/*.txt`); the build fails on a control or named container without a name, a focusable element with no role, a tab stop missing from the tree, or any unreviewed change to roles, names and states. Plus focus-order walks and contrast checks.
+   - The **accessibility inspector** (Gallery → Accessibility, ⌘⌥I) shows the same tree live, with the focused node highlighted, the problems above, the OS settings in effect and text-size controls.
+   - GPUI builds the tree only while assistive technology asks for it; the desktop app turns it on the way VoiceOver does (macOS), so the inspector and the snapshots see what a screen reader gets.
 2. **Each phase:** a manual VoiceOver pass on macOS with a short scripted checklist (send a message, reply in a thread, react, switch channel, open settings), keyboard-only.
 3. **Before release:** NVDA on Windows and Orca on Linux, plus a review against the WCAG 2.2 AA checklist.
 
@@ -345,4 +354,5 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 - Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
 - The **Gallery** window (slice 1.1, growing with every component) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline. Since slice 1.2 it is also the keyboard baseline: tests walk its exact Tab order and drive every control without a pointer.
 - Keyboard behaviour (§11.2) comes from `client/ui-kit`: `focus` (roving lists, type-ahead, F6 regions, focus return, modal traps), `shortcuts` (the registry) and `shortcut_sheet` (⌘/). Views never bind keys directly.
+- Accessibility (§11.1, §11.3) comes from `client/ui-kit`: `a11y` (OS settings, text size, `a11y::text`, the tree as data with its `problems()`) and `inspector` (the pane). Each window's root view calls `a11y::follow`; the app reads OS settings in `apps/kizuna-desktop/src/os_access.rs` (safe `objc2` calls, no `unsafe`).
 - Changes to this document come first; token changes then follow in code.

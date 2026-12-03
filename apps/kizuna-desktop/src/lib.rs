@@ -11,6 +11,7 @@
 
 pub mod licences;
 pub mod logging;
+pub mod os_access;
 
 use std::time::Duration;
 
@@ -28,7 +29,7 @@ use kizuna_ui_kit::shortcut_sheet::SheetSlot;
 use kizuna_ui_kit::tokens::Colors;
 use kizuna_ui_kit::{
     ActiveTheme, Dismiss, FocusGlow, FocusNext, FocusPrev, SelectFirst, SelectLast, SelectNext,
-    SelectPrev, Shortcut, ShowShortcuts, SizeClass, TypographyExt, shortcuts as registry,
+    SelectPrev, Shortcut, ShowShortcuts, SizeClass, TypographyExt, a11y, shortcuts as registry,
     typography,
 };
 use licences::LicencesModel;
@@ -95,6 +96,27 @@ pub struct CheckRow {
     pub name: String,
     pub detail: String,
     pub latency: String,
+}
+
+impl CheckRow {
+    /// What a screen reader says for the row (the mark is a picture).
+    #[must_use]
+    pub fn spoken(&self) -> String {
+        let state = match self.mark {
+            "✓" => "ok",
+            "✗" => "failing",
+            "!" => "failing, optional",
+            _ => "checking",
+        };
+        let mut out = format!("{}: {state}", self.name);
+        for part in [&self.detail, &self.latency] {
+            if !part.is_empty() {
+                out.push_str(", ");
+                out.push_str(part);
+            }
+        }
+        out
+    }
 }
 
 /// Everything the status panel shows, derived from [`ServerStatus`]. Pure.
@@ -488,8 +510,13 @@ impl SplashView {
         let panel = self.diagnostics_panel();
         let theme = cx.theme().clone();
         let c = theme.colors;
-        let row = |label: &'static str, value: gpui::AnyElement| {
+        // Each row is a list item named by what it says; rows with controls
+        // are named by their label and the controls speak for themselves.
+        let row = |label: &'static str, spoken: String, value: gpui::AnyElement| {
             div()
+                .id(label)
+                .role(Role::ListItem)
+                .aria_label(spoken)
                 .flex()
                 .gap_3()
                 .type_style(&typography::BODY)
@@ -501,11 +528,18 @@ impl SplashView {
                 )
                 .child(div().flex_1().child(value))
         };
-        let rows = panel
-            .rows
-            .into_iter()
-            .map(|(label, value)| row(label, div().child(value).into_any_element()));
+        let rows = panel.rows.into_iter().map(|(label, value)| {
+            let spoken = format!("{label}: {value}");
+            row(label, spoken, div().child(value).into_any_element())
+        });
 
+        let trace_spoken = match &panel.trace_id {
+            Some(id) if panel.trace_url.is_none() => {
+                format!("Last trace: {id} (telemetry export off)")
+            }
+            Some(_) => "Last trace".to_owned(),
+            None => "Last trace: none".to_owned(),
+        };
         let trace = match (panel.trace_id, panel.trace_url) {
             (Some(id), Some(url)) => {
                 let copy_id = id.clone();
@@ -566,35 +600,49 @@ impl SplashView {
             .mt_4()
             .child(
                 div()
+                    .id("diagnostics-heading")
+                    .role(Role::Heading)
+                    .aria_level(2)
+                    .aria_label("Diagnostics")
                     .type_style(&typography::BODY)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Diagnostics"),
             )
-            .children(rows)
-            .child(row("Last trace", trace))
-            .child(row(
-                "Licences",
+            .child(
                 div()
+                    .id("diagnostics")
+                    .role(Role::List)
+                    .aria_label("Diagnostics")
                     .flex()
-                    .child(
+                    .flex_col()
+                    .gap_1()
+                    .children(rows)
+                    .child(row("Last trace", trace_spoken, trace))
+                    .child(row(
+                        "Licences",
+                        "Licences".to_owned(),
                         div()
-                            .id("open-licences")
-                            .track_focus(&self.licences_button_focus)
-                            .role(Role::Button)
-                            .aria_label("Open-source licences")
-                            .cursor_pointer()
-                            .rounded_sm()
-                            .px_1()
-                            .text_color(c.accent_text)
-                            .focus_glow(&theme)
-                            .hover(move |s| s.bg(c.bg_hover))
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.open_licences(window, cx);
-                            }))
-                            .child("Open-source licences…"),
-                    )
-                    .into_any_element(),
-            ))
+                            .flex()
+                            .child(
+                                div()
+                                    .id("open-licences")
+                                    .track_focus(&self.licences_button_focus)
+                                    .role(Role::Button)
+                                    .aria_label("Open-source licences")
+                                    .cursor_pointer()
+                                    .rounded_sm()
+                                    .px_1()
+                                    .text_color(c.accent_text)
+                                    .focus_glow(&theme)
+                                    .hover(move |s| s.bg(c.bg_hover))
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.open_licences(window, cx);
+                                    }))
+                                    .child("Open-source licences…"),
+                            )
+                            .into_any_element(),
+                    )),
+            )
     }
 
     fn render_licences(
@@ -632,7 +680,7 @@ impl SplashView {
                                 .aria_position_in_set(ix + 1)
                                 .aria_size_of_set(count)
                                 .when(is_selected, |d| d.aria_active_descendant())
-                                .h(px(36.))
+                                .min_h(px(36.))
                                 .px_2()
                                 .flex()
                                 .flex_col()
@@ -723,7 +771,7 @@ impl SplashView {
                 div()
                     .type_style(&typography::CAPTION)
                     .text_color(tone(&c, Tone::Muted))
-                    .child(model.summary()),
+                    .child(a11y::text("licences-summary", model.summary())),
             )
             .child(
                 div()
@@ -764,6 +812,10 @@ impl SplashView {
                             .bg(c.bg_sunken)
                             .child(
                                 div()
+                                    .id("licence-heading")
+                                    .role(Role::Heading)
+                                    .aria_level(2)
+                                    .aria_label(heading.clone())
                                     .type_style(&typography::BODY)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .mb_2()
@@ -774,7 +826,7 @@ impl SplashView {
                                     .w_full()
                                     .type_style(&typography::CAPTION)
                                     .font_family(typography::MONO)
-                                    .child(body),
+                                    .child(a11y::text("licence-body", body)),
                             ),
                     ),
             )
@@ -808,8 +860,11 @@ impl Render for SplashView {
                 .into_any_element();
         }
         let panel = self.panel();
-        let rows = panel.rows.into_iter().map(|row| {
+        let rows = panel.rows.into_iter().enumerate().map(|(ix, row)| {
             div()
+                .id(("check", ix))
+                .role(Role::ListItem)
+                .aria_label(row.spoken())
                 .flex()
                 .gap_3()
                 .type_style(&typography::BODY)
@@ -852,6 +907,10 @@ impl Render for SplashView {
             .type_style(&typography::BODY)
             .child(
                 div()
+                    .id("app-name")
+                    .role(Role::Heading)
+                    .aria_level(1)
+                    .aria_label(self.identity.name)
                     .type_style(&typography::DISPLAY)
                     .font_weight(FontWeight::BOLD)
                     .child(self.identity.name),
@@ -859,7 +918,7 @@ impl Render for SplashView {
             .child(
                 div()
                     .text_color(tone(&c, Tone::Muted))
-                    .child(self.identity.tagline),
+                    .child(a11y::text("tagline", self.identity.tagline)),
             )
             .child(
                 div()
@@ -870,7 +929,7 @@ impl Render for SplashView {
                         div()
                             .type_style(&typography::CAPTION)
                             .text_color(tone(&c, Tone::Muted))
-                            .child(self.identity.version_line()),
+                            .child(a11y::text("version", self.identity.version_line())),
                     )
                     .children(
                         EnvironmentBadge::from_diagnostics(self.diagnostics.as_ref()).map(
@@ -893,6 +952,9 @@ impl Render for SplashView {
             )
             .child(
                 div()
+                    .id("server-status")
+                    .role(Role::Status)
+                    .aria_label(panel.headline.clone())
                     .mt_4()
                     .type_style(&typography::BODY)
                     .font_weight(FontWeight::SEMIBOLD)
@@ -901,6 +963,9 @@ impl Render for SplashView {
             )
             .child(
                 div()
+                    .id("server-checks")
+                    .role(Role::List)
+                    .aria_label("Server checks")
                     .w_full()
                     .flex()
                     .flex_col()
@@ -951,6 +1016,7 @@ pub fn run() {
             std::process::exit(1);
         }
         init(cx);
+        os_access::install(cx);
         let missing = kizuna_ui_kit::fonts::missing_families(cx);
         if !missing.is_empty() {
             log::warn!("bundled fonts not available: {missing:?}; falling back to system fonts");
@@ -1016,8 +1082,10 @@ pub fn run() {
         let opened = cx.open_window(options, |window, cx| {
             let view = cx.new(|cx| SplashView::polling(identity, server_url, cx));
             // Follow the OS light/dark appearance for as long as the window lives.
+            // …and the OS accessibility settings and text size (⌘+ / ⌘−).
             view.update(cx, |_, cx| {
                 kizuna_ui_kit::theme::follow_system_appearance(window, cx).detach();
+                a11y::follow(window, cx).detach();
             });
             // Keyboard navigation (Tab / Shift-Tab) starts from the window root.
             let root = view.read(cx).root_focus().clone();

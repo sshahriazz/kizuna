@@ -10,14 +10,16 @@
 //! jump); F6 cycles header → sections → content; ⌘/ opens the shortcut sheet.
 
 use gpui::{
-    AnimationExt, AnyElement, App, Context, Div, FocusHandle, Hsla, InteractiveElement,
+    AnimationExt, AnyElement, App, Context, Div, Entity, FocusHandle, Hsla, InteractiveElement,
     IntoElement, ParentElement, Render, Role, ScrollHandle, SharedString, SpringAnimation,
     Stateful, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::*,
     px, relative,
 };
 
+use crate::a11y;
 use crate::contrast::{self, Kind};
 use crate::focus::{self, Axis, Regions, RovingList};
+use crate::inspector::{self, Inspector};
 use crate::motion::{self, DURATIONS, EASINGS, SPRINGS};
 use crate::responsive::{SizeClass, is_short};
 use crate::shortcut_sheet::{SheetSlot, keycap};
@@ -28,7 +30,9 @@ use crate::tokens::{
     shadow_token, space,
 };
 use crate::typography::{self, TYPE_STYLES, TypographyExt};
-use crate::{FocusGlow, FocusNext, FocusPrev, NextRegion, PrevRegion, ShowShortcuts};
+use crate::{
+    FocusGlow, FocusNext, FocusPrev, NextRegion, PrevRegion, ShowShortcuts, ToggleInspector,
+};
 
 /// Gallery sections, in order (also the targets of the section index).
 pub const SECTIONS: [&str; 7] = [
@@ -45,10 +49,12 @@ pub const SECTIONS: [&str; 7] = [
 pub const CHANNELS: [&str; 6] = ["general", "design", "dev-ops", "deploys", "music", "random"];
 
 /// The window's panes, in F6 order.
-pub const REGIONS: [&str; 3] = [HEADER, INDEX, CONTENT];
+/// The window's panes, in F6 order (the inspector only while it is open).
+pub const REGIONS: [&str; 4] = [HEADER, INDEX, CONTENT, INSPECTOR];
 const HEADER: &str = "Header";
 const INDEX: &str = "Sections";
 const CONTENT: &str = "Content";
+const INSPECTOR: &str = "Inspector";
 
 /// Elevations shown on the Depth page, with a short label.
 const DEPTH: [(Elevation, &str); 8] = [
@@ -72,7 +78,9 @@ pub struct Gallery {
     play_focus: FocusHandle,
     spring_focus: FocusHandle,
     sheet_button: FocusHandle,
+    inspector_button: FocusHandle,
     sheet: SheetSlot,
+    inspector: Option<Entity<Inspector>>,
     presses: usize,
     opened_channel: Option<usize>,
     /// Bumped by "Play": a new animation id restarts every easing demo.
@@ -83,6 +91,7 @@ pub struct Gallery {
     size_class: SizeClass,
     _appearance: Subscription,
     _focus_lost: Subscription,
+    _text_size: Subscription,
 }
 
 fn labels(items: impl IntoIterator<Item = &'static str>) -> Vec<SharedString> {
@@ -106,7 +115,9 @@ impl Gallery {
             play_focus: stop(cx),
             spring_focus: stop(cx),
             sheet_button: stop(cx),
+            inspector_button: stop(cx),
             sheet: SheetSlot::default(),
+            inspector: None,
             presses: 0,
             opened_channel: None,
             play_generation: 0,
@@ -119,7 +130,25 @@ impl Gallery {
             _focus_lost: cx.on_focus_lost(window, |view, window, cx| {
                 view.regions.focus(CONTENT, window, cx);
             }),
+            _text_size: a11y::follow(window, cx),
         }
+    }
+
+    /// Opens the accessibility inspector (focus moves into it) or closes it.
+    pub fn toggle_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.inspector.take().is_none() {
+            let pane = cx.new(|cx| Inspector::new(window, cx));
+            let first = pane.read(cx).first_focus().clone();
+            self.inspector = Some(pane);
+            window.focus(&first, cx);
+        }
+        cx.notify();
+    }
+
+    /// The open inspector, if any.
+    #[must_use]
+    pub fn inspector(&self) -> Option<&Entity<Inspector>> {
+        self.inspector.as_ref()
     }
 
     #[must_use]
@@ -135,6 +164,11 @@ impl Gallery {
     #[must_use]
     pub fn sheet(&self) -> &SheetSlot {
         &self.sheet
+    }
+
+    /// Opens or closes the ⌘/ sheet.
+    pub fn toggle_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sheet.toggle(|g: &mut Self| &mut g.sheet, window, cx);
     }
 
     #[must_use]
@@ -174,6 +208,13 @@ impl Gallery {
                 .focused_name(window)
                 .map(|n| format!("sheet:{n}"));
         }
+        if let Some(name) = self
+            .inspector
+            .as_ref()
+            .and_then(|i| i.read(cx).focused_name(window))
+        {
+            return Some(format!("inspector:{name}"));
+        }
         let lists = [
             ("theme", &self.themes),
             ("section", &self.index),
@@ -189,6 +230,7 @@ impl Gallery {
             ("play", &self.play_focus),
             ("springs", &self.spring_focus),
             ("shortcuts", &self.sheet_button),
+            ("inspector", &self.inspector_button),
             ("root", &self.root_focus),
         ]
         .into_iter()
@@ -206,7 +248,7 @@ impl Gallery {
 }
 
 /// A focusable control with the theme's hover, keyboard focus glow and a role.
-fn control(
+pub(crate) fn control(
     id: impl Into<gpui::ElementId>,
     focus: &FocusHandle,
     role: Role,
@@ -226,7 +268,7 @@ fn control(
         .focus_glow(theme)
 }
 
-fn heading(text: &'static str, id: &'static str) -> Stateful<Div> {
+pub(crate) fn heading(text: &'static str, id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Heading)
@@ -236,11 +278,44 @@ fn heading(text: &'static str, id: &'static str) -> Stateful<Div> {
         .child(text)
 }
 
-fn caption(text: impl Into<SharedString>, color: Hsla) -> Div {
+/// A sub-heading (level 3) inside a section.
+pub(crate) fn subheading(id: &'static str, text: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Heading)
+        .aria_level(3)
+        .aria_label(text)
+        .type_style(&typography::TITLE_3)
+        .child(text)
+}
+
+/// Caption text inside something that already has an accessible name.
+pub(crate) fn caption(text: impl Into<SharedString>, color: Hsla) -> Div {
     div()
         .type_style(&typography::CAPTION)
         .text_color(color)
         .child(text.into())
+}
+
+/// Caption text a screen reader reads on its own (`id` unique in its section).
+pub(crate) fn para(id: &'static str, text: impl Into<SharedString>, color: Hsla) -> Div {
+    div()
+        .type_style(&typography::CAPTION)
+        .text_color(color)
+        .child(a11y::text(id, text))
+}
+
+/// A list a screen reader announces with its name and size.
+pub(crate) fn list(id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
+    div().id(id).role(Role::List).aria_label(label)
+}
+
+/// One entry of a [`list`]: its name is what a sighted person reads in it.
+pub(crate) fn item(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+) -> Stateful<Div> {
+    div().id(id).role(Role::ListItem).aria_label(label)
 }
 
 fn hex_label(value: u32) -> String {
@@ -251,9 +326,9 @@ fn hex_label(value: u32) -> String {
     }
 }
 
-/// A wrapping row of equal-width cards (one column on the narrowest windows).
-fn grid(min_width: f32) -> Div {
-    div()
+/// A wrapping list of equal-width cards (one column on the narrowest windows).
+fn grid(id: &'static str, label: impl Into<SharedString>, min_width: f32) -> Stateful<Div> {
+    list(id, label)
         .flex()
         .flex_wrap()
         .gap(px(space::S3))
@@ -261,8 +336,13 @@ fn grid(min_width: f32) -> Div {
         .min_w(px(min_width.min(280.0)))
 }
 
-fn card(theme: &Theme, basis: f32) -> Div {
-    div()
+fn card(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+    basis: f32,
+) -> Stateful<Div> {
+    item(id, label)
         .flex_basis(px(basis))
         .flex_grow(1.0)
         .min_w(px(basis.min(140.0)))
@@ -382,7 +462,37 @@ impl Gallery {
                             .child(status),
                     ),
             )
-            .child(switch)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(space::S2))
+                    .child(switch)
+                    .child(
+                        control(
+                            "inspector-toggle",
+                            &self.inspector_button,
+                            Role::Button,
+                            &theme,
+                        )
+                        .aria_label(inspector::LANDMARK)
+                        .aria_toggled(if self.inspector.is_some() {
+                            Toggled::True
+                        } else {
+                            Toggled::False
+                        })
+                        .aria_keyshortcuts(
+                            shortcuts::aria_keys(cx, "kit.inspector").unwrap_or_default(),
+                        )
+                        .type_style(&typography::SMALL)
+                        .when(self.inspector.is_some(), |d| d.bg(c.bg_selected))
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.toggle_inspector(window, cx);
+                        }))
+                        .child("Accessibility"),
+                    ),
+            )
     }
 
     fn render_index(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -437,6 +547,7 @@ impl Gallery {
             "h-keyboard",
         ];
         div()
+            .id(("section", index))
             .flex()
             .flex_col()
             .gap(px(space::S4))
@@ -450,9 +561,15 @@ impl Gallery {
 
     fn colours(theme: &Theme) -> impl IntoElement {
         let c = theme.colors;
-        let semantic = grid(160.0).children(COLOR_TOKENS.iter().map(|token| {
-            let value = token.value(theme.variant);
-            card(theme, 160.0)
+        let semantic = grid("semantic", "Semantic colour tokens", 160.0).children(
+            COLOR_TOKENS.iter().enumerate().map(|(i, token)| {
+                let value = token.value(theme.variant);
+                card(
+                    ("token", i),
+                    format!("{} {}", token.name, hex_label(value)),
+                    theme,
+                    160.0,
+                )
                 .child(
                     div()
                         .h(px(40.0))
@@ -463,31 +580,44 @@ impl Gallery {
                 )
                 .child(div().type_style(&typography::SMALL).child(token.name))
                 .child(caption(hex_label(value), c.text_muted))
-        }));
-        let scales = div().flex().flex_col().gap(px(space::S3)).children(
-            SCALES
-                .iter()
-                .map(|scale| {
-                    (
-                        scale.name,
-                        scale.steps.to_vec(),
-                        SCALE_STEPS.map(|s| s.to_string()).to_vec(),
-                    )
-                })
-                .chain(std::iter::once((
-                    "ink",
-                    INK.to_vec(),
-                    (0..INK.len()).map(|i| i.to_string()).collect(),
-                )))
-                .map(|(name, steps, labels)| {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(space::S1))
-                        .child(div().type_style(&typography::BODY_STRONG).child(name))
-                        .child(div().flex().flex_wrap().gap(px(space::S1)).children(
-                            steps.into_iter().zip(labels).map(move |(value, label)| {
-                                div()
+            }),
+        );
+        let scales = SCALES
+            .iter()
+            .map(|scale| {
+                (
+                    scale.name,
+                    scale.steps.to_vec(),
+                    SCALE_STEPS.map(|s| s.to_string()).to_vec(),
+                )
+            })
+            .chain(std::iter::once((
+                "ink",
+                INK.to_vec(),
+                (0..INK.len()).map(|i| i.to_string()).collect(),
+            )))
+            .enumerate()
+            .map(|(row, (name, steps, labels))| {
+                div()
+                    .id(("scale", row))
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::S1))
+                    .child(div().type_style(&typography::BODY_STRONG).child(name))
+                    .child(
+                        div()
+                            .id("steps")
+                            .role(Role::List)
+                            .aria_label(format!("{name} scale"))
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(space::S1))
+                            .children(steps.into_iter().zip(labels).enumerate().map(
+                                move |(i, (value, label))| {
+                                    item(
+                                        ("step", i),
+                                        format!("{name} {label} {}", hex_label(value)),
+                                    )
                                     .flex()
                                     .flex_col()
                                     .items_center()
@@ -502,21 +632,22 @@ impl Gallery {
                                             .bg(hsla(value)),
                                     )
                                     .child(caption(label, c.text_muted))
-                            }),
-                        ))
-                }),
-        );
+                                },
+                            )),
+                    )
+            });
         div()
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(caption(
+            .child(para(
+                "colours-intro",
                 "Semantic tokens: what views use. Values change with the theme.",
                 c.text_muted,
             ))
             .child(semantic)
-            .child(div().type_style(&typography::TITLE_3).child("Scales"))
-            .child(scales)
+            .child(subheading("h-scales", "Scales"))
+            .child(div().flex().flex_col().gap(px(space::S3)).children(scales))
     }
 
     fn contrast(theme: &Theme) -> impl IntoElement {
@@ -536,14 +667,23 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap(px(space::S3))
-            .child(caption(summary, c.text_muted))
-            .child(grid(220.0).children(outcomes.into_iter().map(|o| {
-                let fg =
-                    crate::tokens::color_token(o.check.fg).map_or(0, |t| t.value(theme.variant));
-                let bg =
-                    crate::tokens::color_token(o.check.bg).map_or(0, |t| t.value(theme.variant));
-                let verdict = if o.passes() { "✓ Pass" } else { "✗ Fail" };
-                card(theme, 220.0)
+            .child(para("contrast-summary", summary, c.text_muted))
+            .child(grid("checks", "Contrast checks", 220.0).children(
+                outcomes.into_iter().enumerate().map(|(i, o)| {
+                    let fg = crate::tokens::color_token(o.check.fg)
+                        .map_or(0, |t| t.value(theme.variant));
+                    let bg = crate::tokens::color_token(o.check.bg)
+                        .map_or(0, |t| t.value(theme.variant));
+                    let verdict = if o.passes() { "pass" } else { "fail" };
+                    card(
+                        ("check", i),
+                        format!(
+                            "{} on {}: {:.2} to 1, minimum {}, {verdict}",
+                            o.check.fg, o.check.bg, o.ratio, o.minimum
+                        ),
+                        theme,
+                        220.0,
+                    )
                     .child(
                         div()
                             .flex()
@@ -566,61 +706,68 @@ impl Gallery {
                             .child(format!("{} on {}", o.check.fg, o.check.bg)),
                     )
                     .child(caption(
-                        format!("{:.2}:1 (min {}) {verdict}", o.ratio, o.minimum),
+                        format!(
+                            "{:.2}:1 (min {}) {}",
+                            o.ratio,
+                            o.minimum,
+                            if o.passes() { "✓ Pass" } else { "✗ Fail" }
+                        ),
                         if o.passes() {
                             c.success_text
                         } else {
                             c.danger_text
                         },
                     ))
-            })))
+                }),
+            ))
     }
 
     fn type_ramp(theme: &Theme) -> impl IntoElement {
         let c = theme.colors;
-        div()
+        list("type-ramp", "Type ramp")
             .flex()
             .flex_col()
             .gap(px(space::S4))
-            .children(TYPE_STYLES.iter().map(|style| {
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_baseline()
-                    .gap(px(space::S3))
-                    .child(
-                        div()
-                            .flex_basis(px(220.0))
-                            .flex_none()
-                            .flex()
-                            .flex_col()
-                            .child(div().type_style(&typography::SMALL).child(style.name))
-                            .child(caption(
-                                format!(
-                                    "{} {}/{} · {}{}",
-                                    style.family.name(),
-                                    style.size,
-                                    style.line_height,
-                                    style.weight,
-                                    if style.tabular { " · tabular" } else { "" }
-                                ),
-                                c.text_muted,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(200.0))
-                            .type_style(style)
-                            .child(style.sample),
-                    )
+            .children(TYPE_STYLES.iter().enumerate().map(|(i, style)| {
+                let spec = format!(
+                    "{} {}/{} · {}{}",
+                    style.family.name(),
+                    style.size,
+                    style.line_height,
+                    style.weight,
+                    if style.tabular { " · tabular" } else { "" }
+                );
+                item(
+                    ("style", i),
+                    format!("{}: {spec}. {}", style.name, style.sample),
+                )
+                .flex()
+                .flex_wrap()
+                .items_baseline()
+                .gap(px(space::S3))
+                .child(
+                    div()
+                        .flex_basis(px(220.0))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .child(div().type_style(&typography::SMALL).child(style.name))
+                        .child(caption(spec, c.text_muted)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(200.0))
+                        .type_style(style)
+                        .child(style.sample),
+                )
             }))
     }
 
     fn spacing_and_shape(theme: &Theme) -> impl IntoElement {
         let c = theme.colors;
-        let row = |name: &'static str, value: f32, visual: AnyElement| {
-            div()
+        let row = |i: usize, name: &'static str, value: f32, visual: AnyElement| {
+            item(("space", i), format!("{name} {value} px"))
                 .flex()
                 .flex_wrap()
                 .items_center()
@@ -635,8 +782,9 @@ impl Gallery {
                 )
                 .child(visual)
         };
-        let spacing = SPACING.iter().map(move |t| {
+        let spacing = SPACING.iter().enumerate().map(move |(i, t)| {
             row(
+                i,
                 t.name,
                 t.px,
                 div()
@@ -647,30 +795,32 @@ impl Gallery {
                     .into_any_element(),
             )
         });
-        let radii = grid(120.0).children(RADII.iter().map(move |t| {
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(space::S1))
-                .child(
-                    div()
-                        .w(px(96.0))
-                        .h(px(64.0))
-                        .rounded(px(t.px))
-                        .border_2()
-                        .border_color(c.accent_solid)
-                        .bg(c.accent_subtle),
-                )
-                .child(div().type_style(&typography::SMALL).child(t.name))
-                .child(caption(format!("{} px", t.px), c.text_muted))
-        }));
-        let layout = div()
+        let radii = grid("radii", "Corner radii", 120.0).children(RADII.iter().enumerate().map(
+            move |(i, t)| {
+                item(("radius", i), format!("{} {} px", t.name, t.px))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(space::S1))
+                    .child(
+                        div()
+                            .w(px(96.0))
+                            .h(px(64.0))
+                            .rounded(px(t.px))
+                            .border_2()
+                            .border_color(c.accent_solid)
+                            .bg(c.accent_subtle),
+                    )
+                    .child(div().type_style(&typography::SMALL).child(t.name))
+                    .child(caption(format!("{} px", t.px), c.text_muted))
+            },
+        ));
+        let layout = list("layout", "Layout sizes")
             .flex()
             .flex_col()
             .gap(px(space::S1))
-            .children(LAYOUT.iter().map(move |t| {
-                div()
+            .children(LAYOUT.iter().enumerate().map(move |(i, t)| {
+                item(("size", i), format!("{} {} px: {}", t.name, t.px, t.usage))
                     .flex()
                     .flex_wrap()
                     .gap(px(space::S3))
@@ -686,18 +836,16 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(div().flex().flex_col().gap(px(space::S2)).children(spacing))
             .child(
-                div()
-                    .type_style(&typography::TITLE_3)
-                    .child("Corner radius"),
+                list("spacing", "Spacing scale")
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::S2))
+                    .children(spacing),
             )
+            .child(subheading("h-radius", "Corner radius"))
             .child(radii)
-            .child(
-                div()
-                    .type_style(&typography::TITLE_3)
-                    .child("Layout and size classes"),
-            )
+            .child(subheading("h-layout", "Layout and size classes"))
             .child(layout)
     }
 
@@ -705,46 +853,49 @@ impl Gallery {
         let theme = &cx.theme().clone();
         let c = theme.colors;
         let pressed = theme.shadow(Elevation::Pressed);
-        let cards = DEPTH.iter().map(|&(elevation, label)| {
+        let cards = DEPTH.iter().enumerate().map(|(i, &(elevation, label))| {
             let surface = match elevation {
                 Elevation::Overlay | Elevation::Modal | Elevation::Drag => c.bg_overlay,
                 Elevation::Button | Elevation::Pressed => c.accent_solid,
                 _ => c.bg_raised,
             };
             let on_accent = matches!(elevation, Elevation::Button | Elevation::Pressed);
-            div()
-                .flex_basis(px(168.0))
-                .flex_grow(1.0)
-                .max_w(px(240.0))
-                .h(px(96.0))
-                .flex()
-                .flex_col()
-                .justify_end()
-                .p(px(space::S3))
-                .rounded(px(radius::LG))
-                .when(elevation != Elevation::FocusGlow && !on_accent, |d| {
-                    d.border_1().border_color(c.border_subtle)
-                })
-                .bg(surface)
-                .shadow(theme.shadow(elevation))
-                .child(
-                    div()
-                        .type_style(&typography::SMALL)
-                        .text_color(if on_accent {
-                            c.text_on_accent
-                        } else {
-                            c.text_primary
-                        })
-                        .child(label),
-                )
-                .child(caption(
-                    shadow_token(elevation).name,
-                    if on_accent {
+            item(
+                ("level", i),
+                format!("{label}, {}", shadow_token(elevation).name),
+            )
+            .flex_basis(px(168.0))
+            .flex_grow(1.0)
+            .max_w(px(240.0))
+            .h(px(96.0))
+            .flex()
+            .flex_col()
+            .justify_end()
+            .p(px(space::S3))
+            .rounded(px(radius::LG))
+            .when(elevation != Elevation::FocusGlow && !on_accent, |d| {
+                d.border_1().border_color(c.border_subtle)
+            })
+            .bg(surface)
+            .shadow(theme.shadow(elevation))
+            .child(
+                div()
+                    .type_style(&typography::SMALL)
+                    .text_color(if on_accent {
                         c.text_on_accent
                     } else {
-                        c.text_muted
-                    },
-                ))
+                        c.text_primary
+                    })
+                    .child(label),
+            )
+            .child(caption(
+                shadow_token(elevation).name,
+                if on_accent {
+                    c.text_on_accent
+                } else {
+                    c.text_muted
+                },
+            ))
         });
         let button = div()
             .id("press-demo")
@@ -777,12 +928,13 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap(px(space::S6))
-            .child(caption(
+            .child(para(
+                "depth-intro",
                 "One light source above: two shadow layers per level, a hairline edge, rim light in dark, outlines in high contrast.",
                 c.text_muted,
             ))
             .child(
-                div()
+                list("levels", "Depth levels")
                     .flex()
                     .flex_wrap()
                     .gap(px(space::S8))
@@ -798,7 +950,15 @@ impl Gallery {
                     .items_center()
                     .gap(px(space::S3))
                     .child(button)
-                    .child(caption(presses, c.text_muted)),
+                    .child(
+                        div()
+                            .id("press-status")
+                            .role(Role::Status)
+                            .aria_label(presses.clone())
+                            .type_style(&typography::CAPTION)
+                            .text_color(c.text_muted)
+                            .child(presses),
+                    ),
             )
     }
 
@@ -806,12 +966,13 @@ impl Gallery {
     fn keyboard(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
         let c = theme.colors;
-        let keys = |ids: &[&str], cx: &App| -> Vec<String> {
+        // (key cap, spoken form) per shortcut.
+        let keys = |ids: &[&str], cx: &App| -> Vec<(String, String)> {
             ids.iter()
-                .filter_map(|id| shortcuts::display(cx, id))
+                .filter_map(|id| Some((shortcuts::display(cx, id)?, shortcuts::aria_keys(cx, id)?)))
                 .collect()
         };
-        let steps: [(&str, Vec<String>); 6] = [
+        let steps: [(&str, Vec<(String, String)>); 6] = [
             (
                 "Move between controls",
                 keys(&["kit.focus-next", "kit.focus-prev"], cx),
@@ -832,7 +993,7 @@ impl Gallery {
             ),
             (
                 "Jump to an item: type its first letters",
-                vec!["a–z".into()],
+                vec![("a–z".into(), "letters".into())],
             ),
             (
                 "Move between panes (header, sections, content)",
@@ -844,32 +1005,35 @@ impl Gallery {
                 keys(&["kit.dismiss"], cx),
             ),
         ];
-        let steps =
-            div()
+        let steps = list("keyboard-steps", "Keyboard basics")
+            .flex()
+            .flex_col()
+            .gap(px(space::S2))
+            .children(steps.into_iter().enumerate().map(|(i, (what, caps))| {
+                let spoken: Vec<&str> = caps.iter().map(|(_, aria)| aria.as_str()).collect();
+                item(
+                    ("step", i),
+                    format!("{}. {what}: {}", i + 1, spoken.join(", ")),
+                )
                 .flex()
-                .flex_col()
+                .flex_wrap()
+                .items_center()
                 .gap(px(space::S2))
-                .children(steps.into_iter().enumerate().map(|(i, (what, caps))| {
+                .child(
+                    div()
+                        .flex_basis(px(320.0))
+                        .flex_grow(1.0)
+                        .type_style(&typography::BODY)
+                        .child(format!("{}. {what}", i + 1)),
+                )
+                .child(
                     div()
                         .flex()
                         .flex_wrap()
-                        .items_center()
-                        .gap(px(space::S2))
-                        .child(
-                            div()
-                                .flex_basis(px(320.0))
-                                .flex_grow(1.0)
-                                .type_style(&typography::BODY)
-                                .child(format!("{}. {what}", i + 1)),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap(px(space::S1))
-                                .children(caps.into_iter().map(|k| keycap(k, &theme))),
-                        )
-                }));
+                        .gap(px(space::S1))
+                        .children(caps.into_iter().map(|(k, _)| keycap(k, &theme))),
+                )
+            }));
 
         let sheet_keys = shortcuts::display(cx, "kit.shortcuts").unwrap_or_default();
         let sheet_button = control("show-shortcuts", &self.sheet_button, Role::Button, &theme)
@@ -937,14 +1101,16 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap(px(space::S4))
-            .child(caption(
+            .child(para(
+                "keyboard-intro",
                 "Everything in Kizuna works without a pointer. A visible glow marks keyboard focus.",
                 c.text_muted,
             ))
             .child(steps)
             .child(div().flex().child(sheet_button))
-            .child(div().type_style(&typography::TITLE_3).child("Try it: a channel list"))
-            .child(caption(
+            .child(subheading("h-try", "Try it: a channel list"))
+            .child(para(
+                "try-intro",
                 "Tab into the list, move with ↑ ↓ Home End, type \"m\" for #music or \"dep\" for #deploys.",
                 c.text_muted,
             ))
@@ -966,34 +1132,35 @@ impl Gallery {
         let reduce = cx.reduce_motion();
         let generation = self.play_generation;
         let target = if self.springs_on { 1.0_f32 } else { 0.0 };
-        let track = |label: String, usage: &'static str, dot: AnyElement| {
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(space::S3))
-                .child(
-                    div()
-                        .flex_basis(px(220.0))
-                        .flex_none()
-                        .flex()
-                        .flex_col()
-                        .child(div().type_style(&typography::SMALL).child(label))
-                        .child(caption(usage, c.text_muted)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(160.0))
-                        .h(px(24.0))
-                        .relative()
-                        .rounded(px(radius::FULL))
-                        .bg(c.bg_sunken)
-                        .border_1()
-                        .border_color(c.border_subtle)
-                        .child(dot),
-                )
-        };
+        let track =
+            |id: (&'static str, usize), label: String, usage: &'static str, dot: AnyElement| {
+                item(id, format!("{label}: {usage}"))
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(space::S3))
+                    .child(
+                        div()
+                            .flex_basis(px(220.0))
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .child(div().type_style(&typography::SMALL).child(label))
+                            .child(caption(usage, c.text_muted)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(160.0))
+                            .h(px(24.0))
+                            .relative()
+                            .rounded(px(radius::FULL))
+                            .bg(c.bg_sunken)
+                            .border_1()
+                            .border_color(c.border_subtle)
+                            .child(dot),
+                    )
+            };
         let dot = || {
             div()
                 .absolute()
@@ -1005,6 +1172,7 @@ impl Gallery {
         let easings = EASINGS.iter().enumerate().map(|(i, token)| {
             let curve = token.curve;
             track(
+                ("easing", i),
                 format!("{} (shown over 1.2 s)", token.name),
                 token.usage,
                 dot()
@@ -1018,6 +1186,7 @@ impl Gallery {
         });
         let durations = DURATIONS.iter().take(6).enumerate().map(|(i, token)| {
             track(
+                ("duration", i),
                 format!("{} · {} ms", token.name, token.duration.as_millis()),
                 token.usage,
                 dot()
@@ -1032,6 +1201,7 @@ impl Gallery {
         });
         let springs = SPRINGS.iter().enumerate().map(|(i, token)| {
             track(
+                ("spring", i),
                 token.name.to_owned(),
                 token.usage,
                 dot()
@@ -1056,7 +1226,8 @@ impl Gallery {
             .flex_col()
             .gap(px(space::S4))
             .when(reduce, |d| {
-                d.child(caption(
+                d.child(para(
+                    "reduce-motion",
                     "Reduce motion is on: animations show their end state.",
                     c.warning_text,
                 ))
@@ -1086,12 +1257,30 @@ impl Gallery {
                         ),
                     ),
             )
-            .child(div().type_style(&typography::TITLE_3).child("Easing"))
-            .children(easings)
-            .child(div().type_style(&typography::TITLE_3).child("Durations"))
-            .children(durations)
-            .child(div().type_style(&typography::TITLE_3).child("Springs"))
-            .children(springs)
+            .child(subheading("h-easing", "Easing"))
+            .child(
+                list("easings", "Easing curves")
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::S4))
+                    .children(easings),
+            )
+            .child(subheading("h-durations", "Durations"))
+            .child(
+                list("durations", "Durations")
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::S4))
+                    .children(durations),
+            )
+            .child(subheading("h-springs", "Springs"))
+            .child(
+                list("springs", "Springs")
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::S4))
+                    .children(springs),
+            )
     }
 }
 
@@ -1120,6 +1309,18 @@ impl Render for Gallery {
             self.section(5, &theme, self.motion(cx)),
             self.section(6, &theme, self.keyboard(cx)),
         ];
+        let wide = self.size_class == SizeClass::Wide;
+        // Beside the content when wide, below it otherwise.
+        let inspector = self.inspector.clone().map(|pane| {
+            div()
+                .id("inspector-pane")
+                .track_focus(self.regions.container(INSPECTOR))
+                .flex_none()
+                .border_color(c.border_subtle)
+                .when(wide, |d| d.w(px(360.0)).h_full().border_l_1())
+                .when(!wide, |d| d.w_full().h(relative(0.45)).border_t_1())
+                .child(pane)
+        });
         let content = div()
             .id("gallery-content")
             .track_focus(self.regions.container(CONTENT))
@@ -1129,7 +1330,7 @@ impl Render for Gallery {
             .overflow_y_scroll()
             .flex_1()
             .min_w_0()
-            .h_full()
+            .min_h_0()
             .children(sections);
 
         div()
@@ -1148,6 +1349,9 @@ impl Render for Gallery {
             .on_action(cx.listener(|view, _: &ShowShortcuts, window, cx| {
                 view.sheet.toggle(|g: &mut Self| &mut g.sheet, window, cx);
             }))
+            .on_action(cx.listener(|view, _: &ToggleInspector, window, cx| {
+                view.toggle_inspector(window, cx);
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -1160,10 +1364,10 @@ impl Render for Gallery {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(self.size_class == SizeClass::Wide, |d| {
-                        d.child(self.render_index(cx))
-                    })
-                    .child(content),
+                    .when(!wide, |d| d.flex_col())
+                    .when(wide, |d| d.child(self.render_index(cx)))
+                    .child(content)
+                    .children(inspector),
             )
             .children(self.sheet.render())
     }
@@ -1242,17 +1446,25 @@ mod tests {
         format!("theme:{}", ThemePreference::System.label())
     }
 
-    const SHEET_KEYS: &str = if cfg!(target_os = "macos") {
-        "cmd-/"
-    } else {
-        "ctrl-/"
-    };
+    /// The platform's primary modifier (`secondary-` in bindings).
+    macro_rules! primary {
+        ($keys:literal) => {
+            if cfg!(target_os = "macos") {
+                concat!("cmd-", $keys)
+            } else {
+                concat!("ctrl-", $keys)
+            }
+        };
+    }
+
+    const SHEET_KEYS: &str = primary!("/");
 
     #[gpui::test]
     fn tab_walks_the_exact_focus_order_and_wraps(cx: &mut TestAppContext) {
         let (view, cx) = open(cx, 1200.0);
         let forward = [
             system().as_str(),
+            "inspector",
             "section:Colours",
             "press",
             "play",
@@ -1274,6 +1486,7 @@ mod tests {
         let (view, cx) = open(cx, 360.0);
         let order = [
             system().as_str(),
+            "inspector",
             "press",
             "play",
             "springs",
@@ -1312,6 +1525,7 @@ mod tests {
         );
 
         // The section index: a list that stops at the ends, with type-ahead.
+        assert_eq!(key(&view, cx, "tab"), "inspector");
         assert_eq!(key(&view, cx, "tab"), "section:Colours");
         assert_eq!(key(&view, cx, "up"), "section:Colours", "lists do not wrap");
         assert_eq!(
@@ -1331,6 +1545,7 @@ mod tests {
         // Tab leaves the list (one tab stop); Shift-Tab comes back to the same item.
         assert_eq!(key(&view, cx, "tab"), "press");
         assert_eq!(key(&view, cx, "shift-tab"), "section:Contrast");
+        assert_eq!(key(&view, cx, "shift-tab"), "inspector");
         // A focused radio group keeps the chosen theme as its tab stop.
         assert_eq!(
             key(&view, cx, "shift-tab"),
@@ -1416,6 +1631,7 @@ mod tests {
         key(&view, cx, "right");
         cx.update(|_, cx| assert_eq!(theme::preference(cx), ThemePreference::Dark));
         // Section index: Enter on an item.
+        assert_eq!(key(&view, cx, "tab"), "inspector");
         key(&view, cx, "tab");
         key(&view, cx, "end");
         activate(cx, "enter");
@@ -1443,6 +1659,91 @@ mod tests {
             assert_eq!(g.play_generation(), 1);
             assert!(g.springs_on());
             assert_eq!(g.opened_channel(), Some("music"));
+        });
+    }
+
+    #[gpui::test]
+    fn the_inspector_opens_by_keyboard_and_is_a_pane(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let is_open =
+            |cx: &mut VisualTestContext| cx.update(|_, cx| view.read(cx).inspector().is_some());
+        let region = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| view.read(cx).current_region(window, cx))
+        };
+        // ⌘⌥I opens it with focus on its first control.
+        assert_eq!(key(&view, cx, primary!("alt-i")), "inspector:smaller");
+        assert!(is_open(cx));
+        assert_eq!(region(cx), Some(INSPECTOR));
+        assert_eq!(key(&view, cx, "tab"), "inspector:bigger");
+        // It is the last F6 pane, and F6 comes back to where focus was.
+        assert_eq!(key(&view, cx, "f6"), system(), "wraps to the header");
+        assert_eq!(key(&view, cx, "shift-f6"), "inspector:bigger");
+        // Its buttons work by keyboard: Enter makes text bigger.
+        activate(cx, "enter");
+        cx.update(|window, cx| {
+            assert!((a11y::prefs(cx).text_scale() - 1.1).abs() < 1e-4);
+            assert!((f32::from(window.rem_size()) - 17.6).abs() < 1e-3);
+        });
+        // Without a screen-reader platform the tree stays off, and says so.
+        cx.update(|_, cx| {
+            let inspector = view.read(cx).inspector().unwrap().read(cx);
+            assert!(inspector.tree().is_none());
+        });
+        // ⌘⌥I again closes it; focus continues in the content.
+        assert_eq!(key(&view, cx, primary!("alt-i")), "press");
+        assert!(!is_open(cx));
+        // The header button toggles it too.
+        assert_eq!(key(&view, cx, "f6"), system());
+        assert_eq!(key(&view, cx, "tab"), "inspector");
+        activate(cx, "enter");
+        assert!(is_open(cx));
+        assert_eq!(focused(&view, cx), "inspector:smaller");
+    }
+
+    #[gpui::test]
+    fn text_size_keys_scale_text_between_90_and_130_percent(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let size = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| (a11y::prefs(cx).text_scale(), f32::from(window.rem_size())))
+        };
+        assert_eq!(size(cx), (1.0, 16.0));
+        for _ in 0..6 {
+            key(&view, cx, primary!("="));
+        }
+        let (scale, rem) = size(cx);
+        assert!((scale - 1.3).abs() < 1e-4, "stops at 130 %: {scale}");
+        assert!((rem - 20.8).abs() < 1e-3);
+        key(&view, cx, primary!("0"));
+        assert_eq!(size(cx), (1.0, 16.0), "back to the system's size");
+        for _ in 0..3 {
+            key(&view, cx, primary!("-"));
+        }
+        let (scale, _) = size(cx);
+        assert!((scale - 0.9).abs() < 1e-4, "stops at 90 %: {scale}");
+    }
+
+    #[gpui::test]
+    fn os_settings_reduce_motion_and_raise_contrast(cx: &mut TestAppContext) {
+        let (_view, cx) = open(cx, 1200.0);
+        cx.update(|_, cx| {
+            theme::set_preference(ThemePreference::System, cx);
+            a11y::set_os_prefs(
+                a11y::OsPrefs {
+                    reduce_motion: true,
+                    increase_contrast: true,
+                    reduce_transparency: true,
+                    text_scale: 1.0,
+                },
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert!(cx.reduce_motion());
+            assert_eq!(cx.theme().variant, Variant::HighContrast);
+            // An explicit theme still wins over the OS.
+            theme::set_preference(ThemePreference::Light, cx);
+            assert_eq!(cx.theme().variant, Variant::Light);
         });
     }
 

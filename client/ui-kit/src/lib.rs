@@ -5,14 +5,20 @@
 //! size classes ([`responsive`]), the WCAG contrast checker ([`contrast`]) and the
 //! [`gallery`] that renders all of it. Views use these, never raw values.
 //!
+//! Slice 1.3: accessibility ([`a11y`]): OS settings (reduce motion, increase
+//! contrast, reduce transparency), text size 90–130 %, and the AccessKit tree
+//! as data for the Gallery inspector and the CI snapshots.
+//!
 //! Slice 1.2: keyboard and focus ([`focus`]: roving lists, type-ahead, F6 regions,
 //! focus return, modal traps), the rebindable [`shortcuts`] registry and the ⌘/
 //! [`shortcut_sheet`].
 
+pub mod a11y;
 pub mod contrast;
 pub mod focus;
 pub mod fonts;
 pub mod gallery;
+pub mod inspector;
 pub mod motion;
 pub mod responsive;
 pub mod shortcut_sheet;
@@ -53,7 +59,15 @@ actions!(
         /// Close the topmost overlay, or go back (Esc).
         Dismiss,
         /// Open the keyboard shortcut sheet (⌘/).
-        ShowShortcuts
+        ShowShortcuts,
+        /// Bigger text (up to 130 %).
+        TextBigger,
+        /// Smaller text (down to 90 %).
+        TextSmaller,
+        /// Text size back to the system's.
+        TextReset,
+        /// Show or hide the accessibility inspector.
+        ToggleInspector
     ]
 );
 
@@ -66,6 +80,7 @@ pub fn shortcuts() -> Vec<Shortcut> {
     const GENERAL: &str = "General";
     const MOVING: &str = "Moving around";
     const LISTS: &str = "Lists, menus and options";
+    const ACCESS: &str = "Accessibility";
     vec![
         Shortcut::new::<ShowShortcuts>(
             "kit.shortcuts",
@@ -109,6 +124,34 @@ pub fn shortcuts() -> Vec<Shortcut> {
             Some(ANY_ROVING),
         ),
         Shortcut::new::<SelectLast>("kit.list-last", "Last item", LISTS, "end", Some(ANY_ROVING)),
+        Shortcut::new::<TextBigger>(
+            "kit.text-bigger",
+            "Bigger text",
+            ACCESS,
+            "secondary-=",
+            None,
+        ),
+        Shortcut::new::<TextSmaller>(
+            "kit.text-smaller",
+            "Smaller text",
+            ACCESS,
+            "secondary--",
+            None,
+        ),
+        Shortcut::new::<TextReset>(
+            "kit.text-reset",
+            "Text size as the system's",
+            ACCESS,
+            "secondary-0",
+            None,
+        ),
+        Shortcut::new::<ToggleInspector>(
+            "kit.inspector",
+            "Accessibility inspector",
+            ACCESS,
+            "secondary-alt-i",
+            None,
+        ),
     ]
 }
 
@@ -139,6 +182,9 @@ impl<E: InteractiveElement> FocusGlow for E {}
 /// [`shortcuts::apply`] once.
 pub fn init(cx: &mut App) {
     theme::init(cx);
+    cx.on_action(|_: &TextBigger, cx: &mut App| a11y::step_text_scale(1, cx));
+    cx.on_action(|_: &TextSmaller, cx: &mut App| a11y::step_text_scale(-1, cx));
+    cx.on_action(|_: &TextReset, cx: &mut App| a11y::set_text_scale(None, cx));
     shortcuts::register(cx, shortcuts());
     shortcuts::apply(cx);
 }

@@ -1,0 +1,282 @@
+Window "Kizuna Gallery"
+  Heading "Gallery" · level 1
+  Status "Light theme · Wide window (W × H)"
+  RadioGroup "Theme"
+    RadioButton "Follow system" · toggled false · 1 of 4 · focusable
+    RadioButton "Light" · toggled true · 2 of 4 · focusable
+    RadioButton "Dark" · toggled false · 3 of 4 · focusable
+    RadioButton "High contrast" · toggled false · 4 of 4 · focusable
+  Button "Accessibility inspector" · toggled false · keys Alt+Meta+I · focusable
+  Navigation "Sections" · focusable
+    Link "Go to Colours" · 1 of 7 · focusable
+    Link "Go to Contrast" · 2 of 7 · focusable
+    Link "Go to Type" · 3 of 7 · focusable
+    Link "Go to Spacing and shape" · 4 of 7 · focusable
+    Link "Go to Depth" · 5 of 7 · focusable
+    Link "Go to Motion" · 6 of 7 · focusable
+    Link "Go to Keyboard" · 7 of 7 · focusable
+  Main "Gallery content" · focusable
+    Heading "Colours" · level 2
+    Label "Semantic tokens: what views use. Values change with the theme."
+    List "Semantic colour tokens"
+      ListItem "bg-app #ffffff"
+      ListItem "bg-sidebar #f4f7fc"
+      ListItem "bg-rail #eceef4"
+      ListItem "bg-raised #ffffff"
+      ListItem "bg-sunken #f4f7fc"
+      ListItem "bg-hover #eceef4"
+      ListItem "bg-selected #e4ecff"
+      ListItem "border-subtle #dbdee4"
+      ListItem "border-strong #c4c7ce"
+      ListItem "border-control #878c96"
+      ListItem "text-primary #212327"
+      ListItem "text-secondary #44484f"
+      ListItem "text-muted #595e67"
+      ListItem "text-disabled #a7abb3"
+      ListItem "accent-solid #5b5ee3"
+      ListItem "accent-solid-hover #4a4db9"
+      ListItem "accent-subtle #edf4ff"
+      ListItem "accent-text #4a4db9"
+      ListItem "text-on-accent #ffffff"
+      ListItem "focus-ring #757eef"
+      ListItem "mention-bg #e4ecff"
+      ListItem "mention-text #383b8e"
+      ListItem "success #0e8a40"
+      ListItem "success-text #0f7034"
+      ListItem "warning #b97f1b"
+      ListItem "warning-text #865000"
+      ListItem "danger #ca3235"
+      ListItem "danger-text #a52a2b"
+      ListItem "presence-online #0e8a40"
+      ListItem "presence-idle #b97f1b"
+      ListItem "presence-dnd #ca3235"
+      ListItem "presence-offline #878c96"
+      ListItem "bg-overlay #ffffff"
+      ListItem "bg-sidebar-translucent #f4f7fccc"
+      ListItem "scrim #090c1266"
+      ListItem "rim-light #ffffff00"
+    Heading "Scales" · level 3
+    List "neutral scale"
+      ListItem "neutral 50 #f4f7fc"
+      ListItem "neutral 100 #eceef4"
+      ListItem "neutral 200 #dbdee4"
+      ListItem "neutral 300 #c4c7ce"
+      ListItem "neutral 400 #a7abb3"
+      ListItem "neutral 500 #878c96"
+      ListItem "neutral 600 #6e737e"
+      ListItem "neutral 700 #595e67"
+      ListItem "neutral 800 #44484f"
+      ListItem "neutral 900 #303339"
+      ListItem "neutral 950 #212327"
+    List "indigo scale"
+      ListItem "indigo 50 #edf4ff"
+      ListItem "indigo 100 #e4ecff"
+      ListItem "indigo 200 #d3dbff"
+      ListItem "indigo 300 #b8c2ff"
+      ListItem "indigo 400 #97a3fa"
+      ListItem "indigo 500 #757eef"
+      ListItem "indigo 600 #5b5ee3"
+      ListItem "indigo 700 #4a4db9"
+      ListItem "indigo 800 #383b8e"
+      ListItem "indigo 900 #272a66"
+      ListItem "indigo 950 #1b1d47"
+    List "green scale"
+      ListItem "green 50 #e3ffe8"
+      ListItem "green 100 #dbf7df"
+      ListItem "green 200 #c8e8cd"
+      ListItem "green 300 #a8d5b0"
+      ListItem "green 400 #7ebc8a"
+      ListItem "green 500 #4ba162"
+      ListItem "green 600 #0e8a40"
+      ListItem "green 700 #0f7034"
+      ListItem "green 800 #0e5628"
+      ListItem "green 900 #0b3e1c"
+      ListItem "green 950 #082a13"
+    List "amber scale"
+      ListItem "amber 50 #fff3d4"
+      ListItem "amber 100 #ffebcc"
+      ListItem "amber 200 #f3dab8"
+      ListItem "amber 300 #e4c192"
+      ListItem "amber 400 #cfa261"
+      ListItem "amber 500 #b97f1b"
+      ListItem "amber 600 #a46200"
+      ListItem "amber 700 #865000"
+      ListItem "amber 800 #673d00"
+      ListItem "amber 900 #4a2b00"
+      ListItem "amber 950 #341d00"
+    List "red scale"
+      ListItem "red 50 #ffeae5"
+      ListItem "red 100 #ffe1dc"
+      ListItem "red 200 #ffcfca"
+      ListItem "red 300 #fbb2ab"
+      ListItem "red 400 #ee8b84"
+      ListItem "red 500 #dc5e59"
+      ListItem "red 600 #ca3235"
+      ListItem "red 700 #a52a2b"
+      ListItem "red 800 #7f2121"
+      ListItem "red 900 #5b1817"
+      ListItem "red 950 #40100f"
+    List "ink scale"
+      ListItem "ink 0 #090c12"
+      ListItem "ink 1 #101319"
+      ListItem "ink 2 #161920"
+      ListItem "ink 3 #1e2229"
+      ListItem "ink 4 #2a2e35"
+    Heading "Contrast" · level 2
+    Label "23 pairs checked against WCAG 2.2 AA (4.5:1 text, 3:1 UI) · 0 failing"
+    List "Contrast checks"
+      ListItem "text-primary on bg-app: 15.74 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-sidebar: 14.66 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-raised: 15.74 to 1, minimum 4.5, pass"
+      ListItem "text-secondary on bg-app: 9.19 to 1, minimum 4.5, pass"
+      ListItem "text-secondary on bg-sidebar: 8.56 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-app: 6.52 to 1, minimum 4.5, pass"
+      ListItem "text-muted on bg-sidebar: 6.07 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-selected: 13.30 to 1, minimum 4.5, pass"
+      ListItem "text-primary on bg-hover: 13.57 to 1, minimum 4.5, pass"
+      ListItem "accent-text on bg-app: 6.88 to 1, minimum 4.5, pass"
+      ListItem "text-on-accent on accent-solid: 5.05 to 1, minimum 4.5, pass"
+      ListItem "text-on-accent on accent-solid-hover: 6.88 to 1, minimum 4.5, pass"
+      ListItem "mention-text on mention-bg: 8.12 to 1, minimum 4.5, pass"
+      ListItem "success-text on bg-app: 6.20 to 1, minimum 4.5, pass"
+      ListItem "warning-text on bg-app: 6.64 to 1, minimum 4.5, pass"
+      ListItem "danger-text on bg-app: 7.08 to 1, minimum 4.5, pass"
+      ListItem "border-control on bg-app: 3.38 to 1, minimum 3, pass"
+      ListItem "focus-ring on bg-app: 3.51 to 1, minimum 3, pass"
+      ListItem "accent-solid on bg-app: 5.05 to 1, minimum 3, pass"
+      ListItem "presence-online on bg-sidebar: 4.14 to 1, minimum 3, pass"
+      ListItem "presence-idle on bg-sidebar: 3.20 to 1, minimum 3, pass"
+      ListItem "presence-dnd on bg-sidebar: 4.87 to 1, minimum 3, pass"
+      ListItem "presence-offline on bg-sidebar: 3.14 to 1, minimum 3, pass"
+    Heading "Type" · level 2
+    List "Type ramp"
+      ListItem "display: Inter 30/36 · 700. Welcome to Kizuna"
+      ListItem "title-1: Inter 24/30 · 650. Workspace settings"
+      ListItem "title-2: Inter 20/26 · 600. Notifications"
+      ListItem "title-3: Inter 16/22 · 600. # design-review"
+      ListItem "body: Inter 14/20 · 400. Shipped the new onboarding flow. Feedback welcome."
+      ListItem "body-strong: Inter 14/20 · 600. Aiko Tanaka"
+      ListItem "small: Inter 13/18 · 400. general · 12 members"
+      ListItem "caption: Inter 12/16 · 500 · tabular. 10:42 AM"
+      ListItem "micro: Inter 11/14 · 600 · tabular. 12"
+      ListItem "code: JetBrains Mono 13/20 · 400. just doctor"
+    Heading "Spacing and shape" · level 2
+    List "Spacing scale"
+      ListItem "space-0 0 px"
+      ListItem "space-0-5 2 px"
+      ListItem "space-1 4 px"
+      ListItem "space-1-5 6 px"
+      ListItem "space-2 8 px"
+      ListItem "space-3 12 px"
+      ListItem "space-4 16 px"
+      ListItem "space-5 20 px"
+      ListItem "space-6 24 px"
+      ListItem "space-8 32 px"
+      ListItem "space-10 40 px"
+      ListItem "space-12 48 px"
+      ListItem "space-16 64 px"
+    Heading "Corner radius" · level 3
+    List "Corner radii"
+      ListItem "radius-sm 4 px"
+      ListItem "radius-md 6 px"
+      ListItem "radius-lg 8 px"
+      ListItem "radius-xl 12 px"
+      ListItem "radius-full 9999 px"
+    Heading "Layout and size classes" · level 3
+    List "Layout sizes"
+      ListItem "layout-rail 64 px: Workspace rail width (fixed)."
+      ListItem "layout-sidebar 264 px: Sidebar default (220–360, collapsible)."
+      ListItem "layout-main-min 480 px: Main pane minimum width."
+      ListItem "layout-panel 360 px: Right panel default (320–520, closable)."
+      ListItem "layout-titlebar 40 px: Title bar height."
+      ListItem "layout-header 48 px: Channel header height."
+      ListItem "layout-reading-max 860 px: Max reading width of the message list."
+      ListItem "layout-window-min-width 360 px: Smallest window width: every screen must stay usable here (one column)."
+      ListItem "layout-window-min-height 480 px: Smallest window height."
+      ListItem "layout-breakpoint-medium 700 px: From here: sidebar shown beside the main pane (below: compact, sidebar collapses to the…"
+      ListItem "layout-breakpoint-wide 900 px: From here: right panel pushes the main pane (below: it overlays)."
+      ListItem "layout-breakpoint-short 560 px: Below this window height: compact vertical rhythm (tighter headers, composer max 30 %)."
+    Heading "Depth" · level 2
+    Label "One light source above: two shadow layers per level, a hairline edge, rim light in dark, outlines in high contrast."
+    List "Depth levels"
+      ListItem "Level 1 · raised, shadow-1"
+      ListItem "Level 2 · lifted, shadow-2"
+      ListItem "Level 3 · overlay, shadow-3"
+      ListItem "Level 4 · modal, shadow-4"
+      ListItem "Level 5 · drag, shadow-5"
+      ListItem "Button, shadow-button"
+      ListItem "Pressed, shadow-pressed"
+      ListItem "Focus glow, glow-focus"
+    Button "Press me: primary button demo" · focusable
+    Status "Not pressed yet"
+    Heading "Motion" · level 2
+    Button "Play easing and duration demos" · focusable
+    Button "Toggle springs" · focusable
+    Heading "Easing" · level 3
+    List "Easing curves"
+      ListItem "ease-standard (shown over 1.2 s): Default for state changes that stay on screen (colour, size, position)."
+      ListItem "ease-enter (shown over 1.2 s): Emphasized decelerate: things arriving (panels, toasts, menus, new messages)."
+      ListItem "ease-exit (shown over 1.2 s): Emphasized accelerate: things leaving (dismissed toasts, closed menus)."
+      ListItem "ease-linear (shown over 1.2 s): Progress, shimmer and loops only."
+    Heading "Durations" · level 3
+    List "Durations"
+      ListItem "duration-instant · 80 ms: Hover/pressed colour, tooltip fade, focus glow."
+      ListItem "duration-fast · 120 ms: Menus and popovers in, new-message fade, unread count roll."
+      ListItem "duration-base · 180 ms: Toasts, banners, selection changes, message send confirm."
+      ListItem "duration-moderate · 240 ms: Panels and modals in, theme cross-fade, presence colour change."
+      ListItem "duration-slow · 320 ms: Workspace switch (shared-axis), large layout changes."
+      ListItem "duration-deliberate · 420 ms: Onboarding and empty-state illustrations only."
+    Heading "Springs" · level 3
+    List "Springs"
+      ListItem "spring-snappy: Toggles, small controls, focus moves, list selection. Damping ratio 0.89."
+      ListItem "spring-gentle: Panels, sidebar collapse, drag reorder, banners. Damping ratio 0.88."
+      ListItem "spring-bouncy: Celebration-scale feedback only: reaction pop, unread pill appear, emoji picker select. Damping ratio 0.4…"
+    Heading "Keyboard" · level 2
+    Label "Everything in Kizuna works without a pointer. A visible glow marks keyboard focus."
+    List "Keyboard basics"
+      ListItem "1. Move between controls: Tab, Shift+Tab"
+      ListItem "2. Move inside a list or option group (one tab stop each): ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End"
+      ListItem "3. Jump to an item: type its first letters: letters"
+      ListItem "4. Move between panes (header, sections, content): F6, Shift+F6"
+      ListItem "5. Show every shortcut: Meta+/"
+      ListItem "6. Close an overlay; focus goes back: Escape"
+    Button "Show keyboard shortcuts" · keys Meta+/ · focusable
+    Heading "Try it: a channel list" · level 3
+    Label "Tab into the list, move with ↑ ↓ Home End, type "m" for #music or "dep" for #deploys."
+    ListBox "Demo channels"
+      ListBoxOption "# general" · 1 of 6 · focusable
+      ListBoxOption "# design" · 2 of 6 · focusable
+      ListBoxOption "# dev-ops" · 3 of 6 · focusable
+      ListBoxOption "# deploys" · 4 of 6 · focusable
+      ListBoxOption "# music" · 5 of 6 · focusable
+      ListBoxOption "# random" · 6 of 6 · focusable
+    Status "Nothing opened yet: Enter or Space opens the focused channel"
+  Dialog "Keyboard shortcuts" · focusable
+    Heading "Keyboard shortcuts" · level 2
+    Button "Close keyboard shortcuts" · keys Escape · focusable
+    List "Shortcuts"
+      Heading "General" · level 3
+      ListItem "Show keyboard shortcuts: ⌘/" · 1 of 20 · keys Meta+/ · focusable
+      ListItem "Close or go back: Esc" · 2 of 20 · keys Escape · focusable
+      ListItem "Activate the focused control: Enter or Space" · 3 of 20 · focusable
+      Heading "Moving around" · level 3
+      ListItem "Next control: ⇥" · 4 of 20 · keys Tab · focusable
+      ListItem "Previous control: ⇧⇥" · 5 of 20 · keys Shift+Tab · focusable
+      ListItem "Next pane: F6" · 6 of 20 · keys F6 · focusable
+      ListItem "Previous pane: ⇧F6" · 7 of 20 · keys Shift+F6 · focusable
+      Heading "Lists, menus and options" · level 3
+      ListItem "Next item: ↓" · 8 of 20 · keys ArrowDown · focusable
+      ListItem "Previous item: ↑" · 9 of 20 · keys ArrowUp · focusable
+      ListItem "Next option: →" · 10 of 20 · keys ArrowRight · focusable
+      ListItem "Previous option: ←" · 11 of 20 · keys ArrowLeft · focusable
+      ListItem "First item: Home" · 12 of 20 · keys Home · focusable
+      ListItem "Last item: End" · 13 of 20 · keys End · focusable
+      ListItem "Jump to an item: type its first letters" · 14 of 20 · focusable
+      Heading "Accessibility" · level 3
+      ListItem "Bigger text: ⌘=" · 15 of 20 · keys Meta+= · focusable
+      ListItem "Smaller text: ⌘-" · 16 of 20 · keys Meta+- · focusable
+      ListItem "Text size as the system's: ⌘0" · 17 of 20 · keys Meta+0 · focusable
+      ListItem "Accessibility inspector: ⌥⌘I" · 18 of 20 · keys Alt+Meta+I · focusable
+      Heading "Application" · level 3
+      ListItem "Quit Kizuna: ⌘Q" · 19 of 20 · keys Meta+Q · focusable
+      ListItem "Open the Gallery: ⇧⌘G" · 20 of 20 · keys Shift+Meta+G · focusable

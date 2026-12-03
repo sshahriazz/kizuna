@@ -21,6 +21,16 @@ kizuna-notices.workspace = true
 kizuna-ui-kit.workspace = true
 log.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+
+# Real-window accessibility-tree snapshots (macOS); runs outside nextest.
+[[test]]
+name = "a11y_tree"
+harness = false
+
 [dev-dependencies]
 toml.workspace = true
 gpui = { workspace = true, features = ["test-support"] }

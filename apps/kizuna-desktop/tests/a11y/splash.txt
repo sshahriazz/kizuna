@@ -1,0 +1,13 @@
+Window "Kizuna"
+  Heading "Kizuna" · level 1
+  Label "Chat that respects your time"
+  Label "Version 0.0.0 · Commit snapshot"
+  Status "Server: checking http://127.0.0.1:7400 …"
+  List "Server checks"
+  Heading "Diagnostics" · level 2
+  List "Diagnostics"
+    ListItem "Client: 0.0.0 (snapshot)"
+    ListItem "Server: —"
+    ListItem "Last trace: none"
+    ListItem "Licences"
+      Button "Open-source licences" · focusable

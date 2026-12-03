@@ -52,6 +52,11 @@ desktop:
 gallery:
     cargo run -p kizuna-desktop -- --gallery
 
+# Accessibility-tree snapshots from real windows (slice 1.3, macOS). Opens and
+# focuses a few windows for ~15 s: don't type meanwhile. `UPDATE=1 just a11y` rewrites them.
+a11y:
+    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" cargo test -p kizuna-desktop --test a11y_tree
+
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}

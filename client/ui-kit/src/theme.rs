@@ -31,7 +31,16 @@ impl ThemePreference {
     /// The variant shown for this preference under the OS `appearance`.
     #[must_use]
     pub fn resolve(self, appearance: WindowAppearance) -> Variant {
+        self.resolve_with(appearance, false)
+    }
+
+    /// As [`resolve`](Self::resolve), also honouring the OS "Increase contrast"
+    /// setting: following the system then means High contrast. An explicit
+    /// choice always wins.
+    #[must_use]
+    pub fn resolve_with(self, appearance: WindowAppearance, increase_contrast: bool) -> Variant {
         match self {
+            Self::System if increase_contrast => Variant::HighContrast,
             Self::System => match appearance {
                 WindowAppearance::Dark | WindowAppearance::VibrantDark => Variant::Dark,
                 WindowAppearance::Light | WindowAppearance::VibrantLight => Variant::Light,
@@ -85,6 +94,7 @@ impl Theme {
 struct ThemeState {
     preference: ThemePreference,
     appearance: WindowAppearance,
+    increase_contrast: bool,
     theme: Theme,
 }
 
@@ -92,7 +102,9 @@ impl Global for ThemeState {}
 
 impl ThemeState {
     fn update(&mut self) {
-        let variant = self.preference.resolve(self.appearance);
+        let variant = self
+            .preference
+            .resolve_with(self.appearance, self.increase_contrast);
         if variant != self.theme.variant {
             self.theme = Theme::new(variant);
         }
@@ -120,8 +132,10 @@ pub fn init(cx: &mut App) {
     cx.set_global(ThemeState {
         preference,
         appearance,
+        increase_contrast: false,
         theme: Theme::new(preference.resolve(appearance)),
     });
+    crate::a11y::init(cx);
 }
 
 #[must_use]
@@ -142,6 +156,16 @@ pub fn set_system_appearance(appearance: WindowAppearance, cx: &mut App) {
     let state = cx.global_mut::<ThemeState>();
     if state.appearance != appearance {
         state.appearance = appearance;
+        state.update();
+        cx.refresh_windows();
+    }
+}
+
+/// Records the OS "Increase contrast" setting (see [`crate::a11y::set_os_prefs`]).
+pub fn set_increase_contrast(on: bool, cx: &mut App) {
+    let state = cx.global_mut::<ThemeState>();
+    if state.increase_contrast != on {
+        state.increase_contrast = on;
         state.update();
         cx.refresh_windows();
     }
@@ -171,6 +195,19 @@ mod tests {
         assert_eq!(
             ThemePreference::HighContrast.resolve(Light),
             Variant::HighContrast
+        );
+    }
+
+    #[test]
+    fn increase_contrast_turns_follow_system_into_high_contrast() {
+        use WindowAppearance::{Dark, Light};
+        let hc = Variant::HighContrast;
+        assert_eq!(ThemePreference::System.resolve_with(Light, true), hc);
+        assert_eq!(ThemePreference::System.resolve_with(Dark, true), hc);
+        // An explicit choice still wins.
+        assert_eq!(
+            ThemePreference::Dark.resolve_with(Light, true),
+            Variant::Dark
         );
     }
 

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use gpui::{FontFeatures, FontWeight, Styled, px};
+use gpui::{FontFeatures, FontWeight, Styled, rems};
 
 pub const SANS: &str = "Inter";
 pub const MONO: &str = "JetBrains Mono";
@@ -175,8 +175,10 @@ pub trait TypographyExt: Styled + Sized {
     fn type_style(self, style: &TypeStyle) -> Self {
         let this = self
             .font_family(style.family.name())
-            .text_size(px(style.size))
-            .line_height(px(style.line_height))
+            // In rems, so the window's rem size is the text size (90–130 %,
+            // see `a11y`); spacing stays in px and does not grow.
+            .text_size(rems(style.size / crate::a11y::BASE_REM))
+            .line_height(rems(style.line_height / crate::a11y::BASE_REM))
             .font_weight(FontWeight(style.weight));
         if style.tabular {
             this.font_features(FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
