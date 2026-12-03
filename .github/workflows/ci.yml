@@ -57,6 +57,23 @@ jobs:
           command: check
           arguments: --all-features
 
+  # Slice 0.5: the licence gate really blocks, notices are current, infra is registered.
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          # cargo-about is pinned: its version is written into licenses.json.
+          tool: cargo-deny@0.22.2,cargo-about@0.9.3
+      - run: cargo fetch --locked
+      - run: cargo xtask licence-gate-selftest
+      - run: cargo xtask licences --check
+      - run: cargo xtask check-infra-licences
+
   # Release builds + binary size budgets (main only: fat LTO builds are slow).
   size:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

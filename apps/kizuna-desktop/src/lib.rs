@@ -4,21 +4,40 @@
 //! server is reachable, with a live dependency checklist polled every 2 s.
 //! Slice 0.3: a Diagnostics panel (client/server versions, uptime, live server
 //! CPU/RSS, and the last request's trace ID, which opens the trace in OpenObserve).
+//! Slice 0.5: Diagnostics → "Open-source licences" ([`licences`]).
 //! Phase 1 moves this into `features/onboarding` on top of `client/ui-kit`.
+
+pub mod licences;
 
 use std::time::Duration;
 
 use gpui::{
     App, Bounds, ClipboardItem, Context, FocusHandle, FontWeight, Hsla, KeyBinding, Menu, MenuItem,
-    Role, SharedString, Task, TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div,
-    prelude::*, px, rgb, size,
+    Role, ScrollStrategy, SharedString, Task, TitlebarOptions, UniformListScrollHandle, Window,
+    WindowBounds, WindowOptions, actions, div, prelude::*, px, rgb, size, uniform_list,
 };
 use kizuna_client_core::health::{
     ServerStatus, TraceRef, fetch_diagnostics, fetch_status, server_url_from_env,
 };
 use kizuna_contract_health::{CheckState, Diagnostics, Overall, trace_url};
+use licences::LicencesModel;
 
-actions!(kizuna, [Quit, FocusNext, FocusPrev]);
+actions!(
+    kizuna,
+    [
+        Quit,
+        FocusNext,
+        FocusPrev,
+        Back,
+        SelectNext,
+        SelectPrev,
+        SelectFirst,
+        SelectLast
+    ]
+);
+
+/// Key context of the licences screen (its arrow keys and Esc).
+const LICENCES_CONTEXT: &str = "Licences";
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const FETCH_TIMEOUT: Duration = Duration::from_millis(1_500);
@@ -283,6 +302,11 @@ pub struct SplashView {
     root_focus: FocusHandle,
     trace_link_focus: FocusHandle,
     copy_focus: FocusHandle,
+    licences_button_focus: FocusHandle,
+    licences_list_focus: FocusHandle,
+    /// `Some` while the "Open-source licences" screen is shown.
+    licences: Option<LicencesModel>,
+    licences_scroll: UniformListScrollHandle,
     _poll: Option<Task<()>>,
 }
 
@@ -306,6 +330,10 @@ impl SplashView {
             root_focus: cx.focus_handle().tab_stop(false),
             trace_link_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             copy_focus: cx.focus_handle().tab_index(1).tab_stop(true),
+            licences_button_focus: cx.focus_handle().tab_index(2).tab_stop(true),
+            licences_list_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            licences: None,
+            licences_scroll: UniformListScrollHandle::new(),
             _poll: None,
         }
     }
@@ -373,6 +401,37 @@ impl SplashView {
     pub fn root_focus(&self) -> &FocusHandle {
         &self.root_focus
     }
+
+    /// The licences screen's state, while it is open.
+    #[must_use]
+    pub fn licences(&self) -> Option<&LicencesModel> {
+        self.licences.as_ref()
+    }
+
+    /// Opens "Open-source licences" with the crate list focused.
+    pub fn open_licences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.licences = Some(LicencesModel::embedded());
+        self.licences_scroll.scroll_to_item(0, ScrollStrategy::Top);
+        window.focus(&self.licences_list_focus, cx);
+        cx.notify();
+    }
+
+    /// Back to the splash, focus on the button that opened the licences.
+    pub fn close_licences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.licences.take().is_some() {
+            window.focus(&self.licences_button_focus, cx);
+            cx.notify();
+        }
+    }
+
+    fn select_licence(&mut self, change: impl FnOnce(&mut LicencesModel), cx: &mut Context<Self>) {
+        if let Some(model) = &mut self.licences {
+            change(model);
+            self.licences_scroll
+                .scroll_to_item(model.selected(), ScrollStrategy::Center);
+            cx.notify();
+        }
+    }
 }
 
 // Temporary inline palette; Phase 1 replaces it with ui-kit design tokens.
@@ -394,7 +453,7 @@ fn focus_ring() -> Hsla {
 }
 
 impl SplashView {
-    fn render_diagnostics(&self) -> impl IntoElement {
+    fn render_diagnostics(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = self.diagnostics_panel();
         let row = |label: &'static str, value: gpui::AnyElement| {
             div()
@@ -480,11 +539,210 @@ impl SplashView {
             )
             .children(rows)
             .child(row("Last trace", trace))
+            .child(row(
+                "Licences",
+                div()
+                    .flex()
+                    .child(
+                        div()
+                            .id("open-licences")
+                            .track_focus(&self.licences_button_focus)
+                            .role(Role::Button)
+                            .aria_label("Open-source licences")
+                            .cursor_pointer()
+                            .rounded_sm()
+                            .px_1()
+                            .text_color(accent())
+                            .focus_visible(|s| s.bg(focus_ring()))
+                            .hover(|s| s.bg(focus_ring()))
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.open_licences(window, cx);
+                            }))
+                            .child("Open-source licences…"),
+                    )
+                    .into_any_element(),
+            ))
+    }
+
+    fn render_licences(&self, model: &LicencesModel, cx: &mut Context<Self>) -> impl IntoElement {
+        let count = model.len();
+        let selected = model.selected();
+        let (heading, body) = model.detail();
+        let list = uniform_list(
+            "licence-crates",
+            count,
+            cx.processor(move |view, range: std::ops::Range<usize>, _window, cx| {
+                let Some(model) = view.licences.as_ref() else {
+                    return Vec::new();
+                };
+                range
+                    .filter_map(|ix| {
+                        let krate = model.crate_at(ix)?;
+                        let is_selected = ix == model.selected();
+                        Some(
+                            div()
+                                .id(("licence-crate", ix))
+                                .role(Role::ListBoxOption)
+                                .aria_label(format!(
+                                    "{} {}, {}",
+                                    krate.name, krate.version, krate.license
+                                ))
+                                .aria_selected(is_selected)
+                                .aria_position_in_set(ix + 1)
+                                .aria_size_of_set(count)
+                                .when(is_selected, |d| d.aria_active_descendant())
+                                .h(px(36.))
+                                .px_2()
+                                .flex()
+                                .flex_col()
+                                .justify_center()
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .when(is_selected, |d| d.bg(focus_ring()))
+                                .hover(|d| d.bg(focus_ring()))
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.select_licence(|m| m.select(ix), cx);
+                                    window.focus(&view.licences_list_focus, cx);
+                                }))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .child(format!("{} {}", krate.name, krate.version)),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(color(Tone::Muted))
+                                        .child(krate.license.clone()),
+                                ),
+                        )
+                    })
+                    .collect()
+            }),
+        )
+        .track_scroll(&self.licences_scroll)
+        .size_full();
+
+        div()
+            .id("licences-screen")
+            .key_context(LICENCES_CONTEXT)
+            .on_action(cx.listener(|view, _: &Back, window, cx| view.close_licences(window, cx)))
+            .on_action(cx.listener(|view, _: &SelectNext, _, cx| {
+                view.select_licence(|m| m.move_by(1), cx);
+            }))
+            .on_action(cx.listener(|view, _: &SelectPrev, _, cx| {
+                view.select_licence(|m| m.move_by(-1), cx);
+            }))
+            .on_action(cx.listener(|view, _: &SelectFirst, _, cx| {
+                view.select_licence(|m| m.select(0), cx);
+            }))
+            .on_action(cx.listener(|view, _: &SelectLast, _, cx| {
+                view.select_licence(|m| m.select(usize::MAX), cx);
+            }))
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .id("licences-back")
+                            .role(Role::Button)
+                            .aria_label("Back")
+                            .aria_keyshortcuts("Escape")
+                            .cursor_pointer()
+                            .rounded_sm()
+                            .px_1()
+                            .text_color(accent())
+                            .hover(|s| s.bg(focus_ring()))
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.close_licences(window, cx);
+                            }))
+                            .child("← Back (Esc)"),
+                    )
+                    .child(
+                        div()
+                            .id("licences-heading")
+                            .role(Role::Heading)
+                            .aria_level(1)
+                            .aria_label("Open-source licences")
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Open-source licences"),
+                    ),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(color(Tone::Muted))
+                    .child(model.summary()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .gap_3()
+                    .child(
+                        div()
+                            .id("licence-crate-list")
+                            .track_focus(&self.licences_list_focus)
+                            .role(Role::ListBox)
+                            .aria_label("Third-party crates")
+                            .flex_none()
+                            .w(px(240.))
+                            .h_full()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(focus_ring())
+                            .focus_visible(|s| s.border_color(accent()))
+                            .child(list),
+                    )
+                    .child(
+                        // Keyed by selection, so each crate's text starts scrolled to the top.
+                        div()
+                            .id(("licence-text", selected))
+                            .role(Role::Document)
+                            .aria_label(heading.clone())
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_y_scroll()
+                            .p_2()
+                            .rounded_md()
+                            .bg(rgb(0x16_19_1f))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .mb_2()
+                                    .child(heading),
+                            )
+                            .child(div().w_full().text_xs().font_family("Menlo").child(body)),
+                    ),
+            )
     }
 }
 
 impl Render for SplashView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(model) = &self.licences {
+            let screen = self.render_licences(model, cx);
+            return div()
+                .id("splash")
+                .track_focus(&self.root_focus)
+                .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
+                .on_action(|_: &FocusPrev, window, cx| window.focus_prev(cx))
+                .size_full()
+                .p_6()
+                .bg(rgb(0x0f_11_15))
+                .text_color(rgb(0xe6_e8_eb))
+                .child(screen)
+                .into_any_element();
+        }
         let panel = self.panel();
         let rows = panel.rows.into_iter().map(|row| {
             div()
@@ -579,7 +837,8 @@ impl Render for SplashView {
                     .mt_2()
                     .children(rows),
             )
-            .child(self.render_diagnostics())
+            .child(self.render_diagnostics(cx))
+            .into_any_element()
     }
 }
 
@@ -590,6 +849,11 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("tab", FocusNext, None),
         KeyBinding::new("shift-tab", FocusPrev, None),
+        KeyBinding::new("escape", Back, Some(LICENCES_CONTEXT)),
+        KeyBinding::new("down", SelectNext, Some(LICENCES_CONTEXT)),
+        KeyBinding::new("up", SelectPrev, Some(LICENCES_CONTEXT)),
+        KeyBinding::new("home", SelectFirst, Some(LICENCES_CONTEXT)),
+        KeyBinding::new("end", SelectLast, Some(LICENCES_CONTEXT)),
     ]
 }
 
@@ -884,6 +1148,58 @@ mod tests {
                 view.read(cx).trace_link_focus.is_focused(window),
                 "shift-tab → back"
             );
+        });
+    }
+
+    #[gpui::test]
+    fn licences_screen_opens_from_the_keyboard_and_esc_goes_back(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.bind_keys(key_bindings()));
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            SplashView::with_status(
+                AppIdentity::current(),
+                URL.into(),
+                ServerStatus::Unknown,
+                Some(diagnostics(true)),
+                Some(trace()),
+                cx,
+            )
+        });
+        cx.update(|window, cx| {
+            let root = view.read(cx).root_focus().clone();
+            window.focus(&root, cx);
+        });
+        cx.run_until_parked();
+
+        // Trace link → Copy → Open-source licences, then Enter opens the screen.
+        cx.simulate_keystrokes("tab tab tab");
+        cx.update(|window, cx| {
+            assert!(view.read(cx).licences_button_focus.is_focused(window));
+        });
+        // A keyboard click fires on key-up; `simulate_keystrokes` only sends key-down.
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let v = view.read(cx);
+            assert_eq!(v.licences().map(LicencesModel::selected), Some(0));
+            assert!(v.licences_list_focus.is_focused(window), "list has focus");
+        });
+
+        cx.simulate_keystrokes("down down up end");
+        cx.update(|_, cx| {
+            let model = view.read(cx).licences().unwrap();
+            assert_eq!(model.selected(), model.len() - 1);
+        });
+        cx.simulate_keystrokes("home down");
+        cx.update(|_, cx| assert_eq!(view.read(cx).licences().unwrap().selected(), 1));
+
+        cx.simulate_keystrokes("escape");
+        cx.update(|window, cx| {
+            let v = view.read(cx);
+            assert!(v.licences().is_none(), "Esc closes the screen");
+            assert!(v.licences_button_focus.is_focused(window), "focus returns");
         });
     }
 

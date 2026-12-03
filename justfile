@@ -12,7 +12,7 @@ default:
     @just --list
 
 # Everything CI checks, in the same order.
-check: fmt-check boundaries clippy test deny
+check: fmt-check boundaries clippy test deny licences
 
 fmt:
     cargo fmt --all
@@ -33,6 +33,16 @@ test:
 # Licences, advisories, banned crates, trusted sources.
 deny:
     cargo deny --log-level error check
+
+# Licence gate self-test, embedded notices current, infra images registered (slice 0.5).
+licences:
+    cargo xtask licence-gate-selftest
+    cargo xtask licences --check
+    cargo xtask check-infra-licences
+
+# Regenerate the embedded third-party notices after a dependency change; commit the result.
+notices:
+    cargo xtask licences
 
 # Run the desktop client (debug build). Polls KIZUNA_SERVER_URL (default http://127.0.0.1:7400).
 desktop:

@@ -40,6 +40,7 @@ echo 'export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH
 
 brew install gh git nats-server valkey          # NATS + Valkey for running the server locally
 brew install just cargo-nextest cargo-deny      # task runner, test runner, licence/advisory gate
+cargo install cargo-about --locked --features cli --version 0.9.3   # third-party notices (version pinned: it is written into licenses.json)
 brew install node                               # or use nvm; needed for the Dokploy CLI
 npm install -g @dokploy/cli                     # Dokploy CLI (tested with 0.30.7)
 # Rust toolchain (rust-toolchain.toml pins the exact version; rustup installs it on first build):
@@ -131,6 +132,12 @@ If OpenBao is unreachable, dev **falls back to the files** with a warning in the
 - a remote endpoint uses plain `http://` (loopback is allowed).
 
 Try it safely: `KIZUNA__DEPLOYMENT__MODE=prod cargo run -p kizuna-server -- config`.
+
+### 2.8 Licences (slice 0.5)
+
+- **Adding or updating a crate:** run `just notices` (= `cargo xtask licences`) and commit the changed `apps/*/licenses.json`. CI fails with `STALE` otherwise. The files are embedded in the binaries: `kizuna licenses` prints the server's, and the desktop shows its own under Diagnostics → *Open-source licences…*.
+- **A crate is rejected by `cargo deny`:** its licence is not on the allowlist in `deny.toml`. Pick another crate; don't widen the allowlist without updating the policy in docs/02 §2.2. `cargo xtask licence-gate-selftest` proves the gate still rejects GPL, AGPL, LGPL, BUSL and SSPL.
+- **Adding a container image under `deploy/`:** add (or extend) its entry in `deploy/licence-register.toml`, or `cargo xtask check-infra-licences` fails.
 
 ---
 

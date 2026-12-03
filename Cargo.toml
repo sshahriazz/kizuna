@@ -16,6 +16,7 @@ publish = false
 kizuna-build-info = { path = "platform/build-info" }
 kizuna-config = { path = "platform/config" }
 kizuna-health = { path = "platform/health" }
+kizuna-notices = { path = "platform/notices" }
 kizuna-telemetry = { path = "platform/telemetry" }
 # ── contracts
 kizuna-contract-health = { path = "contracts/health" }

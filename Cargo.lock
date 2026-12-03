@@ -3363,6 +3363,7 @@ dependencies = [
  "kizuna-build-info",
  "kizuna-client-core",
  "kizuna-contract-health",
+ "kizuna-notices",
 ]
 
 [[package]]
@@ -3371,6 +3372,14 @@ version = "0.1.0"
 dependencies = [
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "kizuna-notices"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3385,6 +3394,7 @@ dependencies = [
  "kizuna-config",
  "kizuna-contract-health",
  "kizuna-health",
+ "kizuna-notices",
  "kizuna-telemetry",
  "object_store",
  "opentelemetry",
@@ -8028,7 +8038,10 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "kizuna-notices",
+ "serde",
  "serde_json",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

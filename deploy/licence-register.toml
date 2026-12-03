@@ -1,0 +1,80 @@
+# Infrastructure licence register (slice 0.5).
+#
+# Every service Kizuna runs NEXT TO its binaries: separate processes, official
+# images, never modified, never redistributed by us. Policy (docs/02 §2, ADR 023):
+#   - allowed: OSI-approved open source, including copyleft (MPL, AGPL) when the
+#     service is run unmodified as a separate process;
+#   - forbidden: source-available or proprietary terms (BUSL, SSPL, Elastic-2.0,
+#     Commons Clause, RSAL, "enterprise" editions).
+# `cargo xtask check-infra-licences` fails CI if a deployed image is missing here
+# or carries a forbidden licence. Licences checked against each project's
+# repository on 2026-12-03.
+
+[[service]]
+name = "OpenBao"
+role = "secrets, transit KEK, KeyStore"
+images = ["openbao/openbao"]
+licence = "MPL-2.0"
+source = "https://github.com/openbao/openbao"
+notes = "Weak (file-level) copyleft; unmodified separate service. Chosen instead of HashiCorp Vault (BSL 1.1)."
+
+[[service]]
+name = "SeaweedFS"
+role = "S3 object storage (attachments, backups)"
+images = ["chrislusf/seaweedfs"]
+licence = "Apache-2.0"
+source = "https://github.com/seaweedfs/seaweedfs"
+
+[[service]]
+name = "OpenSearch"
+role = "search"
+images = ["opensearchproject/opensearch"]
+licence = "Apache-2.0"
+source = "https://github.com/opensearch-project/OpenSearch"
+notes = "Chosen instead of Elasticsearch (not OSI)."
+
+[[service]]
+name = "OpenObserve"
+role = "the single observability backend: logs, metrics, traces, dashboards, alerts (ADR 025)"
+images = ["public.ecr.aws/zinclabs/openobserve"]
+licence = "AGPL-3.0"
+source = "https://github.com/openobserve/openobserve"
+notes = "Strong copyleft. Accepted (ADR 023): open-source edition, run unmodified as a separate service; AGPL obligations apply only if we modify and offer OpenObserve itself. Never use the enterprise image."
+
+[[service]]
+name = "NATS"
+role = "event and messaging backbone (JetStream, KV)"
+images = ["nats"]
+licence = "Apache-2.0"
+source = "https://github.com/nats-io/nats-server"
+
+[[service]]
+name = "Valkey"
+role = "L2 cache"
+images = ["valkey/valkey"]
+licence = "BSD-3-Clause"
+source = "https://github.com/valkey-io/valkey"
+notes = "Chosen instead of Redis 7.4+ (RSAL/SSPL; Redis 8 is AGPL/SSPL/RSAL tri-licensed). Dev machines may use an installed Redis as a protocol-compatible stand-in."
+
+[[service]]
+name = "PostgreSQL"
+role = "primary database (18+)"
+images = ["postgres"]
+licence = "PostgreSQL"
+source = "https://www.postgresql.org/about/licence/"
+notes = "Permissive. Dev uses Postgres.app; prod uses a Dokploy-managed or native Postgres 18."
+
+[[service]]
+name = "Dokploy"
+role = "deployment platform (dev and prod)"
+images = []
+licence = "Apache-2.0"
+source = "https://github.com/Dokploy/dokploy"
+notes = "Open core: everything outside the repository's /proprietary directory is Apache-2.0. We use only the self-hosted open-source features."
+
+[[service]]
+name = "Traefik"
+role = "TLS termination and reverse proxy (bundled with Dokploy)"
+images = []
+licence = "MIT"
+source = "https://github.com/traefik/traefik"

@@ -8,7 +8,10 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+kizuna-notices.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true
