@@ -21,19 +21,24 @@
 //! editor, on `kizuna-rich-text`) and the [`clipboard`] it reads and writes.
 
 pub mod a11y;
+pub mod avatar;
 pub mod button;
+pub mod choice;
 pub mod clipboard;
 pub mod contrast;
 pub mod focus;
 pub mod fonts;
 pub mod gallery;
+pub mod icon;
 pub mod inspector;
 pub mod menu;
 pub mod motion;
 pub mod overlay;
 pub mod responsive;
+pub mod scroll;
 pub mod shortcut_sheet;
 pub mod shortcuts;
+pub mod status;
 pub mod text_editor;
 pub mod theme;
 pub mod tokens;

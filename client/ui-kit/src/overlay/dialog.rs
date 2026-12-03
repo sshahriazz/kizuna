@@ -9,21 +9,24 @@
 //! questions) named by the title and described by the text.
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, AnyView, App, Context, DismissEvent, EventEmitter,
-    FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
-    relative,
+    AnimationExt, AnyElement, AnyView, App, Context, DismissEvent, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px, relative,
 };
 
 use super::{Kind, layer};
 use crate::button::{ButtonStyle, button, icon_button};
 use crate::focus;
+use crate::icon::Icon;
 use crate::motion;
 use crate::responsive::SizeClass;
 use crate::theme::ActiveTheme;
 use crate::tokens::{Elevation, radius, space};
 use crate::typography::{self, TypographyExt};
 use crate::{Dismiss, FocusNext, FocusPrev, NextRegion, PrevRegion};
+
+/// Width of a side sheet (compact windows: full width).
+const SHEET_WIDTH: f32 = 400.0;
 
 /// Where a modal overlay sits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -247,7 +250,7 @@ impl Render for Dialog {
             )
             .when(self.shape == Shape::Side || self.actions.is_empty(), |d| {
                 d.child(
-                    icon_button("dialog-close", "×", "Close", &self.close, &theme)
+                    icon_button("dialog-close", Icon::X, "Close", &self.close, &theme)
                         .aria_keyshortcuts("Escape")
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
                 )
@@ -305,7 +308,16 @@ impl Render for Dialog {
             .text_color(c.text_primary)
             .shadow(theme.shadow(Elevation::Modal))
             .child(header)
-            .child(body)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body)
+                    .child(crate::scroll::scrollbar("dialog-scrollbar", &self.scroll)),
+            )
             .children(footer);
         let place = div().size_full().flex();
         let placed: AnyElement = match (self.shape, compact) {
@@ -319,25 +331,26 @@ impl Render for Dialog {
                     .items_center()
                     .justify_center()
                     .p(px(if compact { space::S4 } else { space::S8 }))
-                    .child(panel.with_animation(
+                    .child(panel.relative().with_animation(
                         "dialog-enter",
-                        Animation::new(motion::MODERATE).with_easing(motion::EASE_ENTER.easing()),
-                        |d, t| d.opacity(t).mt(px(8.0 * (1.0 - t))),
+                        motion::spring_curve(motion::SPRING_GENTLE),
+                        |d, t| d.opacity(t.min(1.0)).top(px(8.0 * (1.0 - t))),
                     ))
                     .into_any_element()
             }
             (Shape::Side, false) => {
                 panel = panel
                     .h_full()
-                    .w(px(400.0))
+                    .w(px(SHEET_WIDTH))
                     .max_w(relative(0.9))
                     .rounded_l(px(radius::XL));
                 place
                     .justify_end()
-                    .child(panel.with_animation(
+                    // Slides in from the window's edge.
+                    .child(panel.relative().with_animation(
                         "sheet-enter",
-                        Animation::new(motion::MODERATE).with_easing(motion::EASE_ENTER.easing()),
-                        |d, t| d.opacity(t).ml(px(24.0 * (1.0 - t))),
+                        motion::spring_curve(motion::SPRING_GENTLE),
+                        |d, t| d.opacity(t.min(1.0)).left(px(SHEET_WIDTH * (1.0 - t))),
                     ))
                     .into_any_element()
             }
@@ -346,10 +359,10 @@ impl Render for Dialog {
                 place
                     .flex_col()
                     .justify_end()
-                    .child(panel.with_animation(
+                    .child(panel.relative().with_animation(
                         "sheet-enter",
-                        Animation::new(motion::MODERATE).with_easing(motion::EASE_ENTER.easing()),
-                        |d, t| d.opacity(t).mt(px(24.0 * (1.0 - t))),
+                        motion::spring_curve(motion::SPRING_GENTLE),
+                        |d, t| d.opacity(t.min(1.0)).top(relative(1.0 - t)),
                     ))
                     .into_any_element()
             }

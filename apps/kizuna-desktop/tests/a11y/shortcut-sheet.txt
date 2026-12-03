@@ -8,14 +8,19 @@ Window "Kizuna Gallery"
     RadioButton "High contrast" · toggled false · 4 of 4 · focusable
   Button "Accessibility inspector" · toggled false · keys Alt+Meta+I · focusable
   Navigation "Sections" · focusable
-    Link "Go to Colours" · 1 of 8 · focusable
-    Link "Go to Contrast" · 2 of 8 · focusable
-    Link "Go to Type" · 3 of 8 · focusable
-    Link "Go to Spacing and shape" · 4 of 8 · focusable
-    Link "Go to Depth" · 5 of 8 · focusable
-    Link "Go to Motion" · 6 of 8 · focusable
-    Link "Go to Keyboard" · 7 of 8 · focusable
-    Link "Go to Text input" · 8 of 8 · focusable
+    Link "Go to Colours" · 1 of 13 · focusable
+    Link "Go to Contrast" · 2 of 13 · focusable
+    Link "Go to Type" · 3 of 13 · focusable
+    Link "Go to Spacing and shape" · 4 of 13 · focusable
+    Link "Go to Depth" · 5 of 13 · focusable
+    Link "Go to Motion" · 6 of 13 · focusable
+    Link "Go to Keyboard" · 7 of 13 · focusable
+    Link "Go to Text input" · 8 of 13 · focusable
+    Link "Go to Overlays" · 9 of 13 · focusable
+    Link "Go to Buttons" · 10 of 13 · focusable
+    Link "Go to Choices" · 11 of 13 · focusable
+    Link "Go to People" · 12 of 13 · focusable
+    Link "Go to Status" · 13 of 13 · focusable
   Main "Gallery content" · focusable
     Heading "Colours" · level 2
     Label "Semantic tokens: what views use. Values change with the theme."
@@ -48,6 +53,9 @@ Window "Kizuna Gallery"
       ListItem "warning-text #865000"
       ListItem "danger #ca3235"
       ListItem "danger-text #a52a2b"
+      ListItem "danger-solid #ca3235"
+      ListItem "danger-solid-hover #a52a2b"
+      ListItem "text-on-danger #ffffff"
       ListItem "presence-online #0e8a40"
       ListItem "presence-idle #b97f1b"
       ListItem "presence-dnd #ca3235"
@@ -56,6 +64,14 @@ Window "Kizuna Gallery"
       ListItem "bg-sidebar-translucent #f4f7fccc"
       ListItem "scrim #090c1266"
       ListItem "rim-light #ffffff00"
+      ListItem "avatar-1 #9f4d48"
+      ListItem "avatar-2 #915c08"
+      ListItem "avatar-3 #3b793f"
+      ListItem "avatar-4 #007b82"
+      ListItem "avatar-5 #3a6aa7"
+      ListItem "avatar-6 #7c5598"
+      ListItem "text-on-avatar #ffffff"
+      ListItem "shimmer #ffffff99"
     Heading "Scales" · level 3
     List "neutral scale"
       ListItem "neutral 50 #f4f7fc"
@@ -124,7 +140,7 @@ Window "Kizuna Gallery"
       ListItem "ink 3 #1e2229"
       ListItem "ink 4 #2a2e35"
     Heading "Contrast" · level 2
-    Label "23 pairs checked against WCAG 2.2 AA (4.5:1 text, 3:1 UI) · 0 failing"
+    Label "31 pairs checked against WCAG 2.2 AA (4.5:1 text, 3:1 UI) · 0 failing"
     List "Contrast checks"
       ListItem "text-primary on bg-app: 15.74 to 1, minimum 4.5, pass"
       ListItem "text-primary on bg-sidebar: 14.66 to 1, minimum 4.5, pass"
@@ -142,6 +158,14 @@ Window "Kizuna Gallery"
       ListItem "success-text on bg-app: 6.20 to 1, minimum 4.5, pass"
       ListItem "warning-text on bg-app: 6.64 to 1, minimum 4.5, pass"
       ListItem "danger-text on bg-app: 7.08 to 1, minimum 4.5, pass"
+      ListItem "text-on-danger on danger-solid: 5.23 to 1, minimum 4.5, pass"
+      ListItem "text-on-danger on danger-solid-hover: 7.08 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-1: 5.79 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-2: 5.62 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-3: 5.26 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-4: 5.05 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-5: 5.53 to 1, minimum 4.5, pass"
+      ListItem "text-on-avatar on avatar-6: 5.82 to 1, minimum 4.5, pass"
       ListItem "border-control on bg-app: 3.38 to 1, minimum 3, pass"
       ListItem "focus-ring on bg-app: 3.51 to 1, minimum 3, pass"
       ListItem "accent-solid on bg-app: 5.05 to 1, minimum 3, pass"
@@ -264,82 +288,213 @@ Window "Kizuna Gallery"
       TextRun ""
     Heading "Rich (the composer)" · level 3
     Label "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from…"
-    MultilineTextInput "Message" · focusable
+    MultilineTextInput "Message" · collapsed · focusable
       TextRun ""
     List "Sent messages"
+    Heading "With an error" · level 3
+    Label "Press Enter to create the channel: lowercase letters, numbers and hyphens. Once an error shows, it updates as you type."
+    TextInput "Channel name" · focusable
+      TextRun ""
+    Label "No channel created yet."
+    Heading "Disabled" · level 3
+    Label "Only an owner can change the address. Tab skips it; screen readers still read it."
+    TextInput "Workspace address"
+      TextRun "design-team.kizuna.example"
+    Heading "Overlays" · level 2
+    Label "Menus, popovers, dialogs and sheets open next to (or over) what opened them, take focus, and give it back when they clos…"
+    Button "Channel menu ▾" · collapsed · focusable
+    Button "Snooze…" · collapsed · focusable
+    Button "Delete draft…" · focusable
+    Button "Channel details" · focusable
+    Button "Send (toast)" · focusable
+    Button "Fail (error toast)" · focusable
+    Heading "Tooltips" · level 3
+    Label "Icon-only buttons name themselves on hover and on keyboard focus (Esc hides it)."
+    Button "New message" · focusable
+    Button "Keyboard shortcuts" · keys Meta+/ · focusable
+    Heading "Context menu" · level 3
+    Button "Context menu demo: right-click, or press Shift-F10" · focusable
+    Status "Nothing yet: open something above"
+    Heading "Buttons" · level 2
+    Label "Primary for the one main action, secondary for the rest, ghost for low emphasis, danger only for what can't be undone. D…"
+    Heading "Styles" · level 3
+    Button "Send" · focusable
+    Button "Cancel" · focusable
+    Button "Skip" · focusable
+    Button "Delete channel" · focusable
+    Heading "Compact, disabled, loading" · level 3
+    Button "Reply" · focusable
+    Button "Archive"
+    Button "Save changes" · focusable
+    Heading "Icon buttons" · level 3
+    Button "Search" · focusable
+    Button "Settings" · focusable
+    Button "Notifications"
+    Status "Nothing pressed yet"
+    Heading "Choices" · level 2
+    Label "Space toggles a checkbox or switch; a radio group and a tab list are one Tab stop each, and the arrow keys move and sele…"
+    Heading "Checkboxes" · level 3
+    CheckBox "All notifications" · toggled mixed · focusable
+    CheckBox "Mentions" · toggled true · focusable
+    CheckBox "Replies" · toggled false · focusable
+    CheckBox "Reactions" · toggled false · focusable
+    CheckBox "Direct messages (always on)" · toggled true
+    Heading "Switches" · level 3
+    Switch "Compact mode" · toggled false · focusable
+    Switch "Show presence" · toggled true · focusable
+    Switch "Sync over cellular" · toggled false
+    Heading "Radio group" · level 3
+    RadioGroup "Message display"
+      RadioButton "Comfortable" · toggled true · 1 of 3 · focusable
+      RadioButton "Compact" · toggled false · 2 of 3 · focusable
+      RadioButton "Minimal" · toggled false · 3 of 3 · focusable
+    Heading "Tabs" · level 3
+    TabList "Channel"
+      Tab "Messages" · selected · 1 of 3 · focusable
+      Tab "Files" · 2 of 3 · focusable
+      Tab "Pins" · 3 of 3 · focusable
+    TabPanel "Messages"
+      Label "12 messages today, 3 of them unread."
+    Heading "Select" · level 3
+    Button "Notifications: Mentions only" · collapsed · focusable
+    Heading "People" · level 2
+    Label "Without a picture, an avatar shows initials on a colour picked from the person's ID. Presence is a shape as well as a co…"
+    Heading "Sizes" · level 3
+    Image "Mei Chen, online"
+    Image "Mateo Silva, idle"
+    Image "Aiko Tanaka, do not disturb"
+    Image "Nikos Papadakis, offline"
+    Image "Amara Okafor, online"
+    Image "Lukas Becker, idle"
+    Image "Priya Raman, do not disturb"
+    Heading "Presence" · level 3
+    Image "Mei Chen, online"
+    Image "Mateo Silva, idle"
+    Image "Aiko Tanaka, do not disturb"
+    Image "Nikos Papadakis, offline"
+    Heading "In a list" · level 3
+    List "Members"
+      ListItem "Mei Chen, online"
+      ListItem "Mateo Silva, idle"
+      ListItem "Aiko Tanaka, do not disturb"
+      ListItem "Nikos Papadakis, offline"
+      ListItem "Amara Okafor, online"
+      ListItem "Lukas Becker, idle"
+      ListItem "Priya Raman, do not disturb"
+      ListItem "Sofia Rossi, offline"
+    Heading "Unread" · level 3
+    Status "1 unread"
+    Status "12 unread"
+    Status "120 unread"
+    Status "Unread"
+    Heading "Status" · level 2
+    Label "Loading never takes over the screen: skeletons stand in for content and shimmer in step (they stand still when the syste…"
+    Heading "Banners" · level 3
+    Status "You're offline. Messages will send when you reconnect."
+      Button "Retry now" · focusable
+    Status "Kizuna was updated. It will restart when you're idle."
+    Alert "Search is unavailable right now. Messages still send."
+    Heading "Progress" · level 3
+    ProgressIndicator "Uploading design-review.pdf"
+    ProgressIndicator "Syncing messages"
+    Heading "Spinners" · level 3
+    ProgressIndicator "Loading channels"
+    ProgressIndicator "Loading members"
+    Heading "Skeletons" · level 3
+    Group "Loading messages"
+    Heading "Empty state" · level 3
+    Group "No messages yet"
+      Button "Write a message" · focusable
+    Heading "Error state" · level 3
+    Alert "Couldn't load pinned messages. Check your connection, then try again."
+      Button "Try again" · focusable
+    Heading "Dividers" · level 3
+    Label "Today"
+    Label "New messages"
+    Status "Nothing yet"
   Dialog "Keyboard shortcuts" · focusable
     Heading "Keyboard shortcuts" · level 2
     Button "Close keyboard shortcuts" · keys Escape · focusable
     List "Shortcuts"
       Heading "General" · level 3
-      ListItem "Show keyboard shortcuts: ⌘/" · 1 of 65 · keys Meta+/ · focusable
-      ListItem "Close or go back: Esc" · 2 of 65 · keys Escape · focusable
-      ListItem "Activate the focused control: Enter or Space" · 3 of 65 · focusable
-      Heading "Moving around" · level 3
-      ListItem "Next control: ⇥" · 4 of 65 · keys Tab · focusable
-      ListItem "Previous control: ⇧⇥" · 5 of 65 · keys Shift+Tab · focusable
-      ListItem "Next pane: F6" · 6 of 65 · keys F6 · focusable
-      ListItem "Previous pane: ⇧F6" · 7 of 65 · keys Shift+F6 · focusable
+      ListItem "Show keyboard shortcuts: ⌘/" · 1 of 74 · keys Meta+/ · focusable
+      ListItem "Close or go back: Esc" · 2 of 74 · keys Escape · focusable
+      ListItem "Activate the focused control: Enter or Space" · 3 of 74 · focusable
       Heading "Lists, menus and options" · level 3
-      ListItem "Next item: ↓" · 8 of 65 · keys ArrowDown · focusable
-      ListItem "Previous item: ↑" · 9 of 65 · keys ArrowUp · focusable
-      ListItem "Next option: →" · 10 of 65 · keys ArrowRight · focusable
-      ListItem "Previous option: ←" · 11 of 65 · keys ArrowLeft · focusable
-      ListItem "First item: Home" · 12 of 65 · keys Home · focusable
-      ListItem "Last item: End" · 13 of 65 · keys End · focusable
-      ListItem "Jump to an item: type its first letters" · 14 of 65 · focusable
+      ListItem "Open the context menu: ⇧F10" · 4 of 74 · keys Shift+F10 · focusable
+      ListItem "Open the context menu (Menu key): not bound" · 5 of 74 · focusable
+      ListItem "Next item: ↓" · 6 of 74 · keys ArrowDown · focusable
+      ListItem "Previous item: ↑" · 7 of 74 · keys ArrowUp · focusable
+      ListItem "Next option: →" · 8 of 74 · keys ArrowRight · focusable
+      ListItem "Previous option: ←" · 9 of 74 · keys ArrowLeft · focusable
+      ListItem "First item: Home" · 10 of 74 · keys Home · focusable
+      ListItem "Last item: End" · 11 of 74 · keys End · focusable
+      ListItem "Open submenu: →" · 12 of 74 · keys ArrowRight · focusable
+      ListItem "Close submenu: ←" · 13 of 74 · keys ArrowLeft · focusable
+      ListItem "Jump to an item: type its first letters" · 14 of 74 · focusable
+      Heading "Moving around" · level 3
+      ListItem "Next control: ⇥" · 15 of 74 · keys Tab · focusable
+      ListItem "Previous control: ⇧⇥" · 16 of 74 · keys Shift+Tab · focusable
+      ListItem "Next pane: F6" · 17 of 74 · keys F6 · focusable
+      ListItem "Previous pane: ⇧F6" · 18 of 74 · keys Shift+F6 · focusable
       Heading "Accessibility" · level 3
-      ListItem "Bigger text: ⌘=" · 15 of 65 · keys Meta+= · focusable
-      ListItem "Smaller text: ⌘-" · 16 of 65 · keys Meta+- · focusable
-      ListItem "Text size as the system's: ⌘0" · 17 of 65 · keys Meta+0 · focusable
-      ListItem "Accessibility inspector: ⌥⌘I" · 18 of 65 · keys Alt+Meta+I · focusable
+      ListItem "Bigger text: ⌘=" · 19 of 74 · keys Meta+= · focusable
+      ListItem "Smaller text: ⌘-" · 20 of 74 · keys Meta+- · focusable
+      ListItem "Text size as the system's: ⌘0" · 21 of 74 · keys Meta+0 · focusable
+      ListItem "Accessibility inspector: ⌥⌘I" · 22 of 74 · keys Alt+Meta+I · focusable
       Heading "Text editing" · level 3
-      ListItem "Previous character: ←" · 19 of 65 · keys ArrowLeft · focusable
-      ListItem "Next character: →" · 20 of 65 · keys ArrowRight · focusable
-      ListItem "Line above: ↑" · 21 of 65 · keys ArrowUp · focusable
-      ListItem "Line below: ↓" · 22 of 65 · keys ArrowDown · focusable
-      ListItem "Select previous character: ⇧←" · 23 of 65 · keys Shift+ArrowLeft · focusable
-      ListItem "Select next character: ⇧→" · 24 of 65 · keys Shift+ArrowRight · focusable
-      ListItem "Select line above: ⇧↑" · 25 of 65 · keys Shift+ArrowUp · focusable
-      ListItem "Select line below: ⇧↓" · 26 of 65 · keys Shift+ArrowDown · focusable
-      ListItem "Previous word: ⌥←" · 27 of 65 · keys Alt+ArrowLeft · focusable
-      ListItem "Next word: ⌥→" · 28 of 65 · keys Alt+ArrowRight · focusable
-      ListItem "Select previous word: ⌥⇧←" · 29 of 65 · keys Alt+Shift+ArrowLeft · focusable
-      ListItem "Select next word: ⌥⇧→" · 30 of 65 · keys Alt+Shift+ArrowRight · focusable
-      ListItem "Start of line: ⌘←" · 31 of 65 · keys Meta+ArrowLeft · focusable
-      ListItem "End of line: ⌘→" · 32 of 65 · keys Meta+ArrowRight · focusable
-      ListItem "Select to start of line: ⇧⌘←" · 33 of 65 · keys Shift+Meta+ArrowLeft · focusable
-      ListItem "Select to end of line: ⇧⌘→" · 34 of 65 · keys Shift+Meta+ArrowRight · focusable
-      ListItem "Start of text: ⌘↑" · 35 of 65 · keys Meta+ArrowUp · focusable
-      ListItem "End of text: ⌘↓" · 36 of 65 · keys Meta+ArrowDown · focusable
-      ListItem "Select to start of text: ⇧⌘↑" · 37 of 65 · keys Shift+Meta+ArrowUp · focusable
-      ListItem "Select to end of text: ⇧⌘↓" · 38 of 65 · keys Shift+Meta+ArrowDown · focusable
-      ListItem "Delete previous character: ⌫" · 39 of 65 · keys Backspace · focusable
-      ListItem "Delete next character: ⌦" · 40 of 65 · keys Delete · focusable
-      ListItem "Delete previous word: ⌥⌫" · 41 of 65 · keys Alt+Backspace · focusable
-      ListItem "Delete next word: ⌥⌦" · 42 of 65 · keys Alt+Delete · focusable
-      ListItem "Delete to start of line: ⌘⌫" · 43 of 65 · keys Meta+Backspace · focusable
-      ListItem "New line or send: ↩" · 44 of 65 · keys Enter · focusable
-      ListItem "New line: ⇧↩" · 45 of 65 · keys Shift+Enter · focusable
-      ListItem "Nest list item: ⇥" · 46 of 65 · keys Tab · focusable
-      ListItem "Un-nest list item: ⇧⇥" · 47 of 65 · keys Shift+Tab · focusable
-      ListItem "Select all: ⌘A" · 48 of 65 · keys Meta+A · focusable
-      ListItem "Copy: ⌘C" · 49 of 65 · keys Meta+C · focusable
-      ListItem "Cut: ⌘X" · 50 of 65 · keys Meta+X · focusable
-      ListItem "Paste: ⌘V" · 51 of 65 · keys Meta+V · focusable
-      ListItem "Paste as plain text: ⇧⌘V" · 52 of 65 · keys Shift+Meta+V · focusable
-      ListItem "Undo: ⌘Z" · 53 of 65 · keys Meta+Z · focusable
-      ListItem "Redo: ⇧⌘Z" · 54 of 65 · keys Shift+Meta+Z · focusable
+      ListItem "Previous character: ←" · 23 of 74 · keys ArrowLeft · focusable
+      ListItem "Next character: →" · 24 of 74 · keys ArrowRight · focusable
+      ListItem "Line above: ↑" · 25 of 74 · keys ArrowUp · focusable
+      ListItem "Line below: ↓" · 26 of 74 · keys ArrowDown · focusable
+      ListItem "Select previous character: ⇧←" · 27 of 74 · keys Shift+ArrowLeft · focusable
+      ListItem "Select next character: ⇧→" · 28 of 74 · keys Shift+ArrowRight · focusable
+      ListItem "Select line above: ⇧↑" · 29 of 74 · keys Shift+ArrowUp · focusable
+      ListItem "Select line below: ⇧↓" · 30 of 74 · keys Shift+ArrowDown · focusable
+      ListItem "Previous word: ⌥←" · 31 of 74 · keys Alt+ArrowLeft · focusable
+      ListItem "Next word: ⌥→" · 32 of 74 · keys Alt+ArrowRight · focusable
+      ListItem "Select previous word: ⌥⇧←" · 33 of 74 · keys Alt+Shift+ArrowLeft · focusable
+      ListItem "Select next word: ⌥⇧→" · 34 of 74 · keys Alt+Shift+ArrowRight · focusable
+      ListItem "Start of line: ⌘←" · 35 of 74 · keys Meta+ArrowLeft · focusable
+      ListItem "End of line: ⌘→" · 36 of 74 · keys Meta+ArrowRight · focusable
+      ListItem "Select to start of line: ⇧⌘←" · 37 of 74 · keys Shift+Meta+ArrowLeft · focusable
+      ListItem "Select to end of line: ⇧⌘→" · 38 of 74 · keys Shift+Meta+ArrowRight · focusable
+      ListItem "Start of text: ⌘↑" · 39 of 74 · keys Meta+ArrowUp · focusable
+      ListItem "End of text: ⌘↓" · 40 of 74 · keys Meta+ArrowDown · focusable
+      ListItem "Select to start of text: ⇧⌘↑" · 41 of 74 · keys Shift+Meta+ArrowUp · focusable
+      ListItem "Select to end of text: ⇧⌘↓" · 42 of 74 · keys Shift+Meta+ArrowDown · focusable
+      ListItem "Delete previous character: ⌫" · 43 of 74 · keys Backspace · focusable
+      ListItem "Delete next character: ⌦" · 44 of 74 · keys Delete · focusable
+      ListItem "Delete previous word: ⌥⌫" · 45 of 74 · keys Alt+Backspace · focusable
+      ListItem "Delete next word: ⌥⌦" · 46 of 74 · keys Alt+Delete · focusable
+      ListItem "Delete to start of line: ⌘⌫" · 47 of 74 · keys Meta+Backspace · focusable
+      ListItem "New line or send: ↩" · 48 of 74 · keys Enter · focusable
+      ListItem "New line: ⇧↩" · 49 of 74 · keys Shift+Enter · focusable
+      ListItem "Nest list item: ⇥" · 50 of 74 · keys Tab · focusable
+      ListItem "Un-nest list item: ⇧⇥" · 51 of 74 · keys Shift+Tab · focusable
+      ListItem "Select all: ⌘A" · 52 of 74 · keys Meta+A · focusable
+      ListItem "Copy: ⌘C" · 53 of 74 · keys Meta+C · focusable
+      ListItem "Cut: ⌘X" · 54 of 74 · keys Meta+X · focusable
+      ListItem "Paste: ⌘V" · 55 of 74 · keys Meta+V · focusable
+      ListItem "Paste as plain text: ⇧⌘V" · 56 of 74 · keys Shift+Meta+V · focusable
+      ListItem "Undo: ⌘Z" · 57 of 74 · keys Meta+Z · focusable
+      ListItem "Redo: ⇧⌘Z" · 58 of 74 · keys Shift+Meta+Z · focusable
       Heading "Formatting" · level 3
-      ListItem "Bold: ⌘B" · 55 of 65 · keys Meta+B · focusable
-      ListItem "Italic: ⌘I" · 56 of 65 · keys Meta+I · focusable
-      ListItem "Strikethrough: ⇧⌘X" · 57 of 65 · keys Shift+Meta+X · focusable
-      ListItem "Inline code: ⌘E" · 58 of 65 · keys Meta+E · focusable
-      ListItem "Spoiler: not bound" · 59 of 65 · focusable
-      ListItem "Bulleted list: ⇧⌘8" · 60 of 65 · keys Shift+Meta+8 · focusable
-      ListItem "Numbered list: ⇧⌘7" · 61 of 65 · keys Shift+Meta+7 · focusable
-      ListItem "Quote: ⇧⌘9" · 62 of 65 · keys Shift+Meta+9 · focusable
-      ListItem "Code block: ⌥⇧⌘C" · 63 of 65 · keys Alt+Shift+Meta+C · focusable
+      ListItem "Bold: ⌘B" · 59 of 74 · keys Meta+B · focusable
+      ListItem "Italic: ⌘I" · 60 of 74 · keys Meta+I · focusable
+      ListItem "Strikethrough: ⇧⌘X" · 61 of 74 · keys Shift+Meta+X · focusable
+      ListItem "Inline code: ⌘E" · 62 of 74 · keys Meta+E · focusable
+      ListItem "Spoiler: not bound" · 63 of 74 · focusable
+      ListItem "Bulleted list: ⇧⌘8" · 64 of 74 · keys Shift+Meta+8 · focusable
+      ListItem "Numbered list: ⇧⌘7" · 65 of 74 · keys Shift+Meta+7 · focusable
+      ListItem "Quote: ⇧⌘9" · 66 of 74 · keys Shift+Meta+9 · focusable
+      ListItem "Code block: ⌥⇧⌘C" · 67 of 74 · keys Alt+Shift+Meta+C · focusable
+      ListItem "Add or edit link: ⌘K" · 68 of 74 · keys Meta+K · focusable
+      Heading "Blocks and menus" · level 3
+      ListItem "Move block up: ⌥⇧↑" · 69 of 74 · keys Alt+Shift+ArrowUp · focusable
+      ListItem "Move block down: ⌥⇧↓" · 70 of 74 · keys Alt+Shift+ArrowDown · focusable
+      ListItem "Duplicate block: ⌘D" · 71 of 74 · keys Meta+D · focusable
+      ListItem "Move to the formatting toolbar: ⌥F10" · 72 of 74 · keys Alt+F10 · focusable
       Heading "Application" · level 3
-      ListItem "Quit Kizuna: ⌘Q" · 64 of 65 · keys Meta+Q · focusable
-      ListItem "Open the Gallery: ⇧⌘G" · 65 of 65 · keys Shift+Meta+G · focusable
+      ListItem "Quit Kizuna: ⌘Q" · 73 of 74 · keys Meta+Q · focusable
+      ListItem "Open the Gallery: ⇧⌘G" · 74 of 74 · keys Shift+Meta+G · focusable

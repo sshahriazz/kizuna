@@ -24,6 +24,8 @@ use crate::{SelectFirst, SelectLast, SelectNext, SelectPrev};
 
 /// Key context of a vertical roving list (↑ ↓ Home End).
 pub const ROVING: &str = "Roving";
+/// Key context of a list moved by both ↑ ↓ and ← → (radio groups).
+const ROVING_BOTH: &str = "Roving RovingRow";
 /// Key context of a horizontal roving list (← → Home End).
 pub const ROVING_ROW: &str = "RovingRow";
 
@@ -252,8 +254,10 @@ impl RovingList {
 pub enum Axis {
     /// ↑ ↓ (lists, menus, the rail).
     Vertical,
-    /// ← → (radio groups, tabs, toolbars).
+    /// ← → (tabs, toolbars).
     Horizontal,
+    /// Both (radio groups, WAI-ARIA).
+    Both,
 }
 
 /// Called after the active item changed: `(view, index, window, cx)`.
@@ -292,6 +296,7 @@ where
         .key_context(match axis {
             Axis::Vertical => ROVING,
             Axis::Horizontal => ROVING_ROW,
+            Axis::Both => ROVING_BOTH,
         })
         .on_action(cx.listener(move |v, _: &SelectNext, w, cx| next(v, w, cx)))
         .on_action(cx.listener(move |v, _: &SelectPrev, w, cx| prev(v, w, cx)))

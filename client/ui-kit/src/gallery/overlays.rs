@@ -10,6 +10,7 @@ use gpui::{
 
 use super::{Gallery, para, subheading};
 use crate::button::{ButtonStyle, button, icon_button};
+use crate::icon::Icon;
 use crate::menu::{ContextMenu, MenuEvent, MenuItem};
 use crate::overlay::{
     Dialog, DialogAction, DialogEvent, Kind, Popover, Shape, Side, Slot, Toast, Toaster,
@@ -348,21 +349,31 @@ impl Gallery {
                 "New message",
                 None,
                 &d.new_button,
-                icon_button("new-message", "+", "New message", &d.new_button, &theme)
-                    .on_click(cx.listener(|g, _, _, cx| g.said("New message", cx))),
+                icon_button(
+                    "new-message",
+                    Icon::Plus,
+                    "New message",
+                    &d.new_button,
+                    &theme,
+                )
+                .on_click(cx.listener(|g, _, _, cx| g.said("New message", cx))),
             ))
             .child(tooltip(
                 "tip-help",
                 "Keyboard shortcuts",
                 help_keys,
                 &d.help_button,
-                icon_button("help", "?", "Keyboard shortcuts", &d.help_button, &theme)
-                    .aria_keyshortcuts(
-                        shortcuts::aria_keys(cx, "kit.shortcuts").unwrap_or_default(),
-                    )
-                    .on_click(cx.listener(|g, _, window, cx| {
-                        g.sheet.toggle(|g: &mut Self| &mut g.sheet, window, cx);
-                    })),
+                icon_button(
+                    "help",
+                    Icon::CircleQuestionMark,
+                    "Keyboard shortcuts",
+                    &d.help_button,
+                    &theme,
+                )
+                .aria_keyshortcuts(shortcuts::aria_keys(cx, "kit.shortcuts").unwrap_or_default())
+                .on_click(cx.listener(|g, _, window, cx| {
+                    g.sheet.toggle(|g: &mut Self| &mut g.sheet, window, cx);
+                })),
             ));
 
         let target = div()

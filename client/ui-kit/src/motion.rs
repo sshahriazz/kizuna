@@ -177,6 +177,65 @@ pub const SPRING_SNAPPY: SpringConfig = SpringConfig::new(500.0, 40.0, 1.0);
 pub const SPRING_GENTLE: SpringConfig = SpringConfig::new(220.0, 26.0, 1.0);
 pub const SPRING_BOUNCY: SpringConfig = SpringConfig::new(400.0, 18.0, 1.0);
 
+/// When the app's shared loop clock started.
+struct LoopEpoch(std::time::Instant);
+
+impl gpui::Global for LoopEpoch {}
+
+/// How far a looping animation (a spinner turn, a skeleton shimmer) is
+/// through its `period`, from 0.0 up to 1.0, on one clock shared by the
+/// whole app, so every loop on screen moves in step. Asks for the next
+/// frame. Under reduce motion it is always 0.0 (the loop's still start)
+/// and asks for nothing.
+pub fn loop_phase(period: Duration, window: &mut gpui::Window, cx: &mut gpui::App) -> f32 {
+    match phase_now(period, cx) {
+        Some(phase) => {
+            window.request_animation_frame();
+            phase
+        }
+        None => 0.0,
+    }
+}
+
+/// The shared loop clock's phase now; `None` under reduce motion.
+fn phase_now(period: Duration, cx: &mut gpui::App) -> Option<f32> {
+    if cx.reduce_motion() || period.is_zero() {
+        return None;
+    }
+    let now = cx.background_executor().now();
+    if !cx.has_global::<LoopEpoch>() {
+        cx.set_global(LoopEpoch(now));
+    }
+    let elapsed = now.saturating_duration_since(cx.global::<LoopEpoch>().0);
+    Some((elapsed.as_secs_f64() % period.as_secs_f64() / period.as_secs_f64()) as f32)
+}
+
+/// How many times `value` has changed since the element keyed `key` first
+/// showed it (0: never). Key a transition's animation with it, so a control
+/// animates when its value changes but not when it first appears.
+pub fn changes<T: PartialEq + Clone + 'static>(
+    key: impl Into<gpui::ElementId>,
+    value: &T,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> usize {
+    let state = window.use_keyed_state(key, cx, |_, _| (value.clone(), 0usize));
+    let (last, count) = state.read(cx).clone();
+    if last == *value {
+        return count;
+    }
+    state.update(cx, |s, _| *s = (value.clone(), count + 1));
+    count + 1
+}
+
+/// A spring as a duration and easing curve, for `with_animation` (an
+/// element that appears once rather than following a changing target).
+#[must_use]
+pub fn spring_curve(config: SpringConfig) -> gpui::Animation {
+    let (duration, easing) = gpui::sampled_easing(config, 0.001);
+    gpui::Animation::new(duration).with_easing(easing)
+}
+
 pub const SPRINGS: &[SpringToken] = &[
     SpringToken {
         name: "spring-snappy",
@@ -215,6 +274,24 @@ mod tests {
         assert!(EASE_ENTER.at(0.25) > 0.6);
         assert!(EASE_EXIT.at(0.5) < 0.2);
         assert!((EASE_LINEAR.at(0.3) - 0.3).abs() < 1e-3);
+    }
+
+    #[gpui::test]
+    fn loops_share_one_clock_and_stop_under_reduce_motion(cx: &mut gpui::TestAppContext) {
+        let phase =
+            |cx: &mut gpui::TestAppContext| cx.update(|cx| phase_now(LOOP, cx).unwrap_or(0.0));
+        let start = phase(cx);
+        cx.executor().advance_clock(LOOP / 4);
+        let later = phase(cx);
+        assert!(
+            (later - start - 0.25).abs() < 1e-3,
+            "a quarter period later: {start} → {later}"
+        );
+        cx.executor().advance_clock(LOOP * 3 / 4);
+        assert!((phase(cx) - start).abs() < 1e-3, "it loops");
+        cx.update(|cx| cx.set_reduce_motion(true));
+        cx.executor().advance_clock(LOOP / 3);
+        assert_eq!(phase(cx), 0.0, "still under reduce motion");
     }
 
     #[test]

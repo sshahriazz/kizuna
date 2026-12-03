@@ -31,11 +31,12 @@ def value(token, theme):
     return v if isinstance(v, str) else v.get(theme, v[THEMES[0]])
 
 
-semantic = [t for t in TOKENS["color"]["tokens"] if not t["name"].split("-")[-1].isdigit()]
+# Semantic tokens have a value per theme; scale steps have one value.
+semantic = [t for t in TOKENS["color"]["tokens"] if isinstance(t["value"], dict)]
 scales = {}
 for t in TOKENS["color"]["tokens"]:
     head, _, step = t["name"].rpartition("-")
-    if step.isdigit():
+    if step.isdigit() and isinstance(t["value"], str):
         scales.setdefault(head, []).append((step, t["value"]))
 
 # ── CSS variables per theme ────────────────────────────────────────────────
@@ -57,7 +58,8 @@ TEXT_ON = {"text-primary": "bg-app", "text-secondary": "bg-app", "text-muted": "
            "text-on-accent": "accent-solid", "mention-text": "mention-bg", "success-text": "bg-app",
            "warning-text": "bg-app", "danger-text": "bg-app", "text-on-danger": "danger-solid", "border-control": "bg-app", "focus-ring": "bg-app",
            "presence-online": "bg-sidebar", "presence-idle": "bg-sidebar", "presence-dnd": "bg-sidebar",
-           "presence-offline": "bg-sidebar"}
+           "presence-offline": "bg-sidebar",
+           **{f"avatar-{i}": "text-on-avatar" for i in range(1, 7)}}
 by_name = {t["name"]: t for t in semantic}
 rows = []
 for t in semantic:

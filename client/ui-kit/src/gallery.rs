@@ -18,7 +18,13 @@
 //!
 //! Overlays (slice 1.6): a menu button, a popover, a dialog, a sheet,
 //! toasts, tooltips and a context-menu target, all keyboard-operable.
+//!
+//! Components (slice 1.7): buttons, choices (checkboxes, switches, a radio
+//! group, tabs, a select), people (avatars, presence, unread) and status
+//! (banners, progress, spinners, skeletons, empty and error states,
+//! dividers), each in every state; the text fields gain error and disabled.
 
+mod components;
 mod overlays;
 
 use gpui::{
@@ -49,7 +55,7 @@ use crate::{
 };
 
 /// Gallery sections, in order (also the targets of the section index).
-pub const SECTIONS: [&str; 9] = [
+pub const SECTIONS: [&str; 13] = [
     "Colours",
     "Contrast",
     "Type",
@@ -59,6 +65,10 @@ pub const SECTIONS: [&str; 9] = [
     "Keyboard",
     "Text input",
     "Overlays",
+    "Buttons",
+    "Choices",
+    "People",
+    "Status",
 ];
 
 /// The demo list on the Keyboard page (type a letter to jump).
@@ -106,13 +116,21 @@ pub struct Gallery {
     search: Entity<TextEditor>,
     notes: Entity<TextEditor>,
     composer: Entity<TextEditor>,
+    /// A field that checks what is typed (error state).
+    channel: Entity<TextEditor>,
+    /// A field that can't be edited (disabled state).
+    workspace: Entity<TextEditor>,
+    /// The last channel name accepted.
+    created: Option<String>,
     /// The Overlays section.
     demo: overlays::Demo,
+    /// The component sections.
+    parts: components::Components,
     /// The last search submitted with Enter.
     searched: Option<String>,
     /// Messages sent from the composer, as markdown.
     sent: Vec<String>,
-    _fields: [Subscription; 2],
+    _fields: [Subscription; 3],
     /// Size class of the last render (read by tests).
     size_class: SizeClass,
     _appearance: Subscription,
@@ -178,7 +196,33 @@ impl Gallery {
                 .submit_on_enter(true)
                 .mentions(MockPeople)
         });
+        let channel = cx.new(|cx| {
+            TextEditor::single_line("Channel name", cx).placeholder("e.g. design-reviews")
+        });
+        let workspace = cx.new(|cx| {
+            let mut field = TextEditor::single_line("Workspace address", cx).disabled(true);
+            field.update_editor(cx, |e| e.insert_text("design-team.kizuna.example"));
+            field
+        });
         let fields = [
+            cx.subscribe(&channel, |view, field, event: &TextEditorEvent, cx| {
+                let name = field.read(cx).editor().plain_text();
+                let error = channel_name_error(&name).map(SharedString::from);
+                match event {
+                    TextEditorEvent::Submit => {
+                        view.created = error.is_none().then_some(name);
+                        field.update(cx, |f, cx| f.set_error(error, cx));
+                        cx.notify();
+                    }
+                    // Once shown, the error follows the text and clears
+                    // when it is fixed.
+                    TextEditorEvent::Changed => {
+                        if field.read(cx).error().is_some() {
+                            field.update(cx, |f, cx| f.set_error(error, cx));
+                        }
+                    }
+                }
+            }),
             cx.subscribe(&search, |view, field, event: &TextEditorEvent, cx| {
                 if *event == TextEditorEvent::Submit {
                     view.searched = Some(field.read(cx).editor().plain_text());
@@ -226,7 +270,11 @@ impl Gallery {
             search,
             notes,
             composer,
+            channel,
+            workspace,
+            created: None,
             demo: overlays::Demo::new(cx),
+            parts: components::Components::new(cx),
             searched: None,
             sent: Vec::new(),
             _fields: fields,
@@ -318,6 +366,9 @@ impl Gallery {
         if let Some(name) = self.demo.focused_name(window, cx) {
             return Some(name);
         }
+        if let Some(name) = self.parts.focused_name(window) {
+            return Some(name);
+        }
         if let Some(name) = self
             .inspector
             .as_ref()
@@ -344,6 +395,11 @@ impl Gallery {
             ("field:Search", self.search.read(cx).focus_handle()),
             ("field:Notes", self.notes.read(cx).focus_handle()),
             ("field:Message", self.composer.read(cx).focus_handle()),
+            ("field:Channel name", self.channel.read(cx).focus_handle()),
+            (
+                "field:Workspace address",
+                self.workspace.read(cx).focus_handle(),
+            ),
             ("root", &self.root_focus),
         ]
         .into_iter()
@@ -431,11 +487,28 @@ pub(crate) fn item(
     div().id(id).role(Role::ListItem).aria_label(label)
 }
 
+/// What is wrong with a new channel's name, if anything.
+#[must_use]
+pub fn channel_name_error(name: &str) -> Option<&'static str> {
+    if name.trim().is_empty() {
+        Some("Enter a name for the channel.")
+    } else if !name
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        Some("Use lowercase letters, numbers and hyphens, like design-reviews.")
+    } else {
+        None
+    }
+}
+
 /// Id of the help text under a field's heading.
 fn help_id(heading: &'static str) -> &'static str {
     match heading {
         "h-search" => "help-search",
         "h-notes" => "help-notes",
+        "h-channel" => "help-channel",
+        "h-workspace" => "help-workspace",
         _ => "help-composer",
     }
 }
@@ -669,6 +742,10 @@ impl Gallery {
             "h-keyboard",
             "h-text",
             "h-overlays",
+            "h-buttons",
+            "h-choices",
+            "h-people",
+            "h-status",
         ];
         div()
             .id(("section", index))
@@ -1150,6 +1227,28 @@ impl Gallery {
                 )
                 .child(sent),
             )
+            .child(
+                field(
+                    "h-channel",
+                    "With an error",
+                    "Press Enter to create the channel: lowercase letters, numbers and hyphens. Once an error shows, it updates as you type.",
+                    &self.channel,
+                )
+                .child(para(
+                    "created",
+                    self.created.as_ref().map_or_else(
+                        || "No channel created yet.".to_owned(),
+                        |name| format!("Created #{name}."),
+                    ),
+                    c.text_secondary,
+                )),
+            )
+            .child(field(
+                "h-workspace",
+                "Disabled",
+                "Only an owner can change the address. Tab skips it; screen readers still read it.",
+                &self.workspace,
+            ))
     }
 
     fn keyboard(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1479,6 +1578,7 @@ impl Render for Gallery {
         for list in [&mut self.themes, &mut self.index, &mut self.channels] {
             list.sync(window);
         }
+        self.parts.sync(window);
         // The theme switch's tab stop is the selected theme (unless it has focus).
         if self.themes.focused(window).is_none() {
             let current = theme::preference(cx);
@@ -1499,6 +1599,10 @@ impl Render for Gallery {
             self.section(6, &theme, self.keyboard(cx)),
             self.section(7, &theme, self.text_input(&theme)),
             self.section(8, &theme, self.overlays(cx)),
+            self.section(9, &theme, self.buttons(cx)),
+            self.section(10, &theme, self.choices(cx)),
+            self.section(11, &theme, self.people(cx)),
+            self.section(12, &theme, self.status(cx)),
         ];
         let wide = self.size_class == SizeClass::Wide;
         // Beside the content when wide, below it otherwise.
@@ -1557,13 +1661,23 @@ impl Render for Gallery {
                     .min_h_0()
                     .when(!wide, |d| d.flex_col())
                     .when(wide, |d| d.child(self.render_index(cx)))
-                    .child(content)
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .child(content)
+                            .child(crate::scroll::scrollbar("content-scrollbar", &self.scroll)),
+                    )
                     .children(inspector),
             )
             .children(self.demo.menu.render())
             .children(self.demo.popover.render())
             .children(self.demo.dialog.render())
             .children(self.demo.sheet.render())
+            .children(self.parts.select_menu.render())
             .children(self.sheet.render())
             .child(self.demo.toaster.clone())
     }
@@ -1737,7 +1851,7 @@ mod tests {
 
     /// Tabs forward until `name` has focus.
     fn tab_to(view: &Entity<Gallery>, cx: &mut VisualTestContext, name: &str) {
-        for _ in 0..60 {
+        for _ in 0..100 {
             if key(view, cx, "tab") == name {
                 return;
             }
@@ -1923,6 +2037,292 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_clicked_toast_still_leaves(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        tab_to(&view, cx, "overlay:toast");
+        activate(cx, "enter");
+        cx.run_until_parked();
+        let toast = cx.debug_bounds("toast-0").expect("shown");
+        // A click on its text (left of the buttons), then the pointer leaves.
+        let text = gpui::point(toast.left() + px(24.0), toast.center().y);
+        cx.simulate_mouse_move(text, None, gpui::Modifiers::none());
+        cx.simulate_click(text, gpui::Modifiers::none());
+        cx.simulate_mouse_move(
+            gpui::point(px(10.0), px(10.0)),
+            None,
+            gpui::Modifiers::none(),
+        );
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(8));
+        cx.run_until_parked();
+        assert!(
+            view.read_with(cx, |g, cx| g.demo.toaster.read(cx).messages().is_empty()),
+            "a click does not pause it for good"
+        );
+    }
+
+    /// The Gallery in a window tall enough to show every section at once
+    /// (so the pointer can reach anything).
+    fn open_tall(cx: &mut TestAppContext) -> (Entity<Gallery>, &mut VisualTestContext) {
+        let (view, cx) = open(cx, 1200.0);
+        cx.simulate_resize(size(px(1200.0), px(20_000.0)));
+        cx.run_until_parked();
+        (view, cx)
+    }
+
+    fn parts<R>(
+        view: &Entity<Gallery>,
+        cx: &mut VisualTestContext,
+        f: impl FnOnce(&components::Components) -> R,
+    ) -> R {
+        view.read_with(cx, |g, _| f(&g.parts))
+    }
+
+    /// Lets time pass and draws the next frame.
+    fn wait(cx: &mut VisualTestContext, ms: u64) {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn buttons_work_by_keyboard_and_disabled_or_loading_ones_ignore_presses(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) = open_tall(cx);
+        let pressed = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            parts(view, cx, |p| p.pressed.as_ref().map(ToString::to_string)).unwrap_or_default()
+        };
+        tab_to(&view, cx, "button:Send");
+        activate(cx, "enter");
+        assert_eq!(pressed(&view, cx), "Pressed Send");
+        assert_eq!(key(&view, cx, "tab"), "button:Cancel");
+        activate(cx, "space");
+        assert_eq!(pressed(&view, cx), "Pressed Cancel");
+
+        // Disabled: a click does nothing and does not focus it.
+        let archive = cx.debug_bounds("btn-archive").expect("drawn");
+        cx.simulate_click(archive.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(pressed(&view, cx), "Pressed Cancel");
+        assert_ne!(focused(&view, cx), "button:Archive");
+
+        // Loading: busy until the save is done; a press meanwhile does
+        // nothing (it would start the wait again) and focus stays.
+        tab_to(&view, cx, "button:Save changes");
+        activate(cx, "enter");
+        assert!(parts(&view, cx, |p| p.saving));
+        assert_eq!(pressed(&view, cx), "Saving…");
+        wait(cx, components::SAVE_TIME.as_millis() as u64 / 2);
+        activate(cx, "enter");
+        assert_eq!(focused(&view, cx), "button:Save changes");
+        wait(cx, components::SAVE_TIME.as_millis() as u64 / 2 + 10);
+        assert!(!parts(&view, cx, |p| p.saving));
+        assert_eq!(pressed(&view, cx), "Saved");
+    }
+
+    #[gpui::test]
+    fn choices_toggle_and_select_by_keyboard(cx: &mut TestAppContext) {
+        use crate::choice::Check;
+        let (view, cx) = open(cx, 1200.0);
+        let all = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            parts(view, cx, components::Components::all_value)
+        };
+        assert_eq!(all(&view, cx), Check::Mixed, "one of three is on");
+        tab_to(&view, cx, "check:All notifications");
+        activate(cx, "space");
+        assert_eq!(all(&view, cx), Check::On, "mixed turns everything on");
+        activate(cx, "space");
+        assert_eq!(all(&view, cx), Check::Off);
+        assert_eq!(key(&view, cx, "tab"), "check:Mentions");
+        activate(cx, "space");
+        assert_eq!(parts(&view, cx, |p| p.kinds_on), [true, false, false]);
+        assert_eq!(all(&view, cx), Check::Mixed);
+
+        tab_to(&view, cx, "switch:Compact mode");
+        activate(cx, "space");
+        assert!(parts(&view, cx, |p| p.compact_on));
+
+        // A radio group is one stop; ↑ ↓ and ← → move and select, wrapping.
+        assert_eq!(key(&view, cx, "tab"), "switch:Show presence");
+        assert_eq!(key(&view, cx, "tab"), "display:Comfortable");
+        assert_eq!(
+            walk(&view, cx, "down", 2),
+            ["display:Compact", "display:Minimal"]
+        );
+        assert_eq!(key(&view, cx, "right"), "display:Comfortable");
+        assert_eq!(key(&view, cx, "left"), "display:Minimal");
+        assert_eq!(parts(&view, cx, |p| p.display_selected), 2);
+
+        // Tabs follow focus with ← →; ↑ ↓ are not theirs.
+        assert_eq!(key(&view, cx, "tab"), "tab:Messages");
+        assert_eq!(key(&view, cx, "right"), "tab:Files");
+        assert_eq!(key(&view, cx, "down"), "tab:Files");
+        assert_eq!(parts(&view, cx, |p| p.tab_selected), 1);
+        // Shift-Tab comes back to the chosen radio.
+        assert_eq!(key(&view, cx, "shift-tab"), "display:Minimal");
+
+        // The select opens its menu; the pick closes it and focus returns.
+        tab_to(&view, cx, "select:Notifications");
+        activate(cx, "enter");
+        assert!(parts(&view, cx, |p| p.select_menu.is_open()));
+        cx.simulate_keystrokes("end");
+        activate(cx, "enter");
+        assert_eq!(parts(&view, cx, |p| p.notify), 2);
+        assert!(!parts(&view, cx, |p| p.select_menu.is_open()));
+        assert_eq!(focused(&view, cx), "select:Notifications");
+    }
+
+    #[gpui::test]
+    fn disabled_controls_ignore_the_pointer_and_typing(cx: &mut TestAppContext) {
+        let (view, cx) = open_tall(cx);
+        let before = parts(&view, cx, |p| p.presence_on);
+        for selector in ["cb-locked", "sw-cellular", "field:Workspace address"] {
+            let at = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(at, gpui::Modifiers::none());
+            cx.run_until_parked();
+            let name = focused(&view, cx);
+            assert!(
+                ![
+                    "check:Direct messages",
+                    "switch:Sync over cellular",
+                    "field:Workspace address"
+                ]
+                .contains(&name.as_str()),
+                "{selector} took focus"
+            );
+        }
+        cx.simulate_input("typed");
+        cx.run_until_parked();
+        let address = view.read_with(cx, |g, cx| g.workspace.read(cx).editor().plain_text());
+        assert_eq!(address, "design-team.kizuna.example");
+        assert_eq!(parts(&view, cx, |p| p.presence_on), before);
+    }
+
+    #[gpui::test]
+    fn a_field_shows_its_error_and_clears_it_once_fixed(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        let error = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |g, cx| {
+                g.channel.read(cx).error().map(ToString::to_string)
+            })
+        };
+        tab_to(&view, cx, "field:Channel name");
+        cx.simulate_input("Design Team");
+        assert_eq!(error(&view, cx), None, "no error while typing at first");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(
+            error(&view, cx).as_deref(),
+            Some("Use lowercase letters, numbers and hyphens, like design-reviews.")
+        );
+        assert_eq!(view.read_with(cx, |g, _| g.created.clone()), None);
+        // Once shown, the error follows the text.
+        for _ in 0.."Design Team".len() {
+            cx.simulate_keystrokes("backspace");
+        }
+        cx.run_until_parked();
+        assert_eq!(
+            error(&view, cx).as_deref(),
+            Some("Enter a name for the channel.")
+        );
+        cx.simulate_input("design-team");
+        cx.run_until_parked();
+        assert_eq!(error(&view, cx), None);
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(
+            view.read_with(cx, |g, _| g.created.clone()).as_deref(),
+            Some("design-team")
+        );
+    }
+
+    #[gpui::test]
+    fn loops_and_transitions_stand_still_under_reduce_motion(cx: &mut TestAppContext) {
+        let (view, cx) = open_tall(cx);
+        let shimmer =
+            |cx: &mut VisualTestContext| cx.debug_bounds("skeleton-shimmer").map(|b| b.origin.x);
+        let knob =
+            |cx: &mut VisualTestContext| cx.debug_bounds("sw-compact-knob").expect("knob").origin.x;
+
+        // With motion: the shimmer sweeps, the bar sweeps, the knob slides.
+        let x0 = shimmer(cx).expect("shimmer drawn");
+        assert!(cx.debug_bounds("progress-sweep").is_some());
+        wait(cx, 300);
+        assert_ne!(shimmer(cx), Some(x0), "the shimmer moves");
+        tab_to(&view, cx, "switch:Compact mode");
+        let off = knob(cx);
+        activate(cx, "space");
+        wait(cx, 30);
+        let moving = knob(cx);
+        assert!(
+            moving > off && moving < off + px(12.0),
+            "mid-slide: {moving:?}"
+        );
+        wait(cx, 1000);
+        assert_eq!(knob(cx), off + px(12.0), "settles on");
+
+        // Reduce motion: no shimmer or sweep, and the knob jumps.
+        cx.update(|window, cx| {
+            cx.set_reduce_motion(true);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        assert_eq!(shimmer(cx), None, "skeletons stand still");
+        assert!(cx.debug_bounds("progress-sweep").is_none());
+        activate(cx, "space");
+        assert_eq!(knob(cx), off, "the knob jumps straight back");
+    }
+
+    #[gpui::test]
+    fn the_scrollbar_drags_jumps_and_takes_the_wheel(cx: &mut TestAppContext) {
+        use gpui::{Modifiers, MouseButton};
+        let (view, cx) = open(cx, 1200.0);
+        let handle = view.read_with(cx, |g, _| g.scroll.clone());
+        let bounds = handle.bounds();
+        let viewport = f32::from(bounds.size.height);
+        let max = f32::from(handle.max_offset().y);
+        let scrolled = || -f32::from(handle.offset().y);
+        let (top, height) = crate::scroll::thumb(viewport, max, 0.0).expect("the page overflows");
+        let x = bounds.right() - px(5.0);
+        let on_thumb = gpui::point(x, bounds.top() + px(top + height / 2.0));
+
+        // Drag the thumb down 100 px: the page follows.
+        cx.simulate_mouse_move(on_thumb, None, Modifiers::none());
+        cx.simulate_mouse_down(on_thumb, MouseButton::Left, Modifiers::none());
+        let to = gpui::point(x, on_thumb.y + px(100.0));
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        let expected = crate::scroll::scrolled_for(viewport, max, 100.0);
+        assert!(
+            (scrolled() - expected).abs() < 1.0,
+            "{} vs {expected}",
+            scrolled()
+        );
+
+        // A press near the bottom of the track jumps (almost) to the end.
+        let near_end = gpui::point(x, bounds.bottom() - px(4.0));
+        cx.simulate_mouse_move(near_end, None, Modifiers::none());
+        cx.simulate_mouse_down(near_end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(near_end, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        assert!(scrolled() > max * 0.95, "jumped to {} of {max}", scrolled());
+
+        // The wheel over the bar scrolls the page too.
+        let before = scrolled();
+        cx.simulate_event(gpui::ScrollEvent {
+            position: near_end,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(300.0))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        assert!(scrolled() < before - 200.0, "{before} → {}", scrolled());
+        assert_eq!(focused(&view, cx), "root", "the bar never takes focus");
+    }
+
+    #[gpui::test]
     fn tooltips_show_on_keyboard_focus_and_esc_hides_them(cx: &mut TestAppContext) {
         let (view, cx) = open(cx, 1200.0);
         assert_eq!(cx.debug_bounds("tooltip"), None);
@@ -1992,6 +2392,7 @@ mod tests {
             "field:Search",
             "field:Notes",
             "field:Message",
+            "field:Channel name",
             "overlay:menu",
             "overlay:popover",
             "overlay:dialog",
@@ -2001,6 +2402,28 @@ mod tests {
             "overlay:new",
             "overlay:help",
             "overlay:target",
+            // Disabled controls (Archive, the bell, Direct messages, Sync
+            // over cellular, the workspace field) are skipped.
+            "button:Send",
+            "button:Cancel",
+            "button:Skip",
+            "button:Delete channel",
+            "button:Reply",
+            "button:Save changes",
+            "icon:Search",
+            "icon:Settings",
+            "check:All notifications",
+            "check:Mentions",
+            "check:Replies",
+            "check:Reactions",
+            "switch:Compact mode",
+            "switch:Show presence",
+            "display:Comfortable",
+            "tab:Messages",
+            "select:Notifications",
+            "status:Retry now",
+            "status:Write a message",
+            "status:Try again",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -2025,6 +2448,7 @@ mod tests {
             "field:Search",
             "field:Notes",
             "field:Message",
+            "field:Channel name",
             "overlay:menu",
             "overlay:popover",
             "overlay:dialog",
@@ -2034,6 +2458,28 @@ mod tests {
             "overlay:new",
             "overlay:help",
             "overlay:target",
+            // Disabled controls (Archive, the bell, Direct messages, Sync
+            // over cellular, the workspace field) are skipped.
+            "button:Send",
+            "button:Cancel",
+            "button:Skip",
+            "button:Delete channel",
+            "button:Reply",
+            "button:Save changes",
+            "icon:Search",
+            "icon:Settings",
+            "check:All notifications",
+            "check:Mentions",
+            "check:Replies",
+            "check:Reactions",
+            "switch:Compact mode",
+            "switch:Show presence",
+            "display:Comfortable",
+            "tab:Messages",
+            "select:Notifications",
+            "status:Retry now",
+            "status:Write a message",
+            "status:Try again",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -2074,7 +2520,7 @@ mod tests {
             walk(&view, cx, "down", 2),
             ["section:Contrast", "section:Type"]
         );
-        assert_eq!(key(&view, cx, "end"), "section:Overlays");
+        assert_eq!(key(&view, cx, "end"), "section:Status");
         assert_eq!(key(&view, cx, "m"), "section:Motion", "type-ahead");
         assert_eq!(key(&view, cx, "home"), "section:Colours");
         assert_eq!(

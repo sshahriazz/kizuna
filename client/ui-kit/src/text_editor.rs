@@ -965,6 +965,10 @@ pub struct TextEditor {
     popup_z: usize,
     overlay_z: usize,
     toolbar_z: usize,
+    /// What is wrong with the value (shown under the field, announced).
+    error: Option<SharedString>,
+    /// Greyed out, skipped by Tab, not editable.
+    disabled: bool,
 }
 
 impl EventEmitter<TextEditorEvent> for TextEditor {}
@@ -1006,6 +1010,8 @@ impl TextEditor {
             popup_z: 0,
             overlay_z: 0,
             toolbar_z: 0,
+            error: None,
+            disabled: false,
         }
     }
 
@@ -1047,6 +1053,47 @@ impl TextEditor {
     pub fn submit_on_enter(mut self, on: bool) -> Self {
         self.submit_on_enter = on;
         self
+    }
+
+    /// Shows `error` under the field (`danger` border, `danger.text`
+    /// message, announced to screen readers), or clears it.
+    pub fn set_error(&mut self, error: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.error != error {
+            self.error = error;
+            cx.notify();
+        }
+    }
+
+    #[must_use]
+    pub fn error(&self) -> Option<&SharedString> {
+        self.error.as_ref()
+    }
+
+    /// Greys the field out (40 %, `not-allowed`): not editable, skipped by
+    /// Tab, announced as unavailable. Focus inside it moves on.
+    pub fn set_disabled(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled == disabled {
+            return;
+        }
+        self.disabled = disabled;
+        if disabled && self.focus.contains_focused(window, cx) {
+            window.focus_next(cx);
+        }
+        self.popup = None;
+        self.overlay = None;
+        cx.notify();
+    }
+
+    /// Starts disabled (see [`Self::set_disabled`]).
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    #[must_use]
+    pub fn is_disabled(&self) -> bool {
+        self.disabled
     }
 
     /// Height in lines when (nearly) empty.
@@ -1668,17 +1715,40 @@ impl Render for TextEditor {
             Role::TextInput
         };
         let (runs, selection) = self.a11y_runs();
+        let (disabled, invalid) = (self.disabled, self.error.is_some());
+        let error_line = self.error.clone().map(|error| {
+            div()
+                .id("text-editor-error")
+                .role(Role::Alert)
+                .aria_label(error.clone())
+                .flex()
+                .items_center()
+                .gap(px(space::S1_5))
+                .pt(px(space::S1))
+                .type_style(&typography::SMALL)
+                .text_color(c.danger_text)
+                .child(crate::icon::icon(crate::icon::Icon::CircleAlert, c.danger))
+                .child(error)
+        });
         let editor = div()
             .id("text-editor")
             .key_context(CONTEXT)
-            .track_focus(&self.focus)
+            .when(!disabled, |d| d.track_focus(&self.focus))
             .role(role)
             .aria_label(self.label.clone())
+            .when_some(self.error.clone(), |d, error| d.aria_description(error))
             .aria_value(SharedString::from(self.editor.plain_text()))
             .when(!self.placeholder.is_empty(), |d| {
                 d.aria_placeholder(self.placeholder.clone())
             })
             .a11y_synthetic_children(move |builder| {
+                let node = builder.parent_node();
+                if disabled {
+                    node.set_disabled();
+                }
+                if invalid {
+                    node.set_invalid(gpui::accesskit::Invalid::True);
+                }
                 a11y_children(builder, runs, selection);
                 menus::a11y_popup(builder, popup_a11y.as_ref(), config.rich);
             })
@@ -1842,7 +1912,9 @@ impl Render for TextEditor {
             })
             .rounded(px(if config.rich { radius::LG } else { radius::MD }))
             .border_1()
-            .border_color(if focused {
+            .border_color(if invalid {
+                c.danger
+            } else if focused {
                 c.focus_ring
             } else {
                 c.border_control
@@ -1852,13 +1924,27 @@ impl Render for TextEditor {
             .text_color(c.text_primary)
             .when(focused, |d| d.shadow(focus_shadow))
             .child(EditorElement { view: cx.entity() })
-            .children(handles);
+            .children(handles)
+            .when(disabled, |d| {
+                // Greyed out; the cover takes the pointer so nothing inside
+                // reacts.
+                d.opacity(0.4).child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .cursor(CursorStyle::OperationNotAllowed),
+                )
+            });
         // Menus and dialogs sit beside the editor box, not inside it, so
         // their keys never reach the editor's bindings.
+        let label = self.label.clone();
         div()
+            .debug_selector(move || format!("field:{label}"))
             .relative()
             .w_full()
             .child(editor)
+            .children(error_line)
             .children(popup)
             .children(toolbar)
             .children(overlay)

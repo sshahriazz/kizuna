@@ -215,6 +215,14 @@ semantic_colors! {
     bg_sidebar_translucent "bg-sidebar-translucent" [with_alpha(NEUTRAL.at(50), 0xcc), with_alpha(INK[0], 0xb3), BLACK] "Sidebar and rail over window vibrancy (macOS Blurred / Windows Mica); opaque fallback = bg-sidebar.";
     scrim "scrim" [with_alpha(INK[0], 0x66), with_alpha(BLACK, 0x99), with_alpha(BLACK, 0xcc)] "Backdrop behind modals (level 4).";
     rim_light "rim-light" [with_alpha(WHITE, 0x00), with_alpha(WHITE, 0x0f), with_alpha(WHITE, 0x1a)] "Top-edge highlight on raised dark surfaces.";
+    avatar_1 "avatar-1" [0x9f4d48ff, 0x9f4d48ff, 0x70312eff] "Avatar fallback (red): initials in text-on-avatar, picked from the user ID.";
+    avatar_2 "avatar-2" [0x915c08ff, 0x915c08ff, 0x663d00ff] "Avatar fallback (amber): initials in text-on-avatar, picked from the user ID.";
+    avatar_3 "avatar-3" [0x3b793fff, 0x3b793fff, 0x245427ff] "Avatar fallback (green): initials in text-on-avatar, picked from the user ID.";
+    avatar_4 "avatar-4" [0x007b82ff, 0x007b82ff, 0x00555bff] "Avatar fallback (teal): initials in text-on-avatar, picked from the user ID.";
+    avatar_5 "avatar-5" [0x3a6aa7ff, 0x3a6aa7ff, 0x234877ff] "Avatar fallback (blue): initials in text-on-avatar, picked from the user ID.";
+    avatar_6 "avatar-6" [0x7c5598ff, 0x7c5598ff, 0x56386cff] "Avatar fallback (violet): initials in text-on-avatar, picked from the user ID.";
+    text_on_avatar "text-on-avatar" [WHITE, WHITE, WHITE] "Initials on avatar-1 to avatar-6 (≥5:1; ≥8.5:1 in high contrast).";
+    shimmer "shimmer" [with_alpha(WHITE, 0x99), with_alpha(WHITE, 0x0f), with_alpha(WHITE, 0x1a)] "The highlight that sweeps over skeleton blocks (bg-hover) while loading.";
 }
 
 /// One shadow layer: offset, blur, spread, colour (RGB) with its alpha.

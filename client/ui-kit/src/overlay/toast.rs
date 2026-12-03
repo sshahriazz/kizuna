@@ -11,13 +11,14 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Anchor, Animation, AnimationExt, App, Context, FocusHandle, InteractiveElement, IntoElement,
+    Anchor, AnimationExt, App, Context, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window,
     accesskit, anchored, deferred, div, point, px,
 };
 
 use super::TOASTS;
 use crate::button::{ButtonStyle, button, icon_button};
+use crate::icon::Icon;
 use crate::motion;
 use crate::theme::ActiveTheme;
 use crate::tokens::{Elevation, radius, space};
@@ -91,7 +92,6 @@ struct Shown {
     toast: Toast,
     action: FocusHandle,
     close: FocusHandle,
-    container: FocusHandle,
     /// When it closes by itself (`None`: never, an error).
     until: Option<Instant>,
     hovered: bool,
@@ -122,7 +122,6 @@ impl Toaster {
             toast,
             action: cx.focus_handle().tab_stop(true),
             close: cx.focus_handle().tab_stop(true),
-            container: cx.focus_handle(),
             until,
             hovered: false,
         });
@@ -187,8 +186,10 @@ impl Toaster {
             if until > now {
                 return true;
             }
-            // Paused while the pointer or keyboard focus is on it.
-            if s.hovered || s.container.contains_focused(window, cx) {
+            // Paused while the pointer or keyboard focus is on it. Only
+            // its buttons take focus: a click on the text must not pause it
+            // for good.
+            if s.hovered || s.action.is_focused(window) || s.close.is_focused(window) {
                 s.until = Some(now + AFTER_PAUSE);
                 return true;
             }
@@ -231,7 +232,6 @@ impl Toaster {
         div()
             .id(("toast", id))
             .debug_selector(move || format!("toast-{id}"))
-            .track_focus(&s.container)
             .role(role)
             .aria_label(s.toast.message.clone())
             .a11y_synthetic_children(move |b| b.parent_node().set_live(live))
@@ -241,44 +241,56 @@ impl Toaster {
                 }
             }))
             .occlude()
+            .relative()
             .flex()
-            .items_center()
-            .gap(px(space::S2))
             .w(px(360.0))
             .max_w_full()
-            .pl(px(space::S3))
-            .pr(px(space::S1))
-            .py(px(space::S1))
+            .overflow_hidden()
             .rounded(px(radius::LG))
             .border_1()
             .border_color(c.border_subtle)
-            .border_l_4()
-            .border_color(bar)
             .bg(c.bg_overlay)
             .text_color(c.text_primary)
             .shadow(theme.shadow(Elevation::Overlay))
+            // The tone bar, full height on the left.
+            .child(div().flex_none().w(px(4.0)).bg(bar))
             .child(
                 div()
                     .flex_1()
-                    .py(px(space::S1_5))
-                    .type_style(&typography::BODY)
-                    .child(s.toast.message.clone()),
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::S2))
+                    .pl(px(space::S3))
+                    .pr(px(space::S1))
+                    .py(px(space::S1))
+                    .child(
+                        // Wraps instead of running out of the toast.
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .py(px(space::S1_5))
+                            .type_style(&typography::BODY)
+                            .child(s.toast.message.clone()),
+                    )
+                    .children(action.map(|a| a.flex_none()))
+                    .child(
+                        icon_button(
+                            ("toast-close", id),
+                            Icon::X,
+                            "Dismiss notification",
+                            &s.close,
+                            &theme,
+                        )
+                        .flex_none()
+                        .on_click(cx.listener(move |t, _, _, cx| t.dismiss(id, cx))),
+                    ),
             )
-            .children(action)
-            .child(
-                icon_button(
-                    ("toast-close", id),
-                    "×",
-                    "Dismiss notification",
-                    &s.close,
-                    &theme,
-                )
-                .on_click(cx.listener(move |t, _, _, cx| t.dismiss(id, cx))),
-            )
+            // Rises into place and settles softly.
             .with_animation(
                 ("toast-enter", id),
-                Animation::new(motion::BASE).with_easing(motion::EASE_ENTER.easing()),
-                |d, t| d.opacity(t).mt(px(16.0 * (1.0 - t))),
+                motion::spring_curve(motion::SPRING_GENTLE),
+                |d, t| d.opacity(t.min(1.0)).top(px(16.0 * (1.0 - t))),
             )
     }
 }

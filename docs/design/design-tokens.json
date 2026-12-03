@@ -667,6 +667,78 @@
      "high-contrast": "#ffffff1a"
     },
     "usage": "Top-edge highlight on raised dark surfaces."
+   },
+   {
+    "name": "avatar-1",
+    "value": {
+     "light": "#9f4d48",
+     "dark": "#9f4d48",
+     "high-contrast": "#70312e"
+    },
+    "usage": "Avatar fallback (red): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "avatar-2",
+    "value": {
+     "light": "#915c08",
+     "dark": "#915c08",
+     "high-contrast": "#663d00"
+    },
+    "usage": "Avatar fallback (amber): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "avatar-3",
+    "value": {
+     "light": "#3b793f",
+     "dark": "#3b793f",
+     "high-contrast": "#245427"
+    },
+    "usage": "Avatar fallback (green): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "avatar-4",
+    "value": {
+     "light": "#007b82",
+     "dark": "#007b82",
+     "high-contrast": "#00555b"
+    },
+    "usage": "Avatar fallback (teal): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "avatar-5",
+    "value": {
+     "light": "#3a6aa7",
+     "dark": "#3a6aa7",
+     "high-contrast": "#234877"
+    },
+    "usage": "Avatar fallback (blue): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "avatar-6",
+    "value": {
+     "light": "#7c5598",
+     "dark": "#7c5598",
+     "high-contrast": "#56386c"
+    },
+    "usage": "Avatar fallback (violet): initials in text-on-avatar, picked from the user ID."
+   },
+   {
+    "name": "text-on-avatar",
+    "value": {
+     "light": "#ffffff",
+     "dark": "#ffffff",
+     "high-contrast": "#ffffff"
+    },
+    "usage": "Initials on avatar-1 to avatar-6 (≥5:1; ≥8.5:1 in high contrast)."
+   },
+   {
+    "name": "shimmer",
+    "value": {
+     "light": "#ffffff99",
+     "dark": "#ffffff0f",
+     "high-contrast": "#ffffff1a"
+    },
+    "usage": "The highlight that sweeps over skeleton blocks (bg-hover) while loading."
    }
   ]
  },

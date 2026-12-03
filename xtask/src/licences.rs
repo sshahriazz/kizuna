@@ -29,13 +29,15 @@ const BINARIES: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Non-crate software embedded in a binary: (binary, name, version, SPDX, source, licence file).
-const BUNDLED: &[(&str, &str, &str, &str, &str, &str)] = &[
+/// Non-crate software embedded in a binary: (binary, name, version, SPDX,
+/// licence name, source, licence file).
+const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
     (
         "kizuna-desktop",
         "Inter (font)",
         "4.1",
         "OFL-1.1",
+        "SIL Open Font License 1.1",
         "https://github.com/rsms/inter",
         "client/ui-kit/assets/fonts/Inter-OFL.txt",
     ),
@@ -44,14 +46,24 @@ const BUNDLED: &[(&str, &str, &str, &str, &str, &str)] = &[
         "JetBrains Mono (font)",
         "2.304",
         "OFL-1.1",
+        "SIL Open Font License 1.1",
         "https://github.com/JetBrains/JetBrainsMono",
         "client/ui-kit/assets/fonts/JetBrainsMono-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Lucide (icons)",
+        "1.87.0",
+        "ISC",
+        "ISC License",
+        "https://github.com/lucide-icons/lucide",
+        "client/ui-kit/assets/icons/LICENSE.txt",
     ),
 ];
 
 /// Adds [`BUNDLED`] assets of `binary` to its notices, keeping everything sorted.
 fn add_bundled(root: &Path, notices: &mut Notices) -> Result<()> {
-    for &(binary, name, version, license, repository, file) in BUNDLED {
+    for &(binary, name, version, license, license_name, repository, file) in BUNDLED {
         if binary != notices.binary {
             continue;
         }
@@ -61,7 +73,7 @@ fn add_bundled(root: &Path, notices: &mut Notices) -> Result<()> {
             .to_owned();
         notices.texts.push(LicenceText {
             id: license.to_owned(),
-            name: "SIL Open Font License 1.1".to_owned(),
+            name: license_name.to_owned(),
             text,
         });
         notices.crates.push(CrateNotice {
