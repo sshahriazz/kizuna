@@ -102,7 +102,7 @@ Phase numbers refer to §9.
 | | Voice channels / huddles / screen share | 17 (optional) |
 | **Messaging** | Real-time send/receive, history, virtualized scroll | 6 |
 | | Optimistic send, retry, idempotency, offline outbox | 6 |
-| | Composer with minimal and power modes, markdown (lists, quotes, code blocks with highlighting and copy), drafts, message grouping (§6.5) | 6 |
+| | Notion-style composer: markdown as you type, `/` commands, formatted paste, drafts synced across devices, code blocks with highlighting and copy, message grouping (§6.5) | 1, 6 |
 | | Edit (with history), delete, reply, reactions, mentions, pins | 7 |
 | | Saved items, reminders, scheduled messages | 7 |
 | **Conversations** | DMs, group DMs, threads, threads inbox | 9 |
@@ -149,7 +149,7 @@ Phase numbers refer to §9.
 6. **Observable by default.** Every Command carries a trace context. Every actor exports mailbox depth, processing time and restart counts. If we cannot see it, it is not done.
 7. **Backpressure everywhere.** Queues are bounded. Slow consumers get told to resync, not buffered without limit. When overloaded we shed load early and by priority.
 8. **Every slice is visible, testable and has UI.** No phase is "backend only". Even the actor kernel ships with a UI (the System Console).
-9. **Open source only, no strings attached.** Every library and every piece of infrastructure must be free, OSI-approved open source with no paid tier needed for the features we use. Linked Rust crates must be permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CC0). `cargo-deny` enforces this in CI and rejects GPL, AGPL, SSPL, BSL and commercial licences. Infrastructure runs as separate, unmodified services, and permissive licences are preferred there too. The approved list is in Architecture §2.2.
+9. **Open source only, no strings attached.** Every library and every piece of infrastructure must be free, OSI-approved open source with no paid tier needed for the features we use. Linked Rust crates must be permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CC0), MPL-2.0 or AGPL. `cargo-deny` enforces this in CI and rejects GPL, LGPL, SSPL, BUSL and commercial licences. Infrastructure runs as separate, unmodified services, and permissive licences are preferred there too. The approved list is in Architecture §2.2.
 10. **Durable work goes through the job system, never through `tokio::spawn`.** Anything that must happen *eventually*, even across crashes and deploys (exports, erasure, retention, thumbnails, scheduled messages, reminders, webhooks, re-indexing), is a **durable job** enqueued *in the same database transaction* as the change that caused it. This is the Oban model, implemented with Apalis + apalis-postgres (Architecture §7).
 11. **Accessible and keyboard-first, from the first component.** Every control is reachable and operable by keyboard alone, has a visible focus, and exposes a role, label and state to screen readers (VoiceOver, Narrator/NVDA, Orca) through GPUI's AccessKit support. This is tested automatically (focus-order walks and accessibility-tree snapshots in CI), never retrofitted.
 
@@ -376,27 +376,44 @@ Every screen has these states: **loading (skeleton) · empty · populated · err
 
 ### 6.5 Composer and message formatting
 
-The composer has two modes over **one document model**. Switching modes never loses or changes content.
+The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdown markers left on screen. Typing markdown formats as you go, `/` opens commands, and paste keeps formatting from wherever it came from. The same editor, configured down, backs every text field in the app (single-line search, plain multi-line notes).
 
-**Document model.** The composer edits a *Kizuna markdown AST v1* (`messages.body_format = 1`, Database doc). It is not HTML and never becomes HTML: the server parses and validates the AST (node allowlist, nesting depth ≤ 3, length limits), and clients render AST nodes directly to GPUI elements.
+**Document model.**
+- While editing, the draft is a **Loro** rich-text document (`client/rich-text`): one text with inline marks (bold, italic, strike, code, spoiler, link) and block types carried on each line break (paragraph, bulleted or numbered list nested to 3 levels, quote, code block with language). A mention is one object character carrying `kind`, `id` and `label`.
+- Loro gives stable cursors, undo that restores the caret, and mergeable updates, so a draft typed offline on two devices merges into one (6.4).
+- On send the draft becomes the wire format, *Kizuna markdown AST v1* (`messages.body_format = 1`, Database doc). The server parses and validates the AST (node allowlist, nesting depth ≤ 3, length limits); clients render AST nodes directly to GPUI elements. It is never HTML.
 
-| Supported in v1 | Typed as | Shortcut |
+| Supported in v1 | Typed as (converts as you type) | Shortcut |
 |---|---|---|
 | Bold · italic · strikethrough · inline code | `**b**` `_i_` `~~s~~` `` `c` `` | ⌘B · ⌘I · ⌘⇧X · ⌘E |
-| Link | paste a URL, `[text](url)`, or select text and paste a URL | ⌘⇧U |
-| Bulleted list · numbered list (nested to 3 levels) | `- ` / `* ` · `1. ` at line start | ⌘⇧8 · ⌘⇧7 |
+| Spoiler | `\|\|text\|\|` | `/spoiler` (no default key) |
+| Link | select text and paste a URL, or paste `[text](url)` | ⌘K (1.5) |
+| Bulleted list · numbered list (nested to 3 levels) | `- ` `* ` `+ ` · `1. ` at line start | ⌘⇧8 · ⌘⇧7 |
 | Block quote | `> ` | ⌘⇧9 |
-| Code block, with language | ```` ```rust ```` | ⌘⇧⌥C |
-| Spoiler | `\|\|text\|\|` | (none) |
-| Mentions, channel links, emoji | `@` `#` `:` with autocomplete (Phase 7) | (none) |
+| Code block, with language | ```` ``` ```` (optionally ```` ```rust ````) | ⌘⌥⇧C |
+| Mentions, channel links, emoji | `@` `#` `:` with a picker (1.5, data in Phase 7) | (none) |
 
-**Minimal mode (default): Discord-like.** A compact field that grows with its content (44 px up to 40 % of the pane). Markdown is styled *as you type*: the markers stay visible but dimmed, so what you see is what you send. Enter sends and Shift-Enter adds a line. Inside a list, Enter continues the list and Enter on an empty item ends it. Inside a code block, Enter adds a line and ⌘Enter sends. No toolbar; the visible controls are only **+** (attach), emoji, and **Aa** (power mode).
+**Typing.**
+- A conversion is its own undo step: ⌘Z right after `**bold**` turns into **bold** brings the markers back; ⌘Z again removes the typing, word by word.
+- Markers never convert inside words (`snake_case_name` stays plain) or inside code.
+- Backspace at the start of a formatted block un-nests it, then turns it into a paragraph. Enter on an empty list item leaves the list.
+- Input methods (Japanese, Chinese, Korean, dictation) compose underlined at the caret; the composition joins the document only when confirmed, so it is never synced or undone half-typed.
 
-**Power mode: Slack-like, for long or structured messages.** Toggle with **Aa** or ⌘⇧E (remembered per user).
-- The editor expands (up to full pane height) and shows a formatting toolbar: B · I · S · code · link · bullets · numbers · quote · code block.
-- Markers are hidden (true WYSIWYG); "Show markdown" reveals them.
-- Enter adds a line; ⌘Enter sends.
-- Code blocks get a language picker.
+**Commands (slice 1.5).** One command registry drives every way of formatting:
+- **`/` menu**: blocks (lists, quote, code), formatting, mention, emoji, plus app commands later (`/giphy`, `/remind`); filtered as you type, arrows and Enter to choose.
+- **Selection toolbar**: B · I · S · code · link · spoiler, shown above a selection.
+- **Block handle**: drag or ⌥⇧↑/↓ to move a block.
+- **@mention picker**: inserts a mention chip; Backspace removes the chip whole.
+- **Context menu**: right-click or Ctrl-click, **touch-and-hold** on touch screens (≈ 500 ms without moving), or Shift-F10 / the Menu key. Items: Cut · Copy · Paste · Paste as plain text · Select all, then **Format ▸** (bold, italic, strike, code, spoiler, link) and **Turn into ▸** (text, lists, quote, code block), each showing its shortcut. Right-clicking inside the selection keeps it; elsewhere the caret moves there first. The same `ContextMenu` component later serves messages, channels and people.
+
+**Sending.** Enter sends and Shift-Enter adds a line. Inside a list or code block Enter adds a line (Enter on an empty item leaves the list). The composer grows with its content (44 px up to 40 % of the pane), then scrolls.
+
+**Paste.** In order of preference:
+1. **HTML** (browsers, Google Docs, Word, Notion, other Kizuna windows): headings become bold lines, lists keep nesting, quotes and code keep their shape, CSS bold/italic/strike/monospace is read (Google Docs), links are kept only for http(s) and mailto, everything else (scripts, images, tables' layout) is dropped.
+2. **Markdown-looking text** (code editors, GitHub, terminals): parsed with pulldown-cmark; every line break is a new line, as in chat.
+3. **Plain text.**
+
+⌘⇧V always pastes plain text. Pasting a lone URL over selected text links it. Copy writes both HTML and plain text, so formatting survives into other apps; *Copy as markdown* is a message action.
 
 **Code.**
 - Code blocks are syntax-highlighted in the composer and in messages.
@@ -404,8 +421,7 @@ The composer has two modes over **one document model**. Switching modes never lo
 - Highlight colours are design tokens, so light, dark and high-contrast themes all stay AA.
 - Every code block has a **Copy** button: visible on hover, reachable by keyboard, announced as "Copied". Message actions add *Copy code* and *Copy as markdown*.
 - Blocks longer than 15 lines collapse, with a "Show all N lines" control.
-- Pasting multi-line text that looks like code offers *Paste as code block* (one key). ⌘⇧V always pastes plain text.
-- Pasting rich text (from a browser or a document) keeps only what the AST supports: lists, emphasis and links.
+- Pasting into a code block always pastes plain text.
 
 **Attachments.**
 - Add files with **+**, by dragging onto the composer or the message pane, or by pasting files or images.
@@ -417,10 +433,10 @@ The composer has two modes over **one document model**. Switching modes never lo
 **Keyboard and accessibility.**
 - Tab indents only inside a list item or code block; everywhere else Tab moves focus.
 - F6 always leaves the composer, and Esc then Tab moves on. The composer can never trap focus.
-- Toolbar buttons are a roving-focus toolbar with state ("Bold, on").
+- The selection toolbar is a roving-focus toolbar with state ("Bold, on").
 - Screen readers get the text with caret and selection, plus the current formatting context ("in bulleted list, level 2").
 
-**Drafts.** One draft per channel and thread, kept in the LocalStore and restored on return. Mode and scroll position are kept with it.
+**Drafts.** One draft per channel and thread, kept in the LocalStore and restored on return, with its scroll position. Drafts **sync across devices** (6.4): each edit is a Loro update, stored per user and channel on the server and pushed to the user's other sessions, which merge it. Two devices editing the same draft offline merge rather than overwrite. Sending or clearing a draft deletes it everywhere.
 
 ---
 
@@ -543,11 +559,11 @@ flowchart LR
 | GPUI is pre-1.0 and its API changes | GPUI evolves with Zed; breaking changes happen | Pin the git revision; isolate GPUI usage to `ui-kit` and `desktop`; `client-core` has no GPUI dependency |
 | No mobile or web client | GPUI is desktop only | The protocol is client-agnostic; plan a separate mobile client later |
 | Component library | Build our own `ui-kit` or adopt an existing GPUI kit | **Decided (2026-12-03, ADR 024): our own `client/ui-kit`.** GPUI Kit 0.12 was evaluated and not adopted; the cost is building text input, lists and overlays ourselves, so those get early, dedicated slices in Phase 1 |
-| Postgres message storage at very large scale | One cluster has limits (Database doc §8) | `MessageStore` port; app-level sharding by `channel_id` across several Postgres clusters, or Apache Cassandra, when the trigger metrics are hit. (Citus is AGPL and ScyllaDB is no longer open source, so both are excluded by principle 9) |
+| Postgres message storage at very large scale | One cluster has limits (Database doc §8) | `MessageStore` port; **Citus** distributes the `messaging` tables by `channel_id` when the trigger metrics are hit (app-level sharding or Apache Cassandra remain fallbacks; ScyllaDB is no longer open source) |
 | Job system maturity | Apalis is 1.x, actively released and the most adopted Rust job library (~500k recent downloads), but younger than Oban | Slice 2.7 starts with a 2-day spike that measures Apalis + apalis-postgres against the acceptance tests (transactional push, crash rescue, cron). Everything sits behind our `JobQueue` port, with **Underway** and **graphile_worker** as fallbacks. Unique jobs, rate limits and the dashboard sit above the port, so a swap keeps every feature |
 | Small box (1 vCPU / 2 GB) | Every component competes for one core and 2 GB | Memory budget per component (Architecture §12.1), CPU-heavy work capped by semaphores, load shedding by priority, and the §1.4 targets checked in CI with a container limited to `--cpus=1 --memory=2g` |
 | Supporting-services host | OpenSearch (JVM) and OpenObserve need RAM the 2 GB app node doesn't have | They run on the Dokploy server (≥ 4 GB recommended), off the hot path; if either is down, chat keeps working (Architecture §10) |
-| OpenObserve licence | AGPL-3.0, the one copyleft service in the stack | Run unmodified as a separate container, so AGPL obligations don't attach to Kizuna. Telemetry is plain OTLP, so swapping to Quickwit (Apache-2.0) is a configuration change |
+| OpenObserve licence | AGPL-3.0 | Approved by policy (principle 9); Kizuna is open source, so AGPL terms cost nothing. Telemetry is plain OTLP, so swapping to Quickwit (Apache-2.0) stays a configuration change |
 | Local-first sync engines (ElectricSQL etc.) | Could they replace our sync layer? | Evaluated in Architecture §15.2: **not adopted**. They conflict with server-held encryption keys and the permission model, they are TypeScript-first, and they add a service. We borrow their ideas instead. Revisit if collaborative documents or a web client arrive |
 | Open-source licence drift | Upstream projects can relicense (Vault, Redis, Elasticsearch, ScyllaDB all did) | Licence register reviewed quarterly; every infra piece sits behind a port with a named fallback (Architecture §2.2) |
 | Actor library | kameo provides OTP strategies, restart limits and bounded mailboxes; it is pre-1.0 | Our thin `kernel` API wraps it, so ractor (MIT) is a drop-in fallback; supervision guarantees are covered by our own tests (Architecture §5.3) |

@@ -8,13 +8,14 @@ Window "Kizuna Gallery"
     RadioButton "High contrast" · toggled false · 4 of 4 · focusable
   Button "Accessibility inspector" · toggled false · keys Alt+Meta+I · focusable
   Navigation "Sections" · focusable
-    Link "Go to Colours" · 1 of 7 · focusable
-    Link "Go to Contrast" · 2 of 7 · focusable
-    Link "Go to Type" · 3 of 7 · focusable
-    Link "Go to Spacing and shape" · 4 of 7 · focusable
-    Link "Go to Depth" · 5 of 7 · focusable
-    Link "Go to Motion" · 6 of 7 · focusable
-    Link "Go to Keyboard" · 7 of 7 · focusable
+    Link "Go to Colours" · 1 of 8 · focusable
+    Link "Go to Contrast" · 2 of 8 · focusable
+    Link "Go to Type" · 3 of 8 · focusable
+    Link "Go to Spacing and shape" · 4 of 8 · focusable
+    Link "Go to Depth" · 5 of 8 · focusable
+    Link "Go to Motion" · 6 of 8 · focusable
+    Link "Go to Keyboard" · 7 of 8 · focusable
+    Link "Go to Text input" · 8 of 8 · focusable
   Main "Gallery content" · focusable
     Heading "Colours" · level 2
     Label "Semantic tokens: what views use. Values change with the theme."
@@ -251,3 +252,18 @@ Window "Kizuna Gallery"
       ListBoxOption "# music" · 5 of 6 · focusable
       ListBoxOption "# random" · 6 of 6 · focusable
     Status "Nothing opened yet: Enter or Space opens the focused channel"
+    Heading "Text input" · level 2
+    Heading "Single line" · level 3
+    Label "Enter submits; pasted lines join with spaces."
+    TextInput "Search" · focusable
+      TextRun ""
+    Label "Press Enter to search."
+    Heading "Plain, several lines" · level 3
+    Label "Pasting formatted text keeps only the words."
+    MultilineTextInput "Notes" · focusable
+      TextRun ""
+    Heading "Rich (the composer)" · level 3
+    Label "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from…"
+    MultilineTextInput "Message" · focusable
+      TextRun ""
+    List "Sent messages"

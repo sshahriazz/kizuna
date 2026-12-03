@@ -2,7 +2,7 @@
 
 > **Personality:** calm & focused, with quiet depth and purposeful motion · **Accent:** indigo leaning violet · **Theme:** follows the OS (light and dark designed equally, plus high contrast)
 > **Implementation:** `client/ui-kit` design tokens (Phase 1, slice 1.1). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v1.3, 2026-12-03 (adds §5.1 adaptive layout; §11.2 keyboard rules and §11.3–11.4 screen-reader rules as built). Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
+> **Status:** v1.4, 2026-12-03 (v1.4 adds the text editor's anatomy in §9; v1.3 added §5.1 adaptive layout and §11.2–11.4 keyboard and screen-reader rules as built). Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
 
 ---
 
@@ -260,6 +260,7 @@ Motion explains **cause and effect**: where something came from, where it went, 
 |---|---|
 | **Button** | Height 32 (compact 28), padding 12 × 6, `radius.md`, Body strong 14. Variants: *primary* (`accent.solid`, `text.on-accent`, `shadow-button`; pressed = `shadow-pressed`), *secondary* (`bg.hover` fill, `text.primary`), *ghost* (transparent, hover `bg.hover`), *danger* (`danger` fill, white text, only for irreversible actions) |
 | **Input** | Height 32, `bg.sunken`, 1-px `border.control`, `radius.md`; focus = 2-px `focus.ring` outside the border; error = `danger` border + `danger.text` message below |
+| **Text editor / composer** | Same field as Input; multi-line grows from its minimum (3 lines) and the composer uses `radius.lg` + `shadow-2` when focused. Inside (WYSIWYG, no markers): caret 2 px `text.primary`; selection `bg.selected` (unfocused `bg.hover`); **bold** Inter Bold, *italic* Inter Italic; inline code JetBrains Mono on `bg.hover`; link `accent.text` underlined; spoiler tinted `border.subtle` (the author still reads it); mention chip `mention.text` 600 on `mention.bg`; list markers `text.secondary` in a 24-px gutter per level (• ◦ ▪, numbers count per level); quote = 3-px `border.strong` bar + 14-px inset; code block = full-width `bg.hover` band, mono, 10-px inset; placeholder `text.muted`; text being composed by an input method is underlined |
 | **Avatar** | Sizes 20 · 24 · 32 · 36 · 40 · 64 · 96, `radius.full`; fallback = initials on a colour derived from the user ID (6 muted hues, all ≥ 4.5:1 with white) |
 | **Presence** | 10-px badge on the avatar's bottom-right with a 2-px ring in the surface colour. Shape + colour: **online** filled circle · **idle** crescent · **do not disturb** circle with a bar · **offline** hollow ring |
 | **Unread pill** | Micro 11 / 600, min-width 18, height 18, `radius.full`, `accent.solid` + `text.on-accent`; "99+" above 99 |
@@ -354,5 +355,6 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 - Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
 - The **Gallery** window (slice 1.1, growing with every component) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline. Since slice 1.2 it is also the keyboard baseline: tests walk its exact Tab order and drive every control without a pointer.
 - Keyboard behaviour (§11.2) comes from `client/ui-kit`: `focus` (roving lists, type-ahead, F6 regions, focus return, modal traps), `shortcuts` (the registry) and `shortcut_sheet` (⌘/). Views never bind keys directly.
+- Text fields and the composer are `ui-kit::text_editor` over the `client/rich-text` model (ADR 026): one view, configured as single-line, plain multi-line or rich. Editor shortcuts live in the registry under the `Editor` key context, so they show on the ⌘/ sheet and can be rebound.
 - Accessibility (§11.1, §11.3) comes from `client/ui-kit`: `a11y` (OS settings, text size, `a11y::text`, the tree as data with its `problems()`) and `inspector` (the pane). Each window's root view calls `a11y::follow`; the app reads OS settings in `apps/kizuna-desktop/src/os_access.rs` (safe `objc2` calls, no `unsafe`).
 - Changes to this document come first; token changes then follow in code.

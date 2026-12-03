@@ -10,6 +10,8 @@ publish.workspace = true
 anyhow.workspace = true
 log.workspace = true
 gpui.workspace = true
+# The editor's model: document, editing, paste (slice 1.4).
+kizuna-rich-text.workspace = true
 # Reads GPUI's accessibility-tree dump (slice 1.3).
 serde_json.workspace = true
 

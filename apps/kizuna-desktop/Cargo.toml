@@ -11,6 +11,8 @@ name = "kizuna-desktop"
 path = "src/main.rs"
 
 [dependencies]
+# Reads and writes HTML on the clipboard, so formatted text pastes formatted (slice 1.4).
+arboard.workspace = true
 gpui.workspace = true
 # Without `font-kit`, gpui_macos renders no text at all (it only logs a warning).
 gpui_platform = { workspace = true, features = ["font-kit"] }
@@ -18,6 +20,7 @@ kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
 kizuna-contract-health.workspace = true
 kizuna-notices.workspace = true
+kizuna-rich-text.workspace = true
 kizuna-ui-kit.workspace = true
 log.workspace = true
 

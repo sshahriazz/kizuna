@@ -1131,11 +1131,11 @@ On one box the first limit you hit is **disk**, not CPU. Retention policies, att
 | Messages / day | 40 M | 400 M |
 | Avg / peak writes per second | ~460 / ~4.6 k | ~4.6 k / ~46 k |
 | Message storage growth | ~16 GB / day · ~6 TB / year | ~160 GB / day · ~58 TB / year |
-| Storage stage | 4 (messaging on its own cluster) | 5 (app-level sharding by `channel_id`) |
+| Storage stage | 4 (messaging on its own cluster) | 5 (Citus, distributed by `channel_id`) |
 
 **Triggers to move a stage:** CPU > 70 % sustained; RAM budget exceeded; disk > 70 %; sustained write IOPS > 60 % of provisioned; p99 history query > 20 ms.
 
-**Path to sharding:** the `MessageStore` port already takes `channel_id` on every call. A shard map `channel_id → messaging cluster` lives in `directory` and is cached by every node. Moving a channel uses a durable `migrate_channel` job: copy, verify, flip the map entry with an epoch bump, then delete. The alternative, if Postgres sharding becomes painful, is **Apache Cassandra** (Apache-2.0) for `messages` / `channel_events` / `reactions` only, keyed `((channel_id, bucket), id)`.
+**Path to sharding:** **Citus 14** (AGPL-3.0; supports Postgres 18). `messages`, `channel_events`, `reactions` and the other per-channel tables become distributed tables with `channel_id` as the distribution column, all co-located, so every history read and write for a channel hits one worker and stays plain SQL. Workspace-wide tables (`directory`, `identity`) stay on the coordinator as reference or local tables. Shards rebalance online with `citus_rebalance_start()`. The `MessageStore` port already takes `channel_id` on every call, so the app does not change. Fallbacks, if Citus ever stops fitting: an app-level shard map `channel_id → messaging cluster` in `directory` with a durable `migrate_channel` job (copy, verify, flip the entry with an epoch bump, delete), or **Apache Cassandra** (Apache-2.0) for `messages` / `channel_events` / `reactions` only, keyed `((channel_id, bucket), id)`.
 
 ---
 
@@ -1387,7 +1387,7 @@ CREATE TABLE settings       (key TEXT PRIMARY KEY, value BLOB);
 | 12 | OpenSearch indices (`kizuna-messages-v1`, `-files-v1`, `-people-v1`, `-channels-v1`) |
 | 13 | `readstate.notification_prefs`, `readstate.notifications` |
 | 14 | `compliance.*` (incl. `erasure_ledger`) |
-| 15 | `analytics` aggregates; shard map only if ever needed |
+| 15 | `analytics` aggregates; Citus distribution only if ever needed |
 | 16 | identity credentials for production (webauthn, password, TOTP, SSO, SCIM) |
 | 18 | `integration.webhooks`, `integration.api_tokens` |
 | 19 | `integration.agent_grants`, `integration.approvals` |

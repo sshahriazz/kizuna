@@ -9,6 +9,7 @@
 //! (also Help → Keyboard Shortcuts); the licences list has type-ahead.
 //! Phase 1 moves this into `features/onboarding` on top of `client/ui-kit`.
 
+pub mod clipboard;
 pub mod licences;
 pub mod logging;
 pub mod os_access;
@@ -1017,6 +1018,7 @@ pub fn run() {
         }
         init(cx);
         os_access::install(cx);
+        clipboard::install(cx);
         let missing = kizuna_ui_kit::fonts::missing_families(cx);
         if !missing.is_empty() {
             log::warn!("bundled fonts not available: {missing:?}; falling back to system fonts");

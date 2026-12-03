@@ -12,8 +12,12 @@
 //! Slice 1.2: keyboard and focus ([`focus`]: roving lists, type-ahead, F6 regions,
 //! focus return, modal traps), the rebindable [`shortcuts`] registry and the ⌘/
 //! [`shortcut_sheet`].
+//!
+//! Slice 1.4: [`text_editor`] (text fields and the Notion-style rich-text
+//! editor, on `kizuna-rich-text`) and the [`clipboard`] it reads and writes.
 
 pub mod a11y;
+pub mod clipboard;
 pub mod contrast;
 pub mod focus;
 pub mod fonts;
@@ -23,12 +27,14 @@ pub mod motion;
 pub mod responsive;
 pub mod shortcut_sheet;
 pub mod shortcuts;
+pub mod text_editor;
 pub mod theme;
 pub mod tokens;
 pub mod typography;
 
 pub use responsive::SizeClass;
 pub use shortcuts::Shortcut;
+pub use text_editor::{TextEditor, TextEditorEvent};
 pub use theme::{ActiveTheme, Theme, ThemePreference};
 pub use tokens::{Elevation, Variant};
 pub use typography::TypographyExt;
@@ -186,5 +192,6 @@ pub fn init(cx: &mut App) {
     cx.on_action(|_: &TextSmaller, cx: &mut App| a11y::step_text_scale(-1, cx));
     cx.on_action(|_: &TextReset, cx: &mut App| a11y::set_text_scale(None, cx));
     shortcuts::register(cx, shortcuts());
+    shortcuts::register(cx, text_editor::shortcuts());
     shortcuts::apply(cx);
 }

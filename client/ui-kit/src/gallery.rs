@@ -8,6 +8,9 @@
 //! Keyboard (§11, slice 1.2): everything works without a pointer. The theme
 //! switch and the section index are one tab stop each (arrows inside, letters
 //! jump); F6 cycles header → sections → content; ⌘/ opens the shortcut sheet.
+//!
+//! Text input (slice 1.4): a search field, a plain notes field and the rich
+//! composer; what the composer sends is shown as markdown underneath.
 
 use gpui::{
     AnimationExt, AnyElement, App, Context, Div, Entity, FocusHandle, Hsla, InteractiveElement,
@@ -24,6 +27,7 @@ use crate::motion::{self, DURATIONS, EASINGS, SPRINGS};
 use crate::responsive::{SizeClass, is_short};
 use crate::shortcut_sheet::{SheetSlot, keycap};
 use crate::shortcuts;
+use crate::text_editor::{TextEditor, TextEditorEvent};
 use crate::theme::{self, ActiveTheme, Theme, ThemePreference};
 use crate::tokens::{
     COLOR_TOKENS, Elevation, INK, LAYOUT, RADII, SCALE_STEPS, SCALES, SPACING, hsla, radius,
@@ -35,7 +39,7 @@ use crate::{
 };
 
 /// Gallery sections, in order (also the targets of the section index).
-pub const SECTIONS: [&str; 7] = [
+pub const SECTIONS: [&str; 8] = [
     "Colours",
     "Contrast",
     "Type",
@@ -43,6 +47,7 @@ pub const SECTIONS: [&str; 7] = [
     "Depth",
     "Motion",
     "Keyboard",
+    "Text input",
 ];
 
 /// The demo list on the Keyboard page (type a letter to jump).
@@ -87,6 +92,14 @@ pub struct Gallery {
     play_generation: usize,
     springs_on: bool,
     scroll: ScrollHandle,
+    search: Entity<TextEditor>,
+    notes: Entity<TextEditor>,
+    composer: Entity<TextEditor>,
+    /// The last search submitted with Enter.
+    searched: Option<String>,
+    /// Messages sent from the composer, as markdown.
+    sent: Vec<String>,
+    _fields: [Subscription; 2],
     /// Size class of the last render (read by tests).
     size_class: SizeClass,
     _appearance: Subscription,
@@ -101,6 +114,39 @@ fn labels(items: impl IntoIterator<Item = &'static str>) -> Vec<SharedString> {
 impl Gallery {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
+        let search =
+            cx.new(|cx| TextEditor::single_line("Search", cx).placeholder("Search messages"));
+        let notes = cx.new(|cx| {
+            TextEditor::multi_line("Notes", cx).placeholder("Plain text: formatting is not kept")
+        });
+        let composer = cx.new(|cx| {
+            TextEditor::rich("Message", cx)
+                .placeholder("Message #design — try **bold**, - lists, > quotes, ```code")
+                .submit_on_enter(true)
+        });
+        let fields = [
+            cx.subscribe(&search, |view, field, event: &TextEditorEvent, cx| {
+                if *event == TextEditorEvent::Submit {
+                    view.searched = Some(field.read(cx).editor().plain_text());
+                    cx.notify();
+                }
+            }),
+            cx.subscribe(&composer, |view, field, event: &TextEditorEvent, cx| {
+                if *event == TextEditorEvent::Submit {
+                    let message = field.read(cx).editor().to_fragment();
+                    if message.is_empty() {
+                        return;
+                    }
+                    view.sent.push(kizuna_rich_text::markdown::export(&message));
+                    field.update(cx, |f, cx| {
+                        f.update_editor(cx, |e| {
+                            e.set_fragment(&kizuna_rich_text::Fragment::from_plain(""));
+                        });
+                    });
+                    cx.notify();
+                }
+            }),
+        ];
         Self {
             root_focus: cx.focus_handle(),
             regions: Regions::new(&REGIONS, cx),
@@ -123,6 +169,12 @@ impl Gallery {
             play_generation: 0,
             springs_on: false,
             scroll: ScrollHandle::new(),
+            search,
+            notes,
+            composer,
+            searched: None,
+            sent: Vec::new(),
+            _fields: fields,
             size_class: SizeClass::of(window),
             _appearance: theme::follow_system_appearance(window, cx),
             // A pane vanished with focus in it (the index in a narrowing
@@ -231,6 +283,9 @@ impl Gallery {
             ("springs", &self.spring_focus),
             ("shortcuts", &self.sheet_button),
             ("inspector", &self.inspector_button),
+            ("field:Search", self.search.read(cx).focus_handle()),
+            ("field:Notes", self.notes.read(cx).focus_handle()),
+            ("field:Message", self.composer.read(cx).focus_handle()),
             ("root", &self.root_focus),
         ]
         .into_iter()
@@ -316,6 +371,15 @@ pub(crate) fn item(
     label: impl Into<SharedString>,
 ) -> Stateful<Div> {
     div().id(id).role(Role::ListItem).aria_label(label)
+}
+
+/// Id of the help text under a field's heading.
+fn help_id(heading: &'static str) -> &'static str {
+    match heading {
+        "h-search" => "help-search",
+        "h-notes" => "help-notes",
+        _ => "help-composer",
+    }
 }
 
 fn hex_label(value: u32) -> String {
@@ -545,6 +609,7 @@ impl Gallery {
             "h-depth",
             "h-motion",
             "h-keyboard",
+            "h-text",
         ];
         div()
             .id(("section", index))
@@ -963,6 +1028,71 @@ impl Gallery {
     }
 
     /// The keyboard walkthrough: how to drive everything without a pointer.
+    /// Slice 1.4: every kind of text field, and what the composer sends.
+    fn text_input(&self, theme: &Theme) -> impl IntoElement + use<> {
+        let c = theme.colors;
+        let field = |id: &'static str,
+                     title: &'static str,
+                     help: &'static str,
+                     editor: &Entity<TextEditor>| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::S2))
+                .max_w(px(640.0))
+                .child(subheading(id, title))
+                .child(para(help_id(id), help, c.text_muted))
+                .child(editor.clone())
+        };
+        let searched = self.searched.as_ref().map_or_else(
+            || "Press Enter to search.".to_owned(),
+            |s| format!("Searched for “{s}”."),
+        );
+        let sent = list("sent", "Sent messages")
+            .flex()
+            .flex_col()
+            .gap(px(space::S2))
+            .max_w(px(640.0))
+            .children(self.sent.iter().enumerate().map(|(i, md)| {
+                item(("sent", i), md.clone())
+                    .p(px(space::S2))
+                    .rounded(px(radius::MD))
+                    .border_1()
+                    .border_color(c.border_subtle)
+                    .font_family(typography::MONO)
+                    .text_color(c.text_secondary)
+                    .child(md.clone())
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(space::S6))
+            .child(
+                field(
+                    "h-search",
+                    "Single line",
+                    "Enter submits; pasted lines join with spaces.",
+                    &self.search,
+                )
+                .child(para("searched", searched, c.text_secondary)),
+            )
+            .child(field(
+                "h-notes",
+                "Plain, several lines",
+                "Pasting formatted text keeps only the words.",
+                &self.notes,
+            ))
+            .child(
+                field(
+                    "h-composer",
+                    "Rich (the composer)",
+                    "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from a browser, Docs or a code editor keeps the formatting; ⌘⇧V pastes plain text.",
+                    &self.composer,
+                )
+                .child(sent),
+            )
+    }
+
     fn keyboard(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
         let c = theme.colors;
@@ -1308,6 +1438,7 @@ impl Render for Gallery {
             self.section(4, &theme, self.depth(cx)),
             self.section(5, &theme, self.motion(cx)),
             self.section(6, &theme, self.keyboard(cx)),
+            self.section(7, &theme, self.text_input(&theme)),
         ];
         let wide = self.size_class == SizeClass::Wide;
         // Beside the content when wide, below it otherwise.
@@ -1471,6 +1602,9 @@ mod tests {
             "springs",
             "shortcuts",
             "channel:general",
+            "field:Search",
+            "field:Notes",
+            "field:Message",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -1492,6 +1626,9 @@ mod tests {
             "springs",
             "shortcuts",
             "channel:general",
+            "field:Search",
+            "field:Notes",
+            "field:Message",
             system().as_str(),
         ]
         .map(str::to_owned);
@@ -1532,7 +1669,7 @@ mod tests {
             walk(&view, cx, "down", 2),
             ["section:Contrast", "section:Type"]
         );
-        assert_eq!(key(&view, cx, "end"), "section:Keyboard");
+        assert_eq!(key(&view, cx, "end"), "section:Text input");
         assert_eq!(key(&view, cx, "m"), "section:Motion", "type-ahead");
         assert_eq!(key(&view, cx, "home"), "section:Colours");
         assert_eq!(

@@ -7,7 +7,7 @@ the app's notices (Diagnostics → Open-source licences).
 
 | File | Font | Version | Source |
 |---|---|---|---|
-| `Inter-{Regular,Medium,SemiBold,Bold}.ttf` | Inter | 4.1 | https://github.com/rsms/inter/releases/tag/v4.1 (`extras/ttf/`) |
+| `Inter-{Regular,Medium,SemiBold,Bold,Italic,BoldItalic}.ttf` | Inter | 4.1 | https://github.com/rsms/inter/releases/tag/v4.1 (`extras/ttf/`) |
 | `JetBrainsMono-Regular.ttf` | JetBrains Mono | 2.304 | https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 (`fonts/ttf/`) |
 
 Subset to Latin, Latin Extended, IPA/diacritics, punctuation, currency, arrows,

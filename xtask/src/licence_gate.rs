@@ -2,8 +2,9 @@
 //!
 //! Generates tiny throwaway projects (in `target/licence-gate/`), each depending on
 //! one path crate with a given licence, and runs `cargo deny check licenses` on
-//! them with the repository's real `deny.toml`. Copyleft and source-available
-//! licences must be rejected; permissive controls must pass. No network needed.
+//! them with the repository's real `deny.toml`. GPL, LGPL and source-available
+//! licences must be rejected; permissive licences, MPL and AGPL (approved
+//! 2026-12-03) must pass. No network needed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,13 +14,15 @@ use anyhow::{Context, Result, bail};
 /// (fixture name, SPDX licence of the dependency, must the gate accept it?)
 pub const CASES: &[(&str, &str, bool)] = &[
     ("gpl", "GPL-3.0-only", false),
-    ("agpl", "AGPL-3.0-only", false),
     // Business Source License: source-available, not open source.
     ("busl", "BUSL-1.1", false),
     ("sspl", "SSPL-1.0", false),
     ("lgpl", "LGPL-2.1-or-later", false),
     // Controls: the gate must not be "reject everything".
     ("mit", "MIT", true),
+    // Approved copyleft: file-level (MPL) and network (AGPL).
+    ("mpl", "MPL-2.0", true),
+    ("agpl", "AGPL-3.0-only", true),
     // Boost Software License, permissive; easily confused with BUSL.
     ("boost", "BSL-1.0", true),
 ];
@@ -101,18 +104,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_cases_cover_every_forbidden_family_and_permissive_controls() {
+    fn the_cases_cover_every_forbidden_family_and_every_approved_one() {
         let rejected: Vec<_> = CASES.iter().filter(|c| !c.2).map(|c| c.1).collect();
-        for family in ["GPL", "AGPL", "BUSL", "SSPL", "LGPL"] {
+        for family in ["GPL", "BUSL", "SSPL", "LGPL"] {
             assert!(
                 rejected.iter().any(|l| l.starts_with(family)),
                 "{family} must be tested as rejected"
             );
         }
-        assert!(
-            CASES.iter().any(|c| c.2),
-            "needs at least one accepted control"
-        );
+        let accepted: Vec<_> = CASES.iter().filter(|c| c.2).map(|c| c.1).collect();
+        // Approved copyleft (2026-12-03) must keep passing, next to a permissive control.
+        for family in ["MIT", "MPL", "AGPL"] {
+            assert!(
+                accepted.iter().any(|l| l.starts_with(family)),
+                "{family} must be tested as accepted"
+            );
+        }
     }
 
     #[test]

@@ -23,6 +23,20 @@ kizuna-contract-health = { path = "contracts/health" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 kizuna-ui-kit = { path = "client/ui-kit" }
+kizuna-rich-text = { path = "client/rich-text" }
+
+# ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
+# Loro: rich text with marks, stable cursors, undo; drafts sync between devices later.
+loro = { version = "1.19", default-features = false }
+# Formatted paste: HTML from browsers, Google Docs, Word, Notion, Slack.
+html5ever = "0.40"
+markup5ever_rcdom = "0.40"
+# Markdown paste and copy (CommonMark + strikethrough); we write our own HTML.
+pulldown-cmark = { version = "0.13", default-features = false }
+# Grapheme and word boundaries for caret movement and deletion.
+unicode-segmentation = "1.13"
+# HTML + plain-text clipboard on macOS, Windows and Linux (GPUI's clipboard is plain text only).
+arboard = { version = "3.7", default-features = false }
 
 # ── UI: GPUI from Zed's current published prerelease line, pinned exactly (pre-1.0, API moves)
 gpui = { package = "gpui-pre", version = "=0.3.15" }

@@ -243,3 +243,18 @@ Window "Kizuna Gallery"
       ListBoxOption "# music" · 5 of 6 · focusable
       ListBoxOption "# random" · 6 of 6 · focusable
     Status "Nothing opened yet: Enter or Space opens the focused channel"
+    Heading "Text input" · level 2
+    Heading "Single line" · level 3
+    Label "Enter submits; pasted lines join with spaces."
+    TextInput "Search" · focusable
+      TextRun ""
+    Label "Press Enter to search."
+    Heading "Plain, several lines" · level 3
+    Label "Pasting formatted text keeps only the words."
+    MultilineTextInput "Notes" · focusable
+      TextRun ""
+    Heading "Rich (the composer)" · level 3
+    Label "Markdown turns into formatting as you type. Enter sends, Shift-Enter starts a new line, Tab nests list items. Paste from…"
+    MultilineTextInput "Message" · focusable
+      TextRun ""
+    List "Sent messages"

@@ -1,0 +1,17 @@
+[package]
+name = "kizuna-rich-text"
+description = "Client foundation: the rich-text document model behind every Kizuna text field and the composer (Loro), with HTML and markdown import/export. No GPUI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+html5ever.workspace = true
+loro.workspace = true
+markup5ever_rcdom.workspace = true
+pulldown-cmark.workspace = true
+unicode-segmentation.workspace = true
+
+[lints]
+workspace = true

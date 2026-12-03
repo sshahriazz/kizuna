@@ -8,7 +8,7 @@ use gpui::App;
 use crate::typography::{MONO, SANS};
 
 /// `(file name, bytes)` of every bundled font.
-pub const FONTS: [(&str, &[u8]); 5] = [
+pub const FONTS: [(&str, &[u8]); 7] = [
     (
         "Inter-Regular.ttf",
         include_bytes!("../assets/fonts/Inter-Regular.ttf"),
@@ -24,6 +24,15 @@ pub const FONTS: [(&str, &[u8]); 5] = [
     (
         "Inter-Bold.ttf",
         include_bytes!("../assets/fonts/Inter-Bold.ttf"),
+    ),
+    // Italic and bold italic for the editor's italic mark (slice 1.4).
+    (
+        "Inter-Italic.ttf",
+        include_bytes!("../assets/fonts/Inter-Italic.ttf"),
+    ),
+    (
+        "Inter-BoldItalic.ttf",
+        include_bytes!("../assets/fonts/Inter-BoldItalic.ttf"),
     ),
     (
         "JetBrainsMono-Regular.ttf",

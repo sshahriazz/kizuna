@@ -107,7 +107,7 @@ cargo run -p kizuna-server -- config   # effective config + where every secret c
 just doctor     # checks all 7 dependencies once; exit 1 if a required one fails
 just serve      # http://127.0.0.1:7400/livez, /readyz and /diagz; telemetry to OpenObserve
 just desktop    # splash: server status, dependency checklist, Diagnostics panel, environment badge
-just gallery    # design-system Gallery (also Window → Gallery, ⌘⇧G in the app): tokens, themes, type, depth, motion, keyboard (⌘/ lists every shortcut); ⌘⌥I opens the accessibility inspector, ⌘+ / ⌘− / ⌘0 change the text size
+just gallery    # design-system Gallery (also Window → Gallery, ⌘⇧G in the app): tokens, themes, type, depth, motion, keyboard (⌘/ lists every shortcut); ⌘⌥I opens the accessibility inspector, ⌘+ / ⌘− / ⌘0 change the text size; **Text input** shows the search field, plain notes and the rich composer (what it sends appears below as markdown)
 just a11y       # macOS: accessibility-tree snapshots of every screen from real windows (opens and focuses windows for ~15 s; `UPDATE=1 just a11y` after an intended change)
 just e2e        # builds, runs doctor, starts serve, asserts /livez and /readyz
 ```
@@ -138,7 +138,7 @@ Try it safely: `KIZUNA__DEPLOYMENT__MODE=prod cargo run -p kizuna-server -- conf
 ### 2.8 Licences (slice 0.5)
 
 - **Adding or updating a crate:** run `just notices` (= `cargo xtask licences`) and commit the changed `apps/*/licenses.json`. CI fails with `STALE` otherwise. The files are embedded in the binaries: `kizuna licenses` prints the server's, and the desktop shows its own under Diagnostics → *Open-source licences…*.
-- **A crate is rejected by `cargo deny`:** its licence is not on the allowlist in `deny.toml`. Pick another crate; don't widen the allowlist without updating the policy in docs/02 §2.2. `cargo xtask licence-gate-selftest` proves the gate still rejects GPL, AGPL, LGPL, BUSL and SSPL.
+- **A crate is rejected by `cargo deny`:** its licence is not on the allowlist in `deny.toml`. Pick another crate; don't widen the allowlist without updating the policy in docs/02 §2.2. `cargo xtask licence-gate-selftest` proves the gate still rejects GPL, LGPL, BUSL and SSPL (and accepts MIT, Boost, MPL and AGPL).
 - **Adding a container image under `deploy/`:** add (or extend) its entry in `deploy/licence-register.toml`, or `cargo xtask check-infra-licences` fails.
 
 ---
@@ -273,4 +273,5 @@ If the lost device held the operator token, also create a new operator token (§
 | OpenBao sealed after a restart | The seal key in the `kizuna-vault` Dokploy env changed or is missing; restore it from `vault.env` |
 | Need to rotate the OpenBao seal key | Set the new key as `OPENBAO_SEAL_KEY`, the old as `previous_key` in the compose config, bump `OPENBAO_SEAL_KEY_ID`, redeploy |
 | Desktop window shows backgrounds but no text, or exits with "cannot render text" | GPUI built without a text system: `gpui_platform` needs `features = ["font-kit"]` in `apps/kizuna-desktop/Cargo.toml` (a unit test guards this) |
+| Pasting into an editor loses formatting from browsers or Docs | Only the app installs the HTML clipboard (`apps/kizuna-desktop/src/clipboard.rs`, arboard). Tests and anything that skips `kizuna_desktop::run` use GPUI's text-only clipboard, which keeps formatting only between Kizuna fields. Run with `KIZUNA_LOG=debug` to see clipboard warnings |
 | Desktop misbehaves with no message | Run it with `KIZUNA_LOG=debug just desktop`: GPUI's own warnings and errors go to stderr (default level `warn`) |
