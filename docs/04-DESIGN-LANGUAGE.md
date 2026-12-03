@@ -2,7 +2,7 @@
 
 > **Personality:** calm & focused, with quiet depth and purposeful motion · **Accent:** indigo leaning violet · **Theme:** follows the OS (light and dark designed equally, plus high contrast)
 > **Implementation:** `client/ui-kit` design tokens (Phase 1, slice 1.1). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v1, 2026-12-03. Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
+> **Status:** v1.1, 2026-12-03 (adds §5.1 adaptive layout). Every colour pair below was contrast-checked against WCAG 2.2 (69 checks, 0 failures).
 
 ---
 
@@ -165,6 +165,25 @@ Rules: elevation always matches meaning (a menu is never level 1, a card never l
 
 Pane sizes persist per window. Below 900 px wide the right panel overlays instead of pushing; below 700 px the sidebar collapses to the rail.
 
+### 5.1 Adaptive layout (every window size)
+
+Kizuna adapts its **layout** to the window, never by scaling the UI. Every screen is designed for all three width classes and must stay fully usable at the minimum window size.
+
+| Size class | Window width | Layout |
+|---|---|---|
+| **Compact** | < 700 px (min 360) | One column. Sidebar collapses to the rail (opens as an overlay); the right panel, pickers and secondary panes open as full-height sheets; multi-column grids reflow to one column; dialogs go full width with a 16-px margin |
+| **Medium** | 700–899 px | Sidebar beside the main pane; the right panel overlays the main pane instead of pushing it |
+| **Wide** | ≥ 900 px | Full layout: rail, sidebar, main pane, pushing right panel; message list capped at the 860-px reading width and centred |
+| **Short** (height) | < 560 px | Tighter vertical rhythm: header 40 px, composer max 30 % of the pane, banners collapse to one line |
+
+Rules:
+- **Reflow, don't shrink.** Text never shrinks below its type role to make something fit; content wraps, grids drop columns, and toolbars move overflow actions into a "More" menu.
+- **No horizontal scrolling** of UI. Only code blocks, wide tables and images may scroll sideways, inside their own container.
+- **Fluid inside fixed outside.** Rails, headers and controls keep their token sizes; the space between and the content area flex. Minimum targets (24 × 24) hold at every size.
+- **Text scaling** (90–130 %) and size classes compose: a larger text size reaches the next-smaller class sooner, by design.
+- **Same keyboard model in every class:** a collapsed sidebar or sheet is still reachable with F6 and closes with Esc.
+- `client/ui-kit` computes the class from the window (`SizeClass`), so views branch on the class, never on raw pixel widths. Window minimum: 360 × 480 (`layout-window-min-*`).
+
 ## 6. Density
 
 | | Comfortable (default) | Compact |
@@ -317,9 +336,9 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 
 ## 13. From language to code
 
-- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only.
+- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json`, and `contrast.rs` re-runs the 69 WCAG checks in CI.
 - The theme follows the OS: GPUI's window appearance is observed and the theme swaps live (cross-fade `motion.standard`); the user can override in Settings → Appearance.
-- Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check rejects `rgb(0x…)` literals outside `ui-kit`.
+- Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check (`cargo xtask check-boundaries`) rejects colour literals outside `ui-kit`.
 - Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
 - The **Gallery** window (slice 1.1, growing with every component) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline.
 - Changes to this document come first; token changes then follow in code.

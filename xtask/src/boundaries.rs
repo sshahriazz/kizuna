@@ -94,6 +94,44 @@ pub fn violation(from: &Crate, to: &Crate) -> Option<String> {
 }
 
 /// Naming rule for a crate in a layer.
+/// The one crate allowed to define colours.
+const UI_KIT: &str = "kizuna-ui-kit";
+
+/// 1-based line numbers that construct a colour from a literal.
+#[must_use]
+pub fn colour_literals(source: &str) -> Vec<usize> {
+    const PATTERNS: [&str; 4] = ["rgb(0x", "rgba(0x", "hsla(", "Rgba {"];
+    source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| {
+            let code = line.split("//").next().unwrap_or_default();
+            PATTERNS.iter().any(|p| code.contains(p))
+        })
+        .map(|(i, _)| i + 1)
+        .collect()
+}
+
+fn rust_files(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
 #[must_use]
 pub fn naming_violation(c: &Crate) -> Option<String> {
     let prefix = c.layer.name_prefix()?;
@@ -170,7 +208,26 @@ pub fn run() -> Result<bool> {
         }
     }
 
+    // Design tokens (docs/04-DESIGN-LANGUAGE.md §13): only the UI kit may spell colours.
+    let mut scanned = 0;
+    for (dir, c) in &by_dir {
+        if !matches!(c.layer, Layer::Client | Layer::Feature | Layer::App) || c.name == UI_KIT {
+            continue;
+        }
+        for file in rust_files(&dir.join("src"))? {
+            scanned += 1;
+            let text = std::fs::read_to_string(&file)?;
+            for line in colour_literals(&text) {
+                problems.push(format!(
+                    "{}:{line}: raw colour; use a kizuna-ui-kit theme token (cx.theme().colors)",
+                    file.strip_prefix(&root).unwrap_or(&file).display()
+                ));
+            }
+        }
+    }
+
     if problems.is_empty() {
+        println!("token check ok: no raw colours in {scanned} client/app source files");
         println!(
             "boundaries ok: {} workspace crates, {edges} internal dependency edges checked",
             by_dir.len()
@@ -203,6 +260,12 @@ mod tests {
             &c("kizuna-module-access", Layer::Module),
         );
         assert!(v.unwrap().contains("must not depend on other modules"));
+    }
+
+    #[test]
+    fn raw_colours_are_found_but_comments_are_not() {
+        let src = "let a = c.bg_app;\nlet b = rgb(0x0f_11_15);\n// rgb(0x123456) in a comment\nlet d = gpui::hsla(0.5, 0.1, 0.2, 1.0);";
+        assert_eq!(colour_literals(src), vec![2, 4]);
     }
 
     #[test]

@@ -22,6 +22,7 @@ kizuna-telemetry = { path = "platform/telemetry" }
 kizuna-contract-health = { path = "contracts/health" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
+kizuna-ui-kit = { path = "client/ui-kit" }
 
 # ── UI: GPUI from Zed's current published prerelease line, pinned exactly (pre-1.0, API moves)
 gpui = { package = "gpui-pre", version = "=0.3.15" }

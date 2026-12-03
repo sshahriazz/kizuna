@@ -208,7 +208,7 @@ kizuna/
 │  └─ identity/ …             # one per context; each has MODULE.md, migrations/, tests/
 ├─ client/
 │  ├─ core/                   # (Phase 1) Backend trait, Mock/Live backends, sync engine, local store
-│  └─ ui-kit/                 # (Phase 1) tokens, components, gallery
+│  └─ ui-kit/                 # tokens, themes, fonts, motion, size classes, Gallery (1.1); components (1.2+)
 ├─ features/
 │  └─ onboarding/ …           # (Phase 1+) one per UI feature area
 ├─ apps/

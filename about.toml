@@ -20,6 +20,8 @@ accepted = [
     "MPL-2.0",
 ]
 # Build scripts and proc-macros are not shipped in the binary.
+# Our own crates are `publish = false`: not third-party, never in the notices.
+private = { ignore = true }
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
 # Only what we ship.

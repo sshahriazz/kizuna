@@ -48,6 +48,10 @@ notices:
 desktop:
     cargo run -p kizuna-desktop
 
+# The design-system Gallery: tokens, themes, type, depth, motion (slice 1.1).
+gallery:
+    cargo run -p kizuna-desktop -- --gallery
+
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}

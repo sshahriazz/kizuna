@@ -15,20 +15,23 @@ use std::time::Duration;
 use gpui::{
     App, Bounds, ClipboardItem, Context, FocusHandle, FontWeight, Hsla, KeyBinding, Menu, MenuItem,
     Role, ScrollStrategy, SharedString, Task, TitlebarOptions, UniformListScrollHandle, Window,
-    WindowBounds, WindowOptions, actions, div, prelude::*, px, rgb, size, uniform_list,
+    WindowBounds, WindowOptions, actions, div, prelude::*, px, size, uniform_list,
 };
 use kizuna_client_core::health::{
     ServerStatus, TraceRef, fetch_diagnostics, fetch_status, server_url_from_env,
 };
 use kizuna_contract_health::{CheckState, Diagnostics, Overall, trace_url};
+use kizuna_ui_kit::tokens::Colors;
+use kizuna_ui_kit::{
+    ActiveTheme, Elevation, FocusNext, FocusPrev, SizeClass, Theme, TypographyExt, typography,
+};
 use licences::LicencesModel;
 
 actions!(
     kizuna,
     [
         Quit,
-        FocusNext,
-        FocusPrev,
+        OpenGallery,
         Back,
         SelectNext,
         SelectPrev,
@@ -435,36 +438,36 @@ impl SplashView {
     }
 }
 
-// Temporary inline palette; Phase 1 replaces it with ui-kit design tokens.
-fn color(tone: Tone) -> Hsla {
+/// Colour of a status tone in the active theme (text-grade contrast).
+fn tone(c: &Colors, tone: Tone) -> Hsla {
     match tone {
-        Tone::Good => rgb(0x3f_b9_50).into(),
-        Tone::Warn => rgb(0xe3_b3_41).into(),
-        Tone::Bad => rgb(0xf8_51_49).into(),
-        Tone::Muted => rgb(0x9a_a3_ad).into(),
+        Tone::Good => c.success_text,
+        Tone::Warn => c.warning_text,
+        Tone::Bad => c.danger_text,
+        Tone::Muted => c.text_muted,
     }
 }
 
-fn accent() -> Hsla {
-    rgb(0x8b_93_ff).into()
-}
-
-fn focus_ring() -> Hsla {
-    rgb(0x2a_2f_5e).into()
+/// Keyboard focus style: the design's `glow-focus`.
+fn glow(theme: &Theme) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement + use<> {
+    let shadow = theme.shadow(Elevation::FocusGlow);
+    move |s| s.shadow(shadow)
 }
 
 impl SplashView {
     fn render_diagnostics(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = self.diagnostics_panel();
+        let theme = cx.theme().clone();
+        let c = theme.colors;
         let row = |label: &'static str, value: gpui::AnyElement| {
             div()
                 .flex()
                 .gap_3()
-                .text_sm()
+                .type_style(&typography::BODY)
                 .child(
                     div()
                         .w(px(120.))
-                        .text_color(color(Tone::Muted))
+                        .text_color(tone(&c, Tone::Muted))
                         .child(label),
                 )
                 .child(div().flex_1().child(value))
@@ -489,11 +492,11 @@ impl SplashView {
                             .cursor_pointer()
                             .rounded_sm()
                             .px_1()
-                            .font_family("Menlo")
-                            .text_color(accent())
+                            .font_family(typography::MONO)
+                            .text_color(c.accent_text)
                             .underline()
-                            .focus_visible(|s| s.bg(focus_ring()))
-                            .hover(|s| s.bg(focus_ring()))
+                            .focus_visible(glow(&theme))
+                            .hover(move |s| s.bg(c.bg_hover))
                             .on_click(move |_, _, cx| cx.open_url(&url))
                             .child(id),
                     )
@@ -506,9 +509,9 @@ impl SplashView {
                             .cursor_pointer()
                             .rounded_sm()
                             .px_1()
-                            .text_color(color(Tone::Muted))
-                            .focus_visible(|s| s.bg(focus_ring()))
-                            .hover(|s| s.bg(focus_ring()))
+                            .text_color(tone(&c, Tone::Muted))
+                            .focus_visible(glow(&theme))
+                            .hover(move |s| s.bg(c.bg_hover))
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()));
                             })
@@ -517,11 +520,11 @@ impl SplashView {
                     .into_any_element()
             }
             (Some(id), None) => div()
-                .font_family("Menlo")
+                .font_family(typography::MONO)
                 .child(format!("{id} (telemetry export off)"))
                 .into_any_element(),
             _ => div()
-                .text_color(color(Tone::Muted))
+                .text_color(tone(&c, Tone::Muted))
                 .child("—")
                 .into_any_element(),
         };
@@ -534,7 +537,7 @@ impl SplashView {
             .mt_4()
             .child(
                 div()
-                    .text_sm()
+                    .type_style(&typography::BODY)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Diagnostics"),
             )
@@ -553,9 +556,9 @@ impl SplashView {
                             .cursor_pointer()
                             .rounded_sm()
                             .px_1()
-                            .text_color(accent())
-                            .focus_visible(|s| s.bg(focus_ring()))
-                            .hover(|s| s.bg(focus_ring()))
+                            .text_color(c.accent_text)
+                            .focus_visible(glow(&theme))
+                            .hover(move |s| s.bg(c.bg_hover))
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.open_licences(window, cx);
                             }))
@@ -565,7 +568,15 @@ impl SplashView {
             ))
     }
 
-    fn render_licences(&self, model: &LicencesModel, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_licences(
+        &self,
+        model: &LicencesModel,
+        class: SizeClass,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let c = theme.colors;
+        let compact = class == SizeClass::Compact;
         let count = model.len();
         let selected = model.selected();
         let (heading, body) = model.detail();
@@ -599,21 +610,21 @@ impl SplashView {
                                 .justify_center()
                                 .rounded_sm()
                                 .cursor_pointer()
-                                .when(is_selected, |d| d.bg(focus_ring()))
-                                .hover(|d| d.bg(focus_ring()))
+                                .when(is_selected, |d| d.bg(c.bg_selected))
+                                .hover(move |d| d.bg(c.bg_hover))
                                 .on_click(cx.listener(move |view, _, window, cx| {
                                     view.select_licence(|m| m.select(ix), cx);
                                     window.focus(&view.licences_list_focus, cx);
                                 }))
                                 .child(
                                     div()
-                                        .text_sm()
+                                        .type_style(&typography::BODY)
                                         .child(format!("{} {}", krate.name, krate.version)),
                                 )
                                 .child(
                                     div()
-                                        .text_xs()
-                                        .text_color(color(Tone::Muted))
+                                        .type_style(&typography::CAPTION)
+                                        .text_color(tone(&c, Tone::Muted))
                                         .child(krate.license.clone()),
                                 ),
                         )
@@ -658,8 +669,8 @@ impl SplashView {
                             .cursor_pointer()
                             .rounded_sm()
                             .px_1()
-                            .text_color(accent())
-                            .hover(|s| s.bg(focus_ring()))
+                            .text_color(c.accent_text)
+                            .hover(move |s| s.bg(c.bg_hover))
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.close_licences(window, cx);
                             }))
@@ -677,13 +688,14 @@ impl SplashView {
             )
             .child(
                 div()
-                    .text_xs()
-                    .text_color(color(Tone::Muted))
+                    .type_style(&typography::CAPTION)
+                    .text_color(tone(&c, Tone::Muted))
                     .child(model.summary()),
             )
             .child(
                 div()
                     .flex()
+                    .when(compact, |d| d.flex_col())
                     .flex_1()
                     .min_h_0()
                     .gap_3()
@@ -692,14 +704,15 @@ impl SplashView {
                             .id("licence-crate-list")
                             .track_focus(&self.licences_list_focus)
                             .role(Role::ListBox)
-                            .aria_label("Third-party crates")
+                            .aria_label("Third-party software")
                             .flex_none()
-                            .w(px(240.))
-                            .h_full()
+                            // Compact windows stack the list above the text.
+                            .when(compact, |d| d.w_full().h(px(180.)))
+                            .when(!compact, |d| d.w(px(240.)).h_full())
                             .rounded_md()
                             .border_1()
-                            .border_color(focus_ring())
-                            .focus_visible(|s| s.border_color(accent()))
+                            .border_color(c.border_strong)
+                            .focus_visible(move |s| s.border_color(c.focus_ring))
                             .child(list),
                     )
                     .child(
@@ -710,37 +723,52 @@ impl SplashView {
                             .aria_label(heading.clone())
                             .flex_1()
                             .min_w_0()
-                            .h_full()
+                            .min_h_0()
+                            .when(!compact, |d| d.h_full())
                             .overflow_y_scroll()
                             .p_2()
                             .rounded_md()
-                            .bg(rgb(0x16_19_1f))
+                            .bg(c.bg_sunken)
                             .child(
                                 div()
-                                    .text_sm()
+                                    .type_style(&typography::BODY)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .mb_2()
                                     .child(heading),
                             )
-                            .child(div().w_full().text_xs().font_family("Menlo").child(body)),
+                            .child(
+                                div()
+                                    .w_full()
+                                    .type_style(&typography::CAPTION)
+                                    .font_family(typography::MONO)
+                                    .child(body),
+                            ),
                     ),
             )
     }
 }
 
 impl Render for SplashView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let c = theme.colors;
+        let class = SizeClass::of(window);
         if let Some(model) = &self.licences {
-            let screen = self.render_licences(model, cx);
+            let screen = self.render_licences(model, class, cx);
             return div()
                 .id("splash")
                 .track_focus(&self.root_focus)
                 .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
                 .on_action(|_: &FocusPrev, window, cx| window.focus_prev(cx))
                 .size_full()
-                .p_6()
-                .bg(rgb(0x0f_11_15))
-                .text_color(rgb(0xe6_e8_eb))
+                .p(px(if class == SizeClass::Compact {
+                    16.
+                } else {
+                    24.
+                }))
+                .bg(c.bg_app)
+                .text_color(c.text_primary)
+                .type_style(&typography::BODY)
                 .child(screen)
                 .into_any_element();
         }
@@ -749,19 +777,24 @@ impl Render for SplashView {
             div()
                 .flex()
                 .gap_3()
-                .text_sm()
-                .child(div().w(px(14.)).text_color(color(row.tone)).child(row.mark))
+                .type_style(&typography::BODY)
+                .child(
+                    div()
+                        .w(px(14.))
+                        .text_color(tone(&c, row.tone))
+                        .child(row.mark),
+                )
                 .child(div().w(px(96.)).child(row.name))
                 .child(
                     div()
                         .flex_1()
-                        .text_color(color(Tone::Muted))
+                        .text_color(tone(&c, Tone::Muted))
                         .child(row.detail),
                 )
                 .child(
                     div()
                         .w(px(56.))
-                        .text_color(color(Tone::Muted))
+                        .text_color(tone(&c, Tone::Muted))
                         .child(row.latency),
                 )
         });
@@ -778,17 +811,18 @@ impl Render for SplashView {
             .justify_center()
             .gap_2()
             .p_6()
-            .bg(rgb(0x0f_11_15))
-            .text_color(rgb(0xe6_e8_eb))
+            .bg(c.bg_app)
+            .text_color(c.text_primary)
+            .type_style(&typography::BODY)
             .child(
                 div()
-                    .text_3xl()
+                    .type_style(&typography::DISPLAY)
                     .font_weight(FontWeight::BOLD)
                     .child(self.identity.name),
             )
             .child(
                 div()
-                    .text_color(color(Tone::Muted))
+                    .text_color(tone(&c, Tone::Muted))
                     .child(self.identity.tagline),
             )
             .child(
@@ -798,8 +832,8 @@ impl Render for SplashView {
                     .gap_2()
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(color(Tone::Muted))
+                            .type_style(&typography::CAPTION)
+                            .text_color(tone(&c, Tone::Muted))
                             .child(self.identity.version_line()),
                     )
                     .children(
@@ -812,9 +846,9 @@ impl Render for SplashView {
                                     .px_2()
                                     .rounded_full()
                                     .border_1()
-                                    .border_color(color(badge.tone))
-                                    .text_color(color(badge.tone))
-                                    .text_xs()
+                                    .border_color(tone(&c, badge.tone))
+                                    .text_color(tone(&c, badge.tone))
+                                    .type_style(&typography::CAPTION)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(badge.text)
                             },
@@ -824,9 +858,9 @@ impl Render for SplashView {
             .child(
                 div()
                     .mt_4()
-                    .text_sm()
+                    .type_style(&typography::BODY)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color(panel.tone))
+                    .text_color(tone(&c, panel.tone))
                     .child(panel.headline),
             )
             .child(
@@ -846,22 +880,24 @@ impl Render for SplashView {
 /// Application-wide key bindings: Quit and keyboard focus navigation.
 #[must_use]
 pub fn key_bindings() -> Vec<KeyBinding> {
-    vec![
+    let mut bindings = kizuna_ui_kit::key_bindings();
+    bindings.extend([
         KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("tab", FocusNext, None),
-        KeyBinding::new("shift-tab", FocusPrev, None),
         KeyBinding::new("escape", Back, Some(LICENCES_CONTEXT)),
         KeyBinding::new("down", SelectNext, Some(LICENCES_CONTEXT)),
         KeyBinding::new("up", SelectPrev, Some(LICENCES_CONTEXT)),
         KeyBinding::new("home", SelectFirst, Some(LICENCES_CONTEXT)),
         KeyBinding::new("end", SelectLast, Some(LICENCES_CONTEXT)),
-    ]
+    ]);
+    bindings
 }
 
 /// Starts the desktop application and blocks until it quits.
+/// `--gallery` opens the design-system Gallery instead of the splash.
 pub fn run() {
+    let gallery_only = std::env::args().skip(1).any(|a| a == "--gallery");
     logging::init();
-    gpui_platform::application().run(|cx: &mut App| {
+    gpui_platform::application().run(move |cx: &mut App| {
         // A GPUI build without a real text system (e.g. `font-kit` off on macOS)
         // draws every window without any text. Refuse to start instead.
         if cx.text_system().all_font_names().is_empty() {
@@ -869,13 +905,46 @@ pub fn run() {
             eprintln!("kizuna-desktop: cannot render text (GPUI text system missing); exiting");
             std::process::exit(1);
         }
+        kizuna_ui_kit::theme::init(cx);
+        let missing = kizuna_ui_kit::fonts::missing_families(cx);
+        if !missing.is_empty() {
+            log::warn!("bundled fonts not available: {missing:?}; falling back to system fonts");
+        }
         cx.bind_keys(key_bindings());
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
-        cx.set_menus(vec![Menu {
-            name: "Kizuna".into(),
-            items: vec![MenuItem::action("Quit Kizuna", Quit)],
-            disabled: false,
-        }]);
+        cx.on_action(|_: &OpenGallery, cx: &mut App| {
+            if let Err(err) = kizuna_ui_kit::gallery::open(cx) {
+                log::error!("opening the Gallery: {err:#}");
+            }
+        });
+        cx.set_menus(vec![
+            Menu {
+                name: "Kizuna".into(),
+                items: vec![MenuItem::action("Quit Kizuna", Quit)],
+                disabled: false,
+            },
+            Menu {
+                name: "Window".into(),
+                items: vec![MenuItem::action("Gallery", OpenGallery)],
+                disabled: false,
+            },
+        ]);
+        // Single-window app for now: closing the last window quits.
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+
+        if gallery_only {
+            if let Err(err) = kizuna_ui_kit::gallery::open(cx) {
+                eprintln!("kizuna-desktop: failed to open the Gallery: {err:#}");
+                cx.quit();
+            }
+            cx.activate(true);
+            return;
+        }
 
         let identity = AppIdentity::current();
         let title: SharedString = identity.window_title().into();
@@ -885,6 +954,7 @@ pub fn run() {
                 size(px(640.), px(640.)),
                 cx,
             ))),
+            window_min_size: Some(kizuna_ui_kit::responsive::window_min_size()),
             titlebar: Some(TitlebarOptions {
                 title: Some(title),
                 ..Default::default()
@@ -895,6 +965,10 @@ pub fn run() {
         let server_url = server_url_from_env();
         let opened = cx.open_window(options, |window, cx| {
             let view = cx.new(|cx| SplashView::polling(identity, server_url, cx));
+            // Follow the OS light/dark appearance for as long as the window lives.
+            view.update(cx, |_, cx| {
+                kizuna_ui_kit::theme::follow_system_appearance(window, cx).detach();
+            });
             // Keyboard navigation (Tab / Shift-Tab) starts from the window root.
             let root = view.read(cx).root_focus().clone();
             window.focus(&root, cx);
@@ -903,16 +977,7 @@ pub fn run() {
         if let Err(err) = opened {
             eprintln!("kizuna-desktop: failed to open the main window: {err:#}");
             cx.quit();
-            return;
         }
-
-        // Single-window app for now: closing it quits.
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
         cx.activate(true);
     });
 }
@@ -985,6 +1050,7 @@ mod tests {
 
     #[gpui::test]
     fn splash_window_renders_server_status(cx: &mut gpui::TestAppContext) {
+        cx.update(kizuna_ui_kit::theme::init);
         let readiness = Readiness::new("0.1.0", vec![check("postgres", true, CheckState::Ok)]);
         let window = cx.add_window(|_, cx| {
             SplashView::with_status(
@@ -1123,6 +1189,7 @@ mod tests {
 
     #[gpui::test]
     fn tab_reaches_the_trace_link_then_copy(cx: &mut gpui::TestAppContext) {
+        cx.update(kizuna_ui_kit::theme::init);
         cx.update(|cx| cx.bind_keys(key_bindings()));
         let (view, cx) = cx.add_window_view(|_, cx| {
             SplashView::with_status(
@@ -1162,6 +1229,7 @@ mod tests {
 
     #[gpui::test]
     fn licences_screen_opens_from_the_keyboard_and_esc_goes_back(cx: &mut gpui::TestAppContext) {
+        cx.update(kizuna_ui_kit::theme::init);
         cx.update(|cx| cx.bind_keys(key_bindings()));
         let (view, cx) = cx.add_window_view(|_, cx| {
             SplashView::with_status(

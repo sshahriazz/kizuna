@@ -977,7 +977,7 @@
   ]
  },
  "layout": {
-  "note": "Pane sizes persist per window.",
+  "note": "Pane sizes persist per window. Layout adapts to the window's size class (compact < 700 px ≤ medium < 900 px ≤ wide; short < 560 px tall), never by scaling.",
   "tokens": [
    {
     "name": "layout-rail",
@@ -1013,6 +1013,31 @@
     "name": "layout-reading-max",
     "value": "860px",
     "usage": "Max reading width of the message list."
+   },
+   {
+    "name": "layout-window-min-width",
+    "value": "360px",
+    "usage": "Smallest window width: every screen must stay usable here (one column)."
+   },
+   {
+    "name": "layout-window-min-height",
+    "value": "480px",
+    "usage": "Smallest window height."
+   },
+   {
+    "name": "layout-breakpoint-medium",
+    "value": "700px",
+    "usage": "From here: sidebar shown beside the main pane (below: compact, sidebar collapses to the rail)."
+   },
+   {
+    "name": "layout-breakpoint-wide",
+    "value": "900px",
+    "usage": "From here: right panel pushes the main pane (below: it overlays)."
+   },
+   {
+    "name": "layout-breakpoint-short",
+    "value": "560px",
+    "usage": "Below this window height: compact vertical rhythm (tighter headers, composer max 30 %)."
    }
   ]
  },

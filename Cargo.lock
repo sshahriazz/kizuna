@@ -3364,6 +3364,7 @@ dependencies = [
  "kizuna-client-core",
  "kizuna-contract-health",
  "kizuna-notices",
+ "kizuna-ui-kit",
  "log",
  "toml 1.2.3+spec-1.1.0",
 ]
@@ -3428,6 +3429,16 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "kizuna-ui-kit"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gpui-pre",
+ "log",
+ "serde_json",
 ]
 
 [[package]]

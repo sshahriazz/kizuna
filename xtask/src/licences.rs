@@ -29,13 +29,63 @@ const BINARIES: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Non-crate software embedded in a binary: (binary, name, version, SPDX, source, licence file).
+const BUNDLED: &[(&str, &str, &str, &str, &str, &str)] = &[
+    (
+        "kizuna-desktop",
+        "Inter (font)",
+        "4.1",
+        "OFL-1.1",
+        "https://github.com/rsms/inter",
+        "client/ui-kit/assets/fonts/Inter-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "JetBrains Mono (font)",
+        "2.304",
+        "OFL-1.1",
+        "https://github.com/JetBrains/JetBrainsMono",
+        "client/ui-kit/assets/fonts/JetBrainsMono-OFL.txt",
+    ),
+];
+
+/// Adds [`BUNDLED`] assets of `binary` to its notices, keeping everything sorted.
+fn add_bundled(root: &Path, notices: &mut Notices) -> Result<()> {
+    for &(binary, name, version, license, repository, file) in BUNDLED {
+        if binary != notices.binary {
+            continue;
+        }
+        let text = std::fs::read_to_string(root.join(file))
+            .with_context(|| format!("reading {file}"))?
+            .trim_end()
+            .to_owned();
+        notices.texts.push(LicenceText {
+            id: license.to_owned(),
+            name: "SIL Open Font License 1.1".to_owned(),
+            text,
+        });
+        notices.crates.push(CrateNotice {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            license: license.to_owned(),
+            repository: Some(repository.to_owned()),
+            texts: vec![notices.texts.len() - 1],
+        });
+    }
+    notices
+        .crates
+        .sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    Ok(())
+}
+
 pub fn run(check: bool) -> Result<bool> {
     let root = workspace_root()?;
     let generator = generator_version()?;
     let mut ok = true;
     for &(binary, manifest, output) in BINARIES {
         let raw = cargo_about(&root, manifest)?;
-        let notices = transform(binary, &generator, &raw)?;
+        let mut notices = transform(binary, &generator, &raw)?;
+        add_bundled(&root, &mut notices)?;
         let json = serde_json::to_string_pretty(&notices)? + "\n";
         let path = root.join(output);
         if check {

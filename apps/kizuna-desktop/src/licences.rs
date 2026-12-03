@@ -1,6 +1,6 @@
 //! Diagnostics → "Open-source licences" (slice 0.5).
 //!
-//! Every third-party crate in this binary with its licence, from the notices
+//! Every third-party crate (and bundled font) in this binary with its licence, from the notices
 //! `cargo xtask licences` generated and CI keeps current. Keyboard: ↑/↓ (Home/End)
 //! move through the list, Esc goes back. The list is one focus stop that reports
 //! the selected crate as its active descendant, like a native list box.
@@ -75,7 +75,7 @@ impl LicencesModel {
             .take(3)
             .map(|(licence, n)| format!("{licence} ({n})"))
             .collect();
-        format!("{} crates · {}, …", self.len(), top.join(", "))
+        format!("{} components · {}, …", self.len(), top.join(", "))
     }
 
     /// Heading and full licence texts of the selected crate.
@@ -120,8 +120,21 @@ mod tests {
         assert!(
             model
                 .summary()
-                .starts_with(&format!("{} crates · ", model.len()))
+                .starts_with(&format!("{} components · ", model.len()))
         );
+        for font in ["Inter (font)", "JetBrains Mono (font)"] {
+            let krate = model
+                .notices
+                .crates
+                .iter()
+                .find(|c| c.name == font)
+                .expect(font);
+            assert!(
+                model.notices.texts_of(krate)[0]
+                    .text
+                    .contains("SIL Open Font License")
+            );
+        }
         let (heading, body) = model.detail();
         assert!(heading.contains(&model.notices.crates[0].name));
         assert!(!body.is_empty());

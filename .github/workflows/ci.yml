@@ -28,10 +28,11 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo xtask check-boundaries
-      - run: cargo clippy --workspace --exclude kizuna-desktop --all-targets -- -D warnings
-      - run: cargo nextest run --workspace --exclude kizuna-desktop
+      # GPUI crates (desktop app and UI kit) are checked on macOS below.
+      - run: cargo clippy --workspace --exclude kizuna-desktop --exclude kizuna-ui-kit --all-targets -- -D warnings
+      - run: cargo nextest run --workspace --exclude kizuna-desktop --exclude kizuna-ui-kit
 
-  # GPUI desktop client on macOS (Metal).
+  # GPUI desktop client and UI kit on macOS (Metal).
   desktop:
     runs-on: macos-latest
     steps:
@@ -44,8 +45,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - run: cargo clippy -p kizuna-desktop --all-targets -- -D warnings
-      - run: cargo nextest run -p kizuna-desktop
+      - run: cargo clippy -p kizuna-desktop -p kizuna-ui-kit --all-targets -- -D warnings
+      # Includes the token snapshot test and the WCAG contrast checker (slice 1.1).
+      - run: cargo nextest run -p kizuna-desktop -p kizuna-ui-kit
 
   # Licences (open-source-only policy), advisories, bans, sources.
   deny:

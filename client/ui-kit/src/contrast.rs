@@ -1,0 +1,185 @@
+//! WCAG 2.2 contrast checker for the semantic colours (§2.3).
+//!
+//! Text needs 4.5:1 (7:1 in high contrast); controls, focus ring and presence
+//! shapes need 3:1 (4.5:1 in high contrast). The test fails CI on any miss.
+
+use crate::tokens::{Hex, Variant, color_token};
+
+/// What a foreground is, which decides the minimum ratio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Text,
+    /// Controls, focus ring, presence shapes (WCAG 1.4.11 non-text contrast).
+    Ui,
+}
+
+impl Kind {
+    #[must_use]
+    pub const fn minimum(self, variant: Variant) -> f64 {
+        match (self, matches!(variant, Variant::HighContrast)) {
+            (Self::Text, false) => 4.5,
+            (Self::Text, true) => 7.0,
+            (Self::Ui, false) => 3.0,
+            (Self::Ui, true) => 4.5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Check {
+    pub fg: &'static str,
+    pub bg: &'static str,
+    pub kind: Kind,
+}
+
+const fn text(fg: &'static str, bg: &'static str) -> Check {
+    Check {
+        fg,
+        bg,
+        kind: Kind::Text,
+    }
+}
+const fn ui(fg: &'static str, bg: &'static str) -> Check {
+    Check {
+        fg,
+        bg,
+        kind: Kind::Ui,
+    }
+}
+
+/// Every pairing the design relies on (docs/design/contrast-report.txt).
+pub const CHECKS: &[Check] = &[
+    text("text-primary", "bg-app"),
+    text("text-primary", "bg-sidebar"),
+    text("text-primary", "bg-raised"),
+    text("text-secondary", "bg-app"),
+    text("text-secondary", "bg-sidebar"),
+    text("text-muted", "bg-app"),
+    text("text-muted", "bg-sidebar"),
+    text("text-primary", "bg-selected"),
+    text("text-primary", "bg-hover"),
+    text("accent-text", "bg-app"),
+    text("text-on-accent", "accent-solid"),
+    text("text-on-accent", "accent-solid-hover"),
+    text("mention-text", "mention-bg"),
+    text("success-text", "bg-app"),
+    text("warning-text", "bg-app"),
+    text("danger-text", "bg-app"),
+    ui("border-control", "bg-app"),
+    ui("focus-ring", "bg-app"),
+    ui("accent-solid", "bg-app"),
+    ui("presence-online", "bg-sidebar"),
+    ui("presence-idle", "bg-sidebar"),
+    ui("presence-dnd", "bg-sidebar"),
+    ui("presence-offline", "bg-sidebar"),
+];
+
+/// Relative luminance of an sRGB colour (alpha ignored).
+#[must_use]
+pub fn relative_luminance(hex: Hex) -> f64 {
+    let channel = |shift: u32| {
+        let c = f64::from((hex >> shift) & 0xff) / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(24) + 0.7152 * channel(16) + 0.0722 * channel(8)
+}
+
+/// WCAG contrast ratio between two colours, 1.0 ..= 21.0.
+#[must_use]
+pub fn contrast_ratio(a: Hex, b: Hex) -> f64 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Outcome {
+    pub check: Check,
+    pub ratio: f64,
+    pub minimum: f64,
+}
+
+impl Outcome {
+    #[must_use]
+    pub fn passes(&self) -> bool {
+        self.ratio >= self.minimum
+    }
+}
+
+/// Runs every [`CHECKS`] pairing in `variant`.
+///
+/// # Panics
+/// If a check names a token that does not exist (a test covers this).
+#[must_use]
+pub fn audit(variant: Variant) -> Vec<Outcome> {
+    CHECKS
+        .iter()
+        .map(|&check| {
+            let value = |name: &str| {
+                color_token(name)
+                    .unwrap_or_else(|| panic!("unknown colour token {name}"))
+                    .value(variant)
+            };
+            Outcome {
+                check,
+                ratio: contrast_ratio(value(check.fg), value(check.bg)),
+                minimum: check.kind.minimum(variant),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ratio_matches_wcag_reference_points() {
+        assert!((contrast_ratio(0xffffffff, 0x000000ff) - 21.0).abs() < 1e-9);
+        assert!((contrast_ratio(0x777777ff, 0x777777ff) - 1.0).abs() < 1e-9);
+        // #767676 on white is the classic 4.54:1.
+        assert!((contrast_ratio(0x767676ff, 0xffffffff) - 4.54).abs() < 0.01);
+    }
+
+    #[test]
+    fn every_theme_passes_aa_and_high_contrast_passes_7_to_1() {
+        let mut failures = Vec::new();
+        for variant in Variant::ALL {
+            for o in audit(variant) {
+                if !o.passes() {
+                    failures.push(format!(
+                        "{}: {} on {} is {:.2}:1, needs {}",
+                        variant.id(),
+                        o.check.fg,
+                        o.check.bg,
+                        o.ratio,
+                        o.minimum
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        assert_eq!(
+            CHECKS.len() * Variant::ALL.len(),
+            69,
+            "the documented 69 checks"
+        );
+    }
+
+    #[test]
+    fn ratios_match_the_design_report() {
+        let light = audit(Variant::Light);
+        assert!(
+            (light[0].ratio - 15.74).abs() < 0.01,
+            "text-primary on bg-app"
+        );
+        assert!(
+            (light[10].ratio - 5.05).abs() < 0.01,
+            "text-on-accent on accent-solid"
+        );
+    }
+}

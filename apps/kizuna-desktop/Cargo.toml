@@ -18,6 +18,7 @@ kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
 kizuna-contract-health.workspace = true
 kizuna-notices.workspace = true
+kizuna-ui-kit.workspace = true
 log.workspace = true
 
 [dev-dependencies]
