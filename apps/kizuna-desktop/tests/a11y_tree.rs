@@ -280,15 +280,17 @@ mod macos {
 
     /// The size (in points) of `name`'s window. Every snapshot depends on
     /// it: the layout (whether the right panel docks needs at least 1,086
-    /// wide) and how many rows a list shows.
+    /// wide) and how many rows a list shows. At most 640 high, so the
+    /// windows fit CI's virtual display (about 645 points of content).
     fn window_size(name: &str) -> (f32, f32) {
+        const HEIGHT: f32 = 640.0;
         match name {
-            "splash" | "licences" => (640.0, 640.0),
-            "gallery-wide" | "inspector" => (1100.0, 760.0),
-            "gallery-compact" => (380.0, 760.0),
-            "shortcut-sheet" => (900.0, 720.0),
+            "splash" | "licences" => (640.0, HEIGHT),
+            "gallery-wide" | "inspector" => (1100.0, HEIGHT),
+            "gallery-compact" => (380.0, HEIGHT),
+            "shortcut-sheet" => (900.0, HEIGHT),
             // The app shell and every inventory screen.
-            _ => (1200.0, 760.0),
+            _ => (1200.0, HEIGHT),
         }
     }
 
