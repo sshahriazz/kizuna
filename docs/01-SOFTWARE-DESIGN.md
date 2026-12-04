@@ -1,9 +1,11 @@
 # Kizuna: Software Design
 
+Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md).
+
 > **Name:** Kizuna (kee-ZOO-nah): Japanese for the deep, lasting bonds between people
-> **Stack:** Rust server (Tokio + kameo actors + Apalis durable jobs + fastwebsockets) · Rust desktop client (GPUI) · PostgreSQL 18 · NATS + JetStream (event and messaging backbone) · Valkey (shared cache) · OpenSearch (search) · OpenObserve (observability, one container) · SeaweedFS (objects) · OpenBao (keys and secrets)
+> **Stack:** Rust server (Tokio tasks, kameo for long-lived stateful tasks only, Apalis durable jobs, fastwebsockets) · Rust desktop client (GPUI) · PostgreSQL 18 (system of record; sequences each channel) · Kanidm (sign-in, OIDC) · SpiceDB (permissions, Zanzibar) · NATS + JetStream (events and cluster messaging, behind ports, added at their first consumer) · Valkey (shared cache, from clustering) · OpenSearch (search) · OpenObserve (observability, one container) · SeaweedFS (objects) · OpenBao (keys and secrets)
 > **Shape:** **one clusterable server binary (`kizuna`) + one client binary (`kizuna-desktop`)**. The same server binary runs alone or as a cluster, with nodes coordinating through NATS. Infrastructure services run alongside it (Architecture §1).
-> **Design point:** one **1 vCPU / 2 GB RAM** app node running the hot path: `kizuna` + PostgreSQL 18 + NATS + Valkey. OpenSearch, OpenObserve, OpenBao and SeaweedFS run on the Dokploy server (Architecture §1.2, §12.1). Scaling out is a later option that uses the same code, not a requirement.
+> **Design point:** one **1 vCPU / 2 GB RAM** app node running the hot path: `kizuna` + PostgreSQL 18 + NATS + Valkey (NATS and Valkey internal only, ADR 032). OpenSearch, OpenObserve, OpenBao, SeaweedFS, Kanidm and SpiceDB run on the Dokploy server (12 GB / 2 vCPU; for now the only machine, so it hosts the app tier too) (Architecture §1.2, §12.1; ADR 016). Scaling out is a later option that uses the same code, not a requirement.
 > **Licensing rule:** 100 % free and open source, with no paid tiers, no source-available licences and no "open core" lock-in (§3, principle 9; Architecture §2.2)
 > **Companion docs:** [02-ARCHITECTURE.md](02-ARCHITECTURE.md) (runtime, supervision, scaling, security architecture) · [03-DATABASE-DESIGN.md](03-DATABASE-DESIGN.md) (data modeling, schemas, data engineering)
 > **Status:** Draft v0.1, 2026-12-02
@@ -21,7 +23,7 @@ The user's requested stages map to the docs like this:
 | Goal and feature scope | §1, §2 of this doc |
 | Boundary definitions | §4 of this doc (bounded contexts) |
 | Project setup | Phase 0 (§9) + Architecture §3 (repo layout) |
-| Foundation | Phases 1–2 (§9) + Architecture §4–§6 (actor kernel, supervision) |
+| Foundation | Phases 1–2 (§9) + Architecture §4–§6 (runtime, supervision) |
 | Data modeling | Database doc §3–§5 |
 | Database design | Database doc §5–§8 |
 | Data engineering | Database doc §9–§11 |
@@ -58,17 +60,17 @@ Both kinds share **one data model and one protocol**. The flavour only changes d
 
 ### 1.4 Measurable goals (targets that load tests must prove)
 
-Every target is measured on the **design-point box: 1 vCPU / 2 GB RAM**, with `kizuna`, PostgreSQL, NATS and Valkey co-located (OpenSearch and OpenObserve run on the Dokploy server). Being frugal is a feature: if it is fast on one small core, it is fast everywhere.
+These are goals, not yet measurements. Every target is measured on the **design-point box: 1 vCPU / 2 GB RAM**, with `kizuna`, PostgreSQL, NATS and Valkey co-located (OpenSearch and OpenObserve run on the Dokploy server). Being frugal is a feature: if it is fast on one small core, it is fast everywhere.
 
 | Goal | Target on 1 vCPU / 2 GB |
 |---|---|
 | Message delivery p99 (send → visible on another client) | **< 100 ms** at 500 msgs/s sustained |
-| Sustained message throughput | **≥ 1,000 msgs/s** (batched writes) |
+| Sustained message throughput | **≥ 1,000 msgs/s** |
 | Concurrent WebSocket connections | **≥ 10,000** |
 | Server memory per idle connection | **< 20 KB** |
 | `kizuna` total RSS at 10k connections | **≤ 650 MB** (memory budget in Architecture §12.1) |
 | Idle footprint (server process, no clients) | **< 60 MB RSS**, near-zero CPU |
-| Actor crash → restarted and serving | **< 50 ms** |
+| Task or actor panic → restarted and serving | **< 50 ms** |
 | Process crash → restarted (by the container restart policy) and clients resumed or resynced | **< 5 s** |
 | Acknowledged message loss on process crash or reboot | **0** (commit is fsync'd before ack) |
 | Acknowledged message loss on total disk loss | **≤ 60 s** (WAL archive to SeaweedFS). It becomes 0 once a standby is added (scale-out stage 2) |
@@ -77,6 +79,15 @@ Every target is measured on the **design-point box: 1 vCPU / 2 GB RAM**, with `k
 | Client memory (desktop, 5 workspaces open) | **< 250 MB** |
 | Message list scrolling with 100k-message history | **Smooth at the display refresh rate**, no frame > 16 ms |
 | Availability SLO (realtime path) | **99.9 %** monthly on one node. 99.95 % once clustered |
+| Dokploy server down | Users already signed in keep chatting: permission decisions and data keys are cached (decisions for a bounded time; anything uncached is denied). New sign-ins need Kanidm, and search is unavailable |
+
+**Workload model (to be measured).** Cost scales with how many sessions see each message, not with the number of messages, so the targets above only mean something together with the workload they assume. Each `loadgen` scenario states:
+- **Fan-out:** online viewers per message (sessions subscribed to the channel).
+- **Online share:** the fraction of members connected at once.
+- **Channel-size distribution:** members per channel, from DMs to 100k-member community channels.
+- **Send rate:** messages per online user per minute.
+
+These numbers are to be measured, not assumed. The first measured gate is `loadgen` in slice 6.1, run in CI with a budget: **5k connections first; 10k remains the target.** Slice 15.1 publishes the full small-box report.
 
 Headroom beyond this box comes from scaling up (more vCPU) or out (more nodes, Architecture §12.5). Neither needs a code change, and neither is needed to ship.
 
@@ -90,11 +101,12 @@ Phase numbers refer to §9.
 
 | Area | Feature | Phase |
 |---|---|---|
-| **Identity** | Sign up / log in with username + PIN (temporary fake auth) | 3 |
-| | Sessions, devices, revoke a session remotely | 3 |
+| **Identity** | Sign in through **Kanidm** (OIDC) at `idm-dev.bitbound.app` (dev) / `idm.bitbound.app` (prod): the app opens the system browser (PKCE, loopback redirect). Passkeys, password and TOTP live in Kanidm | 3 |
+| | Join by invite: Kanidm has no self-registration, so accepting an invite creates the Kanidm person and hands back a one-time enrolment link | 3, 4 |
+| | kizuna's own sessions and device list; revoke a session remotely (< 1 s); a user disabled in Kanidm loses access within 10 min | 3 |
 | | Profile: display name, avatar, bio, pronouns, timezone, custom status | 3, 8 |
-| | Production identity: passkeys/password + MFA, SSO (OIDC/SAML), SCIM | 16 |
-| **Workspaces** | Create (team/community), invite links, join, leave, switcher rail | 4 |
+| | Production identity policy: MFA enforced in Kanidm, corporate SSO through Kanidm's upstream OIDC (no SAML), session policies | 16 |
+| **Workspaces** | Create (team/community), invite links (the way new people join), join, leave, switcher rail | 4 |
 | | Member directory, kick | 4, 10 |
 | **Channels** | Text channels, categories, private channels, archive, reorder | 5 |
 | | Announcement channels (only some roles can post) | 10 |
@@ -106,14 +118,14 @@ Phase numbers refer to §9.
 | | Edit (with history), delete, reply, reactions, mentions, pins | 7 |
 | | Saved items, reminders, scheduled messages | 7 |
 | **Conversations** | DMs, group DMs, threads, threads inbox | 9 |
-| **Awareness** | Presence, typing, read state, unread and mention badges | 8 |
-| **Access** | Roles (hierarchy, colour), channel permission overwrites | 10 |
+| **Awareness** | Presence, typing, read state, unread and mention badges (unread = new messages, §5.3) | 8 |
+| **Access** | Roles (hierarchy, colour), channel permission overwrites, evaluated by SpiceDB with Postgres as the authority (ADR 028) | 10 |
 | | Moderation: ban, timeout, slow mode, delete others' messages | 10 |
 | **Files** | Upload with progress, malware scan, previews, link unfurls, file browser | 11 |
 | **Search** | Full-text with filters, permission-aware; quick switcher (⌘K) | 12 |
 | **Notifications** | In-app inbox, OS notifications, per-scope preferences, DND schedule | 13 |
-| **Compliance** | Data export, erasure, retention, legal hold, eDiscovery, audit viewer | 10, 14 |
-| **Ops** | No in-app UI. OpenObserve dashboards and alerts (metrics, logs, traces, SLOs), Dokploy (deploys, restarts), `kizuna` CLI (`doctor`, `ops tree`, `jobs`, `dlq`) for live state and actions | 2, 15 |
+| **Compliance** | Data export, erasure, audit viewer; retention, legal hold and eDiscovery after the production identity policy (Phase 16) | 10, 14 |
+| **Ops** | No in-app UI. OpenObserve dashboards and alerts (metrics, logs, traces, SLOs), Dokploy (deploys, restarts), `kizuna` CLI (`doctor`, `ops tree`, `jobs`, `dlq`) for live state and actions. Off-site backups and a restore drill before real data | 2, 15 |
 | **Integrations** | Incoming/outgoing webhooks, slash commands, bot accounts, API tokens | 18 |
 | **AI** | Agent principals, delegated grants, MCP server, approvals, kill switch | 19 |
 
@@ -135,20 +147,19 @@ Phase numbers refer to §9.
 | Roles per workspace | 250 |
 | Reactions (distinct emoji) per message | 50 |
 | Username | `^[a-z0-9_.]{3,32}$` |
-| PIN | 6–8 digits; not all-same digits, not a sequence; 5 failures → 15 min lockout |
 
 ---
 
 ## 3. Design principles (non-negotiable)
 
-1. **Let it crash, contain it, recover it.** Each connection, channel, user and background job is an isolated actor under a supervisor. A failure restarts the smallest unit possible. Durable state lives outside actors, so a restart costs a reload and nothing is lost. (Architecture §5–§7)
+1. **Let it crash, contain it, recover it.** Each connection, channel, user and background job is isolated: a task that is restarted if it panics, or, for long-lived state, a kameo actor under a supervisor. A failure restarts the smallest unit possible. Durable state lives outside tasks and actors, so a restart costs a reload and nothing is lost. A failing dependency (Postgres, NATS, OpenBao, SpiceDB) gets a circuit breaker, not a restart: it never restarts the gateway or drops sockets (ADR 030; Architecture §5–§7)
 2. **Everything is a Command or an Event.** Every user action, without exception, is a typed Command over one protocol. Every state change is a typed Event. There are no hidden endpoints. The UI, tests, bots and AI agents all use the same Command catalogue, which is what makes the system *AI-ready by construction* (§10).
-3. **UI-first, contract-first, per slice.** Each slice starts as a GPUI screen against a mock backend. Then we freeze the protocol contract, build the server and swap mock for live (§9.1).
-4. **Bounded contexts are hard boundaries.** Contexts talk only through Commands and Events. They never share tables or call each other's internals. Crate dependencies enforce this at compile time (Architecture §3.2).
+3. **UI-first, contract-first, per slice.** Each slice starts as a GPUI screen against a mock backend. Then we define the protocol contract, build the server and implement the command in the live backend (§9.1). The protocol stays at v0, with breaking changes allowed, until the first tester build (ADR 035).
+4. **Bounded contexts are hard boundaries.** Contexts talk only through Commands and Events. They never share tables or call each other's internals. Crate dependencies enforce this at compile time (Architecture §3.2). Inside the monolith one transaction may write to several contexts' schemas (ADR 033).
 5. **Secure by default.** Deny by default. Encrypt in transit and at rest, with application-level encryption for user content. Audit every security-relevant action. Collect the minimum data. No `unsafe` in application crates.
 6. **Observable by default.** Every Command carries a trace context. Every actor exports mailbox depth, processing time and restart counts. If we cannot see it, it is not done.
 7. **Backpressure everywhere.** Queues are bounded. Slow consumers get told to resync, not buffered without limit. When overloaded we shed load early and by priority.
-8. **Every slice is visible and testable.** No phase is "backend only". User-facing slices ship UI. Ops-only slices (the actor kernel, event bus, jobs, caching) are made visible through a versioned OpenObserve dashboard or alert (`deploy/openobserve/dashboards/`) or a `kizuna` CLI command, not through in-app screens.
+8. **Every slice is visible and testable.** No phase is "backend only". User-facing slices ship UI. Ops-only slices (the runtime, event bus, jobs, caching, infrastructure, backups) are made visible through a versioned OpenObserve dashboard or alert (`deploy/openobserve/dashboards/`) or a `kizuna` CLI command, not through in-app screens.
 9. **Open source only, no strings attached.** Every library and every piece of infrastructure must be free, OSI-approved open source with no paid tier needed for the features we use. Linked Rust crates must be permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode, CC0), MPL-2.0 or AGPL. `cargo-deny` enforces this in CI and rejects GPL, LGPL, SSPL, BUSL and commercial licences. Infrastructure runs as separate, unmodified services, and permissive licences are preferred there too. The approved list is in Architecture §2.2.
 10. **Durable work goes through the job system, never through `tokio::spawn`.** Anything that must happen *eventually*, even across crashes and deploys (exports, erasure, retention, thumbnails, scheduled messages, reminders, webhooks, re-indexing), is a **durable job** enqueued *in the same database transaction* as the change that caused it. This is the Oban model, implemented with Apalis + apalis-postgres (Architecture §7).
 11. **Accessible and keyboard-first, from the first component.** Every control is reachable and operable by keyboard alone, has a visible focus, and exposes a role, label and state to screen readers (VoiceOver, Narrator/NVDA, Orca) through GPUI's AccessKit support. This is tested automatically (focus-order walks and accessibility-tree snapshots in CI), never retrofitted.
@@ -161,28 +172,30 @@ Phase numbers refer to §9.
 
 | Term | Meaning |
 |---|---|
-| **Principal** | Anything that can act: a `human` user, an `agent`, or the `system` |
+| **Principal** | Anything that can act: a `human` user, an `agent`, or the `system`. Its `principal_id` (UUIDv7) is the only key anything references |
+| **External identity** | An `(issuer, subject)` pair from an OIDC provider (Kanidm) mapped to one principal. Never keyed on `sub`, email or username alone |
+| **Session** | kizuna's own sign-in session on one device, issued after the Kanidm login; revocable in < 1 s |
 | **Workspace** | Tenant and compliance boundary; `kind = team \| community` |
 | **Member** | A principal's membership in a workspace (nickname, roles, join date) |
 | **Channel** | A conversation container. Kinds: `text`, `announcement`, `forum`, `voice`, `dm`, `group_dm`, `thread` |
 | **Thread** | A channel whose `parent_id` is a channel and whose `root_message_id` is the message that started it. Threads are channels, so they get ordering, read state and permissions for free |
 | **Message** | A user-authored entry in a channel, addressed as `(channel_id, message_id)` |
-| **Channel event** | Any ordered change in a channel (message created, edited or deleted, reaction added, pin…), numbered by a dense per-channel `seq` |
+| **Channel event** | Any ordered change in a channel (message created, edited or deleted, reaction added, pin…), numbered by a dense per-channel `seq` that Postgres assigns in the send transaction (ADR 031) |
 | **Role** | A named permission set with a hierarchy position |
 | **Overwrite** | A per-channel allow/deny of permissions for a role or a member |
-| **Read state** | A user's last-read `seq` per channel plus a mention count |
+| **Read state** | A user's last-read `seq` per channel plus a mention count. A channel is unread when it has new *messages* since then (§5.3) |
 | **Presence** | Ephemeral online / idle / dnd / offline status, never stored in the system of record |
 | **Grant** | A delegation from a human to an agent: scopes + workspace + expiry |
 
 ### 4.2 Bounded contexts
 
-Each context is its own crate, Postgres schema, supervisor subtree and event stream.
+Each context is its own crate and Postgres schema. The monolith runs them with one runtime DB role, one or two pools, one outbox and one relay (ADR 033).
 
 | # | Context | Owns (data) | Key Commands | Key Events | Depends on (events from) |
 |---|---|---|---|---|---|
-| 1 | **Identity** | principals, credentials, sessions, devices, profiles | `auth.signup`, `auth.login`, `auth.logout`, `session.revoke`, `profile.update` | `UserCreated`, `SessionOpened`, `SessionRevoked`, `ProfileUpdated` | none |
-| 2 | **Directory** | workspaces, memberships, invites | `workspace.create`, `invite.create`, `invite.accept`, `member.leave`, `member.kick` | `WorkspaceCreated`, `MemberJoined`, `MemberLeft` | Identity |
-| 3 | **Access** | roles, member-roles, channel overwrites, bans, timeouts | `role.*`, `overwrite.set`, `member.ban`, `member.timeout` | `RoleChanged`, `PermissionsChanged`, `MemberBanned` | Directory, Conversation |
+| 1 | **Identity** | principals, external identities `(issuer, subject)`, sessions, devices, profiles. Credentials (passkeys, password, TOTP) live in Kanidm, not here | `auth.login` (completes the Kanidm sign-in, opens a kizuna session), `auth.logout`, `session.revoke`, `profile.update` | `UserCreated`, `SessionOpened`, `SessionRevoked`, `ProfileUpdated` | none |
+| 2 | **Directory** | workspaces, memberships, invites | `workspace.create`, `invite.create`, `invite.accept` (creates the Kanidm person and returns an enrolment link), `member.leave`, `member.kick` | `WorkspaceCreated`, `MemberJoined`, `MemberLeft` | Identity |
+| 3 | **Access** | roles, member-roles, channel overwrites, bans, timeouts, the authz outbox to SpiceDB | `role.*`, `overwrite.set`, `member.ban`, `member.timeout` | `RoleChanged`, `PermissionsChanged`, `MemberBanned` | Directory, Conversation |
 | 4 | **Conversation** | channels, categories, threads, DM participants | `channel.create`, `channel.update`, `channel.archive`, `thread.create`, `dm.open` | `ChannelCreated`, `ChannelUpdated`, `ThreadCreated` | Directory, Access |
 | 5 | **Messaging** | messages, channel events, reactions, pins, edits, saved items, scheduled messages | `message.send`, `message.edit`, `message.delete`, `reaction.add`, `pin.add`, `history.fetch` | `MessageCreated`, `MessageEdited`, `MessageDeleted`, `ReactionAdded` | Conversation, Access |
 | 6 | **Realtime** (Gateway) | connections, subscriptions, presence, typing (all ephemeral) | `hello`, `subscribe`, `presence.set`, `typing.start` | `PresenceUpdated`, `TypingStarted` | everything (fan-out) |
@@ -191,14 +204,14 @@ Each context is its own crate, Postgres schema, supervisor subtree and event str
 | 9 | **Search** | derived search index (rebuildable) | `search.query` | none | Messaging, Media, Access |
 | 10 | **Compliance** | retention policies, legal holds, data-subject requests, data keys | `retention.set`, `hold.create`, `dsr.export`, `dsr.erase` | `ErasureCompleted`, `RetentionApplied` | all (read via events) |
 | 11 | **Audit** | append-only, hash-chained audit log | `audit.query` (admin) | none (sink) | all |
-| 12 | **Ops** | node membership, actor tree snapshots, chaos controls (dev/staging only, driven by `tools/chaos`) | `ops.tree`, `ops.kill`, `ops.drain` | `NodeJoined`, `ActorRestarted` | kernel |
+| 12 | **Ops** | node membership, actor tree snapshots, chaos controls (dev/staging only, driven by `tools/chaos`) | `ops.tree`, `ops.kill`, `ops.drain` | `NodeJoined`, `ActorRestarted` | runtime |
 | 13 | **Integration & Agents** | webhooks, bots, API tokens, agent grants | `webhook.*`, `agent.grant`, `agent.revoke` | `GrantIssued`, `AgentActed` | Identity, Access |
 
 **Boundary rules**
 
 - A context **may** read another context's *events* and keep its own projection of them. For example, Messaging keeps a local projection of channel → workspace so it does not have to query Conversation.
 - A context **may not** read another context's tables, import its crate, or call its actors directly. Synchronous cross-context checks, such as a permission check on send, go through a **port**: a trait defined by the *consuming* context in its own crate, implemented in the `kizuna` app by adapting the owning context's contract, and injected at composition time. There is no shared domain crate; modules share nothing but published contracts (Architecture §3). The hot path uses in-memory projections, never cross-schema SQL.
-- **Authorization lives in one place** (Access), but it is *evaluated* at the edge of every Command handler through the `Authorizer` port.
+- **Authorization lives in one place** (Access), but it is *evaluated* at the edge of every Command handler through the `Authorizer` port. Postgres is the authority; SpiceDB is a rebuildable projection fed by the authz outbox and answers the checks. There is no SpiceDB call per message: the gateway checks when a session subscribes to a channel and caches the decision per (principal, channel). Revocations take effect locally at commit; if SpiceDB is unreachable, cached decisions serve for a bounded time and anything uncached is denied (ADR 028). The role-position rule (you can't edit a role at or above your own) stays in application code.
 
 ### 4.3 Context map (who publishes to whom)
 
@@ -233,7 +246,7 @@ flowchart LR
 
 ### 5.2 Envelope
 
-Schemas live in `crates/proto/` and are checked by `buf lint` and `buf breaking` in CI.
+Schemas live in `crates/proto/` and are checked by `buf lint` in CI; `buf breaking` joins it from the first tester build (§5.3, Versioning).
 
 ```proto
 syntax = "proto3";
@@ -242,12 +255,12 @@ package kizuna.v1;
 message Frame {
   uint32 v = 1;                       // protocol major version
   oneof body {
-    Hello      hello      = 2;        // client → server: version, device, resume token
-    Welcome    welcome    = 3;        // server → client: session id, heartbeat interval, limits
+    Hello      hello      = 2;        // client → server: client version, device, resume token
+    Welcome    welcome    = 3;        // server → client: session id, heartbeat interval, limits, minimum client version
     Command    command    = 4;        // client → server
     Reply      reply      = 5;        // server → client (correlated by req_id)
     Event      event      = 6;        // server → client (pushed)
-    Heartbeat  heartbeat  = 7;        // both ways
+    Heartbeat  heartbeat  = 7;        // both ways; server → client carries head seqs of subscribed channels
     Control    control    = 8;        // server → client: Reconnect{after_ms}, Resync{scope}, RateLimited{retry_ms}
   }
 }
@@ -290,14 +303,16 @@ message Error {
 | Rule | Detail |
 |---|---|
 | **Naming** | Commands are `context.verb` (`message.send`). Events are past tense (`MessageCreated`). |
-| **Idempotency** | Each mutating command carries an `idempotency_key`. The server stores `(principal, key) → result` for 24 h and returns the original result on a retry. |
-| **Ordering** | Total order **per channel** (`channel_seq`, assigned by the single owning ChannelActor). No global order; it is not needed. |
-| **Two sequence levels** | `session_seq` lets you *resume* a dropped connection by replaying the session buffer. `channel_seq` lets you *detect gaps* and fetch missing channel events, even across sessions and devices. |
-| **Resume vs resync** | On reconnect the client sends `Hello{resume_token, last_session_seq}`. If the server still holds the buffer (≤ 60 s or ≤ 2,000 events), it replays it (**resume**). Otherwise it sends `Control.Resync` and the client fetches deltas per channel from `channel_seq` (**resync**). |
+| **Idempotency** | Each mutating command carries an `idempotency_key`. The server stores `(principal, key) → result` for 24 h and returns the original result on a retry. The idempotency row is inserted **first** in the same transaction (`ON CONFLICT DO NOTHING RETURNING`); the message is written only for a key that was new, and a repeated key returns the stored result (ADR 031). |
+| **Ordering** | Total order **per channel** (`channel_seq`), assigned by Postgres in the send transaction (`UPDATE channel_heads SET last_seq = last_seq + 1 … RETURNING last_seq`, ADR 031). `seq` is the only order: history pages on `(channel_id, seq)`. No global order; it is not needed. |
+| **Two sequence levels** | `session_seq` lets you *resume* a dropped connection by replaying the session buffer. `channel_seq` lets you *detect gaps* and fetch missing channel events, even across sessions and devices. The heartbeat carries the head seqs of subscribed channels, so a lost *last* event is noticed too. |
+| **Resume vs resync** | On reconnect the client sends `Hello{resume_token, last_session_seq}`. If the server still holds the buffer (≤ 60 s or ≤ 2,000 events), it replays it (**resume**). Otherwise they **resync in one round trip**: the client sends all its channel cursors, and the server compares them with `channel_heads` and returns deltas only for channels that changed; off-screen channels load lazily (ADR 035). |
 | **Addressing** | Messages are always addressed as `(channel_id, message_id)`. This makes routing and storage lookups O(1). |
 | **IDs** | UUIDv7 everywhere (PostgreSQL 18 native `uuidv7()`; Database doc §3): time-ordered and minted anywhere without coordination. Sent as 16-byte `bytes` on the wire and as canonical strings in JSON/MCP. Order inside a channel comes from `channel_seq`, never from IDs. |
-| **Versioning** | Additive changes only within `v1`. Breaking changes need a new major version, and the server supports N and N-1. |
-| **Rate limits** | Token bucket per principal, per command class and per IP. Exceeding it returns `RATE_LIMITED` with `retry_after_ms`. |
+| **Versioning** | The protocol is **v0, with breaking changes allowed, until the first tester build**. From then on: additive changes only within a major version, breaking changes need a new major version, the server supports N and N-1, and `buf breaking` runs in CI (ADR 035). |
+| **Minimum version** | `Hello` carries the client version; the server answers with the minimum supported version. An older client shows "Update to X" with a link to the release instead of connecting. |
+| **Rate limits** | Token bucket per principal, per command class and per IP, enforced at the gateway (slice 2.3). Exceeding it returns `RATE_LIMITED` with `retry_after_ms`. |
+| **Unread and mentions** | A channel is unread when it has new **messages** since the user's last read (`channel_heads.last_message_seq > read_states.last_read_seq`); edits, deletes and reactions don't make it unread. No read state means "read up to when you joined". Mention counts only grow for messages after the last read. `@everyone` and `@role` mentions are computed when read, never written once per member (ADR 036). |
 | **Errors** | Users never see a stack trace. Every error has an `error_id` that links to a trace. |
 
 ### 5.4 Subscriptions (what a session receives)
@@ -306,7 +321,7 @@ message Error {
 |---|---|---|
 | `user:{me}` | Always | DMs, mentions, read-state sync across devices, notifications, session revocation |
 | `workspace:{id}:activity` | For each workspace the user is in | Lightweight "channel X has a new message at seq N" events, enough to show unread dots without full fan-out |
-| `channel:{id}` | Channels open on screen, plus recently visited ones (LRU of 20) | Full channel events |
+| `channel:{id}` | Channels open on screen, plus recently visited ones (LRU of 20). Permission is checked once at subscribe and cached (ADR 028) | Full channel events |
 | `presence:{ws}:{range}` | Visible slice of the member list (lazy, Discord-style) | Presence for those members only |
 
 ---
@@ -340,6 +355,10 @@ message Error {
 - `client-core` runs networking on a **dedicated Tokio runtime thread**. It talks to GPUI through bounded async channels. Events are applied to Stores on the foreground thread, and Stores notify observers. The UI never blocks on I/O.
 - **Optimistic updates.** A Command first applies a *pending* mutation to the Store (for example, a message with `state = Sending`). It is reconciled by the `Reply`/`Event`, or rolled back with an inline error and a **Retry** action.
 - **The `Backend` trait is the seam that makes UI-first work possible.** Every screen is built against `MockBackend` first. `MockBackend` has a developer menu that can simulate *offline, high latency, error rate and server restart* (slice 1.11); *slow consumer* comes with the sync engine. The trait is sans-IO: the caller passes the time, polls for events and asks when to poll next, so backends need no runtime and the mock is deterministic under test clocks. The desktop drives it from GPUI timers (`kizuna-session`); the live backend runs the same calls on the sync thread.
+- **Keeping the mock honest.** The mock encodes guesses about ordering, permission errors, resync and paging, and the real server will contradict some of them. So:
+  - **One conformance test suite runs against both `MockBackend` and `LiveBackend`**; where they disagree, the server's behaviour is the spec and the mock is fixed.
+  - **The whole backend swaps at once**, never per feature: the app runs on the mock or on the live server. Commands the server doesn't implement yet return `UNAVAILABLE`.
+  - The mock screens for Phases 10–19 are **sketches, not specs**; each is redesigned against the contract when its slice starts.
 
 ### 6.2 Design system (`client/ui-kit`)
 
@@ -358,7 +377,7 @@ Every screen has these states: **loading (skeleton) · empty · populated · err
 
 | Area | Screens and components |
 |---|---|
-| **Onboarding** | Splash / server picker · Sign up (username, PIN, confirm PIN, strength rules) · Log in · Locked-out notice · First-run "create or join workspace" |
+| **Onboarding** | Splash / server picker · Sign in (opens Kanidm in the system browser; waiting, cancelled and failed states) · Join by invite (accept, then the Kanidm enrolment link for a passkey or password) · First-run "create or join workspace" |
 | **Shell** | Workspace rail (icons, unread dot, mention badge, drag to reorder, add/join) · Sidebar (workspace header menu, search trigger, threads/inbox/saved shortcuts, categories with collapse, channels with unread/muted/private states, DM list with presence) · Main pane · Right panel (thread, members, channel details, pins, files, profile) · Status bar (connection pill, RTT, sync state) |
 | **Message pane** | Channel header (name, topic, members count, pins, call (later), details) · Message list (day dividers, "New messages" divider, author grouping, hover toolbar: react/reply/thread/more, edited marker, deleted tombstone, system messages, reply quote, thread summary "12 replies · last 3m ago", reactions bar, attachments grid, link unfurl cards, code blocks, mentions highlight, jump-to-present button) · Typing indicator · Composer (rich text, mentions, emoji, attachments with progress, edit mode, reply mode, slow-mode countdown, disabled-by-permission state, offline queued state) |
 | **Threads & DMs** | Thread panel · Threads inbox · DM list · New DM / group DM picker · Forum channel grid (posts, tags, sort) |
@@ -444,13 +463,15 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 
 | Level | Tooling | What it proves |
 |---|---|---|
-| Unit | `cargo test`, `proptest` | Domain rules (permission evaluation, PIN rules, seq allocation) |
-| Actor | Kernel test harness (deterministic, paused Tokio clock) | Supervision strategies, restart intensity, backpressure |
-| Protocol | Golden files + `buf breaking` + `cargo-fuzz` on decoders | Wire compatibility; malformed input never panics |
-| Repository | `sqlx` + testcontainers Postgres | Queries, migrations, fencing, partitioning |
+| Unit | `cargo test`, `proptest` | Domain rules (role-position rule, idempotency, unread and mention counting) |
+| Authorization | SpiceDB schema (`contracts/authz/schema.zed`) validated against `spicedb serve-testing` in CI; in-memory `Authorizer` for unit tests | The permission model matches the spec (Database doc §5.3) |
+| Runtime | Deterministic harness (paused Tokio clock) | Panicking tasks restarted, circuit breakers, restart limits, backpressure |
+| Protocol | Golden files + `cargo-fuzz` on decoders; `buf breaking` from the first tester build | Wire compatibility; malformed input never panics |
+| Conformance | One suite run against `MockBackend` and `LiveBackend` | The mock behaves like the server |
+| Repository | `sqlx` + testcontainers Postgres | Queries, migrations, per-channel sequencing, idempotency-first insert, partitioning |
 | UI | GPUI `TestAppContext` + Gallery screenshots | Views react correctly to Store changes; no visual regressions |
 | End-to-end | Headless client(s) against a real server in compose | Full slices: "A sends, B receives within X ms" |
-| Load | `tools/loadgen` (Rust, simulates N clients with realistic behaviour) against the server in a container limited to `--cpus=1 --memory=2g` | Connection, fan-out, latency and memory-budget targets (§1.4) |
+| Load | `tools/loadgen` (Rust, simulates N clients following the workload model) against the server in a container limited to `--cpus=1 --memory=2g`; a CI budget gate from slice 6.1 | Connection, fan-out, latency and memory-budget targets (§1.4) |
 | Chaos | `tools/chaos` CLI + Toxiproxy (dev/staging only); results in the nightly CI report | Isolation and recovery targets; runs in CI nightly |
 | Security | `cargo-deny`, `cargo-audit`, `cargo-vet`, SAST, DAST, pen-test before GA | Supply chain and app security |
 | Migration lint | `squawk` | No locking or unsafe DDL |
@@ -458,8 +479,8 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 **Definition of Done for every slice:**
 1. For a user-facing slice, the UI screen is implemented in all states (§6.3) and visible in the app, **fully operable by keyboard** (focus order tested) and **labelled for screen readers** (accessibility-tree snapshot tested). For an ops-only slice, its OpenObserve dashboard JSON or `kizuna` CLI command ships instead.
 2. Protocol messages are added, with golden tests.
-3. The server handler is implemented, with a supervision placement documented.
-4. Unit, integration and **one end-to-end test** are green.
+3. The server handler is implemented, with its task or actor placement documented.
+4. Unit, integration and **one end-to-end test** are green, and the conformance suite covers any new command.
 5. Metrics, traces and **audit events** are emitted where relevant.
 6. A threat-model note covers new inputs, new data and new permissions.
 7. A demo script is written: the 3–5 steps a reviewer follows to *see* it work.
@@ -471,42 +492,44 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 
 > **Honest framing:** software cannot "pass" SOC 2, HIPAA, GDPR or CSA STAR. An *organization* passes audits by combining technical controls, policies, processes and evidence. This system's job is to **provide the technical controls and produce the evidence automatically**. Policies (access reviews, incident response, vendor management, BAAs with cloud providers, training) remain organizational work.
 >
-> **Fake auth caveat:** username + PIN is acceptable for development and demos only. **No real personal or health data may enter the system until Phase 16 (production identity with MFA/SSO) ships.** This is enforced by a `deployment.mode = dev | prod` flag. Prod mode refuses to start while PIN auth is enabled.
+> **Real-data gate:** sign-in goes through Kanidm from the first identity slice (ADR 027), so there is no fake-auth phase. **No real personal or health data may enter the system until (1) off-site backups and a restore drill are done (slice 2.11) and (2) an MFA policy is enforced in Kanidm (slice 16.1).** Until then the deployment holds test accounts and test data only.
 
 ### 8.1 Control matrix
 
 | Control | Design | GDPR | SOC 2 (TSC) | HIPAA Security Rule | CSA CCM v4 domain |
 |---|---|---|---|---|---|
-| Encryption in transit | TLS 1.3 only (rustls). mTLS between services. HSTS on HTTP | Art. 32 | CC6.7 | §164.312(e)(1) | CEK, IVS |
-| Encryption at rest | Disk encryption, plus application-level AES-256-GCM envelope encryption of user content, with DEKs wrapped by a KEK in OpenBao Transit (or a cloud KMS) | Art. 32 | CC6.1 | §164.312(a)(2)(iv) | CEK |
-| Crypto-shredding | Data keys per (workspace, author). Erasure destroys the keys, so backups become unreadable | Art. 17 | C1.2 | §164.310(d)(2) | DSP, CEK |
-| Access control | Deny by default. Role/overwrite permission bitfields. Admin and agent policies in Cedar. Least-privilege DB roles per context | Art. 25, 32 | CC6.1–6.3 | §164.312(a)(1) | IAM |
-| Authentication | Dev: PIN (Argon2id, lockout). Prod: passkeys/password + MFA, SSO, short-lived sessions, revocation in < 1 s | Art. 32 | CC6.1 | §164.312(d) | IAM |
+| Encryption in transit | TLS 1.3 only (rustls) for clients; where WebSocket TLS terminates is decided with the 6.1 measurements (ADR 037). Internal mTLS from the second node (ADR 034); until then NATS and Valkey are reachable only on private networks (ADR 032). HSTS on HTTP | Art. 32 | CC6.7 | §164.312(e)(1) | CEK, IVS |
+| Encryption at rest | Disk encryption, plus application-level AES-256-GCM envelope encryption of user content from the first stored message (slice 6.1). Each DEK is stored **wrapped in Postgres**, written in the transaction that first needs it, so keys and data share one backup; the KEK stays in OpenBao Transit. A history page loads its keys in one query and unwraps them in one Transit batch call (ADR 034) | Art. 32 | CC6.1 | §164.312(a)(2)(iv) | CEK |
+| Crypto-shredding | Data keys per (workspace, author). Erasure destroys the wrapped keys; backups are kept 35 days, so a shredded key outlives its erasure by at most 35 days | Art. 17 | C1.2 | §164.310(d)(2) | DSP, CEK |
+| Access control | Deny by default. **SpiceDB** (Zanzibar) answers permission checks; **Postgres is the authority** and SpiceDB a rebuildable projection fed by an authz outbox. Roles, overwrites, bans, timeouts and agent grants are all in the SpiceDB schema; no Cedar (ADRs 028, 029). Revocations apply locally at commit; SpiceDB unreachable → uncached checks are denied. One runtime DB role; least-privilege per-context roles for human and tool readers (ADR 033) | Art. 25, 32 | CC6.1–6.3 | §164.312(a)(1) | IAM |
+| Authentication | **Kanidm** (OIDC; the desktop app is a public client with PKCE and a loopback redirect). Passkeys, password and TOTP live in Kanidm; people join by invite only. kizuna issues its own sessions: revocation in < 1 s; a user disabled in Kanidm loses access within 10 min. MFA enforced by Kanidm policy before real data (slice 16.1) | Art. 32 | CC6.1 | §164.312(d) | IAM |
 | Audit logging | Append-only, hash-chained, WORM-anchored audit log. Every authz decision on sensitive actions is logged | Art. 30, 33 | CC7.2 | §164.312(b) | LOG |
 | Integrity | Hash chains, message edit history, signed releases | Art. 5(1)(f) | PI1 | §164.312(c)(1) | DSP |
 | Monitoring and alerting | OpenTelemetry, SLOs, security alerts (brute force, privilege changes, mass export) | Art. 33 (72 h) | CC7.2–7.4 | §164.308(a)(1)(ii)(D) | LOG, SEF |
 | Data subject rights | Self-service export (JSON + files) and erasure in the UI | Art. 15, 17, 20 | P-series | (n/a) | DSP |
 | Retention and disposal | Per-workspace and per-channel policies, legal hold overrides, deletion evidence | Art. 5(1)(e) | C1.2 | §164.316(b)(2) | DSP |
-| Backup and recovery | PITR (pgBackRest WAL archive every ≤ 60 s), encrypted off-node backups in SeaweedFS, restore drills monthly | Art. 32(1)(c) | A1.2–A1.3 | §164.308(a)(7) | BCR |
+| Backup and recovery | **35 days of PITR** (pgBackRest WAL archive every ≤ 60 s, encrypted, to SeaweedFS), no monthly full backups. **Mandatory off-site copy** at a second provider (to be chosen). Wrapped DEKs restore with the data; SpiceDB is rebuilt from Postgres. OpenBao seal key, root token and recovery keys kept offline. **Quarterly restore drill**, the first before real data (slice 2.11) | Art. 32(1)(c) | A1.2–A1.3 | §164.308(a)(7) | BCR |
 | Change management | PR review, CI gates, signed artefacts, migration lint, staged rollout | (n/a) | CC8.1 | §164.308(a)(8) | CCC |
 | Vulnerability management | `cargo-audit`/`deny`/`vet`, SBOM (CycloneDX), image scanning, pen tests | Art. 32 | CC7.1 | §164.308(a)(1) | TVM |
-| Data residency | Workspace `data_region`. Storage and processing are pinned to that region's cell | Ch. V | (n/a) | (n/a) | DSP |
-| Session security | Idle and absolute timeouts, device list, remote revoke, client cache wipe on revoke | Art. 32 | CC6.1 | §164.312(a)(2)(iii) | IAM |
+| Session security | Idle and absolute timeouts, device list, remote revoke, client cache wipe on revoke, re-check against Kanidm every 10 min | Art. 32 | CC6.1 | §164.312(a)(2)(iii) | IAM |
+
+Data residency is not part of v1. It comes with a second region (cells, ADR 014).
 
 ### 8.2 Threat model highlights (STRIDE)
 
 | Threat | Mitigation |
 |---|---|
-| PIN brute force | Argon2id. Per-account lockout and per-IP rate limits. Credential-stuffing detection. PIN removed in prod. |
+| Credential attacks | kizuna stores no credentials: passkeys, passwords and TOTP live in Kanidm, and MFA is enforced there before real data. Token-bucket rate limits per principal and per IP at the gateway. |
 | Session theft | 256-bit opaque tokens stored hashed. Bound to a device. Kept in the OS keychain. Rotated on privilege change. |
-| Privilege escalation via role edits | Role hierarchy enforced: you cannot edit roles at or above your own. Audit plus admin alert. |
+| Privilege escalation via role edits | Role hierarchy enforced in application code: you cannot edit roles at or above your own. Audit plus admin alert. |
+| Stale permission after a revoke | Kick, ban, role removal and deny overwrites take effect in the local decision cache at commit, before SpiceDB has them; cached decisions are invalidated by SpiceDB Watch; anything uncached is denied while SpiceDB is unreachable. |
 | IDOR on messages and files | Every fetch is checked against channel permissions. Downloads stream through the media service (decrypting on the fly) using short-lived signed tokens scoped to one attachment. Presigned URLs are used only for uploads into quarantine. |
 | Malicious uploads | Content-type sniffing, malware-scan quarantine, previews rendered in a sandboxed worker, no SVG rendering. |
 | SSRF via link unfurl | The unfurl fetcher runs in an isolated egress pool. It denies private IP ranges, has size and time limits, and makes no redirects to internal hosts. |
-| Event-bus / cache snooping | Event payloads carry ciphertext for user content. NATS: TLS, per-node credentials, least-privilege subject permissions. Valkey never holds plaintext user content, and uses TLS plus ACL users. |
+| Event-bus / cache snooping | Event payloads carry ciphertext for user content. In prod NATS and Valkey are internal only (never through Traefik or on the internet; dev publishes NATS's WebSocket listener behind credentials and holds no real data); NATS has one user per role with subject permissions (ADR 032). Valkey never holds plaintext user content, and uses TLS plus ACL users. |
 | DoS / slow clients | Per-connection bounded queues, admission control, rate limits, load shedding (Architecture §8). |
-| Insider / DBA access | Application-level content encryption (DB dumps are useless without KMS). Break-glass access is audited. |
-| Agent misuse (Phase 19) | Scoped, expiring grants. Approval gates for sensitive actions. Per-agent rate limits. Kill switch. Full attribution `agent X on behalf of user Y`. |
+| Insider / DBA access | Application-level content encryption (DB dumps are useless without the KEK in OpenBao). Break-glass access is audited. |
+| Agent misuse (Phase 19) | Scoped, expiring grants (a SpiceDB intersection with the user's permissions). Approval gates for sensitive actions. Per-agent rate limits. Kill switch. Full attribution `agent X on behalf of user Y`. |
 
 ---
 
@@ -516,13 +539,13 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 
 ```
  ① Design UI in GPUI against MockBackend (all states)  ──►  review screen
- ② Freeze contract: Commands/Events in proto + golden tests
- ③ Build server: handler + actor placement + storage + audit + metrics
- ④ Swap MockBackend → LiveBackend for this feature flag
+ ② Define contract: Commands/Events in proto + golden tests (v0 until the first tester build)
+ ③ Build server: handler + task/actor placement + storage + audit + metrics
+ ④ Implement the command in LiveBackend; the conformance suite passes on both backends
  ⑤ Verify: unit + integration + e2e + demo script  ──►  merge
 ```
 
-Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**.
+Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**. The app swaps the whole backend at once, never per feature; commands the server doesn't implement yet return `UNAVAILABLE` (§6.1).
 
 ### 9.2 Phases and slices
 
@@ -536,13 +559,13 @@ Agents are **principals**, not a side API. Because of Principle #2 (everything i
 flowchart LR
   A[AI agent / LLM host] -- MCP (streamable HTTP) --> MCPG[Agent Gateway<br/>MCP server]
   MCPG -- "Command (principal = agent,<br/>on_behalf_of = user, grant_id)" --> GW[Gateway / Command Router]
-  GW --> AUTHZ{Authorizer<br/>user perms ∩ grant scopes}
+  GW --> AUTHZ{Authorizer: SpiceDB<br/>user perms ∩ grant scopes}
   AUTHZ -- allowed --> CTX[Owning context]
   AUTHZ -- needs approval --> APPR[Approval queue → user UI]
   CTX --> AUD[Audit: agent X for user Y]
 ```
 
-- **Effective permission = user's permissions ∩ grant scopes.** An agent can never exceed the human it acts for.
+- **Effective permission = user's permissions ∩ grant scopes.** An agent can never exceed the human it acts for. In SpiceDB this is an intersection (`&`) of the user's permission with the grant's scopes, held as expiring relationships; there is no second policy engine (ADR 029).
 - **Scopes** are coarse and readable: `messages:read`, `messages:write`, `channels:manage`, `files:read`, `search`, `members:read`, `admin:*` (always needs approval).
 - **MCP tools are generated from the proto Command catalogue.** Adding a feature automatically makes it available to agents, with JSON Schema derived from proto. Events are exposed as MCP resources and subscriptions (for example "new messages in channel X").
 - **Guardrails:** per-agent rate limits, approval gates for destructive or bulk actions, read-only "observe" mode, a kill switch, and full attribution in audit and in the UI (messages carry an "AGENT" badge and "via @agent on behalf of @user").
@@ -562,11 +585,14 @@ flowchart LR
 | Postgres message storage at very large scale | One cluster has limits (Database doc §8) | `MessageStore` port; **Citus** distributes the `messaging` tables by `channel_id` when the trigger metrics are hit (app-level sharding or Apache Cassandra remain fallbacks; ScyllaDB is no longer open source) |
 | Job system maturity | Apalis is 1.x, actively released and the most adopted Rust job library (~500k recent downloads), but younger than Oban | Slice 2.7 starts with a 2-day spike that measures Apalis + apalis-postgres against the acceptance tests (transactional push, crash rescue, cron). Everything sits behind our `JobQueue` port, with **Underway** and **graphile_worker** as fallbacks. Unique jobs, rate limits and the dashboard sit above the port, so a swap keeps every feature |
 | Small box (1 vCPU / 2 GB) | Every component competes for one core and 2 GB | Memory budget per component (Architecture §12.1), CPU-heavy work capped by semaphores, load shedding by priority, and the §1.4 targets checked in CI with a container limited to `--cpus=1 --memory=2g` |
-| Supporting-services host | OpenSearch (JVM) and OpenObserve need RAM the 2 GB app node doesn't have | They run on the Dokploy server (≥ 4 GB recommended), off the hot path; if either is down, chat keeps working (Architecture §10) |
+| Supporting-services host | OpenSearch (JVM), OpenObserve, Kanidm and SpiceDB need RAM the 2 GB app node doesn't have | They run on the Dokploy server (12 GB / 2 vCPU, ADR 016), off the hot path. If it is down, signed-in users keep chatting on cached decisions and keys; new sign-ins and search wait for it (§1.4; Architecture §10) |
+| Identity provider (Kanidm) | Its domain can never change (renaming invalidates every passkey); no self-registration | Hostnames fixed before the first enrolment (`idm-dev.bitbound.app`, `idm.bitbound.app`). Everything references our own `principal_id`; `external_identities` maps `(issuer, subject)`, and the `TokenVerifier` port keeps the IdP swappable (ADR 027) |
+| Authorization service (SpiceDB) | A second system to run; it can't share a transaction with Postgres | Postgres stays the authority; SpiceDB is fed by an authz outbox, reconciled nightly and rebuildable, so it needs no backup. Decisions are cached per (principal, channel); unreachable → uncached checks are denied (ADR 028) |
+| Mock drift | `MockBackend` encodes guesses that the server will contradict | One conformance suite runs on both backends; the backend swaps as a whole; Phase 10–19 mock screens are sketches (§6.1) |
 | OpenObserve licence | AGPL-3.0 | Approved by policy (principle 9); Kizuna is open source, so AGPL terms cost nothing. Telemetry is plain OTLP, so swapping to Quickwit (Apache-2.0) stays a configuration change |
 | Local-first sync engines (ElectricSQL etc.) | Could they replace our sync layer? | Evaluated in Architecture §15.2: **not adopted**. They conflict with server-held encryption keys and the permission model, they are TypeScript-first, and they add a service. We borrow their ideas instead. Revisit if collaborative documents or a web client arrive |
 | Open-source licence drift | Upstream projects can relicense (Vault, Redis, Elasticsearch, ScyllaDB all did) | Licence register reviewed quarterly; every infra piece sits behind a port with a named fallback (Architecture §2.2) |
-| Actor library | kameo provides OTP strategies, restart limits and bounded mailboxes; it is pre-1.0 | Our thin `kernel` API wraps it, so ractor (MIT) is a drop-in fallback; supervision guarantees are covered by our own tests (Architecture §5.3) |
+| Actor library | kameo provides OTP strategies, restart limits and bounded mailboxes; it is pre-1.0 | Used only for long-lived stateful tasks (ADR 030), so little depends on it; ractor (MIT) stays the fallback; supervision guarantees are covered by our own tests (Architecture §5.3) |
 | E2EE | Requested by some users; conflicts with compliance features | Out of scope; revisit as an optional E2EE-DM ADR |
 | Voice/video complexity | Large scope | Optional Phase 17; isolated `CallActor` subtree |
 
@@ -574,4 +600,4 @@ flowchart LR
 
 ## Appendix A: Command catalogue (initial, grows per phase)
 
-`auth.signup` · `auth.login` · `auth.logout` · `session.list` · `session.revoke` · `profile.get` · `profile.update` · `status.set` · `presence.set` · `workspace.create` · `workspace.update` · `workspace.list` · `invite.create` · `invite.accept` · `invite.revoke` · `member.list` · `member.leave` · `member.kick` · `member.ban` · `member.timeout` · `role.create` · `role.update` · `role.delete` · `role.assign` · `overwrite.set` · `category.create` · `channel.create` · `channel.update` · `channel.archive` · `channel.join` · `channel.leave` · `dm.open` · `thread.create` · `thread.follow` · `message.send` · `message.edit` · `message.delete` · `history.fetch` · `reaction.add` · `reaction.remove` · `pin.add` · `pin.remove` · `saved.add` · `reminder.set` · `message.schedule` · `typing.start` · `read.mark` · `upload.begin` · `upload.complete` · `attachment.url` · `search.query` · `notify.prefs.set` · `inbox.fetch` · `dsr.export` · `dsr.erase` · `retention.set` · `hold.create` · `hold.release` · `ediscovery.export` · `audit.query` · `ops.tree` · `ops.kill` · `ops.drain` · `webhook.*` · `agent.grant` · `agent.revoke` · `approval.decide`
+`auth.login` · `auth.logout` · `session.list` · `session.revoke` · `profile.get` · `profile.update` · `status.set` · `presence.set` · `workspace.create` · `workspace.update` · `workspace.list` · `invite.create` · `invite.accept` · `invite.revoke` · `member.list` · `member.leave` · `member.kick` · `member.ban` · `member.timeout` · `role.create` · `role.update` · `role.delete` · `role.assign` · `overwrite.set` · `category.create` · `channel.create` · `channel.update` · `channel.archive` · `channel.join` · `channel.leave` · `dm.open` · `thread.create` · `thread.follow` · `message.send` · `message.edit` · `message.delete` · `history.fetch` · `reaction.add` · `reaction.remove` · `pin.add` · `pin.remove` · `saved.add` · `reminder.set` · `message.schedule` · `typing.start` · `read.mark` · `upload.begin` · `upload.complete` · `attachment.url` · `search.query` · `notify.prefs.set` · `inbox.fetch` · `dsr.export` · `dsr.erase` · `retention.set` · `hold.create` · `hold.release` · `ediscovery.export` · `audit.query` · `ops.tree` · `ops.kill` · `ops.drain` · `webhook.*` · `agent.grant` · `agent.revoke` · `approval.decide`

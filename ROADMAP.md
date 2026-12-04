@@ -1,8 +1,10 @@
 # Kizuna roadmap
 
+Revised 2026-12-04 after the [pre-Phase-2 review](docs/REVIEW-before-phase-2.md).
+
 The delivery plan, phase by phase and slice by slice, with live status. This file is the **single source of truth** for what is done and what comes next. The reasoning behind each piece lives in the design docs ([software design](docs/01-SOFTWARE-DESIGN.md), [architecture](docs/02-ARCHITECTURE.md), [database](docs/03-DATABASE-DESIGN.md), [design language](docs/04-DESIGN-LANGUAGE.md)).
 
-**Progress:** 16 of 93 numbered slices done · current: **slice 2.1**
+**Progress:** 16 of 100 numbered slices done (Phases 17–18 are not sliced yet) · Step 0 (doc fixes) done · current: **slice 2.10** (infrastructure, in progress), then 2.1
 
 **Status legend:** ✅ Done · 🚧 In progress · 🟡 Partly done · ⬜ To do
 
@@ -11,12 +13,27 @@ The delivery plan, phase by phase and slice by slice, with live status. This fil
 Each slice is small (about 1–5 days), **visible** (something new on screen; an ops-only slice is made visible through an OpenObserve dashboard or a `kizuna` CLI command instead), **testable** (at least one automated end-to-end check) and **demoable**:
 
 1. Design the UI in GPUI against the mock backend (all states, keyboard-operable, screen-reader-labelled).
-2. Freeze the contract: commands and events in the contract crate, with golden tests.
-3. Build the server side: handler, actor placement, storage, audit, metrics.
-4. Swap the mock backend for the live one behind a feature flag.
+2. Define the contract: commands and events in the contract crate, with golden tests. The protocol stays at v0, with breaking changes allowed, until the first tester build; then it is frozen (N and N-1, `buf breaking` in CI).
+3. Build the server side: handler, task or actor placement, storage, audit, metrics.
+4. Implement the commands in the live backend. One conformance suite runs against both the mock and the live backend. The app swaps the whole backend at once, never per feature; commands the server doesn't implement yet return `UNAVAILABLE`.
 5. Verify: unit + integration + end-to-end tests and a demo script, then merge.
 
-A slice is **done** only when it meets the Definition of Done in the [software design, §7](docs/01-SOFTWARE-DESIGN.md).
+A slice is **done** only when it meets the Definition of Done in the [software design, §7](docs/01-SOFTWARE-DESIGN.md). Mock screens for Phases 10–19 are sketches, not specs: each is redesigned against the contract when its slice starts.
+
+## Delivery order
+
+Slice IDs keep their phase numbers, so the build order differs from the numbering. The rule: get data shapes, keys, identifiers and the protocol right first, because they force rewrites; add infrastructure behind ports just before its first consumer, because that is cheap. Each milestone ends with a human check.
+
+| Status | Step | Slices, in order | Human check |
+|---|---|---|---|
+| ✅ Done | **Step 0: doc fixes** | ADRs 027–037 written; software design, architecture, database and roadmap updated to match (no code) | The owner reviews the revised docs |
+| ⬜ To do | **Milestone A: two people chat on two machines** | 2.1 → 2.2 → 2.3 → 2.10 → 3.1 → 3.2 → 3.3 → 2.9 → 4.1 → 4.2 → 5.1 → 6.1 → 6.2 → 6.3 → 2.11 | Demo with a second person on a second machine: sign in with Kanidm, join by invite, chat. VoiceOver pass over the Phase 1 shell (open since 1.3) and the new sign-in, join and channel screens. The dev server goes to testers here |
+| ⬜ To do | **Milestone B: usable every day** | 2.4 → 8.3 → 9.1 → 13.1 → 13.2 → 11.1 → 7.1 → 7.3 → 6.4 | The owner and the testers use Kizuna as their everyday chat; VoiceOver pass over unread, DMs, notifications and uploads |
+| ⬜ To do | **The rest** | Each infrastructure slice lands just before its first consumer: 2.6 once there is something to break (after Milestone A) · 2.7 before 7.5 or 11.2, whichever comes first · 2.5's JetStream part before 12.2 · 2.8's Valkey L2 with 15.5. Compliance slices 14.3–14.7 come after the production identity policy (Phase 16). Everything else follows phase order | Each phase ends with its demo scripts run and a VoiceOver pass over its screens |
+
+**Before community testers** (v1 is for teams and communities): `@everyone` / `@role` mentions computed on read (8.3), the search permission filter cached per user (12.2), and basic moderation and anti-spam (10.4 with reports, gateway rate limits from 2.3, invite limits from 4.2) come forward.
+
+**Real data** may enter only after 2.11 (off-site backups and a restore drill) and 16.1 (MFA enforced in Kanidm); see the [software design, §8](docs/01-SOFTWARE-DESIGN.md).
 
 ## Phases
 
@@ -24,8 +41,8 @@ A slice is **done** only when it meets the Definition of Done in the [software d
 |---|---|---|
 | 0 | Project setup | App window and server talk; CI green; local infra up |
 | 1 | Design system and full mock shell | The whole product is clickable with mock data |
-| 2 | Kernel and realtime foundation | Live connection, `kizuna ops tree` shows the supervision tree, kernel dashboards in OpenObserve, nightly chaos suite green |
-| 3 | Identity (fake auth) | Sign up, log in, sessions, profile |
+| 2 | Runtime and realtime foundation | Live connection with resume and rate limits; runtime dashboard in OpenObserve; Kanidm and SpiceDB running; NATS private; backups off-site with a restore drill |
+| 3 | Identity (Kanidm) | Sign in with Kanidm, join by invite, sessions, profile |
 | 4 | Workspaces and membership | Create/join workspaces, member list, switcher |
 | 5 | Channels | Real channels and categories in the sidebar |
 | 6 | Messaging core | Real-time chat between two clients |
@@ -38,7 +55,7 @@ A slice is **done** only when it meets the Definition of Done in the [software d
 | 13 | Notifications | Inbox, OS notifications, preferences |
 | 14 | Compliance features | Export, erasure, retention, legal hold, eDiscovery |
 | 15 | Scale and resilience hardening | Small-box load proof, zero-loss restarts, chaos reports; scale-out when needed |
-| 16 | Production identity | MFA, passkeys, SSO, SCIM (unlocks real data) |
+| 16 | Production identity policy | MFA enforced in Kanidm, corporate SSO through Kanidm, session policies (with 2.11, unlocks real data) |
 | 17 | Voice and video (optional) | Voice channels, huddles, screen share |
 | 18 | Integrations | Webhooks, slash commands, bots |
 | 19 | AI agents | Agents act as users under delegated grants via MCP |
@@ -54,7 +71,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 | ✅ Done | 0.1 | Workspace and toolchain | `kizuna-desktop` opens a window showing name, version, commit | Cargo workspace, pinned toolchain, crate skeletons (Architecture §3) | CI runs fmt, clippy `-D warnings`, test, deny, audit; window opens in a GPUI test |
 | ✅ Done | 0.2 | Dev infrastructure | Splash shows **Server: reachable / unreachable** plus a dependency checklist (Postgres 18 ✓ · NATS ✓ · Valkey ✓ · OpenSearch ✓ · OpenObserve ✓ · OpenBao ✓ · SeaweedFS ✓), polled every 2 s | `kizuna serve` exposes `/livez` and `/readyz`, and `kizuna doctor` checks every dependency and version. Mac: Postgres.app 18.7 + `brew install nats-server valkey`. Dokploy: OpenSearch, OpenObserve, OpenBao and SeaweedFS (`kizuna-dev`) | `kizuna doctor && just test-e2e` pass; stopping any dependency flips its item red within 2 s; `kizuna doctor` refuses Postgres < 18 |
 | ✅ Done | 0.3 | Telemetry to OpenObserve | Diagnostics panel shows client/server versions, uptime, live server CPU/RSS, and the last trace ID (click → opens the trace in OpenObserve; Copy; keyboard-reachable) | `tracing` + OpenTelemetry → OTLP/HTTP to **OpenObserve** (logs, metrics, traces); W3C `traceparent` continued, `x-trace-id` returned; redaction layer on stdout, spans and logs; `/diagz`. No `/metrics` endpoint: OTLP push only (ADR 025) | One request's log and trace are in OpenObserve under the same trace ID (and span ID); its duration is on the span and in the route's `http.server.request.duration` histogram. Metric points cannot carry the trace ID yet (the Rust SDK has no exemplars) |
-| ✅ Done | 0.4 | Config and secrets | Environment badge in the header (DEV muted · non-prod environments in prod mode amber · PROD red, announced to screen readers); Diagnostics shows environment, mode and how many secrets came from OpenBao / env / files; `kizuna config` prints the effective config and each secret's source (never values) | Layered config: TOML → `KIZUNA__SECTION__KEY` overrides → secrets from env → **OpenBao KV** (AppRole login, read, revoke) → secrets dir (dev fallback with a warning). `[deployment] mode` guard: prod refuses PIN login, secrets from files, unreachable OpenBao and plain HTTP to remote hosts, listing every violation at once | Prod mode with PIN auth refuses to boot (test); also tested: secrets on disk, plain HTTP, all violations listed, clean prod boots, override typos rejected, OpenBao login/read/revoke against a fake server; verified live against dev OpenBao (5 secrets from OpenBao) |
+| ✅ Done | 0.4 | Config and secrets | Environment badge in the header (DEV muted · non-prod environments in prod mode amber · PROD red, announced to screen readers); Diagnostics shows environment, mode and how many secrets came from OpenBao / env / files; `kizuna config` prints the effective config and each secret's source (never values) | Layered config: TOML → `KIZUNA__SECTION__KEY` overrides → secrets from env → **OpenBao KV** (AppRole login, read, revoke) → secrets dir (dev fallback with a warning). `[deployment] mode` guard: prod refuses fake auth (was PIN login), secrets from files, unreachable OpenBao and plain HTTP to remote hosts, listing every violation at once | Prod mode with PIN auth refuses to boot (test); also tested: secrets on disk, plain HTTP, all violations listed, clean prod boots, override typos rejected, OpenBao login/read/revoke against a fake server; verified live against dev OpenBao (5 secrets from OpenBao) |
 | ✅ Done | 0.5 | Licence gate | Diagnostics → "Open-source licences" screen lists every dependency and its licence (generated): ↑/↓/Home/End move through the crates, the selected crate's licence text shows alongside, Esc goes back; announced as a list box | `cargo-deny` licence allowlist; `cargo-about` notices embedded in both binaries (`kizuna licenses`); infra licence register `deploy/licence-register.toml` | GPL, AGPL, LGPL, BUSL and SSPL fixture crates are rejected and MIT/BSL-1.0 controls pass (`cargo xtask licence-gate-selftest` in CI); stale notices or an unregistered image fail CI |
 
 ### Phase 1: Design system and full mock shell
@@ -73,26 +90,29 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 | ✅ Done | 1.10 | Mock screens | Every screen in §6.3 navigable with mock data, all states, **keyboard-only** | none | Screen-inventory checklist 100 %; navigation tests; a11y snapshot per screen |
 | ✅ Done | 1.11 | Backend trait and MockBackend | Dev menu: simulate offline / latency / errors / server restart | none | Views show the right banners and states under each simulation; status changes are announced to screen readers |
 
-### Phase 2: Kernel and realtime foundation
+### Phase 2: Runtime and realtime foundation
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 2.1 | Actor kernel | `kizuna ops tree`: live supervision tree with restart counters and mailbox depth; OpenObserve **Kernel** dashboard (`deploy/openobserve/dashboards/kernel.json`): restarts and mailbox depth over time | kameo supervisors (OneForOne / OneForAll / RestForOne, restart limits, bounded mailboxes) + thin `kernel` crate: escalation, partitioned supervisors, registry, hibernation, watchdog, lifecycle metrics | Property tests on strategies; killing a child restarts it within 50 ms |
-| ⬜ To do | 2.2 | Protocol | Diagnostics: negotiated protocol version | `proto` crate, envelope, codegen, golden files | `buf breaking` in CI; the fuzzer runs 10 min with no panic |
-| ⬜ To do | 2.3 | Gateway and sessions | Connection pill: **Connected · 12 ms**; reconnecting banner | WebSocket listener, Hello/Welcome/Heartbeat, `SessionActor` per connection under `SessionSupervisor` | 10k local connections stable; killing a SessionActor makes the client reconnect automatically |
-| ⬜ To do | 2.4 | Resume | Pill shows "Resumed" or "Resynced" after a blip | Session replay buffer, resume tokens | Toxiproxy 5 s cut → resume with 0 lost events |
-| ⬜ To do | 2.5 | Event bus (NATS JetStream) | OpenObserve **Events** dashboard (`deploy/openobserve/dashboards/events.json`): stream and consumer lag, DLQ size, lag alert; `kizuna ops events` live tail, `kizuna dlq ls` / `kizuna dlq replay` | Transactional outbox → relay → JetStream streams; durable consumers; core NATS for realtime; KV for membership | Kill the relay mid-batch → no lost or duplicated events; restart NATS → everything resumes |
-| ⬜ To do | 2.8 | Caching | OpenObserve **Cache** dashboard (`deploy/openobserve/dashboards/cache.json`): hit ratio, evictions and memory per cache kind (L1 moka, L2 Valkey) | `cache` crate: L1 moka + L2 Valkey cache-aside, versioned keys, NATS `cache.inval.*` broadcasts, stampede protection, fail-open to Postgres | Change a profile → every node shows the new name in < 100 ms; stop Valkey → app keeps working (falls back to L1 + Postgres) |
-| ⬜ To do | 2.6 | Chaos tooling | none (CLI and tests only): `tools/chaos` CLI kills an actor, adds latency (Toxiproxy), crashes a subtree; results in the nightly CI report | `ops` context (dev/staging only, audited) | Nightly chaos suite green |
-| ⬜ To do | 2.7 | Durable jobs | OpenObserve **Jobs** dashboard (`deploy/openobserve/dashboards/jobs.json`): queues, counts by state, failure alert; `kizuna jobs ls` / `kizuna jobs show` (a job's attempts and errors) and `kizuna jobs retry` / `cancel` / `discard` (our open replacement for "Oban Web") | `jobs` crate over Apalis + apalis-postgres: transactional enqueue, retries with backoff, cron, priorities, unique jobs, per-queue concurrency and rate limits, pruning; workers run under kernel supervisors | Enqueue in a rolled-back transaction → no job. Kill the node mid-job → the job is retried on another node. A cron "heartbeat" job is visible ticking in `kizuna jobs ls` and the Jobs dashboard |
+| ⬜ To do | 2.1 | Small runtime | `kizuna ops tree`: long-lived tasks with restart counters and queue depth; OpenObserve **Runtime** dashboard (`deploy/openobserve/dashboards/runtime.json`): task restarts, slow handlers, circuit-breaker state, queue depth over time | Tokio tasks with `catch_unwind` and restart, `JoinSet`, bounded channels, an in-process broadcast hub, graceful shutdown. kameo supervises only long-lived stateful tasks (restart limits). Postgres, NATS, OpenBao and SpiceDB get circuit breakers, not supervision. The watchdog records slow handlers as metrics and never restarts anything. Registry, partitioned supervisors, hibernation, router and leases wait for 15.5 (ADR 030) | A panicking task is restarted within 50 ms; a Postgres restart drops no sockets (the breaker opens and closes, nothing else restarts) |
+| ⬜ To do | 2.2 | Protocol with version handshake | Diagnostics: negotiated protocol version; a client below the server's minimum shows "Update to X" with a link to the release | `proto` crate, envelope, codegen, golden files. `Hello` carries the client version; the server answers with the minimum supported version (ADR 035). v0, breaking changes allowed, until the first tester build | Golden files; the fuzzer runs 10 min with no panic; a too-old client gets the update screen. `buf breaking` joins CI with the first tester build |
+| ⬜ To do | 2.3 | Gateway, sessions and rate limits | Connection pill: **Connected · 12 ms**; reconnecting banner; "Slow down" notice with a countdown when rate-limited | WebSocket listener, Hello/Welcome/Heartbeat, one session task per connection. Token-bucket rate limits per principal, per command class and per IP: `RATE_LIMITED` with `retry_after_ms` | 10k local connections stable; killing a session task makes the client reconnect automatically; a client over its limit is throttled and the others are unaffected |
+| ⬜ To do | 2.4 | Resume and one-round-trip resync | Pill shows "Resumed" or "Resynced" after a blip | Session replay buffer, resume tokens. **Resync in one round trip:** the client sends all its channel cursors, the server compares them with `channel_heads` and returns deltas only for channels that changed; off-screen channels load lazily. The heartbeat carries the head seqs of subscribed channels (ADR 035) | Toxiproxy 5 s cut → resume with 0 lost events; a redeploy makes each client resync in one request; a dropped *last* event is noticed from the next heartbeat |
+| ⬜ To do | 2.5 | Event bus (`EventBus` port) | OpenObserve **Events** dashboard (`deploy/openobserve/dashboards/events.json`): consumer lag, DLQ size, lag alert; `kizuna ops events` live tail, `kizuna dlq ls` / `kizuna dlq replay` | `EventBus` port. First implementation: the Postgres outbox (one outbox, one relay, ADR 033), read by consumers with a cursor each; it lands with its first consumer. **The JetStream part lands before 12.2:** relay → JetStream streams, durable consumers. Core NATS fan-out and KV membership come with clustering (15.5) (ADR 032) | Kill the relay mid-batch → no lost or duplicated events. With JetStream: restart NATS → everything resumes |
+| ⬜ To do | 2.8 | Caching | OpenObserve **Cache** dashboard (`deploy/openobserve/dashboards/cache.json`): hit ratio, evictions and memory per cache kind | `cache` crate: **L1 moka now, where a slice needs it**: cache-aside, versioned keys, short TTLs, stampede protection, fail-open to Postgres. **Valkey L2 and NATS `cache.inval.*` invalidation come at 15.5** (ADR 032) | Change a profile → the new name shows in < 100 ms (L1 invalidated in process); the multi-node checks move to 15.5 |
+| ⬜ To do | 2.6 | Chaos tooling (once there is something to break: after Milestone A) | none (CLI and tests only): `tools/chaos` CLI kills a task, adds latency (Toxiproxy), restarts a dependency; results in the nightly CI report | `ops` context (dev/staging only, audited) | Nightly chaos suite green |
+| ⬜ To do | 2.7 | Durable jobs (lands before 7.5 or 11.2, whichever comes first) | OpenObserve **Jobs** dashboard (`deploy/openobserve/dashboards/jobs.json`): queues, counts by state, failure alert; `kizuna jobs ls` / `kizuna jobs show` (a job's attempts and errors) and `kizuna jobs retry` / `cancel` / `discard` (our open replacement for "Oban Web") | `jobs` crate over Apalis + apalis-postgres: transactional enqueue, retries with backoff, cron, priorities, unique jobs, per-queue concurrency and rate limits, pruning; workers run as supervised long-lived tasks | Enqueue in a rolled-back transaction → no job. Kill the node mid-job → the job is retried (after the restart, or on another node once clustered). A cron "heartbeat" job is visible ticking in `kizuna jobs ls` and the Jobs dashboard |
+| ⬜ To do | 2.9 | Authorization foundation: SpiceDB schema, authz outbox, decision cache | `kizuna authz check <principal> <permission> <resource>` explains a decision (cached or from SpiceDB); `kizuna authz reconcile` / `rebuild`; OpenObserve **Authz** dashboard (`deploy/openobserve/dashboards/authz.json`): outbox lag, decision-cache hit ratio, SpiceDB latency, drift found by reconcile | Permission model in `contracts/authz/schema.zed` (`@everyone` → roles → member, deny before allow). Postgres is the authority: memberships, roles, overwrites, bans and timeouts write `access.authz_outbox` in the same transaction; one relay applies it in order (`TOUCH` / `DELETE`) and stores the ZedToken on the workspace or channel. Decision cache per (principal, channel), invalidated by Watch and local denies; revocations apply locally at commit; uncached checks fail closed while SpiceDB is unreachable. `Authorizer` and `RelationshipSink` ports with an in-memory implementation; client generated from `authzed/api` with tonic. Reconcile runs nightly once 2.7 lands (ADR 028) | Schema validated against `spicedb serve-testing` in CI; kill the relay mid-batch → SpiceDB converges with nothing lost or doubled; a revoke is denied before SpiceDB has it; SpiceDB stopped → cached decisions serve, uncached are denied; reconcile repairs a deleted relationship |
+| 🚧 In progress | 2.10 | Infrastructure rebuild: Kanidm, SpiceDB, shared dev Postgres, NATS lock-down | Splash dependency checklist and `kizuna doctor` gain Kanidm and SpiceDB | The one Dokploy server (12 GB / 2 vCPU, no resize needed) runs everything. **Kanidm** at `idm-dev.bitbound.app` (own TLS certificate behind Traefik; `idm.bitbound.app` fixed for prod), an OAuth2 public client for the desktop app (PKCE, localhost redirect) and kizuna's service account in `idm_people_on_boarding`. **SpiceDB** with its own small Postgres (`track_commit_timestamp = on`, `GOMEMLIMIT` pinned). **Postgres** `kizuna-db` (shared in dev at `db-dev.bitbound.app:443`, TLS through Traefik; roles `kizuna_migrator` and `kizuna_app`). **Dev public, prod internal** (ADR 032 as amended): every dev service has a `-dev` hostname behind its own credentials; in prod only Kanidm has one and operators use `just tunnel`. **NATS** one user per role with subject permissions, monitoring port closed; **Valkey** internal everywhere. `/readyz` depends on Postgres only (ADRs 016, 027, 028, 032, 034). *Done 2026-12-04:* all six compose services rebuilt on the one Dokploy server, DNS, Let's Encrypt everywhere, OpenBao, Kanidm admins, `verify.sh` all green. *Left:* the Kanidm OAuth2 client and service account, the Kanidm and SpiceDB probes | `kizuna doctor` green for Kanidm and SpiceDB; in prod no service but Kanidm can be reached from the internet, and a role's user is refused a subject it doesn't own; stopping NATS, OpenBao or the Dokploy server leaves `/readyz` green |
+| ⬜ To do | 2.11 | Backups off-site + restore drill | OpenObserve **Backups** dashboard (`deploy/openobserve/dashboards/backups.json`): last backup, WAL archive and off-site copy age, `pg_stat_archiver` failures, with alerts; `kizuna doctor` shows the backup age | pgBackRest: 35 days of PITR, no monthly full backups, `expire` run on the backup side. **Mandatory off-site copy** at a second provider (to be chosen). OpenBao seal key, root token and recovery keys kept offline. "Dokploy server lost" added to the recovery runbook (ADR 034) | **Restore drill:** restore Postgres from the off-site copy alone to a point in time, rebuild SpiceDB from it, and read back encrypted messages; time and result recorded. Repeated quarterly |
 
-### Phase 3: Identity (fake auth)
+### Phase 3: Identity (Kanidm)
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 3.1 | Sign up | Sign-up form with live validation and PIN rules | `auth.signup`, Argon2id on a blocking pool, `UserCreated` | Duplicate username and weak-PIN cases; audit event written |
-| ⬜ To do | 3.2 | Log in / log out | Login, "remember this device", lockout notice | `auth.login`, sessions, lockout, token in the OS keychain | 5 failures → lockout; token survives an app restart |
-| ⬜ To do | 3.3 | Sessions and devices | Settings → Sessions: list, revoke | `session.revoke` → push `SessionRevoked` → socket closed | Revoked device is disconnected in < 1 s and its local cache is wiped |
+| ⬜ To do | 3.1 | Sign in with Kanidm | Sign-in screen: "Sign in" opens Kanidm in the system browser; waiting, cancelled and failed states; back in the app when done | OAuth2 authorization code with PKCE and a loopback redirect (RFC 8252); no client secret. `TokenVerifier` port (fake implementation for tests and `--dev`). First login creates the principal and its `identity.external_identities (issuer, subject)` row in one transaction (`ON CONFLICT`). kizuna issues its own opaque session (`SHA-256` stored); token in the OS keychain (ADR 027) | Sign in against dev Kanidm; two devices signing in at once create one principal; the session survives an app restart |
+| ⬜ To do | 3.2 | Join by invite and enrol | Join screen: after accepting an invite, a new person gets a one-time enrolment link (Open in browser · Copy · QR) to set a passkey or password in Kanidm, then signs in | kizuna's Kanidm service account creates the person and issues the enrolment link (credential reset token). Kanidm has no self-registration, so this is the only way in. Confirm which Kanidm group may issue reset tokens (`idm_people_on_boarding` may not be enough) | Against a Kanidm test instance: a created person enrols with the link and signs in; a used or expired link is refused |
+| ⬜ To do | 3.3 | Sessions and devices | Settings → Sessions: list, revoke | `session.revoke` → push `SessionRevoked` → socket closed. kizuna re-checks each user against Kanidm every 10 min | Revoked device is disconnected in < 1 s and its local cache is wiped; a user disabled in Kanidm is signed out within 10 min |
 | ⬜ To do | 3.4 | Profile | Profile editor and popover | `profile.update` | Change on A shows on B in real time |
 | ⬜ To do | 3.5 | Audit foundation | Settings → Security activity (own events) | Audit writer, hash chain, `tools/audit-verify` | Tampering with a row → verifier fails |
 
@@ -100,11 +120,12 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 4.1 | Create workspace | Create flow (name, icon placeholder, kind), rail icon | `workspace.create`, `WorkspaceActor`, default roles and channel | Workspace appears on all of the user's devices |
-| ⬜ To do | 4.2 | Invites and join | Invite modal (copy link, expiry, max uses), join screen | `invite.create`, `invite.accept` | Expired or exhausted invites are rejected |
+| ⬜ To do | 4.1 | Create workspace | Create flow (name, icon placeholder, kind), rail icon | `workspace.create`, `WorkspaceActor`, default roles and channel; owner and default-role relationships through the authz outbox | Workspace appears on all of the user's devices |
+| ⬜ To do | 4.2 | Invites and join | Invite modal (copy link, expiry, max uses), join screen; a new person continues to enrolment (3.2); Workspace settings → Invites: list (uses, expiry), revoke | `invite.create`, `invite.accept`, `invite.revoke`; joining writes a system message ("joined #general"). **The entry point for new people:** accepting as someone without an account creates the Kanidm person (3.2); the membership is written with its authz outbox rows | Expired or exhausted invites are rejected; a person with no account goes from the invite link to the workspace in one flow |
 | ⬜ To do | 4.3 | Member list | Right-panel member list, lazy loaded | Member projection, paged queries | 10k members scroll smoothly |
 | ⬜ To do | 4.4 | Switcher | Rail drag-reorder, unread dot placeholder | Per-user rail order setting | Order syncs across devices |
 | ⬜ To do | 4.5 | Leave / kick | Leave confirmation; kick from the member menu (owner) | `member.leave`, `member.kick` | Kicked user's session drops the workspace live |
+| ⬜ To do | 4.6 | Workspace overview | Workspace settings → Overview: rename, description, icon colour, default channel | `workspace.update` (settings) | A rename shows on every member's rail and sidebar live |
 
 ### Phase 5: Channels
 
@@ -119,9 +140,9 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 6.1 | Send and receive | Composer plus live list | `ChannelActor` (seq, fenced batched writes, fan-out), `message.send` | Two clients: p99 < 100 ms locally; ordering identical on both |
-| ⬜ To do | 6.2 | History | Infinite scroll up, day dividers, "New messages" divider, jump to latest | `history.fetch` (before/after/around) | 100k-message channel: scroll bench green |
-| ⬜ To do | 6.3 | Reliability | Sending / failed states, Retry, Delete draft | Idempotency store, ack after commit | Kill the ChannelActor mid-send → exactly one message, no loss |
+| ⬜ To do | 6.1 | Send and receive | Composer plus live list | `message.send`. **Postgres sequences the channel** in the send transaction (`UPDATE channel_heads … RETURNING last_seq`, ADR 031); in-process fan-out. **Envelope encryption from the first stored message:** per-(workspace, author) DEKs stored wrapped in Postgres, KEK in OpenBao Transit (ADR 034). `loadgen` with a CI budget gate | Two clients: p99 < 100 ms locally; ordering identical on both; bodies are ciphertext in the database. `loadgen` gate in CI on a `--cpus=1 --memory=2g` container: 5k connections first, 10k the target |
+| ⬜ To do | 6.2 | History | Infinite scroll up, day dividers, "New messages" divider, jump to latest | `history.fetch` (before/after/around), paged on `(channel_id, seq)`; a page's keys load in one query and unwrap in one Transit batch call | 100k-message channel: scroll bench green |
+| ⬜ To do | 6.3 | Reliability | Sending / failed states, Retry, Delete draft | **Idempotency-first insert:** the idempotency row first (`ON CONFLICT DO NOTHING RETURNING`), the message only for a new key, a repeated key returns the stored result; ack after commit | Kill the server between commit and ack, then retry → exactly one message, no loss |
 | ⬜ To do | 6.4 | **Composer in the channel** | The 1.4 / 1.5 editor as the channel composer: Enter sends and Shift-Enter adds a line (Enter continues lists; in a code block Enter adds a line and ⌘Enter sends); per-channel drafts **synced across your devices** (a draft typed on the laptop continues on the desktop, edits merge); messages render the same formatting, with author grouping | Markdown AST v1: server-side parse and validation (node allowlist, nesting ≤ 3, length limits); never HTML. Draft sync: each draft's Loro updates stored per user and channel and relayed to the user's other sessions | Malicious markdown/XSS corpus renders inert; round-trip property test (editor → AST → editor); two sessions edit the same draft offline, reconnect, and converge; keyboard-only and screen-reader walkthrough of every format |
 | ⬜ To do | 6.5 | **Composer, expanded** | **Aa** / ⌘⇧E expands the composer to the full pane for long messages (Enter = newline, ⌘Enter = send), with the formatting toolbar always shown (roving focus); remembered per user | Same AST, no new server surface | Expanding and collapsing never changes content (property test); toolbar fully operable by keyboard with announced state |
 | ⬜ To do | 6.6 | **Code blocks** | Syntax highlighting in composer and messages (`syntect`, about 200 languages, token-mapped colours), language picker, Copy button (hover + keyboard, "Copied" announced), *Copy code* / *Copy as markdown* actions, collapse after 15 lines, *Paste as code block* | Code-block size limit | Highlight runs off the UI thread (no frame > 16 ms with a 1,000-line block); copied text is byte-identical to the source; AA contrast for highlight colours in all three themes |
@@ -135,7 +156,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 | ⬜ To do | 7.2 | Reply | Quote-reply chip, jump to original | `reply_to_id` | Reply to a deleted message shows a tombstone |
 | ⬜ To do | 7.3 | Reactions | Emoji picker, reaction bar, who-reacted tooltip | `reaction.add` / `reaction.remove`, summary aggregation | 100 concurrent reactors → correct counts |
 | ⬜ To do | 7.4 | Mentions | @autocomplete (users, roles, @here, @channel), highlight | Mention parsing and permission (`MENTION_EVERYONE`) | Mentions feed mention counts (Phase 8) |
-| ⬜ To do | 7.5 | Pins, saved, reminders, scheduled | Pins panel, Saved view, "remind me", schedule send | `pin.*`, `saved.*`, scheduler actor | Scheduled message is sent at its time after a server restart |
+| ⬜ To do | 7.5 | Pins, saved, reminders, scheduled | Pins panel, Saved view with "Save for later" in the message menu, "remind me", schedule send | `pin.*`, `saved.*`, scheduler actor; pinning writes a system message ("pinned a message") | Scheduled message is sent at its time after a server restart |
 
 ### Phase 8: Presence and awareness
 
@@ -143,7 +164,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 |---|---|---|---|---|---|
 | ⬜ To do | 8.1 | Presence | Dots everywhere, presence picker, auto-idle | Sharded `PresenceShard` actors, multi-device merge | Last device closes → offline within 30 s |
 | ⬜ To do | 8.2 | Typing | "Alex and 2 others are typing…" | Ephemeral, throttled, never persisted | Throttled to ≤ 1 event / 3 s per user per channel |
-| ⬜ To do | 8.3 | Read state and unread | Bold channels, mention badges, rail dots, "mark all read" | `UserActor` coalesces read markers, workspace activity stream | Read on A clears the badge on B in < 1 s |
+| ⬜ To do | 8.3 | Read state and unread | Bold channels, mention badges, rail dots, "mark all read" | `UserActor` coalesces read markers, workspace activity stream. **Unread = new messages:** `channel_heads.last_message_seq > read_states.last_read_seq` (not edits or reactions); no read state = read up to the join; mention counts increment only `WHERE last_read_seq < $message_seq`; `@everyone` / `@role` mentions computed on read (ADR 036) | Read on A clears the badge on B in < 1 s; a reaction or edit on an old message doesn't make the channel unread; a new member sees no old unread; `@everyone` writes no row per member |
 | ⬜ To do | 8.4 | Custom status | Emoji and text with expiry | Expiry timer | Status clears at its expiry |
 
 ### Phase 9: Threads and DMs
@@ -152,7 +173,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 |---|---|---|---|---|---|
 | ⬜ To do | 9.1 | DMs | DM list, new DM picker | `dm.open` (dedupes the pair) | Opening twice returns the same channel |
 | ⬜ To do | 9.2 | Group DMs | Multi-picker, rename, add/leave | `group_dm` channels (≤ 10 members) | A leaver loses access immediately |
-| ⬜ To do | 9.3 | Threads | Thread panel, reply count, participants, "also send to channel" | Thread = child channel with its own actor | Thread replies do not bump parent unread unless also sent to the channel |
+| ⬜ To do | 9.3 | Threads | Thread panel, reply count, participants, "also send to channel" | Thread = child channel with its own `seq` | Thread replies do not bump parent unread unless also sent to the channel |
 | ⬜ To do | 9.4 | Threads inbox | All followed threads with unread | Thread follow state | Following and unfollowing work |
 | ⬜ To do | 9.5 | Forum channels | Post grid, tags, sort | `forum` kind, each post a thread | Tag filter works |
 
@@ -160,10 +181,10 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 10.1 | Roles | Role editor, colour, hierarchy drag, permission matrix | `role.*` | Hierarchy rule: you cannot edit a role at or above your own |
-| ⬜ To do | 10.2 | Overwrites | Channel permissions tab | `overwrite.set`, in-memory evaluator | Property test: evaluator matches the spec (Database doc §5.3) |
-| ⬜ To do | 10.3 | Enforcement everywhere | Controls hidden or disabled with a tooltip explaining why | `Authorizer` port in every handler | Permission fuzz: no forbidden command ever succeeds |
-| ⬜ To do | 10.4 | Moderation | Kick, ban, timeout, slow mode, delete others' messages, announcement channels | `member.ban` / `member.timeout`, slow-mode enforcement | Banned user is disconnected and cannot rejoin by invite |
+| ⬜ To do | 10.1 | Roles | Role editor, colour, hierarchy drag, permission matrix | `role.*`; role relationships written to SpiceDB through the authz outbox. The role-position rule stays in application code | Hierarchy rule: you cannot edit a role at or above your own |
+| ⬜ To do | 10.2 | Overwrites | Channel permissions tab | `overwrite.set`, **evaluated by SpiceDB** (schema from 2.9) | Property test against the SpiceDB schema (`spicedb serve-testing`): decisions match the spec (Database doc §5.3) |
+| ⬜ To do | 10.3 | Enforcement everywhere | Controls hidden or disabled with a tooltip explaining why | `Authorizer` port (SpiceDB, decision cache) in every handler | Permission fuzz: no forbidden command ever succeeds |
+| ⬜ To do | 10.4 | Moderation (comes forward before community testers) | Kick, ban, timeout, slow mode, delete others' messages, announcement channels, reports to moderators; Workspace settings → Members (search, role chips, time out / kick / ban / unban); automod: block links from new members, word filter (held messages reviewed by moderators) | `member.ban` / `member.timeout`, slow-mode enforcement | Banned user is disconnected and cannot rejoin by invite |
 | ⬜ To do | 10.5 | Audit viewer | Workspace audit log with filters and export | `audit.query` | Hash chain shown as verified in the UI |
 
 ### Phase 11: Files and media
@@ -181,7 +202,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
 | ⬜ To do | 12.1 | Quick switcher | ⌘K over channels, people, recent | Client-side index plus server fallback | Under 50 ms to first result |
-| ⬜ To do | 12.2 | Message search | Search overlay with `from:` `in:` `has:` `before:` `after:`, highlighted snippets, typo tolerance | **OpenSearch** indexer consuming JetStream events; analyzers per language; permission filter at query time (Database doc §5.8) | Results never include channels the user cannot view (property test) |
+| ⬜ To do | 12.2 | Message search | Search overlay with `from:` `in:` `has:` `before:` `after:`, highlighted snippets, typo tolerance | **OpenSearch** indexer consuming JetStream events; analyzers per language; permission filter at query time from SpiceDB `LookupResources`, cached per user (Database doc §5.8) | Results never include channels the user cannot view (property test) |
 | ⬜ To do | 12.3 | Jump to context | Click a result → message centred and highlighted | `history.fetch(around)` | Works for messages that are years old |
 
 ### Phase 13: Notifications
@@ -194,29 +215,37 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 ### Phase 14: Compliance features
 
+14.1–14.2 stay in place. **14.3–14.7 come after the production identity policy (Phase 16).**
+
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
 | ⬜ To do | 14.1 | My data export | Privacy → "Export my data" with progress, download link | DSR export job → encrypted ZIP in object storage, expiring link | Export contains every table in the Database doc §12 DSR map |
 | ⬜ To do | 14.2 | Account erasure | Delete account (grace period, confirmation) | Crypto-shred, tombstone "Deleted user", search purge, erasure ledger | After erasure, content is unreadable even from a DB snapshot (test with a pre-erasure snapshot) |
-| ⬜ To do | 14.3 | Retention | Workspace/channel retention editor with impact preview | Retention actor, partition drops and targeted deletes | Messages older than the policy are gone; evidence row written |
-| ⬜ To do | 14.4 | Legal hold | Create hold (custodians/channels), release | Hold check blocks retention and erasure for held data | Held data survives the retention run |
-| ⬜ To do | 14.5 | eDiscovery | Admin export by date range, users, channels | Export job with an audit record | Export is verifiable (manifest with hashes) |
-| ⬜ To do | 14.6 | Security dashboard | Failed logins, privilege changes, active sessions, mass-export alerts | Detection rules over the audit stream | Synthetic brute force triggers an alert |
-| ⬜ To do | 14.7 | Consents and policies | ToS/privacy acceptance, consent toggles | Consent records with versions | Consent history exportable |
+| ⬜ To do | 14.3 | Retention (after Phase 16) | Workspace/channel retention editor with impact preview | Retention actor, partition drops and targeted deletes | Messages older than the policy are gone; evidence row written |
+| ⬜ To do | 14.4 | Legal hold (after Phase 16) | Create hold (custodians/channels), release | Hold check blocks retention and erasure for held data | Held data survives the retention run |
+| ⬜ To do | 14.5 | eDiscovery (after Phase 16) | Admin export by date range, users, channels | Export job with an audit record | Export is verifiable (manifest with hashes) |
+| ⬜ To do | 14.6 | Security dashboard (after Phase 16) | Failed logins, privilege changes, active sessions, mass-export alerts | Detection rules over the audit stream | Synthetic brute force triggers an alert |
+| ⬜ To do | 14.7 | Consents and policies (after Phase 16) | ToS/privacy acceptance, consent toggles | Consent records with versions | Consent history exportable |
 
 ### Phase 15: Scale and resilience hardening
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 15.1 | Small-box proof | OpenObserve **Capacity** dashboard (`deploy/openobserve/dashboards/capacity.json`): live connections, msgs/s, CPU, RSS, memory budget | `tools/loadgen` against the **1 vCPU / 2 GB** box | Published report meets every §1.4 target |
+| ⬜ To do | 15.1 | Small-box proof | OpenObserve **Capacity** dashboard (`deploy/openobserve/dashboards/capacity.json`): live connections, msgs/s, CPU, RSS, memory budget | `tools/loadgen` against the **1 vCPU / 2 GB** box, with the measured workload model | Published report meets every §1.4 target |
 | ⬜ To do | 15.2 | Graceful restart | Restart or redeploy from Dokploy; clients show nothing, or a short "Reconnecting" | `Control.Reconnect{jittered}` before shutdown; fast boot (< 2 s to ready) | Redeploy under load: 0 lost messages, 0 errors visible to users |
 | ⬜ To do | 15.3 | Game days | `tools/chaos` scenarios (staging), watched on the OpenObserve dashboards | Kill the process, restart Postgres, fill the disk, exhaust memory, partition two cluster nodes | Runbooks written; recovery measured |
 | ⬜ To do | 15.4 | SLOs and alerts | OpenObserve **SLO** dashboard (`deploy/openobserve/dashboards/slo.json`): burn-rate panels | Built-in SLO evaluator plus an alert webhook (to email/Slack/ntfy) | Burn-rate alert fires in a drill |
-| ⬜ To do | 15.5 | Cluster (same binary) | `kizuna ops nodes` / `kizuna ops placement`: nodes and channel placement; OpenObserve **Cluster** dashboard (`deploy/openobserve/dashboards/cluster.json`) | `kizuna serve` × N: membership in NATS KV, routing by NATS request/reply, fan-out on NATS subjects, epoch-fenced ownership | `just cluster 3` locally; kill one of 3 nodes → channels re-homed, clients resumed < 5 s |
+| ⬜ To do | 15.5 | Cluster (same binary) | `kizuna ops nodes` / `kizuna ops placement`: nodes and placement; OpenObserve **Cluster** dashboard (`deploy/openobserve/dashboards/cluster.json`) | `kizuna serve` × N: membership in NATS KV, fan-out on core NATS subjects. Absorbs the deferred runtime parts (registry, location-transparent router, leases, partitioned supervisors, hibernation; ADR 030) and the **Valkey L2** cache with NATS invalidation (2.8). Postgres keeps sequencing every channel, so any node can take any send (ADR 031) | `just cluster 3` locally; kill one of 3 nodes → clients resumed < 5 s; change a profile → every node shows the new name in < 100 ms; stop Valkey → app keeps working (L1 + Postgres) |
 
-### Phase 16: Production identity (unlocks real data)
+### Phase 16: Production identity policy (unlocks real data, with 2.11)
 
-Passkeys (WebAuthn) and password + TOTP MFA · OIDC/SAML SSO per workspace · SCIM provisioning · session policies (idle/absolute timeouts per workspace) · device trust. The **UI** is the login methods, MFA enrolment and admin SSO configuration. **Done when** `deployment.mode = prod` boots with PIN auth disabled and an external pen test is passed.
+Sign-in, passkeys, password and TOTP exist from Phase 3 (Kanidm). This phase sets the policy. No SAML: Kanidm has none. **Phase done when** an external pen test is passed. Later, not yet sliced: SCIM provisioning, device trust.
+
+| Status | ID | Slice | UI | Server | Test / Done when |
+|---|---|---|---|---|---|
+| ⬜ To do | 16.1 | MFA enforcement | Sign-in requires a passkey or password + TOTP; people without one are sent to Kanidm to add it | Kanidm account policy on kizuna's people group requires MFA; policy kept as code in `deploy/` | A password-only account can't sign in. With 2.11 done, real data may enter (software design §8) |
+| ⬜ To do | 16.2 | Corporate SSO through Kanidm | Admin settings for an upstream OIDC provider; "Sign in with <company>" on Kanidm's login page | Kanidm delegates login to the upstream OIDC provider; identities still map through `external_identities` to one principal | A user of a test upstream OIDC provider signs in through Kanidm and gets the same principal on every login |
+| ⬜ To do | 16.3 | Session policies | Workspace settings: idle and absolute session timeouts | Timeouts enforced on kizuna sessions per workspace | A session past its idle or absolute timeout is signed out on every device |
 
 ### Phase 17: Voice and video (optional)
 
@@ -230,8 +259,8 @@ Incoming and outgoing webhooks (signed HMAC), slash commands, bot principals wit
 
 | Status | ID | Slice | UI | Test / Done when |
 |---|---|---|---|---|
-| ⬜ To do | 19.1 | Agent principals | "Connect an agent" and the agent profile with an AGENT badge | Agent cannot log in with PIN; only through a grant |
-| ⬜ To do | 19.2 | Delegated grants | Consent screen: scopes, workspaces, expiry; active grants list; revoke | Revoke stops the agent in < 1 s |
+| ⬜ To do | 19.1 | Agent principals | "Connect an agent" and the agent profile with an AGENT badge | Agent cannot sign in through Kanidm; it acts only through a grant |
+| ⬜ To do | 19.2 | Delegated grants (SpiceDB intersection of the user's permissions and the grant's scopes, expiring relationships; no Cedar, ADR 029) | Consent screen: scopes, workspaces, expiry; active grants list; revoke | Revoke stops the agent in < 1 s; an agent is never allowed what its user isn't (property test against the schema) |
 | ⬜ To do | 19.3 | MCP server | Agents settings show the MCP endpoint and tool list | Every Command in the catalogue is reachable as an MCP tool, generated from proto |
 | ⬜ To do | 19.4 | Approvals | Pending approvals tray (for example "Agent wants to delete 40 messages") | Sensitive scopes block until a human approves |
 | ⬜ To do | 19.5 | Activity and kill switch | Agent activity feed; global kill switch per user and per workspace | Every action shows `agent X on behalf of user Y` in audit |

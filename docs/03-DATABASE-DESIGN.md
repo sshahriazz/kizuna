@@ -1,7 +1,9 @@
 # Kizuna: Database Design, Data Modeling and Data Engineering
 
+Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md); decisions in Architecture ADRs 027–037.
+
 > **Companion docs:** [01-SOFTWARE-DESIGN.md](01-SOFTWARE-DESIGN.md) (contexts, protocol, phases) · [02-ARCHITECTURE.md](02-ARCHITECTURE.md) (actors, flows, failure model)
-> **Target:** PostgreSQL 18 (local: Postgres.app 18.7) · NATS JetStream · Valkey · OpenSearch · SeaweedFS (S3 API) · SQLite/SQLCipher on clients. All open source (Architecture §2.2).
+> **Target:** PostgreSQL 18 (local: Postgres.app 18.7) · Kanidm (identity) · SpiceDB (authorization) · OpenBao Transit (KEK) · NATS JetStream · Valkey · OpenSearch · SeaweedFS (S3 API) · SQLite/SQLCipher on clients. All open source (Architecture §2.2).
 > **Status:** Draft v0.1, 2026-12-02
 
 ---
@@ -10,27 +12,29 @@
 
 | Store | Role | Source of truth? | Holds |
 |---|---|---|---|
-| **PostgreSQL** (one cluster to start; schemas per context) | System of record | **Yes** | Everything durable: identity, workspaces, channels, messages, read states, audit, compliance, durable jobs, outboxes |
-| **OpenBao KV v2** (existing, on Dokploy) | KeyStore for wrapped data keys | Yes (keys) | Wrapped DEKs. Snapshots kept only 35 days, so crypto-shredding completes (§5.9, §11.4) |
-| **NATS JetStream** | Durable event streams between contexts | No (replayable from Postgres) | Domain events (7–30 days), audit pipeline, DLQ |
-| **NATS core + KV** | Realtime fan-out between nodes, request/reply, membership, leases, config, cache invalidation | No (ephemeral / soft state) | Channel events, presence, typing, node keys |
-| **Valkey** | L2 shared cache | No (cache) | Sessions, rate limits, presence snapshots, idempotency keys, hot query results (never plaintext content) |
+| **PostgreSQL** (one cluster to start; schemas per context) | System of record | **Yes** | Everything durable: identity mappings, workspaces, memberships, roles and overwrites (the authority for permissions), channels, messages, read states, wrapped data keys, audit, compliance, durable jobs, the outboxes |
+| **Kanidm** (on Dokploy, ADR 027) | Identity provider (OIDC) | Yes (credentials) | People, passkeys, passwords, MFA, upstream SSO. kizuna stores no credentials |
+| **SpiceDB** + its own small Postgres (on Dokploy, ADR 028) | Authorization engine | No (projection of `access`, rebuildable) | Relationships written from `access.authz_outbox`; answers `CheckPermission` and `LookupResources`. Not backed up: `rebuild_spicedb` recreates it (§10.3) |
+| **OpenBao Transit** (existing, on Dokploy) | Key-encryption key (KEK) | Yes (KEK) | The KEK only; it never leaves OpenBao. Wrapped DEKs live in Postgres (`crypto.data_keys`, §5.9; ADR 034) |
+| **NATS JetStream** (from search, slice 12.2, or clustering; ADR 032) | Durable event streams | No (replayable from Postgres) | Domain events (7–30 days), audit pipeline, DLQ. Until it arrives the Postgres outbox is the event bus (§5.12) |
+| **NATS core + KV** (from clustering) | Realtime fan-out between nodes, request/reply, membership, config, cache invalidation | No (ephemeral / soft state) | Channel events, presence, typing, node keys. On one node fan-out is in process |
+| **Valkey** (from clustering) | L2 shared cache | No (cache) | Rate limits, presence snapshots, hot query results (never plaintext content). Deployed but unused on one node |
 | **OpenSearch** | Full-text search | No (derived, rebuildable from Postgres) | Message, file, people and channel indices (§5.8) |
-| **Actor memory** | Hot state | No (cache) | Channel heads, tail caches, presence, permission snapshots, DEK cache |
+| **Process memory** | Hot state | No (cache) | Channel heads, tail caches, presence, permission decisions per (principal, channel), DEK cache |
 | **Client SQLite + SQLCipher** | Offline cache and outbox | No (cache) | Recently viewed data, drafts, pending commands |
 | **Analytics** (later) | Postgres views + DuckDB exports | No (derived) | Pseudonymised metadata only, never content. No extra server |
 
-**Where each runs at the design point:** `kizuna`, PostgreSQL 18, NATS and Valkey on the app node (1 vCPU / 2 GB, the hot path). OpenSearch, OpenObserve, OpenBao and SeaweedFS on the Dokploy server. Locally (macOS): Postgres.app 18.7 and `brew install nats-server valkey` (the installed Redis 8 also works as the dev cache).
+**Where each runs at the design point:** `kizuna`, PostgreSQL 18, NATS and Valkey on the app node (1 vCPU / 2 GB, the hot path). Kanidm, SpiceDB (with its own Postgres), OpenSearch, OpenObserve, OpenBao and SeaweedFS on the Dokploy server. Locally (macOS): Postgres.app 18.7 and `brew install nats-server valkey` (the installed Redis 8 also works as the dev cache); `--dev` uses the fake `TokenVerifier` and the in-memory `Authorizer` instead of Kanidm and SpiceDB.
 
 ## 2. Principles and boundaries
 
-1. **One schema per bounded context**: `identity`, `directory`, `access`, `conversation`, `messaging`, `readstate`, `media`, `compliance`, `audit`, `integration` and `jobs`. Data keys live outside Postgres in the KeyStore (§5.9).
-2. **No cross-schema foreign keys or joins.** References to another context are *logical* foreign keys: an ID column plus a comment. Integrity across contexts is kept by events (e.g. `MemberLeft` → Conversation removes private-channel membership) and checked by nightly reconciliation jobs (§10.3). Within a schema, real foreign keys are used.
-3. **One DB role per context.** It has `USAGE` and DML on its own schema only. Mistakes become permission errors in tests, not silent coupling.
-4. **IDs are UUIDv7** (§3): time-ordered, generated natively by PostgreSQL 18 (`uuidv7()`) or in Rust (`Uuid::now_v7()`), so actors can mint IDs before insert without a round trip. No serial columns and no ID-coordination service.
+1. **One schema per bounded context**: `identity`, `directory`, `access`, `conversation`, `messaging`, `readstate`, `media`, `compliance`, `audit`, `integration` and `jobs`, plus two shared schemas: `crypto` (wrapped data keys, §5.9) and `infra` (outbox, consumer cursors, inbox, command idempotency, §5.12). Schemas and Rust module boundaries are how the contexts stay apart (ADR 033).
+2. **No cross-schema foreign keys.** References to another context are *logical* foreign keys: an ID column plus a comment. **Transactions may span modules** (ADR 033): a module calls another module's repository functions inside the same transaction, so invariants that cross contexts commit together (e.g. creating a channel inserts `conversation.channels`, `messaging.channel_heads` and `access.authz_outbox` rows in one transaction). Events carry side effects (search, notifications, audit), not invariants. Nightly reconciliation jobs (§10.3) check what is left. Within a schema, real foreign keys are used.
+3. **One runtime role for the monolith** (ADR 033). It has DML on the context schemas it needs; per-context roles exist only for human and tool readers, with RLS. A context that moves to its own database (growth stage 4) gets its own role again.
+4. **IDs are UUIDv7** (§3): time-ordered, generated natively by PostgreSQL 18 (`uuidv7()`) or in Rust (`Uuid::now_v7()`), so the server can mint IDs before insert without a round trip. No serial columns and no ID-coordination service.
 5. **User-authored free text is encrypted at the application level** (columns suffixed `_ct`, with `key_id` + nonce). Structural metadata stays in plaintext so it can be indexed, routed and permission-checked.
-6. **Append-heavy, update-light.** Messages are immutable except for edit/delete/summary fields. Every event gets a dense `seq`. Hot counters (`channel_heads`, `read_states`) live in narrow tables with a low fillfactor so updates stay HOT (heap-only tuple, no index rewrite).
-7. **Time-ordered partitioning** for unbounded tables. Retention becomes a cheap partition drop wherever possible.
+6. **Append-heavy, update-light.** Messages are immutable except for edit/delete and the reaction summary. Every channel event gets a dense `seq`. Hot counters (`channel_heads`, `read_states`) live in narrow tables with a low fillfactor so updates stay HOT (heap-only tuple, no index rewrite).
+7. **Partition only where it pays** (§7): by time for tables that expire by age (`channel_events`, `notifications`, `audit.events`), each with a DEFAULT partition and an alert; by hash of `channel_id` for `messages`. Everything else is a plain table.
 8. **Every table has a data classification** (§12). It drives encryption, logging redaction, retention, export and erasure.
 
 ### 2.1 Roles
@@ -39,33 +43,28 @@
 -- Owner of all schemas; used only by the migration job.
 CREATE ROLE kizuna_migrator LOGIN;
 
--- One runtime role per context (credentials issued dynamically by OpenBao).
-CREATE ROLE ctx_identity     NOLOGIN;  -- granted to dynamic login roles
-CREATE ROLE ctx_directory    NOLOGIN;
-CREATE ROLE ctx_access       NOLOGIN;
-CREATE ROLE ctx_conversation NOLOGIN;
-CREATE ROLE ctx_messaging    NOLOGIN;
-CREATE ROLE ctx_readstate    NOLOGIN;
-CREATE ROLE ctx_media        NOLOGIN;
-CREATE ROLE ctx_compliance   NOLOGIN;
-CREATE ROLE ctx_integration  NOLOGIN;
-CREATE ROLE ctx_jobs         NOLOGIN;
-CREATE ROLE ctx_audit_writer NOLOGIN;   -- INSERT + SELECT on audit.events only
-CREATE ROLE ctx_audit_reader NOLOGIN;   -- SELECT only, row-level security by workspace
-
--- Example grant pattern (repeated per context):
-GRANT USAGE ON SCHEMA messaging TO ctx_messaging;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA messaging TO ctx_messaging;
+-- The one runtime role (ADR 033). Static SCRAM credentials, read at boot (ADR 034);
+-- dynamic credentials from OpenBao are deferred until there is more than one node.
+CREATE ROLE kizuna_app LOGIN;
+GRANT USAGE ON SCHEMA identity, directory, access, conversation, messaging, readstate,
+                      media, compliance, integration, jobs, crypto, infra, audit TO kizuna_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA messaging TO kizuna_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE kizuna_migrator IN SCHEMA messaging
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ctx_messaging;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kizuna_app;      -- repeated per schema
+GRANT SELECT, INSERT ON audit.events TO kizuna_app;                  -- append-only: no UPDATE/DELETE
 
--- Per-role guard rails
-ALTER ROLE ctx_messaging SET statement_timeout = '2s';
-ALTER ROLE ctx_messaging SET idle_in_transaction_session_timeout = '5s';
-ALTER ROLE ctx_compliance SET statement_timeout = '5min';   -- long-running exports
+-- Guard rails
+ALTER ROLE kizuna_app SET statement_timeout = '2s';
+ALTER ROLE kizuna_app SET idle_in_transaction_session_timeout = '5s';
+-- Long jobs (exports, rebuilds) raise it per transaction: SET LOCAL statement_timeout = '5min'.
+
+-- Reader roles for humans and tools only (granted to personal login roles), SELECT + RLS:
+CREATE ROLE read_audit       NOLOGIN;   -- audit viewer
+CREATE ROLE read_compliance  NOLOGIN;   -- eDiscovery and compliance readers
+CREATE ROLE read_ops         NOLOGIN;   -- operator: metadata tables only, no *_ct columns
 ```
 
-**Row-level security** is used as defence in depth on roles that serve human-driven queries across tenants: audit viewer, eDiscovery and compliance readers. They `SET LOCAL app.workspace_id = …` per transaction, and policies filter on it. The hot path (actors) uses context roles without RLS, for speed. Authorization there happens in the `Authorizer`.
+**Row-level security** is used as defence in depth on the reader roles, which serve human-driven queries across tenants. They `SET LOCAL app.workspace_id = …` per transaction, and policies filter on it. The runtime role has no RLS, for speed; authorization there happens in the `Authorizer` (SpiceDB, ADR 028).
 
 ---
 
@@ -79,11 +78,11 @@ ALTER ROLE ctx_compliance SET statement_timeout = '5min';   -- long-running expo
      time-ordered prefix      PG18 uses rand_a for sub-millisecond precision
 ```
 
-- **Generated where the row is born.** The database uses `DEFAULT uuidv7()`, which PG18 makes monotonic within a backend thanks to its sub-millisecond field. Actors use `uuid::Uuid::now_v7()` (the `uuid` crate's `v7` feature, monotonic within the process), so IDs exist before the insert.
+- **Generated where the row is born.** The database uses `DEFAULT uuidv7()`, which PG18 makes monotonic within a backend thanks to its sub-millisecond field. The server uses `uuid::Uuid::now_v7()` (the `uuid` crate's `v7` feature, monotonic within the process), so IDs exist before the insert.
 - **No coordination.** Unlike Snowflake IDs, there are no node-ID leases and no clock-step handling. Any node, process or client can mint IDs safely.
-- **Time-ordered.** `ORDER BY id` ≈ creation order, B-tree inserts stay append-friendly (no random page splits as with UUIDv4), and ID ranges map to time ranges for partitioning.
+- **Roughly time-ordered.** `ORDER BY id` ≈ creation order, B-tree inserts stay append-friendly (no random page splits as with UUIDv4), and ID ranges map to time ranges for retention cut-offs and the `notifications` partitions. Across processes, or after a clock step, a newer ID can sort below an older one, so IDs never define an order anyone depends on.
 - **Creation time is free:** `uuid_extract_timestamp(id)` is `IMMUTABLE` (verified on 18.7), so it can back a **virtual generated column** (`messages.created_at`), which costs no storage.
-- **Ordering inside a channel uses `seq`, not `id`.** The dense per-channel `seq bigint` stays the authority for order and gap detection. A UUID is never asked to be gap-free.
+- **Ordering inside a channel uses `seq`, not `id`** (ADR 031). The dense per-channel `seq bigint`, assigned by the `channel_heads` row update in the send transaction, is the only order: history pages, resync and gap detection all use `(channel_id, seq)`, which is unique. A UUID is never asked to be gap-free or ordered.
 - **On the wire:** `bytes` (16) in Protobuf, the canonical lowercase string in JSON/MCP.
 - **Cost:** 16 bytes vs 8 per key, about +10 % on a message row (≈ 0.44 KB). That is a fair price on the design point for removing a whole coordination mechanism.
 
@@ -111,7 +110,7 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT '00000000-0000-0000-0000-00000
 
 ```mermaid
 erDiagram
-  PRINCIPAL ||--o| PIN_CREDENTIAL : "authenticates with (dev)"
+  PRINCIPAL ||--o{ EXTERNAL_IDENTITY : "signs in as (issuer, subject)"
   PRINCIPAL ||--|| PROFILE : has
   PRINCIPAL ||--o{ DEVICE : uses
   DEVICE ||--o{ SESSION : opens
@@ -126,12 +125,12 @@ erDiagram
   CHANNEL ||--o{ CHANNEL_OVERWRITE : "permission overrides"
   CHANNEL ||--o{ CHANNEL_MEMBER : "private / dm membership"
   CHANNEL ||--o{ CHANNEL : "threads (parent_id)"
-  CHANNEL ||--|| CHANNEL_HEAD : "seq + fencing"
+  CHANNEL ||--|| CHANNEL_HEAD : "seq, last message"
   CHANNEL ||--o{ MESSAGE : contains
   CHANNEL ||--o{ CHANNEL_EVENT : "ordered log (7d)"
   MESSAGE ||--o{ MESSAGE_REVISION : "edit history"
   MESSAGE ||--o{ REACTION : has
-  MESSAGE ||--o| PIN : "pinned as"
+  MESSAGE ||--o| MESSAGE_PIN : "pinned as"
   MESSAGE ||--o{ ATTACHMENT : carries
   MESSAGE ||--o| CHANNEL : "starts thread"
   PRINCIPAL ||--o{ READ_STATE : tracks
@@ -141,6 +140,7 @@ erDiagram
   PRINCIPAL ||--o{ DSR_REQUEST : files
   PRINCIPAL ||--o{ DATA_KEY : "owns (per workspace)"
   PRINCIPAL ||--o{ AGENT_GRANT : delegates
+  WORKSPACE ||--o{ AUTHZ_OUTBOX : "relationship changes for SpiceDB"
   AUDIT_EVENT }o--|| PRINCIPAL : "actor / on behalf of"
 ```
 
@@ -149,13 +149,15 @@ erDiagram
 | Decision | Rationale |
 |---|---|
 | **Principal** covers humans, agents, bots and the system | One identity model makes "agents can do what users do" natural, and attribution uniform |
-| **Threads are channels** (`kind='thread'`, `parent_id`, `root_message_id`) | Threads get ordering, actors, read state, permissions and fan-out for free |
+| **Our own `principal_id` is the only key anything references** (ADR 027) | OIDC identities map to it through `external_identities (issuer, subject)`. Nothing keys on `sub`, email or the Kanidm name, so changing the IdP means new mapping rows, not foreign-key changes. SpiceDB objects use the same ids (`user:<uuid>`) |
+| **Threads are channels** (`kind='thread'`, `parent_id`, `root_message_id`) | Threads get ordering, read state, permissions and fan-out for free. The thread summary (reply count, last reply) is read from the thread's own `channel_heads` row, never written onto the root message |
 | **DMs are channels without a workspace** | One message path for everything. `dm_pairs` dedupes 1:1 DMs |
-| **Messages addressed by `(channel_id, id)`** | Matches partitioning, routing and the protocol |
-| **`seq` per channel, separate from `id`** | Dense, gap-detectable ordering for sync. `id` is globally unique and time-sortable |
-| **`channel_heads` lives in `messaging`**, not `conversation` | The fencing epoch and seq must commit in the same transaction as messages, inside one context |
-| **Reaction summary denormalised on the message** | The list view needs counts without a join. The `reactions` table remains the truth (who reacted) |
-| **Permissions as bitfields + overwrites** | Discord's proven model. O(1) evaluation from an in-memory snapshot |
+| **Messages addressed by `(channel_id, id)`, ordered by `(channel_id, seq)`** | `id` is the stable address on the wire; `seq` is the only order (ADR 031). Both are unique per channel |
+| **`seq` per channel, separate from `id`** | Dense, gap-detectable ordering for sync. `id` is globally unique and roughly time-sortable |
+| **`channel_heads` lives in `messaging`**, not `conversation` | It is the sequencer: its row update assigns `seq` in the same transaction as the message (ADR 031) |
+| **Reaction summary denormalised on the message** | The list view needs counts without a join. The `reactions` table remains the truth (who reacted). Reactions are written in the message's own channel, so one transaction updates both |
+| **Permissions stored as bitfields + overwrites in Postgres; evaluated by SpiceDB** (ADR 028) | Discord's proven model. Postgres is the authority (member lists, exports, audit, joins); SpiceDB is a rebuildable projection that answers checks |
+| **Wrapped DEKs in Postgres** (ADR 034) | Keys and the data they protect share one backup and one recovery point |
 | **Presence and typing never stored** | Ephemeral by nature. Storing them adds write load and privacy exposure for no benefit |
 
 ---
@@ -166,7 +168,7 @@ erDiagram
 
 - `id uuid` UUIDv7 primary keys (`DEFAULT uuidv7()` where the database creates the row). Creation time is derivable with `uuid_extract_timestamp(id)`. Tables keep an explicit `created_at` only where it is a partition key or must differ from the ID time; `updated_at timestamptz NOT NULL DEFAULT now()` where rows change.
 - Small closed sets use `text` + `CHECK`, which is easier to evolve than PG enums. Hot, large tables use `smallint` codes documented in proto.
-- `*_ct bytea` is AES-256-GCM ciphertext (includes the 16-byte tag), `*_nonce bytea` is 12 bytes, and `key_id` references a data key in the KeyStore (§5.9).
+- `*_ct bytea` is AES-256-GCM ciphertext (includes the 16-byte tag), `*_nonce bytea` is 12 bytes, and `key_id` references a data key in `crypto.data_keys` (§5.9).
 - **AAD** (associated data) for every ciphertext = `table‖row-key‖column‖key_id`. A ciphertext copied into another row fails to decrypt.
 - Logical FKs across schemas are marked `-- → schema.table`.
 
@@ -178,9 +180,9 @@ CREATE SCHEMA identity;
 CREATE TABLE identity.principals (
   id          uuid   PRIMARY KEY,
   kind        text NOT NULL CHECK (kind IN ('human','agent','bot','system')),
-  username    text NOT NULL CHECK (username ~ '^[a-z0-9_.]{3,32}$'),
+  username    text NOT NULL CHECK (username ~ '^[a-z0-9_.]{3,32}$'),  -- our own handle (below)
   status      text NOT NULL DEFAULT 'active'
-                CHECK (status IN ('active','locked','suspended','pending_erasure','erased')),
+                CHECK (status IN ('active','suspended','pending_erasure','erased')),
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now(),
   erased_at   timestamptz
@@ -188,23 +190,49 @@ CREATE TABLE identity.principals (
 -- On erasure the username becomes 'erased.<id>', which frees the name and removes PII.
 CREATE UNIQUE INDEX principals_username_uq ON identity.principals (username);
 
--- Dev-only credential (Phase 3). Removed or disabled in prod (Phase 16 adds
--- webauthn_credentials, password_credentials, totp_secrets, sso_identities).
-CREATE TABLE identity.pin_credentials (
-  principal_id  uuid   PRIMARY KEY REFERENCES identity.principals(id) ON DELETE CASCADE,
-  pin_hash      text NOT NULL,                 -- Argon2id PHC string (salt + params inside)
-  failed_count  smallint NOT NULL DEFAULT 0,
-  locked_until  timestamptz,
-  changed_at    timestamptz NOT NULL DEFAULT now()
+-- OIDC identities → principal (ADR 027). OIDC only promises `sub` is unique per issuer.
+CREATE TABLE identity.external_identities (
+  issuer         text NOT NULL,                -- the `iss` claim exactly as in the ID token
+  subject        text NOT NULL,                -- the `sub` claim
+  principal_id   uuid NOT NULL REFERENCES identity.principals(id) ON DELETE CASCADE,
+  linked_at      timestamptz NOT NULL DEFAULT now(),
+  last_login_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (issuer, subject),
+  UNIQUE (principal_id, issuer)                -- one identity per principal per IdP
 );
+```
 
+**No credential tables.** Kanidm holds passwords, passkeys and MFA, and later upstream corporate SSO; kizuna stores no credential, password hash or MFA secret. Bots and agents authenticate with `integration.api_tokens` (§5.11), not OIDC.
+
+**`principals.username` is our own handle**, unique per instance, and not derived from or keyed on Kanidm's name (Kanidm's `preferred_username` is the SPN `name@domain` and changes on rename). At first login it is proposed from the local part of `preferred_username` (with a numeric suffix if taken), and the user can change it later. Changing it in kizuna does not touch Kanidm, and a rename in Kanidm does not touch kizuna. `display_name` in `profiles` is prefilled from the ID token the same way.
+
+**First login** creates the principal and the mapping in one transaction. Two devices signing in at once make one principal: the second transaction waits on the `(issuer, subject)` conflict, inserts nothing, rolls back and reads the winner's mapping.
+
+```sql
+-- Every login: PK lookup after the ID token is verified (JWKS cached in memory).
+SELECT principal_id FROM identity.external_identities WHERE issuer = $1 AND subject = $2;
+
+-- Not found → first login, one transaction:
+BEGIN;
+  INSERT INTO identity.principals (id, kind, username) VALUES ($new_id, 'human', $proposed_handle);
+  INSERT INTO identity.profiles (principal_id, display_name) VALUES ($new_id, $name_from_token);
+  INSERT INTO identity.external_identities (issuer, subject, principal_id)
+  VALUES ($1, $2, $new_id)
+  ON CONFLICT (issuer, subject) DO NOTHING
+  RETURNING principal_id;
+  -- No row returned: a concurrent first login won. ROLLBACK, then repeat the SELECT above.
+  -- A unique violation on username (handle taken): retry with a numeric suffix.
+COMMIT;
+```
+
+```sql
 CREATE TABLE identity.profiles (
   principal_id      uuid   PRIMARY KEY REFERENCES identity.principals(id) ON DELETE CASCADE,
   display_name      text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 64),
   avatar_asset_id   uuid  ,                    -- → media.attachments
   pronouns          text CHECK (char_length(pronouns) <= 32),
   timezone          text,                      -- IANA name
-  key_id            uuid  ,                    -- → KeyStore data key (personal scope)
+  key_id            uuid  ,                    -- → crypto.data_keys (personal scope)
   bio_ct            bytea,
   bio_nonce         bytea,
   status_emoji      text,
@@ -234,8 +262,15 @@ CREATE TABLE identity.sessions (
   last_seen_at   timestamptz NOT NULL DEFAULT now(),
   idle_expires_at     timestamptz NOT NULL,
   absolute_expires_at timestamptz NOT NULL,
+  -- IdP re-check (ADR 027): the user is re-checked against Kanidm every 10 min.
+  idp_issuer        text NOT NULL,             -- → identity.external_identities (issuer, subject)
+  idp_subject       text NOT NULL,
+  idp_checked_at    timestamptz NOT NULL DEFAULT now(),
+  idp_refresh_ct    bytea,                     -- OIDC refresh token, encrypted (personal-scope DEK)
+  idp_refresh_nonce bytea,
+  idp_refresh_key_id uuid,                     -- → crypto.data_keys (scope 2, the principal's own key)
   revoked_at     timestamptz,
-  revoke_reason  text CHECK (revoke_reason IN ('logout','user_revoked','admin_revoked','password_change','erasure','expired','security'))
+  revoke_reason  text CHECK (revoke_reason IN ('logout','user_revoked','admin_revoked','idp_revoked','erasure','expired','security'))
 );
 CREATE INDEX sessions_active_by_principal ON identity.sessions (principal_id) WHERE revoked_at IS NULL;
 
@@ -253,6 +288,7 @@ CREATE TABLE directory.workspaces (
   sensitivity    text NOT NULL DEFAULT 'standard'
                    CHECK (sensitivity IN ('standard','confidential','regulated_phi')),
   settings       jsonb NOT NULL DEFAULT '{}'::jsonb,
+  authz_zedtoken text,                         -- last SpiceDB ZedToken for this workspace (§5.3)
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
   deleted_at     timestamptz
@@ -262,7 +298,8 @@ CREATE TABLE directory.members (
   workspace_id   uuid   NOT NULL REFERENCES directory.workspaces(id),
   principal_id   uuid   NOT NULL,              -- → identity.principals
   nickname       text CHECK (char_length(nickname) <= 64),
-  status         text NOT NULL DEFAULT 'active' CHECK (status IN ('active','left','kicked','banned')),
+  status         text NOT NULL DEFAULT 'active' CHECK (status IN ('active','left','kicked')),
+                                               -- a ban sets 'kicked'; "is banned" is only access.bans
   invited_by     uuid  ,
   rail_position  integer,                      -- the user's own ordering in the workspace rail
   joined_at      timestamptz NOT NULL DEFAULT now(),
@@ -286,6 +323,14 @@ CREATE TABLE directory.invites (
 );
 CREATE INDEX invites_by_ws ON directory.invites (workspace_id) WHERE revoked_at IS NULL;
 ```
+
+**Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A user disabled in Kanidm does not notify us, so:
+
+- The node holding a live session re-checks it every 10 minutes by redeeming the stored refresh token at Kanidm's token endpoint, and on success stores the new refresh token (if Kanidm rotated it) and `idp_checked_at = now()`. `invalid_grant` (account disabled, expired or the grant revoked) revokes the session with `idp_revoked`. The schedule lives in process memory for connected sessions; `idp_checked_at` has no index, so the update stays HOT. A reconnecting session whose `idp_checked_at` is older than 10 minutes is re-checked before it is accepted.
+- **The refresh token is a credential, so it is encrypted** like content: AES-256-GCM with the principal's personal-scope DEK (`crypto.data_keys`, scope 2), AAD = `identity.sessions‖id‖idp_refresh‖key_id`. It never appears in logs, events or the client. Erasure deletes the session rows and shreds the key.
+- To confirm in slice 3.x: that Kanidm issues refresh tokens to our public PKCE client. If it does not, the re-check reads the account's state through kizuna's Kanidm service account instead, and the three `idp_refresh_*` columns are dropped (nothing else changes).
+- If Kanidm is unreachable, sessions stay valid and the check retries with backoff, so the IdP-side revocation delay grows by the length of the outage. *(Open: whether to cap that, e.g. revoke after N hours without a successful check.)*
+- `invite.accept` creates the Kanidm person through kizuna's service account (ADR 027); no row is written here until the person's first login.
 
 ### 5.3 Access and the permission model
 
@@ -329,7 +374,9 @@ CREATE TABLE access.channel_overwrites (
   CHECK ((allow_bits & deny_bits) = 0),
   PRIMARY KEY (channel_id, target_kind, target_id)
 );
-CREATE INDEX overwrites_by_ws ON access.channel_overwrites (workspace_id);
+-- Serves "all overwrites of a workspace" (reconcile) and "all overwrites of a role or member"
+-- (cleanup when a role is deleted or a member leaves).
+CREATE INDEX overwrites_by_target ON access.channel_overwrites (workspace_id, target_kind, target_id);
 
 -- PG18 temporal keys: full moderation history, and overlapping sanctions are impossible by construction.
 CREATE TABLE access.bans (
@@ -352,9 +399,66 @@ CREATE TABLE access.timeouts (
 );
 -- "Is X banned now?"  →  WHERE workspace_id=$1 AND principal_id=$2 AND during @> now()
 -- Lifting early       →  UPDATE … SET during = tstzrange(lower(during), now()), lifted_by = $3
+
+-- ── SpiceDB sync (ADR 028): written in the same transaction as the change above ──
+
+-- Orders relationship changes per aggregate. Every transaction that changes relationships
+-- first bumps its aggregate's row; the row lock is held until commit, so last_seq order is
+-- commit order, and an aborted transaction leaves no gap (the next one reuses the number).
+CREATE TABLE access.authz_heads (
+  aggregate_id  uuid   PRIMARY KEY,          -- workspace id; channel id for DMs and group DMs
+  last_seq      bigint NOT NULL DEFAULT 0,   -- last change committed
+  applied_seq   bigint NOT NULL DEFAULT 0,   -- last change applied to SpiceDB by the relay
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX authz_heads_pending ON access.authz_heads (aggregate_id) WHERE applied_seq < last_seq;
+
+CREATE TABLE access.authz_outbox (
+  id               uuid   PRIMARY KEY DEFAULT uuidv7(),
+  aggregate_id     uuid   NOT NULL,          -- → access.authz_heads
+  aggregate_seq    bigint NOT NULL,          -- = authz_heads.last_seq of the writing transaction
+  resource_type    text   NOT NULL,          -- 'workspace', 'channel', 'role', …  (schema.zed definitions)
+  resource_id      uuid   NOT NULL,
+  relation         text   NOT NULL,          -- e.g. 'member', 'send_allow_role', 'banned'
+  subject_type     text   NOT NULL,          -- 'user', 'role', 'workspace', 'agent_grant'
+  subject_id       uuid,                     -- NULL only with op 'delete': all subjects of the relation
+  subject_relation text,                     -- e.g. 'member' for role:<id>#member
+  op               text   NOT NULL CHECK (op IN ('touch','delete')),
+  caveat           jsonb,                    -- {"name": …, "context": {…}} for caveated relationships
+  expires_at       timestamptz,              -- expiring relationships: timeouts, temporary bans, agent grants
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  CHECK (op = 'delete' OR subject_id IS NOT NULL)
+);
+CREATE INDEX authz_outbox_order ON access.authz_outbox (aggregate_id, aggregate_seq);
+
+-- One row: where the Watch stream resumes, and the reconcile / rebuild bookkeeping.
+CREATE TABLE access.authz_sync_state (
+  singleton            boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  watch_revision       text,                 -- ZedToken of the last Watch event processed
+  last_reconcile_at    timestamptz,
+  last_reconcile_fixed integer,              -- relationships repaired by the last nightly reconcile
+  rebuild_started_at   timestamptz,
+  rebuild_finished_at  timestamptz,
+  updated_at           timestamptz NOT NULL DEFAULT now()
+);
 ```
 
-**Permission bits** (shared `domain::Permissions` bitflags, mirrored in proto):
+**How permission changes reach SpiceDB.** Postgres is the authority for members, roles, `member_roles`, overwrites, bans and timeouts; SpiceDB is a projection that can be rebuilt (ADR 028).
+
+1. A transaction that changes any of them runs `UPDATE access.authz_heads SET last_seq = last_seq + 1 WHERE aggregate_id = $ws RETURNING last_seq` (insert on first use) and writes one `authz_outbox` row per relationship change with that `aggregate_seq`. Permission changes are rare, so serialising them per workspace costs nothing noticeable.
+2. **Revocations apply locally at commit.** Kick, ban, role removal and a deny overwrite also invalidate the node's decision cache straight from the commit, before SpiceDB has them. Grants may lag by the relay delay.
+3. **One relay** (woken in process after commit, polling every 1 s as a fallback) takes aggregates from `authz_heads_pending`, reads their rows in `aggregate_seq` order, and sends each `aggregate_seq` as one `WriteRelationships` call (so one Postgres transaction is one atomic SpiceDB write) with `TOUCH` / `DELETE`, which are idempotent, so a retry after a crash is safe. A `delete` with no `subject_id` (deleting a role with many members) uses `DeleteRelationships` with a filter instead. Then, in one Postgres transaction, it sets `applied_seq`, stores the returned ZedToken in `directory.workspaces.authz_zedtoken` (or `conversation.channels.authz_zedtoken` for workspace-less channels) and deletes the applied outbox rows.
+4. Checks after a change pass that ZedToken as `at_least_as_fresh`, so a user sees their own grant at once.
+5. The decision cache per (principal, channel) is invalidated by SpiceDB's Watch stream. Its resume point is `authz_sync_state.watch_revision`; if that revision is older than SpiceDB's garbage-collection window, Watch cannot resume, so the node drops its whole decision cache and starts watching from now.
+6. Expiring relationships (timeouts, temporary bans, agent grants) use SpiceDB's expiring relationships (`use expiration` in the schema, `expires_at` here).
+7. The nightly reconcile and `rebuild_spicedb` jobs (§10.3) repair drift and rebuild SpiceDB from these tables. SpiceDB's own Postgres is therefore not backed up.
+
+**Cleanup rules, in the same transaction as the change:**
+- Deleting a role deletes its `member_roles` rows (`ON DELETE CASCADE`) **and its overwrites** (`DELETE FROM access.channel_overwrites WHERE workspace_id = $ws AND target_kind = 0 AND target_id = $role`), with matching `authz_outbox` deletes.
+- A member who leaves, is kicked or is banned loses their `member_roles` rows and member overwrites (`target_kind = 1`) in the same way.
+- A ban inserts into `access.bans` and sets `directory.members.status = 'kicked'`; whether someone is banned is read only from `access.bans`.
+
+**Permission bits** (`Permissions` bitflags in the access contract, mirrored in proto; the SpiceDB schema names the same permissions):
 
 | Bit | Name | Channel-overridable |
 |---|---|---|
@@ -386,7 +490,7 @@ CREATE TABLE access.timeouts (
 | 25 | `MANAGE_AGENTS` | (no) |
 | 62 | `ADMINISTRATOR` | (no) |
 
-**Evaluation algorithm.** This is the spec that property tests check (slice 10.2):
+**Evaluation algorithm.** This is the **model**. The evaluator itself lives in SpiceDB: the model is written as the SpiceDB schema in `contracts/authz/schema.zed` (several relations per overridable bit on `channel`, combined with `+`, `-` and `&`), validated in CI against `spicedb serve-testing`. Property tests (slice 10.2) check SpiceDB's answers, and the in-memory `Authorizer` used in unit tests, against this spec:
 
 ```
 fn effective(member, channel):
@@ -406,7 +510,9 @@ fn effective(member, channel):
   return p
 ```
 
-Non-overridable bits are masked out of overwrites at write time. Role edits obey hierarchy: an actor can only create, edit or assign roles with `position` strictly below their own highest role.
+Non-overridable bits are masked out of overwrites at write time. Role edits obey hierarchy: a member can only create, edit or assign roles with `position` strictly below their own highest role. **This position rule is not a relationship, so it stays in application code** (checked in the role commands, against `access.roles` in Postgres), not in SpiceDB.
+
+**No SpiceDB call per message** (ADR 028): the gateway checks when a session subscribes to a channel and caches the decision per (principal, channel); sends, typing, presence and history use that cache. If SpiceDB is unreachable, cached decisions keep serving for a bounded time and anything uncached is denied.
 
 ### 5.4 Conversation
 
@@ -436,6 +542,7 @@ CREATE TABLE conversation.channels (
   is_private          boolean NOT NULL DEFAULT false,
   slowmode_seconds    integer NOT NULL DEFAULT 0 CHECK (slowmode_seconds BETWEEN 0 AND 21600),
   retention_policy_id uuid  ,                  -- → compliance.retention_policies
+  authz_zedtoken      text,                    -- last SpiceDB ZedToken for channel-level changes (§5.3)
   created_by          uuid   NOT NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
@@ -487,31 +594,32 @@ CREATE TABLE conversation.thread_tags (
 ```sql
 CREATE SCHEMA messaging;
 
--- Sequencing + fencing. One narrow row per channel; updated by its single owner.
+-- The sequencer (ADR 031). One narrow row per channel (threads included). Any node may
+-- update it; the row lock orders concurrent sends. No owner, lease or fencing columns.
 CREATE TABLE messaging.channel_heads (
-  channel_id       uuid   PRIMARY KEY,         -- → conversation.channels
-  workspace_id     uuid  ,
-  last_seq         bigint NOT NULL DEFAULT 0,
-  last_message_id  uuid  ,
-  owner_node       integer,
-  owner_epoch      bigint NOT NULL DEFAULT 0,
-  updated_at       timestamptz NOT NULL DEFAULT now()
+  channel_id             uuid   PRIMARY KEY,   -- → conversation.channels
+  workspace_id           uuid  ,
+  last_seq               bigint NOT NULL DEFAULT 0,  -- every channel event: messages, edits, deletes, reactions, pins
+  last_message_seq       bigint NOT NULL DEFAULT 0,  -- new messages only: what unread compares against (ADR 036)
+  last_message_id        uuid  ,
+  message_count          integer NOT NULL DEFAULT 0, -- live messages; for a thread this is the reply count
+  last_broad_mention_seq bigint NOT NULL DEFAULT 0,  -- seq of the last @everyone / @role message (§5.6)
+  updated_at             timestamptz NOT NULL DEFAULT now()
 ) WITH (fillfactor = 70);
+-- Only the primary key is indexed, so every update is HOT.
 
 CREATE TABLE messaging.messages (
   channel_id            uuid     NOT NULL,
-  id                    uuid     NOT NULL,     -- UUIDv7, minted by the ChannelActor (monotonic per channel)
-  seq                   bigint   NOT NULL,     -- channel_seq of the creating event
+  id                    uuid     NOT NULL,     -- UUIDv7, minted by the node handling the send; an address, not an order
+  seq                   bigint   NOT NULL,     -- channel seq of the creating event: the order
   author_id             uuid     NOT NULL,     -- → identity.principals
   on_behalf_of          uuid  ,                -- agent messages: the delegating human
   kind                  smallint NOT NULL DEFAULT 0,  -- 0 default · 1 reply · 2 system · 3 thread_starter
   flags                 integer  NOT NULL DEFAULT 0,  -- bit0 edited · bit1 pinned · bit2 has_thread
                                                       -- bit3 suppress_embeds · bit4 also_sent_from_thread
   reply_to_id           uuid  ,
-  thread_id             uuid  ,                -- → conversation.channels (kind=thread)
-  thread_reply_count    integer  NOT NULL DEFAULT 0,
-  thread_last_reply_id  uuid  ,
-  key_id                uuid     NOT NULL,     -- DEK (workspace, author)
+  thread_id             uuid  ,                -- → conversation.channels (kind=thread); set once, at thread creation
+  key_id                uuid     NOT NULL,     -- → crypto.data_keys: DEK (workspace, author)
   body_ct               bytea    NOT NULL,     -- empty after delete (tombstone)
   body_nonce            bytea    NOT NULL CHECK (octet_length(body_nonce) = 12),
   body_format           smallint NOT NULL DEFAULT 1,  -- 1 = Kizuna markdown AST v1
@@ -523,26 +631,28 @@ CREATE TABLE messaging.messages (
   edited_at             timestamptz,
   deleted_at            timestamptz,
   created_at            timestamptz GENERATED ALWAYS AS (uuid_extract_timestamp(id)) VIRTUAL,  -- PG18: zero storage
-  PRIMARY KEY (channel_id, id)
-) PARTITION BY RANGE (id);
--- Partitions: monthly, created 3 months ahead by the maintenance job, e.g.
--- CREATE TABLE messaging.messages_2026_12 PARTITION OF messaging.messages
---   FOR VALUES FROM (uuidv7_floor('2026-12-01Z')) TO (uuidv7_floor('2027-01-01Z'))
---   WITH (fillfactor = 90);
+  PRIMARY KEY (channel_id, seq),
+  UNIQUE (channel_id, id)
+) PARTITION BY HASH (channel_id);
+-- 16 partitions, created once by the migration (never by the maintenance job), e.g.
+-- CREATE TABLE messaging.messages_p00 PARTITION OF messaging.messages
+--   FOR VALUES WITH (MODULUS 16, REMAINDER 0) WITH (fillfactor = 90);
 CREATE INDEX messages_by_author ON messaging.messages (author_id, id);   -- DSR export / erasure / "from:"
+CREATE INDEX messages_broad_mentions ON messaging.messages (channel_id, seq)
+  WHERE mention_everyone OR cardinality(mention_role_ids) > 0;            -- @everyone / @role counts on read
 
 -- Ordered, short-lived log of ALL channel changes, for resync (7 days).
 CREATE TABLE messaging.channel_events (
   channel_id  uuid        NOT NULL,
   seq         bigint      NOT NULL,
-  kind        smallint    NOT NULL,            -- created · edited · deleted · reaction± · pin± · thread_updated
+  kind        smallint    NOT NULL,            -- created · edited · deleted · reaction± · pin± · thread_created
   message_id  uuid  ,
-  payload     bytea       NOT NULL,            -- protobuf ChannelEvent (content stays ciphertext)
+  payload     bytea       NOT NULL,            -- protobuf ChannelEvent without seq (the column is authoritative); content stays ciphertext
   created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (channel_id, seq, created_at)
-) PARTITION BY RANGE (created_at);             -- daily partitions, drop after 7 days
+) PARTITION BY RANGE (created_at);             -- daily partitions, drop after 7 days; DEFAULT partition + alert (§7)
 
-CREATE TABLE messaging.message_revisions (     -- edit history (retained per policy)
+CREATE TABLE messaging.message_revisions (     -- edit history (retained per policy); not partitioned
   channel_id  uuid   NOT NULL,
   message_id  uuid   NOT NULL,
   revision    integer NOT NULL,
@@ -552,16 +662,16 @@ CREATE TABLE messaging.message_revisions (     -- edit history (retained per pol
   body_nonce  bytea  NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (channel_id, message_id, revision)
-) PARTITION BY RANGE (message_id);             -- aligned with messages partitions
+);
 
-CREATE TABLE messaging.reactions (
+CREATE TABLE messaging.reactions (             -- not partitioned
   channel_id    uuid   NOT NULL,
   message_id    uuid   NOT NULL,
   emoji         text   NOT NULL CHECK (char_length(emoji) <= 64),   -- grapheme or 'c:<id>'
   principal_id  uuid   NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (channel_id, message_id, emoji, principal_id)
-) PARTITION BY RANGE (message_id);             -- aligned with messages partitions
+);
 
 CREATE TABLE messaging.pins (
   channel_id  uuid   NOT NULL,
@@ -596,21 +706,69 @@ CREATE TABLE messaging.scheduled_messages (
 CREATE INDEX scheduled_by_author ON messaging.scheduled_messages (author_id, send_at) WHERE status = 'scheduled';
 ```
 
-**The write transaction (one per ChannelActor batch):**
+**Why `messages` is hash-partitioned by `channel_id`.** History pages on `(channel_id, seq)`, which must be unique, and Postgres only allows a unique constraint on a partitioned table if it contains the partition key. Range partitioning by `id` would make that impossible. Hash on `channel_id` keeps both `(channel_id, seq)` and `(channel_id, id)` unique, every hot query names `channel_id` so it touches one partition, and the 16 partitions exist from the first migration, so no maintenance job has to create them and no insert can fail for a missing partition (hash partitioning has no DEFAULT partition and needs none). Each partition's indexes and vacuum stay about 1/16 of the table. It is also the column Citus would distribute by (§8). The cost: retention can no longer drop whole partitions (it is a batched delete per policy anyway, §11.3), and scans by author touch all 16 partitions (batch jobs only). The partition count can only change by rewriting the table, so 16 is fixed now (about 7–18 GB per partition per year at the design point, estimate).
+
+**The send transaction** (ADRs 031, 033, 034). One transaction per send, on any node. The node has already checked permission (decision cache), encrypted the body with the author's cached DEK and minted the message id. The idempotency row is inserted **first**; everything else happens only if the key was new.
 
 ```sql
+-- $1 principal · $2 idempotency key · $3 channel · $4 message id · $5 key_id · $6 body_ct · $7 body_nonce
+-- $8 mention_user_ids · $9 mention_role_ids · $10 mention_everyone · $11 attachment_ids
+-- $12 ChannelEvent payload · $13 EventEnvelope payload
 BEGIN;
-  INSERT INTO messaging.messages (...) SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::bigint[], ...);
-  INSERT INTO messaging.channel_events (...) SELECT * FROM unnest(...);
-  INSERT INTO messaging.idempotency (...) SELECT * FROM unnest(...) ON CONFLICT DO NOTHING;
-  INSERT INTO messaging.outbox (...) SELECT * FROM unnest(...);    -- domain events, same tx
-  UPDATE messaging.channel_heads
-     SET last_seq = $new_seq, last_message_id = $last_id, updated_at = now()
-   WHERE channel_id = $channel AND owner_epoch = $epoch;      -- FENCE: 0 rows ⇒ ROLLBACK + step down
+WITH idem AS (
+  INSERT INTO infra.idempotency (principal_id, key, command, channel_id, message_id)
+  VALUES ($1, $2, 'message.send', $3, $4)
+  ON CONFLICT (principal_id, key) DO NOTHING
+  RETURNING key
+), head AS (
+  UPDATE messaging.channel_heads h
+     SET last_seq               = h.last_seq + 1,
+         last_message_seq       = h.last_seq + 1,
+         last_message_id        = $4,
+         message_count          = h.message_count + 1,
+         last_broad_mention_seq = CASE WHEN $10 OR cardinality($9::uuid[]) > 0
+                                       THEN h.last_seq + 1 ELSE h.last_broad_mention_seq END,
+         updated_at             = now()
+   WHERE h.channel_id = $3
+     AND EXISTS (SELECT 1 FROM idem)
+  RETURNING h.last_seq AS seq
+), msg AS (
+  INSERT INTO messaging.messages (channel_id, id, seq, author_id, key_id, body_ct, body_nonce,
+                                  mention_user_ids, mention_role_ids, mention_everyone, attachment_ids)
+  SELECT $3, $4, head.seq, $1, $5, $6, $7, $8, $9, $10, $11 FROM head
+  RETURNING seq
+), ev AS (
+  INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id, payload)
+  SELECT $3, msg.seq, 1, $4, $12 FROM msg
+), att AS (
+  UPDATE media.attachments
+     SET message_id = $4
+   WHERE id = ANY($11) AND uploader_id = $1 AND channel_id = $3
+     AND state = 'ready' AND message_id IS NULL
+     AND EXISTS (SELECT 1 FROM msg)
+  RETURNING id
+), outbox AS (
+  INSERT INTO infra.outbox (aggregate_id, aggregate_seq, subject, payload)
+  SELECT $3, msg.seq, 'evt.messaging.message_created', $13 FROM msg
+)
+SELECT (SELECT count(*) FROM idem)  AS new_key,
+       (SELECT seq FROM msg)        AS seq,
+       (SELECT count(*) FROM att)   AS attached;
+-- new_key = 0                      → the key was used before: COMMIT (nothing written), then read the stored result (below)
+-- new_key = 1 and seq IS NULL      → the channel has no head (deleted): ROLLBACK, reply NOT_FOUND
+-- attached <> cardinality($11)     → an attachment is not ready, not yours or already used: ROLLBACK, reply INVALID_ARGUMENT
 COMMIT;
 ```
 
-**Edit with history in one statement (PG18 `RETURNING old`):**
+- **Duplicates.** A retry after a crash, or two concurrent sends with the same key, insert nothing: the second `INSERT … ON CONFLICT` waits for the first transaction and then does nothing. The stored result is read in a **new statement** (under READ COMMITTED a new statement sees the winner's commit; the same statement would not):
+  `SELECT m.id, m.seq FROM infra.idempotency i JOIN messaging.messages m ON (m.channel_id, m.id) = (i.channel_id, i.message_id) WHERE i.principal_id = $1 AND i.key = $2 AND i.command = 'message.send'`. A key reused for a different command is rejected. The in-memory LRU of recent keys is only a shortcut; Postgres is the check.
+- **`seq` comes from the head row.** `SET last_seq = last_seq + 1 … RETURNING` takes the row lock, so concurrent sends to one channel are totally ordered on any number of nodes, with no lease, fencing or routing. The lock caps one channel at a few hundred sends per second (estimate), far above chat rates.
+- **`attachments.message_id` is set here**, in the send transaction, not by a consumer, so the orphan sweep (§10.3) can never delete a sent file.
+- **The outbox row commits with the message** (§5.12); realtime fan-out on this node happens after `COMMIT` returns, then the client gets its ack.
+- **First message of an author in a workspace.** If the author has no DEK yet, the node generates one, wraps it with one Transit call and inserts it into `crypto.data_keys` in this same transaction (`ON CONFLICT DO NOTHING RETURNING id`, §5.9). If that returns no row, another node won the race: the transaction rolls back and the send is retried with the stored key.
+- Several messages for one channel can be written in one transaction (e.g. an import) with `unnest` and `last_seq + n`; the normal path is one message per transaction.
+
+**Edit with history in one statement (PG18 `RETURNING old`)**, in a transaction that also bumps the head (`UPDATE messaging.channel_heads SET last_seq = last_seq + 1, updated_at = now() WHERE channel_id = $1 RETURNING last_seq`; `last_message_seq` does not move, so an edit never makes a channel unread) and writes the `channel_events` and outbox rows:
 
 ```sql
 WITH prev AS (
@@ -622,24 +780,26 @@ INSERT INTO messaging.message_revisions (channel_id, message_id, revision, edito
 SELECT channel_id, id, $6, $7, key_id, body_ct, body_nonce FROM prev;
 ```
 
-The fenced head update likewise returns `old.last_seq, new.last_seq`. The actor checks the transition in the same round trip, and 0 rows means it has been fenced.
+**Delete** sets `deleted_at`, empties `body_ct`, **deletes the message's `message_revisions` rows** (old bodies must not outlive the delete), decrements `message_count` and bumps `last_seq` (not `last_message_seq`), all in one transaction. *(Phase 14 decides how deletes behave under a legal hold.)*
+
+**Thread summaries are read, not written** (review finding 18). The root message stores only `thread_id`. The reply count and last reply come from the thread's own head: `SELECT channel_id, message_count, last_message_id FROM messaging.channel_heads WHERE channel_id = ANY($thread_ids)`, one PK lookup per history page. A reply therefore writes only to the thread's channel, and nothing has to keep the parent's message in step. Clients learn of new replies from the thread's own events and from resync, which compares thread heads like any other channel heads (ADR 035).
 
 ### 5.6 Read state and notifications
 
 ```sql
 CREATE SCHEMA readstate;
 
-CREATE TABLE readstate.read_states (
-  principal_id          uuid   NOT NULL,
-  channel_id            uuid   NOT NULL,
-  workspace_id          uuid  ,
-  last_read_seq         bigint  NOT NULL DEFAULT 0,
-  last_read_message_id  uuid  ,
-  mention_count         integer NOT NULL DEFAULT 0,
+CREATE TABLE readstate.read_states (           -- not partitioned
+  principal_id          uuid    NOT NULL,
+  channel_id            uuid    NOT NULL,
+  workspace_id          uuid   ,
+  last_read_seq         bigint ,                -- NULL = "read up to when I joined" (same as no row)
+  last_read_message_id  uuid   ,
+  mention_count         integer NOT NULL DEFAULT 0,   -- direct @user mentions and replies only
+  last_mention_seq      bigint  NOT NULL DEFAULT 0,   -- seq of the newest counted mention
   updated_at            timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (principal_id, channel_id)
-) PARTITION BY HASH (principal_id);
--- 16 partitions, each WITH (fillfactor = 70): high-frequency HOT updates, coalesced by UserActor.
+) WITH (fillfactor = 70);   -- frequent HOT updates, coalesced per session (1–2 s)
 
 CREATE TABLE readstate.notification_prefs (
   principal_id  uuid   NOT NULL,
@@ -661,8 +821,38 @@ CREATE TABLE readstate.notifications (          -- in-app inbox
   actor_id      uuid  ,
   read_at       timestamptz,
   PRIMARY KEY (principal_id, id)
-) PARTITION BY RANGE (id);                      -- monthly, kept 90 days
+) PARTITION BY RANGE (id);                      -- monthly, kept 90 days; DEFAULT partition + alert (§7)
 ```
+
+**Unread and mentions** (ADR 036):
+
+- **Unread** compares `read_states.last_read_seq` with `channel_heads.last_message_seq`, which moves only for new messages. Edits, deletes, reactions and pins bump `last_seq` but never make a channel unread.
+- **A missing row (or `last_read_seq IS NULL`) means "read up to when I joined"**: the channel is unread only if its last message is newer than the join, i.e. `uuid_extract_timestamp(channel_heads.last_message_id) > joined_at` (the workspace join for public channels, `channel_members.joined_at` for private channels, DMs and followed threads). A new member of a big workspace therefore does not see every public channel as unread, and no row is written per (member, channel) on join.
+- **Direct mention counts** are incremented by the notification consumer, only if the mention is still unread:
+
+  ```sql
+  INSERT INTO readstate.read_states (principal_id, channel_id, workspace_id, mention_count, last_mention_seq)
+  VALUES ($1, $2, $3, 1, $msg_seq)
+  ON CONFLICT (principal_id, channel_id) DO UPDATE
+     SET mention_count    = read_states.mention_count + 1,
+         last_mention_seq = GREATEST(read_states.last_mention_seq, $msg_seq),
+         updated_at       = now()
+   WHERE read_states.last_read_seq IS NULL OR read_states.last_read_seq < $msg_seq;
+  ```
+
+  Mark-read never wipes a newer mention:
+
+  ```sql
+  UPDATE readstate.read_states
+     SET last_read_seq        = GREATEST(COALESCE(last_read_seq, 0), $seq),
+         last_read_message_id = $message_id,
+         mention_count        = CASE WHEN last_mention_seq <= $seq THEN 0 ELSE mention_count END,
+         updated_at           = now()
+   WHERE principal_id = $1 AND channel_id = $2;      -- INSERT … ON CONFLICT if the row is missing
+  ```
+
+- **`@everyone` and `@role` mentions are computed when read, never written per member.** A message with them sets `channel_heads.last_broad_mention_seq`. Only for channels where that is newer than the reader's `last_read_seq` (or join), the server counts `messages WHERE channel_id = $1 AND seq > $last_read AND (mention_everyone OR mention_role_ids && $my_roles)` on the partial index `messages_broad_mentions`. No `read_states` or `notifications` row is written per member for them; push notifications for them are decided per online recipient at delivery.
+- `notifications` (the inbox) holds direct mentions, replies, thread replies, reactions to your messages and system notices: one row per actual recipient, never a fan-out to a whole workspace or role.
 
 ### 5.7 Media
 
@@ -673,7 +863,7 @@ CREATE TABLE media.attachments (
   id                  uuid   PRIMARY KEY,
   workspace_id        uuid  ,
   channel_id          uuid  ,
-  message_id          uuid  ,                   -- NULL until the message is sent
+  message_id          uuid  ,                   -- set by the send transaction (§5.5); NULL until then
   uploader_id         uuid   NOT NULL,
   state               text NOT NULL CHECK (state IN
                         ('uploading','scanning','ready','quarantined','failed','deleted')),
@@ -716,19 +906,19 @@ Because no file ever sits at rest in plaintext, crypto-shredding covers files to
 
 ### 5.8 Search (derived, not in Postgres)
 
-**OpenSearch 3.10** (Apache-2.0), fed by the search indexer consuming JetStream events.
+**OpenSearch 3.10** (Apache-2.0), fed by the search indexer consuming the `EVT_MESSAGING` JetStream stream, which arrives with this slice (12.2, ADR 032). The indexer keeps a watermark and can catch up from Postgres (§9.5), so a stream that has already discarded events never leaves silent holes.
 
 | Index (alias) | Documents | Key fields |
 |---|---|---|
-| `kizuna-messages-v1` | one per message (edits overwrite; deletes remove) | `message_id`, `channel_id`, `workspace_id`, `author_id`, `created_at`, `body` (multi-field: language analyzer + `edge_ngram` for prefix + `icu_folding`), `has` (file/link/image/pin), `thread_id`, `mentions` |
+| `kizuna-messages-v1` | one per message (edits overwrite; deletes remove) | `message_id`, `channel_id`, `workspace_id`, `author_id`, `created_at`, `body` (multi-field: language analyzer + `edge_ngram` for prefix + `icu_folding`), `has` (file/link/image/pin), `thread_id`, `mentions`. **Thread messages are indexed under their parent channel's id** in `channel_id` (with `thread_id` set), so the permission filter lists top-level channels only |
 | `kizuna-files-v1` | one per ready attachment | filename (analyzed), content type, size, uploader, channel, workspace, created |
 | `kizuna-people-v1` | one per member per workspace | display name, username, nickname (edge n-grams for typeahead), roles |
 | `kizuna-channels-v1` | one per channel | name, topic, kind, private flag |
 
 - **Routing and sharding:** documents are routed by `workspace_id`, so a workspace's documents sit on one shard and queries hit one shard. At the design point each index has 1 primary shard and 0 replicas (single node); replicas come with a second OpenSearch node.
-- **Permission-aware queries:** every query carries a `terms` filter on `channel_id` for the channels the user can view. That list comes from the WorkspaceActor's `PermissionSnapshot` (L0 cache). Results are re-checked when hydrated. **Search never returns a channel the user cannot read** (property-tested, slice 12.2).
+- **Permission-aware queries:** every query carries a `terms` filter on `channel_id` for the channels the user can view. That list comes from SpiceDB `LookupResources(channel, view, user)`, **cached per user** (invalidated by Watch and local deny events, ADR 028), because it streams and is costly in big communities. Threads inherit their parent's permissions and are indexed under the parent's id, so the list stays bounded by the number of top-level channels the user can see, far below OpenSearch's 65,536-term limit. Results are re-checked against the decision cache when hydrated. **Search never returns a channel the user cannot read** (property-tested, slice 12.2).
 - **Relevance:** BM25 with a recency decay (`gauss` on `created_at`), boosts for exact phrase matches, the user's own channels and messages from people they talk to often. `highlight` returns snippets.
-- **Hydration:** OpenSearch stores only what it needs for ranking and highlighting. Results are hydrated from Postgres (or the L0/L1 caches), then decrypted, permission-checked and returned.
+- **Hydration:** OpenSearch stores only what it needs for ranking and highlighting. Results are hydrated from Postgres (or the in-process cache), then decrypted, permission-checked and returned.
 - **Data protection:** the index contains plaintext terms, so it is classified *Restricted*. It runs on an encrypted volume with the OpenSearch security plugin, TLS and a role limited to `kizuna-*`. Erasure runs `delete_by_query` on `author_id`; retention deletes by `created_at` range; `regulated_phi` workspaces can opt out of indexing.
 - **Zero-downtime reindex:** versioned indices behind aliases (`kizuna-messages-v2` built by a durable `reindex` job, then the alias flips). `kizuna search reindex` triggers it.
 - **Dev fallback:** `kizuna serve --dev` can use an embedded Tantivy index behind the same `SearchEngine` port, so search works on a laptop without OpenSearch.
@@ -793,45 +983,45 @@ CREATE TABLE compliance.consents (
 -- ── Erasure ledger: main Postgres (contains no secrets), mirrored to the kizuna-ledger bucket ──
 CREATE TABLE compliance.erasure_ledger (        -- append-only; replayed after ANY restore
   id            uuid   PRIMARY KEY,
-  key_ids       text[] NOT NULL,                -- KeyStore key references destroyed
+  key_ids       uuid[] NOT NULL,                -- crypto.data_keys ids destroyed
   reason        text NOT NULL CHECK (reason IN ('user_erasure','workspace_deletion','retention')),
   subject_ref   bytea NOT NULL,                 -- HMAC(principal_id/workspace_id): no PII in the ledger
   executed_at   timestamptz NOT NULL DEFAULT now()
 );
 ```
 
-**KeyStore (where data keys live).** Crypto-shredding only works if *key* backups expire sooner than *data* backups. pgBackRest backs up a whole Postgres cluster, so a key table inside the main instance would share its 12-month retention. The design point therefore keeps wrapped DEKs **outside Postgres**, behind a `KeyStore` port:
-
-| Adapter | When | Layout |
-|---|---|---|
-| **OpenBao KV v2** (design point, already deployed) | default | `kizuna/keys/{scope}/{workspace_id}/{principal_id}` → `{ wrapped_dek, kek_ref, algorithm, created_at, active_version }`; old versions kept for decryption after rotation; erasure = `destroy` all versions. Snapshots kept 35 days |
-| **Dedicated Postgres cluster** (growth, when the key count or rate outgrows OpenBao KV) | stage 3+ | the schema below, on its own tiny cluster with its own 35-day pgBackRest stanza |
-
-`key_id` columns in the main database store the KeyStore reference (a UUIDv7 that maps to the KV path). The KeyCache (Architecture §11.2) means OpenBao is contacted only on a cache miss, roughly once per (workspace, author) per hour, so the extra network hop to the Dokploy server is not on the hot path.
+**Data keys** (ADRs 009, 034). Envelope encryption: the **KEK** lives in OpenBao Transit and never leaves it; each **DEK** (AES-256-GCM, one per (workspace, author) for content) is stored **wrapped by the KEK, in Postgres**, in the small `crypto` schema. A wrapped DEK is useless without Transit, and keys and the data they protect share one backup and one recovery point, so a restore always brings back the keys of the data it restores. Crypto-shredding still completes because backups are kept only 35 days (§11.1).
 
 ```sql
--- Growth adapter only: dedicated Postgres cluster for keys
-CREATE SCHEMA keyvault;
+CREATE SCHEMA crypto;
 
-CREATE TABLE keyvault.data_keys (
-  id            uuid   PRIMARY KEY,
+CREATE TABLE crypto.data_keys (
+  id            uuid   PRIMARY KEY,            -- = key_id in every *_ct row
   scope         smallint NOT NULL CHECK (scope IN (1,2,3,4)),
-                -- 1 = (workspace, principal) content · 2 = principal personal (profile, DMs)
+                -- 1 = (workspace, principal) content · 2 = principal personal (profile, DMs, session refresh tokens)
                 -- 3 = workspace shared (system messages, exports) · 4 = system
   workspace_id  uuid  ,
   principal_id  uuid  ,
-  wrapped_dek   bytea,                         -- NULL once destroyed
-  kek_ref       text   NOT NULL,               -- OpenBao transit key name + version
+  wrapped_dek   bytea ,                        -- Transit ciphertext of the DEK; NULL once destroyed
+  kek_name      text   NOT NULL,               -- Transit key name
+  kek_version   integer NOT NULL,              -- Transit key version that wrapped it
   algorithm     text   NOT NULL DEFAULT 'AES-256-GCM',
-  active        boolean NOT NULL DEFAULT true, -- rotation: new key active, old kept for decrypt
+  active        boolean NOT NULL DEFAULT true, -- rotation: new key active, old kept for decryption
   created_at    timestamptz NOT NULL DEFAULT now(),
   destroyed_at  timestamptz,
   CHECK ((destroyed_at IS NULL) = (wrapped_dek IS NOT NULL))
 );
-CREATE UNIQUE INDEX data_keys_one_active ON keyvault.data_keys
+CREATE UNIQUE INDEX data_keys_one_active ON crypto.data_keys
   (scope, COALESCE(workspace_id, uuid_nil()), COALESCE(principal_id, uuid_nil())) WHERE active;
-
+CREATE INDEX data_keys_by_principal ON crypto.data_keys (principal_id) WHERE destroyed_at IS NULL;  -- erasure
+CREATE INDEX data_keys_by_workspace ON crypto.data_keys (workspace_id) WHERE destroyed_at IS NULL;  -- workspace deletion
 ```
+
+- **Creation:** in the transaction that first needs the key (§5.5): the node generates the DEK, wraps it with one Transit `encrypt` call, and inserts `ON CONFLICT DO NOTHING RETURNING id` on `data_keys_one_active`. Losing that race rolls the transaction back and retries with the winner's key.
+- **Reads:** a history page loads the keys it needs in one query, `SELECT id, wrapped_dek, kek_name FROM crypto.data_keys WHERE id = ANY($key_ids) AND destroyed_at IS NULL`, and unwraps the misses with **one Transit batch decrypt** (`batch_input`). A cold page with 50 authors is one Postgres query and one OpenBao round trip, not 50. Unwrapped DEKs stay in the KeyCache (Architecture §11.2), zeroized on eviction, and stay usable while OpenBao is unreachable (ADR 034).
+- **KEK rotation:** Transit gets a new key version; a `rewrap_keys` job rewraps rows in batches (Transit batch `rewrap`) and updates `kek_version`. DEKs and ciphertext do not change.
+- **Erasure:** sets `wrapped_dek = NULL, destroyed_at = now()` for the subject's keys, evicts them from every KeyCache, appends to the erasure ledger, then runs `VACUUM crypto.data_keys` so the old tuple leaves the heap promptly (it remains in WAL and backups until they expire, §11.4). The row stays as a tombstone, so "erased" can be told apart from "missing key" (§10.3).
+- **Grants:** only `kizuna_app` can read `crypto.data_keys`; no reader role can.
 
 ### 5.10 Audit
 
@@ -859,7 +1049,7 @@ CREATE TABLE audit.events (
   prev_hash     bytea       NOT NULL,
   hash          bytea       NOT NULL,          -- SHA-256(prev_hash ‖ canonical(event))
   PRIMARY KEY (id, occurred_at)
-) PARTITION BY RANGE (occurred_at);            -- monthly; default retention 6 years
+) PARTITION BY RANGE (occurred_at);            -- monthly; default retention 6 years; DEFAULT partition + alert (§7)
 CREATE INDEX audit_by_ws     ON audit.events (workspace_id, occurred_at DESC);
 CREATE INDEX audit_by_actor  ON audit.events (actor_id, occurred_at DESC);
 CREATE INDEX audit_by_target ON audit.events (target_kind, target_id, occurred_at DESC);
@@ -939,31 +1129,49 @@ CREATE TABLE integration.approvals (
 );
 ```
 
-### 5.12 Outbox, inbox, idempotency and jobs (one copy per context schema)
+### 5.12 Outbox, consumer cursors, inbox, idempotency and jobs (one copy each, ADR 033)
 
 ```sql
--- Transactional outbox (example for messaging; same shape in every context schema)
-CREATE TABLE messaging.outbox (
-  id          uuid   PRIMARY KEY DEFAULT uuidv7(),  -- = event_id = JetStream Nats-Msg-Id (dedupe)
-  subject     text   NOT NULL,                      -- 'evt.messaging.p17.message_created'
-  payload     bytea  NOT NULL,                      -- protobuf EventEnvelope
-  created_at  timestamptz NOT NULL DEFAULT now()
+CREATE SCHEMA infra;
+
+-- The one transactional outbox (ADRs 032, 033). Written in the same transaction as the change.
+CREATE TABLE infra.outbox (
+  id            uuid   PRIMARY KEY DEFAULT uuidv7(),   -- = event_id (= Nats-Msg-Id once JetStream is used)
+  txid          xid8   NOT NULL DEFAULT pg_current_xact_id(),  -- writing transaction: commit-visibility order
+  aggregate_id  uuid   NOT NULL,                      -- channel_id, workspace_id, principal_id…
+  aggregate_seq bigint,                               -- the aggregate's own order: channel seq for messaging events
+  subject       text   NOT NULL,                      -- 'evt.messaging.message_created'
+  payload       bytea  NOT NULL,                      -- protobuf EventEnvelope (content stays ciphertext)
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX outbox_by_txid ON infra.outbox (txid, id);
+
+-- One row per consumer behind the EventBus port: search indexer, notifications, audit, …
+CREATE TABLE infra.consumer_cursors (
+  consumer      text PRIMARY KEY,
+  txid          xid8 NOT NULL DEFAULT '0',            -- position: last (txid, id) handled
+  event_id      uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+  watermark_at  timestamptz,                          -- created_at of the last event handled (catch-up start, §9.5)
+  updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
--- Consumer de-duplication ("inbox") for idempotent Postgres projections
-CREATE TABLE messaging.inbox (
+-- Consumer de-duplication for JetStream consumers (from slice 12.2). Outbox consumers don't need it:
+-- they commit their cursor in the same transaction as their own writes.
+CREATE TABLE infra.inbox (
   consumer     text NOT NULL,
   event_id     uuid NOT NULL,
   processed_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (consumer, event_id)
 );
 
--- Command idempotency (24 h; hot copies also in Valkey)
-CREATE TABLE messaging.idempotency (
+-- Command idempotency (24 h). Inserted FIRST in the command's transaction (§5.5).
+CREATE TABLE infra.idempotency (
   principal_id  uuid   NOT NULL,
   key           uuid   NOT NULL,
   command       text   NOT NULL,
-  result        bytea  NOT NULL,                    -- serialised Reply
+  channel_id    uuid,                                 -- message.send: the stored result is this message
+  message_id    uuid,
+  result        bytea,                                -- other commands: serialised Reply
   created_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (principal_id, key)
 );
@@ -999,38 +1207,47 @@ CREATE TABLE jobs.dead_letters (                -- exhausted jobs, listed and re
 );
 ```
 
-**Outbox relay algorithm** (one active relay per context, held by an advisory lock):
+**Reading the outbox** (each consumer through the `EventBus` port, with its own cursor; ADR 032):
 
+```sql
+SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
+  FROM infra.outbox
+ WHERE (txid, id) > ($cursor_txid, $cursor_event_id)
+   AND txid < pg_snapshot_xmin(pg_current_snapshot())   -- only transactions that are all finished
+ ORDER BY txid, id
+ LIMIT 500;
 ```
-loop:
-  BEGIN
-    rows = SELECT … FROM ctx.outbox ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED
-    for r in rows: jetstream.publish(r.subject, r.payload, header Nats-Msg-Id = r.id)  -- await acks
-    DELETE FROM ctx.outbox WHERE id = ANY(rows.ids)
-  COMMIT
-  (crash after publish, before commit ⇒ republish ⇒ JetStream de-dup window (10 min) drops duplicates)
-  wake on LISTEN ctx_outbox (NOTIFY from the writer) or every 100 ms
-```
+
+- **Order: relayed by commit visibility, not by id.** A UUIDv7 `id` is fixed at insert, but transactions commit in a different order, so a cursor on `id` (or on a plain sequence) could step past a row whose transaction commits later and miss it for good. Instead a consumer reads only rows whose transaction id is below the oldest transaction still running: every such transaction has finished, so no row can appear behind the cursor afterwards. A long transaction delays delivery but never loses an event; `idle_in_transaction_session_timeout` and `statement_timeout` bound the delay.
+- **Order within an aggregate** comes from the aggregate's own sequence, not from the outbox: messaging events carry the channel `seq` in `aggregate_seq`, and consumers that care (the search indexer uses it as the document version) apply by it. The `txid` order is not commit order between two transactions, so nothing depends on it beyond "nothing is skipped". Permission changes use their own per-workspace sequence (§5.3).
+- **Consumers** commit their cursor in the same transaction as their own Postgres writes (exactly-once for projections), or after an idempotent external write (OpenSearch document version, webhook id).
+- **Wake-up:** on one node the writer wakes the consumers in process after `COMMIT`; there is no `NOTIFY` on the hot path. Each consumer also polls once per second (one indexed query per second when idle), which also covers writes from other nodes once clustered.
+- **Pruning:** the hourly maintenance job deletes rows behind the slowest cursor. A consumer that falls more than 15 minutes behind alerts (estimate; tune with loadgen); a stuck consumer can be reset and its projection rebuilt (§9.5).
+- **JetStream** (from 12.2 or clustering) is one more consumer: a relay that publishes each row with `Nats-Msg-Id = id` (JetStream's de-dup window drops republished duplicates after a crash) and then advances its cursor.
 
 ## 6. Access patterns and indexes
 
 | # | Access pattern | Query shape | Served by | p99 target |
 |---|---|---|---|---|
 | 1 | Session auth (every connect) | `sessions WHERE token_hash = $1` | unique index + 30 s in-memory cache | < 1 ms |
-| 2 | Login | `principals WHERE username = $1` | unique index | < 2 ms (+ Argon2 ~50 ms) |
-| 3 | Sidebar bootstrap | channels by workspace + `channel_heads` by IDs + `read_states` by principal | `channels_sidebar`, PKs | < 20 ms |
-| 4 | Unread computation | `channel_heads.last_seq > read_states.last_read_seq` | in memory (UserActor) | < 1 ms |
-| 5 | **History page** | `messages WHERE channel_id=$1 AND id < $2 ORDER BY id DESC LIMIT 50` | PK `(channel_id, id)` per partition + ordered partition scan (stops early) | < 5 ms |
-| 6 | Jump to message | two queries around `$id` (`<` and `>=`) | PK | < 8 ms |
+| 2 | Login (after the OIDC code exchange with Kanidm) | `external_identities WHERE issuer = $1 AND subject = $2`; first login inserts principal + mapping (§5.2) | PK | < 2 ms in Postgres; ID-token check against cached JWKS. No password hashing in kizuna |
+| 3 | Sidebar bootstrap | channels by workspace + `channel_heads` by IDs + `read_states` by principal + the member's `joined_at` | `channels_sidebar`, PKs | < 20 ms |
+| 4 | Unread computation | `channel_heads.last_message_seq > read_states.last_read_seq`; no row → `uuid_extract_timestamp(last_message_id) > joined_at` (§5.6) | in memory (heads cached per node) | < 1 ms |
+| 4a | Broad-mention count (`@everyone` / `@role`), only where `last_broad_mention_seq > last_read_seq` | `messages WHERE channel_id=$1 AND seq > $2 AND (mention_everyone OR mention_role_ids && $3)` | `messages_broad_mentions` (partial) | < 3 ms per channel |
+| 5 | **History page** | `messages WHERE channel_id=$1 AND seq < $2 ORDER BY seq DESC LIMIT 50`, then its keys (#16) and thread summaries (`channel_heads WHERE channel_id = ANY($thread_ids)`) | PK `(channel_id, seq)` in one hash partition | < 5 ms (+ one Transit batch call on a KeyCache miss) |
+| 6 | Jump to message | `(channel_id, id)` → `seq`, then two `seq` ranges around it | `UNIQUE (channel_id, id)` + PK | < 8 ms |
 | 7 | **Resync** | `channel_events WHERE channel_id=$1 AND seq > $2 ORDER BY seq LIMIT 500` | PK | < 5 ms |
-| 8 | Thread list | `channels WHERE parent_id=$1 AND kind='thread' ORDER BY id DESC` | `channels_threads` | < 5 ms |
+| 8 | Thread list | `channels WHERE parent_id=$1 AND kind='thread' ORDER BY id DESC` + their `channel_heads` (reply count, last reply) | `channels_threads`, PK | < 5 ms |
 | 9 | Reactions who-list | `reactions WHERE channel_id=$1 AND message_id=$2 AND emoji=$3` | PK prefix | < 3 ms |
 | 10 | Member list page | `members WHERE workspace_id=$1 AND status='active' ORDER BY joined_at LIMIT 100` | `members_active_by_ws` | < 10 ms |
-| 11 | Permission snapshot build | roles + member_roles + overwrites by workspace | indexes by workspace | < 100 ms (rare) |
+| 11 | Permission check | decision cache per (principal, channel); a miss calls SpiceDB `CheckPermission` (`at_least_as_fresh` the stored ZedToken) | process memory / SpiceDB | not on the per-message path |
 | 12 | Inbox | `notifications WHERE principal_id=$1 ORDER BY id DESC LIMIT 50` | PK | < 5 ms |
 | 13 | DSR export / erasure scan | `messages WHERE author_id=$1` (batched by id) | `messages_by_author` | batch job |
 | 14 | Audit viewer | `audit.events WHERE workspace_id=$1 AND occurred_at BETWEEN …` | `audit_by_ws` | < 50 ms |
 | 15 | Channel files | `attachments WHERE channel_id=$1 AND state='ready' ORDER BY id DESC` | `attachments_by_channel` | < 10 ms |
+| 16 | Keys for a history page | `crypto.data_keys WHERE id = ANY($1)` | PK | < 2 ms |
+| 17 | Outbox read (per consumer) | `infra.outbox WHERE (txid, id) > $cursor AND txid < snapshot xmin ORDER BY txid, id LIMIT 500` | `outbox_by_txid` | < 5 ms |
+| 18 | Relationships of one workspace (nightly reconcile, `rebuild_spicedb`) | `members`, `member_roles`, `channel_overwrites`, `bans`, `timeouts` by workspace | indexes by workspace | batch job |
 
 At the design point every query goes to the single Postgres instance. *(Growth: reads that tolerate staleness (5, 6, 8, 10, 12, 15) move to read replicas when replica replay LSN ≥ the session's last-write LSN, which preserves read-your-writes.)*
 
@@ -1042,33 +1259,34 @@ All of these were verified against the local **PostgreSQL 18.7** (Postgres.app) 
 
 | PG18 feature | Where we use it | Benefit |
 |---|---|---|
-| **`uuidv7()`** + `uuid_extract_timestamp()` (IMMUTABLE) | All primary keys (§3); partition bounds via `uuidv7_floor()` | Time-ordered keys with no ID service; creation time is free |
+| **`uuidv7()`** + `uuid_extract_timestamp()` (IMMUTABLE) | All primary keys (§3); `notifications` partition bounds and retention cut-offs via `uuidv7_floor()` | Time-ordered keys with no ID service; creation time is free |
 | **Virtual generated columns** (the new default) | `messages.created_at` from `id` | Zero storage on the largest table |
-| **`RETURNING old.* / new.*`** | Message edits write their revision in one statement; the fenced `channel_heads` update returns the old and new seq | Fewer round trips, atomic history |
+| **`RETURNING old.* / new.*`** | Message edits write their revision in one statement | Fewer round trips, atomic history |
 | **Temporal keys `WITHOUT OVERLAPS`** (+ `btree_gist`) | `access.bans`, `access.timeouts` | Moderation history kept; overlapping sanctions rejected by the DB |
 | **B-tree skip scan** | `channel_overwrites (channel_id, target_kind, target_id)` serves lookups by `(channel_id, target_id)`; `audit_by_target (target_kind, target_id, …)` serves lookups by `target_id` | Fewer indexes, so less RAM and write cost on a 2 GB box |
 | **Asynchronous I/O** (`io_method = worker`, the default) | Sequential scans, vacuum and bitmap scans: retention sweeps, rebuild jobs, autovacuum | Faster background work on the same core. `io_uring` only on Linux builds with liburing (not needed at 1 vCPU) |
 | **Data checksums on by default** (`initdb`) | Whole cluster; pgBackRest verifies page checksums during backup | Silent corruption is detected (an integrity control for SOC 2 / HIPAA) |
 | **`NOT NULL … NOT VALID`** | Online migrations (§13) | Add NOT NULL without a long table lock, `VALIDATE` later |
 | **`pg_upgrade` keeps planner statistics** | Future major upgrades (19+) | No slow post-upgrade `ANALYZE` window |
-| **MD5 deprecated** | `password_encryption = scram-sha-256`; OpenBao issues SCRAM roles | Stronger DB credentials |
+| **MD5 deprecated** | `password_encryption = scram-sha-256`; static SCRAM credentials read at boot (dynamic credentials deferred, ADR 034) | Stronger DB credentials |
 | **`pg_stat_io`** (now including WAL) and `EXPLAIN` with `BUFFERS` by default | OpenObserve **Database** dashboard (sampled by `kizuna`); slow-query analysis | I/O visibility without extra tools |
 
-Not used: PG18's OAuth authentication. OpenBao dynamic credentials already cover database access.
+Not used: PG18's OAuth authentication (people sign in to kizuna through Kanidm, never to Postgres; the app uses one static SCRAM role).
 
 ## 7. Partitioning, maintenance and tuning
 
 | Table | Strategy | Granularity | Retention mechanics |
 |---|---|---|---|
-| `messaging.messages` | RANGE (`id`) | monthly | per-workspace and per-channel policies → batched delete jobs. The deployment-wide maximum (if any) → partition drop |
-| `messaging.message_revisions`, `messaging.reactions` | RANGE (`message_id`) | monthly, aligned | follow message retention |
-| `messaging.channel_events` | RANGE (`created_at`) | daily | **drop partitions older than 7 days** |
-| `readstate.read_states` | HASH (`principal_id`) | 16 partitions | n/a |
-| `readstate.notifications` | RANGE (`id`) | monthly | drop after 90 days |
-| `audit.events` | RANGE (`occurred_at`) | monthly | 6 years (configurable) → detach → archive to WORM → drop |
+| `messaging.messages` | HASH (`channel_id`) | 16 partitions, created once by the migration | per-workspace and per-channel policies → batched delete jobs (§11.3) |
+| `messaging.channel_events` | RANGE (`created_at`) + DEFAULT | daily | **drop partitions older than 7 days** |
+| `readstate.notifications` | RANGE (`id`) + DEFAULT | monthly | drop after 90 days |
+| `audit.events` | RANGE (`occurred_at`) + DEFAULT | monthly | 6 years (configurable) → detach → archive to WORM → drop |
+| `messaging.message_revisions`, `messaging.reactions`, `readstate.read_states` | **not partitioned** | n/a | follow message retention / n/a |
 | `apalis.*` (jobs) | as provided | n/a | completed jobs pruned after 7 days |
 
-- **Maintenance job** (`maintenance` queue, cron hourly) creates partitions 3 months ahead, drops expired ones, prunes `idempotency` (> 24 h), `inbox` (> 7 days) and `jobs.unique_keys` (expired), and refreshes statistics on new partitions.
+- **DEFAULT partitions.** Every range-partitioned table has a DEFAULT partition, so an insert never fails because the maintenance job stalled. A row in a DEFAULT partition **alerts** (it means partitions were not created in time), and the job moves such rows out before it creates the matching partition (Postgres refuses to attach a partition whose range already has rows in DEFAULT). Hash-partitioned `messages` needs no DEFAULT: all 16 partitions always exist.
+- **Not partitioned:** `read_states`, `reactions` and `message_revisions`. They are narrow or follow message retention, and partitioning them added maintenance and planning cost for no gain at this size. Revisit only with measured bloat or vacuum problems.
+- **Maintenance job** (`maintenance` queue, cron hourly) creates range partitions 3 months ahead (daily ones 14 days ahead), drops expired ones, checks the DEFAULT partitions, prunes `infra.idempotency` (> 24 h), `infra.outbox` (behind the slowest cursor), `infra.inbox` (> 7 days) and `jobs.unique_keys` (expired), and refreshes statistics on new partitions.
 - **Hot tables** (`channel_heads`, `read_states`) use `fillfactor 70`, `autovacuum_vacuum_scale_factor = 0.01` and `autovacuum_vacuum_cost_limit` raised, so updates stay HOT and bloat stays low.
 - **Server settings for the design point (1 vCPU / 2 GB, Postgres ≈ 450 MB budget)** in `deploy/postgresql.small.conf`:
 
@@ -1077,14 +1295,14 @@ Not used: PG18's OAuth authentication. OpenBao dynamic credentials already cover
   effective_cache_size = 768MB
   work_mem = 4MB
   maintenance_work_mem = 64MB
-  max_connections = 40              # app uses ≤ 30; no PgBouncer needed on one node
+  max_connections = 40              # budget below; no PgBouncer needed on one node
   max_worker_processes = 2
   max_parallel_workers_per_gather = 0   # one core: parallel query only adds overhead
   synchronous_commit = on           # ack = fsync'd WAL
   wal_compression = zstd
   wal_level = replica
   archive_mode = on
-  archive_command = 'pgbackrest --stanza=kizuna archive-push %p'
+  archive_command = 'pgbackrest --stanza=kizuna archive-push %p'   # pushes to every configured repo (§11.1)
   archive_timeout = 60              # RPO ≤ 60 s for total disk loss
   checkpoint_timeout = 15min
   max_wal_size = 1GB
@@ -1095,12 +1313,26 @@ Not used: PG18's OAuth authentication. OpenBao dynamic credentials already cover
   io_method = worker                # PG18 async I/O (default); io_uring only on Linux + liburing
   io_workers = 2                    # default 3; 2 is enough on one core
   password_encryption = scram-sha-256
+  # track_commit_timestamp stays off: SpiceDB's Watch needs it on SpiceDB's own Postgres (on Dokploy), not here
   ```
 
   *Growth:* add `synchronous_standby_names = 'ANY 1 (standby_a)'` for RPO 0, and PgBouncer only once several app nodes share a database.
-- **Pools:** one small `sqlx` pool per context (bulkheads). The total across all contexts is ≤ 30 connections at the design point (messaging 8, identity 3, jobs 4, the others 2 each). Each pool has acquire timeouts and a circuit breaker (Architecture §8).
-- **Driver:** `sqlx` everywhere (compile-time-checked SQL, built-in pool and per-module migrations; Apalis requires it). `tokio-postgres` (rust-postgres) is faster for raw throughput thanks to automatic pipelining; if Phase 6 profiling shows the message writer is the bottleneck, only the messaging module switches, behind its `MessageStore` port.
-- **Batching:** ChannelActor writes use multi-row `INSERT … SELECT unnest(…)`, one round trip per batch. Read-state updates are coalesced (1–2 s) by UserActor.
+- **Pools** (ADR 033): one runtime role, two `sqlx` pools. The **request pool** (gateway commands, sends, history) has 12 connections; the **background pool** (event consumers, the authz relay, Apalis jobs, maintenance) has 6, so a slow job can never take the connections a send needs. Each pool has an acquire timeout and a circuit breaker (Architecture §8). Sizes are estimates for one shared vCPU, where more than a few active connections only queue on the CPU; tune them with `loadgen` (6.1).
+- **Connection budget** (`max_connections = 40`):
+
+  | Use | Connections |
+  |---|---|
+  | Request pool | 12 |
+  | Background pool (includes Apalis and any listener it holds) | 6 |
+  | Migrations (pre-deploy job, transient) | 1 |
+  | pgBackRest (`backup`; `archive-push` does not hold a connection) | 2 |
+  | Human and tool readers (`psql`, audit and compliance readers) | 4 |
+  | `superuser_reserved_connections` (default) | 3 |
+  | Spare | 12 |
+  | **Total** | **40** |
+
+- **Driver:** `sqlx` everywhere (compile-time-checked SQL, built-in pool and migrations; Apalis requires it). `tokio-postgres` (rust-postgres) is faster for raw throughput thanks to automatic pipelining; if Phase 6 profiling shows the send path is the bottleneck, only the messaging module switches, behind its `MessageStore` port.
+- **Round trips:** a send is `BEGIN`, one CTE statement, `COMMIT` (§5.5). Read-state updates are coalesced per session (1–2 s).
 
 ---
 
@@ -1109,8 +1341,20 @@ Not used: PG18's OAuth authentication. OpenBao dynamic credentials already cover
 | Assumption | Value |
 |---|---|
 | Messages / DAU / day | 40 |
-| Average message row (ciphertext + metadata + index share) | ≈ 0.4 KB |
+| Average message row (ciphertext + metadata + index share) | ≈ 0.4 KB (estimate; **to remeasure with loadgen**) |
 | Peak-to-average | 10× |
+
+**Write amplification per message** (all estimates, **to remeasure with `loadgen` in 6.1**). The ciphertext is written three times, plus an idempotency row and a head update:
+
+| Copy | Size (estimate) | Lives |
+|---|---|---|
+| `messages` row (+ 3 indexes) | ≈ 0.4 KB | per retention policy |
+| `channel_events` payload (ciphertext again) | ≈ 0.3–0.4 KB | 7 days |
+| `infra.outbox` payload (ciphertext again) | ≈ 0.3–0.4 KB | until the slowest consumer passes it (seconds) |
+| `infra.idempotency` row | ≈ 0.1 KB | 24 h |
+| `channel_heads` update (HOT) | ≈ 0.1 KB of WAL | n/a |
+
+Steady-state disk is dominated by `messages`, plus about 7 days of `channel_events` (≈ 2–6 GB at the design point, estimate). WAL, and therefore the WAL archive and backups (§11.1), carries every copy: roughly 1.5–2 KB of WAL per message including full-page writes (estimate).
 
 **At the design point (1 vCPU / 2 GB):**
 
@@ -1120,7 +1364,7 @@ Not used: PG18's OAuth authentication. OpenBao dynamic credentials already cover
 | Messages / day | 0.8 M | 2 M |
 | Avg / peak writes per second | ~9 / ~90 | ~23 / ~230 (well under the 1,000 msgs/s target) |
 | Message storage growth | ~320 MB / day · ~115 GB / year | ~0.8 GB / day · ~290 GB / year |
-| Postgres working set | fits in `shared_buffers` + page cache (recent partitions only) | recent 1–2 monthly partitions hot |
+| Postgres working set | fits in `shared_buffers` + page cache (recent rows of active channels) | recent rows of active channels hot; older pages stay on disk |
 
 On one box the first limit you hit is **disk**, not CPU. Retention policies, attachment storage in SeaweedFS (not on the node), and a 100 GB+ volume keep this comfortable. Throughput has roughly 4× headroom.
 
@@ -1135,7 +1379,7 @@ On one box the first limit you hit is **disk**, not CPU. Retention policies, att
 
 **Triggers to move a stage:** CPU > 70 % sustained; RAM budget exceeded; disk > 70 %; sustained write IOPS > 60 % of provisioned; p99 history query > 20 ms.
 
-**Path to sharding:** **Citus 14** (AGPL-3.0; supports Postgres 18). `messages`, `channel_events`, `reactions` and the other per-channel tables become distributed tables with `channel_id` as the distribution column, all co-located, so every history read and write for a channel hits one worker and stays plain SQL. Workspace-wide tables (`directory`, `identity`) stay on the coordinator as reference or local tables. Shards rebalance online with `citus_rebalance_start()`. The `MessageStore` port already takes `channel_id` on every call, so the app does not change. Fallbacks, if Citus ever stops fitting: an app-level shard map `channel_id → messaging cluster` in `directory` with a durable `migrate_channel` job (copy, verify, flip the entry with an epoch bump, delete), or **Apache Cassandra** (Apache-2.0) for `messages` / `channel_events` / `reactions` only, keyed `((channel_id, bucket), id)`.
+**Path to sharding:** **Citus 14** (AGPL-3.0; supports Postgres 18). `messages`, `channel_events`, `reactions` and the other per-channel tables become distributed tables with `channel_id` as the distribution column, all co-located, so every history read and write for a channel hits one worker and stays plain SQL. Workspace-wide tables (`directory`, `identity`) stay on the coordinator as reference or local tables. Shards rebalance online with `citus_rebalance_start()`. The `MessageStore` port already takes `channel_id` on every call, so the app does not change. Fallbacks, if Citus ever stops fitting: an app-level shard map `channel_id → messaging cluster` in `directory` with a durable `migrate_channel` job (copy, verify, flip the entry with a version bump, delete), or **Apache Cassandra** (Apache-2.0) for `messages` / `channel_events` / `reactions` only, keyed `((channel_id, bucket), id)`.
 
 ---
 
@@ -1157,6 +1401,7 @@ message EventEnvelope {
   DataClass data_class  = 10;  // PUBLIC · INTERNAL · CONFIDENTIAL · RESTRICTED · REGULATED
   bytes   trace_parent  = 11;
   bytes   payload       = 12;  // the typed event; user content inside is CIPHERTEXT + key_id
+  uint64  aggregate_seq = 13;  // = outbox.aggregate_seq: channel seq for messaging events, 0 if none
 }
 ```
 
@@ -1164,13 +1409,15 @@ message EventEnvelope {
 
 ### 9.2 Streams and subjects
 
+**Until JetStream arrives** (slice 12.2 search, or clustering; ADR 032) there are no streams: consumers read `infra.outbox` through the `EventBus` port, each with its own cursor (§5.12). The table below is the plan for when it arrives; the subjects are already the outbox's `subject` values.
+
 | JetStream stream | Subjects | Retention (age / max bytes at design point) | Replicas (single node → cluster) | Main consumers |
 |---|---|---|---|---|
 | `EVT_IDENTITY` | `evt.identity.>` | 30 days / 64 MB | 1 → 3 | directory, compliance, audit, realtime |
 | `EVT_DIRECTORY` | `evt.directory.>` | 30 days / 64 MB | 1 → 3 | access, conversation, messaging projections, search, realtime |
-| `EVT_ACCESS` | `evt.access.>` | 30 days / 64 MB | 1 → 3 | WorkspaceActors (snapshot rebuild), search (ACL), cache invalidation |
+| `EVT_ACCESS` | `evt.access.>` | 30 days / 64 MB | 1 → 3 | search (ACL cache), audit. Permission decisions are invalidated by SpiceDB Watch and local deny events, not by this stream |
 | `EVT_CONVERSATION` | `evt.conversation.>` | 30 days / 64 MB | 1 → 3 | messaging projection, access, search |
-| `EVT_MESSAGING` | `evt.messaging.p{0..63}.>` | 7 days / 1 GB | 1 → 3 | **search indexer (OpenSearch)**, notify, compliance, analytics |
+| `EVT_MESSAGING` | `evt.messaging.p{0..63}.>` | 7 days / **8 GB** (see below) | 1 → 3 | **search indexer (OpenSearch)**, notify, compliance, analytics |
 | `EVT_MEDIA` | `evt.media.>` | 7 days / 64 MB | 1 → 3 | messaging (attachment ready), search |
 | `AUDIT` | `audit.>` | work queue (until acked) / 256 MB | 1 → 3 | AuditWriter × 16 chain streams |
 | `OPS` | `ops.>` | 1 hour / 16 MB (memory) | 1 | `kizuna ops` CLI, metrics |
@@ -1178,32 +1425,39 @@ message EventEnvelope {
 
 File storage for every stream except `OPS`. Discard policy is `old` for event streams and `new` (reject + alert) for `AUDIT`, so audit events are never silently dropped. Messaging subjects carry a **partition token** `p = hash(channel_id) % 64`, so consumers scale out while keeping per-channel ordering.
 
-**Core NATS subjects** (not persisted): `rt.ch.{channel_id}` · `rt.ws.{workspace_id}.activity` · `rt.user.{principal_id}` · `rt.presence.{workspace_id}.{shard}` · `cmd.node.{node_id}` (request/reply) · `cache.inval.{kind}`.
+**Sizing `EVT_MESSAGING`.** At the design volume (up to 2 M messages a day, plus edits, reactions and pins) with ciphertext payloads of about 0.4 KB, the stream takes roughly 1 GB a day (estimate), so a 1 GB cap would hold about one day, not seven. Set `max_bytes` from the measured daily volume × 7 days + 15 % (8 GB at 50k DAU, estimate) on the app node's disk, and still never rely on the stream alone:
+- The search indexer keeps a **watermark** (`infra.consumer_cursors.watermark_at` for the `search` consumer: the newest event it has applied).
+- A durable `search_catch_up` job re-indexes from Postgres since the watermark (§9.5), so a consumer that fell behind the stream's retention leaves no silent holes.
+- **Alert when indexer lag nears retention:** lag > 50 % of the stream's age limit, or the oldest unacked message within 10 % of `max_bytes` being discarded.
 
-**KV buckets:** `kizuna_nodes` (membership, TTL 5 s) · `kizuna_owners` (ownership leases, TTL 10 s) · `kizuna_config` · `kizuna_flags`.
+**Core NATS subjects** (not persisted; from clustering, in-process on one node): `rt.ch.{channel_id}` · `rt.ws.{workspace_id}.activity` · `rt.user.{principal_id}` · `rt.presence.{workspace_id}.{shard}` · `cmd.node.{node_id}` (request/reply) · `cache.inval.{kind}`.
+
+**KV buckets** (from clustering): `kizuna_nodes` (membership, TTL 5 s) · `kizuna_config` · `kizuna_flags`. No ownership leases: Postgres sequences each channel (ADR 031).
 
 ### 9.3 Delivery semantics
 
 | Hop | Guarantee | How |
 |---|---|---|
 | DB change → outbox | atomic | same transaction |
-| Outbox → JetStream | at-least-once, effectively once | ack before delete + `Nats-Msg-Id` de-dup window |
+| Outbox → consumer (before JetStream) | effectively once, nothing skipped | cursor per consumer, read by commit visibility (§5.12); cursor committed with the consumer's own writes |
+| Outbox → JetStream (from 12.2) | at-least-once, effectively once | publish ack before the relay's cursor advances + `Nats-Msg-Id` de-dup window |
 | JetStream → consumer | at-least-once, ordered per partition | durable pull consumers, explicit ack, `max_deliver = 10` |
 | Consumer → Postgres projection | effectively once | `inbox` row in the **same transaction** as the projection update |
 | Consumer → OpenSearch / webhook / push | effectively once | idempotent by `event_id` (document id = message id; versioned updates) |
-| Poison event | isolated | after `max_deliver` → `DLQ` + alert; the consumer moves on |
-| Realtime fan-out (core NATS) | best effort | gaps repaired by `channel_seq` resync |
+| Poison event | isolated | JetStream: after `max_deliver` → `DLQ` + alert. Outbox consumer: after 10 attempts the event is copied to `jobs.dead_letters` + alert. The consumer moves on |
+| Realtime fan-out (in process; core NATS once clustered) | best effort | gaps repaired by `channel_seq` resync and head seqs in the heartbeat (ADR 035) |
 
 ### 9.4 Schema evolution
 
-- Protobuf only, so changes are additive. `buf breaking` runs in CI against `main`.
+- Protobuf only, so changes are additive. `buf breaking` runs in CI against `main` from the first tester build (ADR 035).
 - A breaking change means a new event `type` or `version`. Producers dual-publish during migration, and consumers keep **upcasters** (old version → current struct).
 - `cargo xtask event-catalog` generates a catalogue (event, owner, data class, consumers, retention) into `docs/events.md`. That catalogue is our **data contract** register.
 
 ### 9.5 Replay and backfill
 
-- **Within stream retention:** reset a durable consumer to a sequence or time and re-run it. Inbox de-dup and idempotent handlers make this safe.
-- **Beyond retention:** the `rebuild_projection` durable job scans the source tables in Postgres (the truth) and regenerates the projection. Search full rebuild, permission snapshots and analytics backfill all use it.
+- **Within retention:** reset a consumer's cursor (outbox) or a durable consumer (JetStream) to a position or time and re-run it. Inbox de-dup and idempotent handlers make this safe.
+- **Search catch-up since the watermark:** the `search_catch_up` job reads `messaging.channel_events` from the watermark (minus a safety margin) forward, which covers creates, edits and deletes for up to 7 days, and re-indexes the touched messages from `messages` (document version = `seq` of the change, so replays never overwrite newer data). A gap older than 7 days needs the full reindex below.
+- **Beyond retention:** the `rebuild_projection` durable job scans the source tables in Postgres (the truth) and regenerates the projection. Search full rebuild and analytics backfill use it; `rebuild_spicedb` (§10.3) is the same idea for permissions.
 - Rebuilds run on the `maintenance` queue with rate limits, so they never starve live traffic.
 
 ---
@@ -1214,11 +1468,12 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 
 | Projection | Owner | Built from | Purpose |
 |---|---|---|---|
-| channel → workspace / kind / private | messaging | `conversation` stream | route and authorise without cross-context SQL |
-| member roles + overwrites → `PermissionSnapshot` | access (WorkspaceActor) | own tables + `directory` stream / `conversation` stream | O(1) permission checks |
-| principal display cache | gateway | `identity` stream | render names and avatars in events without lookups |
-| OpenSearch indices | search | `EVT_MESSAGING`, `EVT_MEDIA`, `EVT_ACCESS`, `EVT_DIRECTORY` | full-text search, people and channel typeahead |
-| notification inbox | readstate | `messaging` stream | mentions and replies |
+| channel → workspace / kind / private (in-process cache) | messaging | `conversation.channels`, read directly (ADR 033); invalidated by `conversation` events | route sends without a query |
+| SpiceDB relationships | access (authz relay) | `access.authz_outbox` (§5.3); repaired by the nightly reconcile | permission checks, `LookupResources` |
+| decision cache per (principal, channel) | gateway | SpiceDB `CheckPermission`; invalidated by Watch and local deny events | no SpiceDB call per message |
+| principal display cache | gateway | `identity` events | render names and avatars in events without lookups |
+| OpenSearch indices | search | `EVT_MESSAGING`, `EVT_MEDIA`, `EVT_DIRECTORY` (outbox subjects until JetStream) | full-text search, people and channel typeahead |
+| notification inbox, direct mention counts | readstate | `messaging` events | mentions and replies (`@everyone` / `@role` are computed on read, §5.6) |
 
 ### 10.2 Analytics (Phase 15+)
 
@@ -1227,18 +1482,25 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 - Analytics requires the `product_analytics` consent (Art. 6/7), checked at ingestion. Withdrawing consent deletes that user's rows (by pseudonym) in a durable job.
 - Uses: DAU/WAU, message rates, feature adoption, capacity planning, SLO trends.
 
-### 10.3 Data quality and reconciliation (nightly `maintenance` jobs)
+### 10.3 Data quality and reconciliation (nightly `maintenance` jobs unless noted)
 
 | Check | Rule | Action on failure |
 |---|---|---|
-| Head consistency | `channel_heads.last_seq = max(messages.seq)` for channels active in the last 24 h | alert + repair job |
+| Head consistency | for channels active in the last 24 h: `channel_heads.last_seq = max(channel_events.seq)`, `last_message_seq = max(messages.seq)`, `message_count` = live messages | alert + repair job |
 | Reaction summaries | recompute a 1 % sample from `reactions` | fix + metric |
-| Orphan attachments | `message_id IS NULL` and older than 24 h | delete object + row |
-| Cross-context references | e.g. members whose principal is `erased`, overwrites for deleted channels | emit repair events |
-| Event-log consumer lag and horizon | lag < 5 s p99; xmin horizon not stalled | alert |
+| Orphan attachments | `message_id IS NULL` and older than 24 h (safe: the send transaction sets `message_id`, §5.5) | delete object + row |
+| Cross-context references | e.g. members whose principal is `erased`, overwrites for deleted channels or **deleted roles** | repair in a transaction + metric (should be zero: cleanup runs in the deleting transaction, §5.3) |
+| **SpiceDB reconcile** (`authz_reconcile`) | per workspace, the relationships Postgres implies = `ReadRelationships` from SpiceDB; aggregates with `applied_seq < last_seq` are skipped (still in flight) | `TOUCH` the missing, `DELETE` the extra, record the count in `authz_sync_state.last_reconcile_fixed`; alert if > 0 |
+| Authz relay lag (continuous) | no `authz_heads` row with `applied_seq < last_seq` for more than 1 min | alert (grants are delayed; revocations already applied locally) |
+| Outbox consumer lag (continuous) | each cursor < 15 min behind (estimate); oldest running transaction not holding the snapshot xmin back | alert |
+| Search indexer lag (continuous, from 12.2) | lag < 50 % of `EVT_MESSAGING` retention and < 7 days (`channel_events`) | alert; `search_catch_up` from the watermark (§9.5) |
+| DEFAULT partitions (hourly) | every DEFAULT partition empty | alert; the maintenance job moves the rows |
 | Audit chain | `tools/audit-verify` over yesterday's events + anchors | **security incident** |
-| Backup restorability | latest backup restored to scratch, checks pass | page on-call |
-| Key coverage | every `key_id` referenced exists (active or destroyed) | alert |
+| Backup integrity (weekly) | `pgbackrest verify` on both repositories; last off-site copy < 26 h old | alert. Full restores are drilled quarterly (§11.2) |
+| WAL archiving (continuous) | `pg_stat_archiver` shows no failures and the last archived WAL is < 5 min old | page (WAL piles up on the app node's disk) |
+| Key coverage | every `key_id` referenced exists in `crypto.data_keys` (active, retired or destroyed) | alert |
+
+**`rebuild_spicedb`** (durable job, `maintenance` queue) rebuilds SpiceDB from Postgres: it writes every relationship the access tables imply with SpiceDB's bulk import, deletes what Postgres does not imply, records `rebuild_started_at` / `rebuild_finished_at`, and resets the Watch position. It runs after any Postgres restore (SpiceDB may then hold grants that the restored database no longer has, so readiness waits for it, §11.4), after a SpiceDB datastore loss, and after a schema change that needs it.
 
 Results feed metrics, the OpenObserve **Data health** dashboard and its alerts.
 
@@ -1248,15 +1510,28 @@ Results feed metrics, the OpenObserve **Data health** dashboard and its alerts.
 
 ### 11.1 Backups
 
+**Rules** (ADR 034): 35 days of point-in-time recovery and **no monthly full backups**, so a destroyed key cannot outlive its erasure for long; a **mandatory off-site copy** at a second provider (S3-compatible; provider to be chosen) before any real data; the OpenBao seal key, root token and recovery keys kept **offline**, never on the Dokploy server.
+
 | Store | Method | Frequency | Retention | Location |
 |---|---|---|---|---|
-| Postgres | pgBackRest: full + diff + continuous WAL archive (`archive_timeout = 60`), compressed and encrypted (repo cipher) | full weekly, diff daily, WAL continuous | 35 days PITR + monthly fulls for 12 months | **SeaweedFS on the Dokploy server** (off the app node), `kizuna-backups` bucket with write-only credentials for the node (no delete). Optional second off-site copy with rclone |
-| Data keys (OpenBao KV v2, §5.9) | OpenBao snapshot (Dokploy-scheduled) | daily | **35 days only** | separate SeaweedFS bucket and credentials |
-| Erasure ledger copy | appended object per erasure | on each erasure | forever | `kizuna-ledger` bucket (object lock where SeaweedFS supports it, otherwise write-only credentials) |
-| SeaweedFS objects (attachments) | SeaweedFS replication / volume backup on the Dokploy side | continuous | versions 35 days | Dokploy server |
-| JetStream | **not** backed up | n/a | n/a | rebuildable (outbox + Postgres) |
+| Postgres (includes the wrapped DEKs, §5.9) | pgBackRest: full + diff + continuous WAL archive (`archive_timeout = 60`), compressed and encrypted (repo cipher). Two repositories: `archive-push` sends WAL to both, with `archive-async = y` so an unreachable one does not hold back the other | full weekly, diff daily, WAL continuous | **35 days PITR** (`repo*-retention-full-type = time`, `repo*-retention-full = 35`) | **repo1:** SeaweedFS on the Dokploy server, `kizuna-backups` bucket. **repo2:** the off-site bucket |
+| OpenBao (the Transit KEK) | OpenBao snapshot (Dokploy-scheduled), plus one taken before every KEK rotation | daily | 35 days | SeaweedFS bucket of its own, copied off-site. Losing every copy of the KEK makes all content unreadable, so this copy matters as much as the database's |
+| Kanidm (credentials, people) | Kanidm's built-in online backups | daily | 35 days (estimate) | copied off-site |
+| Erasure ledger copy | appended object per erasure | on each erasure | forever | `kizuna-ledger` bucket (object lock where SeaweedFS supports it, otherwise write-only credentials), copied off-site |
+| SeaweedFS objects (attachments) | SeaweedFS replication on the Dokploy side + off-site copy | continuous / daily copy | versions 35 days | Dokploy server + off-site |
+| SpiceDB and its Postgres | **not** backed up | n/a | n/a | rebuildable from Postgres (`rebuild_spicedb`, §10.3) |
+| JetStream (from 12.2) | **not** backed up | n/a | n/a | rebuildable (outbox + Postgres) |
 | Valkey | **not** backed up (pure cache, no persistence) | n/a | n/a | refills on demand |
 | OpenSearch | daily snapshot to SeaweedFS (speeds up recovery) | daily | 7 days | rebuildable from Postgres (`kizuna search reindex`) |
+
+- **Who may delete.** The app node's pgBackRest runs `backup` with `expire-auto = n` and credentials that can read and write the repositories but not delete. **`expire` runs on the backup side**: a scheduled `pgbackrest expire` on the Dokploy server holds the only delete-capable credentials (pgBackRest cannot expire without them, so without this job the repositories grow forever). A compromised app node can therefore not erase its own backups. For repo2 the off-site provider's delete-capable key is likewise kept off the app node.
+- **The other off-site copies** (OpenBao snapshots, Kanidm backups, ledger, attachments) are made daily with rclone from the Dokploy server. Deletions at the source reach the off-site copy within 7 days (bucket versioning with a 7-day expiry of old versions, estimate), except the ledger, which is never deleted.
+- **What 35 days means.** Time-based retention keeps the newest full backup older than 35 days, so PITR always reaches back 35 days and, with weekly fulls, the oldest backup can be up to about 42 days old. A destroyed key can therefore survive in a Postgres backup for at most about 42 days, and in an off-site object copy for 35 + 7 days.
+- **Size the backup disk explicitly.** Ciphertext does not compress, so a full backup is about the size of the database. With weekly fulls and 35-day time retention:
+
+  `repo size ≈ 6 × database size + 6 × average diff + 42 × daily WAL (compressed)`
+
+  Example (estimate, to remeasure): at 20k DAU after one year, with a database of about 130 GB and 1–1.5 GB of compressed WAL a day, that is roughly 0.9 TB per repository, plus the attachment buckets. Recompute every quarter from the measured database size and WAL rate; alert at 70 % of the volume. If it does not fit, take fulls every 14 days instead (about 4 × database size), which stretches the oldest backup, and so the erasure bound, to about 49 days.
 
 ### 11.2 RPO / RTO
 
@@ -1264,11 +1539,13 @@ Results feed metrics, the OpenObserve **Data health** dashboard and its alerts.
 |---|---|---|
 | `kizuna` crash / node reboot | **0** (acked = fsync'd) | < 5 s / time to boot |
 | Postgres crash | **0** | seconds (crash recovery) |
-| Logical corruption / bad migration | to any second within 35 days (PITR) | < 1 h |
-| Total loss of the app node (design point) | **≤ 60 s** (WAL archive interval) | < 1 h (new node + pgBackRest restore from SeaweedFS) |
+| Logical corruption / bad migration | to any second within 35 days (PITR) | < 1 h, plus the erasure-ledger replay and `rebuild_spicedb` before ready (§11.4) |
+| Total loss of the app node (design point) | **≤ 60 s** (WAL archive interval) | < 1 h (new node + pgBackRest restore from repo1, or repo2 if the Dokploy server is also gone) |
+| **Dokploy server lost** | Postgres: **0** (it lives on the app node and keeps archiving WAL to repo2). Attachments, Kanidm, OpenBao: since the last off-site copy (≤ 24 h) | hours (estimate): new server, restore OpenBao (the KEK) and Kanidm from off-site, restore the SeaweedFS buckets, `rebuild_spicedb`, reindex OpenSearch. Meanwhile chat keeps working for connected users on cached keys and cached permission decisions; new logins, uncached permission checks (denied), uncached keys, uploads and search fail |
+| App node and Dokploy server both lost | Postgres: **≤ 60 s** (repo2). Attachments, Kanidm, OpenBao: ≤ 24 h | about a day (estimate): everything above, restoring Postgres from repo2 |
 | *(Growth stage 2)* Postgres node loss with a sync standby | **0** | < 1 min (Patroni failover) |
 
-A **monthly automated restore drill** restores to a scratch cluster, replays the erasure ledger, runs §10.3 checks and records the measured RTO as SOC 2 / HIPAA evidence.
+**Restore drill: quarterly**, on a temporary VM, from the **off-site** copies (so the drill also proves they work), plus **one before testers get real accounts**. It restores Postgres and the OpenBao snapshot, replays the erasure ledger, runs the §10.3 checks, decrypts a sample of messages, and records the measured RTO as SOC 2 / HIPAA evidence. Between drills, `pgbackrest verify` runs weekly (§10.3).
 
 ### 11.3 Retention
 
@@ -1278,18 +1555,17 @@ The `retention_sweep` job (cron, daily, `compliance` queue) works like this:
 
 1. For each policy, compute the cutoff ID with `uuidv7_floor(now() - keep_days)`.
 2. Skip any rows covered by an active legal hold.
-3. Delete in batches of 5,000 by `(channel_id, id < cutoff)`, and cascade to `reactions`, `message_revisions`, `pins`, `attachments` (objects too) and search documents.
+3. Delete in batches of 5,000 by `(channel_id, id < cutoff)` (served by `UNIQUE (channel_id, id)`), and cascade to `reactions`, `message_revisions`, `pins`, `attachments` (objects too) and search documents. `channel_heads.message_count` is decremented in the same batch.
 4. Write an evidence record (counts, ranges, policy ID) to audit.
 5. Rate-limit the work so it never competes with live traffic.
 
 ### 11.4 Erasure and backups (crypto-shredding that survives restores)
 
-1. Erasure destroys the subject's DEKs in the **KeyStore** (OpenBao KV v2 `destroy`, which permanently removes all versions) and appends an entry to `compliance.erasure_ledger` **and** to the `kizuna-ledger` bucket.
-2. Postgres backups still contain ciphertext, but **ciphertext without a DEK is unreadable**.
-3. OpenBao snapshots still contain the wrapped DEK for **at most 35 days**. During that window:
-   - any restore of OpenBao (or of Postgres) **must replay the erasure ledger from the `kizuna-ledger` bucket before the system becomes ready** (`/readyz` stays false until the replay is done). The bucket copy is authoritative because a Postgres point-in-time restore could predate recent erasures;
-4. After 35 days no backup holds the key, and the erasure is **complete and certified**. The DSR record is updated and the user is notified.
-5. Plaintext metadata (IDs, timestamps) remains as a pseudonymous "Deleted user" shell, which keeps channel history consistent. The username is replaced and the profile is wiped.
+1. Erasure destroys the subject's DEKs in `crypto.data_keys` (`wrapped_dek = NULL`, `destroyed_at = now()`, §5.9), evicts them from every KeyCache, and appends an entry to `compliance.erasure_ledger` in the same transaction **and** to the `kizuna-ledger` bucket. Search documents are deleted with `delete_by_query`, then `_forcemerge?only_expunge_deletes=true`, so plaintext terms also leave the index segments.
+2. Postgres backups still contain the ciphertext **and the wrapped DEK** until they expire (about 42 days at most, §11.1). The wrapped DEK is useless without the KEK in OpenBao Transit, which these backups do not contain.
+3. Therefore **any restore of Postgres must replay the erasure ledger from the `kizuna-ledger` bucket before the system becomes ready** (`/readyz` stays false until the replay is done): it destroys again every key whose erasure the restored database predates. The bucket copy is authoritative because a point-in-time restore can predate recent erasures. The same restore runs `rebuild_spicedb` before ready, because SpiceDB may hold grants the restored database no longer has.
+4. Once the oldest backup is younger than the erasure (about 42 days at most, plus up to 7 days for off-site object copies), no backup holds the key, and the erasure is **complete and certified**. The DSR record is updated and the user is notified.
+5. Plaintext metadata (IDs, timestamps) remains as a pseudonymous "Deleted user" shell, which keeps channel history consistent. The username is replaced, the profile is wiped, and the `external_identities` rows and sessions are deleted.
 
 ---
 
@@ -1310,17 +1586,20 @@ The `retention_sweep` job (cron, daily, `compliance` queue) works like this:
 | Table | Class | Encrypted fields | Default retention | DSR export | On erasure |
 |---|---|---|---|---|---|
 | identity.principals | Confidential | n/a | account lifetime | ✓ | username → `erased.<id>`, status `erased` |
-| identity.pin_credentials | Confidential | (hashed) | account lifetime | (no) | delete |
+| identity.external_identities | Confidential (issuer, subject) | n/a | account lifetime | ✓ | delete |
 | identity.profiles | Confidential / Restricted | bio, status text | account lifetime | ✓ | wipe |
-| identity.devices / sessions | Confidential | (token hashed) | 90 days after last use | ✓ | delete |
+| identity.devices / sessions | Confidential / Restricted (refresh token) | IdP refresh token (token itself hashed) | 90 days after last use | ✓ (without tokens) | delete |
 | directory.members | Confidential | n/a | membership + 30 days | ✓ | delete nickname, status `left` |
-| access.* | Internal | n/a | lifetime of the workspace | ✓ (own roles) | delete member rows |
+| access.* (incl. `authz_outbox`, deleted once applied) | Internal | n/a | lifetime of the workspace | ✓ (own roles) | delete member rows (+ SpiceDB deletes through the outbox) |
 | conversation.channels | Internal / Confidential (names, topics) | n/a | workspace lifetime | ✓ (DMs) | n/a (shared object) |
 | messaging.messages | Restricted | body | policy | ✓ (authored) | **crypto-shred** (DEK destroyed) |
-| messaging.message_revisions | Restricted | body | policy | ✓ | crypto-shred |
+| messaging.message_revisions | Restricted | body | policy; deleted with the message | ✓ | crypto-shred |
+| messaging.channel_events | Restricted (payload) | body (inside payload) | 7 days | (no) | crypto-shred |
 | messaging.reactions / pins / saved_items | Internal | n/a | follow message | ✓ | delete own rows |
 | readstate.* | Internal | n/a | lifetime / 90 days (inbox) | ✓ | delete |
 | media.attachments + objects | Restricted | filename, bytes | policy | ✓ (files included) | crypto-shred + delete objects |
+| crypto.data_keys | Restricted (key material, wrapped) | DEK wrapped by the Transit KEK | until destroyed; tombstone kept | (no) | **destroy** (the erasure itself) |
+| infra.outbox / inbox / idempotency / consumer_cursors | Restricted (outbox payloads) / Internal | content inside payloads | seconds (outbox) / 7 days / 24 h | (no) | crypto-shred |
 | compliance.consents | Confidential | n/a | lifetime + 6 years (proof) | ✓ | keep (legal basis), pseudonymised |
 | audit.events | Confidential | n/a | 6 years | ✓ (own security events) | kept (legal obligation, Art. 17(3)(b)); IP scrubbed after 90 days |
 | integration.agent_grants / approvals | Confidential | n/a | lifetime + 1 year | ✓ | revoke + keep for audit |
@@ -1335,11 +1614,16 @@ The `retention_sweep` job (cron, daily, `compliance` queue) works like this:
 
 ## 13. Migrations and schema evolution
 
-- **Tooling:** `sqlx migrate`, one migration directory per context crate (`crates/server/ctx-*/migrations`), run by the `kizuna_migrator` role in a pre-deploy job.
+- **Tooling:** `sqlx` migrations, one migration directory per module crate (`modules/<context>/migrations`; `crypto` and `infra` in their platform crates), embedded in the binary and run by `kizuna migrate` as the `kizuna_migrator` role in a pre-deploy job.
+- **Layout, decided now: one migrations table per schema** (`identity._sqlx_migrations`, `messaging._sqlx_migrations`, …), set once per module with `Migrator::dangerous_set_table_name`. sqlx warns that changing the table name on a live database makes it forget what has run and re-run migrations, so this is fixed from the first migration and never changed. Why per schema rather than one shared table:
+  - It matches the module layout (Architecture §3): each module owns its schema and its migrations and passes its tests alone, running only its own migrations.
+  - A migration touches only its own schema (no cross-schema foreign keys, §2), so modules need no ordering between them beyond a fixed run order (`infra`, `crypto`, `identity`, `directory`, `access`, `conversation`, `messaging`, `readstate`, `media`, `compliance`, `audit`, `integration`, `jobs`).
+  - A context that later moves to its own database (stage 4) takes its schema and its migration history with it unchanged.
+  - `kizuna migrate` creates each schema (`CREATE SCHEMA IF NOT EXISTS`) before running that module's migrator, because the history table lives inside it.
 - **Expand / contract:** add a nullable column or new table → deploy code that writes both → backfill with a durable job (rate-limited) → switch reads → deploy → drop the old structure in a later release.
 - **Safety:** `squawk` lints every migration in CI (no table rewrites, no `ACCESS EXCLUSIVE` locks on hot tables, `CREATE INDEX CONCURRENTLY` run outside a transaction, `NOT VALID` + `VALIDATE CONSTRAINT` for new constraints). A `lock_timeout = '3s'` guard makes migrations fail fast instead of queueing behind traffic.
 - **Testing:** every migration runs in CI against an empty database **and** against a synthetic large dataset (generated by `tools/loadgen --seed`). **Production data is never copied to non-production.**
-- **Partition DDL** is generated by the maintenance job, not by migrations.
+- **Partition DDL** for range-partitioned tables is generated by the maintenance job; the 16 hash partitions of `messages` and every DEFAULT partition are created by migrations.
 
 ---
 
@@ -1374,20 +1658,20 @@ CREATE TABLE settings       (key TEXT PRIMARY KEY, value BLOB);
 | Phase | Schemas / tables introduced |
 |---|---|
 | 0 | `public` helpers (`uuidv7_floor`, `uuid_nil`), `btree_gist` extension, roles. Requires PostgreSQL ≥ 18 (startup check) |
-| 2 | `jobs.*` (+ apalis-postgres schema), outbox / inbox / idempotency pattern, JetStream streams, `audit.events` skeleton |
-| 3 | `identity.*`, KeyStore in OpenBao (personal scope), `audit.anchors` |
-| 4 | `directory.*` |
+| 2 | `infra.outbox`, `infra.consumer_cursors`, `infra.idempotency` (one each, ADR 033), `audit.events` skeleton. `jobs.*` (+ apalis-postgres schema) arrive with the first job (7.5 or 11.2) |
+| 3 | `identity.principals`, `profiles`, `external_identities`, `devices`, `sessions` (Kanidm login, ADR 027); `crypto.data_keys` (personal scope); `audit.anchors` |
+| 4 | `directory.*`; `access.authz_heads`, `access.authz_outbox`, `access.authz_sync_state` and the `@everyone` role (SpiceDB from day one, ADR 028) |
 | 5 | `conversation.categories`, `conversation.channels`, `conversation.channel_members` |
-| 6 | `messaging.channel_heads`, `messaging.messages`, `messaging.channel_events`, KeyStore (workspace-author scope) |
+| 6 | `messaging.channel_heads`, `messaging.messages` (16 hash partitions), `messaging.channel_events`; `crypto.data_keys` workspace-author scope (encryption from the first stored message) |
 | 7 | `messaging.message_revisions`, `reactions`, `pins`, `saved_items`, `scheduled_messages` |
 | 8 | `readstate.read_states` |
 | 9 | `conversation.dm_pairs`, `forum_tags`, `thread_tags` |
-| 10 | `access.*` |
+| 10 | the rest of `access.*` (role editor, `member_roles`, overwrites, bans, timeouts) |
 | 11 | `media.*` |
-| 12 | OpenSearch indices (`kizuna-messages-v1`, `-files-v1`, `-people-v1`, `-channels-v1`) |
+| 12 | OpenSearch indices (`kizuna-messages-v1`, `-files-v1`, `-people-v1`, `-channels-v1`); JetStream streams (§9.2) and `infra.inbox` |
 | 13 | `readstate.notification_prefs`, `readstate.notifications` |
 | 14 | `compliance.*` (incl. `erasure_ledger`) |
 | 15 | `analytics` aggregates; Citus distribution only if ever needed |
-| 16 | identity credentials for production (webauthn, password, TOTP, SSO, SCIM) |
+| 16 | no credential tables: passkeys, passwords, MFA and upstream SSO live in Kanidm (ADR 027) |
 | 18 | `integration.webhooks`, `integration.api_tokens` |
 | 19 | `integration.agent_grants`, `integration.approvals` |

@@ -1,5 +1,7 @@
 # Kizuna: Architecture
 
+Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md); decisions in ADRs 027–037.
+
 > **Companion docs:** [01-SOFTWARE-DESIGN.md](01-SOFTWARE-DESIGN.md) (goal, scope, contexts, protocol, phases) · [03-DATABASE-DESIGN.md](03-DATABASE-DESIGN.md) (data model, storage, data engineering)
 > **Status:** Draft v0.1, 2026-12-02
 
@@ -11,14 +13,14 @@
 
 | Artefact | What it is |
 |---|---|
-| **`kizuna`** (server) | One statically linked binary (musl, ~25 MB) containing every bounded context, the WebSocket gateway, kameo actors + supervision, durable jobs (Apalis), event consumers, the in-process cache, built-in metrics and embedded migrations. **The same binary runs alone or as an N-node cluster** (nodes coordinate through NATS). |
+| **`kizuna`** (server) | One statically linked binary (musl, ~25 MB) containing every bounded context, the WebSocket gateway, a small task runtime (Tokio tasks; kameo only for a few long-lived stateful tasks, ADR 030), event consumers, the in-process cache, built-in metrics and embedded migrations. Durable jobs (Apalis) join when their first consumer does (§7). **The same binary runs alone or as an N-node cluster** (nodes coordinate through NATS once clustered, §12). |
 | **`kizuna-desktop`** (client) | One self-contained GPUI binary per OS (§15.3). |
 
 ```
 kizuna serve      [--roles gateway,core,worker,agents]    # run a node (all roles by default)
 kizuna migrate    [up|status|verify]                      # embedded migrations
 kizuna doctor                                             # check every dependency below + versions + limits
-kizuna cluster    [status|drain <node>|leave]             # membership and placement (NATS KV)
+kizuna cluster    [status|drain <node>|leave]             # membership (NATS KV), with clustering
 kizuna audit      verify                                  # audit hash chains + anchors
 kizuna keys       [rotate-kek|erasure-replay]             # KeyStore maintenance
 kizuna search     [reindex|status]                        # OpenSearch index management
@@ -29,13 +31,15 @@ kizuna loadgen    [scenario]                              # built-in load genera
 
 | Service | Role | Licence |
 |---|---|---|
-| **PostgreSQL 18** | System of record, durable jobs, outbox | PostgreSQL |
-| **NATS 2.15 + JetStream** | **The event and messaging backbone:** durable domain-event streams, realtime fan-out between nodes, request/reply routing, KV (membership, leases, config, feature flags), cache-invalidation broadcasts, the ops stream | Apache-2.0 |
-| **Valkey 9.2** | **Shared cache (L2)**: sessions, rate limits, presence, hot query results, unfurls, idempotency keys | BSD-3-Clause |
+| **PostgreSQL 18** | System of record: data, wrapped data keys, outbox, the sequence of each channel; durable jobs later | PostgreSQL |
+| **Kanidm** | **Identity provider (OIDC)**: accounts, passkeys and passwords, invite enrolment; the desktop signs in through the system browser (ADR 027) | MPL-2.0 |
+| **SpiceDB** (+ its own small Postgres) | **Authorization**: the permission schema and a projection of memberships, roles, overwrites and bans, rebuildable from our Postgres (ADR 028) | Apache-2.0 |
+| **NATS 2.15 + JetStream** | **Internal only.** On one node nothing on the hot path uses it: domain events go through the Postgres outbox first. JetStream arrives with the first high-volume consumer (search, 12.2). With clustering it also carries realtime fan-out between nodes, KV (membership, config, feature flags) and cache invalidation (ADR 032) | Apache-2.0 |
+| **Valkey 9.2** | **Internal only.** Shared cache (L2) once clustered: sessions, cluster-wide rate limits, presence, hot query results. Deployed but unused on one node (ADR 032) | BSD-3-Clause |
 | **OpenSearch 3.10** | **Search**: messages, files, people and channels; relevance tuning, highlighting, filters | Apache-2.0 |
 | **OpenObserve 1.2** | **Observability in ONE container**: logs, metrics, traces, dashboards, alerts (OTLP in) | AGPL-3.0 |
-| **OpenBao 2.7** | KEKs, data keys, secrets (raft storage, static-key auto-unseal) | MPL-2.0 |
-| **SeaweedFS 4.56** | Files, backups, WAL archive, erasure ledger (S3 API, bucket-scoped identities) | Apache-2.0 |
+| **OpenBao 2.7** | The KEK (Transit) and boot secrets (KV v2); raft storage. Data keys are stored wrapped in Postgres (ADR 034) | MPL-2.0 |
+| **SeaweedFS 4.56** | Files, backups, WAL archive, erasure ledger (S3 API, bucket-scoped identities); copied off-site (ADR 034) | Apache-2.0 |
 
 ### 1.2 Placement at the design point
 
@@ -43,6 +47,7 @@ kizuna loadgen    [scenario]                              # built-in load genera
 flowchart LR
   subgraph Clients
     D["kizuna-desktop<br/>macOS · Windows · Linux"]
+    BR[System browser]
     AG[AI agents · MCP]
   end
 
@@ -50,36 +55,45 @@ flowchart LR
     TR[Traefik / TLS]
     APP["kizuna serve<br/>all roles · L1 cache (moka)"]
     PG[("PostgreSQL 18")]
-    NATS[("NATS + JetStream")]
-    VK[("Valkey<br/>L2 cache")]
+    NATS[("NATS<br/>internal only")]
+    VK[("Valkey<br/>internal only")]
   end
 
-  subgraph Dok["Dokploy server (supporting services)"]
+  subgraph Dok["Dokploy server: 12 GB / 2 vCPU (supporting services)"]
+    IDM["Kanidm<br/>OIDC"]
+    SPI[SpiceDB]
+    SPG[("SpiceDB's Postgres")]
     OS[("OpenSearch<br/>search")]
     OO["OpenObserve<br/>logs · metrics · traces"]
-    BAO[OpenBao]
+    BAO["OpenBao<br/>KEK"]
     S3[(SeaweedFS)]
   end
 
+  OFF[("Off-site copy<br/>second provider")]
+
   D -- wss --> TR --> APP
+  D -. opens .-> BR -- "sign-in (OIDC, PKCE)" --> IDM
   AG -- https MCP --> TR
   APP <--> PG
-  APP <--> NATS
-  APP <--> VK
+  APP -. internal .- NATS
+  APP -. internal .- VK
+  APP -- "verify tokens · onboarding" --> IDM
+  APP -- "check · write relationships" --> SPI --> SPG
   APP -- index / query --> OS
   APP -- OTLP --> OO
-  APP --> BAO
+  APP -- "wrap / unwrap DEKs" --> BAO
   APP --> S3
   D -. presigned upload .-> S3
   PG -. WAL archive .-> S3
+  S3 -. "backups · snapshots · files (rclone)" .-> OFF
 ```
 
-**Why this split:** everything on the request hot path (kizuna, Postgres, NATS, Valkey) sits together on the app node for sub-millisecond hops. OpenSearch (a JVM) and OpenObserve are memory-heavy and *off* the hot path, so they run on the Dokploy server next to OpenBao and SeaweedFS. If either one is down, chat keeps working: search shows "temporarily unavailable" and telemetry is buffered (§10). All infrastructure is defined as code in `deploy/dokploy/` (three compose services: `kizuna-vault`, `kizuna-storage`, `kizuna-infra`).
+**Why this split:** the request hot path (kizuna and Postgres) sits on the app node. NATS and Valkey run there too, internal only, for when they are used (ADR 032). The Dokploy server holds the supporting services. OpenSearch (a JVM) and OpenObserve are memory-heavy and off the hot path. Kanidm is used at sign-in and for the periodic session re-check. SpiceDB is called when a session subscribes to a channel and on cache misses, never once per message. OpenBao is called only when a data key is created or isn't cached. **Readiness depends on Postgres only (ADR 034)**, so no Dokploy service being down takes chat down; each one degrades as §10 describes. All infrastructure is defined as code in `deploy/dokploy/`: six compose services (`kizuna-vault`, `kizuna-storage`, `kizuna-infra`, `kizuna-db`, `kizuna-authz`, `kizuna-identity`) on one private Docker network per environment (`kizuna-<env>`). **Today there is one machine:** until a separate app node exists, everything, prod included, runs on the Dokploy server; the split above is the target, and the compose files don't change when it happens. The Dokploy server's disk holds the KEK, the backups and the files, so an **off-site copy is mandatory** before real data (ADR 034).
 
-| Environment | Postgres | NATS / Valkey | OpenSearch / OpenObserve | OpenBao / SeaweedFS |
-|---|---|---|---|---|
-| **Local dev (macOS)** | Postgres.app **18.7** | `brew install nats-server valkey` (your installed Redis 8 also works for dev: same protocol) | Dokploy instances (`kizuna-dev` index prefix / org), or `--dev` uses embedded Tantivy search and stdout telemetry | Dokploy (`kizuna-dev`), or `--dev` local key file + local folder |
-| **Production** | Postgres 18 on the app node | NATS + Valkey containers on the app node | Dokploy server | Dokploy server |
+| Environment | Postgres | NATS / Valkey | OpenSearch / OpenObserve | OpenBao / SeaweedFS | Kanidm / SpiceDB |
+|---|---|---|---|---|---|
+| **Dev (shared, public)** | Dokploy `kizuna-db` at `db-dev.bitbound.app:443` (TLS through Traefik), shared by every laptop and the dev server; Postgres.app **18.7** only for working offline | local `brew install nats-server valkey` by default (Redis 8 also works: same protocol); the dev NATS on Dokploy at `wss://nats-dev.bitbound.app` | Dokploy instances (`kizuna-dev` index prefix / org), or `--dev` uses embedded Tantivy search and stdout telemetry | Dokploy (`kizuna-dev`), or `--dev` local key file + local folder | Dokploy (`idm-dev.bitbound.app`, a dev SpiceDB), or `--dev` uses the fake `TokenVerifier` |
+| **Production** | Postgres 18 on the app node (today: `kizuna-db` on the Dokploy server, internal only) | NATS + Valkey containers on the app node, internal only | Dokploy server | Dokploy server | Dokploy server (`idm.bitbound.app`) |
 
 ### 1.3 Cluster topology (same binary, more nodes)
 
@@ -90,9 +104,10 @@ flowchart LR
   N1 & N2 & N3 <--> VC[("Valkey<br/>primary + replica")]
   N1 & N2 & N3 --> PG[("PostgreSQL 18<br/>primary + sync standby")]
   N1 & N2 & N3 --> OS[(OpenSearch)]
+  N1 & N2 & N3 --> SPI[(SpiceDB)]
 ```
 
-Scaling out means starting more copies of the same `kizuna` binary. They discover each other through NATS KV, route commands to channel owners with NATS request/reply, and fan out through NATS subjects (§12).
+Scaling out means starting more copies of the same `kizuna` binary. Any node can write to any channel, because Postgres sequences each channel (ADR 031). Nodes discover each other through NATS KV, fan out through core NATS subjects and share the Valkey L2 cache (§12). All of this is clustering (slice 15.5); none of it is built for one node.
 
 ## 2. Architecture style and technology
 
@@ -100,13 +115,14 @@ Scaling out means starting more copies of the same `kizuna` binary. They discove
 
 | Concern | Choice | Why |
 |---|---|---|
-| Overall | **Modular monolith of actor subsystems**, deployable as separate roles | Bounded contexts give the decoupling of microservices without network calls on the hot path; we can split later |
-| Inside a context | **Hexagonal** (ports and adapters) | Storage, bus and crypto sit behind traits; contexts are testable in memory |
-| Concurrency | **Actors with supervision** (OTP semantics from kameo + our thin `kernel`) | Isolation, failure containment, location transparency |
-| Integration | **Commands in, Events out**; transactional outbox (same transaction) → **NATS JetStream** | Decoupled, replayable, auditable; Postgres is not used as a message bus |
-| Durable background work | **Postgres-backed durable jobs** (Apalis) enqueued transactionally | The Oban model: work is never lost and never runs for a rolled-back change |
-| Realtime fan-out | **In-process PubSub** within a node; **core NATS subjects** across nodes; sequence gap repair either way | Lowest latency; correctness comes from `channel_seq` + resync, not from the bus |
-| Consistency | Strong per channel (single writer + DB fencing); eventual across contexts | Chat needs ordering per conversation, not global ordering |
+| Overall | **Modular monolith**, deployable as separate roles | Bounded contexts give the decoupling of microservices without network calls on the hot path; we can split later |
+| Inside a context | **Hexagonal** (ports and adapters) | Storage, events, crypto, identity and authorization sit behind traits; contexts are testable in memory |
+| Concurrency | **Tokio tasks with panic isolation and bounded channels**; kameo only for long-lived stateful tasks; circuit breakers around dependencies (ADR 030) | Failure containment without restart machinery the load doesn't need; a slow dependency never restarts the gateway |
+| Integration | **Commands in, Events out**; transactional outbox (same transaction) behind an `EventBus` port: Postgres outbox first, NATS JetStream from the first high-volume consumer or clustering (ADR 032) | Decoupled, replayable, auditable; no broker on the path until one pays for itself |
+| Durable background work | **Postgres-backed durable jobs** (Apalis) enqueued transactionally, from their first consumer (§7) | The Oban model: work is never lost and never runs for a rolled-back change |
+| Realtime fan-out | **In-process broadcast hub** on one node; **core NATS subjects** across nodes once clustered; gap repair either way | Lowest latency; correctness comes from `channel_seq` + resync, not from the bus |
+| Consistency | Strong per channel: **Postgres sequences each channel** (row lock on `channel_heads`, ADR 031). Transactions may span modules inside the monolith (ADR 033). Eventual for projections (search, SpiceDB) | Chat needs ordering per conversation, not global ordering |
+| Identity and access | **Kanidm** (OIDC) for sign-in, then kizuna's own sessions; **SpiceDB** for authorization, with Postgres as the authority and a decision cache (ADRs 027, 028) | Standard protocols and no credential code of our own; permission checks stay off the message path |
 
 ### 2.2 Open-source stack register (no paid tiers, no strings attached)
 
@@ -122,26 +138,28 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 | Concern | Choice | Licence | Fallback | Rejected (and why) |
 |---|---|---|---|---|
 | Language / async runtime | Rust, Tokio | MIT / Apache-2.0 | n/a | n/a |
-| Actor runtime | **kameo** 0.22 (built-in OTP supervision strategies, restart limits, bounded mailboxes; wrapped by our thin `kernel`) | MIT/Apache-2.0 | ractor 0.16 (MIT) | actix (own runtime, weaker supervision) |
+| Actor runtime | **kameo** 0.22, only for long-lived stateful tasks (restart limits, bounded mailboxes); everything else is plain Tokio tasks with `catch_unwind` and `JoinSet` in our small `kernel` (ADR 030) | MIT/Apache-2.0 | ractor 0.16 (MIT) | actix (own runtime, weaker supervision) |
 | **Durable jobs (Oban equivalent)** | **Apalis** 1.3 + `apalis-postgres` (transactional push, LISTEN/NOTIFY, priorities, `apalis-cron`, `apalis-workflow`, Tower middleware) | MIT/Apache-2.0 | Underway (MIT/Apache-2.0); graphile_worker (MIT) | Paid job dashboards / "pro" tiers: we build our own UI |
 | HTTP | axum 0.8 on hyper 1.x | MIT | actix-web 4 | n/a |
 | WebSocket (hot path) | **fastwebsockets** 0.10 (`upgrade` + `with_axum`), zero-copy frames | Apache-2.0 | tokio-websockets 0.13 (MIT) | tokio-tungstenite (slower, more copying) |
 | Wire format | Protobuf via prost; `buf` CLI for lint/breaking | Apache-2.0 | n/a | n/a |
 | DB driver | sqlx 0.9 | MIT/Apache-2.0 | tokio-postgres | n/a |
 | Database | **PostgreSQL 18** (`uuidv7()`, async I/O, virtual generated columns, temporal keys, `RETURNING old/new`) | PostgreSQL | n/a | n/a |
-| Postgres backup | pgBackRest (WAL archive + PITR into SeaweedFS); no daemon | MIT | `pg_dump` via Dokploy scheduled backups | n/a |
+| Postgres backup | pgBackRest (WAL archive + PITR into SeaweedFS; 35 days, no monthly full backups, ADR 034); no daemon | MIT | `pg_dump` via Dokploy scheduled backups | n/a |
+| Off-site backup copy | **rclone** to a second S3-compatible provider (provider to be chosen); mandatory before real data (ADR 034) | MIT | a second pgBackRest repository | n/a |
 | Postgres HA / pooling (growth only) | Patroni · PgBouncer, **not deployed at the design point** | MIT · ISC | n/a | n/a |
-| **Cache** | **L1:** moka 0.12 (in-process) · **L2:** **Valkey 9.2** via `redis` crate 1.8 | MIT/Apache-2.0 · BSD-3-Clause | quick_cache (MIT) · Redis-protocol compatible stores | Redis ≥ 7.4 server (RSAL/SSPL; AGPL from 8.0): fine for local dev only |
+| **Cache** | **L1:** moka 0.12 (in-process) · **L2:** **Valkey 9.2** via `redis` crate 1.8, from clustering (ADR 032) | MIT/Apache-2.0 · BSD-3-Clause | quick_cache (MIT) · Redis-protocol compatible stores | Redis ≥ 7.4 server (RSAL/SSPL; AGPL from 8.0): fine for local dev only |
 | Local-first sync engine | **none**: our own protocol (§15.2) | n/a | n/a | see §15.2 |
 | Partition management | pg_partman (or our own job) | PostgreSQL | built-in job | n/a |
 | Message sharding (future) | **Citus 14** (Postgres 18 extension): `messaging` tables distributed by `channel_id`, online shard rebalancing, plain SQL | AGPL-3.0 | App-level shard map over several Postgres clusters behind the `MessageStore` port; Apache Cassandra (Apache-2.0) | **ScyllaDB** (no longer open source) |
-| **Event broker / messaging backbone** | **NATS 2.15 + JetStream** (streams, KV, request/reply, core pub/sub), `async-nats` 0.53 | Apache-2.0 | Apache Kafka (Apache-2.0) | Redpanda (BSL) |
+| **Event broker / messaging backbone** | **NATS 2.15 + JetStream** (streams, KV, request/reply, core pub/sub), `async-nats` 0.53; internal only, behind the `EventBus` port, used from search (12.2) or clustering (ADR 032) | Apache-2.0 | Apache Kafka (Apache-2.0) | Redpanda (BSL) |
 | Object storage | **SeaweedFS** (S3 API), `object_store` crate | Apache-2.0 | RustFS (Apache-2.0, maturing), Ceph RGW | **MinIO** (AGPL-3.0, repository archived) |
 | **Search** | **OpenSearch 3.10** (`opensearch` crate 2.4) | Apache-2.0 | Tantivy 0.27 embedded (MIT): used by `--dev` and as an emergency fallback | Elasticsearch (not OSI); Meilisearch (enterprise features under BUSL); Typesense (GPL-3.0) |
-| Secrets / KEK / internal PKI | **OpenBao** | MPL-2.0 (separate service) | Cloud KMS when hosted in a cloud | **HashiCorp Vault** (BSL 1.1) |
-| Policy engine (admin / agent policies) | cedar-policy 4 | Apache-2.0 | n/a | n/a |
-| TLS / crypto | rustls + aws-lc-rs (FIPS mode available), RustCrypto `aes-gcm`, `argon2` | Apache-2.0/MIT/ISC | ring | OpenSSL linking (avoid) |
-| Rate limiting | governor | MIT | n/a | n/a |
+| Secrets / KEK | **OpenBao** (Transit for the KEK, KV v2 for boot secrets; PKI for internal mTLS once there is more than one node) | MPL-2.0 (separate service) | Cloud KMS when hosted in a cloud | **HashiCorp Vault** (BSL 1.1) |
+| **Identity provider** | **Kanidm** (OIDC; public clients with PKCE and localhost redirects; passkeys; no self-registration, so joining is by invite) behind the `TokenVerifier` port (ADR 027) | MPL-2.0 (separate service) | any OIDC provider behind `TokenVerifier` | n/a |
+| **Authorization** | **SpiceDB** (Zanzibar-style relationships; schema in `contracts/authz/schema.zed`) with its own small Postgres, behind the `Authorizer` and `RelationshipSink` ports; Rust client generated from the `authzed/api` protos with tonic (ADR 028) | Apache-2.0 (separate service) · tonic: MIT | none needed: Postgres keeps the truth, so SpiceDB can be replaced by a rebuild | cedar-policy (a second policy engine with no job, ADR 029) |
+| TLS / crypto | rustls + aws-lc-rs (FIPS mode available), RustCrypto `aes-gcm` | Apache-2.0/MIT/ISC | ring | OpenSSL linking (avoid) |
+| Rate limiting | governor (token buckets in the gateway, §8) | MIT | n/a | n/a |
 | Telemetry (in process) | `tracing` + `tracing-subscriber`, OpenTelemetry 0.33 (`opentelemetry_sdk`, `opentelemetry-otlp` over HTTP, `opentelemetry-appender-tracing`), `tracing-opentelemetry` 0.34, `sysinfo` | MIT / Apache-2.0 | n/a | Prometheus exporters (`metrics-exporter-prometheus`, `opentelemetry-prometheus`): not used (ADR 025) |
 | **Observability backend** | **OpenObserve 1.2**: ONE container for logs, metrics, traces, dashboards and alerts; OTLP in; can store on SeaweedFS (S3) | AGPL-3.0 | Quickwit (Apache-2.0, logs + traces) + built-in metrics | Grafana/Loki/Tempo/Mimir stack (many containers); SigNoz, Coroot, HyperDX (each needs ClickHouse + more) |
 | Malware scanning | **Off at the design point** (ClamAV needs about 1 GB+ RAM). `Scanner` port; ClamAV ⚠ can be plugged in on a bigger box | GPL-2.0 (separate daemon) | any ICAP scanner | n/a |
@@ -177,9 +195,9 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 
 | Layer | Directory | Contains | May depend on | Must never depend on |
 |---|---|---|---|---|
-| **Platform** | `platform/*` | Generic plumbing with **zero business logic**: build info, actor kernel, telemetry, config, test kit | other platform crates, external crates | contracts, modules, client, apps |
+| **Platform** | `platform/*` | Generic plumbing with **zero business logic**: build info, task runtime (`kernel`), telemetry, config, test kit | other platform crates, external crates | contracts, modules, client, apps |
 | **Contracts** | `contracts/*` | One crate per context: its *published* commands, replies and events (protobuf-generated) + `contracts/envelope` (wire frame) | `contracts/envelope`, external crates | platform, modules, client, apps |
-| **Server modules** | `modules/*` | One crate per bounded context (identity, directory, messaging…): types, actors, storage, migrations, and the **ports it needs** (traits it defines itself) | platform, **its own contract**, contracts of modules whose events/commands it consumes | **any other module**, client, apps |
+| **Server modules** | `modules/*` | One crate per bounded context (identity, directory, messaging…): types, handlers, storage, migrations, and the **ports it needs** (traits it defines itself) | platform, **its own contract**, contracts of modules whose events/commands it consumes | **any other module**, client, apps |
 | **Client foundation** | `client/*` | `client-core` (backend trait, sync engine, local store), `rich-text` (editor model: Loro document, editing, HTML/markdown in and out), `ui-kit` (design system) | platform, contracts | features, apps |
 | **Client features** | `features/*` | One crate per UI feature area (onboarding, messaging pane, settings…): views + stores for that feature only | client foundation, platform, contracts | **any other feature**, modules, apps |
 | **Apps** | `apps/*` | Composition roots: `kizuna` (server) and `kizuna-desktop` (client). Wire modules/features together and **implement ports by adapting one module's contract to another's port** | everything | n/a |
@@ -199,11 +217,12 @@ kizuna/
 ├─ .github/workflows/ci.yml   # fmt · boundaries · clippy · test · deny (affected crates)
 ├─ platform/
 │  ├─ build-info/             # version + git commit for binaries
-│  ├─ kernel/                 # (Phase 2) supervisors, registry, pubsub, bounded mailboxes on kameo
+│  ├─ kernel/                 # (Phase 2) small task runtime: catch_unwind, JoinSet, bounded channels, broadcast hub, circuit breakers, graceful shutdown; kameo for long-lived tasks
 │  ├─ telemetry/              # (Phase 0.3) tracing, metrics, OTLP, redaction
 │  └─ testkit/                # (Phase 2) fakes, deterministic clocks, contract-test harness
 ├─ contracts/
 │  ├─ envelope/               # (Phase 2) Frame, Command/Event envelopes (namespaced payloads)
+│  ├─ authz/                  # SpiceDB schema (schema.zed), validated in CI against spicedb serve-testing
 │  └─ identity/ …             # one per context, added with the context
 ├─ modules/
 │  └─ identity/ …             # one per context; each has MODULE.md, migrations/, tests/
@@ -229,7 +248,7 @@ kizuna/
 |---|---|
 | **Contract-first changes** | A module's contract crate is the only thing other teams depend on. Contract changes are small, separate PRs, checked by `buf breaking` (protobuf) so they never break consumers silently |
 | **No central hotspot files** | Workspace members are globs (adding a module never edits the root `Cargo.toml`). The protocol envelope carries **namespaced payloads** (`identity.*`, `messaging.*`) instead of one giant `oneof`, so adding a command never edits a shared proto. The app wires each module through a single `register()` call |
-| **Self-contained modules** | Each module owns its Postgres schema, migrations and DB role, ships in-memory fakes for its ports, and passes `cargo test -p kizuna-<module>` alone, with no other module running |
+| **Self-contained modules** | Each module owns its Postgres schema and migrations, ships in-memory fakes for its ports, and passes `cargo test -p kizuna-<module>` alone, with no other module running |
 | **`MODULE.md` per module** | Responsibility, owned data, contract in/out, ports, events consumed/emitted, owner. It is the brief for whoever (human or agent) works on that module |
 | **Consumer-driven contract tests** | Producers publish golden event samples; consumers test against them. A producer change that breaks a consumer fails the producer's CI |
 | **Isolated workspaces** | One branch (and git worktree) per slice per worker. Unfinished work merges behind feature flags (trunk-based) |
@@ -238,7 +257,7 @@ kizuna/
 
 ### 3.5 Other boundary guarantees
 
-- Each module has its own Postgres schema and DB role with grants on that schema only (Database doc §2). A stray cross-schema query fails at runtime, in tests.
+- Each module has its own Postgres schema. The server runs as one runtime DB role with one pool and one outbox (ADR 033), so module boundaries are kept by `check-boundaries` and tests, not by grants. Per-context roles remain for human and tool readers (Database doc §2).
 - `#![forbid(unsafe_code)]` workspace-wide (`[workspace.lints]`).
 - Crate names are prefixed `kizuna-` (`kizuna-module-identity`, `kizuna-contract-identity`, `kizuna-feature-onboarding`), so the layer is visible in every `Cargo.toml`.
 
@@ -248,137 +267,115 @@ kizuna/
 |---|---|
 | Async runtime | One multi-threaded Tokio runtime. **2 worker threads on 1 vCPU** (one can make progress while the other is briefly busy); workers = cores on bigger boxes |
 | Blocking pool | `max_blocking_threads = 4` on the design point (default 512 would let a burst exhaust memory) |
-| Actors | kameo actors = Tokio tasks with a bounded mailbox. Each idle actor costs a few hundred bytes plus its state. Hibernation (§5.1) keeps only *active* channels and users in memory |
-| Panics | `panic = "unwind"` in **all** profiles (required: kameo catches handler panics and reports them to the supervisor). `abort` is forbidden by a CI check |
-| CPU-heavy work | Argon2, encryption of large blobs, image decoding and search queries run on the blocking pool, each behind its **own semaphore** (Argon2: 2, image decoding: 1 in a child process, search queries: 2), never on actor threads. On one core this is what keeps chat responsive while someone uploads a photo |
+| Tasks | Plain Tokio tasks, grouped per subsystem in a `JoinSet` and talking over **bounded channels**. A task costs a few hundred bytes plus its state. **kameo** is used only for long-lived stateful tasks that benefit from restart limits (ADR 030) |
+| Panics | `panic = "unwind"` in **all** profiles (required: `catch_unwind` around every handler, and kameo's panic capture, depend on it). `abort` is forbidden by a CI check |
+| CPU-heavy work | Encryption of large blobs, image decoding and search queries run on the blocking pool, each behind its **own semaphore** (image decoding: 1 in a child process, search queries: 2), never on the async worker threads. On one core this is what keeps chat responsive while someone uploads a photo |
 | Allocator | mimalloc (MIT), with `MIMALLOC_PURGE_DELAY` tuned so freed memory returns to the OS. RSS is exported as a metric and compared with the budget (§12.1) |
-| Binaries and release profiles | Set from day one in the workspace `Cargo.toml`, with sizes measured (2026-12-03, slice 0.1): **`release`** (server: `opt-level 3`, fat LTO, 1 codegen unit, symbols stripped, no debug info) gives `kizuna` 0.54 MB; **`release-small`** (desktop: same with `opt-level "s"`) gives `kizuna-desktop` 4.90 MB versus 5.70 MB at opt 3 (`"z"`: 3.84 MB, kept as an option pending frame-time benchmarks in slice 1.7); **`release-debug`** (same code plus packed line tables, for profiling and crash symbolication). `panic = "abort"` is never used, because actors must survive panics. Measured again 2026-12-04 (whole app, `just bench-app`): `kizuna-desktop` 15.6 MB at `"s"` without `dev-tools` (fonts and `licenses.json` stored deflated, the Gallery and inspector left out), and a typing frame 0.70 ms at `"s"` versus 0.61 ms at opt 3. Both are far inside the 8.3 ms of a 120 Hz frame, so `"s"` stays for every crate; with fat LTO a per-crate opt-level would buy at most that 0.09 ms. `just size` enforces budgets (server ≤ 25 MB, desktop ≤ 40 MB) in CI. Server container builds are static musl, so the image is the binary plus CA certificates |
+| Binaries and release profiles | Set from day one in the workspace `Cargo.toml`, with sizes measured (2026-12-03, slice 0.1): **`release`** (server: `opt-level 3`, fat LTO, 1 codegen unit, symbols stripped, no debug info) gives `kizuna` 0.54 MB; **`release-small`** (desktop: same with `opt-level "s"`) gives `kizuna-desktop` 4.90 MB versus 5.70 MB at opt 3 (`"z"`: 3.84 MB, kept as an option pending frame-time benchmarks in slice 1.7); **`release-debug`** (same code plus packed line tables, for profiling and crash symbolication). `panic = "abort"` is never used, because handlers must survive panics. Measured again 2026-12-04 (whole app, `just bench-app`): `kizuna-desktop` 15.6 MB at `"s"` without `dev-tools` (fonts and `licenses.json` stored deflated, the Gallery and inspector left out), and a typing frame 0.70 ms at `"s"` versus 0.61 ms at opt 3. Both are far inside the 8.3 ms of a 120 Hz frame, so `"s"` stays for every crate; with fat LTO a per-crate opt-level would buy at most that 0.09 ms. `just size` enforces budgets (server ≤ 25 MB, desktop ≤ 40 MB) in CI. Server container builds are static musl, so the image is the binary plus CA certificates |
 | Blocking-call hygiene | `clippy::disallowed_methods` bans `std::thread::sleep`, blocking file IO and `std::sync::Mutex` in async crates |
-| Scheduling fairness | Tokio is cooperative, not preemptive like the BEAM. The kernel puts a **processing-time watchdog** on every handler: > 10 ms emits a warning metric, > 250 ms marks the actor *unhealthy* and the supervisor may restart it. Tokio's coop budget is left on |
-| Shared state | Forbidden between actors except **immutable `Arc` snapshots** (for example `Arc<PermissionSnapshot>`) swapped atomically (`arc-swap`). No locks shared across actors |
-| Memory isolation | No per-process heap as on the BEAM, so every mailbox and every buffer is bounded (§8) and actor state has size budgets (e.g. a ChannelActor tail cache ≤ 200 messages) |
+| Scheduling fairness | Tokio is cooperative, not preemptive like the BEAM. The kernel times every handler: > 10 ms emits a warning metric, > 250 ms records a slow-handler event with its trace. **The watchdog never restarts anything** (ADR 030): on one shared vCPU, slowness comes from load, autovacuum or checkpoints, and restarts would add load. Request timeouts bound how long a caller waits. Tokio's coop budget is left on |
+| Shared state | Immutable `Arc` snapshots (configuration, feature flags) swapped atomically (`arc-swap`), and bounded caches (moka) such as the permission decision cache (§12.6). No lock is held across `.await` |
+| Memory isolation | No per-process heap as on the BEAM, so every channel and buffer is bounded (§8) and every cache has a weight limit (e.g. a channel's recent-message cache ≤ 200 messages) |
 
 ---
 
-## 5. Kernel: OTP semantics in Rust
+## 5. Kernel: a small runtime (ADR 030)
 
-**kameo** (0.22, MIT/Apache-2.0) provides most of OTP out of the box. It has supervisors with `OneForOne` / `OneForAll` / `RestForOne` strategies, per-child `Permanent` / `Transient` / `Temporary` restart policies, restart limits (default 5 per 5 s), **bounded mailboxes by default** (capacity 64), linking, panic capture (`on_panic`), named registration and optional distributed actors. **Our thin `kernel` crate adds only what is missing** (marked *ours* below) and hides kameo behind our own API, so ractor (MIT) stays a drop-in fallback.
+The `kernel` crate is deliberately small. It gives the guarantees chat needs at the design point (a panic stays local, queues are bounded, a slow dependency fails fast, shutdown is orderly) and nothing that only matters with several nodes. **kameo** (0.22, MIT/Apache-2.0) supervises the few long-lived stateful tasks; the kernel hides it behind its own API, so ractor (MIT) stays a fallback.
 
-### 5.1 OTP → Kizuna mapping
+### 5.1 What the kernel provides
 
-| Elixir / OTP | Kizuna (kameo + `kernel`) |
+| Need | Mechanism |
 |---|---|
-| process | kameo `Actor` (a Tokio task with a mailbox) |
-| `link` / `monitor` | kameo links / supervision |
-| `Supervisor` with `:one_for_one` / `:one_for_all` / `:rest_for_one` | kameo `SupervisionStrategy::{OneForOne, OneForAll, RestForOne}` |
-| child `restart: :permanent / :transient / :temporary` | kameo `RestartPolicy::{Permanent, Transient, Temporary}` |
-| `max_restarts` / `max_seconds` | kameo `.restart_limit(n, within)`. *Ours:* once the limit is hit, the supervisor **fails and escalates** to its parent (OTP behaviour) instead of just giving up on the child |
-| bounded process inbox | kameo bounded mailbox (default 64, tuned per actor type). A full mailbox → the sender gets `Overloaded` immediately (§8) |
-| child `shutdown` timeout | *ours:* `ChildSpec.shutdown = Graceful(Duration) \| Brutal`, ordered reverse-start shutdown |
-| `DynamicSupervisor` | kameo supervisor with dynamically spawned children + *ours:* `max_children` |
-| `PartitionSupervisor` | *ours:* `kernel::Partitioned<…>`: N supervisors by key hash, so no single supervisor becomes a hotspot (used for sessions and channels) |
-| `Registry` | *ours:* `kernel::Registry<K>`, a sharded map `K → ActorRef` auto-removed on termination (kameo's name registry is used for singletons) |
-| `:pg` | *ours:* `kernel::PubSub` groups (local) + NATS subjects (cluster) |
-| `GenServer.call(…, timeout)` | kameo `ask` with a **mandatory** timeout (enforced by a `kernel` wrapper); no infinite waits anywhere |
-| `Task.Supervisor` | *ours:* `kernel::TaskSupervisor`: supervised, tracked, cancellable short tasks |
-| hibernate | *ours:* `Hibernate` policy: an idle actor stops itself and is lazily re-spawned on its next message (state reloaded from DB) |
-| Phoenix.PubSub | *ours:* `kernel::PubSub` (local fan-out) + NATS adapter (cluster) |
-| Oban | `jobs` crate over **Apalis** (§7) |
-| `:telemetry` / Observer | metrics + traces to OpenObserve + **`kizuna ops tree`** (live supervision tree in the CLI, fed by a kameo lifecycle hook) |
+| A panic stays local | `catch_unwind` around every request handler: the request fails with `INTERNAL`, and the session and the process carry on. Session tasks run in a `JoinSet`; a panicking session closes one connection |
+| Long-lived tasks come back | kameo supervision for long-lived stateful tasks (presence, the outbox relay, the authz relay, event consumers): restart with backoff (5 ms → 1 s, jitter) and a restart limit (default 5 in 5 s). Past the limit the task stays down, the subsystem reports unhealthy in metrics, and an alert fires. It never escalates to the gateway |
+| Bounded queues | Every channel between tasks is bounded and sized per use; senders use `try_send` and map a full queue to `Overloaded` (§8) |
+| Local fan-out | An in-process broadcast hub keyed by topic (`channel:{id}`, `user:{id}`, `ws:{id}:activity`). Each subscriber has its own bounded queue, so one slow session never slows the rest |
+| Slow dependencies fail fast | A **circuit breaker** with timeouts per dependency (Postgres, OpenBao, SpiceDB, Kanidm, NATS, Valkey, OpenSearch). Open breaker → callers get `UNAVAILABLE` at once. Dependencies are **not supervised children**: a Postgres restart opens a breaker; it never restarts the gateway or drops sockets |
+| Timeouts | Every request/response call between tasks carries a mandatory timeout; no infinite waits |
+| Slow handlers are visible | The watchdog (§4) records metrics; it never restarts anything |
+| Orderly shutdown | One cancellation token; subsystems stop in reverse start order, each with a grace period (§14) |
+| Visibility | Task lifecycle events, panics, breaker state changes and queue depths go to metrics and logs; `kizuna ops` reads live state |
 
-### 5.2 Restart semantics
+### 5.2 Failure handling
 
-```
-on child exit(reason):
-  match child.restart:
-    Temporary  → remove child, never restart
-    Transient  → restart only if reason is abnormal (panic/error), not on Normal/Shutdown
-    Permanent  → always restart
-  restart with backoff: 0 ms for the first restart, then exponential (5 ms → 1 s) with jitter
-  kameo counts restarts; if restarts_in(window) > limit:
-     (ours) stop all children (in reverse start order) and fail self  → parent applies ITS strategy
-  apply strategy:
-    one_for_one   → restart only that child
-    one_for_all   → stop all siblings, restart all in start order
-    rest_for_one  → stop siblings started after it, restart them in order
-```
+"Let it crash" still applies to tasks, because no task holds state that can't be rebuilt. Durable truth lives in Postgres (tables, outbox, later the job queue). A task's state is a cache, refilled from Postgres in milliseconds.
 
-**"Let it crash" is safe because actors hold no unrecoverable state.** Durable truth lives in Postgres (tables, outbox, job queue) and JetStream (event streams). Actor state is a *cache plus a coordinator* that can be rebuilt in milliseconds (§6.2, "Restart rebuilds from").
+It does not apply to dependencies. A dependency failing is the common case (a Postgres restart, an OpenBao blip, SpiceDB unreachable), and restarting our own code doesn't fix it. So dependencies sit behind circuit breakers, and each failure has a defined degraded behaviour (§10). Panics are rare in safe Rust; slow dependencies and overload are what the runtime is built for.
 
 ### 5.3 Kernel guarantees (tested)
 
-1. A panic in a message handler never kills the process or another actor.
-2. A restarted actor is reachable through the Registry under the same key within 50 ms.
-3. A restart storm is bounded by intensity and escalates instead of looping forever.
-4. Shutdown is ordered (reverse start order), and graceful timeouts are respected.
-5. Every lifecycle event is emitted to the `ops` stream (read by the `kizuna ops` CLI) and to metrics.
+1. A panic in a handler never kills the process, another session or another task.
+2. A failing dependency never restarts the gateway or closes sockets: its breaker opens and requests fail fast with `UNAVAILABLE`.
+3. A long-lived task's restart storm is bounded by its restart limit and raises an alert instead of looping forever.
+4. Every queue is bounded; a full queue rejects instead of growing memory.
+5. Shutdown is ordered (reverse start order), and grace periods are respected.
+6. Every lifecycle event, panic and breaker change is emitted to metrics and logs.
+
+### 5.4 Deferred to clustering (15.5)
+
+These were planned for slice 2.1 and now wait for a second node (ADR 030). They sit behind ports that already exist (`MessageStore`, `EventBus`, the cache ports):
+- A registry of named tasks, and partitioned supervisors.
+- Hibernation of idle per-channel and per-user state.
+- A location-transparent router and per-channel placement (rendezvous hashing, NATS KV leases), for cache affinity only, never for ordering (§12.4).
+- The NATS ops stream for the CLI.
 
 ---
 
-## 6. Supervision tree and actors
+## 6. Tasks
 
-### 6.1 Tree (one node with all roles)
+### 6.1 Startup order (one node with all roles)
 
 ```mermaid
 flowchart TD
-  ROOT["Root<br/>rest_for_one"]
-  ROOT --> TEL["TelemetrySup<br/>one_for_one"]
-  ROOT --> INFRA["InfraSup<br/>one_for_one"]
-  ROOT --> BUS["BusSup<br/>one_for_one"]
-  ROOT --> JOBS["JobsSup<br/>one_for_one"]
-  ROOT --> DOMAIN["DomainSup<br/>one_for_one"]
-  ROOT --> GWS["GatewaySup<br/>rest_for_one"]
+  ROOT["kizuna serve"]
+  ROOT --> TEL["Telemetry"]
+  ROOT --> DEPS["Dependency clients<br/>(each behind a circuit breaker)"]
+  ROOT --> BG["Background tasks"]
+  ROOT --> GW["Gateway"]
 
-  INFRA --> PGP["PgPools (per context)"]
-  INFRA --> NATSC["NatsConnection + ClusterMembership (KV)"]
-  INFRA --> CACHE["CacheManager: L1 moka + L2 Valkey pool"]
-  INFRA --> KEYC["KeyCache (DEKs, zeroize)"]
-  INFRA --> MEMB["ClusterMembership"]
+  DEPS --> PGP["Postgres pool (+ small background pool)"]
+  DEPS --> KEYC["KeyCache (DEKs, zeroize) + OpenBao Transit"]
+  DEPS --> AUTHZ["Decision cache + SpiceDB client + Watch"]
+  DEPS --> IDP["Kanidm client (TokenVerifier)"]
+  DEPS --> L1["L1 cache (moka)"]
 
-  BUS --> PUBSUB["Local PubSub"]
-  BUS --> RELAYS["OutboxRelay × context"]
-  BUS --> CONS["Consumers: SearchIndexer, NotifyConsumer, AuditSink, ProjectionUpdaters"]
+  BG --> RELAY["Outbox relay → EventBus consumers<br/>(search, notify, audit)"]
+  BG --> AREL["Authz relay (authz outbox → SpiceDB)"]
+  BG --> PRS["Presence shards"]
+  BG --> JOBS["Job workers (from their first consumer, §7)"]
 
-  JOBS --> QW["QueueWorkerSup × queue<br/>(default, media, compliance, notify, maintenance, webhooks)"]
-  JOBS --> CRON["CronScheduler"]
-  JOBS --> PRUNE["JobPruner + Rescuer"]
-
-  DOMAIN --> IDS["IdentitySup"]
-  DOMAIN --> WSS["WorkspaceSup → Partitioned DynSup → WorkspaceActor*"]
-  DOMAIN --> CHS["ChannelSup → Partitioned DynSup → ChannelActor*"]
-  DOMAIN --> US["UserSup → Partitioned DynSup → UserActor*"]
-  DOMAIN --> PRS["PresenceSup → PresenceShard × N"]
-  DOMAIN --> AUD["AuditSup → AuditWriter × stream"]
-  DOMAIN --> MED["MediaSup → ScanClient, ThumbnailerPool (separate processes)"]
-
-  GWS --> LIS["Listener (accept loop)"]
-  GWS --> SES["SessionSup → Partitioned DynSup → SessionActor*"]
-  GWS --> RL["RateLimiter"]
+  GW --> LIS["Listener (accept loop, rate limits)"]
+  GW --> HUB["Broadcast hub"]
+  GW --> SES["Session tasks (JoinSet)"]
 ```
 
-**Why `rest_for_one` at the root:** start order is *telemetry → infra → bus → jobs → domain → gateway*. If Infra fails (for example the DB pool crashes), everything that depends on it restarts in order, and the **gateway stops accepting traffic until its dependencies are healthy again**. A Gateway crash, being last, affects nothing else.
+Start order is *telemetry → dependency clients → background tasks → gateway*; shutdown is the reverse. **Dependency clients never block startup or tear anything down.** If Postgres is not reachable, the node starts, `/readyz` stays false, and requests get `UNAVAILABLE` until the breaker closes. There is no `rest_for_one` root: a failure in one part never restarts another. (Secrets are the exception: they are read once at boot, §11.2.)
 
-### 6.2 Actor catalogue
+### 6.2 Task catalogue
 
-| Actor | Cardinality | Restart | Owns (in memory) | Restart rebuilds from | Blast radius of a crash |
+| Task | Cardinality | Supervision | Owns (in memory) | Rebuilt from | Blast radius of a failure |
 |---|---|---|---|---|---|
-| **SessionActor** | 1 per WebSocket | temporary | socket writer, subscriptions, outbound queue, replay buffer (60 s / 2,000 events), rate buckets | nothing: client reconnects and resumes or resyncs | **1 connection**; the client auto-reconnects |
-| **ChannelActor** | 1 per *active* channel, cluster-unique | transient + hibernate after 10 min idle | `channel_head` (seq, epoch), tail cache (≤ 200 msgs), write batch, idempotency LRU, local subscriber set | `messaging.channel_heads` + last N messages | **1 channel**: sends pause for ms; in-flight un-acked sends are retried by clients (idempotent) |
-| **UserActor** | 1 per online user, cluster-unique | transient | device sessions, read-marker coalescer, notification prefs cache, presence merge | `readstate.*`, prefs | **1 user**: badges briefly stale |
-| **WorkspaceActor** | 1 per active workspace | transient + hibernate | member/role projection, `Arc<PermissionSnapshot>`, activity publisher | `directory.*`, `access.*` projections | **1 workspace's** permission cache rebuilt (≤ 100 ms) |
-| **PresenceShard** | N per node (fixed, by user hash) | permanent | presence map for its users, timers | heartbeats from sessions (rebuilt within one heartbeat interval) | presence for 1/N of users briefly "unknown" |
-| **AuditWriter** | 1 per chain stream (e.g. 16), consumer of the `AUDIT` JetStream stream | permanent | chain head hash, batch | last row of its stream | audit events wait in JetStream; no loss |
-| **OutboxRelay** | 1 per context | permanent | cursor | `outbox` table | event publication delayed; no loss (JetStream de-dup by message id) |
-| **Event consumers** (search indexer, notify…) | 1+ per durable consumer | permanent | consumer position | JetStream durable consumer | that projection lags; nothing else |
-| **Job workers** | per queue, concurrency-limited | permanent | running jobs | job table (rescuer re-queues orphaned jobs) | jobs retried with backoff |
-| **CallActor** (Phase 17) | 1 per call | temporary | SFU session | n/a | 1 call |
-| **AgentSession** (Phase 19) | 1 per agent connection | temporary | grant, scopes, rate buckets | grant table | 1 agent |
+| **Session** | 1 per WebSocket | none (ends with its connection) | socket writer, subscriptions, outbound queue, replay buffer (60 s / 2,000 events), rate buckets | nothing: client reconnects and resumes or resyncs | **1 connection**; the client auto-reconnects |
+| **Request handler** | 1 per command | `catch_unwind` | nothing | n/a | **1 request** (`INTERNAL`); clients retry idempotently |
+| **Channel cache** (optional, ADR 031) | 1 per active channel, LRU-bounded | none | recent messages (≤ 200), typing state | `messaging` tables | none: a miss reads Postgres. Never the sequencer |
+| **Presence** | N shards (fixed, by user hash) | kameo, permanent | presence map for its users, timers | heartbeats from sessions (rebuilt within one heartbeat interval) | presence for 1/N of users briefly "unknown" |
+| **Read-mark coalescer** | 1 per node | kameo, permanent | pending read marks (1–2 s) | nothing | marks from the last 1–2 s lost; the next mark covers them (marks only move forward) |
+| **Outbox relay** | 1 | kameo, permanent | cursor | `outbox` table | event delivery delayed; no loss |
+| **Authz relay** | 1 | kameo, permanent | cursor | `access.authz_outbox` | grants reach SpiceDB later; revocations are already applied locally (§9.7) |
+| **Event consumers** (search indexer, notify, audit…) | 1+ per consumer | kameo, permanent | consumer cursor | its cursor (outbox table, or JetStream once used) | that projection lags; nothing else |
+| **Audit writer** | 1 per chain stream (e.g. 16) | kameo, permanent | chain head hash, batch | last row of its stream | audit events wait in the outbox; no loss |
+| **Job workers** (§7) | per queue, concurrency-limited | `JoinSet` per queue | running jobs | job table (rescuer re-queues orphaned jobs) | jobs retried with backoff |
+| **Call** (Phase 17) | 1 per call | none | SFU session | n/a | 1 call |
+| **Agent session** (Phase 19) | 1 per agent connection | none | grant, scopes, rate buckets | grant relationships (§16) | 1 agent |
 
-**Location transparency.** Code sends messages to `ChannelRef(channel_id)`, not to a concrete actor. The `kernel::Router` resolves it to a local actor (spawning it if absent and this node is the owner) or to the owner node over NATS request/reply (§12.4).
+**No per-channel writer.** A send is a request handler running one Postgres transaction; the `channel_heads` row lock orders sends in the same channel (§9.1). Any node can therefore handle any channel, and nothing needs routing to an owner.
 
 ---
 
 ## 7. Durable jobs: our Oban equivalent
+
+**When:** durable jobs land just before their first consumer, scheduled messages (7.5) or thumbnails (11.2), not in Phase 2. The design below is unchanged.
 
 ### 7.1 What we need (Oban feature parity, all open source)
 
@@ -407,7 +404,7 @@ All of this lives behind a `JobQueue` port. If Apalis ever stalls, Underway or g
 
 ### 7.2 Supervision integration
 
-Each queue is a `QueueWorkerSup` with a bounded concurrency semaphore. Each running job is a supervised task with a **timeout** and a **heartbeat**. A panic in a job becomes a failed attempt, never a crashed node. If a node dies, the Rescuer on a surviving node re-queues jobs whose heartbeat is older than 30 s. Job handlers must be **idempotent**: they may run more than once, which is the same contract Oban has.
+Each queue is a set of worker tasks (a `JoinSet`) with a bounded concurrency semaphore. Each running job is a supervised task with a **timeout** and a **heartbeat**. A panic in a job becomes a failed attempt, never a crashed node. If a node dies, the Rescuer on a surviving node re-queues jobs whose heartbeat is older than 30 s. Job handlers must be **idempotent**: they may run more than once, which is the same contract Oban has.
 
 ### 7.3 Queues
 
@@ -422,14 +419,14 @@ Each queue is a `QueueWorkerSup` with a bounded concurrency semaphore. Each runn
 
 Concurrency values are configuration, not code. A bigger box raises them.
 
-### 7.4 Jobs vs events vs actors: which to use
+### 7.4 Jobs vs events vs in-process messages: which to use
 
 | Need | Use |
 |---|---|
 | Must happen eventually, survive crashes, possibly long-running, retryable | **Durable job** (enqueued in the same tx) |
-| Other contexts must learn that something happened | **Domain event** via outbox → JetStream |
-| Low-latency, in-memory coordination (ordering, fan-out, presence) | **Actor message** |
-| Fire-and-forget best effort (typing indicator) | **Core NATS publish** |
+| Other contexts must learn that something happened | **Domain event** via outbox → `EventBus` (Postgres outbox first, JetStream later) |
+| Low-latency, in-memory coordination (fan-out, presence) | **In-process message** (bounded channel or broadcast hub) |
+| Fire-and-forget best effort (typing indicator) | **Broadcast hub**; core NATS across nodes once clustered |
 
 ---
 
@@ -438,16 +435,17 @@ Concurrency values are configuration, not code. A bigger box raises them.
 | Layer | Mechanism | Behaviour when exceeded |
 |---|---|---|
 | Edge | Per-IP connection rate and concurrent connection caps | TCP refused or HTTP 429 |
-| Gateway admission | Max sessions per node; CPU/memory high-water marks | `Control.Reconnect{after_ms}` → client tries another node |
-| Per session, inbound | Token buckets per command class (send, edit, typing, search…) | `RATE_LIMITED` with `retry_after_ms` |
+| Gateway admission | Max sessions per node; CPU/memory high-water marks | `Control.Reconnect{after_ms}` → client retries later (or on another node once clustered) |
+| **Gateway rate limits** | **Token buckets** (governor), checked in the gateway before any work: per session and per principal for each command class (send, edit, typing, search…), per IP for sign-in and `invite.accept`, per workspace for invites (anti-spam) | `RATE_LIMITED` with `retry_after_ms` |
 | Per session, outbound | Bounded queue (e.g. 1,000 events / 1 MB) | **Slow consumer**: drop the queue and send `Control.Resync`; the client refetches by `channel_seq`. One slow client never slows a channel |
-| Actor mailboxes | kameo bounded mailboxes (sized per actor type: SessionActor 256, ChannelActor 1,024, others 64); senders use `try_send` / `tell` with a timeout | Sender gets `Overloaded` immediately and maps it to `UNAVAILABLE` with retry, instead of growing memory |
-| ChannelActor writes | Batch (2 ms or 64 messages) with a max of 1 in-flight batch | Queue full → `Overloaded`; batching naturally absorbs bursts |
-| Database | Per-context pools (bulkheads) with acquire timeouts; circuit breaker per pool | Breaker open → fast `UNAVAILABLE`; reads served from caches where safe |
+| Task queues | Bounded channels sized per use (session inbound 256, one broadcast queue per subscriber, others 64); senders use `try_send` | Sender gets `Overloaded` immediately and maps it to `UNAVAILABLE` with retry, instead of growing memory |
+| Sends in one channel | The `channel_heads` row lock serialises them (§9.1); the pool acquire timeout and a statement timeout bound the wait | `UNAVAILABLE` with retry; other channels unaffected |
+| Database | One pool for requests and a small one for background work (ADR 033), with acquire timeouts; one circuit breaker for Postgres | Breaker open → fast `UNAVAILABLE`; reads served from caches where safe; sockets stay open |
+| Other dependencies | A circuit breaker each (OpenBao, SpiceDB, Kanidm, OpenSearch, NATS, Valkey) | The degraded behaviour defined for that dependency (§10) |
 | Search / media / webhooks | Separate pools, queues and processes | Their overload never touches messaging |
 | Load shedding priority | 1 session heartbeats/acks → 2 message send → 3 history → 4 presence/typing → 5 search → 6 background | Under pressure we drop typing and presence first, never acks |
 
-**Bulkheads summary:** sessions, channels, users and workspaces are partitioned supervisors. DB pools are per context. Media runs in **separate OS processes** (malformed-file exploits and decoder crashes stay contained). The agent gateway is a separate role.
+**Bulkheads summary:** each session is its own task with its own queues. Requests and background work use separate pools. Each dependency has its own breaker, so one failing dependency doesn't stall requests that don't need it. Media runs in **separate OS processes** (malformed-file exploits and decoder crashes stay contained). The agent gateway is a separate role.
 
 ---
 
@@ -459,57 +457,133 @@ Concurrency values are configuration, not code. A bigger box raises them.
 sequenceDiagram
   autonumber
   participant C as Client A
-  participant S as SessionActor (gw node)
-  participant R as Router
-  participant CH as ChannelActor (owner node)
+  participant G as Gateway (session task)
+  participant Z as Decision cache
   participant K as KeyCache
   participant DB as Postgres
-  participant N as NATS
-  participant S2 as SessionActor(s) B…
+  participant H as Broadcast hub
+  participant S2 as Sessions B…
+  participant N as NATS (clustered only)
 
-  C->>S: Command message.send {req_id, idem_key, channel_id, body}
-  S->>S: decode · validate · rate limit
-  S->>R: route(ChannelRef)
-  R->>CH: (local call, or NATS request to the owner node)
-  CH->>CH: authorize (Arc<PermissionSnapshot>) · idempotency LRU
-  CH->>CH: assign message_id (UUIDv7) + seq = head.seq+1
-  CH->>K: encrypt(body, DEK(ws, author), AAD=channel|msg|key)
-  CH->>CH: append to batch (flush at 2 ms or 64 msgs)
-  CH->>DB: BEGIN · INSERT messages · INSERT channel_events · INSERT outbox · INSERT idempotency · UPDATE channel_heads WHERE owner_epoch=$e · COMMIT
-  DB-->>CH: ok (WAL fsync'd; + standby confirmed once one exists)
-  CH-->>S: Reply ok {message_id, seq}
-  S-->>C: Reply (optimistic message confirmed)
-  CH->>S2: local PubSub → push Event to this node's viewers
-  CH->>N: publish rt.ch.{id} MessageCreated + rt.ws.{ws}.activity (core NATS)
-  N-->>S2: other nodes' gateways fan out to their sessions
-  Note over DB,N: OutboxRelay → JetStream EVT_MESSAGING → Search (OpenSearch), Notify, Audit, Compliance consumers
+  C->>G: Command message.send {req_id, idem_key, channel_id, body}
+  G->>G: decode · validate · rate limit (token bucket)
+  G->>Z: allowed(principal, channel, send)? (no SpiceDB call)
+  Z-->>G: allow (cached when the session subscribed)
+  G->>K: DEK(workspace, author)
+  Note over K: miss: load the wrapped DEK from Postgres, unwrap with Transit.<br/>No DEK yet: generate one, wrap it with Transit, insert it in the transaction below
+  G->>G: message_id = UUIDv7 · encrypt(body, DEK, AAD = channel‖message‖key)
+  G->>DB: BEGIN · INSERT idempotency … ON CONFLICT DO NOTHING RETURNING key
+  Note over G,DB: no row returned = a retry: ROLLBACK and reply with the stored result
+  G->>DB: UPDATE channel_heads SET last_seq = last_seq + 1, last_message_seq = … RETURNING last_seq
+  G->>DB: INSERT messages (ciphertext, key_id) · channel_events · outbox · link attachments
+  G->>DB: COMMIT
+  DB-->>G: ok (WAL fsync'd; + standby confirmed once one exists)
+  G-->>C: Reply ok {message_id, seq}
+  G->>H: publish channel:{id} MessageCreated
+  H-->>S2: this node's subscribed sessions
+  G-->>N: rt.ch.{id} (only when clustered)
+  Note over DB,N: Outbox relay → EventBus consumers: search, notify, audit
 ```
 
 - **Ack after commit:** an acknowledged message survives any process crash or reboot, because the WAL is fsync'd. On the single-node design point a *total disk loss* can lose up to 60 s (the WAL archive interval). Adding a synchronous standby (§12.5, stage 2) makes that 0 as well.
-- **Batching is what makes one core enough.** At 1,000 msgs/s with a 2 ms flush window, Postgres sees around 300–500 commits/s instead of 1,000, each one a multi-row `unnest` insert.
-- **Realtime fan-out is best effort.** If a cross-node message is lost, receivers detect a `channel_seq` gap and fetch the missing events. Correctness never depends on the bus.
-- **Fencing:** if a stale owner (after a network partition) tries to write, `UPDATE … WHERE owner_epoch = $e` affects 0 rows. The transaction rolls back and the actor steps down.
-- **Latency budget (p99, same region):** decode/route 0.3 ms + batch wait ≤ 2 ms + commit 2–4 ms + fan-out 1 ms + client network ≈ **< 20 ms server-side**, well inside the 100 ms target.
+- **Postgres sequences the channel (ADR 031).** The `UPDATE … RETURNING` takes the channel's row lock until commit, so sends in one channel are totally ordered on any number of stateless nodes, with no leases, fencing or routing. Different channels don't contend. One channel is capped at roughly one send per commit time, a few hundred per second (estimate), far above chat rates.
+- **Idempotency first.** The idempotency row is inserted before anything else, and the message only for a key that was new. A repeated key returns the stored result, including after a crash between commit and reply. There is no in-memory duplicate check.
+- **Keys (ADR 034).** The wrapped DEK lives in Postgres and is written in the same transaction as the first message that needs it, so keys and data share one backup and one recovery point. OpenBao is called only on a KeyCache miss or for a new DEK.
+- **Authorization from the cache (ADR 028).** The decision for (principal, channel) is cached when the session subscribes; a send never calls SpiceDB. On a miss the gateway checks SpiceDB once and caches the result; if SpiceDB is unreachable, an uncached check is denied.
+- **One commit per send.** There is no per-channel write batching: with traffic spread over many channels a batch would hold about one message. Postgres still merges the WAL flushes of concurrent commits. The capacity model's peak is 90–230 sends/s at 20k–50k daily users (Database doc §8).
+- **Realtime fan-out is best effort.** In-process on one node; core NATS between nodes once clustered. A lost event is noticed by a `channel_seq` gap, or by the head seqs in the heartbeat (§9.2), and fetched. Correctness never depends on the bus.
+- **Latency estimate (p99, same region, not yet measured):** decode, rate limit and cached authorization < 0.5 ms + encryption of a chat message (microseconds) + one transaction with fsync 2–4 ms + local fan-out < 1 ms ≈ **< 10 ms server-side**, inside the 100 ms target. A KeyCache miss adds one OpenBao round trip to the Dokploy server. Queueing on the one shared vCPU under load is not in this number; `loadgen` measures it from slice 6.1.
 
-### 9.2 Connect, resume, resync
+### 9.2 Connect, resume, resync (ADR 035)
 
-1. The client opens `wss://` and sends `Hello{token, device, protocol v, resume_token?, last_session_seq?}`.
-2. The gateway authenticates (token hash lookup with a small cache) and spawns a `SessionActor` under a partitioned `SessionSup`.
-3. If the resume token is valid and the buffer still covers `last_session_seq`, the server **replays** the buffer and the client shows "Resumed".
-4. Otherwise it sends `Welcome{resync: true}`. The client sends its per-channel `last_seq` cursors, and the server returns deltas from `messaging.channel_events` (7-day window) or a "reload" for older gaps. The client shows "Resynced".
-5. The session subscribes to `user:{me}` and `ws:{id}:activity` for each workspace, and to open channels.
+1. The client opens `wss://` and sends `Hello{session_token, device, client_version, protocol v, resume_token?, last_session_seq?}`.
+2. If the client is older than the minimum supported version, the server answers with that version and a link to the release; the client shows "Update to X" and stops there. Until the first tester build the protocol is v0 and may break; after that, N and N-1 are supported.
+3. The gateway authenticates (token hash lookup with a small cache) and starts a session task.
+4. If the resume token is valid and the buffer still covers `last_session_seq`, the server **replays** the buffer and the client shows "Resumed".
+5. Otherwise it sends `Welcome{resync: true}`, and resync takes **one round trip**. The client sends all its channel cursors (`channel_id`, `last_seq`) in one request. The server compares them with `channel_heads` (held in memory) and returns deltas from `messaging.channel_events` (7-day window), or "reload" for older gaps, **only for channels that changed**. Off-screen channels get just their head and load when opened. The client shows "Resynced".
+6. The session subscribes to `user:{me}` and `ws:{id}:activity` for each workspace, and to open channels. Each channel subscription checks the decision cache (SpiceDB on a miss).
+7. The heartbeat carries the head seqs of subscribed channels, so the client also notices a lost *last* event (a gap is otherwise seen only when a later event arrives).
+
+On one node, every deploy reconnects every client, and replay buffers are in memory, so everyone resyncs at once. One request per client, not one per channel, keeps that storm small: 10k clients × 20 channels would otherwise be 200k range queries.
 
 ### 9.3 Client reconnect policy
 
 Full-jitter exponential backoff (base 250 ms, cap 30 s). An immediate retry happens on network-change events. On `Control.Reconnect{after_ms}` (drain), the client waits a random time in `[0, after_ms]` so thousands of clients do not reconnect at the same moment.
 
-### 9.4 Read-state update
+### 9.4 Read state and unread (ADR 036)
 
-`read.mark` → UserActor (coalesces for 1–2 s, so the last write wins) → single upsert into `readstate.read_states` → publishes `ReadStateUpdated` on `rt.user.{id}`. All of the user's devices clear their badges.
+- `read.mark{channel_id, seq}` → coalesced per user for 1–2 s (the last mark wins) → one upsert into `readstate.read_states` that only moves `last_read_seq` forward → `ReadStateUpdated` to the user's other sessions (in-process; `rt.user.{id}` once clustered). All of the user's devices clear their badges.
+- **Unread** compares `last_read_seq` with `channel_heads.last_message_seq`, which only messages advance. Edits, deletes, reactions and pins don't make a channel unread.
+- **A missing read state means "read up to when you joined"**, so a new member doesn't see every public channel as unread.
+- **Mention counts** increment only `WHERE last_read_seq < $message_seq`, so a late increment for a message already read is dropped. `@everyone` and `@role` mentions are **computed when read**, never written once per member, which matters at the 100k-member design point.
 
 ### 9.5 Erasure (GDPR Art. 17), as a durable workflow job
 
-`dsr.erase` → identity status set to `pending_erasure` and an `erase_user` workflow job enqueued **in the same transaction**. After the grace period the steps run: (1) check legal holds → (2) destroy the user's DEKs in the KeyStore (OpenBao KV) and append to the erasure ledger → (3) tombstone the profile as "Deleted user" → (4) purge search documents → (5) delete attachment objects → (6) revoke sessions → (7) write evidence to the audit log → (8) notify. Every step is idempotent and retried on failure. Progress is visible in the user's privacy screen and in the admin settings.
+`dsr.erase` → identity status set to `pending_erasure` and an `erase_user` workflow job enqueued **in the same transaction**. After the grace period the steps run: (1) check legal holds → (2) destroy the user's wrapped DEKs in Postgres, evict them from the KeyCache, and append to the erasure ledger → (3) tombstone the profile as "Deleted user" → (4) purge search documents and force-expunge them from OpenSearch segments → (5) delete attachment objects → (6) revoke sessions → (7) write evidence to the audit log → (8) notify. Every step is idempotent and retried on failure. Progress is visible in the user's privacy screen and in the admin settings. Backups keep the wrapped DEKs for at most 35 days (ADR 034), and a restore replays the erasure ledger (Database doc §11.4). Removing the person from Kanidm is not designed yet.
+
+### 9.6 Sign-in and join by invite (ADR 027)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant D as kizuna-desktop
+  participant B as System browser
+  participant I as Kanidm
+  participant K as kizuna
+  participant DB as Postgres
+
+  D->>D: start a loopback listener on localhost:<port> · PKCE verifier + state
+  D->>B: open the authorize URL (redirect_uri = http://localhost:<port>/callback)
+  B->>I: sign in (passkey or password)
+  I-->>B: redirect to localhost with code + state
+  B->>D: GET /callback?code&state
+  D->>I: exchange code + PKCE verifier (public client, no secret)
+  I-->>D: ID token
+  D->>K: sign in {id_token, device}
+  K->>K: TokenVerifier: signature (cached keys), issuer, audience, expiry
+  K->>DB: (issuer, subject) → principal_id; first sign-in creates both rows in one transaction (ON CONFLICT)
+  K->>DB: INSERT session (SHA-256 of the token, device)
+  K-->>D: opaque session token → OS keychain
+```
+
+- kizuna's session, not the IdP's token, authenticates the WebSocket (`Hello`). Sessions are long-lived, and revoking one closes its sockets in < 1 s.
+- kizuna re-checks each signed-in user against Kanidm every 10 minutes; a user disabled in Kanidm loses their sessions at the next check. While Kanidm is unreachable the check is skipped and sessions continue (§10). How the check is made (a refresh token held by kizuna, or a lookup by kizuna's service account) is not decided yet.
+- The Kanidm hostnames (`idm-dev.bitbound.app`, `idm.bitbound.app`) are permanent: renaming Kanidm's domain invalidates every enrolled passkey.
+
+**Join by invite.** Kanidm has no self-registration.
+1. A member with permission creates an invite (rate-limited per workspace).
+2. The new person opens it in the desktop app. `invite.accept` (rate-limited per IP) validates it, and kizuna's service account (Kanidm group `idm_people_on_boarding`) creates the Kanidm person.
+3. kizuna gets a one-time enrolment link (a Kanidm credential reset, valid 1 h by default, 24 h at most) and shows it as a link or QR code, or sends it by email. Whether `idm_people_on_boarding` may issue that link, or kizuna needs a further group, is still to be checked against Kanidm.
+4. The person enrols a passkey or password in Kanidm, then signs in as above.
+5. The first sign-in creates the principal; kizuna completes the membership from the accepted invite in the same transaction, which also writes the authz outbox (§9.7).
+
+### 9.7 Permission changes reach SpiceDB (ADR 028)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Admin's request
+  participant DB as Postgres
+  participant Z as Decision cache
+  participant R as Authz relay
+  participant S as SpiceDB
+
+  A->>DB: BEGIN · change membership / role / overwrite / ban · INSERT access.authz_outbox · COMMIT
+  A->>Z: revocation? apply now (deny wins), drop affected subscriptions
+  R->>DB: read authz_outbox in order
+  R->>S: WriteRelationships (TOUCH / DELETE, idempotent)
+  S-->>R: ZedToken
+  R->>DB: store the ZedToken on the workspace or channel (authz_zedtoken)
+  S-->>Z: Watch: changed relationships → invalidate cached decisions
+  Note over Z,S: the next check uses at_least_as_fresh(ZedToken), so a fresh grant is seen
+```
+
+- **Postgres is the authority.** Member lists, exports, audit and joins read Postgres; SpiceDB is a projection used for checks.
+- **Revocations don't wait for SpiceDB.** Kick, ban, role removal and a deny overwrite apply to the decision cache at commit (once clustered, every node gets the deny event over NATS). Grants may lag by the relay's delay, normally milliseconds.
+- **Fail closed.** If SpiceDB is unreachable, cached decisions serve up to their maximum age and anything uncached is denied. The outbox grows, and the relay catches up when SpiceDB returns.
+- **Watch** keeps the cache fresh. If kizuna was away longer than SpiceDB's Watch history (its GC window), the cache is dropped and refilled by fresh checks.
+- **Drift repair.** A nightly reconcile compares Postgres with `ReadRelationships` and repairs differences; `rebuild_spicedb` rebuilds SpiceDB from scratch, also after any Postgres restore. SpiceDB's own Postgres therefore needs no backup.
+- The role-position rule (you can't edit a role at or above your own) stays in application code.
 
 ---
 
@@ -517,28 +591,31 @@ Full-jitter exponential backoff (base 250 ms, cap 30 s). An immediate retry happ
 
 | Failure | Detection | Containment | Recovery | User impact |
 |---|---|---|---|---|
-| Panic in a SessionActor | supervision event | 1 connection | client reconnects and resumes | Blip on one device (< 1 s) |
-| Panic in a ChannelActor | supervision event | 1 channel | transient restart, reload head and tail (< 50 ms) | Sends in that channel delayed ms; clients retry idempotently |
-| Poison message (handler panics on the same input repeatedly) | restart intensity exceeded | channel subtree escalates; the message is quarantined | command rejected with `INVALID`; the offending payload goes to a dead-letter table plus an alert | One message rejected; the channel continues |
-| Slow / stuck handler | watchdog (> 250 ms) | that actor | supervisor restart; metric and alert | Minimal |
+| Panic in a request handler | `catch_unwind` | 1 request | request fails with `INTERNAL`; the panic is logged with its trace | One command fails; the client retries or shows an error |
+| Panic in a session task | `JoinSet` join error | 1 connection | client reconnects and resumes | Blip on one device (< 1 s) |
+| Panic in a long-lived task (presence, relay, consumer) | kameo supervision event | that task | restart with backoff; past the restart limit it stays down and alerts | That function pauses (presence "unknown", a projection lags); chat continues |
+| Poison event (a consumer fails on the same event repeatedly) | attempt count | that consumer | after the maximum attempts the event goes to a dead-letter table plus an alert; the cursor moves on | That projection misses one event until it is replayed |
+| Slow / stuck handler | watchdog (> 250 ms) | none needed | metric and alert; request timeouts bound the wait; **nothing is restarted** | Minimal |
 | Slow client | outbound queue full | that session | `Resync` | That client reloads deltas |
-| Postgres restart / crash (single node) | pool errors, `/readyz` | pools' circuit breakers open | Postgres crash recovery (seconds); pools reconnect with backoff; actors reload | Sends return `UNAVAILABLE`, clients keep them in the offline outbox and retry; no acked data lost. *(Growth: automatic failover to a standby)* |
-| DB overloaded | pool acquire latency SLO | per-context pools | shed low-priority work (search, history depth) | Degraded search and history, chat keeps working |
-| Cluster peer unreachable (multi-node) | transport errors, missed heartbeats | traffic to that peer | after 5 s without heartbeat it is dead → re-placement; its sessions reconnect elsewhere | ≤ 5 s pause for channels it owned |
-| Event consumer stuck or poison event | consumer lag, DLQ count | that projection | supervisor restart; poison event → `DLQ` stream after `max_deliver` | Search or notifications lag; chat unaffected |
-| NATS down or restarting | client reconnect, health check | events and cross-node fan-out | single node: realtime stays in-process, outbox accumulates and relays catch up; cluster: NATS R3 survives one node loss | Single node: none visible. Cluster: cross-node delivery delayed seconds, no loss |
-| Valkey down | pool errors, breaker | L2 cache only | cache-aside falls through to L1 / Postgres; rate limits fall back to per-node limits | Slightly higher latency; nothing breaks |
-| OpenSearch down | health check, breaker | search only | indexer pauses (JetStream keeps events); queries return `UNAVAILABLE`; quick switcher uses its local index | "Search temporarily unavailable"; chat unaffected |
-| OpenObserve down | exporter errors | telemetry only | OTLP exporter buffers (bounded) then drops; `kizuna doctor` and the `kizuna ops` CLI still read live in-process state | Operators lose history for the gap; users unaffected |
-| `kizuna` process crash (OOM, bug) | container restart policy | n/a (single process) | restart < 2 s to ready; actors rebuilt lazily from Postgres; clients reconnect with jitter and resume or resync | 2–5 s "Reconnecting" for everyone; **no acked data lost** |
+| Postgres restart / crash (single node) | pool errors, circuit breaker | the Postgres breaker opens; **sockets stay open**; `/readyz` turns false (no new connections; the container is not restarted, §13) | Postgres crash recovery (seconds); the breaker half-opens and closes; nothing restarts | Sends return `UNAVAILABLE` at once; clients keep them in the offline outbox and retry; no acked data lost. *(Growth: automatic failover to a standby)* |
+| DB overloaded | pool acquire latency SLO | request and background pools are separate | shed low-priority work (search, history depth, background jobs) | Degraded search and history, chat keeps working |
+| OpenBao unreachable | breaker, health check | content keys only; **readiness unaffected** | cached DEKs keep working for the whole outage (in memory, zeroized); Transit calls resume when it returns; alert | Usually none. The first message of an author with no DEK yet in that workspace, and history whose keys aren't cached, get `UNAVAILABLE`. A kizuna restart during the outage starts with an empty KeyCache, and needs OpenBao for its boot secrets unless they come from the environment (§11.2) |
+| SpiceDB unreachable | breaker on the `Authorizer`, relay errors | permission checks only | cached decisions serve up to their maximum age; uncached checks are **denied** (fail closed); the authz outbox grows and the relay catches up; revocations still apply locally | Open channels keep working; opening a channel not checked recently is refused until SpiceDB is back |
+| Kanidm unreachable | sign-in errors, breaker | sign-in only | existing kizuna sessions keep working; the 10-minute re-check is skipped, so a user disabled in Kanidm keeps access until it is back | New sign-ins and invite enrolments fail |
+| NATS down | breaker | events and cross-node fan-out | single node: nothing on the hot path uses it (fan-out is in-process, events go through the Postgres outbox); once JetStream feeds search, indexing pauses and catches up. Cluster: NATS R3 survives one node loss | Single node: none visible. Cluster: cross-node delivery delayed seconds; clients repair gaps from heartbeat head seqs |
+| Valkey down | breaker | L2 cache only | single node: unused. Cluster: cache-aside falls through to L1 / Postgres; rate limits fall back to per-node buckets | Single node: none. Cluster: slightly higher latency |
+| OpenSearch down | health check, breaker | search only | indexer pauses at its cursor; queries return `UNAVAILABLE`; quick switcher uses its local index | "Search temporarily unavailable"; chat unaffected |
+| OpenObserve down | exporter errors | telemetry only | OTLP exporter buffers (bounded) then drops; `kizuna doctor` and the `kizuna ops` CLI still read live in-process state; host alerts come from the Dokploy side (§13) | Operators lose history for the gap; users unaffected |
+| `kizuna` process crash (OOM, bug) | container restart policy | n/a (single process) | restart < 2 s to ready; caches refill lazily from Postgres; clients reconnect with jitter and resync in one round trip (§9.2) | 2–5 s "Reconnecting" for everyone; **no acked data lost** |
 | Memory pressure | RSS vs budget (§12.1) | gateway admission stops new sessions at 85 % of budget; caches shrink; typing/presence shed | automatic as load drops | New connections refused politely (`Control.Reconnect{after_ms}`); existing users unaffected |
-| Disk nearly full | free-space metric | jobs pause; event-log retention tightened | alert; retention/pruning jobs; operator action | Writes refused only at the hard floor (5 %) |
-| *(Growth)* One of N nodes crashes | membership TTL (5 s) | its owned channels and users | leases expire → rendezvous re-placement → new owners claim (epoch+1) | ≤ 5 s pause in affected channels |
-| *(Growth)* Network partition (split brain) | lease loss | stale owner fenced by `owner_epoch` | stale owner steps down on its first failed write | None (no duplicate or out-of-order writes) |
-| Object storage down | health check | uploads and downloads | retry queue; UI shows "uploads unavailable" | Text chat unaffected |
-| OpenBao / KMS unavailable | health check | KeyCache keeps unwrapped DEKs in memory (TTL 1 h, zeroized) | new keys queued; alert | Usually none; new workspaces or members delayed if the outage is long |
-| Bad deploy | `/readyz` fails or the SLO evaluator burns after the deploy | n/a | Dokploy rolls back to the previous image (the image is versioned; migrations are expand-only, so rollback is safe) | Minutes of degradation at worst |
-| Total loss of the app node (disk gone) | external uptime check | n/a | new node, restore Postgres from pgBackRest in SeaweedFS (PITR), replay the erasure ledger, start the app (RTO target < 1 h) | Outage; **≤ 60 s of acked messages at risk** (WAL archive interval) |
+| Disk nearly full | free-space metric, host alert (§13) | jobs pause; event-log retention tightened | alert; retention/pruning jobs; operator action | Writes refused only at the hard floor (5 %) |
+| WAL archiving failing (SeaweedFS or the Dokploy server down) | `pg_stat_archiver` failures, host disk alert (§13) | WAL piles up on the app node's disk | fix the archive target; Postgres archives the backlog | None until the disk fills; then writes stop |
+| Object storage down | health check | uploads and downloads (and the WAL archive, row above) | retry queue; UI shows "uploads unavailable" | Text chat unaffected |
+| *(Growth)* One of N nodes crashes | membership TTL (5 s) | its sessions | its sessions reconnect to other nodes and resync; any node can write any channel | Reconnect blip for that node's users |
+| *(Growth)* Network partition | missed heartbeats | cross-node fan-out | Postgres orders every send, so there are no duplicate or out-of-order seqs; gaps are repaired by resync | Delayed realtime events, never a wrong order |
+| Bad deploy | `/readyz` (Postgres only) fails, or the SLO evaluator burns after the deploy | n/a | Dokploy rolls back to the previous image (the image is versioned; migrations are expand-only, so rollback is safe). Errors raised while a dependency's breaker is open don't count, so an OpenBao or SpiceDB blip never rolls back a good image | Minutes of degradation at worst |
+| Total loss of the app node (disk gone) | external uptime check | n/a | new node; restore Postgres from pgBackRest (PITR, from SeaweedFS or the off-site copy), replay the erasure ledger, rebuild SpiceDB from Postgres, start the app (RTO target < 1 h) | Outage; **≤ 60 s of acked messages at risk** (WAL archive interval) |
+| Loss of the Dokploy server (disk gone) | external uptime check, breakers | supporting services | new server; restore OpenBao from its off-site snapshot (unsealed with the offline keys), Kanidm from its off-site backup, and the SeaweedFS buckets (files, backup repository, erasure ledger) from the off-site copy; rebuild SpiceDB and reindex OpenSearch from Postgres; take a fresh full backup | Chat keeps running on the app node while cached keys and decisions last, but sign-in, uploads and search fail, and WAL archiving stops (row above), so restore within hours. Lost: files and Kanidm enrolments since the last off-site copy (those people enrol again) and telemetry history. **Without the off-site copy the KEK is gone and every stored message is unreadable for good** |
 
 ---
 
@@ -550,46 +627,63 @@ Full-jitter exponential backoff (base 250 ms, cap 30 s). An immediate retry happ
 flowchart LR
   subgraph Internet
     CL[Clients / agents]
+    BR[System browser]
   end
-  subgraph DMZ
-    LB[LB / WAF-lite: rate limits, size limits]
+  subgraph Edge
+    LB["Traefik: TLS, connection caps, size limits"]
   end
-  subgraph App["App zone (mTLS between all services)"]
-    GW[Gateway] --- CORE[Core] --- WRK[Workers]
+  subgraph App["App node (hot path)"]
+    GW["Gateway<br/>(rate limits)"] --- CORE[Core] --- WRK[Workers]
+    NV["NATS · Valkey<br/>(internal only)"]
+    PG[(Postgres)]
     MEDIA["Media sandbox processes<br/>(no network except S3, seccomp)"]
     UNF["Unfurl fetcher<br/>(egress-only, private IPs denied)"]
   end
-  subgraph Data["Data zone (no internet egress)"]
-    PG[(Postgres)] --- S3[(SeaweedFS)]
+  subgraph Dok["Dokploy server"]
+    IDM[Kanidm]
+    SPI["SpiceDB + its Postgres"]
     BAO[OpenBao]
+    S3[(SeaweedFS)]
   end
+  OFF[("Off-site copy")]
   CL -- TLS 1.3 --> LB --> GW
-  App -- mTLS --> Data
+  BR -- TLS 1.3 --> IDM
+  App -- "TLS, per-service credentials<br/>(mTLS once multi-node)" --> Dok
+  S3 -. rclone .-> OFF
 ```
 
 ### 11.2 Controls
 
 | Area | Design |
 |---|---|
-| **Transport** | TLS 1.3 only (rustls). Internal mTLS with certificates issued by OpenBao PKI (short-lived, 24 h) |
-| **Service identity** | NATS: per-node credentials (NKeys/JWT), TLS, an account per environment with least-privilege subject permissions. Valkey: ACL user per environment, TLS, no `KEYS`/`FLUSHALL`. OpenSearch: security plugin, TLS, a role scoped to `kizuna-*` indices. DB: a role per context |
-| **Configuration and secrets** (slice 0.4) | Config files hold secret *names* only. Secrets resolve by name: environment variable → **OpenBao KV v2** (AppRole login at startup, read, token revoked) → secrets-dir files (dev only). `[deployment] mode = "prod"` refuses to boot with PIN login on, any secret read from disk, OpenBao unreachable, or plain HTTP to a remote host, listing every violation at once. `kizuna config` and `/diagz` show each secret's *source*, never its value |
-| **Content encryption** | Envelope encryption. A **KEK** lives in OpenBao Transit and never leaves it. **DEKs** are AES-256-GCM, one per `(workspace, author)`, wrapped by the KEK and stored in the **KeyStore** (OpenBao KV v2 at the design point; Database doc §5.9). Ciphertext uses a random 96-bit nonce, and the **AAD binds ciphertext to its location** (`channel_id‖message_id‖key_id`), so a ciphertext cannot be swapped between rows |
-| **KeyCache** | Unwrapped DEKs are held in memory only, `zeroize`d on drop, with a 1 h TTL, and never logged or serialised |
-| **Crypto-shredding** | Destroying a DEK makes every copy of that content unreadable, including backups and search shards (re-derived). Database doc §11 covers how erasure survives backup restores |
+| **Transport** | TLS 1.3 only (rustls) at the edge. The app node reaches services on the Dokploy server over TLS with per-service credentials. Internal mTLS with certificates from OpenBao PKI is deferred until there is more than one node (ADR 034). Where WebSocket TLS terminates (Traefik or kizuna) is ADR 037 (proposed) |
+| **Service identity** | NATS: **internal only in prod** (no Traefik route, no listener on the internet, monitoring port closed; dev publishes only its WebSocket listener, behind credentials, ADR 032), one user per role with least-privilege subject permissions (ADR 032). Valkey: internal only, ACL user, no `KEYS`/`FLUSHALL`. OpenSearch: security plugin, TLS, a role scoped to `kizuna-*` indices. SpiceDB: reached only by kizuna, with a preshared key. Kanidm: kizuna's service account is only in `idm_people_on_boarding`. DB: one runtime role for the server (ADR 033); per-context roles for human and tool readers |
+| **Configuration and secrets** (slice 0.4) | Config files hold secret *names* only. Secrets resolve by name: environment variable → **OpenBao KV v2** (AppRole login at startup, read, token revoked) → secrets-dir files (dev only). **Secrets are static and read once at boot** (ADR 034), so a running node never needs OpenBao for them; a node that starts while OpenBao is unreachable can get them only from the environment. Dynamic DB credentials are deferred until there is more than one node. `[deployment] mode = "prod"` refuses to boot with any secret read from disk or plain HTTP to a remote host, listing every violation at once. `kizuna config` and `/diagz` show each secret's *source*, never its value |
+| **Content encryption** | Envelope encryption. A **KEK** lives in OpenBao Transit and never leaves it. **DEKs** are AES-256-GCM, one per `(workspace, author)`, wrapped by the KEK. **Each wrapped DEK is stored in Postgres**, written in the transaction that first needs it, so keys and data share one backup and one recovery point (ADR 034; Database doc §5.9). A history page loads its keys in one query and unwraps them with one Transit batch call. Ciphertext uses a random 96-bit nonce, and the **AAD binds ciphertext to its location** (`channel_id‖message_id‖key_id`), so a ciphertext cannot be swapped between rows |
+| **KeyCache** | Unwrapped DEKs are held in memory only, `zeroize`d on drop, with a 1 h TTL that does not expire them while OpenBao is unreachable, and never logged or serialised. Erasure evicts them |
+| **Crypto-shredding** | Destroying a wrapped DEK makes that content unreadable wherever it is stored as ciphertext. Backups keep the wrapped DEK for at most 35 days (no monthly full backups, ADR 034), and a restore replays the erasure ledger (Database doc §11.4). OpenSearch keeps plaintext in its segments until they merge, so an erasure force-expunges deleted documents; that window is documented |
 | **FIPS** | aws-lc-rs has a FIPS 140-3 validated mode. A build feature `fips` is used for deployments that require it |
-| **AuthN (dev)** | Username + PIN, Argon2id at the OWASP baseline (m = 19 MiB, t = 2, p = 1) on the blocking pool behind a semaphore of 2. The worst case is about 40 MB of RAM, even during a login storm. Lockout and rate limits apply. **Prod refuses PIN auth** |
-| **AuthN (prod, Phase 16)** | Passkeys (WebAuthn), password + TOTP, OIDC/SAML SSO, SCIM |
-| **Sessions** | 256-bit random opaque tokens. Only `SHA-256(token)` is stored. Bound to a device. Idle and absolute expiry. Revocation pushes `SessionRevoked` and closes sockets in < 1 s |
-| **AuthZ** | Hot path: permission bitfields evaluated in memory from `Arc<PermissionSnapshot>`, sub-microsecond. Admin, compliance and agent policies use Cedar (declarative, testable, auditable). Deny by default; every handler calls the `Authorizer` |
+| **AuthN** | **Kanidm** (OIDC) from day one (ADR 027). The desktop is a public client with PKCE and a loopback redirect (§9.6); passkeys and passwords live in Kanidm, never in kizuna. Joining is by invite. `principal_id` (UUIDv7) is the only key anything references; `(issuer, subject)` maps to it. The `TokenVerifier` port has a fake implementation for tests and `--dev`. MFA policy and corporate SSO (upstream OIDC; Kanidm has no SAML) are Kanidm configuration |
+| **Sessions** | Issued by kizuna after the OIDC sign-in: 256-bit random opaque tokens; only `SHA-256(token)` is stored. Bound to a device. Idle and absolute expiry. Re-checked against Kanidm every 10 minutes. Revocation pushes `SessionRevoked` and closes sockets in < 1 s |
+| **AuthZ** | **SpiceDB** (ADR 028), with Postgres as the authority and the authz outbox keeping SpiceDB in step (§9.7). Decisions are cached per (principal, channel), and every command is checked against that cache, so no message calls SpiceDB. Revocations apply locally at commit; if SpiceDB is unreachable, uncached checks are denied. The role-position rule stays in application code. Admin, compliance and agent rules are SpiceDB permissions or application code (Cedar dropped, ADR 029). Deny by default; every handler calls the `Authorizer` |
+| **Rate limits** | Token buckets in the gateway (§8), in place before the URL is public |
 | **Input safety** | Protobuf size limits per field. Markdown is parsed into an AST server-side, so we never render HTML. File type sniffing, no SVG rendering. Unfurl SSRF guard |
-| **Audit** | Every security-relevant action → `AuditWriter` (hash chain per stream) → `audit.events` (INSERT-only role). Chain heads are anchored every 5 min to object storage with object lock (WORM). `tools/audit-verify` runs daily |
-| **Secrets** | Nothing in env files in prod. OpenBao agent injects short-lived DB credentials (dynamic secrets) |
-| **Logs** | `Sensitive<T>` wrapper redacts in `Debug`/`Display`. Message content and PINs are never logged. Logs contain IDs, not names |
+| **Audit** | Every security-relevant action → audit writer (hash chain per stream) → `audit.events` (INSERT-only role). Chain heads are anchored every 5 min to object storage with object lock (WORM). `tools/audit-verify` runs daily |
+| **Offline keys and backups** | The OpenBao seal key, root token and recovery keys are kept offline (ADR 034). Backups keep 35 days and are copied off-site; the copy is mandatory before real data (§14) |
+| **Logs** | `Sensitive<T>` wrapper redacts in `Debug`/`Display`. Message content and tokens are never logged. Logs contain IDs, not names |
 | **Supply chain** | `cargo-deny` (licences, advisories, bans), `cargo-vet`, SBOM (CycloneDX) per release, reproducible builds, `cosign` signatures, Trivy image scans, distroless non-root read-only containers |
-| **Client** | Local DB encrypted with SQLCipher, key in the OS keychain, wiped on logout or revoke. Signed auto-updates (ed25519). No telemetry content beyond crash signatures, opt-in |
+| **Client** | Local DB encrypted with SQLCipher, key in the OS keychain, wiped on logout or revoke. Signed auto-updates (ed25519); until they exist, the minimum-version handshake (ADR 035) turns away clients that are too old. No telemetry content beyond crash signatures, opt-in |
 | **Break-glass** | Emergency admin access requires two people, is time-boxed and fully audited, with an alert to the security channel |
-| **Residency** | A workspace is pinned to a **cell** (region). Its data, backups, keys and processing stay in that cell |
+| **Residency** | *(Growth stage 6, ADR 014 proposed.)* A workspace is pinned to a **cell** (region). Its data, backups, keys and processing stay in that cell |
+
+### 11.3 Ports for identity, authorization and events
+
+| Port | Purpose | Implementations |
+|---|---|---|
+| `TokenVerifier` | OIDC token → principal: signature, issuer, audience, expiry; `(issuer, subject)` → `principal_id` | Kanidm (OIDC); a fake for tests and `--dev` |
+| `Authorizer` | `check(subject, permission, resource, consistency)` and `lookup_resources`, behind the decision cache | SpiceDB (client generated from `authzed/api` with tonic); in-memory for unit tests; contract tests against `spicedb serve-testing` |
+| `RelationshipSink` | Applies the authz outbox to the authorization store, in order and idempotently | SpiceDB `WriteRelationships` (`TOUCH` / `DELETE`); in-memory for unit tests |
+| `EventBus` | Domain events to consumers, each with its own cursor | Postgres outbox first; NATS JetStream from search (12.2) or clustering |
 
 ---
 
@@ -597,45 +691,53 @@ flowchart LR
 
 ### 12.1 Design point: memory budgets
 
-**App node: 1 vCPU / 2 GB (hot path).** Enforced by configuration and checked by the small-box load test (slice 15.1, CI with `--cpus=1 --memory=2g`).
+**App node: 1 vCPU / 2 GB (hot path).** Enforced by configuration and checked by the small-box load test (CI with `--cpus=1 --memory=2g`; `loadgen` from slice 6.1). The figures are budgets and estimates until that test measures them.
 
 | Component | RAM budget | How it is held to budget |
 |---|---|---|
-| OS + container runtime + Dokploy agent + Traefik | ~350 MB | n/a (measured) |
-| PostgreSQL 18 | ~400 MB | `shared_buffers = 224MB`, `work_mem = 4MB`, `max_connections = 40` (Database doc §7) |
-| NATS + JetStream | ~64 MB | `max_memory_store: 32MB`, file storage for streams, `max_file_store: 2GB` |
-| Valkey (L2 cache) | ~150 MB | `maxmemory 128mb`, `maxmemory-policy allkeys-lfu`, no persistence (cache only) |
+| OS + container runtime + Dokploy agent + Traefik (idle) | ~350 MB | n/a (measured) |
+| Traefik, per WebSocket connection it terminates | ~70–100 KB each (estimate): 0.35–0.5 GB at 5k connections, 0.7–1 GB at 10k | Does not fit; see below (ADR 037) |
+| PostgreSQL 18 | ~430 MB | `shared_buffers = 256MB`, `work_mem = 4MB`, `max_connections = 40` (Database doc §7) |
+| NATS + JetStream (internal only) | ~64 MB | `max_memory_store: 32MB`, file storage for streams, `max_file_store: 2GB`; little traffic until search (12.2) or clustering |
+| Valkey (internal only) | ~150 MB | `maxmemory 128mb`, `maxmemory-policy allkeys-lfu`, no persistence; unused until clustering, so it stays far below its cap |
 | **kizuna** (the whole server) | **≤ 650 MB** at 10k connections | breakdown below |
-| Page cache / headroom | ~386 MB | Postgres relies on it |
+| Page cache / headroom | ~356 MB | Postgres relies on it |
+
+**Traefik in the WebSocket path doesn't fit.** Without the Traefik connection row the node adds up to about 1.64 GB. Holding 10k WebSockets in Traefik as well adds 0.7–1 GB (estimate), more than the headroom; even 5k connections would use up the headroom. So the 10k-connection budget assumes kizuna terminates TLS itself (rustls) or Traefik passes TCP through. ADR 037 proposes this, and the first `loadgen` measurements (6.1) decide it. If kizuna terminates TLS, each session also holds TLS state, which is not yet measured.
 
 | kizuna item | Budget |
 |---|---|
-| Sessions: 10k × ≤ 20 KB (4 KB socket buffers each way, bounded outbound queue, shared `Arc` frames in replay buffers) | ≤ 200 MB |
-| Active ChannelActors (tail cache ≤ 200 messages, hibernate after 10 min idle) | ≤ 120 MB |
-| UserActors, WorkspaceActors, permission snapshots | ≤ 80 MB |
-| **L1 cache (moka)**: tokens, profiles, placement, unfurls, KeyCache | ≤ 64 MB (hard weight limit) |
-| Argon2 (2 × 19 MiB) + image child process (separate, capped at 128 MB) | ≤ 40 MB (+128 MB child) |
+| Sessions: 10k × ≤ 20 KB (4 KB socket buffers each way, bounded outbound queue, replay buffers holding shared payloads); plus TLS state if kizuna terminates TLS | ≤ 200 MB |
+| Recent-message caches for active channels (≤ 200 messages each, LRU by weight; optional, ADR 031) | ≤ 120 MB |
+| Permission decision cache, per-user state (read-mark coalescing, notification prefs), presence | ≤ 80 MB |
+| **L1 cache (moka)**: tokens, profiles, unfurls, KeyCache, per-user "channels I can see" | ≤ 64 MB (hard weight limit) |
 | Runtime, allocator, misc | ≤ 60 MB |
+| Image decoding child process (separate, only while decoding) | +128 MB cap, outside the kizuna process |
 
-**Shared replay frames:** a fan-out event is encoded **once** into an `Arc<[u8]>` frame. Every session's queue and replay buffer hold a pointer to it, not a copy. That keeps per-connection memory under 20 KB.
+**Shared payloads:** a fan-out event's payload is encoded **once** into an `Arc<[u8]>`. Each session adds its own small header (its `session_seq` differs per session) and writes both with one vectored write. Queues and replay buffers hold a pointer to the payload, not a copy. That keeps per-connection memory under 20 KB.
 
-**CPU on one core:** the hot path is decode → route → batch → one commit → encode once → write to N sockets. Background work (jobs, indexing, reconciliation) runs at lower priority behind semaphores and pauses when CPU is above 70 %.
+**CPU on one core:** the hot path is decode → rate limit → cached authorization → encrypt → one transaction → encode the payload once → write to N sockets. The same core also runs Postgres, NATS, Valkey and (unless ADR 037 changes it) Traefik's TLS. CPU is not yet budgeted per component; `loadgen` measures it from 6.1. Background work (jobs, indexing, reconciliation) runs at lower priority behind semaphores and pauses when CPU is above 70 %.
 
-**Dokploy server: 4 GB RAM / 1.5 vCPU in total** (the actual server). Hard caps from `deploy/dokploy/*.compose.yml`:
+**Dokploy server: 12 GB RAM / 2 vCPU, 96 GB disk** (already large enough for Kanidm and SpiceDB, so no resize; ADR 016). Hard caps from `deploy/dokploy/*.compose.yml`, one set per environment; "in use" was measured on the dev set, idle, on 2026-12-04:
 
-| Compose service | Container | RAM cap | CPU cap |
-|---|---|---|---|
-| (Dokploy itself) | dokploy, its Postgres and Redis, Traefik | ~700 MB (measured at setup) | n/a |
-| `kizuna-vault` | OpenBao 2.7.3 | 192 MB | 0.10 |
-| `kizuna-storage` | SeaweedFS 4.56 (`weed server -s3`, leveldb index) | 384 MB | 0.20 |
-| `kizuna-infra` | OpenSearch 3.10.1 (heap 512 MB) | 1 GB | 0.60 |
-| | OpenObserve 1.2.0 (memory cache 96 MB) | 384 MB | 0.25 |
-| | NATS 2.15.3 + JetStream (`GOMEMLIMIT` 100 MiB) | 128 MB | 0.15 |
-| | Valkey 9.2.1 (`maxmemory 96mb`) | 160 MB | 0.15 |
-| **Total caps** | | **~2.9 GB** | 1.45 (caps, not reservations) |
-| OS + page cache headroom | | ~1.1 GB | n/a |
+| Compose service | Container | RAM cap | In use | CPU cap |
+|---|---|---|---|---|
+| (Dokploy itself) | dokploy, its Postgres and Redis, Traefik | n/a | ~700 MB | n/a |
+| `kizuna-vault` | OpenBao 2.7.3 | 192 MB | 72 MB | 0.10 |
+| `kizuna-storage` | SeaweedFS 4.56 (`weed server -s3`, leveldb index) | 384 MB | 155 MB | 0.20 |
+| `kizuna-infra` | OpenSearch 3.10.1 (heap 512 MB) | 1 GB | 900 MB | 0.60 |
+| | OpenObserve 1.2.0 (memory cache 96 MB) | 384 MB | 300 MB | 0.25 |
+| | NATS 2.15.3 + JetStream (`GOMEMLIMIT` 100 MiB) | 128 MB | 5 MB | 0.15 |
+| | Valkey 9.2.1 (`maxmemory 96mb`) | 160 MB | 3 MB | 0.15 |
+| `kizuna-db` | PostgreSQL 18.7 (`shared_buffers` 128 MB) | 512 MB | 23 MB | 0.50 |
+| `kizuna-authz` | SpiceDB 1.57.1 (`GOMEMLIMIT` 200 MiB, caches pinned) | 256 MB | 25 MB | 0.30 |
+| | SpiceDB's own PostgreSQL 18.7 (`track_commit_timestamp = on`) | 256 MB | 75 MB | 0.20 |
+| `kizuna-identity` | Kanidm 1.12.2 | 256 MB | 41 MB | 0.25 |
+| **Total caps, one environment** | | **~3.5 GB** (+ Dokploy) | ~2.3 GB | 2.7 (caps, not reservations) |
 
-**Production on this same 4 GB server** additionally needs PostgreSQL 18 (~400 MB) and `kizuna` (~500 MB). That leaves only ~200 MB of headroom, which is too tight for safe operation. Before going live, either give the server **6 GB or more**, or move `kizuna` + Postgres to their own node (the "app node" layout above).
+A prod set beside the dev set brings the caps to about 7.7 GB of the 12 GB, leaving ~4 GB for the OS and page cache.
+
+**Production should get its own app node.** Today everything, prod included, runs on this one server (owner decision 2026-12-04), so one disk holds the data, its backups and the KEK. That is acceptable only with the mandatory off-site copy (ADR 034); a separate app node remains the target and needs no change to the compose files.
 
 ### 12.1.1 Growth roles (only when needed)
 
@@ -646,40 +748,40 @@ flowchart LR
 | worker | job and event backlog | job latency SLO burning |
 | agents | agent connections | as soon as external agents are enabled in production (isolation) |
 
-### 12.2 Membership: NATS KV
+### 12.2 Membership: NATS KV (with clustering)
 
-Each node writes `nodes.{node_id}` (roles, version, address) into the NATS KV bucket `kizuna_nodes` every 1 s with a 5 s TTL, and watches the bucket. That gives a live member list with no extra consensus system. On a single node the bucket simply has one key.
+With clustering (15.5), each node writes `nodes.{node_id}` (roles, version, address) into the NATS KV bucket `kizuna_nodes` every 1 s with a 5 s TTL, and watches the bucket. That gives a live member list with no extra consensus system. A single node runs none of this.
 
 ### 12.3 What NATS carries
 
-| Pattern | Subjects / buckets | Used for |
-|---|---|---|
-| **JetStream streams** (durable) | `evt.{context}.…`, `AUDIT`, `DLQ` | Domain events between contexts, audit pipeline, dead letters (Database doc §9) |
-| **Core pub/sub** (fast, best effort) | `rt.ch.{channel_id}`, `rt.ws.{workspace_id}.activity`, `rt.user.{principal_id}`, `rt.presence.{ws}.{shard}` | Realtime fan-out between nodes, presence, typing |
-| **Request / reply** | `cmd.node.{node_id}` | Routing commands to the node that owns a channel or user |
-| **KV buckets** | `kizuna_nodes` (TTL 5 s), `kizuna_owners` (TTL 10 s), `kizuna_config`, `kizuna_flags` | Membership, ownership leases, live config, feature flags |
-| **Cache invalidation** | `cache.inval.{kind}` | Tells every node to drop L1 entries (§12.6) |
-| **Ops stream** | `ops.>` (JetStream, 1 h) | `kizuna ops` CLI: supervision events, metrics snapshots, job events |
+NATS is internal only, with one user per role and subject permissions (ADR 032). On one node it carries nothing on the hot path.
 
-### 12.4 Ownership, routing and fan-out
+| Pattern | Subjects / buckets | Used for | From |
+|---|---|---|---|
+| **JetStream streams** (durable) | `evt.{context}.…`, `AUDIT`, `DLQ` | Domain events between contexts, audit pipeline, dead letters (Database doc §9) | the first high-volume consumer (search, 12.2) or clustering; before that the Postgres outbox serves `EventBus` |
+| **Core pub/sub** (fast, best effort) | `rt.ch.{channel_id}`, `rt.ws.{workspace_id}.activity`, `rt.user.{principal_id}`, `rt.presence.{ws}.{shard}` | Realtime fan-out between nodes, presence, typing | clustering |
+| **Request / reply** | `cmd.node.{node_id}` | Node-to-node commands, only if a router is adopted (§12.4) | clustering, if needed |
+| **KV buckets** | `kizuna_nodes` (TTL 5 s), `kizuna_config`, `kizuna_flags` | Membership, live config, feature flags | clustering |
+| **Cache invalidation** | `cache.inval.{kind}`, deny events | Tells every node to drop L1 entries and cached permission decisions (§12.6) | clustering |
+| **Ops stream** | `ops.>` (JetStream, 1 h) | `kizuna ops` CLI across nodes | clustering |
 
-- **Placement:** rendezvous (highest-random-weight) hashing of `channel_id` (or `user_id`, `workspace_id`) over live `core` nodes gives the preferred owner. Adding or removing a node moves only ~1/N of the keys.
-- **Claim:** the owner creates the KV key `own.ch.{id}` in `kizuna_owners` (create-if-absent, TTL 10 s, renewed every 3 s), then increments `channel_heads.owner_epoch` in Postgres. The KV lease gives fast agreement, and the DB epoch is the **fence** against split brain.
-- **Routing:** gateways keep a placement cache. Commands go to `cmd.node.{owner}` over NATS request/reply. A `WRONG_OWNER` reply refreshes the cache and retries once.
-- **Fan-out:** the ChannelActor publishes once to `rt.ch.{id}`. Each gateway node subscribes to `rt.ch.{id}` **once**, ref-counted by its local viewers, and fans out in memory. Bus traffic is O(gateway nodes), not O(sessions). Within a single node the in-process PubSub short-circuits NATS entirely.
-- **Unread indicators** for channels you are not viewing come from tiny `rt.ws.{id}.activity` events, so we never push full messages to every member of a huge community.
+### 12.4 Fan-out and placement (with clustering)
+
+- **Order needs no owner.** Postgres sequences each channel (ADR 031), so any node can accept a send for any channel. Nothing needs ownership or a fence for correctness.
+- **Fan-out:** after commit, the node that handled the send publishes once to `rt.ch.{id}`. Each gateway node subscribes to `rt.ch.{id}` **once**, ref-counted by its local viewers, and fans out in memory. Bus traffic is O(gateway nodes), not O(sessions). On a single node the in-process broadcast hub does this and NATS is not involved.
+- **Placement is optional** and decided at 15.5. Rendezvous hashing of `channel_id` over live nodes, with KV leases and a router, would only improve cache affinity (recent messages, typing). Adopt it only if measurements show the caches need it.
+- **Unread indicators** for channels you are not viewing come from tiny `ws:{id}:activity` events, so we never push full messages to every member of a huge community.
 - **Large communities:** the member list and presence are **range-subscribed** (only visible rows), as Discord does.
-- **Rebalancing:** after a topology change, actors whose owner moved finish their batch, release the lease and stop. The new owner claims lazily on the next message.
 
 ### 12.5 Data tier scaling
 
 | Stage | Trigger | Action |
 |---|---|---|
-| 0 | **Design point** | One node, 1 vCPU / 2 GB: `kizuna` + Postgres co-located; WAL archived to SeaweedFS |
+| 0 | **Design point** | One node, 1 vCPU / 2 GB: `kizuna` + Postgres co-located; WAL archived to SeaweedFS and copied off-site |
 | 1 | CPU > 70 % sustained or RAM budget exceeded | **Scale up** the same node (2–4 vCPU / 4–8 GB) and raise the concurrency settings. No architecture change |
 | 2 | RPO 0 required, or Postgres competes with the app | Move Postgres to its own small node and add a **synchronous standby** (RPO 0, automatic failover with Patroni) |
-| 3 | One app node is not enough | 2+ `kizuna` nodes (same binary), 3-node NATS cluster (JetStream R3), Valkey replica, epoch-fenced ownership (§12.2–12.4). History reads go to replicas when `replica_lsn ≥ required` |
-| 4 | Write IOPS > 60 % sustained or `messages` > ~1 TB | Move `messaging` to its own Postgres cluster. The per-context schemas make this a configuration change |
+| 3 | One app node is not enough | 2+ `kizuna` nodes (same binary), 3-node NATS cluster (JetStream R3), Valkey L2 with a replica, NATS membership and cache invalidation (§12.2–12.4, §12.6); dynamic DB credentials and internal mTLS from OpenBao (ADR 034). Any node writes any channel (ADR 031). History reads go to replicas when `replica_lsn ≥ required` |
+| 4 | Write IOPS > 60 % sustained or `messages` > ~1 TB | Move `messaging` to its own Postgres cluster. Per-context schemas make the data move simple; transactions that span `messaging` and other modules must be split first (ADR 033) |
 | 5 | A single messaging cluster saturates | **Citus**: distribute the `messaging` tables by `channel_id` across worker nodes (co-located, so a channel's history stays on one node), behind the `MessageStore` port |
 | 6 | Multi-region / residency | **Cells**: an independent full stack per region. A tiny global directory maps `workspace → cell` |
 
@@ -687,36 +789,39 @@ Each node writes `nodes.{node_id}` (roles, version, address) into the NATS KV bu
 
 ### 12.6 Caching architecture
 
-**Goal:** serve hot reads from memory, keep Postgres for truth, and never serve stale permissions.
+**Goal:** serve hot reads from memory, keep Postgres for truth, and never serve a revoked permission.
 
 ```mermaid
 flowchart LR
-  REQ[Command / query] --> A{Owned by an actor?}
-  A -- yes --> ACT["L0: actor state<br/>(single writer, always fresh)"]
-  A -- no --> L1["L1: moka (in-process)<br/>µs · per node"]
-  L1 -- miss --> L2["L2: Valkey (shared)<br/>~0.2 ms · all nodes"]
+  REQ[Command / query] --> DC["Decision cache<br/>(principal, channel) · per node"]
+  DC -- miss --> SPI[(SpiceDB)]
+  REQ --> L1["L1: moka (in-process)<br/>µs · per node"]
+  L1 -- miss --> L2["L2: Valkey (shared)<br/>with clustering"]
   L2 -- miss --> PG[(PostgreSQL 18)]
-  PG -- fill --> L2 -- fill --> L1
+  L1 -- "miss (one node)" --> PG
+  PG -- fill --> L1
   W[Writes] --> PG
-  W -- "after commit: cache.inval.* (NATS)" --> L1
-  W -- "after commit: DEL / SET" --> L2
+  W -- "after commit: drop local entries;<br/>cache.inval.* over NATS once clustered" --> L1
+  W -- "revocation at commit (deny wins)" --> DC
+  SPI -- "Watch: changed relationships" --> DC
 ```
 
 | Level | What lives there | Consistency | Bound |
 |---|---|---|---|
-| **L0: actor state** | ChannelActor (channel head, **last 200 messages**, so the first history page never hits the DB), WorkspaceActor (`PermissionSnapshot`, members, roles), UserActor (read states, notification prefs) | **Always fresh**: the actor is the single writer | Hibernation after 10 min idle |
-| **L1: moka** (per node) | Session-token → principal (30 s), principal profiles / display names (5 min), channel → workspace / placement (until invalidated), link unfurls, KeyCache (DEKs, 1 h, zeroized) | Invalidated by `cache.inval.*` on NATS; TTL as a safety net | 64 MB weight limit, TinyLFU eviction |
-| **L2: Valkey** (shared) | Sessions (for cross-node auth), **rate-limit buckets** (cluster-wide), presence snapshots, idempotency keys (24 h), hot query results (member list pages, channel lists, pins, unread counts), unfurl cache, search "recent" results, OpenSearch query cache keys | Cache-aside with versioned keys (`v{schema}:{kind}:{id}:{version}`); writers `DEL`/`SET` after commit | `maxmemory 128mb`, `allkeys-lfu`, no persistence |
-| **Encode-once frames** | Each fan-out event encoded once and shared by every recipient | Immutable | Freed after delivery |
+| **Permission decisions** (per node) | (principal, channel) → allowed permissions, from SpiceDB `check`; per-user "channels I can see" from `LookupResources` (the search filter) | Revocations applied locally at commit (deny wins); everything else invalidated by SpiceDB Watch; a maximum age as a safety net; reads after a grant use `at_least_as_fresh` with the stored ZedToken (ADR 028) | Weight limit; dropped whole after a Watch gap |
+| **Recent messages** (optional, ADR 031) | The last ≤ 200 messages of active channels, so the first history page rarely hits the DB | Updated after commit (and from `rt.ch` events once clustered); a cache, never the sequencer | LRU by weight |
+| **L1: moka** (per node) | Session-token → principal (30 s), principal profiles / display names (5 min), channel → workspace, link unfurls, KeyCache (DEKs, 1 h, zeroized; kept while OpenBao is unreachable) | Dropped after commit by local writers (and by `cache.inval.*` once clustered); every entry has a TTL as a safety net | 64 MB weight limit, TinyLFU eviction |
+| **L2: Valkey** (with clustering) | Sessions (for cross-node auth), **rate-limit buckets** (cluster-wide), presence snapshots, hot query results (member list pages, channel lists, pins, unread counts), unfurl cache, search "recent" results, OpenSearch query cache keys | Cache-aside with versioned keys (`v{schema}:{kind}:{id}:{version}`); writers `DEL`/`SET` after commit | `maxmemory 128mb`, `allkeys-lfu`, no persistence |
+| **Shared payloads** | Each fan-out event's payload encoded once and shared by every recipient; a small per-session header is added at write time | Immutable | Freed after delivery |
 | **Postgres** | `shared_buffers` + OS page cache; monthly partitions keep hot data small | Native | §12.1 |
 | **Client** | Encrypted SQLite cache + in-memory stores; images by content hash | `channel_seq` deltas | ~500 MB disk |
 
 **Rules**
-1. **No plaintext user content in Valkey.** Only IDs, counters, metadata, and ciphertext with its `key_id`. Decrypted text exists only in process memory (L0/L1) and on the client.
-2. **Permissions are never cached with a TTL.** They are pushed: a role or overwrite change rebuilds the `PermissionSnapshot` in the WorkspaceActor and broadcasts `cache.inval.perm.{workspace}`, so a revoke takes effect on every node within milliseconds.
-3. **Stampede protection:** moka `get_with` coalesces concurrent misses, Valkey fills take a short lock key (`SET NX PX 2000`), and TTLs get ±10 % jitter.
-4. **Fail open to the database:** if Valkey is down, reads go L1 → Postgres and rate limits fall back to per-node buckets (§10).
-5. **Observable:** hit ratio, evictions, fill latency and memory for every cache kind feed the OpenObserve **Cache** dashboard.
+1. **No plaintext user content in Valkey.** Only IDs, counters, metadata, and ciphertext with its `key_id`. Decrypted text exists only in process memory and on the client.
+2. **Revoked permissions never linger.** Revocations reach the decision cache at commit, before SpiceDB has them; Watch invalidates everything else; each decision also has a maximum age. Once clustered, deny events also go to other nodes over NATS, and a lost one is still bounded by the maximum age.
+3. **Stampede protection:** moka `get_with` coalesces concurrent misses; with Valkey, fills take a short lock key (`SET NX PX 2000`); TTLs get ±10 % jitter.
+4. **Data caches fail open to the database; permissions fail closed.** If Valkey is down, reads go L1 → Postgres and rate limits fall back to per-node buckets. If SpiceDB is down, uncached checks are denied (§10).
+5. **Observable:** hit ratio, evictions, fill latency and memory for every cache kind (including the decision cache) feed the OpenObserve **Cache** dashboard.
 
 ## 13. Observability
 
@@ -728,39 +833,42 @@ flowchart LR
   NATS[NATS /varz /jsz] -. sampled by kizuna, re-exported over OTLP .-> APP
   PG[(Postgres pg_stat_*)] -. sampled by kizuna .-> APP
   VK[(Valkey INFO)] -. sampled by kizuna .-> APP
+  HOST["Host checks (Dokploy side or an OpenObserve agent)<br/>OOM kills · disk · pg_stat_archiver"] -- "independent of kizuna" --> OO
   OO --> UI["Dashboards · log search · trace explorer · alerts"]
-  APP -- "ops stream (NATS)" --> CLI["kizuna CLI<br/>(doctor, ops, jobs, dlq)"]
+  APP -- "live state" --> CLI["kizuna CLI<br/>(doctor, ops, jobs, dlq)"]
 ```
 
 | Signal | Implementation |
 |---|---|
 | **Wiring** (`platform/telemetry`, slice 0.3) | Application code uses only `tracing`. The `kizuna-telemetry` crate connects it to stdout and to OpenTelemetry 0.33 → OTLP/HTTP (protobuf) → OpenObserve (`/api/<org>/v1/{traces,logs,metrics}`, basic auth resolved like every secret: env → OpenBao → secrets dir). Configured by `[telemetry]` and `[openobserve]`. One blocking HTTP client shared by the three exporters; exporters start before and flush after the Tokio runtime |
-| **Traces** | `tracing` spans → `tracing-opentelemetry`. Every HTTP request gets a server span that **continues the caller's W3C `traceparent`** and returns its trace ID in `x-trace-id`; the desktop sends a `traceparent` on every request, so a click opens that exact trace. Later, trace context travels **inside actor messages** (`Envelope<M>{ ctx, msg }`), NATS headers, outbox rows and job rows, so one trace follows client → gateway → channel → DB → NATS → consumer → OpenSearch. **Head-sampled** (parent-based, `sample_ratio`; 1.0 in dev). Tail sampling ("all errors and slow requests, 5 % of the rest") needs a collector in front of OpenObserve; revisit when volume requires it. Span events are not recorded: events travel once, as logs |
-| **Metrics** | OpenTelemetry metrics API → OTLP push every `metrics_interval_secs`. Now: `http.server.request.duration` (route *template*, method, status) and `process.cpu.utilization` / `process.memory.usage`. Planned: golden signals per command; **actor metrics** (mailbox depth, processing time, restarts, live counts); gateway; DB pools and `pg_stat_io`; NATS (stream and consumer lag, from `/jsz`); Valkey (hit ratio, memory); OpenSearch (index lag, query latency); jobs. **No `/metrics` endpoint** (ADR 025). **No exemplars yet:** the Rust OpenTelemetry SDK (0.33) does not record them, so a metric point cannot name its trace. Request ↔ trace ↔ log correlation goes through the trace ID on spans and logs; the request's own duration is on its span |
+| **Traces** | `tracing` spans → `tracing-opentelemetry`. Every HTTP request gets a server span that **continues the caller's W3C `traceparent`** and returns its trace ID in `x-trace-id`; the desktop sends a `traceparent` on every request, so a click opens that exact trace. Later, trace context travels **inside in-process messages** (`Envelope<M>{ ctx, msg }`), NATS headers, outbox rows and job rows, so one trace follows client → gateway → DB → outbox → consumer → OpenSearch. **Head-sampled** (parent-based, `sample_ratio`; 1.0 in dev). Tail sampling ("all errors and slow requests, 5 % of the rest") needs a collector in front of OpenObserve; revisit when volume requires it. Span events are not recorded: events travel once, as logs |
+| **Metrics** | OpenTelemetry metrics API → OTLP push every `metrics_interval_secs`. Now: `http.server.request.duration` (route *template*, method, status) and `process.cpu.utilization` / `process.memory.usage`. Planned: golden signals per command; **task metrics** (queue depth, handler time, slow handlers, panics, restarts of long-lived tasks), circuit-breaker state per dependency, **authz** (decision-cache hit ratio, authz relay lag, Watch lag); gateway; DB pools and `pg_stat_io`; NATS (stream and consumer lag, from `/jsz`); Valkey (hit ratio, memory); OpenSearch (index lag, query latency); jobs. **No `/metrics` endpoint** (ADR 025). **No exemplars yet:** the Rust OpenTelemetry SDK (0.33) does not record them, so a metric point cannot name its trace. Request ↔ trace ↔ log correlation goes through the trace ID on spans and logs; the request's own duration is on its span |
 | **Logs** | `tracing` events. Stdout: compact text (ANSI only on a terminal). OpenObserve: OTLP log records carrying the active `trace_id` and `span_id`, so OpenObserve's "View trace" / "View logs" links work in both directions |
 | **Redaction** | By field name (`password`, `pin`, `secret`, `token`, `authorization`, `cookie`, `email`, `phone`, `api_key`, …; whole words, so `pin_hash` is caught and `spinner` is not), applied on **all three paths**: the stdout formatter, a span processor (span and span-event attributes) and a log processor (log attributes). `kizuna_config::Secret` prints `[redacted]`. Message text is not inspected: secrets must never be interpolated into messages |
 | **Dashboards and alerts** | OpenObserve dashboards and alerts, **kept as code** in `deploy/openobserve/` (`dashboards/`, `alerts/`) and applied by `kizuna doctor --apply-observability`. SLO burn-rate alerts: delivery p99 < 100 ms, send success ≥ 99.9 %, connect success ≥ 99.9 % |
-| **`kizuna` CLI** (operators, audited) | The *live* view and actions: `kizuna doctor`, `kizuna ops tree` / `nodes` / `placement` / `events`, `kizuna jobs …`, `kizuna dlq replay`. It works even if OpenObserve is down, because it reads the NATS ops stream and in-process ring buffers. Chaos is not here: it stays dev/staging tooling (`tools/chaos` + Toxiproxy) |
-| **Health and diagnostics** | `/livez`, `/readyz` (dependencies healthy and not draining; state *changes* are logged, steady state is silent), `/diagz` (version, uptime, live CPU/RSS, telemetry link template; shown in the desktop Diagnostics panel) |
+| **`kizuna` CLI** (operators, audited) | The *live* view and actions: `kizuna doctor`, `kizuna ops tree` / `events` (`nodes` once clustered), `kizuna jobs …`, `kizuna dlq replay`. It works even if OpenObserve is down, because it reads in-process state and ring buffers (and the NATS ops stream once clustered). Chaos is not here: it stays dev/staging tooling (`tools/chaos` + Toxiproxy) |
+| **Health and diagnostics** | `/livez` (the process is up; the container health check uses it, so a dependency outage never restarts kizuna), `/readyz` (**Postgres reachable and not draining**, nothing else, ADR 034; it gates deploys and new connections; state *changes* are logged, steady state is silent), `/diagz` (version, uptime, live CPU/RSS, telemetry link template; shown in the desktop Diagnostics panel) |
+| **Host-level monitoring** | Infrastructure metrics sampled by kizuna vanish exactly when kizuna is down or crash-looping. So host alerts (OOM kills, disk space, container restarts, `pg_stat_archiver` failures, since WAL archiving to a down SeaweedFS fills the app node's disk) come from the Dokploy side or an OpenObserve agent, not from kizuna |
 | **Resilience** | Exporters use bounded batch queues (2,048 spans / 2,048 log records) and a 5 s HTTP timeout; when full, new telemetry is dropped. If OpenObserve is unreachable, requests are unaffected (verified: sub-millisecond `/readyz` with OpenObserve down) and shutdown stays bounded (3 s). Telemetry never blocks or slows the app |
 
 ## 14. Deployment and operations
 
 - **Dev:**
-  - On the Mac: Postgres.app **18.7** (`createdb kizuna_dev`), plus `brew install nats-server valkey` (`nats-server -js`). The installed Redis 8 also works as the dev cache.
-  - On Dokploy (shared dev infrastructure): OpenSearch, OpenObserve, OpenBao and SeaweedFS, with an `kizuna-dev` index prefix, org, namespace and bucket.
+  - On Dokploy (shared dev infrastructure, **public**: `<svc>-dev.bitbound.app` over HTTPS or TLS, each service behind its own credentials, so every laptop and the dev server share one state): Postgres (`kizuna-db`), OpenSearch, OpenObserve, OpenBao, SeaweedFS, NATS (WebSocket), Kanidm (`idm-dev.bitbound.app`) and SpiceDB, with a `kizuna-dev` database, index prefix, org, namespace and bucket. Valkey is never public. Dev holds no real data (the data gate, ROADMAP).
+  - On the Mac: `brew install nats-server valkey` (`nats-server -js`) for a local NATS and cache; the installed Redis 8 also works. Postgres.app **18.7** only for working offline.
   - `kizuna doctor` checks every dependency and version, and `just dev` runs the server plus the desktop client.
-  - Local cluster test: `just cluster 3` starts three `kizuna serve` processes against the same Postgres and NATS.
+  - Local cluster test (with clustering, 15.5): `just cluster 3` starts three `kizuna serve` processes against the same Postgres and NATS.
 - **Prod (Dokploy):**
-  - App node: a compose app with `kizuna` (distroless, ~25 MB), `nats` (official image + `deploy/nats.conf`) and `valkey` (official image + `deploy/valkey.conf`), plus Postgres 18 (Dokploy-managed or native).
-  - Dokploy server: the `kizuna-vault`, `kizuna-storage` and `kizuna-infra` compose services from `deploy/dokploy/`. Traefik (from Dokploy) terminates TLS and proxies the WebSocket. The container restart policy is `unless-stopped`, with memory limits matching §12.1.
-- **Release pipeline:** build (reproducible, static musl) → test (including the 1 vCPU / 2 GB load test) → SBOM → sign (cosign) → image push → Dokploy deploy → `/readyz` gate → automatic rollback to the previous image if readiness or the SLO evaluator fails within 10 minutes.
+  - App node: a compose app with `kizuna` (distroless, ~25 MB), `nats` (official image + `deploy/nats.conf`) and `valkey` (official image + `deploy/valkey.conf`), plus Postgres 18 (Dokploy-managed or native). NATS and Valkey are **internal only**: no Traefik route, no published port, one NATS user per role with subject permissions, monitoring port closed (ADR 032).
+  - Dokploy server: the `kizuna-vault`, `kizuna-storage`, `kizuna-infra`, `kizuna-db`, `kizuna-authz` (SpiceDB with its own Postgres) and `kizuna-identity` (Kanidm, `idm.bitbound.app`, with its own TLS certificate behind Traefik) compose services from `deploy/dokploy/`. In prod only Kanidm has a hostname; every other service is reached on the private network, and by an operator through an SSH tunnel to loopback-only ports (`just tunnel`). Traefik (from Dokploy) terminates TLS and proxies the WebSocket for now (ADR 037 proposes kizuna-side TLS or TCP passthrough). The container restart policy is `unless-stopped`, with memory limits matching §12.1.
+- **Backups (ADR 034):** pgBackRest keeps 35 days of PITR in SeaweedFS, with no monthly full backups. OpenBao raft snapshots and Kanidm's backups are kept as well; OpenBao changes rarely, so a snapshot also follows each `kizuna keys rotate-kek`. Everything is copied off-site with rclone to a second provider (to be chosen); the copy is mandatory before real data. The OpenBao seal key, root token and recovery keys are kept offline. SpiceDB's datastore is not backed up: it is rebuilt from Postgres. One restore drill runs before testers get real accounts.
+- **Release pipeline:** build (reproducible, static musl) → test (including the 1 vCPU / 2 GB load test) → SBOM → sign (cosign) → image push → Dokploy deploy → `/readyz` gate (Postgres only) → automatic rollback to the previous image if readiness or the SLO evaluator fails within 10 minutes. **A dependency blip must not roll back a good image:** errors raised while a dependency's breaker is open (OpenBao, SpiceDB, Kanidm, NATS, Valkey, OpenSearch) don't count toward the rollback decision.
 - **Graceful shutdown (per node):**
   1. `/readyz` goes false, so the LB stops sending new connections.
   2. Sessions get `Control.Reconnect{after_ms: 0–30 000 jittered}` and drain.
-  3. ChannelActors flush batches and stop. The node marks itself `draining` in NATS KV, so peers re-place its channels immediately.
+  3. In-flight requests finish (a send is one transaction). Once clustered, the node marks itself `draining` in NATS KV.
   4. Job workers stop fetching and finish or time out their running jobs; unfinished jobs return to the queue.
-  5. Outbox relays flush, JetStream consumers ack in-flight messages, the node deletes its membership key, and the process exits.
+  5. The outbox relay, the authz relay and the event consumers save their cursors; once clustered, the node deletes its membership key. The process exits.
 - **Migrations:** expand → deploy → contract, never locking DDL (`squawk` in CI). Migrations run as a job before the rollout.
 - **Runbooks:** one per failure-table row (§10). Each is exercised in quarterly game days.
 
@@ -778,7 +886,7 @@ flowchart TB
   end
   subgraph Net["Sync thread (dedicated Tokio runtime)"]
     SE[SyncEngine] --> BE{Backend}
-    BE --> LIVE[LiveBackend: WebSocket, resume, backoff]
+    BE --> LIVE[LiveBackend: WebSocket, version handshake, resume, backoff]
     BE --> MOCK[MockBackend: scripted data + fault injection]
     SE --> LS[(LocalStore: SQLite + SQLCipher)]
     SE --> OB[Offline outbox]
@@ -791,6 +899,9 @@ flowchart TB
 - **Rendering performance:** variable-height virtual list with measured-height caching. Message bodies are pre-parsed into a render AST off the main thread. Images are decoded off-thread and cached by size.
 - **Offline-first:** recent channels are cached locally, so the app opens instantly from cache and then syncs deltas by `channel_seq`. Commands made offline wait in the outbox (idempotency keys make replay safe).
 - **Failure isolation in the client:** a panic in the sync engine is caught, the engine restarts (the same supervision idea, applied client-side), and the UI shows "Reconnecting". The UI never crashes because the network did.
+
+- **Sign-in:** the app opens the system browser at Kanidm and receives the result on a loopback listener (`http://localhost:<port>/callback`), as an OAuth2 public client with PKCE and no secret (RFC 8252, ADR 027). It trades the ID token for a kizuna session token, kept in the OS keychain (§9.6). The app never handles a password.
+- **Version handshake:** `Hello` carries the client version. A client below the server's minimum shows "Update to X" with a link to the release (ADR 035), so old builds stop cleanly before a self-updater exists.
 
 ### 15.2 Evaluation: do we need a local-first sync engine (ElectricSQL and similar)?
 
@@ -816,7 +927,7 @@ flowchart TB
 | Requirement | Off-the-shelf sync engines | Our protocol |
 |---|---|---|
 | **Server-held encryption keys** (crypto-shredding, Database doc §11.4) | Row-sync engines replicate *stored rows*, which hold **ciphertext** the client cannot decrypt. We would have to give clients the DEKs, which would break crypto-shredding and the threat model, or store plaintext, which would break compliance | Server decrypts per request after the permission check |
-| **Permission model** (role bitfields + channel overwrites + private membership + timeouts) | Shape `WHERE` clauses and sync rules cannot express our evaluator. We would need an authorising proxy in front of every shape, duplicating the Access context | `Authorizer` on every command and subscription |
+| **Permission model** (SpiceDB relationships: roles, channel overwrites, private membership, timeouts) | Shape `WHERE` clauses and sync rules cannot express our evaluator. We would need an authorising proxy in front of every shape, duplicating the Access context | `Authorizer` on every command and subscription |
 | **Realtime latency** | Path is commit → WAL → logical replication → sync service → client, which adds hops and seconds of jitter under load | commit → in-process fan-out → socket (≈ ms) |
 | **Ephemeral data** (typing, presence) | Not in the database, so a second realtime channel is needed anyway | Same socket |
 | **Rust / GPUI client** | Mostly TypeScript SDKs; we would reimplement the client protocol in Rust | Native Rust |
@@ -849,7 +960,7 @@ flowchart TB
 | TLS | rustls + the OS trust store via `rustls-platform-verifier` |
 | Assets | fonts (Inter, JetBrains Mono: SIL OFL 1.1), icons (Lucide: ISC) and Fluent translations embedded at compile time |
 | Secrets | OS keychain through `keyring` (Keychain / Credential Manager / Secret Service) |
-| Updates | self-update: download the new binary, verify its **ed25519 signature**, atomically swap, relaunch. Release channels: stable / beta |
+| Updates | self-update: download the new binary, verify its **ed25519 signature**, atomically swap, relaunch. Release channels: stable / beta. Until the updater exists, the minimum-version handshake in `Hello` tells old clients to update (ADR 035) |
 | Targets | macOS (universal aarch64 + x86_64), Windows (x86_64, aarch64), Linux (x86_64, aarch64) |
 | Size / memory targets | < 40 MB on disk, < 250 MB RAM with 5 workspaces open |
 
@@ -862,17 +973,19 @@ flowchart LR
   LLM[Agent / MCP host] -- "MCP over streamable HTTP<br/>OAuth 2.1 bearer = grant token" --> AGW
   subgraph AGW[Agent gateway role]
     T[Tool registry<br/>generated from proto descriptors]
-    AS[AgentSession actor per connection]
+    AS[Agent session task per connection]
     AP[Approval broker]
   end
-  AS -- "Command{principal=agent, on_behalf_of=user, grant}" --> ROUTER[Same Router as human sessions]
-  ROUTER --> AUTH{user perms ∩ grant scopes}
+  AS -- "Command{principal=agent, on_behalf_of=user, grant}" --> CMD[Same command path as human sessions]
+  CMD --> AUTH{"SpiceDB: user's permission & grant scope<br/>(expiring relationships)"}
   AUTH -->|sensitive| AP --> UI[User's GPUI client: approve / deny]
   AUTH -->|ok| CTX[Contexts]
 ```
 
 - Built with **rmcp** (Apache-2.0). Tools are **generated from the proto Command catalogue**, so there is no separate API to maintain. Channel events are exposed as MCP resources with subscriptions.
-- Agents are principals with their own rate limits, their own supervision subtree and their own deployment role. A misbehaving agent cannot starve human traffic.
+- **Grants are SpiceDB relationships (ADR 029).** A grant is a set of expiring relationships for the agent. A permission is allowed only where the user has it **and** the grant covers it, an intersection (`&`) in the schema. SpiceDB enforces the expiry, and revoking a grant deletes its relationships through the authz outbox (§9.7).
+- **How MCP clients register is an open question.** The MCP authorization spec expects clients to register with the authorization server; as far as we know, Kanidm has no dynamic client registration. Pre-registered clients, kizuna issuing grant tokens itself, or another option is to be decided before Phase 19.
+- Agents are principals with their own rate limits, their own task set and their own deployment role. A misbehaving agent cannot starve human traffic.
 - Every agent action is audited as `agent X on behalf of user Y under grant Z`.
 
 ---
@@ -882,28 +995,39 @@ flowchart LR
 | ADR | Decision | Status |
 |---|---|---|
 | 001 | Modular monolith with roles, not microservices | Accepted |
-| 002 | kameo (built-in OTP supervision, bounded mailboxes) + thin own `kernel`; ractor fallback | Accepted |
+| 002 | kameo (built-in OTP supervision, bounded mailboxes) + thin own `kernel`; ractor fallback | Narrowed by ADR 030 (2026-12-04): kameo only for long-lived stateful tasks; most kernel parts deferred to clustering |
 | 003 | Protobuf over WebSocket; one Command catalogue for UI, bots and agents | Accepted |
-| 004 | Postgres as system of record; per-context schemas and roles | Accepted |
-| 005 | Single-writer ChannelActor + DB epoch fencing for per-channel order | Accepted |
-| 006 | Realtime fan-out on core NATS (best effort) + `channel_seq` repair | Accepted |
-| 007 | Transactional outbox → NATS JetStream for domain events | Accepted |
+| 004 | Postgres as system of record; per-context schemas and roles | Accepted; runtime roles, pools and outboxes consolidated by ADR 033 |
+| 005 | ~~Single-writer ChannelActor + DB epoch fencing for per-channel order~~ | Superseded by ADR 031 (2026-12-04) |
+| 006 | Realtime fan-out on core NATS (best effort) + `channel_seq` repair | Amended by ADR 032: in-process fan-out on one node, core NATS once clustered; gap repair also via head seqs in the heartbeat (ADR 035) |
+| 007 | Transactional outbox → NATS JetStream for domain events | Amended by ADR 032: outbox behind an `EventBus` port; JetStream from the first high-volume consumer (search, 12.2) or clustering |
 | 008 | **Apalis** (+ apalis-postgres) for durable jobs behind a `JobQueue` port (Oban model); Underway / graphile_worker fallbacks | Accepted, with a spike in slice 2.7 |
 | 018 | fastwebsockets for the WebSocket hot path (axum for plain HTTP) | Accepted |
-| 009 | Application-level envelope encryption with DEK per (workspace, author) for crypto-shredding | Accepted |
+| 009 | Application-level envelope encryption with DEK per (workspace, author) for crypto-shredding | Accepted; key custody changed by ADR 034 (wrapped DEKs in Postgres) |
 | 010 | Open-source-only stack with a licence register and CI enforcement | Accepted |
 | 011 | Threads are channels | Accepted |
 | 012 | ~~Snowflake 64-bit IDs~~ superseded by ADR 020 (UUIDv7) | Superseded |
 | 013 | Not E2EE by default (compliance features need server-side access) | Accepted; revisit |
 | 014 | Cells for multi-region and data residency | Proposed (growth stage 6) |
 | 015 | No off-the-shelf local-first sync engine; own protocol; CRDTs only where merging edits is the point: composer drafts across devices (Loro, ADR 026) and future collaborative docs | Accepted |
-| 016 | App node 1 vCPU / 2 GB runs the hot path (`kizuna`, Postgres, NATS, Valkey); OpenSearch and OpenObserve run on the Dokploy server | Accepted |
+| 016 | App node 1 vCPU / 2 GB runs the hot path (`kizuna`, Postgres, NATS, Valkey); OpenSearch and OpenObserve run on the Dokploy server | Accepted; the Dokploy server (12 GB / 2 vCPU) already fits Kanidm and SpiceDB (ADRs 027, 028), and for now it is the only machine, so it also runs prod's Postgres and kizuna until an app node exists. NATS and Valkey are internal only and off the readiness path (ADR 032) |
 | 017 | Reuse existing infrastructure: local Postgres 18 (dev), OpenBao and SeaweedFS on Dokploy | Accepted |
 | 019 | **Single clusterable server binary** (`kizuna`) and **single client binary** (`kizuna-desktop`); infrastructure services run alongside (Postgres, NATS, Valkey, OpenSearch, OpenObserve) | Accepted |
-| 021 | Two-level cache: L1 in-process (moka) + L2 Valkey, invalidated over NATS | Accepted |
+| 021 | Two-level cache: L1 in-process (moka) + L2 Valkey, invalidated over NATS | Amended by ADR 032: L1 only on one node; Valkey L2 and NATS invalidation from clustering (15.5) |
 | 022 | OpenSearch for search (Tantivy embedded only for `--dev` / fallback) | Accepted |
 | 023 | OpenObserve as the single-container observability backend (OTLP). The in-app System Console was dropped on 2026-12-04: OpenObserve (dashboards, alerts), Dokploy (deploys, restarts) and the `kizuna` CLI (live state, job and DLQ actions) cover operations, so the chat client carries no devops UI | Accepted |
 | 024 | **Own UI kit (`client/ui-kit`); GPUI Kit not adopted.** Evaluated 2026-12-03: GPUI Kit 0.12 (Longbridge, Apache-2.0) pins the same `gpui-pre =0.3.15`, passes our licence/advisory policy, and has 75+ components. Rejected because (1) its theme expresses colours, fonts and radius but not our depth system (layered elevation, rim light, tactile states) or motion system (springs, choreography), so the defining parts of the design language would fight the library; (2) adopting it ties our GPUI upgrades to its release cadence; (3) owning the components keeps the design language, accessibility and performance (100k-message lists) fully under our control. Cost accepted: we build text input (IME, selection), virtual lists, menus/popovers, dialogs and focus handling ourselves | Accepted |
 | 020 | PostgreSQL 18 minimum; UUIDv7 keys everywhere (replaces ADR 012 Snowflake) | Accepted |
 | 026 | **Rich text: Notion-style editor on proven crates, own GPUI view.** The composer and all text fields share one model (`client/rich-text`, no GPUI) and one view (`ui-kit::text_editor`). The document is a **Loro** rich text: one text, inline marks, block types as marks on line breaks (Quill-style), mentions as object characters; Loro was chosen over yrs for its richer mark semantics (expand rules per mark), Unicode/UTF-8 position APIs, cursor-restoring undo and snapshot/merge, which also make drafts sync across devices (6.4). Paste reads HTML with **html5ever** and markdown with **pulldown-cmark**; the clipboard's HTML flavour comes from **arboard** (GPUI's clipboard is text-only). Markdown converts as you type and markers disappear (WYSIWYG); `/` commands, the selection toolbar and the mention picker come in slice 1.5. Rejected: a home-grown document core (large, already solved) and visible-marker editing | Accepted |
 | 025 | **OpenObserve is the only observability backend: no Prometheus or Grafana path.** Every signal (traces, logs, metrics) is pushed over OTLP to OpenObserve; dashboards and alerts live in OpenObserve, as code. Consequences: no `/metrics` scrape endpoint and no Prometheus exporter crates (they would also pull `prometheus` + protobuf 3 onto the 1 vCPU / 2 GB node); infrastructure services do not expose Prometheus endpoints either (OpenBao's `prometheus_retention_time` removed). Metrics from NATS, Postgres, Valkey and OpenBao are sampled by `kizuna` through their own APIs (`/jsz`, `pg_stat_*`, `INFO`, `sys/metrics?format=json`) and re-exported over OTLP. Grafana-family components (Loki, Tempo, Mimir, Alertmanager) are not used | Accepted |
+| 027 | **Identity: Kanidm (OIDC) from day one; replaces PIN auth.** Decided 2026-12-04. Kanidm (MPL-2.0) on Dokploy at **`idm-dev.bitbound.app`** (dev) and **`idm.bitbound.app`** (prod); these names are permanent, because renaming Kanidm's domain invalidates every enrolled passkey. The desktop app is an OAuth2 **public client with PKCE and a localhost redirect** (RFC 8252): it opens the system browser and ships no secret. Our own `principal_id` (UUIDv7) is the only key anything references; `identity.external_identities (issuer, subject) → principal_id` maps OIDC identities (first login creates both rows in one transaction, `ON CONFLICT`), so changing the IdP means new rows, not foreign-key changes. Never key on `sub`, email or username (`preferred_username` is the SPN and changes on rename). After the OIDC login kizuna issues **its own opaque session** (only `SHA-256(token)` stored), which keeps sockets long-lived and revocation < 1 s; kizuna re-checks the user against Kanidm every 10 min (the IdP-side revocation delay). Kanidm has **no self-registration**: joining is by invite: `invite.accept` makes kizuna's service account (Kanidm group `idm_people_on_boarding`) create the person and hand back a one-time enrolment link (passkey or password, set in Kanidm). Port `TokenVerifier` (OIDC token → principal) with a fake implementation for tests and `--dev`. Kanidm needs its own TLS certificate behind Traefik. Corporate SSO later uses Kanidm's upstream OIDC; SAML is not offered (Kanidm has none) | Accepted |
+| 028 | **Authorization: SpiceDB from day one; Postgres stays the authority.** Decided 2026-12-04. SpiceDB (Apache-2.0, Zanzibar) on Dokploy with its own small Postgres (`track_commit_timestamp = on`, needed by Watch). Memberships, roles, overwrites, bans and timeouts are written to Postgres, and the same transaction writes `access.authz_outbox`; one relay applies it in order to SpiceDB with idempotent `TOUCH`/`DELETE` and stores the returned **ZedToken** on the workspace or channel (`authz_zedtoken text`) for `at_least_as_fresh` reads. SpiceDB is therefore a **rebuildable projection** (nightly reconcile against `ReadRelationships`; `rebuild_spicedb` job) and needs no backup of its own. **No SpiceDB call per message:** the gateway checks when a session subscribes to a channel and caches the decision per (principal, channel); Watch and local deny events invalidate it. **Revocations (kick, ban, role removal, deny overwrite) take effect locally at commit**, before SpiceDB has them; grants may lag. SpiceDB unreachable: cached decisions keep serving for a bounded time, anything uncached is denied (fail closed). The permission model (Discord-style: `@everyone` → roles → member, deny before allow) is the schema in `contracts/authz/schema.zed`, validated in CI against `spicedb serve-testing`; the role-position rule (you can't edit a role at or above your own) stays in application code. Search's "channels I can see" is `LookupResources`, cached per user. Port `Authorizer` (`check`, `lookup_resources`) and `RelationshipSink`, with an in-memory implementation for unit tests. The Rust client is generated from the `authzed/api` protos with tonic. Replaces the whole-workspace `Arc<PermissionSnapshot>` as the source of decisions | Accepted |
+| 029 | **Cedar dropped.** With SpiceDB (ADR 028), Cedar would be a second policy engine. Agent grants ("the user's permissions ∩ the grant's scopes") are a SpiceDB intersection (`&`) with expiring relationships; admin and compliance rules are SpiceDB permissions or application code | Accepted |
+| 030 | **Small runtime first.** Decided 2026-12-04. Slice 2.1 builds: tokio tasks with `catch_unwind`, `JoinSet`, bounded channels, an in-process broadcast hub and graceful shutdown. **kameo** supervises only long-lived stateful tasks (with restart limits). **Dependencies (Postgres, NATS, OpenBao, SpiceDB) get circuit breakers, not supervision**: a dependency's failure never restarts the gateway or drops sockets. The watchdog records slow handlers as metrics and never restarts anything (on one shared vCPU, restarts under load feed the overload). Registry, partitioned supervisors, hibernation, the location-transparent router and leases are deferred to clustering (15.5) | Accepted |
+| 031 | **Postgres sequences each channel.** Decided 2026-12-04. The send transaction runs `UPDATE channel_heads SET last_seq = last_seq + 1, last_message_seq = … RETURNING last_seq`; the row lock gives total order per channel on any number of stateless nodes, with no leases, fencing or routing. The idempotency row is inserted **first** (`ON CONFLICT DO NOTHING RETURNING`), and the message only for a key that was new; a repeated key returns the stored result. **`seq` is the only order**: history pages on `(channel_id, seq)`, which is unique. A ChannelActor, where kept, is a cache (recent messages, typing), never the sequencer. Supersedes ADR 005 | Accepted |
+| 032 | **Events and infrastructure behind ports, added at their first consumer.** Decided 2026-12-04. Domain events go through an `EventBus` port; the first implementation is the Postgres outbox read by consumers with a cursor each. JetStream comes with the first high-volume consumer (search, 12.2) or clustering. On one node realtime fan-out is in-process; core NATS carries it once clustered. **NATS and Valkey stay deployed but internal only** (never through Traefik or on the internet; one NATS user per role with subject permissions) and are **not** readiness dependencies. Valkey L2 and NATS cache invalidation come with clustering | Accepted; amended 2026-12-04: **"internal only" applies to prod.** The dev environment is public so every laptop shares one state: each dev service (Postgres included, NATS by WebSocket only) has a `-dev` hostname with TLS and its own credentials; Valkey stays internal there too. Prod: only Kanidm has a hostname; operators use an SSH tunnel to loopback-only ports |
+| 033 | **One runtime role, one pool, one outbox.** Schemas per context and module boundaries in Rust stay; the monolith uses one runtime DB role, one or two pools, one outbox and one relay, and may use transactions across modules. Per-context roles remain for human and tool readers (with RLS). Split again only if a context moves to its own database (stage 4) | Accepted |
+| 034 | **Key custody and backups.** Decided 2026-12-04. The KEK stays in OpenBao Transit; each **wrapped DEK is stored in Postgres**, written in the transaction that first needs it, so keys and data share one backup and one recovery point. A history page loads its keys in one query and unwraps them with one Transit batch call; unwrapped DEKs stay cached (zeroized) while OpenBao is unreachable. Backups: **35 days of PITR, no monthly full backups** (so a shredded key can't outlive its erasure by more than 35 days), plus a **mandatory off-site copy** (second provider; to be chosen). The OpenBao seal key, root token and recovery keys are kept offline. **Readiness depends on Postgres only.** Static secrets read at boot until there is more than one node (dynamic DB credentials and internal mTLS deferred). Crypto-shredding granularity stays per (workspace, author) | Accepted |
+| 035 | **Protocol evolution and resync.** The protocol stays at **v0, with breaking changes allowed, until the first tester build**; from then on N and N-1 are supported and `buf breaking` runs in CI. `Hello` carries the client version; the server answers with the minimum supported version, and an older client shows "update to X" with a link to the release. **Resync in one round trip**: the client sends all its channel cursors; the server compares them with `channel_heads` and returns deltas only for channels that changed (off-screen channels load lazily). The heartbeat carries head seqs of subscribed channels, so a lost *last* event is noticed too | Accepted |
+| 036 | **Unread and mentions.** Unread compares `read_states.last_read_seq` with `channel_heads.last_message_seq` (messages only, not edits or reactions). A missing read state means "read up to when you joined". Mention counts increment only `WHERE last_read_seq < $message_seq`. `@everyone` and `@role` mentions are computed when read, never written once per member | Accepted |
+| 037 | **TLS termination for WebSockets.** Traefik in the WebSocket path costs roughly 70–100 KB per connection (estimate). Proposed: kizuna terminates TLS itself (rustls), or Traefik passes TCP through. Decide with the first `loadgen` measurements (6.1) | Proposed |
