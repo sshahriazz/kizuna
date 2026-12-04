@@ -1423,7 +1423,7 @@ mod tests {
         assert_eq!(walk(&view, cx, "shift-f6"), s(SIDEBAR, "channel:ideas"));
 
         // ⌘. opens the right panel and goes into it; F6 includes it.
-        cx.simulate_keystrokes("cmd-.");
+        cx.simulate_keystrokes("secondary-.");
         cx.run_until_parked();
         assert!(sizes(&view, cx).right_open);
         assert_eq!(region(&view, cx), DETAILS);
@@ -1532,7 +1532,7 @@ mod tests {
         assert_eq!(key(&view, cx, "f6"), "composer");
 
         // ⌘⇧D opens it over the main pane and goes into it; Esc closes it.
-        cx.simulate_keystrokes("cmd-shift-d");
+        cx.simulate_keystrokes("secondary-shift-d");
         cx.run_until_parked();
         assert!(view.read_with(cx, |v, _| v.sidebar_peek()));
         assert_eq!(region(&view, cx), SIDEBAR);
@@ -1556,7 +1556,7 @@ mod tests {
         activate(cx, "enter");
         assert!(view.read_with(cx, |v, _| v.sidebar_peek()));
         // The right panel opens full width.
-        cx.simulate_keystrokes("cmd-.");
+        cx.simulate_keystrokes("secondary-.");
         cx.run_until_parked();
         assert_eq!(
             width(cx, "details"),
@@ -1591,15 +1591,15 @@ mod tests {
         assert!(!sizes(&view, cx).sidebar_collapsed);
         assert_eq!(width(cx, "sidebar"), Some(SIDEBAR_MAX));
         // ⌘⇧D collapses and restores too.
-        cx.simulate_keystrokes("cmd-shift-d");
+        cx.simulate_keystrokes("secondary-shift-d");
         cx.run_until_parked();
         assert!(width(cx, "sidebar").is_none());
-        cx.simulate_keystrokes("cmd-shift-d");
+        cx.simulate_keystrokes("secondary-shift-d");
         cx.run_until_parked();
         assert_eq!(width(cx, "sidebar"), Some(SIDEBAR_MAX));
 
         // The right panel's splitter is on its left edge: ← widens it.
-        cx.simulate_keystrokes("cmd-.");
+        cx.simulate_keystrokes("secondary-.");
         cx.run_until_parked();
         tab_to(&view, cx, "splitter:Details");
         key(&view, cx, "left");
@@ -1680,7 +1680,7 @@ mod tests {
             tab_to(&view, cx, "splitter:Sidebar");
             key(&view, cx, "home");
             key(&view, cx, "right");
-            cx.simulate_keystrokes("cmd-.");
+            cx.simulate_keystrokes("secondary-.");
             cx.run_until_parked();
             tab_to(&view, cx, "splitter:Details");
             key(&view, cx, "left");

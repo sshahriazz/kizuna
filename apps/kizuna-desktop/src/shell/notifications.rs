@@ -210,7 +210,7 @@ mod tests {
     #[gpui::test]
     fn the_inbox_opens_what_it_points_at(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
-        cx.simulate_keystrokes("cmd-shift-i");
+        cx.simulate_keystrokes("secondary-shift-i");
         cx.run_until_parked();
         assert_eq!(view.read_with(cx, |v, _| v.route()), Route::Inbox);
         assert!(cx.debug_bounds("notifications.inbox:populated").is_some());

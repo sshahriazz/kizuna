@@ -241,7 +241,7 @@ mod tests {
     #[gpui::test]
     fn settings_open_and_close_by_keyboard(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
-        cx.simulate_keystrokes("cmd-,");
+        cx.simulate_keystrokes("secondary-,");
         cx.run_until_parked();
         assert_eq!(
             view.read_with(cx, |v, _| v.page()),

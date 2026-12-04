@@ -439,16 +439,20 @@ fn keybindings_search_rebind_and_reset(cx: &mut TestAppContext) {
         view.read_with(cx, |v, _| v.recording()),
         Some("kit.text-bigger")
     );
-    key(cx, "cmd-shift-b");
+    key(cx, "secondary-shift-b");
     assert_eq!(view.read_with(cx, |v, _| v.recording()), None);
     assert_eq!(
         cx.update(|_, cx| shortcuts::display(cx, "kit.text-bigger"))
             .as_deref(),
-        Some("⇧⌘B")
+        Some(if cfg!(target_os = "macos") {
+            "⇧⌘B"
+        } else {
+            "Ctrl+Shift+B"
+        })
     );
     assert!(view.read_with(cx, |v, _| v.shown()[0].changed));
     // It works at once.
-    key(cx, "cmd-shift-b");
+    key(cx, "secondary-shift-b");
     assert_eq!(cx.update(|_, cx| appearance::text_percent(cx)), 110);
 
     // Reset.

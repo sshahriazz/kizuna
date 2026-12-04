@@ -539,7 +539,7 @@ pub(super) mod tests {
     #[gpui::test]
     fn the_threads_inbox_opens_a_thread(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
-        key(&view, cx, "cmd-shift-a");
+        key(&view, cx, "secondary-shift-a");
         assert_eq!(view.read_with(cx, |v, _| v.route()), Route::Threads);
         assert!(
             focused(&view, cx).starts_with("thread:"),
@@ -552,7 +552,10 @@ pub(super) mod tests {
     #[gpui::test]
     fn the_dm_list_opens_conversations(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
-        assert_eq!(key(&view, cx, "cmd-shift-k"), "field:Find a conversation");
+        assert_eq!(
+            key(&view, cx, "secondary-shift-k"),
+            "field:Find a conversation"
+        );
         assert_eq!(view.read_with(cx, |v, _| v.route()), Route::DirectMessages);
         cx.simulate_input("elena");
         assert_eq!(key(&view, cx, "enter"), "composer");
@@ -562,7 +565,7 @@ pub(super) mod tests {
     #[gpui::test]
     fn new_message_starts_a_group_dm(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
-        assert_eq!(key(&view, cx, "cmd-n"), "field:To");
+        assert_eq!(key(&view, cx, "secondary-n"), "field:To");
         let picker = view.read_with(cx, |v, _| v.new_dm()).expect("the picker");
         cx.simulate_input("mei");
         key(&view, cx, "enter");
@@ -580,7 +583,7 @@ pub(super) mod tests {
         assert!(view.read_with(cx, |v, _| v.new_dm().is_none()));
 
         // The same people again: the same conversation.
-        key(&view, cx, "cmd-n");
+        key(&view, cx, "secondary-n");
         view.update_in(cx, |v, window, cx| {
             v.start_dm(&["lukas", "mei"], window, cx)
         });

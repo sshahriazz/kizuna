@@ -387,7 +387,7 @@ mod tests {
     #[gpui::test]
     fn the_quick_switcher_goes_to_a_channel(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
-        cx.simulate_keystrokes("cmd-k");
+        cx.simulate_keystrokes("secondary-k");
         cx.run_until_parked();
         assert!(matches!(
             view.read_with(cx, |v, _| v.overlay().cloned()),
@@ -411,7 +411,7 @@ mod tests {
     fn search_opens_and_closes(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
         let before = focused(&view, cx);
-        cx.simulate_keystrokes("cmd-f");
+        cx.simulate_keystrokes("secondary-f");
         cx.run_until_parked();
         assert!(matches!(
             view.read_with(cx, |v, _| v.overlay().cloned()),
