@@ -18,8 +18,11 @@
 //!
 //! `UPDATE=1 just a11y` (or `KIZUNA_UPDATE_SNAPSHOTS=1 cargo test -p
 //! kizuna-desktop --test a11y_tree`) rewrites the snapshots. Not run by
-//! nextest (it needs the main thread and a display): `just a11y` and the macOS
-//! CI job run it.
+//! nextest (it needs the main thread and a display): `just a11y` runs it, on a
+//! Mac.
+
+// Elsewhere only `main` (a skip notice) is built; the helpers are macOS's.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::path::PathBuf;
 use std::time::Duration;
