@@ -1,0 +1,307 @@
+//! The operators' view of a running node (slice 2.1; docs/02 §13):
+//! `/opsz` on the admin listener, and `kizuna ops tree`, which reads it.
+//!
+//! The admin listener is loopback-only (config refuses anything else), so
+//! only someone on the machine, or in the container (`docker exec … kizuna
+//! ops tree`), can read it; every read is logged. It works while
+//! OpenObserve is down: it reads the kernel's in-process state.
+//!
+//! `/opsz` is the kernel's [`OpsTree`] as JSON. It is not a public contract:
+//! only the `kizuna` binary reads it, and the CLI in the container is the
+//! same build as the server in it.
+
+use std::fmt::Write as _;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use axum::extract::{ConnectInfo, State};
+use axum::routing::get;
+use axum::{Json, Router};
+use kizuna_kernel::tree::{BreakerInfo, TaskInfo};
+use kizuna_kernel::{BreakerState, OpsTree, TaskState, Tree};
+
+/// The kernel's live state.
+pub const OPS_PATH: &str = "/opsz";
+
+/// The admin listener's routes.
+pub fn router(tree: Tree) -> Router {
+    Router::new()
+        .route(OPS_PATH, get(ops_tree))
+        .with_state(tree)
+}
+
+async fn ops_tree(
+    State(tree): State<Tree>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+) -> Json<OpsTree> {
+    tracing::info!(peer = %peer, path = OPS_PATH, "operator read the ops tree");
+    Json(tree.snapshot())
+}
+
+/// `kizuna ops tree`: reads `/opsz` from the node at `admin` and prints it.
+/// `Ok(false)` (exit 1) when a task is down or a breaker is open.
+pub async fn print_tree(admin: SocketAddr, json: bool) -> Result<bool> {
+    let tree = fetch(admin).await?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&tree).context("encoding the tree")?
+        );
+    } else {
+        print!("{}", render(&tree));
+    }
+    Ok(healthy(&tree))
+}
+
+async fn fetch(admin: SocketAddr) -> Result<OpsTree> {
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(2))
+        // Loopback only: never through a proxy from the environment.
+        .no_proxy()
+        .build()
+        .context("building HTTP client")?;
+    let url = format!("http://{admin}{OPS_PATH}");
+    let response = http.get(&url).send().await.with_context(|| {
+        format!("no kizuna node at {admin} (is `kizuna serve` running here? set --admin)")
+    })?;
+    let response = response
+        .error_for_status()
+        .with_context(|| format!("reading {url}"))?;
+    response
+        .json()
+        .await
+        .with_context(|| format!("decoding {url}"))
+}
+
+/// No task down, no breaker open.
+fn healthy(tree: &OpsTree) -> bool {
+    tree.down().is_empty() && tree.breakers.iter().all(|b| b.state != BreakerState::Open)
+}
+
+fn duration(ms: u64) -> String {
+    match ms {
+        0..1_000 => format!("{ms} ms"),
+        1_000..60_000 => format!("{:.1} s", ms as f64 / 1_000.0),
+        60_000..3_600_000 => format!("{} min", ms / 60_000),
+        _ => format!("{:.1} h", ms as f64 / 3_600_000.0),
+    }
+}
+
+fn task_state(state: TaskState) -> &'static str {
+    match state {
+        TaskState::Starting => "starting",
+        TaskState::Running => "running",
+        TaskState::Restarting => "restarting",
+        TaskState::Down => "DOWN",
+        TaskState::Stopped => "stopped",
+    }
+}
+
+fn task_line(out: &mut String, t: &TaskInfo) {
+    let _ = write!(
+        out,
+        "  {:<24} {:<10} restarts {:<4} for {}",
+        t.name,
+        task_state(t.state),
+        t.restarts,
+        duration(t.for_ms)
+    );
+    if let Some(failure) = &t.last_failure {
+        let _ = write!(out, "  last failure: {failure}");
+    }
+    out.push('\n');
+}
+
+fn breaker_line(out: &mut String, b: &BreakerInfo) {
+    let state = match b.state {
+        BreakerState::Open => "OPEN",
+        other => other.as_str(),
+    };
+    let _ = write!(
+        out,
+        "  {:<24} {:<10} opened {:<4} failures in a row {}",
+        b.name, state, b.opened, b.consecutive_failures
+    );
+    if let Some(ms) = b.retry_in_ms {
+        let _ = write!(out, "  next try in {}", duration(ms));
+    }
+    out.push('\n');
+}
+
+/// The tree as `kizuna ops tree` prints it.
+pub fn render(tree: &OpsTree) -> String {
+    let mut out = String::new();
+    let none = |out: &mut String| out.push_str("  (none)\n");
+
+    out.push_str("tasks\n");
+    if tree.tasks.is_empty() {
+        none(&mut out);
+    }
+    for t in &tree.tasks {
+        task_line(&mut out, t);
+    }
+
+    out.push_str("breakers\n");
+    if tree.breakers.is_empty() {
+        none(&mut out);
+    }
+    for b in &tree.breakers {
+        breaker_line(&mut out, b);
+    }
+
+    out.push_str("queues\n");
+    if tree.queues.is_empty() {
+        none(&mut out);
+    }
+    for q in &tree.queues {
+        let _ = writeln!(
+            out,
+            "  {:<24} {}/{} queued  rejected {}",
+            q.name, q.depth, q.capacity, q.rejected
+        );
+    }
+
+    out.push_str("hubs\n");
+    if tree.hubs.is_empty() {
+        none(&mut out);
+    }
+    for h in &tree.hubs {
+        let _ = writeln!(
+            out,
+            "  {:<24} {} topics  {} subscribers  delivered {}  dropped {}",
+            h.name, h.topics, h.subscribers, h.delivered, h.dropped
+        );
+    }
+
+    let down = tree.down();
+    let open: Vec<&str> = tree
+        .breakers
+        .iter()
+        .filter(|b| b.state == BreakerState::Open)
+        .map(|b| b.name.as_str())
+        .collect();
+    if down.is_empty() && open.is_empty() {
+        out.push_str("\nall tasks up, all breakers closed\n");
+    } else {
+        out.push('\n');
+        if !down.is_empty() {
+            let names: Vec<&str> = down.iter().map(|t| t.name.as_str()).collect();
+            let _ = writeln!(
+                out,
+                "DOWN (past the restart limit; restart the node): {}",
+                names.join(", ")
+            );
+        }
+        if !open.is_empty() {
+            let _ = writeln!(
+                out,
+                "breaker open (dependency failing; calls fail fast): {}",
+                open.join(", ")
+            );
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::{Body, to_bytes};
+    use axum::http::{Request, StatusCode};
+    use kizuna_kernel::tree::QueueInfo;
+    use tower::ServiceExt;
+
+    fn sample() -> OpsTree {
+        OpsTree {
+            tasks: vec![
+                TaskInfo {
+                    name: "health.probes".into(),
+                    state: TaskState::Running,
+                    restarts: 2,
+                    last_failure: Some("index out of bounds".into()),
+                    for_ms: 12_300,
+                },
+                TaskInfo {
+                    name: "outbox.relay".into(),
+                    state: TaskState::Down,
+                    restarts: 5,
+                    last_failure: None,
+                    for_ms: 90_000,
+                },
+            ],
+            queues: vec![QueueInfo {
+                name: "search.index".into(),
+                depth: 3,
+                capacity: 1024,
+                rejected: 0,
+            }],
+            breakers: vec![
+                BreakerInfo {
+                    name: "postgres".into(),
+                    state: BreakerState::Closed,
+                    consecutive_failures: 0,
+                    opened: 1,
+                    retry_in_ms: None,
+                },
+                BreakerInfo {
+                    name: "nats".into(),
+                    state: BreakerState::Open,
+                    consecutive_failures: 3,
+                    opened: 2,
+                    retry_in_ms: Some(400),
+                },
+            ],
+            hubs: vec![],
+        }
+    }
+
+    #[test]
+    fn the_tree_prints_every_part_and_what_needs_attention() {
+        assert_eq!(
+            render(&sample()),
+            "\
+tasks
+  health.probes            running    restarts 2    for 12.3 s  last failure: index out of bounds
+  outbox.relay             DOWN       restarts 5    for 1 min
+breakers
+  postgres                 closed     opened 1    failures in a row 0
+  nats                     OPEN       opened 2    failures in a row 3  next try in 400 ms
+queues
+  search.index             3/1024 queued  rejected 0
+hubs
+  (none)
+
+DOWN (past the restart limit; restart the node): outbox.relay
+breaker open (dependency failing; calls fail fast): nats
+"
+        );
+        assert!(!healthy(&sample()));
+    }
+
+    #[test]
+    fn a_quiet_tree_says_so() {
+        let tree = OpsTree::default();
+        assert!(render(&tree).ends_with("\nall tasks up, all breakers closed\n"));
+        assert!(healthy(&tree));
+    }
+
+    #[tokio::test]
+    async fn opsz_serves_the_kernels_tree() {
+        let kernel = kizuna_kernel::Kernel::start();
+        let _postgres = kernel.breaker("postgres", kizuna_kernel::BreakerConfig::default());
+        let request = Request::get(OPS_PATH)
+            .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000))))
+            .body(Body::empty())
+            .unwrap();
+        let response = router(kernel.tree().clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        let tree: OpsTree = serde_json::from_slice(&body).unwrap();
+        assert_eq!(tree.breakers[0].name, "postgres");
+        assert_eq!(tree.breakers[0].state, BreakerState::Closed);
+    }
+}

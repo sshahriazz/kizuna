@@ -19,6 +19,8 @@ fake_auth = false
 
 [server]
 listen = "127.0.0.1:7400"
+# Operators only (`/opsz`, read by `kizuna ops tree`); must be loopback.
+admin_listen = "127.0.0.1:7401"
 
 [secrets]
 dir = "~/.kizuna/secrets/dev"
@@ -57,6 +59,9 @@ url = "https://observe-dev.bitbound.app"
 org = "default"
 user_secret = "OPENOBSERVE_ROOT_EMAIL"
 password_secret = "OPENOBSERVE_ROOT_PASSWORD"
+# Alerts are emailed to the account above (an OpenObserve member; set
+# `alert_email` to send them to another member). In dev the mail goes to
+# Mailpit (mail-dev.bitbound.app) and never leaves the server.
 
 # Secrets source: AppRole login, read these KV v2 paths, revoke the token.
 # Dev uses the per-device AppRole from pull-dev-secrets.sh; containers set

@@ -103,7 +103,8 @@ pub enum Overall {
     /// Required dependencies are healthy; at least one optional one is failing.
     /// The node keeps serving (e.g. chat works while search is down).
     Degraded,
-    /// A required dependency is failing or not yet checked. Do not route traffic here.
+    /// A required dependency (Postgres, ADR 034) is failing or not yet checked,
+    /// or the node is draining. Do not route traffic here.
     NotReady,
 }
 
@@ -137,6 +138,11 @@ pub struct Readiness {
     pub server_version: String,
     pub overall: Overall,
     pub checks: Vec<DependencyCheck>,
+    /// The node is shutting down: it finishes what it has and takes nothing
+    /// new, so `overall` is [`Overall::NotReady`] whatever the checks say.
+    /// Added in slice 2.1 (absent from older servers: not draining).
+    #[serde(default)]
+    pub draining: bool,
 }
 
 impl Readiness {
@@ -149,7 +155,16 @@ impl Readiness {
             server_version: server_version.into(),
             overall,
             checks,
+            draining: false,
         }
+    }
+
+    /// The same report from a node that is shutting down (not ready).
+    #[must_use]
+    pub fn draining(mut self) -> Self {
+        self.draining = true;
+        self.overall = Overall::NotReady;
+        self
     }
 
     /// HTTP status the server answers `/readyz` with.
@@ -215,7 +230,7 @@ mod tests {
     #[test]
     fn required_failure_or_pending_is_not_ready() {
         for state in [CheckState::Failing, CheckState::Pending] {
-            let r = Readiness::new("0.1.0", vec![check("nats", true, state)]);
+            let r = Readiness::new("0.1.0", vec![check("postgres", true, state)]);
             assert_eq!((r.overall, r.http_status()), (Overall::NotReady, 503));
         }
     }
@@ -241,9 +256,25 @@ mod tests {
         let json = serde_json::to_string(&r).unwrap();
         assert_eq!(
             json,
-            r#"{"schema":1,"server_version":"0.1.0","overall":"ready","checks":[{"name":"postgres","required":true,"state":"ok","latency_ms":3,"detail":"PostgreSQL 18.7"}]}"#
+            r#"{"schema":1,"server_version":"0.1.0","overall":"ready","checks":[{"name":"postgres","required":true,"state":"ok","latency_ms":3,"detail":"PostgreSQL 18.7"}],"draining":false}"#
         );
         assert_eq!(serde_json::from_str::<Readiness>(&json).unwrap(), r);
+    }
+
+    #[test]
+    fn a_draining_node_is_not_ready_whatever_its_checks_say() {
+        let r = Readiness::new("0.1.0", vec![check("postgres", true, CheckState::Ok)]).draining();
+        assert_eq!(
+            (r.overall, r.http_status(), r.draining),
+            (Overall::NotReady, 503, true)
+        );
+    }
+
+    #[test]
+    fn readiness_from_an_older_server_still_decodes() {
+        let old = r#"{"schema":1,"server_version":"0.1.0","overall":"ready","checks":[]}"#;
+        let r: Readiness = serde_json::from_str(old).unwrap();
+        assert!(!r.draining);
     }
 
     #[test]

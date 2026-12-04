@@ -1,0 +1,22 @@
+[package]
+name = "kizuna-kernel"
+description = "Platform: the server's small runtime (ADR 030): supervised long-lived tasks, panic-isolated handlers, bounded queues, a broadcast hub, circuit breakers, ordered shutdown."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastrand.workspace = true
+futures-util.workspace = true
+kameo.workspace = true
+opentelemetry.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

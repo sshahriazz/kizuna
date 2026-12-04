@@ -1,0 +1,393 @@
+{
+  "version": 8,
+  "title": "Kizuna · Runtime",
+  "description": "The server's small runtime (slice 2.1): long-lived tasks, circuit breakers, the handler watchdog, queues and hubs. Defined in deploy/openobserve/dashboards/runtime.json and applied by `kizuna doctor --apply-observability`; edits made in the UI are overwritten.",
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "1h",
+    "startTime": 0,
+    "endTime": 0
+  },
+  "defaultRefreshInterval": 30,
+  "tabs": [
+    {
+      "tabId": "default",
+      "name": "Runtime",
+      "panels": [
+        {
+          "id": "task_up",
+          "type": "line",
+          "title": "Long-lived tasks up",
+          "description": "1 while a task runs or is restarting; 0 once it failed past its restart limit (it stays down until the node restarts: `kizuna ops tree`). Stopped tasks are not shown.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "min by (task) (kizuna_task_up)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_task_up",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{task}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0,
+            "y_axis_max": 1
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 1
+          }
+        },
+        {
+          "id": "task_restarts",
+          "type": "line",
+          "title": "Task restarts (per 5 min)",
+          "description": "Restarts after a panic (backoff 5 ms to 1 s; at most 5 in 5 s).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (task) (increase(kizuna_task_restarts[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_task_restarts",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{task}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 2
+          }
+        },
+        {
+          "id": "breaker_state",
+          "type": "line",
+          "title": "Circuit breakers",
+          "description": "Per dependency: 0 closed, 1 half-open (one trial call), 2 open (calls fail fast). Nothing restarts when a breaker opens.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (dependency) (kizuna_breaker_state)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_breaker_state",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{dependency}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0,
+            "y_axis_max": 2
+          },
+          "layout": {
+            "x": 0,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 3
+          }
+        },
+        {
+          "id": "breaker_opened",
+          "type": "line",
+          "title": "Breaker transitions (per 5 min)",
+          "description": "How often each breaker changed state, by the state it went to.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (dependency, to) (increase(kizuna_breaker_transitions[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_breaker_transitions",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{dependency} → {to}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 4
+          }
+        },
+        {
+          "id": "handler_slow",
+          "type": "line",
+          "title": "Slow handlers (per 5 min)",
+          "description": "The watchdog: `warn` over 10 ms, `slow` over 250 ms (also logged with its trace). It never restarts anything.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (handler, level) (increase(kizuna_handler_slow[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_handler_slow",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{handler} ({level})"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 5
+          }
+        },
+        {
+          "id": "handler_p99",
+          "type": "line",
+          "title": "Handler time, p99",
+          "description": "99th percentile time in a handler over 5 minutes.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "histogram_quantile(0.99, sum by (le, handler) (rate(kizuna_handler_duration_bucket[5m])))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_handler_duration_bucket",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{handler}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "unit": "seconds"
+          },
+          "layout": {
+            "x": 48,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 6
+          }
+        },
+        {
+          "id": "queue_depth",
+          "type": "line",
+          "title": "Queue depth",
+          "description": "Items waiting in each bounded queue.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (queue) (kizuna_queue_depth)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_queue_depth",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{queue}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 48,
+            "w": 48,
+            "h": 16,
+            "i": 7
+          }
+        },
+        {
+          "id": "queue_rejected",
+          "type": "line",
+          "title": "Queue rejections and hub drops (per 5 min)",
+          "description": "Sends a full queue refused (`Overloaded`), and broadcasts a slow subscriber missed (it catches up from the database).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (queue) (increase(kizuna_queue_rejected[5m])) or sum by (hub) (increase(kizuna_hub_dropped[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_queue_rejected",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{queue}{hub}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 48,
+            "w": 48,
+            "h": 16,
+            "i": 8
+          }
+        },
+        {
+          "id": "handler_panics",
+          "type": "line",
+          "title": "Handler panics (per 5 min)",
+          "description": "A panicking handler fails its own request (500 / INTERNAL) and nothing else.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (handler) (increase(kizuna_handler_panics[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_handler_panics",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{handler}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 64,
+            "w": 96,
+            "h": 12,
+            "i": 9
+          }
+        }
+      ]
+    }
+  ]
+}

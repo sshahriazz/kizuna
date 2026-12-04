@@ -6,7 +6,7 @@ use std::time::Instant;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use kizuna_contract_health::{
@@ -15,6 +15,7 @@ use kizuna_contract_health::{
     TelemetryInfo,
 };
 use kizuna_health::{Monitor, Outcome, ProbeResult};
+use kizuna_kernel::Shutdown;
 use kizuna_telemetry::ProcessSampler;
 use kizuna_telemetry::http::HttpMetrics;
 use tracing::Instrument as _;
@@ -29,6 +30,8 @@ pub struct AppState {
     pub metrics: HttpMetrics,
     pub deployment: DeploymentInfo,
     pub secrets: SecretsInfo,
+    /// Once it says stopping, `/readyz` answers not ready (draining).
+    pub shutdown: Shutdown,
 }
 
 #[cfg(test)]
@@ -50,6 +53,7 @@ impl AppState {
                 mode: "dev".to_owned(),
             },
             secrets: SecretsInfo::default(),
+            shutdown: Shutdown::new(),
         }
     }
 }
@@ -68,7 +72,7 @@ pub fn router(state: AppState) -> Router {
 }
 
 /// One span, one log line and one histogram sample per request, all tied to the
-/// request's trace. Continues the caller's trace when it sends `traceparent`, and
+/// request's trace; the handler runs under `catch_unwind` and the watchdog. Continues the caller's trace when it sends `traceparent`, and
 /// names the trace in the `x-trace-id` response header.
 async fn observe(State(metrics): State<HttpMetrics>, request: Request, next: Next) -> Response {
     let method = request.method().as_str().to_owned();
@@ -93,7 +97,16 @@ async fn observe(State(metrics): State<HttpMetrics>, request: Request, next: Nex
     let trace_id = kizuna_telemetry::trace_id(&span);
 
     let started = Instant::now();
-    let mut response = next.run(request).instrument(span.clone()).await;
+    // A panicking handler fails its own request (500), nothing else; the
+    // watchdog records slow ones (`kizuna.handler.*`).
+    let handler = format!("{method} {route}");
+    let mut response =
+        match kizuna_kernel::handler::run(&handler, next.run(request).instrument(span.clone()))
+            .await
+        {
+            Ok(response) => response,
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
     let elapsed = started.elapsed();
     let status = response.status().as_u16();
 
@@ -140,9 +153,13 @@ async fn live() -> &'static str {
     "ok"
 }
 
-/// Reads the cached probe results; never runs probes itself.
+/// Reads the cached probe results; never runs probes itself. Not ready while
+/// draining, so the load balancer sends nothing new (docs/02 §14).
 async fn ready(State(state): State<AppState>) -> (StatusCode, Json<Readiness>) {
-    let readiness = to_readiness(&state.monitor.latest());
+    let mut readiness = to_readiness(&state.monitor.latest());
+    if state.shutdown.is_stopping() {
+        readiness = readiness.draining();
+    }
     let status =
         StatusCode::from_u16(readiness.http_status()).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
     (status, Json(readiness))
@@ -255,12 +272,47 @@ mod tests {
     #[tokio::test]
     async fn readyz_is_503_when_a_required_dependency_fails() {
         let app = app_with(
-            vec![Arc::new(Fake("nats", true, Err("JetStream unavailable")))],
+            vec![Arc::new(Fake("postgres", true, Err("connection refused")))],
             true,
         )
         .await;
         let (status, _) = get(app, READY_PATH).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn readyz_is_503_draining_once_shutdown_starts_and_livez_stays_ok() {
+        let monitor = Monitor::new(
+            vec![Arc::new(Fake("postgres", true, Ok("PostgreSQL 18.7")))],
+            Duration::from_secs(1),
+        );
+        monitor.run_once().await;
+        let state = AppState::basic(monitor);
+        let shutdown = state.shutdown.clone();
+        let app = router(state);
+        assert_eq!(get(app.clone(), READY_PATH).await.0, StatusCode::OK);
+        // No stop steps: this only raises the signal.
+        let _ = shutdown.run().await;
+        let (status, body) = get(app.clone(), READY_PATH).await;
+        let r: Readiness = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            (status, r.overall, r.draining),
+            (StatusCode::SERVICE_UNAVAILABLE, Overall::NotReady, true)
+        );
+        assert_eq!(get(app, LIVE_PATH).await.0, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn a_panicking_handler_fails_its_request_with_500_and_nothing_else() {
+        let app = Router::new()
+            .route("/boom", axum::routing::get(|| async { panic!("boom") }))
+            .route(LIVE_PATH, axum::routing::get(live))
+            .route_layer(middleware::from_fn_with_state(HttpMetrics::new(), observe));
+        assert_eq!(
+            get(app.clone(), "/boom").await.0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(get(app, LIVE_PATH).await, (StatusCode::OK, "ok".to_owned()));
     }
 
     #[tokio::test]

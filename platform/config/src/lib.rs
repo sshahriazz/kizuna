@@ -142,7 +142,14 @@ impl SecretOrigin {
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub listen: String,
+    /// The operators' listener (`/opsz`, read by `kizuna ops tree`): always
+    /// a loopback address, so only someone on the machine (or in the
+    /// container) can reach it.
+    pub admin_listen: std::net::SocketAddr,
 }
+
+/// Where the operators' listener binds unless `[server] admin_listen` says otherwise.
+pub const DEFAULT_ADMIN_LISTEN: &str = "127.0.0.1:7401";
 
 #[derive(Debug, Clone)]
 pub struct PostgresConfig {
@@ -181,6 +188,10 @@ pub struct OpenObserveConfig {
     pub org: String,
     /// Ingestion credentials (basic auth). Both or neither.
     pub credentials: Option<(Secret, Secret)>,
+    /// Where alerts are emailed (`kizuna doctor --apply-observability` sets
+    /// up that destination); it must belong to a member of the OpenObserve
+    /// organisation. None: the account in `credentials` gets them.
+    pub alert_email: Option<String>,
 }
 
 impl OpenObserveConfig {
@@ -314,6 +325,7 @@ struct RawOpenObserve {
     org: String,
     user_secret: Option<String>,
     password_secret: Option<String>,
+    alert_email: Option<String>,
 }
 
 fn default_org() -> String {
@@ -345,6 +357,12 @@ impl Default for RawTelemetry {
 #[serde(deny_unknown_fields)]
 struct RawServer {
     listen: String,
+    #[serde(default = "default_admin_listen")]
+    admin_listen: String,
+}
+
+fn default_admin_listen() -> String {
+    DEFAULT_ADMIN_LISTEN.to_owned()
 }
 
 #[derive(Deserialize)]
@@ -697,12 +715,29 @@ impl Config {
         if !(0.0..=1.0).contains(&raw.telemetry.sample_ratio) {
             bail!("[telemetry] sample_ratio must be between 0.0 and 1.0");
         }
+        if let Some(email) = &raw.openobserve.alert_email
+            && !email.split_once('@').is_some_and(|(user, host)| {
+                !user.is_empty() && host.contains('.') && !email.contains(char::is_whitespace)
+            })
+        {
+            bail!("[openobserve] alert_email must be one email address");
+        }
         if raw.telemetry.metrics_interval_secs == 0 {
             bail!("[telemetry] metrics_interval_secs must be at least 1");
+        }
+        let admin_listen: std::net::SocketAddr =
+            raw.server.admin_listen.parse().context(
+                "[server] admin_listen must be an address and port, e.g. 127.0.0.1:7401",
+            )?;
+        if !admin_listen.ip().is_loopback() {
+            bail!(
+                "[server] admin_listen must be a loopback address (127.0.0.1 or ::1): it serves operator-only state"
+            );
         }
         Self {
             server: ServerConfig {
                 listen: raw.server.listen,
+                admin_listen,
             },
             postgres: PostgresConfig {
                 url: raw.postgres.url,
@@ -726,6 +761,7 @@ impl Config {
                 url: raw.openobserve.url,
                 org: raw.openobserve.org,
                 credentials: observe_credentials,
+                alert_email: raw.openobserve.alert_email,
             },
             openbao: OpenBaoConfig {
                 url: raw.openbao.url,
@@ -967,6 +1003,48 @@ mod tests {
         let c = Config::from_str_with(&prod(""), &openbao_secrets()).unwrap();
         assert_eq!(c.deployment.mode, DeploymentMode::Prod);
         assert_eq!(c.deployment.environment, "staging");
+    }
+
+    #[test]
+    fn the_alert_email_is_optional_and_checked() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.openobserve.alert_email, None);
+        let with = |email: &str| {
+            let text = SAMPLE.replacen(
+                "[openobserve]\n",
+                &format!("[openobserve]\nalert_email = \"{email}\"\n"),
+                1,
+            );
+            assert_ne!(text, SAMPLE, "the sample has an [openobserve] section");
+            Config::from_str_with(&text, &secrets())
+        };
+        let c = with("ops@example.com").unwrap();
+        assert_eq!(
+            c.openobserve.alert_email.as_deref(),
+            Some("ops@example.com")
+        );
+        for refused in ["ops", "@example.com", "ops@localhost", "a b@example.com"] {
+            assert!(with(refused).is_err(), "{refused} must be refused");
+        }
+    }
+
+    #[test]
+    fn the_admin_listener_is_loopback_only() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.server.admin_listen.to_string(), DEFAULT_ADMIN_LISTEN);
+        let with = |addr: &str| {
+            let text = SAMPLE.replacen(
+                "[server]\n",
+                &format!("[server]\nadmin_listen = \"{addr}\"\n"),
+                1,
+            );
+            assert_ne!(text, SAMPLE, "the sample has a [server] section");
+            Config::from_str_with(&text, &secrets())
+        };
+        assert_eq!(with("[::1]:9401").unwrap().server.admin_listen.port(), 9401);
+        for refused in ["0.0.0.0:7401", "10.0.0.5:7401", "localhost:7401"] {
+            assert!(with(refused).is_err(), "{refused} must be refused");
+        }
     }
 
     #[test]

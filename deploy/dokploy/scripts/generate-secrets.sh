@@ -62,6 +62,12 @@ if env == "dev":   # dev is public (scripts/lib.sh): SpiceDB's gRPC and Postgres
     # No ':' or spaces in the password (Mailpit's MP_UI_AUTH format).
     files["mail.env"] = {"KIZUNA_ENV": env, "MAIL_HOST": f"mail-{env}.{dom}",
                          "MAILPIT_UI_USER": "kizuna", "MAILPIT_UI_PASSWORD": pw()}
+    # OpenObserve emails alerts to Mailpit too (slice 2.1); in prod it stays off
+    # (the compose default) until the relay is chosen.
+    files["infra.env"].update({"OPENOBSERVE_SMTP_ENABLED": "true", "OPENOBSERVE_SMTP_HOST": "mail",
+                               "OPENOBSERVE_SMTP_PORT": "1025",
+                               "OPENOBSERVE_SMTP_FROM": f"alerts@{dom}",
+                               "OPENOBSERVE_SMTP_ENCRYPTION": ""})
 for name, kv in files.items():
     p = os.path.join(d, name)
     if os.path.exists(p):

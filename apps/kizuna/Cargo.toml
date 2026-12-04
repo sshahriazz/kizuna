@@ -19,6 +19,7 @@ kizuna-build-info.workspace = true
 kizuna-config.workspace = true
 kizuna-contract-health.workspace = true
 kizuna-health.workspace = true
+kizuna-kernel.workspace = true
 kizuna-notices.workspace = true
 kizuna-telemetry.workspace = true
 object_store.workspace = true

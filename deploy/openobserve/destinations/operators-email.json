@@ -1,0 +1,6 @@
+{
+  "name": "kizuna-operators",
+  "type": "email",
+  "emails": ["{alert_email}"],
+  "template": "prebuilt_email"
+}

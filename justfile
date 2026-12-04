@@ -104,6 +104,14 @@ serve:
 doctor:
     cargo run -q -p kizuna-server -- doctor
 
+# Slice 2.1's done-check: stops a throwaway Postgres (never yours) under a
+# running node for 6 s; passes if no socket dropped, the breaker opened and
+# closed, and nothing restarted. Needs Postgres binaries (PG_BIN, pg_config
+# or Postgres.app).
+chaos-pg-restart:
+    cargo build -q -p kizuna-server
+    python3 -I tools/chaos/pg_restart_check.py
+
 # Local NATS with JetStream (Homebrew's service starts it WITHOUT JetStream).
 nats:
     mkdir -p ~/.kizuna/nats

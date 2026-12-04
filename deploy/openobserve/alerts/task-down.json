@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-task-down",
+  "description": "A long-lived task failed past its restart limit (5 restarts in 5 s) and stays down until the node restarts. Check `kizuna ops tree` on the node and the task's last failure in the logs, then restart the node.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_task_down",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "sum by (task) (increase(kizuna_task_down[5m]))",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 0
+    }
+  },
+  "trigger_condition": {
+    "period": 5,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 30
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 1,
+  "tags": [
+    "kizuna",
+    "runtime"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/docs/02-ARCHITECTURE.md#5-kernel-a-small-runtime-adr-030",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

@@ -1,9 +1,14 @@
 //! Concrete dependency probes, wired from configuration.
 //!
-//! Required (the node must not take traffic without them): PostgreSQL ≥ 18,
-//! NATS with JetStream, OpenBao (initialised + unsealed).
-//! Optional (the node degrades but keeps serving chat): Valkey, OpenSearch,
-//! OpenObserve, S3 object storage. See docs/02-ARCHITECTURE.md §10.
+//! Required (the node must not take traffic without it): PostgreSQL ≥ 18,
+//! and nothing else (ADR 034).
+//! Optional (the node degrades but keeps serving chat): NATS with JetStream,
+//! OpenBao (initialised + unsealed), Valkey, OpenSearch, OpenObserve, S3
+//! object storage. See docs/02-ARCHITECTURE.md §10.
+//!
+//! While serving, Postgres, NATS and OpenBao are checked through their
+//! circuit breakers ([`guarded`]): a failing one opens its breaker (shown by
+//! `kizuna ops tree`), and nothing restarts (slice 2.1).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,6 +16,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use kizuna_config::{Config, Secret};
 use kizuna_health::{CheckFuture, Probe};
+use kizuna_kernel::{Breaker, BreakerConfig};
 use object_store::ObjectStore;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 use tokio::sync::Mutex;
@@ -50,6 +56,60 @@ pub fn all(cfg: &Config) -> Result<Vec<Arc<dyn Probe>>> {
         }),
         Arc::new(S3::new(&cfg.s3)?),
     ])
+}
+
+/// The dependencies that get a circuit breaker, and how they trip.
+pub const GUARDED: [&str; 3] = ["postgres", "nats", "openbao"];
+
+/// Each breaker gives up on a call before the probe's own timeout, so a hung
+/// dependency counts as a failure rather than a call the caller dropped.
+pub fn breaker_config(probe_timeout: Duration) -> BreakerConfig {
+    BreakerConfig {
+        failures_to_open: 3,
+        open_for: Duration::from_secs(1),
+        call_timeout: probe_timeout.mul_f32(2.0 / 3.0),
+    }
+}
+
+/// `probes`, with the [`GUARDED`] ones checked through their breaker.
+pub fn guarded(
+    probes: Vec<Arc<dyn Probe>>,
+    breaker: impl Fn(&'static str) -> Breaker,
+) -> Vec<Arc<dyn Probe>> {
+    probes
+        .into_iter()
+        .map(|probe| {
+            if GUARDED.contains(&probe.name()) {
+                let breaker = breaker(probe.name());
+                Arc::new(Guarded { probe, breaker }) as Arc<dyn Probe>
+            } else {
+                probe
+            }
+        })
+        .collect()
+}
+
+/// A probe checked through its dependency's circuit breaker.
+struct Guarded {
+    probe: Arc<dyn Probe>,
+    breaker: Breaker,
+}
+
+impl Probe for Guarded {
+    fn name(&self) -> &'static str {
+        self.probe.name()
+    }
+    fn required(&self) -> bool {
+        self.probe.required()
+    }
+    fn check(&self) -> CheckFuture<'_> {
+        Box::pin(async move {
+            self.breaker
+                .call(self.probe.check())
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
 }
 
 /// One-line, credential-free error text.
@@ -159,7 +219,7 @@ impl Probe for Nats {
         "nats"
     }
     fn required(&self) -> bool {
-        true
+        false
     }
     fn check(&self) -> CheckFuture<'_> {
         Box::pin(async move {
@@ -257,7 +317,7 @@ impl Probe for OpenBao {
         "openbao"
     }
     fn required(&self) -> bool {
-        true
+        false
     }
     fn check(&self) -> CheckFuture<'_> {
         Box::pin(async move {
@@ -398,6 +458,101 @@ impl Probe for S3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+    /// A dependency that is up or down, counting the checks that reach it.
+    struct Flaky {
+        up: Arc<AtomicBool>,
+        reached: Arc<AtomicU32>,
+    }
+
+    impl Probe for Flaky {
+        fn name(&self) -> &'static str {
+            "postgres"
+        }
+        fn required(&self) -> bool {
+            true
+        }
+        fn check(&self) -> CheckFuture<'_> {
+            Box::pin(async move {
+                self.reached.fetch_add(1, Ordering::SeqCst);
+                if self.up.load(Ordering::SeqCst) {
+                    Ok("PostgreSQL 18.7".into())
+                } else {
+                    Err("connection refused".into())
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failing_dependency_opens_its_breaker_and_recovers_without_restarts() {
+        let kernel = kizuna_kernel::Kernel::start();
+        let up = Arc::new(AtomicBool::new(false));
+        let reached = Arc::new(AtomicU32::new(0));
+        let config = BreakerConfig {
+            open_for: Duration::from_millis(50),
+            ..breaker_config(Duration::from_millis(1_500))
+        };
+        let probes = guarded(
+            vec![Arc::new(Flaky {
+                up: Arc::clone(&up),
+                reached: Arc::clone(&reached),
+            })],
+            |name| kernel.breaker(name, config),
+        );
+        let probe = &probes[0];
+        assert_eq!((probe.name(), probe.required()), ("postgres", true));
+        for _ in 0..3 {
+            assert_eq!(probe.check().await.unwrap_err(), "connection refused");
+        }
+        // Open: fails fast without reaching the dependency.
+        let fast = probe.check().await.unwrap_err();
+        assert!(
+            fast.starts_with("unavailable: circuit breaker open"),
+            "{fast}"
+        );
+        assert_eq!(reached.load(Ordering::SeqCst), 3);
+        assert_eq!(
+            kernel.tree().snapshot().breakers[0].state,
+            kizuna_kernel::BreakerState::Open
+        );
+        // The dependency is back; after the wait, the trial closes it.
+        up.store(true, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert_eq!(probe.check().await.unwrap(), "PostgreSQL 18.7");
+        let tree = kernel.tree().snapshot();
+        assert_eq!(tree.breakers[0].state, kizuna_kernel::BreakerState::Closed);
+        assert_eq!(tree.breakers[0].opened, 1);
+    }
+
+    #[test]
+    fn only_postgres_decides_readiness() {
+        let cfg = kizuna_config::Config::from_str_with(
+            include_str!("../../../config/kizuna.dev.toml"),
+            &kizuna_config::SecretSource::from_pairs([
+                ("OPENSEARCH_ADMIN_PASSWORD", "placeholder"),
+                ("S3_APP_ACCESS_KEY", "placeholder"),
+                ("S3_APP_SECRET_KEY", "placeholder"),
+                ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
+                ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
+                ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
+            ]),
+        )
+        .unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let _guard = rt.enter();
+        let required: Vec<&str> = all(&cfg)
+            .unwrap()
+            .iter()
+            .filter(|p| p.required())
+            .map(|p| p.name())
+            .collect();
+        assert_eq!(required, ["postgres"], "ADR 034");
+    }
 
     #[test]
     fn cache_version_prefers_valkey_and_falls_back_to_redis() {

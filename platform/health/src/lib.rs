@@ -149,19 +149,6 @@ impl Monitor {
         }
         results
     }
-
-    /// Re-runs all probes every `interval` until the task is dropped/aborted.
-    pub fn spawn_loop(&self, interval: Duration) -> tokio::task::JoinHandle<()> {
-        let monitor = self.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(interval);
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                monitor.run_once().await;
-            }
-        })
-    }
 }
 
 #[cfg(test)]

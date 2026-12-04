@@ -1,13 +1,17 @@
 //! `kizuna`: the Kizuna server binary (composition root).
 //!
-//! `serve` (health and diagnostics endpoints, background dependency probes,
-//! telemetry to OpenObserve) and `doctor`. Bounded contexts are wired in here from
-//! Phase 2 onwards.
+//! `serve` (health and diagnostics endpoints, background dependency probes
+//! under the kernel's supervision, telemetry to OpenObserve, the loopback
+//! admin listener), `doctor` and `ops tree`. Bounded contexts are wired in
+//! here from Phase 2 onwards.
 
 mod doctor;
 mod http;
+mod observability;
+mod ops;
 mod probes;
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -18,6 +22,7 @@ use kizuna_config::Config;
 use kizuna_config::SecretOrigin;
 use kizuna_contract_health::{DeploymentInfo, SecretsInfo, TelemetryInfo};
 use kizuna_health::Monitor;
+use kizuna_kernel::{Kernel, LongLived, Pace, TaskSpec};
 use kizuna_telemetry::{Otlp, ProcessSampler, Settings, Telemetry};
 
 /// How often probes re-run while serving, and how long one probe may take.
@@ -45,14 +50,42 @@ enum Command {
     /// Run a server node: /livez, /readyz and background dependency probes.
     Serve(ConfigArg),
     /// Check every dependency once and explain what is wrong. Exit 1 if not ready.
-    Doctor(ConfigArg),
+    Doctor(DoctorArgs),
     /// Load the configuration (file → env overrides → OpenBao/env/files secrets →
     /// prod guards) and show the result, without secret values.
     Config(ConfigArg),
+    /// Look inside a running node (on the same machine or in its container).
+    #[command(subcommand)]
+    Ops(OpsCommand),
     /// Print the open-source licences of every third-party crate in this binary.
     Licenses,
     /// Print version and source commit.
     Version,
+}
+
+#[derive(Debug, Subcommand)]
+enum OpsCommand {
+    /// Long-lived tasks (state, restarts), circuit breakers, queues and hubs,
+    /// read from the node's admin listener. Exit 1 if a task is down or a
+    /// breaker is open.
+    Tree {
+        /// The node's admin listener (`[server] admin_listen`).
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+        /// Print the JSON as served at /opsz.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+struct DoctorArgs {
+    #[command(flatten)]
+    config: ConfigArg,
+    /// First apply the dashboards and alerts in `deploy/openobserve` (built
+    /// into this binary) to OpenObserve, replacing edits made in its UI.
+    #[arg(long)]
+    apply_observability: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -72,13 +105,27 @@ fn main() -> ExitCode {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let result = match cli.command {
         Some(Command::Serve(arg)) => serve_main(&arg).map(|()| true),
-        Some(Command::Doctor(arg)) => {
-            Config::load(&arg.config).and_then(|config| runtime()?.block_on(doctor(&config)))
-        }
+        Some(Command::Doctor(arg)) => Config::load(&arg.config.config).and_then(|config| {
+            runtime()?.block_on(async {
+                let applied = if arg.apply_observability {
+                    observability::apply(&config.openobserve).await?
+                } else {
+                    true
+                };
+                Ok(doctor(&config).await? && applied)
+            })
+        }),
         Some(Command::Config(arg)) => Config::load(&arg.config).map(|config| {
             print!("{}", describe_config(&config));
             true
         }),
+        Some(Command::Ops(OpsCommand::Tree { admin, json })) => {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .context("starting Tokio runtime")
+                .and_then(|rt| rt.block_on(ops::print_tree(admin, json)))
+        }
         Some(Command::Licenses) => kizuna_notices::Notices::parse(LICENSES_JSON)
             .map(|notices| {
                 // Ignore write errors: `kizuna licenses | head` closes the pipe early.
@@ -104,8 +151,14 @@ fn main() -> ExitCode {
     }
 }
 
+/// docs/02 §4: two workers even on one vCPU (one makes progress while the
+/// other is briefly busy), one per core on bigger machines; a small blocking
+/// pool, so a burst of blocking work cannot exhaust memory.
 fn runtime() -> Result<tokio::runtime::Runtime> {
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get().max(2));
     tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .max_blocking_threads(4)
         .enable_all()
         .build()
         .context("starting Tokio runtime")
@@ -132,6 +185,11 @@ fn describe_config(config: &Config) -> String {
         d.mode.as_str()
     );
     let _ = writeln!(out, "listen       {}", config.server.listen);
+    let _ = writeln!(
+        out,
+        "admin        {} (loopback only: kizuna ops tree)",
+        config.server.admin_listen
+    );
     let _ = writeln!(
         out,
         "fake auth    {}",
@@ -226,13 +284,63 @@ fn telemetry_settings(config: &Config) -> Settings {
     }
 }
 
+/// How long open requests get to finish once draining starts.
+const HTTP_DRAIN: Duration = Duration::from_secs(10);
+
+/// The dependency probes as a long-lived task: a panic in a round restarts
+/// it (after the backoff), and nothing else.
+struct ProbeLoop(Monitor);
+
+impl LongLived for ProbeLoop {
+    async fn step(&mut self) -> Pace {
+        self.0.run_once().await;
+        Pace::After(PROBE_INTERVAL)
+    }
+}
+
+/// Start order (docs/02 §6): telemetry (in `serve_main`) → dependency
+/// clients → background tasks → gateway; each registers how it stops, so
+/// shutdown runs in reverse. Dependency clients connect lazily and never
+/// block startup.
 async fn serve(config: Config, exporting: bool) -> Result<()> {
-    let listen = config.server.listen.clone();
-    let monitor = Monitor::new(probes::all(&config)?, PROBE_TIMEOUT);
-    let probes = monitor.spawn_loop(PROBE_INTERVAL);
+    let kernel = Kernel::start();
+
+    // Dependency clients, behind their circuit breakers.
+    let breaker = probes::breaker_config(PROBE_TIMEOUT);
+    let probes = probes::guarded(probes::all(&config)?, |name| kernel.breaker(name, breaker));
+    let monitor = Monitor::new(probes, PROBE_TIMEOUT);
+
+    // Background tasks.
+    let probing = monitor.clone();
+    kernel
+        .supervise(TaskSpec::new("health.probes"), move || {
+            ProbeLoop(probing.clone())
+        })
+        .await;
     let process = ProcessSampler::start(PROCESS_SAMPLE_INTERVAL)
         .inspect_err(|e| tracing::warn!(error = %e, "process sampling unavailable"))
         .ok();
+
+    // Gateway: the admin listener, then the public one (which stops first).
+    let admin_listen = config.server.admin_listen;
+    let admin = tokio::net::TcpListener::bind(admin_listen)
+        .await
+        .with_context(|| format!("binding the admin listener {admin_listen}"))?;
+    let admin = tokio::spawn(
+        axum::serve(
+            admin,
+            ops::router(kernel.tree().clone()).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(kernel.shutdown().stopping().wait())
+        .into_future(),
+    );
+    kernel
+        .shutdown()
+        .on_stop("admin", Duration::from_secs(1), move || async move {
+            let _ = admin.await;
+        });
+
+    let listen = config.server.listen.clone();
     let state = http::AppState {
         monitor,
         started: std::time::Instant::now(),
@@ -247,29 +355,75 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             mode: config.deployment.mode.as_str().to_owned(),
         },
         secrets: secrets_info(&config),
+        shutdown: kernel.shutdown().clone(),
     };
-
     let listener = tokio::net::TcpListener::bind(&listen)
         .await
         .with_context(|| format!("binding {listen}"))?;
+    // `/readyz` turns false at the stop signal; open requests then finish.
+    let public = tokio::spawn(
+        axum::serve(listener, http::router(state))
+            .with_graceful_shutdown(kernel.shutdown().stopping().wait())
+            .into_future(),
+    );
+    kernel
+        .shutdown()
+        .on_stop("http", HTTP_DRAIN, move || async move {
+            match public.await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::error!(error = %e, "HTTP server failed"),
+                Err(e) => tracing::error!(error = %e, "HTTP server task failed"),
+            }
+        });
+
     tracing::info!(
         version = kizuna_build_info::LONG_VERSION,
         listen = %listen,
+        admin_listen = %admin_listen,
         telemetry_export = exporting,
         environment = %config.deployment.environment,
         mode = config.deployment.mode.as_str(),
-        "kizuna listening on http://{listen} (/livez, /readyz, /diagz)"
+        "kizuna listening on http://{listen} (/livez, /readyz, /diagz); ops on http://{admin_listen}/opsz"
     );
 
-    axum::serve(listener, http::router(state))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-            tracing::info!("shutting down");
-        })
-        .await
-        .context("HTTP server")?;
-    probes.abort();
+    stop_signal().await;
+    tracing::info!("shutting down: draining");
+    for (subsystem, outcome) in kernel.shutdown().run().await {
+        if outcome != kizuna_kernel::Stopped::InTime {
+            tracing::warn!(subsystem, "stopped late");
+        }
+    }
+    tracing::info!("stopped");
     Ok(())
+}
+
+/// Ctrl-C, or SIGTERM (what Docker and Dokploy send).
+async fn stop_signal() {
+    let interrupt = async {
+        if let Err(e) = tokio::signal::ctrl_c().await {
+            tracing::warn!(error = %e, "cannot listen for Ctrl-C");
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                term.recv().await;
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "cannot listen for SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = interrupt => {}
+        () = terminate => {}
+    }
 }
 
 fn banner() -> String {
