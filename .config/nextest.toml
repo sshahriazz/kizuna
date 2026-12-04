@@ -2,3 +2,9 @@
 # (`just a11y`, on a Mac), not under nextest.
 [profile.default]
 default-filter = "not binary(a11y_tree)"
+
+# CI: a test still running after 2 minutes is stopped and named (rather than
+# the job timing out silently), and every test runs even after a failure.
+[profile.ci]
+slow-timeout = { period = "30s", terminate-after = 4 }
+fail-fast = false

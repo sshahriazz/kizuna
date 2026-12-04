@@ -74,7 +74,8 @@ Priority: optional
 Description: $name desktop client
  Team chat: channels, threads, direct messages. Runs on Wayland and X11.
 CONTROL
-dpkg-deb --root-owner-group --build "$pkg" "$out/$file_name.deb" >/dev/null
+# xz: every dpkg reads it (zstd needs Debian 12 or Ubuntu 21.10+).
+dpkg-deb -Zxz --root-owner-group --build "$pkg" "$out/$file_name.deb" >/dev/null
 echo "$out/$file_name.deb"
 
 # ── AppImage ──────────────────────────────────────────────────────────────

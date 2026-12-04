@@ -46,4 +46,4 @@ jobs:
       # Release builds leave out the Gallery and the Developer menu.
       - run: cargo clippy -p kizuna-desktop --no-default-features -- -D warnings
       # Headless GPUI tests: focus walks, tab-stop names, contrast, scrolling.
-      - run: cargo nextest run --workspace
+      - run: cargo nextest run --workspace --profile ci

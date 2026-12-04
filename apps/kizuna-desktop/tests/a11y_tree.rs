@@ -29,7 +29,10 @@ use std::time::Duration;
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
-    println!("a11y_tree: skipped (real-window accessibility snapshots run on macOS)");
+    // Test runners list tests first (`--list`): there are none here.
+    if !std::env::args().any(|a| a == "--list") {
+        println!("a11y_tree: skipped (real-window accessibility snapshots run on macOS)");
+    }
 }
 
 #[cfg(target_os = "macos")]

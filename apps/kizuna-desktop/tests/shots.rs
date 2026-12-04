@@ -31,7 +31,10 @@ mod pixel_diff;
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
-    println!("shots: skipped (headless Metal rendering runs on macOS)");
+    // Test runners list tests first (`--list`): there are none here.
+    if !std::env::args().any(|a| a == "--list") {
+        println!("shots: skipped (headless Metal rendering runs on macOS)");
+    }
 }
 
 #[cfg(target_os = "macos")]
