@@ -8,7 +8,7 @@
 #     Commons Clause, RSAL, "enterprise" editions).
 # `cargo xtask check-infra-licences` fails CI if a deployed image is missing here
 # or carries a forbidden licence. Licences checked against each project's
-# repository on 2026-12-03 (SpiceDB, ZITADEL and BusyBox on 2026-12-04).
+# repository on 2026-12-03 (SpiceDB, ZITADEL, BusyBox and Mailpit on 2026-12-04).
 
 [[service]]
 name = "OpenBao"
@@ -79,6 +79,14 @@ images = ["ghcr.io/zitadel/zitadel-login"]
 licence = "MIT"
 source = "https://github.com/zitadel/zitadel/tree/main/apps/login"
 notes = "apps/login is MIT-licensed (ZITADEL's LICENSING.md)."
+
+[[service]]
+name = "Mailpit"
+role = "dev only: catches all outgoing email (sign-up verification, resets) in a web inbox; delivers nothing"
+images = ["axllent/mailpit"]
+licence = "MIT"
+source = "https://github.com/axllent/mailpit"
+notes = "Dev environment only; prod uses a real SMTP relay (to be chosen)."
 
 [[service]]
 name = "BusyBox"

@@ -58,6 +58,10 @@ files = {
 if env == "dev":   # dev is public (scripts/lib.sh): SpiceDB's gRPC and Postgres's TCP routes are on
     files["authz.env"].update({"SPICEDB_PUBLIC": "true", "SPICEDB_HOST": f"authz-{env}.{dom}"})
     files["db.env"].update({"DB_PUBLIC": "true", "DB_HOST": f"db-{env}.{dom}"})
+    # Dev mail: Mailpit catches everything (kizuna-mail.compose.yml); prod uses a real relay.
+    # No ':' or spaces in the password (Mailpit's MP_UI_AUTH format).
+    files["mail.env"] = {"KIZUNA_ENV": env, "MAIL_HOST": f"mail-{env}.{dom}",
+                         "MAILPIT_UI_USER": "kizuna", "MAILPIT_UI_PASSWORD": pw()}
 for name, kv in files.items():
     p = os.path.join(d, name)
     if os.path.exists(p):

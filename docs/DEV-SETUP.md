@@ -12,7 +12,7 @@ How to get a working Kizuna development environment on a **new device**, and how
 | Thing | Where | Recoverable from |
 |---|---|---|
 | Infrastructure definitions | this repo: `deploy/dokploy/*.compose.yml` | git |
-| Service passwords and keys (`vault.env`, `storage.env`, `infra.env`, `identity.env`, `authz.env`, `db.env`) | Dokploy compose environments (source of truth); storage, infra, authz and the two database roles are also copied into OpenBao KV `kizuna/dev/app/*` | `pull-dev-secrets.sh` |
+| Service passwords and keys (`vault.env`, `storage.env`, `infra.env`, `identity.env`, `authz.env`, `db.env`; dev also `mail.env`) | Dokploy compose environments (source of truth); storage, infra, authz and the two database roles are also copied into OpenBao KV `kizuna/dev/app/*` | `pull-dev-secrets.sh` |
 | OpenBao seal key | Dokploy env of `kizuna-vault` (+ `vault.env` locally) | `pull-dev-secrets.sh` |
 | **OpenBao operator token** | password manager + `openbao-operator.json` | **password manager only** |
 | **OpenBao recovery keys** (3, any 2 can generate a new root token) | password manager + `openbao-init.json` | **password manager only** |
@@ -82,7 +82,7 @@ deploy/dokploy/scripts/pull-dev-secrets.sh
 ```
 
 It will:
-1. pull `vault.env`, `storage.env`, `infra.env`, `identity.env`, `authz.env`, `db.env` from the Dokploy compose environments into `~/.kizuna/secrets/dev/` (chmod 600);
+1. pull `vault.env`, `storage.env`, `infra.env`, `identity.env`, `authz.env`, `db.env` (and in dev `mail.env`) from the Dokploy compose environments into `~/.kizuna/secrets/dev/` (chmod 600);
 2. ask once for the **OpenBao operator token** (paste it from the password manager; input is hidden), check it, and renew it;
 3. issue a **new AppRole secret-id for this device** (`openbao-approle.json`). Each device gets its own credential, so a lost laptop can be revoked alone (§6).
 
@@ -94,7 +94,7 @@ Copy `openbao-init.json` (recovery keys) from the password manager into `~/.kizu
 deploy/dokploy/scripts/verify.sh
 ```
 
-Expected output ends with `ALL CHECKS PASSED`: no raw service port open on the server (only 22 and 443), Let's Encrypt on every public host, ZITADEL (health, OIDC discovery with PKCE, login UI, open sign-up, anonymous API refused), OpenBao unsealed, OpenObserve, OpenSearch auth + green cluster, NATS WebSocket upgrade, SpiceDB key check, Postgres (TLS login, version 18, role ownership, superuser and wrong password refused), S3 anonymous denial and per-key bucket scoping, AppRole login + transit round-trip. Prod: start `KIZUNA_ENV=prod just tunnel` in another terminal first.
+Expected output ends with `ALL CHECKS PASSED`: no raw service port open on the server (only 22 and 443), Let's Encrypt on every public host, ZITADEL (health, OIDC discovery with PKCE, login UI, open sign-up, anonymous API refused), dev mail (Mailpit behind its password; ZITADEL's SMTP provider active and pointing at it), OpenBao unsealed, OpenObserve, OpenSearch auth + green cluster, NATS WebSocket upgrade, SpiceDB key check, Postgres (TLS login, version 18, role ownership, superuser and wrong password refused), S3 anonymous denial and per-key bucket scoping, AppRole login + transit round-trip. Prod: start `KIZUNA_ENV=prod just tunnel` in another terminal first.
 
 ### 2.6 Database and local services
 
@@ -175,6 +175,7 @@ Try it safely: `KIZUNA__DEPLOYMENT__MODE=prod cargo run -p kizuna-server -- conf
 | NATS | `wss://nats-dev.bitbound.app` | users `kizuna` (`NATS_PASSWORD`) and read-only `ops` (`NATS_OPS_PASSWORD`). **WebSocket only**: a browser visit shows `400 Bad Request`, which is expected |
 | Postgres | `db-dev.bitbound.app:443` | database `kizuna_dev`; roles `kizuna_app` (runtime) and `kizuna_migrator` (migrations), passwords in `db.env`. Postgres protocol with TLS through Traefik (STARTTLS, SNI): clients need `sslmode=require` or `verify-full`. The superuser `postgres` is refused over the network (`docker exec` on the server only) |
 | ZITADEL | `https://idm-dev.bitbound.app` | sign-up and sign-in (OIDC; issuer `https://idm-dev.bitbound.app`). Console at `/ui/console`: human admin `kizuna-admin@kizuna.idm-dev.bitbound.app`, password `ZITADEL_ADMIN_PASSWORD` in `identity.env`; API automation with `zitadel-admin.pat`. The name is permanent (ADR 027) |
+| Mailpit (dev mail) | `https://mail-dev.bitbound.app` | every email dev sends (sign-up verification codes, password resets, passkey links) lands here and goes nowhere else. User `MAILPIT_UI_USER`, password `MAILPIT_UI_PASSWORD` in `mail.env`; same login for its API (`/api/v1/messages`). SMTP is `mail:1025`, private network only |
 | SpiceDB | `authz-dev.bitbound.app:443` | gRPC over TLS; `authorization: Bearer <SPICEDB_PRESHARED_KEY>` from `authz.env` (e.g. `zed context set dev authz-dev.bitbound.app:443 <key>`) |
 | Valkey | internal only | not exposed; use local Valkey/Redis for development |
 
@@ -196,10 +197,11 @@ $S/generate-secrets.sh bitbound.app
 ssh bitbound "sudo docker network create kizuna-$KIZUNA_ENV"
 ssh bitbound 'sudo tee /etc/dokploy/traefik/dynamic/kizuna.yml >/dev/null' < deploy/dokploy/traefik/kizuna.yml
 
-# 3. project, environment and the six compose services, each with its environment
+# 3. project, environment and the compose services, each with its environment
+#    (kizuna-mail, Mailpit, exists in dev only: prod gets a real SMTP relay)
 dokploy project create --name kizuna --description "Kizuna chat platform"
 dokploy environment create --projectId <projectId> --name development
-for svc in vault storage infra db authz identity; do
+for svc in vault storage infra db authz identity $([[ $KIZUNA_ENV == dev ]] && echo mail); do
   id=$(dokploy compose create --name kizuna-$svc --appName kizuna-$KIZUNA_ENV-$svc \
     --environmentId <environmentId> --composeType docker-compose --sourceType raw \
     --composeFile "$(cat deploy/dokploy/kizuna-$svc.compose.yml)" --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["composeId"])')
@@ -218,7 +220,7 @@ d <id-infra>   nats        nats-$KIZUNA_ENV.bitbound.app    8080
 
 # 5. DNS: A records → the server, DNS-only (grey cloud), via Dokploy's Cloudflare provider
 #    (dokploy dns-provider all / list-zones give the two ids)
-for h in vault s3 search observe nats db authz idm; do
+for h in vault s3 search observe nats db authz idm mail; do   # prod: idm only
   dokploy dns-provider create-record --dnsProviderId <provider-id> --zoneId <bitbound.app-zone-id> \
     --type A --name $h-$KIZUNA_ENV --content $IP --ttl 300
 done
@@ -256,6 +258,8 @@ curl -s -X POST -H "X-Vault-Token: $ROOT" https://vault-$KIZUNA_ENV.bitbound.app
 #     deletes it from the server)
 $S/zitadel-bootstrap.sh token
 # → put zitadel-admin.pat in the password manager NOW
+# 10b. ZITADEL settings as code (SMTP: dev → Mailpit); idempotent, re-run after changes
+$S/zitadel-configure.sh
 
 # 11. app credentials for this device + full check
 $S/pull-dev-secrets.sh && $S/verify.sh
@@ -313,6 +317,8 @@ If the lost device held the operator token, also create a new operator token (§
 | `ssh bitbound` sometimes times out | The network path to the server drops some SSH connects; retry. fail2ban bans after 5 failed logins in 10 min, for 1 h |
 | `https://idm-dev…` answers **"Instance not found"** | ZITADEL's external domain, port or scheme doesn't match the URL used: `ZITADEL_EXTERNALDOMAIN` must be `IDM_HOST`, port 443, secure (the compose file sets them; never reach ZITADEL by IP or another name) |
 | ZITADEL's login UI stays unhealthy, log "Awaiting file and reading token" | It can't read `login-client.pat`: it must run as `1001:1001` (the image's user has group `nogroup`), and the `zitadel-volumes` step must have run. If the first setup failed before writing the token, empty the `zitadel` database (`zitadel-bootstrap.sh db` recreates nothing that exists; drop it by hand first) and redeploy |
+| A new `-dev` host serves `TRAEFIK DEFAULT CERT` long after its DNS record exists | Traefik asked Let's Encrypt before the record existed (log: `NXDOMAIN`) and doesn't retry on its own: restart that service's container (`sudo docker restart <container>`), and it tries again within a minute. Create DNS records before deploying |
+| Sign-up email never shows up in Mailpit | `zitadel-configure.sh` not run after a rebuild (verify.sh: "ZITADEL sends mail through Mailpit"), or the address was checked too soon: ZITADEL sends from a background worker within a few seconds. Mailpit doesn't log received mail; look in its UI |
 | `zitadel-bootstrap.sh token`: "no token on the server" | The automation token was already taken (it is in `zitadel-admin.pat`) or expired: make a new one for the service user `kizuna-automation` in the Console (`/ui/console`) |
 | OpenBao sealed after a restart | The seal key in the `kizuna-vault` Dokploy env changed or is missing; restore it from `vault.env` |
 | Need to rotate the OpenBao seal key | Set the new key as `OPENBAO_SEAL_KEY`, the old as `previous_key` in the compose config, bump `OPENBAO_SEAL_KEY_ID`, redeploy |

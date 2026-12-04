@@ -29,7 +29,7 @@ IP=$(dig +short "$IDM" A | tail -1)
 echo "Exposure of $IP (from the internet):"
 # SSH is rate-limited on the server, so an expected-open port gets a second try.
 for p in 22 443; do check "port $p" "$(r=$(open_port "$IP" "$p"); [[ $r == open ]] || { sleep 3; r=$(open_port "$IP" "$p"); }; echo "$r")" open; done
-for p in 3000 8200 8333 9200 5080 4222 8222 6379 50051 5432 8443 \
+for p in 3000 8200 8333 9200 5080 4222 8222 6379 50051 5432 8443 1025 8025 8080 \
          $PORT_OPENBAO $PORT_S3 $PORT_OPENSEARCH $PORT_OPENOBSERVE $PORT_NATS $PORT_VALKEY $PORT_SPICEDB $PORT_POSTGRES; do
   check "port $p" "$(open_port "$IP" "$p")" closed
 done
@@ -58,6 +58,30 @@ print("yes" if d.get("issuer") == want and "S256" in d.get("code_challenge_metho
 check "login UI /ui/v2/login" "$(code -L "https://$IDM/ui/v2/login/healthy")" 200
 check "sign-up open" "$(code "https://$IDM/ui/v2/login/register")" 200
 check "user API rejects anonymous" "$(code -X POST -H 'content-type: application/json' -d '{}' "https://$IDM/v2/users")" 401
+
+if [[ $KIZUNA_ENV == dev ]]; then
+  echo "Dev mail (Mailpit):"
+  [[ -s "$SECRETS_DIR/mail.env" ]] || die "missing $SECRETS_DIR/mail.env, run pull-dev-secrets.sh first"
+  MAIL="$(env_get "$SECRETS_DIR/mail.env" MAIL_HOST)"
+  check "$MAIL certificate" "$(echo | openssl s_client -connect "$MAIL:443" -servername "$MAIL" 2>/dev/null | openssl x509 -noout -issuer 2>/dev/null | grep -o "Let's Encrypt" || echo none)" "Let's Encrypt"
+  check "mailpit UI rejects anonymous" "$(code "https://$MAIL/api/v1/info")" 401
+  check "mailpit API with its password" "$(code -K <(printf 'user = "%s:%s"\n' "$(env_get "$SECRETS_DIR/mail.env" MAILPIT_UI_USER)" "$(env_get "$SECRETS_DIR/mail.env" MAILPIT_UI_PASSWORD)") "https://$MAIL/api/v1/info")" 200
+  if [[ -s "$SECRETS_DIR/zitadel-admin.pat" ]]; then
+    check "ZITADEL sends mail through Mailpit" "$(python3 - "https://$IDM" "$SECRETS_DIR/zitadel-admin.pat" <<'PY2'
+import json, sys, urllib.request
+tok = open(sys.argv[2]).read().strip()
+r = urllib.request.Request(sys.argv[1] + "/admin/v1/email/_search", method="POST", data=b"{}",
+    headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+try:
+    res = json.load(urllib.request.urlopen(r, timeout=15)).get("result", [])
+    act = [p for p in res if p.get("state") == "EMAIL_PROVIDER_ACTIVE"]
+    print("yes" if act and act[0].get("smtp", {}).get("host") == "mail:1025" else "no")
+except Exception:
+    print("down")
+PY2
+)" yes
+  fi
+fi
 
 echo "Services ($ACCESS):"
 need_access

@@ -1,0 +1,58 @@
+# Kizuna dev mail: Mailpit (Dokploy Docker Compose service "kizuna-mail"). DEV ONLY.
+#
+# Catches every email the dev environment sends (ZITADEL's sign-up verification,
+# password reset and passkey links; later kizuna's own mail such as digests) and
+# delivers none of it: Mailpit has no relay configured, so nothing leaves the
+# server. Prod uses a real SMTP relay instead (to be chosen; ADR 027).
+#
+#   SMTP  mail:1025 on the private network kizuna-<env> only (no TLS, no auth:
+#         only kizuna-* containers can reach it; no port published).
+#   UI    https://${MAIL_HOST} (mail-dev.bitbound.app) behind Mailpit's basic auth
+#         (MAILPIT_UI_USER / MAILPIT_UI_PASSWORD in mail.env), for reading what
+#         was sent: verification codes, links. Also its REST API, same auth.
+#
+# Messages are kept 14 days, at most 2,000, in a SQLite file on a volume.
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: "2000"
+      MP_MAX_AGE: 14d
+      MP_UI_AUTH: ${MAILPIT_UI_USER}:${MAILPIT_UI_PASSWORD}
+      MP_DISABLE_VERSION_CHECK: "true"      # no calls to GitHub from the UI
+      MP_SMTP_DISABLE_RDNS: "true"          # no reverse DNS lookups of senders
+      TZ: UTC
+    volumes:
+      - mailpit-data:/data
+    # The image's own HEALTHCHECK runs `/mailpit readyz`.
+    mem_limit: 128m
+    cpus: 0.2
+    networks:
+      kizuna:
+        aliases: [mail]
+      dokploy-network: {}
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.services.kizuna-${KIZUNA_ENV}-mail.loadbalancer.server.port=8025
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail.rule=Host(`${MAIL_HOST}`)
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail.entrypoints=websecure
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail.tls.certresolver=letsencrypt
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail.service=kizuna-${KIZUNA_ENV}-mail
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail-http.rule=Host(`${MAIL_HOST}`)
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail-http.entrypoints=web
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail-http.middlewares=redirect-to-https@file
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-mail-http.service=kizuna-${KIZUNA_ENV}-mail
+
+volumes:
+  mailpit-data:
+
+networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
+  dokploy-network:
+    external: true
