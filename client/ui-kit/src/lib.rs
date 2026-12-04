@@ -2,12 +2,13 @@
 //!
 //! Slice 1.1: design tokens ([`tokens`]), themes that follow the OS ([`theme`]),
 //! bundled fonts and the type ramp ([`typography`]), motion ([`motion`]), window
-//! size classes ([`responsive`]), the WCAG contrast checker ([`contrast`]) and the
-//! [`gallery`] that renders all of it. Views use these, never raw values.
+//! size classes ([`responsive`]) and the WCAG contrast checker ([`contrast`]);
+//! the Gallery (`kizuna-ui-gallery`) renders all of it. Views use these,
+//! never raw values.
 //!
 //! Slice 1.3: accessibility ([`a11y`]): OS settings (reduce motion, increase
 //! contrast, reduce transparency), text size 90–130 %, and the AccessKit tree
-//! as data for the Gallery inspector and the CI snapshots.
+//! as data for the Gallery's inspector and the CI snapshots.
 //!
 //! Slice 1.2: keyboard and focus ([`focus`]: roving lists, type-ahead, F6 regions,
 //! focus return, modal traps), the rebindable [`shortcuts`] registry and the ⌘/
@@ -43,12 +44,8 @@ pub mod contrast;
 pub mod focus;
 pub mod fonts;
 pub mod form;
-#[cfg(feature = "dev-tools")]
-pub mod gallery;
 pub mod heading;
 pub mod icon;
-#[cfg(feature = "dev-tools")]
-pub mod inspector;
 pub mod layout;
 pub mod link;
 pub mod list_item;
@@ -118,8 +115,6 @@ actions!(
         TextSmaller,
         /// Text size back to the system's.
         TextReset,
-        /// Show or hide the accessibility inspector.
-        ToggleInspector,
         /// Open the context menu of the focused control (Shift-F10, Menu key).
         OpenContextMenu
     ]
@@ -135,8 +130,7 @@ pub fn shortcuts() -> Vec<Shortcut> {
     const MOVING: &str = "Moving around";
     const LISTS: &str = "Lists, menus and options";
     const ACCESS: &str = "Accessibility";
-    #[allow(unused_mut)]
-    let mut list = vec![
+    vec![
         Shortcut::new::<ShowShortcuts>(
             "kit.shortcuts",
             "Show keyboard shortcuts",
@@ -232,16 +226,7 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "secondary-0",
             None,
         ),
-    ];
-    #[cfg(feature = "dev-tools")]
-    list.push(Shortcut::new::<ToggleInspector>(
-        "kit.inspector",
-        "Accessibility inspector",
-        ACCESS,
-        "secondary-alt-i",
-        None,
-    ));
-    list
+    ]
 }
 
 /// The `ring-focus` ring when an element has keyboard focus (§11.1).

@@ -55,7 +55,7 @@ gallery:
 # Frame-time bench: 100 000 messages scrolled, loaded and appended with real text
 # shaping and GPU rendering, headless (no window). Fails on any frame over 16 ms (slice 1.8).
 bench-list:
-    cargo bench -p kizuna-ui-kit --bench virtual_list
+    cargo bench -p kizuna-ui-gallery --bench virtual_list
 
 # Frame-time bench for the whole app window (typing, pointer, switching
 # channels), headless. Compare before and after a change; fails over 16 ms.
@@ -71,9 +71,15 @@ a11y:
 
 # Screenshots of the shell, the Gallery and every screen, drawn headless (no
 # window opens, nothing takes focus): target/shots/<theme>/<screen>.png.
+# Compared with the baseline (`just shots-accept`): what changed goes to
+# target/shots-diff/, and it fails if anything did.
 # THEMES=dark ONLY=settings WIDTH=480 SUFFIX=-narrow HOVER=x,y TAB=n just shots
 shots:
     cargo test -p kizuna-desktop --test shots
+
+# Keeps this run of `just shots` (same variables) as its baseline.
+shots-accept:
+    ACCEPT=1 cargo test -p kizuna-desktop --test shots
 
 # The screen-inventory checklist (slice 1.10): every item of the software design
 # §6.3 shown by some screen; `UPDATE=1 just inventory` rewrites docs/design/screen-inventory.md.
@@ -119,6 +125,21 @@ dist:
     cp target/{{server_profile}}/kizuna target/dist/
     cp target/{{desktop_profile}}/kizuna-desktop target/dist/
     @ls -lh target/dist
+
+# This Mac's installable app: target/dist/Kizuna-<version>-macos-<arch>.dmg,
+# without the Gallery and Developer menu. For a dev or prod build set
+# KIZUNA_CHANNEL and KIZUNA_DEFAULT_SERVER_URL (the release workflow does).
+package:
+    cargo build --profile {{desktop_profile}} -p kizuna-desktop --no-default-features
+    CHANNEL="${KIZUNA_CHANNEL:-local}" VERSION="${KIZUNA_RELEASE:-}" deploy/desktop/package-macos.sh target/{{desktop_profile}}/kizuna-desktop target/dist
+
+# Bump the version and date CHANGELOG.md's Unreleased notes (docs/RELEASING.md).
+release version:
+    cargo xtask release {{version}}
+
+# Redraw the app icons for macOS, Windows and Linux, both channels.
+icons:
+    python3 deploy/desktop/make_icons.py
 
 # Build dist binaries and enforce the size budgets.
 size: dist

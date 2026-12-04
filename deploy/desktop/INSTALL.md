@@ -1,0 +1,24 @@
+### Install
+
+Download the file for your computer below. These builds aren't signed by
+Apple or Microsoft yet, so the system asks once before the first launch.
+
+| Computer | File |
+|---|---|
+| Mac with Apple silicon (M1 or later) | `…-macos-arm64.dmg` |
+| Windows PC (most) | `…-windows-x64-setup.exe` |
+| Windows on Arm (Snapdragon) | `…-windows-arm64-setup.exe` |
+| Ubuntu, Debian | `…-linux-x86_64.deb` |
+| Other Linux | `…-linux-x86_64.AppImage` |
+
+- **macOS:** open the .dmg and drag the app to Applications. The first time,
+  macOS says it can't check the app: open **System Settings → Privacy &
+  Security**, scroll down, and choose **Open Anyway**.
+- **Windows:** run the installer (no administrator needed). If SmartScreen
+  says it protected your PC, choose **More info → Run anyway**. The
+  `-portable.zip` runs without installing.
+- **Linux:** `sudo apt install ./Kizuna-….deb`, or make the AppImage
+  executable (`chmod +x`) and run it. Works on Wayland and X11.
+
+Kizuna Dev and Kizuna install side by side, each with its own settings.
+`SHA256SUMS.txt` lists every file's checksum.

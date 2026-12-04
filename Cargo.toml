@@ -23,7 +23,9 @@ kizuna-contract-health = { path = "contracts/health" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 # Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).
-kizuna-ui-kit = { path = "client/ui-kit", default-features = false }
+kizuna-ui-kit = { path = "client/ui-kit" }
+# The Gallery and the accessibility inspector (dev builds only).
+kizuna-ui-gallery = { path = "client/ui-gallery" }
 kizuna-rich-text = { path = "client/rich-text" }
 kizuna-session = { path = "client/session" }
 # ── client features (one per UI area; never depend on each other)
@@ -108,6 +110,10 @@ anyhow = "1"
 # Deflate (pure Rust; already in the tree through png): fonts and licence
 # texts are packed at build time and unpacked when used.
 flate2 = "1.1"
+# Icon and version in the Windows .exe (desktop build script, Windows hosts only).
+winresource = "0.1"
+# Screenshot baselines (`just shots`): read and write PNGs only.
+image = { version = "0.25", default-features = false, features = ["png"] }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

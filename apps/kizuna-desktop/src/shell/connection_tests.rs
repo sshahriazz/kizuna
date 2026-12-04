@@ -147,7 +147,7 @@ fn high_latency(cx: &mut TestAppContext) {
     assert!(!drawn(cx, format!("sending-{id}")));
 }
 
-/// A post is drawn at 60 % until the server has it, then eases solid.
+/// A post is drawn faint until the server has it, then eases solid.
 #[gpui::test]
 fn a_post_goes_solid_once_the_server_has_it(cx: &mut TestAppContext) {
     let (view, cx) = connected(cx);
@@ -159,12 +159,13 @@ fn a_post_goes_solid_once_the_server_has_it(cx: &mut TestAppContext) {
         cx.update(|_, cx| pane.read(cx).opacity(id, cx))
             .expect("drawn")
     };
-    assert_eq!(opacity(cx), 0.6, "on its way");
+    let pending = kizuna_ui_kit::tokens::PENDING_OPACITY;
+    assert_eq!(opacity(cx), pending, "on its way");
     wait(cx, 1500);
     assert_eq!(delivery(&view, cx, id), Some(Delivery::Sent));
     // The answer came within the last step: somewhere on its way to solid.
     let easing = opacity(cx);
-    assert!((0.6..1.0).contains(&easing), "easing: {easing}");
+    assert!((pending..1.0).contains(&easing), "easing: {easing}");
     wait(cx, 200);
     assert_eq!(opacity(cx), 1.0, "solid");
 }

@@ -197,15 +197,15 @@ Window "Kizuna Gallery"
       ListItem "presence-offline on bg-sidebar: 3.04 to 1, minimum 3, pass"
     Heading "Type" · level 2
     List "Type ramp"
-      ListItem "display: Inter 30/36 · 700. Welcome to Kizuna"
-      ListItem "title-1: Inter 24/30 · 650. Workspace settings"
-      ListItem "title-2: Inter 20/26 · 600. Notifications"
-      ListItem "title-3: Inter 16/22 · 600. # design-review"
-      ListItem "body: Inter 14/20 · 400. Shipped the new onboarding flow. Feedback welcome."
-      ListItem "body-strong: Inter 14/20 · 600. Aiko Tanaka"
-      ListItem "small: Inter 13/18 · 400. general · 12 members"
-      ListItem "caption: Inter 12/16 · 500 · tabular. 10:42 AM"
-      ListItem "micro: Inter 11/14 · 600 · tabular. 12"
+      ListItem "display: .SystemUIFont 30/36 · 700. Welcome to Kizuna"
+      ListItem "title-1: .SystemUIFont 24/30 · 650. Workspace settings"
+      ListItem "title-2: .SystemUIFont 20/26 · 600. Notifications"
+      ListItem "title-3: .SystemUIFont 16/22 · 600. # design-review"
+      ListItem "body: .SystemUIFont 14/20 · 400. Shipped the new onboarding flow. Feedback welcome."
+      ListItem "body-strong: .SystemUIFont 14/20 · 600. Aiko Tanaka"
+      ListItem "small: .SystemUIFont 13/18 · 400. general · 12 members"
+      ListItem "caption: .SystemUIFont 12/16 · 500 · tabular. 10:42 AM"
+      ListItem "micro: .SystemUIFont 11/14 · 600 · tabular. 12"
       ListItem "code: JetBrains Mono 13/20 · 400. just doctor"
     Heading "Spacing and shape" · level 2
     List "Spacing scale"
@@ -462,9 +462,9 @@ Window "Kizuna Gallery"
     Tab "Overview" · selected
     Tab "Members"
     Heading "Cards and panels" · level 3
-    ListItem
-    RadioButton · toggled true
-    RadioButton · toggled false
+    ListItem "A card"
+    RadioButton "Chosen" · toggled true
+    RadioButton "Not chosen" · toggled false
     Heading "Chips and reactions" · level 3
     Button "Has files" · toggled true
     Button "Has links" · toggled false
@@ -532,9 +532,6 @@ Window "Kizuna Gallery"
       Button "Text size as the system's" · keys Meta+0 · focusable
     Heading "What a screen reader gets" · level 3
     Label "521 nodes · 43 tab stops · focus: outside this tree"
-    List "3 problems"
-      ListItem "ListItem has no accessible name (element "card-plain")"
-      ListItem "RadioButton has no accessible name (element "card-on")"
-      ListItem "RadioButton has no accessible name (element "card-off")"
+    Label "No problems found."
     List "Accessibility tree"
       … the window's tree

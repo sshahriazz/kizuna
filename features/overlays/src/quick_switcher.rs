@@ -20,6 +20,7 @@ use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
 use kizuna_ui_kit::media;
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use kizuna_ui_kit::scroll::ContainScroll;
 use kizuna_ui_kit::text::{self, Emphasis};
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
 use kizuna_ui_kit::tokens::space;
@@ -468,6 +469,7 @@ impl Render for QuickSwitcher {
                                 .size_full()
                                 .overflow_y_scroll()
                                 .track_scroll(self.results.scroll_handle())
+                                .contain_scroll(self.results.scroll_handle())
                                 .flex()
                                 .flex_col()
                                 .gap(px(space::S0_5))

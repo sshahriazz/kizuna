@@ -23,9 +23,13 @@
 //! group, tabs, a select), people (avatars, presence, unread) and status
 //! (banners, progress, spinners, skeletons, empty and error states,
 //! dividers), each in every state; the text fields gain error and disabled.
+//!
+//! Its own crate, so release builds leave it out: the desktop app depends
+//! on it only with its `dev-tools` feature. Call [`init`] after the kit's.
 
 mod components;
 pub mod history;
+pub mod inspector;
 mod overlays;
 
 use gpui::{
@@ -35,26 +39,52 @@ use gpui::{
     px, relative,
 };
 
-use crate::a11y;
-use crate::contrast::{self, Kind};
-use crate::focus::{self, Axis, Regions, RovingList};
-use crate::inspector::{self, Inspector};
-use crate::motion::{self, DURATIONS, EASINGS, SPRINGS};
-use crate::responsive::{SizeClass, is_short};
-use crate::shortcut_sheet::{SheetSlot, keycap};
-use crate::shortcuts;
-use crate::text_editor::commands::{self as editor_commands, Command};
-use crate::text_editor::{MentionOption, MentionSource, TextEditor, TextEditorEvent};
-use crate::theme::{self, ActiveTheme, Theme, ThemePreference};
-use crate::tokens::{
+use crate::inspector::Inspector;
+use kizuna_ui_kit::a11y;
+use kizuna_ui_kit::contrast::{self, Kind};
+use kizuna_ui_kit::focus::{self, Axis, Regions, RovingList};
+use kizuna_ui_kit::motion::{self, DURATIONS, EASINGS, SPRINGS};
+use kizuna_ui_kit::responsive::{SizeClass, is_short};
+use kizuna_ui_kit::shortcut_sheet::{SheetSlot, keycap};
+use kizuna_ui_kit::shortcuts;
+use kizuna_ui_kit::text_editor::commands::{self as editor_commands, Command};
+use kizuna_ui_kit::text_editor::{MentionOption, MentionSource, TextEditor, TextEditorEvent};
+use kizuna_ui_kit::theme::{self, ActiveTheme, Theme, ThemePreference};
+use kizuna_ui_kit::tokens::{
     COLOR_TOKENS, Elevation, INK, LAYOUT, RADII, SCALE_STEPS, SCALES, SPACING, hsla, radius,
     shadow_token, space,
 };
-use crate::typography::{self, TYPE_STYLES, TypographyExt};
-use crate::virtual_list::VirtualList;
-use crate::{
-    FocusGlow, FocusNext, FocusPrev, NextRegion, PrevRegion, ShowShortcuts, ToggleInspector,
+use kizuna_ui_kit::typography::{self, TYPE_STYLES, TypographyExt};
+use kizuna_ui_kit::virtual_list::VirtualList;
+use kizuna_ui_kit::{
+    FocusGlow, FocusNext, FocusPrev, NextRegion, PrevRegion, Shortcut, ShowShortcuts,
 };
+
+gpui::actions!(
+    kit,
+    [
+        /// Show or hide the accessibility inspector.
+        ToggleInspector
+    ]
+);
+
+/// The Gallery's shortcut (the inspector), added to the kit's registry.
+#[must_use]
+pub fn gallery_shortcuts() -> Vec<Shortcut> {
+    vec![Shortcut::new::<ToggleInspector>(
+        "kit.inspector",
+        "Accessibility inspector",
+        "Accessibility",
+        "secondary-alt-i",
+        None,
+    )]
+}
+
+/// Registers the Gallery's shortcut (after [`kizuna_ui_kit::init`]).
+pub fn init(cx: &mut App) {
+    shortcuts::register(cx, gallery_shortcuts());
+    shortcuts::apply(cx);
+}
 
 /// Gallery sections, in order (also the targets of the section index).
 pub const SECTIONS: [&str; 16] = [
@@ -896,7 +926,7 @@ impl Gallery {
         let summary = format!(
             "{} pairs checked against WCAG 2.2 {} · {failures} failing",
             outcomes.len(),
-            if theme.variant == crate::Variant::HighContrast {
+            if theme.variant == kizuna_ui_kit::Variant::HighContrast {
                 "(7:1 text, 4.5:1 UI)"
             } else {
                 "AA (4.5:1 text, 3:1 UI)"
@@ -909,9 +939,9 @@ impl Gallery {
             .child(para("contrast-summary", summary, c.text_muted))
             .child(grid("checks", "Contrast checks", 220.0).children(
                 outcomes.into_iter().enumerate().map(|(i, o)| {
-                    let fg = crate::tokens::color_token(o.check.fg)
+                    let fg = kizuna_ui_kit::tokens::color_token(o.check.fg)
                         .map_or(0, |t| t.value(theme.variant));
-                    let bg = crate::tokens::color_token(o.check.bg)
+                    let bg = kizuna_ui_kit::tokens::color_token(o.check.bg)
                         .map_or(0, |t| t.value(theme.variant));
                     let verdict = if o.passes() { "pass" } else { "fail" };
                     card(
@@ -1713,7 +1743,10 @@ impl Render for Gallery {
                             .min_w_0()
                             .min_h_0()
                             .child(content)
-                            .child(crate::scroll::scrollbar("content-scrollbar", &self.scroll)),
+                            .child(kizuna_ui_kit::scroll::scrollbar(
+                                "content-scrollbar",
+                                &self.scroll,
+                            )),
                     )
                     .children(inspector),
             )
@@ -1735,7 +1768,7 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
             gpui::size(px(1100.0), px(820.0)),
             cx,
         ))),
-        window_min_size: Some(crate::responsive::window_min_size()),
+        window_min_size: Some(kizuna_ui_kit::responsive::window_min_size()),
         titlebar: Some(gpui::TitlebarOptions {
             title: Some("Kizuna Gallery".into()),
             ..Default::default()
@@ -1754,16 +1787,19 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Variant;
-    use crate::overlay::Tone;
     use gpui::{
         Entity, Focusable, KeyUpEvent, Keystroke, MouseButton, Pixels, TestAppContext,
         VisualTestContext, size,
     };
+    use kizuna_ui_kit::Variant;
+    use kizuna_ui_kit::overlay::Tone;
 
     /// Opens the Gallery at `width` with focus on its root, like a fresh window.
     fn open(cx: &mut TestAppContext, width: f32) -> (Entity<Gallery>, &mut VisualTestContext) {
-        cx.update(crate::init);
+        cx.update(|cx| {
+            kizuna_ui_kit::init(cx);
+            crate::init(cx);
+        });
         let (view, cx) = cx.add_window_view(Gallery::new);
         cx.simulate_resize(size(px(width), px(800.0)));
         cx.update(|window, cx| {
@@ -2281,7 +2317,7 @@ mod tests {
 
     #[gpui::test]
     fn choices_toggle_and_select_by_keyboard(cx: &mut TestAppContext) {
-        use crate::choice::Check;
+        use kizuna_ui_kit::choice::Check;
         let (view, cx) = open(cx, 1200.0);
         let all = |view: &Entity<Gallery>, cx: &mut VisualTestContext| {
             parts(view, cx, components::Components::all_value)
@@ -2441,7 +2477,8 @@ mod tests {
         let viewport = f32::from(bounds.size.height);
         let max = f32::from(handle.max_offset().y);
         let scrolled = || -f32::from(handle.offset().y);
-        let (top, height) = crate::scroll::thumb(viewport, max, 0.0).expect("the page overflows");
+        let (top, height) =
+            kizuna_ui_kit::scroll::thumb(viewport, max, 0.0).expect("the page overflows");
         let x = bounds.right() - px(5.0);
         let on_thumb = gpui::point(x, bounds.top() + px(top + height / 2.0));
 
@@ -2452,7 +2489,7 @@ mod tests {
         cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
         cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
-        let expected = crate::scroll::scrolled_for(viewport, max, 100.0);
+        let expected = kizuna_ui_kit::scroll::scrolled_for(viewport, max, 100.0);
         assert!(
             (scrolled() - expected).abs() < 1.0,
             "{} vs {expected}",
@@ -2898,7 +2935,10 @@ mod tests {
 
     #[gpui::test]
     fn the_layout_adapts_to_the_window_size(cx: &mut TestAppContext) {
-        cx.update(crate::init);
+        cx.update(|cx| {
+            kizuna_ui_kit::init(cx);
+            crate::init(cx);
+        });
         let (view, cx) = cx.add_window_view(Gallery::new);
         for (width, class) in [
             (1200.0, SizeClass::Wide),

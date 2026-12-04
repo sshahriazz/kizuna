@@ -17,6 +17,8 @@
 
 pub mod app_view;
 pub mod clipboard;
+/// The Developer menu: only in builds with `dev-tools` (not releases).
+#[cfg(feature = "dev-tools")]
 pub mod dev;
 pub mod licences;
 pub mod logging;
@@ -76,9 +78,10 @@ impl AppIdentity {
     #[must_use]
     pub fn current() -> Self {
         Self {
-            name: "Kizuna",
+            name: kizuna_build_info::app_name(),
             tagline: "Deep bonds, instant conversations",
-            version: kizuna_build_info::VERSION,
+            // 0.1.0, or a dev build's 0.1.0-dev.12.
+            version: kizuna_build_info::RELEASE,
             commit: kizuna_build_info::GIT_DESCRIBE,
         }
     }
@@ -923,14 +926,18 @@ pub fn init(cx: &mut App) {
     // No live backend yet: the simulated server (Developer → Network).
     kizuna_session::init_mock(cx);
     kizuna_feature_people::init(cx);
+    #[cfg(feature = "dev-tools")]
     dev::install(cx);
     registry::register(cx, shortcuts());
+    #[cfg(feature = "dev-tools")]
     registry::register(cx, dev::shortcuts());
     registry::register(cx, shell::shortcuts());
     registry::register(cx, kizuna_feature_messaging::shortcuts());
     registry::register(cx, kizuna_feature_notifications::shortcuts());
     registry::register(cx, kizuna_feature_overlays::shortcuts());
     registry::register(cx, kizuna_feature_admin::shortcuts());
+    #[cfg(feature = "dev-tools")]
+    registry::register(cx, kizuna_ui_gallery::gallery_shortcuts());
     registry::apply(cx);
 }
 
@@ -960,7 +967,7 @@ pub fn run() {
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         #[cfg(feature = "dev-tools")]
         cx.on_action(|_: &OpenGallery, cx: &mut App| {
-            if let Err(err) = kizuna_ui_kit::gallery::open(cx) {
+            if let Err(err) = kizuna_ui_gallery::open(cx) {
                 log::error!("opening the Gallery: {err:#}");
             }
         });
@@ -969,9 +976,10 @@ pub fn run() {
                 log::error!("opening the server status: {err:#}");
             }
         });
-        cx.set_menus(vec![
+        #[allow(unused_mut)]
+        let mut menus = vec![
             Menu {
-                name: "Kizuna".into(),
+                name: kizuna_build_info::app_name().into(),
                 items: vec![
                     MenuItem::action("Settings…", shell::ShowSettings),
                     MenuItem::separator(),
@@ -990,14 +998,17 @@ pub fn run() {
                 .collect(),
                 disabled: false,
             },
-            dev::menu(),
             // Menus show each action's keys from the registry's bindings.
             Menu {
                 name: "Help".into(),
                 items: vec![MenuItem::action("Keyboard Shortcuts", ShowShortcuts)],
                 disabled: false,
             },
-        ]);
+        ];
+        // Before Help, as macOS orders them.
+        #[cfg(feature = "dev-tools")]
+        menus.insert(menus.len() - 1, dev::menu());
+        cx.set_menus(menus);
         // Single-window app for now: closing the last window quits.
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -1008,7 +1019,7 @@ pub fn run() {
 
         if gallery_only {
             #[cfg(feature = "dev-tools")]
-            if let Err(err) = kizuna_ui_kit::gallery::open(cx) {
+            if let Err(err) = kizuna_ui_gallery::open(cx) {
                 eprintln!("kizuna-desktop: failed to open the Gallery: {err:#}");
                 cx.quit();
             }
@@ -1047,6 +1058,7 @@ pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
             cx,
         ))),
         window_min_size: Some(kizuna_ui_kit::responsive::window_min_size()),
+        app_id: Some(kizuna_build_info::app_id().to_owned()),
         titlebar: Some(TitlebarOptions {
             title: Some(AppIdentity::current().name.into()),
             ..Default::default()
@@ -1077,6 +1089,7 @@ pub fn open_splash(cx: &mut App) -> gpui::Result<()> {
             cx,
         ))),
         window_min_size: Some(kizuna_ui_kit::responsive::window_min_size()),
+        app_id: Some(kizuna_build_info::app_id().to_owned()),
         titlebar: Some(TitlebarOptions {
             title: Some(title),
             ..Default::default()
@@ -1123,7 +1136,11 @@ mod tests {
         let id = AppIdentity::current();
         assert_eq!(
             id.window_title(),
-            format!("Kizuna {}", kizuna_build_info::VERSION)
+            format!(
+                "{} {}",
+                kizuna_build_info::app_name(),
+                kizuna_build_info::RELEASE
+            )
         );
         assert!(id.version_line().contains(kizuna_build_info::GIT_SHA));
     }

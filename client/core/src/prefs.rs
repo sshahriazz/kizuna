@@ -73,19 +73,21 @@ fn home() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Per app: "Kizuna Dev" keeps its own settings beside "Kizuna".
 fn app_dir() -> Option<PathBuf> {
+    let name = kizuna_build_info::app_name();
     if cfg!(target_os = "macos") {
-        Some(home()?.join("Library/Application Support/Kizuna"))
+        Some(home()?.join("Library/Application Support").join(name))
     } else if cfg!(windows) {
         std::env::var_os("APPDATA")
             .filter(|d| !d.is_empty())
-            .map(|d| PathBuf::from(d).join("Kizuna"))
+            .map(|d| PathBuf::from(d).join(name))
     } else {
         let state = std::env::var_os("XDG_STATE_HOME")
             .filter(|d| !d.is_empty())
             .map(PathBuf::from)
             .or_else(|| Some(home()?.join(".local/state")))?;
-        Some(state.join("kizuna"))
+        Some(state.join(name.to_lowercase().replace(' ', "-")))
     }
 }
 

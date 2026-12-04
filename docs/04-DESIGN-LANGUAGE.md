@@ -246,7 +246,7 @@ Motion explains **cause and effect**: where something came from, where it went, 
 
 | Moment | Motion | Tokens |
 |---|---|---|
-| **Send a message** (optimistic) | Appears instantly at 60 % opacity with "Sending…" under it (queued while offline: the same 60 %, with the queued note); on the server ack the note goes and the message eases to 100 %. On failure: a `danger` icon plus Retry, with **no shake** | `duration-base`, `ease-standard` |
+| **Send a message** (optimistic) | Appears instantly at 85 % opacity (`opacity-pending`: as faint as every text colour allows while passing AA, 7:1 in high contrast) with "Sending…" under it (queued while offline: the same, with the queued note); on the server ack the note goes and the message eases to 100 %. On failure: a `danger` icon plus Retry, with **no shake** | `duration-base`, `ease-standard` |
 | **New incoming message** (at bottom) | Fades in and rises 4 px (scrolled up: no motion; the "N new messages" pill counts it) | `duration-fast`, `ease-enter` |
 | **New messages while scrolled up** | "N new messages ↓" pill slides up 8 px from the composer edge; clicking it scrolls smoothly to the first unread | `spring-gentle` |
 | **Reaction added** | Emoji pops (SVG scale 0.6 → 1, slight overshoot); its count rolls vertically | `spring-bouncy`; count `duration-fast` |
@@ -394,6 +394,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 ### 11.4 How it's verified
 
 1. **CI, every commit:** accessibility-tree snapshots per screen (`debug_a11y_tree_json` from real macOS windows, `apps/kizuna-desktop/tests/a11y/*.txt`); the build fails on a control or named container without a name, a focusable element with no role, a tab stop missing from the tree, or any unreviewed change to roles, names and states. Plus focus-order walks and contrast checks.
+   - **Headless, in every `cargo nextest` run** (no window): every Tab stop on every inventory screen has a name (`every_tab_stop_on_every_screen_has_a_name`, from the names the kit records as controls draw); every token pairing passes AA (7:1 in high contrast) in every theme, and so does every text colour at `opacity-pending` (`contrast.rs`).
    - The **accessibility inspector** (Gallery → Accessibility, ⌘⌥I) shows the same tree live, with the focused node highlighted, the problems above, the OS settings in effect and text-size controls.
    - GPUI builds the tree only while assistive technology asks for it; the desktop app turns it on the way VoiceOver does (macOS), so the inspector and the snapshots see what a screen reader gets.
 2. **Each phase:** a manual VoiceOver pass on macOS with a short scripted checklist (send a message, reply in a thread, react, switch channel, open settings), keyboard-only.

@@ -9,20 +9,20 @@ use gpui::{
 };
 
 use super::{Gallery, PEOPLE, caption, list, para, subheading};
-use crate::avatar::{self, Presence, avatar, unread_dot, unread_pill};
-use crate::button::{ButtonStyle, button, icon_button};
-use crate::choice::{Check, checkbox, radio_group, select_button, switch, tab_panel, tabs};
-use crate::focus::{self, Axis, RovingList};
-use crate::icon::Icon;
-use crate::menu::{ContextMenu, MenuEvent, MenuItem};
-use crate::overlay::{Kind, Slot, TriggerBounds, tooltip};
-use crate::status::{
+use kizuna_ui_kit::avatar::{self, Presence, avatar, unread_dot, unread_pill};
+use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
+use kizuna_ui_kit::choice::{Check, checkbox, radio_group, select_button, switch, tab_panel, tabs};
+use kizuna_ui_kit::focus::{self, Axis, RovingList};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
+use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds, tooltip};
+use kizuna_ui_kit::status::{
     Severity, banner, divider, empty_state, error_state, labelled_divider, loading, progress,
     skeleton, spinner,
 };
-use crate::theme::{ActiveTheme, Theme};
-use crate::tokens::{radius, space};
-use crate::typography::{self, TypographyExt};
+use kizuna_ui_kit::theme::{ActiveTheme, Theme};
+use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::typography::{self, TypographyExt};
 
 /// Message display choices (the radio group).
 pub const DISPLAY: [&str; 3] = ["Comfortable", "Compact", "Minimal"];
@@ -219,14 +219,14 @@ impl Gallery {
     /// Text roles, headings, badges, pictures, notices and form rows: what a
     /// feature composes to show things.
     pub(super) fn display(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        use crate::badge::{self, Tone};
-        use crate::card::{panel_row, table, well};
-        use crate::form::{copy_field, setting_row};
-        use crate::heading::{group_label, page_title, section};
-        use crate::media::{avatar_stack, icon_tile, monogram};
-        use crate::status::{callout, inline_empty, live_line};
-        use crate::text;
-        use crate::toolbar::{actions, floating, tool};
+        use kizuna_ui_kit::badge::{self, Tone};
+        use kizuna_ui_kit::card::{panel_row, table, well};
+        use kizuna_ui_kit::form::{copy_field, setting_row};
+        use kizuna_ui_kit::heading::{group_label, page_title, section};
+        use kizuna_ui_kit::media::{avatar_stack, icon_tile, monogram};
+        use kizuna_ui_kit::status::{callout, inline_empty, live_line};
+        use kizuna_ui_kit::text;
+        use kizuna_ui_kit::toolbar::{actions, floating, tool};
 
         let theme = cx.theme().clone();
         let c = theme.colors;
@@ -398,14 +398,14 @@ impl Gallery {
                     ))
                     .child(text::toned("81 / 80", Tone::Danger, None, &theme)),
             )
-            .child(crate::status::toned_divider(
+            .child(kizuna_ui_kit::status::toned_divider(
                 "new-divider",
                 "New messages",
                 Tone::Danger,
                 &theme,
             ))
             .child(
-                crate::card::toned_panel(Tone::Danger, &theme)
+                kizuna_ui_kit::card::toned_panel(Tone::Danger, &theme)
                     .child(text::strong("Stop every agent", &theme))
                     .child(text::muted(
                         "A toned panel: for the one block that warns.",
@@ -413,7 +413,7 @@ impl Gallery {
                     )),
             )
             .child(
-                crate::screen::header("demo-header", "Members", 2, &theme)
+                kizuna_ui_kit::screen::header("demo-header", "Members", 2, &theme)
                     .count(14)
                     .subtitle("demo-header-about", "A header with a count and a subtitle")
                     .border_1()
@@ -446,11 +446,11 @@ impl Gallery {
 
     /// Lists, cards and chips: every clickable surface a feature composes.
     pub(super) fn collections(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        use crate::card::{card, panel};
-        use crate::chip::{chip, icon_chip, reaction, removable_chip};
-        use crate::link::{link, text_link};
-        use crate::list_item::{Density, list_item, nav_heading, nav_item};
-        use crate::segmented::{segment, segmented, swatch};
+        use kizuna_ui_kit::card::{card, panel};
+        use kizuna_ui_kit::chip::{chip, icon_chip, reaction, removable_chip};
+        use kizuna_ui_kit::link::{link, text_link};
+        use kizuna_ui_kit::list_item::{Density, list_item, nav_heading, nav_item};
+        use kizuna_ui_kit::segmented::{segment, segmented, swatch};
 
         let theme = cx.theme().clone();
         let c = theme.colors;
@@ -507,7 +507,7 @@ impl Gallery {
                     .child("Disabled"),
             );
         let nav = column()
-            .w(px(crate::list_item::NAV_WIDTH))
+            .w(px(kizuna_ui_kit::list_item::NAV_WIDTH))
             .gap(px(space::S0_5))
             .p(px(space::S2))
             .rounded(px(radius::LG))
@@ -637,25 +637,25 @@ impl Gallery {
             .gap(px(space::S3))
             .items_center()
             .child(
-                crate::tile::tile("tile-a", Role::ListBoxOption, "Kizuna")
+                kizuna_ui_kit::tile::tile("tile-a", Role::ListBoxOption, "Kizuna")
                     .selected(true)
                     .on_click(press("the Kizuna tile", cx))
                     .child("KZ"),
             )
             .child(
-                crate::tile::tile("tile-b", Role::ListBoxOption, "Design guild")
+                kizuna_ui_kit::tile::tile("tile-b", Role::ListBoxOption, "Design guild")
                     .selected(false)
                     .debug_selector(|| "tile-b".into())
                     .on_click(press("the Design guild tile", cx))
                     .child("DG"),
             )
             .child(
-                crate::tile::avatar_button("tile-me", "You: Ada Okafor, online")
+                kizuna_ui_kit::tile::avatar_button("tile-me", "You: Ada Okafor, online")
                     .on_click(press("your avatar", cx))
                     .child(avatar("tile-me-avatar", "u-ada", "Ada Okafor", 36.0).decorative()),
             )
             .child(
-                crate::form::field_trigger(
+                kizuna_ui_kit::form::field_trigger(
                     "field-trigger",
                     "Search",
                     Icon::Search,
@@ -664,25 +664,25 @@ impl Gallery {
                 )
                 .w(px(220.0))
                 .on_click(press("search", cx))
-                .child(crate::text::keycap("⌘K", &theme)),
+                .child(kizuna_ui_kit::text::keycap("⌘K", &theme)),
             );
         let grid = row()
             .gap(px(space::S1))
             .h(px(36.0))
             .w(px(220.0))
             .child(
-                crate::choice::check_cell("cell-a", "Manage channels, Admin", true)
+                kizuna_ui_kit::choice::check_cell("cell-a", "Manage channels, Admin", true)
                     .flex_1()
                     .current(true)
                     .on_click(press("a cell", cx)),
             )
             .child(
-                crate::choice::check_cell("cell-b", "Manage channels, Member", false)
+                kizuna_ui_kit::choice::check_cell("cell-b", "Manage channels, Member", false)
                     .flex_1()
                     .on_click(press("a cell", cx)),
             )
             .child(
-                crate::choice::check_cell("cell-c", "Manage channels, Owner", true)
+                kizuna_ui_kit::choice::check_cell("cell-c", "Manage channels, Owner", true)
                     .flex_1()
                     .disabled(true),
             );
@@ -1020,7 +1020,7 @@ impl Gallery {
             .p(px(space::S3))
             .type_style(&typography::BODY)
             .text_color(c.text_secondary)
-            .child(crate::a11y::text("channel-panel-text", panel_text));
+            .child(kizuna_ui_kit::a11y::text("channel-panel-text", panel_text));
 
         let select = select_button(
             "notify-select",
@@ -1095,25 +1095,28 @@ impl Gallery {
             .max_w(px(360.0))
             .children(PEOPLE.iter().enumerate().map(|(i, &(id, name, team))| {
                 let p = Presence::ALL[i % 4];
-                super::item(("member", i), crate::avatar::Avatar::label(name, Some(p)))
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S3))
-                    .px(px(space::S2))
-                    .py(px(space::S1_5))
-                    .rounded(px(radius::MD))
-                    .child(
-                        avatar(("member-avatar", i), id, name, 32.0)
-                            .presence(p)
-                            .decorative(),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(div().type_style(&typography::BODY_STRONG).child(name))
-                            .child(caption(format!("{team} · {}", p.label()), c.text_muted)),
-                    )
+                super::item(
+                    ("member", i),
+                    kizuna_ui_kit::avatar::Avatar::label(name, Some(p)),
+                )
+                .flex()
+                .items_center()
+                .gap(px(space::S3))
+                .px(px(space::S2))
+                .py(px(space::S1_5))
+                .rounded(px(radius::MD))
+                .child(
+                    avatar(("member-avatar", i), id, name, 32.0)
+                        .presence(p)
+                        .decorative(),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(div().type_style(&typography::BODY_STRONG).child(name))
+                        .child(caption(format!("{team} · {}", p.label()), c.text_muted)),
+                )
             }));
         let unread = row()
             .gap(px(space::S4))

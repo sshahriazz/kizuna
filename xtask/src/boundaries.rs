@@ -96,6 +96,9 @@ pub fn violation(from: &Crate, to: &Crate) -> Option<String> {
 /// Naming rule for a crate in a layer.
 /// The one crate allowed to define colours.
 const UI_KIT: &str = "kizuna-ui-kit";
+/// The Gallery shows the raw palette (swatches, contrast pairs), so it may
+/// spell colours too.
+const UI_GALLERY: &str = "kizuna-ui-gallery";
 
 /// 1-based line numbers that construct a colour from a literal.
 #[must_use]
@@ -322,7 +325,10 @@ pub fn run() -> Result<bool> {
     let mut excused = 0;
     let mut text_styles: BTreeMap<String, usize> = BTreeMap::new();
     for (dir, c) in &by_dir {
-        if !matches!(c.layer, Layer::Client | Layer::Feature | Layer::App) || c.name == UI_KIT {
+        if !matches!(c.layer, Layer::Client | Layer::Feature | Layer::App)
+            || c.name == UI_KIT
+            || c.name == UI_GALLERY
+        {
             continue;
         }
         for file in rust_files(&dir.join("src"))? {

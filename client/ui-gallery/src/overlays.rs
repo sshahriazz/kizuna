@@ -9,18 +9,18 @@ use gpui::{
 };
 
 use super::{Gallery, para, subheading};
-use crate::button::{ButtonStyle, button, icon_button};
-use crate::icon::Icon;
-use crate::menu::{ContextMenu, MenuEvent, MenuItem};
-use crate::overlay::{
+use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
+use kizuna_ui_kit::overlay::{
     Dialog, DialogAction, DialogEvent, Kind, Popover, Shape, Side, Slot, Toast, Toaster,
     TriggerBounds, tooltip,
 };
-use crate::shortcuts;
-use crate::theme::ActiveTheme;
-use crate::tokens::{radius, space};
-use crate::typography::{self, TypographyExt};
-use crate::{FocusGlow, OpenContextMenu};
+use kizuna_ui_kit::shortcuts;
+use kizuna_ui_kit::theme::ActiveTheme;
+use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::typography::{self, TypographyExt};
+use kizuna_ui_kit::{FocusGlow, OpenContextMenu};
 
 /// Snooze choices in the popover.
 const SNOOZE: [&str; 3] = ["30 minutes", "1 hour", "Until tomorrow"];

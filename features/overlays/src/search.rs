@@ -29,6 +29,7 @@ use kizuna_ui_kit::icon::{self, Icon};
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use kizuna_ui_kit::scroll::ContainScroll;
 use kizuna_ui_kit::status;
 use kizuna_ui_kit::text;
 use kizuna_ui_kit::text_editor::MoveDown;
@@ -754,6 +755,7 @@ impl Render for SearchOverlay {
                 .max_h(px(420.0))
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll)
+                .contain_scroll(&self.scroll)
                 .flex()
                 .flex_col()
                 .gap(px(space::S2))

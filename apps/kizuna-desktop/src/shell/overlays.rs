@@ -423,6 +423,54 @@ mod tests {
         assert_eq!(focused(&view, cx), before);
     }
 
+    /// The wheel over the invite dialog's list of people scrolls it.
+    #[gpui::test]
+    fn the_invite_list_scrolls_with_the_wheel(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(520.0)));
+        cx.run_until_parked();
+        // As in the app: from the workspace menu, which fades out.
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        view.update_in(cx, |v, window, cx| v.open_header_menu(window, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").expect("a key"),
+        });
+        cx.run_until_parked();
+        let first = kizuna_feature_overlays::mock::CANDIDATES[0].username;
+        let selector: &'static str = Box::leak(format!("candidate-{first}").into_boxed_str());
+        let before = cx.debug_bounds(selector).expect("first person drawn");
+        let dialog = cx.debug_bounds("dialog").expect("the dialog");
+        let form = cx.debug_bounds("invite-form").expect("the form");
+        // A trackpad swipe: the pointer arrives, then the swipe's phases.
+        let at = before.center();
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
+        for phase in [
+            gpui::TouchPhase::Started,
+            gpui::TouchPhase::Moved,
+            gpui::TouchPhase::Moved,
+            gpui::TouchPhase::Ended,
+        ] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-40.0))),
+                touch_phase: phase,
+                ..Default::default()
+            });
+        }
+        cx.run_until_parked();
+        let after = cx.debug_bounds(selector).expect("still drawn");
+        assert!(
+            after.origin.y < before.origin.y - gpui::px(50.0),
+            "the list scrolled: {before:?} -> {after:?}"
+        );
+        // Only the list: the dialog's body (taller than this window) stays
+        // put, and the dialog keeps its size and place.
+        assert_eq!(cx.debug_bounds("invite-form"), Some(form), "the body held");
+        assert_eq!(cx.debug_bounds("dialog"), Some(dialog), "the dialog held");
+    }
+
     /// The workspace menu's Invite, Create channel and Leave workspace.
     #[gpui::test]
     fn the_workspace_menu_opens_its_dialogs(cx: &mut TestAppContext) {
@@ -488,5 +536,38 @@ mod tests {
             v.pane.read(cx).composer().read(cx).editor().plain_text()
         });
         assert!(!text.is_empty(), "an emoji went in");
+    }
+
+    /// Scrolling the list moves only the list: the dialog around it (which
+    /// fits this window, so its body has nothing to scroll) kept flipping
+    /// between two heights, its title jumping, on every wheel step.
+    #[gpui::test]
+    fn scrolling_the_invite_list_leaves_the_dialog_still(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
+        cx.run_until_parked();
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"invite".into(), window, cx);
+        });
+        cx.run_until_parked();
+        let first = kizuna_feature_overlays::mock::CANDIDATES[0].username;
+        let selector: &'static str = Box::leak(format!("candidate-{first}").into_boxed_str());
+        let row = cx.debug_bounds(selector).expect("first person drawn");
+        let at = row.center();
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
+        cx.run_until_parked();
+        let dialog = cx.debug_bounds("dialog").expect("the dialog");
+        for step in [-15.0, -15.0, -15.0, 15.0, 15.0, 15.0] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(step))),
+                touch_phase: gpui::TouchPhase::Moved,
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            assert_eq!(cx.debug_bounds("dialog"), Some(dialog), "after {step}");
+        }
+        assert_eq!(cx.debug_bounds(selector), Some(row), "scrolled back");
     }
 }

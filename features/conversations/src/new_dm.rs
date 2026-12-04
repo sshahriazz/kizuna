@@ -17,6 +17,7 @@ use kizuna_ui_kit::choice::check_mark;
 use kizuna_ui_kit::focus::{self, Step};
 use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
+use kizuna_ui_kit::scroll::ContainScroll;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
 use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, status, text};
@@ -268,6 +269,7 @@ impl Render for NewDm {
                     .overflow_y_scroll()
                     // ↑ ↓ bring the highlighted person into view.
                     .track_scroll(self.options.scroll_handle())
+                    .contain_scroll(self.options.scroll_handle())
                     .flex()
                     .flex_col()
                     .gap(px(space::S0_5))

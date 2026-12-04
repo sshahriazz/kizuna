@@ -178,8 +178,11 @@ impl ShellView {
                     self.confirm(kizuna_feature_overlays::Confirm::SignOut, window, cx);
                 } else if id == "dev:screens" {
                     cx.emit(ShellEvent::GoToScreen);
-                } else if crate::dev::pick(id, cx) {
-                    cx.notify();
+                } else {
+                    #[cfg(feature = "dev-tools")]
+                    if crate::dev::pick(id, cx) {
+                        cx.notify();
+                    }
                 }
             }
         }

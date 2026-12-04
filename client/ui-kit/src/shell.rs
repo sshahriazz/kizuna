@@ -481,6 +481,7 @@ impl RenderOnce for Splitter {
             c.border_subtle
         };
 
+        crate::focus::name_with(&focus, || format!("splitter:{label}"), cx);
         let selector = id.to_string();
         div()
             .id(id)

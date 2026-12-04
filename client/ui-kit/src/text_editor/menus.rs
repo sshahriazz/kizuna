@@ -104,8 +104,8 @@ impl TextEditor {
 
     /// The text box's top and visible height, and how far it is scrolled
     /// (window coordinates, as last drawn).
-    #[cfg(test)]
-    pub(crate) fn text_box(&self) -> Option<(Pixels, Pixels, Pixels)> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn text_box(&self) -> Option<(Pixels, Pixels, Pixels)> {
         let laid = self.layout.as_ref()?;
         Some((laid.origin.y, laid.visible_height, self.scroll_y))
     }

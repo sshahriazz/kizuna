@@ -15,10 +15,15 @@ use kizuna_client_core::prefs::Prefs;
 use kizuna_feature_onboarding::{Onboarding, OnboardingEvent, Step};
 use kizuna_ui_kit::focus::FocusReturn;
 
+#[cfg(feature = "dev-tools")]
 use crate::dev::{GoToScreen, ScreenPicker, ScreenPickerEvent};
 use crate::shell::{ShellEvent, ShellView};
-use gpui::{InteractiveElement as _, ParentElement as _, Styled as _, div};
-use kizuna_ui_kit::overlay::{Dialog, Kind, Shape, Slot};
+#[cfg(feature = "dev-tools")]
+use gpui::InteractiveElement as _;
+use gpui::{ParentElement as _, Styled as _, div};
+use kizuna_ui_kit::overlay::{Dialog, Slot};
+#[cfg(feature = "dev-tools")]
+use kizuna_ui_kit::overlay::{Kind, Shape};
 
 enum Stage {
     Onboarding(Entity<Onboarding>),
@@ -83,7 +88,10 @@ impl AppView {
                 |view, _, event: &ShellEvent, window, cx| match event {
                     ShellEvent::SignOut => view.show_onboarding(Step::ServerPicker, window, cx),
                     ShellEvent::AddWorkspace => view.add_workspace(window, cx),
-                    ShellEvent::GoToScreen => view.open_screen_picker(window, cx),
+                    ShellEvent::GoToScreen => {
+                        #[cfg(feature = "dev-tools")]
+                        view.open_screen_picker(window, cx);
+                    }
                 },
             );
         let root = shell.read(cx).root_focus().clone();
@@ -184,6 +192,7 @@ impl AppView {
 
     /// The Developer menu's "Go to a screen": the picker in a dialog;
     /// Enter goes there.
+    #[cfg(feature = "dev-tools")]
     pub fn open_screen_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let picker = cx.new(|cx| ScreenPicker::new(window, cx));
         let content = picker.clone();
@@ -246,6 +255,7 @@ impl Focusable for AppView {
 }
 
 impl Render for AppView {
+    #[cfg_attr(not(feature = "dev-tools"), allow(unused_variables))]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = if let Some(page) = &self.page {
             page.view.clone().into_any_element()
@@ -255,12 +265,11 @@ impl Render for AppView {
                 Stage::Onboarding(view) => view.clone().into_any_element(),
             }
         };
-        div()
-            .size_full()
-            .on_action(cx.listener(|view, _: &GoToScreen, window, cx| {
-                view.open_screen_picker(window, cx);
-            }))
-            .child(content)
-            .children(self.picker.render())
+        let root = div().size_full();
+        #[cfg(feature = "dev-tools")]
+        let root = root.on_action(cx.listener(|view, _: &GoToScreen, window, cx| {
+            view.open_screen_picker(window, cx);
+        }));
+        root.child(content).children(self.picker.render())
     }
 }

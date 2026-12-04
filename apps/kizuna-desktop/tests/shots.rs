@@ -13,8 +13,21 @@
 //! rests the pointer there (logical pixels) to show hover states; `TAB=n`
 //! presses Tab n times first, to show keyboard focus.
 //!
-//! It is a review tool, not a test: it compares nothing. Not run by nextest
-//! (nothing to list).
+//! Drawn with reduced motion, so every picture is still and the same each
+//! run (loops hold their pose).
+//!
+//! **Baselines.** `just shots-accept` keeps this run's pictures as the
+//! baseline (`target/shots-baseline/`, on this machine: text drawing
+//! differs between machines, so baselines are not committed). Each later
+//! `just shots` compares every picture with its baseline and writes what
+//! changed to `target/shots-diff/<theme>/<screen>.png` (the new picture
+//! faded, changed pixels in magenta). It fails if anything changed, so run
+//! it before and after a change that should not move a pixel. Not run by
+//! nextest (nothing to list).
+
+#[cfg(target_os = "macos")]
+#[path = "support/pixel_diff.rs"]
+mod pixel_diff;
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
@@ -22,22 +35,26 @@ fn main() {
 }
 
 #[cfg(target_os = "macos")]
-fn main() {
+fn main() -> std::process::ExitCode {
     if std::env::args().any(|a| a == "--list") {
-        return;
+        return std::process::ExitCode::SUCCESS;
     }
-    macos::run();
+    if macos::run() {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    }
 }
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use std::time::Duration;
 
     use gpui::{AnyWindowHandle, AppContext as _, HeadlessAppContext, px, size};
     use kizuna_desktop::app_view::AppView;
-    use kizuna_ui_kit::gallery::{Gallery, SECTIONS};
+    use kizuna_ui_gallery::{Gallery, SECTIONS};
     use kizuna_ui_kit::{ThemePreference, theme};
 
     fn env_f32(name: &str, default: f32) -> f32 {
@@ -59,8 +76,94 @@ mod macos {
             .collect()
     }
 
+    /// What this run found against the baselines.
+    #[derive(Default)]
+    struct Report {
+        /// `ACCEPT=1`: this run becomes the baseline.
+        accept: bool,
+        shots: PathBuf,
+        baseline: PathBuf,
+        diffs: PathBuf,
+        same: usize,
+        new: usize,
+        changed: Vec<String>,
+        failed: usize,
+    }
+
+    impl Report {
+        /// `picture`, saved at `path` (under `shots`): against its baseline.
+        fn compare(&mut self, picture: &image::RgbaImage, path: &Path) {
+            let Ok(rel) = path.strip_prefix(&self.shots) else {
+                return;
+            };
+            let (base, diff_path) = (self.baseline.join(rel), self.diffs.join(rel));
+            let _ = std::fs::remove_file(&diff_path);
+            if self.accept {
+                if let Some(dir) = base.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                if let Err(err) = picture.save(&base) {
+                    eprintln!("FAIL keeping {}: {err}", base.display());
+                    self.failed += 1;
+                }
+                return;
+            }
+            let Ok(old) = image::open(&base).map(|i| i.to_rgba8()) else {
+                self.new += 1;
+                return;
+            };
+            let d = crate::pixel_diff::diff(&old, picture);
+            if d.changed == 0 {
+                self.same += 1;
+                return;
+            }
+            if let Some(dir) = diff_path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = d.picture.save(&diff_path);
+            #[allow(clippy::cast_precision_loss)]
+            let share = d.changed as f64 * 100.0 / d.total as f64;
+            let at = d
+                .bounds
+                .map(|(x, y, w, h)| format!(" in {w}×{h} at {x},{y}"))
+                .unwrap_or_default();
+            println!(
+                "CHANGED {}: {} px ({share:.2} %){at}; see {}",
+                rel.display(),
+                d.changed,
+                diff_path.display()
+            );
+            self.changed.push(rel.display().to_string());
+        }
+
+        /// Prints the summary; whether nothing changed.
+        fn finish(&self) -> bool {
+            if self.accept {
+                println!("baseline kept in {}", self.baseline.display());
+                return self.failed == 0;
+            }
+            println!(
+                "{} unchanged, {} changed, {} without a baseline{}",
+                self.same,
+                self.changed.len(),
+                self.new,
+                if self.new > 0 {
+                    " (`just shots-accept` keeps this run)"
+                } else {
+                    ""
+                }
+            );
+            self.changed.is_empty() && self.failed == 0
+        }
+    }
+
     /// Lays out, paints and renders the window to an image.
-    fn shoot(cx: &mut HeadlessAppContext, handle: AnyWindowHandle, path: &PathBuf) {
+    fn shoot(
+        cx: &mut HeadlessAppContext,
+        handle: AnyWindowHandle,
+        path: &PathBuf,
+        report: &mut Report,
+    ) {
         for _ in 0..3 {
             cx.advance_clock(Duration::from_millis(400));
             cx.run_until_parked();
@@ -113,20 +216,35 @@ mod macos {
         }
         match cx.capture_screenshot(handle) {
             Ok(image) => match image.save(path) {
-                Ok(()) => println!("wrote {}", path.display()),
-                Err(err) => eprintln!("FAIL {}: {err}", path.display()),
+                Ok(()) => report.compare(&image, path),
+                Err(err) => {
+                    eprintln!("FAIL {}: {err}", path.display());
+                    report.failed += 1;
+                }
             },
-            Err(err) => eprintln!("FAIL {}: {err:#}", path.display()),
+            Err(err) => {
+                eprintln!("FAIL {}: {err:#}", path.display());
+                report.failed += 1;
+            }
         }
         let _ = cx.update_window(handle, |_, window, _| window.remove_window());
         cx.run_until_parked();
     }
 
-    pub fn run() {
+    /// Draws every picture; whether none changed from its baseline.
+    pub fn run() -> bool {
         let only = std::env::var("ONLY").unwrap_or_default();
         let width = env_f32("WIDTH", 1200.0);
         let height = env_f32("HEIGHT", 760.0);
-        let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/shots");
+        let target = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target");
+        let out = target.join("shots");
+        let mut report = Report {
+            accept: std::env::var("ACCEPT").is_ok_and(|v| !v.is_empty() && v != "0"),
+            shots: out.clone(),
+            baseline: target.join("shots-baseline"),
+            diffs: target.join("shots-diff"),
+            ..Report::default()
+        };
         let suffix = std::env::var("SUFFIX").unwrap_or_default();
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(
@@ -135,6 +253,10 @@ mod macos {
             gpui_platform::current_headless_renderer,
         );
         cx.update(kizuna_desktop::init);
+        // Still pictures: loops (typing dots, shimmer) hold their pose
+        // instead of showing whatever phase the shared clock reached, so a
+        // picture does not depend on what was drawn before it.
+        cx.update(|cx| cx.set_reduce_motion(true));
 
         let mut names: Vec<String> = vec!["shell".into(), "gallery".into()];
         names.extend(
@@ -168,6 +290,7 @@ mod macos {
                             &mut cx,
                             h.into(),
                             &dir.join(format!("gallery.{i:02}-{slug}.png")),
+                            &mut report,
                         );
                     }
                     continue;
@@ -191,8 +314,14 @@ mod macos {
                     }
                     h.into()
                 };
-                shoot(&mut cx, handle, &dir.join(format!("{name}.png")));
+                shoot(
+                    &mut cx,
+                    handle,
+                    &dir.join(format!("{name}.png")),
+                    &mut report,
+                );
             }
         }
+        report.finish()
     }
 }

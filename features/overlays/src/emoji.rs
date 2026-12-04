@@ -21,6 +21,7 @@ use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use kizuna_ui_kit::scroll::ContainScroll;
 use kizuna_ui_kit::text_editor::MoveDown;
 use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{ActiveTheme, Shortcut, TextEditor, TextEditorEvent};
@@ -454,6 +455,7 @@ impl Render for EmojiPicker {
                         .h(px(5.0 * CELL + 4.0 * space::S0_5))
                         .overflow_y_scroll()
                         .track_scroll(&self.scroll)
+                        .contain_scroll(&self.scroll)
                         .flex()
                         .flex_wrap()
                         .content_start()

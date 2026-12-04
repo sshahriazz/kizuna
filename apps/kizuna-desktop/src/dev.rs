@@ -22,6 +22,7 @@ use kizuna_ui_kit::focus::Step;
 use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use kizuna_ui_kit::scroll::ContainScroll;
 use kizuna_ui_kit::scroll::scrollbar;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
 use kizuna_ui_kit::tokens::space;
@@ -363,6 +364,7 @@ impl Render for ScreenPicker {
                             .overflow_y_scroll()
                             // ↑ ↓ bring the highlighted screen into view.
                             .track_scroll(self.options.scroll_handle())
+                            .contain_scroll(self.options.scroll_handle())
                             .flex()
                             .flex_col()
                             .children(rows),

@@ -11,12 +11,12 @@ use std::time::Duration;
 
 use gpui::{Context, FocusHandle, Render, Role, ScrollHandle, Task, Window, div, prelude::*, px};
 
-use crate::a11y::{self, Snapshot};
-use crate::gallery::{caption, control, heading, item, list, para, subheading};
-use crate::shortcuts;
-use crate::theme::ActiveTheme;
-use crate::tokens::{radius, space};
-use crate::typography::{self, TypographyExt};
+use crate::{caption, control, heading, item, list, para, subheading};
+use kizuna_ui_kit::a11y::{self, Snapshot};
+use kizuna_ui_kit::shortcuts;
+use kizuna_ui_kit::theme::ActiveTheme;
+use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::typography::{self, TypographyExt};
 
 /// The inspector's landmark name (it is a `Complementary` region).
 pub const LANDMARK: &str = "Accessibility inspector";

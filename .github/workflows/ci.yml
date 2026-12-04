@@ -28,9 +28,9 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo xtask check-boundaries
-      # GPUI crates (desktop app and UI kit) are checked on macOS below.
-      - run: cargo clippy --workspace --exclude kizuna-desktop --exclude kizuna-ui-kit --all-targets -- -D warnings
-      - run: cargo nextest run --workspace --exclude kizuna-desktop --exclude kizuna-ui-kit
+      # GPUI crates (desktop app, UI kit, Gallery) are checked on macOS below.
+      - run: cargo clippy --workspace --exclude kizuna-desktop --exclude kizuna-ui-kit --exclude kizuna-ui-gallery --all-targets -- -D warnings
+      - run: cargo nextest run --workspace --exclude kizuna-desktop --exclude kizuna-ui-kit --exclude kizuna-ui-gallery
 
   # GPUI desktop client and UI kit on macOS (Metal).
   desktop:
@@ -45,9 +45,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - run: cargo clippy -p kizuna-desktop -p kizuna-ui-kit --all-targets -- -D warnings
+      - run: cargo clippy -p kizuna-desktop -p kizuna-ui-kit -p kizuna-ui-gallery --all-targets -- -D warnings
+      # Release builds leave out the Gallery and the Developer menu.
+      - run: cargo clippy -p kizuna-desktop --no-default-features -- -D warnings
       # Token snapshot + WCAG contrast checker (1.1); exact focus-order walks, F6, modal trap (1.2).
-      - run: cargo nextest run -p kizuna-desktop -p kizuna-ui-kit
+      - run: cargo nextest run -p kizuna-desktop -p kizuna-ui-kit -p kizuna-ui-gallery
       # Accessibility tree of every screen from real windows (1.3): a control or
       # landmark without a name, a tab stop missing from the tree, or any change
       # to roles, names and states not in tests/a11y/*.txt fails the build.

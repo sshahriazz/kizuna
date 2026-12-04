@@ -14,12 +14,35 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, DispatchPhase, ElementId, HitboxBehavior, IntoElement, ListState, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, ScrollEvent, ScrollHandle,
-    Styled, Window, canvas, fill, point, px, size,
+    App, Bounds, DispatchPhase, ElementId, HitboxBehavior, InteractiveElement, IntoElement,
+    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce,
+    ScrollEvent, ScrollHandle, Styled, Window, canvas, fill, point, px, size,
 };
 
 use crate::theme::ActiveTheme;
+
+/// Keeps the wheel inside a scroller that sits inside another one (a list in
+/// a dialog): GPUI hands a wheel event to every scroller under the pointer,
+/// so without this the dialog scrolls along with its list. Like CSS
+/// `overscroll-behavior: contain`, it holds the wheel even at the list's
+/// ends; a list too short to scroll lets it through to the outer scroller.
+/// Pass the handle the element `track_scroll`s.
+pub trait ContainScroll: InteractiveElement + Sized {
+    #[must_use]
+    fn contain_scroll(self, handle: &ScrollHandle) -> Self {
+        let handle = handle.clone();
+        // GPUI runs the element's own scroll before this listener, so the
+        // list still moves; only its ancestors don't.
+        self.on_scroll(move |_, _, cx| {
+            let max = handle.max_offset();
+            if max.y > px(0.5) || max.x > px(0.5) {
+                cx.stop_propagation();
+            }
+        })
+    }
+}
+
+impl<E: InteractiveElement> ContainScroll for E {}
 
 /// Width of the bar's hit area (rows keep clear of it).
 pub const TRACK: f32 = 12.0;

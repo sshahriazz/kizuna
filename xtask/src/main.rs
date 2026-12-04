@@ -4,11 +4,15 @@
 //! licence-gate-selftest    prove cargo-deny rejects GPL/AGPL/BUSL/SSPL/LGPL crates
 //! licences [--check]       generate (or verify) apps/*/licenses.json via cargo-about
 //! check-infra-licences     every infrastructure image is in the licence register
+//! version                  print the workspace version
+//! changelog <section>      print a CHANGELOG.md section (Unreleased or X.Y.Z)
+//! release X.Y.Z            bump the version and date the Unreleased notes
 
 mod boundaries;
 mod infra_licences;
 mod licence_gate;
 mod licences;
+mod release;
 
 use std::process::ExitCode;
 
@@ -19,9 +23,12 @@ fn main() -> ExitCode {
         Some("licence-gate-selftest") => licence_gate::run(),
         Some("licences") => licences::run(args.get(1).is_some_and(|a| a == "--check")),
         Some("check-infra-licences") => infra_licences::run(),
+        Some("version") => release::version(),
+        Some("changelog") => release::changelog(args.get(1).map(String::as_str)),
+        Some("release") => release::release(args.get(1).map(String::as_str)),
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-boundaries | licence-gate-selftest | licences [--check] | check-infra-licences>"
+                "usage: cargo xtask <check-boundaries | licence-gate-selftest | licences [--check] | check-infra-licences | version | changelog <section> | release X.Y.Z>"
             );
             return ExitCode::from(2);
         }

@@ -25,8 +25,8 @@ use gpui::{
     ParentElement as _, PlatformInput, Render, ScrollDelta, ScrollEvent, Styled as _, Subscription,
     Window, div, point, px, size,
 };
+use kizuna_ui_gallery::history;
 use kizuna_ui_kit::ActiveTheme as _;
-use kizuna_ui_kit::gallery::history;
 use kizuna_ui_kit::virtual_list::VirtualList;
 
 /// The budget: one frame at 60 Hz.

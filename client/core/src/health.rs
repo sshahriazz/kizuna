@@ -71,13 +71,23 @@ fn agent(timeout: Duration) -> ureq::Agent {
         .into()
 }
 
-/// Server base URL: `KIZUNA_SERVER_URL` or [`DEFAULT_SERVER_URL`].
+/// Server base URL: `KIZUNA_SERVER_URL`, else [`default_server_url`].
 #[must_use]
 pub fn server_url_from_env() -> String {
     std::env::var("KIZUNA_SERVER_URL")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| DEFAULT_SERVER_URL.to_owned())
+        .unwrap_or_else(|| default_server_url().to_owned())
+}
+
+/// The server this build was made for (a dev or prod release), else
+/// [`DEFAULT_SERVER_URL`] (a local server).
+#[must_use]
+pub fn default_server_url() -> &'static str {
+    match kizuna_build_info::DEFAULT_SERVER_URL {
+        "" => DEFAULT_SERVER_URL,
+        baked => baked,
+    }
 }
 
 /// Calls `GET {base_url}/readyz`. A `503` (not ready) still carries a valid body

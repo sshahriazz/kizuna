@@ -125,8 +125,8 @@ mod macos {
     use kizuna_desktop::app_view::AppView;
     use kizuna_desktop::shell::ShellView;
     use kizuna_desktop::{AppIdentity, SplashView};
+    use kizuna_ui_gallery::Gallery;
     use kizuna_ui_kit::a11y::{self, Snapshot};
-    use kizuna_ui_kit::gallery::Gallery;
     use kizuna_ui_kit::{ThemePreference, theme};
 
     /// A fixed build identity, so the splash snapshot does not change per commit.

@@ -262,6 +262,7 @@ impl ShellView {
                         .keys(kizuna_ui_kit::shortcuts::display(cx, "shell.settings"))
                         .group("You"),
                 );
+                #[cfg(feature = "dev-tools")]
                 items.extend(crate::dev::menu_items(cx));
                 items.push(MenuItem::new("sign-out", "Sign out").group("Account"));
                 ContextMenu::below("Your account", items, trigger, window, cx)

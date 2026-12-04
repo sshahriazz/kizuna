@@ -41,4 +41,37 @@ fn main() {
     };
     println!("cargo:rustc-env=KIZUNA_GIT_SHA={sha}");
     println!("cargo:rustc-env=KIZUNA_GIT_DESCRIBE={describe}");
+
+    // Release channel and the server it talks to (the release workflow sets
+    // both). A dev or prod build without a server would quietly point at
+    // localhost on testers' machines, so that fails the build.
+    println!("cargo:rerun-if-env-changed=KIZUNA_CHANNEL");
+    println!("cargo:rerun-if-env-changed=KIZUNA_DEFAULT_SERVER_URL");
+    let channel = std::env::var("KIZUNA_CHANNEL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "local".to_owned());
+    assert!(
+        matches!(channel.as_str(), "local" | "dev" | "prod"),
+        "KIZUNA_CHANNEL must be local, dev or prod, not {channel:?}"
+    );
+    let server = std::env::var("KIZUNA_DEFAULT_SERVER_URL").unwrap_or_default();
+    assert!(
+        channel == "local" || server.starts_with("https://") || server.starts_with("http://"),
+        "a {channel} build needs KIZUNA_DEFAULT_SERVER_URL (http:// or https://)"
+    );
+    // The version shown to people: Cargo's, or a dev build's 0.1.0-dev.12.
+    println!("cargo:rerun-if-env-changed=KIZUNA_RELEASE");
+    let cargo_version = std::env::var("CARGO_PKG_VERSION").expect("cargo sets it");
+    let release = std::env::var("KIZUNA_RELEASE")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| cargo_version.clone());
+    assert!(
+        release == cargo_version || release.starts_with(&format!("{cargo_version}-")),
+        "KIZUNA_RELEASE {release:?} must be {cargo_version} or {cargo_version}-<pre-release>"
+    );
+    println!("cargo:rustc-env=KIZUNA_RELEASE={release}");
+    println!("cargo:rustc-env=KIZUNA_CHANNEL={channel}");
+    println!("cargo:rustc-env=KIZUNA_DEFAULT_SERVER_URL={server}");
 }

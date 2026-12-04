@@ -210,7 +210,8 @@ kizuna/
 ├─ client/
 │  ├─ core/                   # (Phase 1) Backend trait, Mock/Live backends, sync engine, local store
 │  ├─ rich-text/              # editor model, no GPUI (1.4): Loro document, selection, input rules, undo, IME composition, HTML + markdown import/export, clipboard decisions
-│  └─ ui-kit/                 # tokens, themes, fonts, motion, size classes, Gallery (1.1); focus, shortcut registry, ⌘/ sheet (1.2); a11y prefs, text size, tree snapshots, inspector (1.3); text editor view + clipboard (1.4); components (1.5+)
+│  ├─ ui-kit/                 # tokens, themes, fonts, motion, size classes (1.1); focus, shortcut registry, ⌘/ sheet (1.2); a11y prefs, text size, tree snapshots (1.3); text editor view + clipboard (1.4); components (1.5+)
+│  └─ ui-gallery/             # the Gallery (every token and component, live) and the accessibility inspector; dev builds only (the desktop's `dev-tools` feature), so release builds never compile it
 ├─ features/
 │  └─ onboarding/ …           # (Phase 1+) one per UI feature area
 ├─ apps/

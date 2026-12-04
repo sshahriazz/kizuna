@@ -1,0 +1,235 @@
+# Installable desktop builds on a GitHub Release (docs/RELEASING.md).
+#
+#   prod: push a tag vX.Y.Z (equal to [workspace.package] version, made by
+#         `cargo xtask release X.Y.Z`) → release "Kizuna X.Y.Z".
+#   dev:  Actions → Release → Run workflow (any branch) → pre-release
+#         "Kizuna Dev X.Y.Z-dev.N", tagged vX.Y.Z-dev.N on that commit.
+#   dry run: the same with "Dry run" ticked: builds and packages everything
+#         but publishes nothing (installers stay on the run as artifacts);
+#         works before the dev server has an address.
+#
+# Each release: macOS (Apple silicon) .dmg, Windows x64 and arm64 installers
+# and portable zips, Linux x86_64 .deb and AppImage (Wayland and X11),
+# CHANGELOG.md and SHA256SUMS.txt. Builds leave out the Gallery and the
+# Developer menu (`--no-default-features`).
+#
+# Repository variables (Settings → Secrets and variables → Actions →
+# Variables), not secrets: KIZUNA_DEV_SERVER_URL, KIZUNA_PROD_SERVER_URL.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: build and package only, publish nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      channel: ${{ steps.what.outputs.channel }}
+      release: ${{ steps.what.outputs.release }}
+      tag: ${{ steps.what.outputs.tag }}
+      title: ${{ steps.what.outputs.title }}
+      server: ${{ steps.what.outputs.server }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags and history, for the commit list
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: xtask
+      - name: Channel, version and server
+        id: what
+        env:
+          DEV_SERVER: ${{ vars.KIZUNA_DEV_SERVER_URL }}
+          PROD_SERVER: ${{ vars.KIZUNA_PROD_SERVER_URL }}
+          DRY_RUN: ${{ inputs.dry_run && 'yes' || '' }}
+        run: |
+          version=$(cargo xtask version)
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+              echo "::error::Release tags are vX.Y.Z; $GITHUB_REF_NAME isn't one (dev builds: run the workflow by hand)"; exit 1; }
+            [[ ${GITHUB_REF_NAME#v} == "$version" ]] || {
+              echo "::error::Tag $GITHUB_REF_NAME doesn't match Cargo.toml's version $version (cargo xtask release)"; exit 1; }
+            channel=prod; release=$version; title="Kizuna $release"; server=$PROD_SERVER
+          else
+            channel=dev; release="$version-dev.$GITHUB_RUN_NUMBER"; title="Kizuna Dev $release"; server=$DEV_SERVER
+          fi
+          # A dry run publishes nothing, so it may go without a server.
+          [[ -n $DRY_RUN && -z $server ]] && server=https://server-not-set.invalid
+          [[ $server =~ ^https?:// ]] || {
+            echo "::error::Set the repository variable KIZUNA_${channel^^}_SERVER_URL (the server this build talks to)"; exit 1; }
+          {
+            echo "channel=$channel"
+            echo "release=$release"
+            echo "tag=v$release"
+            echo "title=$title"
+            echo "server=$server"
+          } >>"$GITHUB_OUTPUT"
+      - name: Release notes
+        env:
+          CHANNEL: ${{ steps.what.outputs.channel }}
+          RELEASE: ${{ steps.what.outputs.release }}
+          TITLE: ${{ steps.what.outputs.title }}
+          SERVER: ${{ steps.what.outputs.server }}
+        run: |
+          if [[ $CHANNEL == prod ]]; then
+            section=$RELEASE
+            previous=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -Ev -- '-' | grep -vx "v$RELEASE" | head -1 || true)
+          else
+            section=Unreleased
+            previous=$(git tag --list 'v*-dev.*' --sort=-v:refname | head -1 || true)
+          fi
+          # A prod release must say what changed; a dev build may not yet.
+          if ! notes=$(cargo xtask changelog "$section" 2>/dev/null); then
+            [[ $CHANNEL == dev ]] || { cargo xtask changelog "$section"; exit 1; }
+            notes="_Nothing under Unreleased in CHANGELOG.md yet._"
+          fi
+          range=${previous:+$previous..}HEAD
+          commits=$(git log -n 100 --no-merges --format='- %s (%h)' "$range")
+          {
+            echo "## $TITLE"
+            echo
+            echo "Built from \`${GITHUB_SHA::12}\` · server: $SERVER"
+            echo
+            echo "$notes"
+            echo
+            echo "<details><summary>Commits${previous:+ since $previous}</summary>"
+            echo
+            echo "$commits"
+            echo
+            echo "</details>"
+            echo
+            cat deploy/desktop/INSTALL.md
+          } >notes.md
+          cat notes.md >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
+  build:
+    needs: prepare
+    name: build (${{ matrix.platform }} ${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, platform: macos, arch: arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, platform: windows, arch: x64, target: x86_64-pc-windows-msvc }
+          # Cross-compiled on x64 (the runner has the MSVC ARM64 tools).
+          - { os: windows-latest, platform: windows, arch: arm64, target: aarch64-pc-windows-msvc }
+          # Oldest supported Ubuntu, so the binary runs on older glibc too.
+          - { os: ubuntu-22.04, platform: linux, arch: x86_64, target: x86_64-unknown-linux-gnu }
+    env:
+      KIZUNA_CHANNEL: ${{ needs.prepare.outputs.channel }}
+      KIZUNA_RELEASE: ${{ needs.prepare.outputs.release }}
+      KIZUNA_DEFAULT_SERVER_URL: ${{ needs.prepare.outputs.server }}
+      KIZUNA_GIT_SHA: ${{ github.sha }}
+      CHANNEL: ${{ needs.prepare.outputs.channel }}
+      VERSION: ${{ needs.prepare.outputs.release }}
+      ARCH: ${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Metal toolchain (separate component since Xcode 26)
+        if: matrix.platform == 'macos'
+        run: xcrun metal --version || sudo xcodebuild -downloadComponent MetalToolchain
+      - name: Linux libraries (Wayland, X11, fonts, Vulkan)
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libxcb1-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan-dev
+      - name: Toolchain (from rust-toolchain.toml) and target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      - name: Build
+        run: |
+          KIZUNA_GIT_SHA=${KIZUNA_GIT_SHA::12} cargo build --locked --profile release-small \
+            -p kizuna-desktop --no-default-features --target ${{ matrix.target }}
+      - name: Package (macOS)
+        if: matrix.platform == 'macos'
+        env:
+          BUILD: ${{ github.run_number }}
+        run: deploy/desktop/package-macos.sh target/${{ matrix.target }}/release-small/kizuna-desktop dist
+      - name: Package (Windows)
+        if: matrix.platform == 'windows'
+        run: |
+          if ! command -v makensis >/dev/null; then
+            nsis="/c/Program Files (x86)/NSIS/makensis.exe"
+            [[ -x $nsis ]] || choco install nsis -y --no-progress
+            export MAKENSIS=$nsis
+          fi
+          deploy/desktop/package-windows.sh target/${{ matrix.target }}/release-small/kizuna-desktop.exe dist
+      - name: Package (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          APPIMAGETOOL=$RUNNER_TEMP/appimagetool \
+            deploy/desktop/package-linux.sh target/${{ matrix.target }}/release-small/kizuna-desktop dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TITLE: ${{ needs.prepare.outputs.title }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+        run: |
+          mv dist/notes.md notes.md
+          cp CHANGELOG.md dist/
+          (cd dist && sha256sum -- * >SHA256SUMS.txt)
+          ls -l dist
+          flags=()
+          [[ $CHANNEL == dev ]] && flags+=(--prerelease)
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
+            --title "$TITLE" --notes-file notes.md "${flags[@]}"

@@ -556,6 +556,18 @@ pub fn name_with(handle: &FocusHandle, name: impl FnOnce() -> String, cx: &mut A
     }
 }
 
+/// [`name_with`] unless `handle` already has a name: what a component
+/// calls itself when its caller hasn't named it (callers draw first).
+pub(crate) fn name_unless_named(handle: &FocusHandle, name: impl FnOnce() -> String, cx: &mut App) {
+    if cfg!(debug_assertions)
+        && !cx
+            .try_global::<Names>()
+            .is_some_and(|names| names.0.iter().any(|(h, _)| h == handle))
+    {
+        self::name(handle, name(), cx);
+    }
+}
+
 /// The name of the focused control (see [`name`]), if it has one.
 #[must_use]
 pub fn focused_name(window: &Window, cx: &App) -> Option<SharedString> {

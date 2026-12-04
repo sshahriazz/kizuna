@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 getrandom.workspace = true
+# Release channel and the server a release build talks to.
+kizuna-build-info.workspace = true
 kizuna-contract-health.workspace = true
 # Small state kept between runs (slice 1.9).
 serde.workspace = true

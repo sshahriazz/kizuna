@@ -221,6 +221,38 @@ mod tests {
         );
     }
 
+    /// Something on its way (`PENDING_OPACITY`) still reads: every text
+    /// colour, faded, on `bg-app`, in every theme.
+    #[test]
+    fn pending_text_still_passes() {
+        let mut failures = Vec::new();
+        for variant in Variant::ALL {
+            let value = |name: &str| color_token(name).expect("a token").value(variant);
+            let bg = value("bg-app");
+            for fg in [
+                "text-primary",
+                "text-secondary",
+                "text-muted",
+                "accent-text",
+            ] {
+                let hex = value(fg);
+                // In 0..=255 by construction.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let alpha = (f64::from(hex & 0xff) * f64::from(crate::tokens::PENDING_OPACITY))
+                    .round() as u32;
+                let ratio = contrast_ratio(composite((hex & 0xffff_ff00) | alpha, bg), bg);
+                let minimum = Kind::Text.minimum(variant);
+                if ratio < minimum {
+                    failures.push(format!(
+                        "{}: {fg} pending is {ratio:.2}:1, needs {minimum}",
+                        variant.id()
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
+
     #[test]
     fn ratios_match_the_design_report() {
         let light = audit(Variant::Light);

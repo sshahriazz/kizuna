@@ -47,9 +47,9 @@ pub(crate) struct Look {
     pub opacity: f32,
 }
 
-/// A message on its way (sending, or queued while offline) is drawn at
-/// 60 % (§7.3).
-pub(crate) const PENDING: f32 = 0.6;
+/// A message on its way (sending, or queued while offline) is drawn
+/// fainter (§7.3), as faint as contrast allows.
+pub(crate) const PENDING: f32 = kizuna_ui_kit::tokens::PENDING_OPACITY;
 
 /// The row at `position` of `log`.
 pub(crate) fn row(

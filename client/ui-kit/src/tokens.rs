@@ -16,6 +16,12 @@ pub const fn with_alpha(hex: Hex, alpha: u32) -> Hex {
     (hex & 0xffff_ff00) | (alpha & 0xff)
 }
 
+/// How solid something on its way is drawn (a message sending or queued,
+/// §7.3): as faint as every text colour allows while still passing AA (7:1
+/// in high contrast) on `bg-app`, in every theme (`contrast.rs` checks it);
+/// its note ("Sending…") says the rest in words.
+pub const PENDING_OPACITY: f32 = 0.85;
+
 /// The steps of every colour scale.
 pub const SCALE_STEPS: [u16; 11] = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 

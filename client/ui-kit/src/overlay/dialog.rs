@@ -222,12 +222,15 @@ impl Dialog {
                 .justify_end()
                 .gap(px(space::S2))
                 .p(px(space::S4))
-                .pt(px(space::S2))
-                // Content scrolls on under the footer: a rule says so.
-                .when(more_below, |d| {
-                    d.pt(px(space::S3))
-                        .border_t_1()
-                        .border_color(theme.colors.border_subtle)
+                // Content scrolls on under the footer: a rule says so. The
+                // rule's pixel is always there, only its colour changes, so
+                // scrolling never resizes the dialog.
+                .pt(px(space::S2 - 1.0))
+                .border_t_1()
+                .border_color(if more_below {
+                    theme.colors.border_subtle
+                } else {
+                    gpui::transparent_black()
                 })
                 .children(buttons)
                 .into_any_element(),
@@ -254,7 +257,10 @@ impl Render for Dialog {
         // Last frame's scroll position: is there more above or below?
         let offset = self.scroll.offset().y;
         let max = self.scroll.max_offset().y;
-        let more_above = offset < px(-0.5);
+        // Only with real overflow: GPUI clamps a wheel's offset at the next
+        // layout, so a body with nothing to scroll can read as scrolled for
+        // one frame.
+        let more_above = max > px(0.5) && offset < px(-0.5);
         let more_below = max > px(0.5) && -offset < max - px(0.5);
         let header = div()
             .flex()
@@ -262,11 +268,13 @@ impl Render for Dialog {
             .justify_between()
             .gap(px(space::S3))
             .p(px(space::S4))
-            .pb(px(space::S2))
-            .when(more_above, |d| {
-                d.pb(px(space::S3))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
+            // Same size with or without the rule (see the footer).
+            .pb(px(space::S2 - 1.0))
+            .border_b_1()
+            .border_color(if more_above {
+                c.border_subtle
+            } else {
+                gpui::transparent_black()
             })
             .child(
                 div()

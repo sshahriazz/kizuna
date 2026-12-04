@@ -105,6 +105,21 @@ impl RenderOnce for Chip {
             kind,
             label,
         } = self;
+        if let Some(focus) = &press.focus {
+            let removable = matches!(kind, Kind::Removable);
+            let label = label.clone();
+            crate::focus::name_unless_named(
+                focus,
+                || {
+                    if removable {
+                        format!("chip:Remove {label}")
+                    } else {
+                        format!("chip:{label}")
+                    }
+                },
+                cx,
+            );
+        }
         // Fill, border, text colour at rest; the border on hover.
         let (fill, border, fg, hover_border) = match kind {
             Kind::Filter(true) | Kind::Reaction { mine: true, .. } => (

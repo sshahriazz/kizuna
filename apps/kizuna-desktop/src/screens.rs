@@ -197,6 +197,61 @@ mod navigation {
         assert!(missing.is_empty(), "not reachable:\n{}", missing.join("\n"));
     }
 
+    /// Every Tab stop on every screen has a name (headless: the names the
+    /// kit records as controls draw, `focus::name`; `just a11y` checks the
+    /// real accessibility tree in windows).
+    #[gpui::test]
+    fn every_tab_stop_on_every_screen_has_a_name(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (app, cx) = cx.add_window_view(|window, cx| AppView::new(None, true, window, cx));
+        cx.simulate_resize(size(gpui::px(1440.0), gpui::px(900.0)));
+        cx.run_until_parked();
+        let mut nameless = Vec::new();
+        let mut trail: Vec<String> = Vec::new();
+        for screen in super::all() {
+            trail.clear();
+            app.update_in(cx, |a, window, cx| a.show_screen(screen.id, window, cx));
+            cx.run_until_parked();
+            let mut first = None;
+            for stop in 0..400 {
+                cx.update(|window, cx| window.focus_next(cx));
+                cx.run_until_parked();
+                let (focused, name) = cx.update(|window, cx| {
+                    (
+                        window.focused(cx),
+                        kizuna_ui_kit::focus::focused_name(window, cx),
+                    )
+                });
+                let Some(focused) = focused else { break };
+                if first.as_ref() == Some(&focused) {
+                    break;
+                }
+                first.get_or_insert(focused);
+                let named = name.as_ref().is_some_and(|n| {
+                    n.split_once(':')
+                        .is_none_or(|(_, label)| !label.trim().is_empty())
+                });
+                if !named {
+                    nameless.push(format!(
+                        "{}: Tab stop {stop} ({}) after {:?}",
+                        screen.id,
+                        name.clone().map_or("no name".into(), |n| format!("{n:?}")),
+                        trail.last()
+                    ));
+                }
+                trail.push(name.map_or("?".into(), |n| n.to_string()));
+            }
+        }
+        assert!(
+            nameless.is_empty(),
+            "Tab stops without a name:\n{}",
+            nameless.join("\n")
+        );
+    }
+
     /// Developer → Screen state: every screen shows each of the seven.
     #[gpui::test]
     fn every_screen_shows_every_state(cx: &mut TestAppContext) {

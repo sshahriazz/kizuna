@@ -11,12 +11,12 @@ use gpui::{
 };
 
 use super::{Gallery, PEOPLE, para};
-use crate::avatar::avatar;
-use crate::button::{ButtonStyle, button};
-use crate::theme::{ActiveTheme, Theme};
-use crate::tokens::{radius, space};
-use crate::typography::{self, TypographyExt};
-use crate::virtual_list::{Row, VirtualList, VirtualListEvent};
+use kizuna_ui_kit::avatar::avatar;
+use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::theme::{ActiveTheme, Theme};
+use kizuna_ui_kit::tokens::{radius, space};
+use kizuna_ui_kit::typography::{self, TypographyExt};
+use kizuna_ui_kit::virtual_list::{Row, VirtualList, VirtualListEvent};
 
 /// Messages in the made-up channel.
 pub const MESSAGES: usize = 100_000;

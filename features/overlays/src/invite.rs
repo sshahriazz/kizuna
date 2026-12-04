@@ -26,6 +26,7 @@ use kizuna_ui_kit::list_item::list_item;
 use kizuna_ui_kit::menu::{ContextMenu, ListBox, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::screen;
+use kizuna_ui_kit::scroll::ContainScroll;
 use kizuna_ui_kit::status::{self, divider};
 use kizuna_ui_kit::text;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
@@ -562,6 +563,7 @@ impl Render for InviteForm {
                             .h(px(168.0))
                             .overflow_y_scroll()
                             .track_scroll(self.options.scroll_handle())
+                            .contain_scroll(self.options.scroll_handle())
                             .flex()
                             .flex_col()
                             .gap(px(space::S0_5))

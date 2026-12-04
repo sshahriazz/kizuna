@@ -1,0 +1,28 @@
+[package]
+name = "kizuna-ui-gallery"
+description = "Client foundation: the Gallery (every token and component of the UI kit, live) and the accessibility inspector. Dev builds only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+gpui.workspace = true
+kizuna-rich-text.workspace = true
+kizuna-ui-kit.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+kizuna-ui-kit = { workspace = true, features = ["test-support"] }
+# The frame-time bench: the platform's real text shaping and its headless GPU
+# renderer (no window opens).
+gpui_platform = { workspace = true, features = ["test-support", "font-kit"] }
+
+# `just bench-list`: no frame over 16 ms with 100 000 messages (slice 1.8).
+[[bench]]
+name = "virtual_list"
+harness = false
+
+[lints]
+workspace = true

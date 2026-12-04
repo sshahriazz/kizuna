@@ -40,39 +40,6 @@ Window "Kizuna"
     Button "Pinned messages, 4" · focusable
     Button "Start a call"
     Button "Channel details" · toggled true · expanded · focusable
-    List "Messages in #design" · focusable
-      ListItem "Lukas Becker, 09:31, The token change, for the record (tokens.rs):" (+3 lines) · 334 of 341
-        Link "Lukas Becker"
-        Label "The token change, for the record (tokens.rs):"
-        Code "Code, rust"
-      ListItem "Ada Okafor, 09:40, Will do after standup." · 335 of 341
-        Link "Ada Okafor"
-        Label "Will do after standup."
-      ListItem "Aiko Tanaka, 09:52, message deleted" · 336 of 341
-        Link "Aiko Tanaka"
-      ListItem "Reply to Priya Raman: Noah Williams, 10:04, The high-contrast ring is 3 px; I checked it yesterday." · 337 of 341
-        Link "Reply to Priya Raman: Much calmer. @Ada Okafor can you check the focus ring in high contrast?"
-        Link "Noah Williams"
-        Label "The high-contrast ring is 3 px; I checked it yesterday."
-      ListItem "Mei Chen pinned a message. 10:06" · 338 of 341
-      ListItem "New messages" · 339 of 341
-        Label "New messages"
-      ListItem "Mateo Silva, 10:30, The spec, with the measurements:, attachment rail-spec.pdf, reactions: 🎉 1" · 340 of 341
-        Link "Mateo Silva"
-        Label "The spec, with the measurements:"
-        Group "File rail-spec.pdf, 2.4 MB"
-        Button "🎉 1" · toggled false
-        Button "Add a reaction"
-      ListItem "Mei Chen, 10:42, @Ada Okafor thanks! Merging after lunch., reactions: ❤️ 2" · 341 of 341
-        Link "Mei Chen"
-        Label "@Ada Okafor thanks! Merging after lunch."
-        Button "❤️ 2" · toggled false
-        Button "Add a reaction"
-        Toolbar "Message actions"
-          Button "Add a reaction"
-          Button "Reply"
-          Button "Reply in thread"
-          Button "More actions"
     MultilineTextInput "Message" · collapsed · focusable
       TextRun ""
     Button "Attach a file" · focusable
@@ -85,35 +52,6 @@ Window "Kizuna"
     Label "#design · 12 replies"
     Button "Close thread" · focusable
     Group "Replies"
-      List "Thread in #design" · focusable
-        ListItem "Mei Chen, 10:44, Here should today take ready." · 4 of 15
-          Link "Mei Chen"
-          Label "Here should today take ready."
-        ListItem "Mei Chen, 10:47, Someone flaky on we please." · 5 of 15
-          Label "Someone flaky on we please."
-        ListItem "Priya Raman, 10:50, Notes staging change tomorrow staging is meeting looks my lunch again thanks lunch." · 6 of 15
-          Link "Priya Raman"
-          Label "Notes staging change tomorrow staging is meeting looks my lunch again thanks lunch."
-        ListItem "Priya Raman, 10:53, Thanks take notes ready for for moved again to lunch moved can flaky change a my good." · 7 of 15
-          Label "Thanks take notes ready for for moved again to lunch moved can flaky change a my good."
-        ListItem "Mei Chen, 10:56, Before flaky good green someone ship." · 8 of 15
-          Link "Mei Chen"
-          Label "Before flaky good green someone ship."
-        ListItem "Mei Chen, 10:59, Green is ship deploy notes my it moved the green green on today staging can someone tomorrow fixing shi…" · 9 of 15
-          Label "Green is ship deploy notes my it moved the green green on today staging can someone tomorrow fixing ship the."
-        ListItem "Mei Chen, 11:02, Test think before to can flaky lunch here." · 10 of 15
-          Label "Test think before to can flaky lunch here."
-        ListItem "Mei Chen, 11:05, A think please." · 11 of 15
-          Label "A think please."
-        ListItem "Noah Williams, 11:08, To green ready moved three change change." · 12 of 15
-          Link "Noah Williams"
-          Label "To green ready moved three change change."
-        ListItem "Noah Williams, 11:11, Today tomorrow here thanks." · 13 of 15
-          Label "Today tomorrow here thanks."
-        ListItem "Noah Williams, 11:14, Three tomorrow the it fixing it I on looks looks doc build to a a before." · 14 of 15
-          Label "Three tomorrow the it fixing it I on looks looks doc build to a a before."
-        ListItem "Noah Williams, 11:17, Again the doc change review look can I fixing design notes a review take take is tomorrow." · 15 of 15
-          Label "Again the doc change review look can I fixing design notes a review take take is tomorrow."
     MultilineTextInput "Message" · collapsed · focusable
       TextRun ""
     Button "Attach a file" · focusable

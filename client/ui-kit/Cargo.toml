@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-ui-kit"
-description = "Client foundation: Kizuna's own GPUI UI kit (design tokens, themes, fonts, motion, Gallery)."
+description = "Client foundation: Kizuna's own GPUI UI kit (design tokens, themes, fonts, motion, components)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -23,22 +23,11 @@ serde_json.workspace = true
 flate2.workspace = true
 
 [features]
-default = ["dev-tools"]
-# The Gallery and the accessibility inspector (design-system review tools).
-# Crates depend on the kit without them; release builds leave them out.
-dev-tools = []
+# Test-only views of the kit's state, for other crates' tests (the Gallery's).
+test-support = []
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
-# The frame-time bench: the platform's real text shaping and its headless GPU
-# renderer (no window opens).
-gpui_platform = { workspace = true, features = ["test-support", "font-kit"] }
-
-# `just bench-list`: no frame over 16 ms with 100 000 messages (slice 1.8).
-[[bench]]
-name = "virtual_list"
-harness = false
-required-features = ["dev-tools"]
 
 [lints]
 workspace = true

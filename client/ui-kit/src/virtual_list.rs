@@ -400,6 +400,8 @@ impl Render for VirtualList {
             self.unseen = 0;
         }
         self.check_older(cx);
+        let label = self.label.clone();
+        crate::focus::name_with(&self.focus, || format!("list:{label}"), cx);
         let focused = self.focus.is_focused(window);
         // The ring is for the keyboard only (§10), like every focus ring.
         let ringed = focused && window.last_input_was_keyboard();
