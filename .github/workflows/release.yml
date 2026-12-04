@@ -9,7 +9,7 @@
 #         works before the dev server has an address.
 #
 # Each release: macOS (Apple silicon) .dmg, Windows x64 and arm64 installers
-# and portable zips, Linux x86_64 .deb and AppImage (Wayland and X11),
+# and portable zips, Linux x86_64 and arm64 .deb and AppImage (Wayland and X11),
 # CHANGELOG.md and SHA256SUMS.txt. Builds leave out the Gallery and the
 # Developer menu (`--no-default-features`).
 #
@@ -143,6 +143,8 @@ jobs:
           - { os: windows-latest, platform: windows, arch: arm64, target: aarch64-pc-windows-msvc }
           # Oldest supported Ubuntu, so the binary runs on older glibc too.
           - { os: ubuntu-22.04, platform: linux, arch: x86_64, target: x86_64-unknown-linux-gnu }
+          # Native arm64 runner (2 vCPUs on private repositories).
+          - { os: ubuntu-22.04-arm, platform: linux, arch: aarch64, target: aarch64-unknown-linux-gnu }
     env:
       KIZUNA_CHANNEL: ${{ needs.prepare.outputs.channel }}
       KIZUNA_RELEASE: ${{ needs.prepare.outputs.release }}
@@ -202,7 +204,7 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage
           chmod +x "$RUNNER_TEMP/appimagetool"
           APPIMAGETOOL=$RUNNER_TEMP/appimagetool \
             deploy/desktop/package-linux.sh target/${{ matrix.target }}/release-small/kizuna-desktop dist

@@ -463,7 +463,11 @@ fn keybindings_search_rebind_and_reset(cx: &mut TestAppContext) {
     assert_eq!(
         cx.update(|_, cx| shortcuts::display(cx, "kit.text-bigger"))
             .as_deref(),
-        Some("⌘=")
+        Some(if cfg!(target_os = "macos") {
+            "⌘="
+        } else {
+            "Ctrl+="
+        })
     );
 
     // Enter on a row records too; Esc cancels (and doesn't close settings).

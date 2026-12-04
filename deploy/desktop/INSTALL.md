@@ -10,6 +10,7 @@ Apple or Microsoft yet, so the system asks once before the first launch.
 | Windows on Arm (Snapdragon) | `…-windows-arm64-setup.exe` |
 | Ubuntu, Debian | `…-linux-x86_64.deb` |
 | Other Linux | `…-linux-x86_64.AppImage` |
+| Linux on Arm (Raspberry Pi 4/5, Ampere, Snapdragon) | `…-linux-aarch64.deb`, `…-linux-aarch64.AppImage` |
 
 - **macOS:** open the .dmg and drag the app to Applications. The first time,
   macOS says it can't check the app: open **System Settings → Privacy &

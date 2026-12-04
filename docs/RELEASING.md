@@ -80,6 +80,7 @@ Cargo.toml's version.
 | `Kizuna-X.Y.Z-windows-x64-setup.exe`, `…-portable.zip` | Windows PCs |
 | `Kizuna-X.Y.Z-windows-arm64-setup.exe`, `…-portable.zip` | Windows on Arm |
 | `Kizuna-X.Y.Z-linux-x86_64.deb`, `….AppImage` | Linux (Wayland and X11) |
+| `Kizuna-X.Y.Z-linux-aarch64.deb`, `….AppImage` | Linux on Arm |
 
 Packaging uses each system's own tools, scripted in [deploy/desktop/](../deploy/desktop/):
 `package-macos.sh` (an `.app` with its `Info.plist` and icon, signed, in a
@@ -113,5 +114,6 @@ like a chain: 絆, a bond made of conversation.
 ## Cost
 
 The repository is private, so Actions minutes count against the plan, and
-macOS minutes count ten times (Windows twice). One release builds on all four
-runners. That's why dev builds start by hand rather than on every push.
+macOS minutes count ten times (Windows twice). One release builds on five
+runners (macOS, two Windows, two Linux), roughly 170 billed minutes. That's
+why dev builds start by hand rather than on every push.
