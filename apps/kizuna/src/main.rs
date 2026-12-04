@@ -539,4 +539,33 @@ mod tests {
             ]
         );
     }
+
+    #[tokio::test]
+    async fn the_dev_server_config_parses_and_trusts_the_proxy_header() {
+        // deploy/dokploy/kizuna-server.compose.yml runs with this file.
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../config/kizuna.dev-server.toml"
+        );
+        let text = std::fs::read_to_string(path).unwrap();
+        let secrets = kizuna_config::SecretSource::from_pairs([
+            ("OPENSEARCH_ADMIN_PASSWORD", "placeholder"),
+            ("S3_APP_ACCESS_KEY", "placeholder"),
+            ("S3_APP_SECRET_KEY", "placeholder"),
+            ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
+            ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
+            ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
+            ("NATS_PASSWORD", "placeholder"),
+            ("VALKEY_PASSWORD", "placeholder"),
+        ]);
+        let cfg = Config::from_str_with(&text, &secrets).unwrap();
+        assert_eq!(cfg.server.listen.to_string(), "0.0.0.0:7400");
+        assert!(cfg.server.admin_listen.ip().is_loopback());
+        assert_eq!(
+            cfg.gateway.client_ip_header.as_deref(),
+            Some("x-forwarded-for")
+        );
+        assert!(cfg.valkey.password.is_some() && cfg.nats.password.is_some());
+        assert_eq!(probes::all(&cfg).unwrap().len(), 7);
+    }
 }

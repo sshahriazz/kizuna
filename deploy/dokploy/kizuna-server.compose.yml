@@ -1,0 +1,52 @@
+# The Kizuna server (Dokploy Docker Compose service "kizuna-server").
+#
+#   Image   ghcr.io/sshahriazz/kizuna-server:dev, built by
+#           .github/workflows/server-image.yml (arm64); pulled on every deploy.
+#   Public  https://kizuna-dev.bitbound.app → :7400 (a Dokploy Domain: HTTPS,
+#           WebSockets at /ws). The admin listener stays on the container's
+#           loopback: `sudo docker exec <container> kizuna ops sessions`.
+#   Config  /etc/kizuna/kizuna.<env>-server.toml (config/ in the repo): every
+#           dependency by name on the private network kizuna-<env>.
+#   Secrets only OPENBAO_ROLE_ID / OPENBAO_SECRET_ID (this container's own
+#           AppRole secret-id, scripts/server-credentials.sh); the rest is
+#           read from OpenBao KV at start.
+#
+# Stopping drains: clients are told to come back within 10 s, each at a
+# random moment, and the sockets close (docs/02-ARCHITECTURE.md §9.2).
+
+services:
+  kizuna:
+    image: ghcr.io/sshahriazz/kizuna-server:dev
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      KIZUNA_CONFIG: /etc/kizuna/kizuna.${KIZUNA_ENV}-server.toml
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      TZ: UTC
+    healthcheck:
+      # Exit 1 if a long-lived task is down (the image has no shell or curl).
+      test: ["CMD", "/usr/local/bin/kizuna", "ops", "tree"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 384m
+    cpus: 1.0
+    networks:
+      kizuna:
+        aliases: [kizuna]
+      dokploy-network: {}
+
+networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
+  dokploy-network:
+    external: true

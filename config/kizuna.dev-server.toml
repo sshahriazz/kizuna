@@ -1,0 +1,69 @@
+# Kizuna server configuration: the dev server on Dokploy (compose kizuna-server,
+# https://kizuna-dev.bitbound.app; deploy/dokploy/kizuna-server.compose.yml).
+#
+# Same layers as config/kizuna.dev.toml, but from inside the private network
+# kizuna-dev: every service by its name, plain TCP (TLS is Traefik's, at the
+# edge). Secrets come from OpenBao with the container's own AppRole secret-id
+# (OPENBAO_ROLE_ID / OPENBAO_SECRET_ID in the compose environment); there is
+# no secrets directory in the image.
+
+[deployment]
+mode = "dev"
+environment = "dev"
+
+[server]
+listen = "0.0.0.0:7400"
+# Operators: `docker exec <container> kizuna ops sessions` on the server.
+admin_listen = "127.0.0.1:7401"
+
+# Absent in the image: every secret comes from OpenBao.
+[secrets]
+dir = "/run/kizuna/secrets"
+
+[postgres]
+url = "postgres://kizuna_app@postgres:5432/kizuna_dev?sslmode=disable"
+password_secret = "KIZUNA_DB_APP_PASSWORD"
+min_major_version = 18
+
+[nats]
+url = "nats://nats:4222"
+user = "kizuna"
+password_secret = "NATS_PASSWORD"
+
+[valkey]
+url = "redis://valkey:6379"
+password_secret = "VALKEY_PASSWORD"
+
+[opensearch]
+url = "http://opensearch:9200"
+user = "admin"
+password_secret = "OPENSEARCH_ADMIN_PASSWORD"
+
+[openobserve]
+url = "http://openobserve:5080"
+org = "default"
+user_secret = "OPENOBSERVE_ROOT_EMAIL"
+password_secret = "OPENOBSERVE_ROOT_PASSWORD"
+
+[openbao]
+url = "http://openbao:8200"
+kv_mount = "kizuna"
+kv_paths = ["dev/app/infra", "dev/app/storage", "dev/app/db"]
+
+[s3]
+endpoint = "http://seaweedfs:8333"
+region = "us-east-1"
+bucket = "kizuna-dev-files"
+access_key_secret = "S3_APP_ACCESS_KEY"
+secret_key_secret = "S3_APP_SECRET_KEY"
+
+# Traefik (DNS-only records: no proxy before it) appends the client's address
+# to X-Forwarded-For; the gateway's per-IP limits use its last value.
+[gateway]
+client_ip_header = "x-forwarded-for"
+
+[telemetry]
+log = "info"
+export = true
+sample_ratio = 1.0
+metrics_interval_secs = 10

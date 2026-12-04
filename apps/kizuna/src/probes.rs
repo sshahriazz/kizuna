@@ -43,7 +43,7 @@ pub fn all(cfg: &Config) -> Result<Vec<Arc<dyn Probe>>> {
             http: http.clone(),
             url: cfg.openbao.url.clone(),
         }),
-        Arc::new(Valkey::new(&cfg.valkey.url)?),
+        Arc::new(Valkey::new(&cfg.valkey.url, cfg.valkey.password.as_ref())?),
         Arc::new(OpenSearch {
             http: http.clone(),
             url: cfg.opensearch.url.clone(),
@@ -251,9 +251,18 @@ pub struct Valkey {
 }
 
 impl Valkey {
-    fn new(url: &str) -> Result<Self> {
+    fn new(url: &str, password: Option<&Secret>) -> Result<Self> {
+        use redis::IntoConnectionInfo as _;
+        let mut info = url.into_connection_info().context("invalid [valkey] url")?;
+        if let Some(password) = password {
+            let settings = info
+                .redis_settings()
+                .clone()
+                .set_password(password.expose());
+            info = info.set_redis_settings(settings);
+        }
         Ok(Self {
-            client: redis::Client::open(url).context("invalid [valkey] url")?,
+            client: redis::Client::open(info).context("invalid [valkey] url")?,
             conn: Mutex::new(None),
         })
     }

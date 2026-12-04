@@ -178,6 +178,7 @@ Try it safely: `KIZUNA__DEPLOYMENT__MODE=prod cargo run -p kizuna-server -- conf
 | Mailpit (dev mail) | `https://mail-dev.bitbound.app` | every email dev sends (sign-up verification codes, password resets, passkey links) lands here and goes nowhere else. User `MAILPIT_UI_USER`, password `MAILPIT_UI_PASSWORD` in `mail.env`; same login for its API (`/api/v1/messages`). SMTP is `mail:1025`, private network only |
 | SpiceDB | `authz-dev.bitbound.app:443` | gRPC over TLS; `authorization: Bearer <SPICEDB_PRESHARED_KEY>` from `authz.env` (e.g. `zed context set dev authz-dev.bitbound.app:443 <key>`) |
 | Valkey | internal only | not exposed; use local Valkey/Redis for development |
+| **Kizuna server** | `https://kizuna-dev.bitbound.app` | the dev server (slice 2.3): `/livez`, `/readyz`, the WebSocket gateway at `wss://kizuna-dev.bitbound.app/ws`. Dev desktop releases talk to it; a local build does with `KIZUNA_SERVER_URL=https://kizuna-dev.bitbound.app just desktop`. Operators: `ssh bitbound 'sudo docker exec $(sudo docker ps -qf name=kizuna-dev-server) kizuna ops sessions'`. Deploying it: §4a |
 
 ---
 
@@ -270,6 +271,28 @@ The Postgres roles (`kizuna_migrator`, `kizuna_app`) are created by the `kizuna-
 **Production** uses the same files with `KIZUNA_ENV=prod`, the `production` environment and its own secrets. The differences come from `scripts/lib.sh` and `generate-secrets.sh`: no `DB_PUBLIC` / `SPICEDB_PUBLIC`, no Dokploy Domains and no DNS records except `idm`; every operator step runs with `KIZUNA_ENV=prod just tunnel` open in another terminal. See `docs/02-ARCHITECTURE.md` §12.1 for the production memory budget.
 
 ---
+
+## 4a. Deploy the Kizuna server (dev)
+
+The server runs as the compose `kizuna-server` (`deploy/dokploy/kizuna-server.compose.yml`), from the image `ghcr.io/sshahriazz/kizuna-server:dev`, which `.github/workflows/server-image.yml` builds on every push to `main` that touches the server (native arm64; the Dokploy server is aarch64). Its only credentials are its own OpenBao AppRole secret-id; everything else is read from OpenBao at start.
+
+```bash
+export KIZUNA_ENV=dev
+# once: the compose, its domain and DNS record (A, DNS-only, like the others)
+id=$(dokploy compose create --name kizuna-server --appName kizuna-$KIZUNA_ENV-server \
+  --environmentId <environmentId> --composeType docker-compose --sourceType raw \
+  --composeFile "$(cat deploy/dokploy/kizuna-server.compose.yml)" --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["composeId"])')
+dokploy domain create --composeId $id --domainType compose --serviceName kizuna \
+  --host kizuna-$KIZUNA_ENV.bitbound.app --path / --port 7400 --https --certificateType letsencrypt
+dokploy dns-provider create-record --dnsProviderId <provider-id> --zoneId <bitbound.app-zone-id> \
+  --type A --name kizuna-$KIZUNA_ENV --content $(dokploy settings get-ip) --ttl 300
+# its secret-id (again to rotate), then deploy; every later deploy pulls the newest image
+deploy/dokploy/scripts/server-credentials.sh
+dokploy compose deploy --composeId $id
+curl -s https://kizuna-$KIZUNA_ENV.bitbound.app/readyz
+```
+
+After changing the compose file, update it in Dokploy (`dokploy compose update --composeId $id --composeFile "$(cat deploy/dokploy/kizuna-server.compose.yml)"`) and deploy.
 
 ## 5. Lost the operator token?
 

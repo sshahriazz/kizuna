@@ -205,6 +205,8 @@ pub struct NatsConfig {
 #[derive(Debug, Clone)]
 pub struct ValkeyConfig {
     pub url: String,
+    /// `requirepass` (the dev server's Valkey); never in the URL.
+    pub password: Option<Secret>,
 }
 
 #[derive(Debug, Clone)]
@@ -298,7 +300,7 @@ struct RawConfig {
     secrets: RawSecrets,
     postgres: RawPostgres,
     nats: RawNats,
-    valkey: RawUrl,
+    valkey: RawValkey,
     opensearch: RawOpenSearch,
     openobserve: RawOpenObserve,
     openbao: RawOpenBao,
@@ -469,8 +471,9 @@ struct RawNats {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawUrl {
+struct RawValkey {
     url: String,
+    password_secret: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -773,6 +776,12 @@ impl Config {
             .as_deref()
             .map(|n| secrets.get(n))
             .transpose()?;
+        let valkey_password = raw
+            .valkey
+            .password_secret
+            .as_deref()
+            .map(|n| secrets.get(n))
+            .transpose()?;
         if raw.nats.user.is_some() != nats_password.is_some() {
             bail!("[nats] user and password_secret must be set together");
         }
@@ -855,6 +864,7 @@ impl Config {
             },
             valkey: ValkeyConfig {
                 url: raw.valkey.url,
+                password: valkey_password,
             },
             opensearch: OpenSearchConfig {
                 url: raw.opensearch.url,
@@ -1160,6 +1170,23 @@ mod tests {
         assert!(with("max_sessions = 0").is_err());
         assert!(with("client_ip_header = \"x forwarded\"").is_err());
         assert!(with("typo = 1").is_err());
+    }
+
+    #[test]
+    fn valkey_takes_its_password_by_name_only() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert!(c.valkey.password.is_none());
+        let with = SAMPLE.replace(
+            "[valkey]",
+            "[valkey]\npassword_secret = \"TEST_OS_PASSWORD\"",
+        );
+        let c = Config::from_str_with(&with, &secrets()).unwrap();
+        assert_eq!(
+            c.valkey.password.as_ref().map(Secret::expose),
+            Some("os-pw")
+        );
+        let missing = SAMPLE.replace("[valkey]", "[valkey]\npassword_secret = \"NOPE\"");
+        assert!(Config::from_str_with(&missing, &secrets()).is_err());
     }
 
     #[test]

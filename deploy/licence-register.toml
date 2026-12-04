@@ -118,3 +118,11 @@ role = "TLS termination and reverse proxy (bundled with Dokploy)"
 images = []
 licence = "MIT"
 source = "https://github.com/traefik/traefik"
+
+[[service]]
+name = "Distroless cc (Debian 13)"
+role = "base image of the Kizuna server image (deploy/server/Dockerfile): glibc, libgcc, CA certificates"
+images = ["gcr.io/distroless/cc-debian13"]
+licence = "Apache-2.0"
+source = "https://github.com/GoogleContainerTools/distroless"
+notes = "The project is Apache-2.0; the Debian packages inside keep their own licences (glibc LGPL-2.1-or-later and libgcc GPL-3.0 with the GCC runtime library exception, both dynamically linked system libraries; ca-certificates MPL-2.0) and their copyright files ship in the image under /usr/share/doc. Checked 2026-12-04."

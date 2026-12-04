@@ -1,5 +1,9 @@
 //! `cargo xtask check-infra-licences`: every container image in `deploy/` must be
-//! listed in `deploy/licence-register.toml` with an allowed licence.
+//! listed in `deploy/licence-register.toml` with an allowed licence: images the
+//! compose files run, and the base images (`FROM`) our own images are built on
+//! (we redistribute those). Our own images ([`OWN_IMAGES`]) are not services
+//! next to Kizuna but Kizuna itself: their crates pass `cargo deny` and their
+//! notices ship inside.
 
 use std::path::{Path, PathBuf};
 
@@ -19,6 +23,9 @@ pub const ALLOWED: &[&str] = &[
     "GPL-2.0",
     "GPL-3.0",
 ];
+
+/// Images built from this repository.
+pub const OWN_IMAGES: &[&str] = &["ghcr.io/sshahriazz/kizuna-server"];
 
 /// Source-available or proprietary: never allowed, even as a separate service.
 pub const FORBIDDEN: &[&str] = &[
@@ -85,6 +92,9 @@ fn check(services: &[Service], images: &[(String, String)]) -> Vec<String> {
     }
     for (file, image) in images {
         let repo = image_repository(image);
+        if OWN_IMAGES.contains(&repo) {
+            continue;
+        }
         if !services.iter().any(|s| s.images.iter().any(|i| i == repo)) {
             problems.push(format!(
                 "{file}: image {image} is not in deploy/licence-register.toml"
@@ -105,7 +115,8 @@ fn image_repository(image: &str) -> &str {
     }
 }
 
-/// `(file, image)` for every `image:` line in YAML files under `dir`.
+/// `(file, image)` for every `image:` line in YAML files under `dir`, and every
+/// `FROM` line in Dockerfiles.
 fn deployed_images(dir: &Path) -> Result<Vec<(String, String)>> {
     let mut found = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -114,6 +125,11 @@ fn deployed_images(dir: &Path) -> Result<Vec<(String, String)>> {
             let path = entry?.path();
             if path.is_dir() {
                 stack.push(path);
+            } else if path.file_name().is_some_and(|n| n == "Dockerfile") {
+                let text = std::fs::read_to_string(&path)?;
+                for image in from_images(&text) {
+                    found.push((path.display().to_string(), image.to_owned()));
+                }
             } else if path.extension().is_some_and(|e| e == "yml" || e == "yaml") {
                 let text = std::fs::read_to_string(&path)?;
                 for line in text.lines() {
@@ -133,6 +149,30 @@ fn deployed_images(dir: &Path) -> Result<Vec<(String, String)>> {
     }
     found.sort();
     Ok(found)
+}
+
+/// The images of a Dockerfile's `FROM` lines (not earlier stages by name).
+fn from_images(dockerfile: &str) -> Vec<&str> {
+    let mut stages = Vec::new();
+    let mut images = Vec::new();
+    for line in dockerfile.lines() {
+        let mut words = line.split_whitespace();
+        if !words.next().is_some_and(|w| w.eq_ignore_ascii_case("FROM")) {
+            continue;
+        }
+        let Some(image) = words.find(|w| !w.starts_with("--")) else {
+            continue;
+        };
+        if !stages.contains(&image) {
+            images.push(image);
+        }
+        if words.next().is_some_and(|w| w.eq_ignore_ascii_case("AS"))
+            && let Some(stage) = words.next()
+        {
+            stages.push(stage);
+        }
+    }
+    images
 }
 
 #[cfg(test)]
@@ -178,6 +218,20 @@ mod tests {
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert!(problems[0].contains("BUSL-1.1 is forbidden"));
         assert!(problems[1].contains("redis:7.4"));
+    }
+
+    #[test]
+    fn base_images_are_checked_but_earlier_stages_and_our_own_images_are_not() {
+        let dockerfile = "FROM --platform=linux/arm64 rust:1 AS build\nRUN x\nFROM build AS again\nfrom gcr.io/distroless/cc-debian13:nonroot@sha256:ab\n";
+        assert_eq!(
+            from_images(dockerfile),
+            ["rust:1", "gcr.io/distroless/cc-debian13:nonroot@sha256:ab"]
+        );
+        let images = [(
+            "x.yml".to_owned(),
+            "ghcr.io/sshahriazz/kizuna-server:dev".to_owned(),
+        )];
+        assert!(check(&[], &images).is_empty());
     }
 
     #[test]

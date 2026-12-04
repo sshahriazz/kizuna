@@ -1,0 +1,63 @@
+# The server image: builds `kizuna` on a native arm64 runner (the Dokploy
+# server is aarch64) and pushes ghcr.io/<owner>/kizuna-server with the tags
+# `dev` and `sha-<commit>`. The dev server pulls `dev` when it is deployed
+# (deploy/dokploy/kizuna-server.compose.yml; docs/DEV-SETUP.md §5).
+name: Server image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/kizuna/**
+      - platform/**
+      - contracts/**
+      - config/kizuna.dev-server.toml
+      - deploy/server/**
+      - deploy/openobserve/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/server-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: server-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      KIZUNA_GIT_SHA: ${{ github.sha }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/kizuna-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: server-arm64
+      - name: Build the server
+        run: cargo build --release --locked -p kizuna-server
+      - name: Stage the image context
+        run: |
+          mkdir -p image/config
+          cp target/release/kizuna image/
+          cp config/kizuna.dev-server.toml image/config/
+          ./image/kizuna version
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -f deploy/server/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t "$IMAGE:dev" -t "$IMAGE:sha-${{ github.sha }}" image
+          docker push "$IMAGE:sha-${{ github.sha }}"
+          docker push "$IMAGE:dev"
+          docker image ls "$IMAGE" >>"$GITHUB_STEP_SUMMARY"
