@@ -7,5 +7,5 @@ Window "Kizuna"
     TextInput "Invite link or code" · focusable
       TextRun ""
     Button "Continue" · focusable
-    Label "Mock invites: 8XK2-PQ7M (new account), 4LTE-7QWZ (its setup link has expired), 3RTY-EXPD (expired), 7FUL-LUSD (used up)."
+    Label "Mock invites: 8XK2-PQ7M (valid), 3RTY-EXPD (expired), 7FUL-LUSD (used up)."
     Link "Sign in" · focusable

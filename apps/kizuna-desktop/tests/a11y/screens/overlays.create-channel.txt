@@ -65,10 +65,10 @@ Window "Kizuna"
       Label "People will see it in the sidebar with a #."
       RadioGroup "Type"
         RadioButton "Text" · toggled true · 1 of 3 · focusable
-        RadioButton "Forum" · toggled false · 2 of 3 · focusable
-        RadioButton "Announcement" · toggled false · 3 of 3 · focusable
+        RadioButton "Forum" · toggled false · 2 of 3
+        RadioButton "Announcement" · toggled false · 3 of 3
       Button "Category: General" · collapsed · focusable
-      Switch "Private channel" · toggled false · focusable
-      Label "Everyone in the workspace can find and join it."
+      Switch "Private channel" · toggled false
+      Label "Private channels are coming soon. For now everyone in the workspace can find and join it."
     Button "Cancel" · focusable
     Button "Create" · focusable
