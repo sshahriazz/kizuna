@@ -1,0 +1,1975 @@
+# The client contract catalog: one fact, one owner, one path.
+#
+# Every piece of data the desktop app shows or changes, defined once:
+#
+#   [[context]]  a server context (a Postgres schema of docs/03-DATABASE-DESIGN.md) that owns data
+#   [[store]]    a client store (software design §6.1): the single source of truth screens read
+#   [[entity]]   a piece of data: exactly one owning context and one owning store
+#   [[derived]]  a value several screens show, defined ONCE over store data (unread, counts, titles…)
+#   [[command]]  a mutation: idempotent, answered by a Reply, causes the entity events it lists
+#   [[event]]    an ENTITY-level push from the server; updates exactly one entity (so one store)
+#   [[query]]    fetches pages of entities into the same stores events feed
+#   [[endpoint]] out-of-band HTTP(S): sign-in, invite redemption, uploads and downloads, health
+#   [[local]]    client-only state, never sent to the server
+#
+# `slice` is the ROADMAP slice that INTRODUCES the entry: the earliest slice, in the ROADMAP's
+# delivery order, whose items need it. Later slices reuse it and may extend it (see `notes`).
+# `protocol = true` marks entries the protocol itself needs (Hello, resume, resync, heartbeat,
+# subscriptions, session revoke) even where no screen names them.
+#
+# Not here, on purpose: the envelope frames (Hello, Welcome, Heartbeat, Control; contracts/envelope)
+# are carried by the `infra.gateway` endpoint; the jobs and crypto schemas have nothing on the
+# client contract. Realtime (presence, typing) and Search have no schema of their own: presence
+# lives under identity, typing under messaging, and each search query under the context whose
+# data it returns.
+#
+# Read with apps/kizuna-desktop/ledger.toml; both are checked by apps/kizuna-desktop/tests/ledger.rs
+# (`just ledger`). The method: docs/design/client-contract.md.
+
+# ── Contexts ──────────────────────────────────────────────────────────────
+
+[[context]]
+name = "identity"
+owns = "principals, profiles (incl. custom status), sessions and devices, presence (ephemeral), Kanidm sign-in"
+
+[[context]]
+name = "directory"
+owns = "workspaces, memberships (incl. the user's rail position), invites"
+
+[[context]]
+name = "access"
+owns = "roles, role assignments, channel overwrites, bans, timeouts, automod rules, effective permissions (answered by SpiceDB)"
+
+[[context]]
+name = "conversation"
+owns = "channels of every kind (text, announcement, forum, dm, group_dm, thread), categories, channel members and thread follows, forum tags"
+
+[[context]]
+name = "messaging"
+owns = "messages, channel heads (sequencing), reactions, pins, saved items, drafts, typing (ephemeral), resync deltas"
+
+[[context]]
+name = "readstate"
+owns = "read positions and mention counts, the notification inbox, notification preferences and DND schedules"
+
+[[context]]
+name = "media"
+owns = "attachments, uploads and downloads, link unfurls"
+
+[[context]]
+name = "compliance"
+owns = "data-subject requests (export, erasure), consents, retention policies, legal holds, eDiscovery exports"
+
+[[context]]
+name = "audit"
+owns = "the hash-chained audit log, read by security activity, the audit viewer and the agent activity feed"
+
+[[context]]
+name = "integration"
+owns = "webhooks and bots, agents, agent grants, approvals, the agent kill switch"
+
+[[context]]
+name = "infra"
+owns = "the realtime gateway endpoint and its protocol facts (versions, limits), readiness and diagnostics"
+notes = "The infra schema holds the outbox and idempotency rows; on the client contract it owns only what the connection itself needs."
+
+# ── Stores ────────────────────────────────────────────────────────────────
+
+[[store]]
+name = "SessionStore"
+purpose = "the signed-in session, the connection to the server and where the window is"
+
+[[store]]
+name = "WorkspaceStore"
+purpose = "the workspaces the session belongs to, their members and invites"
+
+[[store]]
+name = "ChannelStore"
+purpose = "channels, categories, DMs, threads and forum tags of every workspace the session sees"
+
+[[store]]
+name = "MessageStore"
+purpose = "messages per conversation, channel heads, drafts, attachments, unfurls, saved items, the outbox"
+
+[[store]]
+name = "PresenceStore"
+purpose = "ephemeral presence and typing"
+
+[[store]]
+name = "ReadStateStore"
+purpose = "read positions and mention counts, and every unread value derived from them"
+
+[[store]]
+name = "PeopleStore"
+purpose = "profiles of every principal the session sees (authors, members, DM partners, agents)"
+notes = "Added to §6.1. A profile is identity data shared across workspaces and DMs: it is not a membership (WorkspaceStore) and not ephemeral (PresenceStore), and almost every screen shows names and avatars."
+
+[[store]]
+name = "AccessStore"
+purpose = "roles, role assignments, overwrites, bans, timeouts, automod rules and the session's effective permissions"
+notes = "Added to §6.1. Permissions are read by the composer, message menus, the workspace menu, the member list and every admin page; none of the §6.1 stores is about authorization."
+
+[[store]]
+name = "NotificationStore"
+purpose = "the inbox, notification preferences and DND"
+notes = "Added to §6.1. The inbox is a per-user paged feed with its own read flags, and preferences decide OS notifications; neither is a channel read position (ReadStateStore)."
+
+[[store]]
+name = "ComplianceStore"
+purpose = "audit entries, data-subject requests, consents, retention policies, legal holds, eDiscovery exports"
+notes = "Added to §6.1 for the settings screens of Phases 3.5, 10.5 and 14. Query-fed; few events."
+
+[[store]]
+name = "IntegrationStore"
+purpose = "webhooks and bots, agents, grants, approvals, the kill switch"
+notes = "Added to §6.1 for Phases 18-19. One store, so the workspace Agents page and the agent console can't disagree (they do in the mock)."
+
+[[store]]
+name = "PrefsStore"
+purpose = "client-only preferences, kept on this device"
+notes = "Added to §6.1. Everything here is local; anything that must follow the user to other devices becomes an entity instead."
+
+# ── Entities ──────────────────────────────────────────────────────────────
+
+[[entity]]
+name = "ServerInfo"
+context = "infra"
+store = "SessionStore"
+slice = "2.2"
+fields = ["protocol_version", "min_client_version", "release_url", "heartbeat_interval_ms", "limits"]
+protocol = true
+notes = "From Welcome. Drives the 'Update to X' screen (2.2) and Diagnostics' negotiated version; neither is in the mock yet."
+
+[[entity]]
+name = "Session"
+context = "identity"
+store = "SessionStore"
+slice = "3.1"
+fields = ["id", "principal_id", "device_id", "device_name", "platform", "app_version", "place", "created_at", "last_seen_at", "is_current", "revoked_at", "revoke_reason"]
+notes = "Device fields are folded in (identity.devices). 'place' (city, country) is shown by the mock but not in identity.sessions: needs a coarse GeoIP or dropping. The sessions list arrives at 3.3."
+
+[[entity]]
+name = "Profile"
+context = "identity"
+store = "PeopleStore"
+slice = "3.1"
+fields = ["principal_id", "kind", "username", "display_name", "avatar_asset_id", "picture_colour", "pronouns", "title", "timezone", "status_emoji", "status_text", "status_expires_at"]
+notes = "First sign-in creates it (display name from the ID token). Editing at 3.4; status at 8.4; avatar upload at 11.5. 'title' and 'picture_colour' are shown by the mock but missing from identity.profiles."
+
+[[entity]]
+name = "Presence"
+context = "identity"
+store = "PresenceStore"
+slice = "8.1"
+fields = ["principal_id", "state", "dnd_until", "invisible"]
+notes = "state: online / idle / dnd / offline, merged over devices by the server. 'Appear offline' is invisible = true (others see offline)."
+
+[[entity]]
+name = "Workspace"
+context = "directory"
+store = "WorkspaceStore"
+slice = "4.1"
+fields = ["id", "slug", "name", "kind", "description", "icon_asset_id", "icon_colour", "default_channel_id", "owner_id", "member_count", "sensitivity"]
+notes = "description, icon_colour and default_channel_id are shown by the Overview mock; they live in directory.workspaces.settings. member_count is server-maintained."
+
+[[entity]]
+name = "Member"
+context = "directory"
+store = "WorkspaceStore"
+slice = "4.1"
+fields = ["workspace_id", "principal_id", "nickname", "status", "joined_at", "rail_position"]
+notes = "rail_position is meaningful on the session's own rows only (4.4)."
+
+[[entity]]
+name = "Invite"
+context = "directory"
+store = "WorkspaceStore"
+slice = "4.2"
+fields = ["code", "workspace_id", "channel_id", "created_by", "max_uses", "uses", "expires_at", "revoked_at", "created_at", "invitee_id"]
+notes = "invitee_id only for the mock's invite-by-username (an owner decision; not in directory.invites)."
+
+[[entity]]
+name = "Role"
+context = "access"
+store = "AccessStore"
+slice = "4.1"
+fields = ["id", "workspace_id", "name", "colour", "position", "permissions", "is_everyone", "hoist", "mentionable"]
+notes = "4.1 creates the default roles (Owner, @everyone). The editor arrives at 10.1."
+
+[[entity]]
+name = "RoleAssignment"
+context = "access"
+store = "AccessStore"
+slice = "4.1"
+fields = ["workspace_id", "principal_id", "role_id", "granted_by", "granted_at"]
+
+[[entity]]
+name = "ChannelOverwrite"
+context = "access"
+store = "AccessStore"
+slice = "10.2"
+fields = ["channel_id", "workspace_id", "target_kind", "target_id", "allow_bits", "deny_bits"]
+
+[[entity]]
+name = "Ban"
+context = "access"
+store = "AccessStore"
+slice = "10.4"
+fields = ["workspace_id", "principal_id", "reason", "banned_by", "banned_at", "expires_at", "deleted_messages_window"]
+notes = "The mock has no ban duration (permanent until lifted); the schema allows one."
+
+[[entity]]
+name = "Timeout"
+context = "access"
+store = "AccessStore"
+slice = "10.4"
+fields = ["workspace_id", "principal_id", "until", "reason", "set_by"]
+
+[[entity]]
+name = "AutomodRules"
+context = "access"
+store = "AccessStore"
+slice = "10.4"
+fields = ["workspace_id", "block_links_from_new_members", "new_member_minutes", "word_filter_enabled", "words"]
+notes = "In the Moderation mock; no table in docs/03 and no ROADMAP wording yet (see the report). 'Held until a moderator looks' implies a review queue nothing shows."
+
+[[entity]]
+name = "EffectivePermissions"
+context = "access"
+store = "AccessStore"
+slice = "10.3"
+fields = ["workspace_id", "channel_id", "permissions"]
+notes = "The session's own permissions per channel, as SpiceDB answers them. The client never computes them from roles and overwrites."
+
+[[entity]]
+name = "Category"
+context = "conversation"
+store = "ChannelStore"
+slice = "5.1"
+fields = ["id", "workspace_id", "name", "position"]
+
+[[entity]]
+name = "Channel"
+context = "conversation"
+store = "ChannelStore"
+slice = "5.1"
+fields = ["id", "workspace_id", "kind", "category_id", "parent_id", "root_message_id", "name", "topic", "position", "is_private", "slowmode_seconds", "member_count", "tag_ids", "created_by", "created_at", "archived_at"]
+notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; the client sees channels from 5.1. member_count is server-maintained (see channel_member_count)."
+
+[[entity]]
+name = "ChannelMember"
+context = "conversation"
+store = "ChannelStore"
+slice = "9.1"
+fields = ["channel_id", "principal_id", "role", "following", "joined_at"]
+notes = "DM and group DM participants (9.1, 9.2), private channel members (5.2), thread followers (9.3, 9.4)."
+
+[[entity]]
+name = "ForumTag"
+context = "conversation"
+store = "ChannelStore"
+slice = "9.5"
+fields = ["id", "channel_id", "name", "emoji", "position"]
+
+[[entity]]
+name = "ChannelHead"
+context = "messaging"
+store = "MessageStore"
+slice = "6.1"
+fields = ["channel_id", "last_seq", "last_message_seq", "last_message_id", "last_message_at", "message_count", "pin_count"]
+notes = "For a thread, message_count is its reply count. pin_count (7.5) is not in messaging.channel_heads yet. Fed by the workspace activity stream and the heartbeat's head seqs."
+
+[[entity]]
+name = "Message"
+context = "messaging"
+store = "MessageStore"
+slice = "6.1"
+fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
+notes = "Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4), pinned (7.5), thread_id (9.3), attachment_ids (11.1), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
+
+[[entity]]
+name = "Reaction"
+context = "messaging"
+store = "MessageStore"
+slice = "7.3"
+fields = ["channel_id", "message_id", "emoji", "principal_id"]
+notes = "Who reacted (the tooltip); counts live in Message.reaction_summary."
+
+[[entity]]
+name = "Draft"
+context = "messaging"
+store = "MessageStore"
+slice = "6.4"
+fields = ["channel_id", "loro_updates", "updated_at"]
+notes = "One per user and conversation (threads included), synced across the user's devices (Loro). Sending or clearing deletes it everywhere."
+
+[[entity]]
+name = "SavedItem"
+context = "messaging"
+store = "MessageStore"
+slice = "7.5"
+fields = ["channel_id", "message_id", "remind_at", "done_at", "created_at"]
+notes = "The mock has the Saved view (a placeholder) but no way to save a message; reminders and scheduled messages (7.5) are not in the mock."
+
+[[entity]]
+name = "TypingState"
+context = "messaging"
+store = "PresenceStore"
+slice = "8.2"
+fields = ["channel_id", "principal_id", "expires_at"]
+notes = "Ephemeral, never stored by the server."
+
+[[entity]]
+name = "Attachment"
+context = "media"
+store = "MessageStore"
+slice = "11.1"
+fields = ["id", "channel_id", "message_id", "uploader_id", "state", "filename", "content_type", "size_bytes", "width", "height", "duration_ms", "has_preview"]
+
+[[entity]]
+name = "Unfurl"
+context = "media"
+store = "MessageStore"
+slice = "11.3"
+fields = ["url", "message_id", "site", "title", "description", "has_image"]
+
+[[entity]]
+name = "ReadState"
+context = "readstate"
+store = "ReadStateStore"
+slice = "8.3"
+fields = ["channel_id", "last_read_seq", "last_read_message_id", "mention_count", "last_mention_seq"]
+notes = "The server sends one for every conversation the session sees, synthesising 'read up to the join' where no row exists, so the client never needs join times. mention_count includes @everyone/@role counted on read (ADR 036) and, in DMs, every message from someone else."
+
+[[entity]]
+name = "Notification"
+context = "readstate"
+store = "NotificationStore"
+slice = "13.1"
+fields = ["id", "kind", "workspace_id", "channel_id", "message_id", "actor_id", "emoji", "created_at", "read_at"]
+notes = "kind: mention (7.4), reply (7.2), thread_reply (9.3), reaction (7.3), system."
+
+[[entity]]
+name = "NotificationPref"
+context = "readstate"
+store = "NotificationStore"
+slice = "13.3"
+fields = ["scope_kind", "scope_id", "level", "muted_until", "dnd_schedule", "email_digest"]
+notes = "Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (Never/Daily/Weekly) is in the mock but not in readstate.notification_prefs; the mock has no per-workspace level."
+
+[[entity]]
+name = "AuditEntry"
+context = "audit"
+store = "ComplianceStore"
+slice = "3.5"
+fields = ["id", "occurred_at", "actor_id", "actor_kind", "on_behalf_of", "grant_id", "workspace_id", "action", "target_kind", "target_id", "outcome", "changes", "device", "place", "chain_verified"]
+notes = "One entity for security activity (own events, 3.5), the workspace audit log (10.5) and the agent activity feed (19.5)."
+
+[[entity]]
+name = "DataRequest"
+context = "compliance"
+store = "ComplianceStore"
+slice = "14.1"
+fields = ["id", "kind", "status", "requested_at", "due_at", "grace_ends_at", "completed_at", "download_expires_at"]
+notes = "Export (14.1) and account erasure with its 30-day grace and undo (14.2)."
+
+[[entity]]
+name = "Consent"
+context = "compliance"
+store = "ComplianceStore"
+slice = "14.7"
+fields = ["purpose", "version", "granted_at", "withdrawn_at"]
+
+[[entity]]
+name = "RetentionPolicy"
+context = "compliance"
+store = "ComplianceStore"
+slice = "14.3"
+fields = ["id", "workspace_id", "scope_kind", "scope_id", "target", "keep_days"]
+
+[[entity]]
+name = "LegalHold"
+context = "compliance"
+store = "ComplianceStore"
+slice = "14.4"
+fields = ["id", "workspace_id", "name", "matter_ref", "custodian_ids", "channel_ids", "created_by", "created_at", "released_at"]
+
+[[entity]]
+name = "EDiscoveryExport"
+context = "compliance"
+store = "ComplianceStore"
+slice = "14.5"
+fields = ["id", "workspace_id", "name", "from", "to", "custodian_ids", "channel_ids", "format", "progress", "size_bytes", "status", "created_at", "downloaded_at"]
+notes = "No table in docs/03 yet (an export job with an audit record)."
+
+[[entity]]
+name = "Integration"
+context = "integration"
+store = "IntegrationStore"
+slice = "19.1"
+fields = ["id", "workspace_id", "kind", "name", "channel_id", "enabled", "created_by", "created_at"]
+notes = "Webhooks and bots (Phase 18, not sliced: see the report). The webhook URL with its secret is returned once, in the create reply, never stored client-side."
+
+[[entity]]
+name = "Agent"
+context = "integration"
+store = "IntegrationStore"
+slice = "19.1"
+fields = ["principal_id", "name", "maker", "description", "home_channel_id", "custom", "endpoint_url"]
+
+[[entity]]
+name = "AgentGrant"
+context = "integration"
+store = "IntegrationStore"
+slice = "19.2"
+fields = ["id", "agent_id", "grantor_id", "workspace_id", "scopes", "channel_ids", "expires_at", "revoked_at", "paused"]
+notes = "One state for the workspace Agents page and the agent console (the mock keeps two that disagree)."
+
+[[entity]]
+name = "Approval"
+context = "integration"
+store = "IntegrationStore"
+slice = "19.4"
+fields = ["id", "grant_id", "agent_id", "summary", "place", "preview", "status", "created_at", "expires_at", "decided_by", "reason"]
+
+[[entity]]
+name = "AgentKillSwitch"
+context = "integration"
+store = "IntegrationStore"
+slice = "19.5"
+fields = ["workspace_id", "stopped", "stopped_by", "stopped_at"]
+
+# ── Derived values (one definition each) ──────────────────────────────────
+
+[[derived]]
+name = "display_name"
+store = "PeopleStore"
+inputs = ["Profile", "Member"]
+slice = "4.1"
+definition = "Member.nickname in that workspace when set, else Profile.display_name; 'Deleted user' for an erased principal; the first name alone where a list is short (typing, DM group titles)"
+
+[[derived]]
+name = "local_time"
+store = "PeopleStore"
+inputs = ["Profile"]
+slice = "3.4"
+definition = "the time now in Profile.timezone, and its offset from the viewer's own time zone ('14:20 local time, 3 hours ahead')"
+
+[[derived]]
+name = "status_line"
+store = "PeopleStore"
+inputs = ["Profile"]
+slice = "8.4"
+definition = "status_emoji + status_text while status_expires_at is in the future, with 'until HH:MM / tonight / Sunday'; nothing once it has expired"
+
+[[derived]]
+name = "presence_indicator"
+store = "PresenceStore"
+inputs = ["Presence"]
+slice = "8.1"
+definition = "the dot and label for a principal: Presence.state, 'offline' when none is known or the principal is invisible, 'dnd' while dnd_until is in the future"
+
+[[derived]]
+name = "typing_line"
+store = "PresenceStore"
+inputs = ["TypingState", "display_name"]
+slice = "8.2"
+definition = "unexpired TypingState of a conversation minus the session's own principal: 'Mei Chen is typing…', 'Mateo and Elena are typing…', 'Several people are typing…' (3+)"
+
+[[derived]]
+name = "member_top_role"
+store = "AccessStore"
+inputs = ["RoleAssignment", "Role"]
+slice = "4.1"
+definition = "a member's highest-position role (excluding @everyone): its name and colour for badges, chips and the member list group"
+
+[[derived]]
+name = "member_list_groups"
+store = "WorkspaceStore"
+inputs = ["Member", "member_top_role", "Role"]
+slice = "4.3"
+definition = "members grouped under hoisted roles in position order ('Admins — 3'), others under their top role or 'Members'; within a group by presence (online, idle, dnd, offline; from 8.1) then display_name. Group counts come from the server, not from loaded rows"
+
+[[derived]]
+name = "allowed_actions"
+store = "AccessStore"
+inputs = ["EffectivePermissions"]
+slice = "10.3"
+definition = "whether the session may do an action in a channel or workspace (send, react, pin, delete others' messages, invite, manage channels, roles, …): the permission bit in EffectivePermissions, and why not when it can't (the tooltip)"
+
+[[derived]]
+name = "invite_link"
+store = "WorkspaceStore"
+inputs = ["Invite", "KnownServers"]
+slice = "4.2"
+definition = "<server url>/invite/<Invite.code>; the same text in the invite modal, the invites page and the revoke confirmation"
+
+[[derived]]
+name = "workspace_channels"
+store = "ChannelStore"
+inputs = ["Category", "Channel"]
+slice = "5.1"
+definition = "a workspace's non-archived, non-thread channels the session can see, under their categories in position order (uncategorised first); every channel list and channel picker uses this order"
+
+[[derived]]
+name = "channel_member_count"
+store = "ChannelStore"
+inputs = ["Channel"]
+slice = "5.1"
+definition = "Channel.member_count: for a public channel the workspace members who can view it, for a private channel, DM or group DM its participants; not shown for a 1:1 DM"
+notes = "What 'members' of a public channel means is an owner decision (see the report)."
+
+[[derived]]
+name = "conversation_title"
+store = "ChannelStore"
+inputs = ["Channel", "ChannelMember", "display_name"]
+slice = "9.1"
+definition = "'#name' for a channel; the other person's display_name for a DM; the group's name, else 'Mateo, Lukas and Elena' (first names of the others) for a group DM; the root message's channel title with 'Thread in' for a thread"
+
+[[derived]]
+name = "dm_list"
+store = "ChannelStore"
+inputs = ["Channel", "ChannelMember", "ChannelHead"]
+slice = "9.1"
+definition = "the session's DMs and group DMs, newest activity (ChannelHead.last_message_at) first; also answers 'is there already a DM with exactly these people?'"
+
+[[derived]]
+name = "day_label"
+store = "MessageStore"
+inputs = ["Message", "Profile"]
+slice = "6.2"
+definition = "a message's day in the viewer's time zone: 'Today', 'Yesterday', a weekday within the week, else 'Wednesday, November 18'; a divider wherever it changes"
+
+[[derived]]
+name = "message_groups"
+store = "MessageStore"
+inputs = ["Message"]
+slice = "6.4"
+definition = "a message starts a group unless the previous one has the same author, the same day, is within a few minutes, and neither is a system message or a reply"
+
+[[derived]]
+name = "thread_summary"
+store = "MessageStore"
+inputs = ["Message", "Channel", "ChannelHead", "ChannelMember"]
+slice = "9.3"
+definition = "for a root message with a thread: the thread's ChannelHead.message_count ('12 replies'), its last_message_at ('last 3m ago') and its first participants' avatars"
+
+[[derived]]
+name = "channel_pin_count"
+store = "MessageStore"
+inputs = ["ChannelHead"]
+slice = "7.5"
+definition = "ChannelHead.pin_count; the header shows it when > 0 and the pins panel heading repeats it"
+
+[[derived]]
+name = "slow_mode_remaining"
+store = "MessageStore"
+inputs = ["Channel", "Message", "allowed_actions"]
+slice = "10.4"
+definition = "Channel.slowmode_seconds minus the time since the session's last message in that channel, never below 0; 0 when the session may bypass slow mode"
+
+[[derived]]
+name = "channel_unread"
+store = "ReadStateStore"
+inputs = ["ReadState", "ChannelHead"]
+slice = "8.3"
+definition = "ChannelHead.last_message_seq > ReadState.last_read_seq (new messages only; edits, deletes, reactions and pins never make a channel unread, ADR 036)"
+
+[[derived]]
+name = "channel_mention_count"
+store = "ReadStateStore"
+inputs = ["ReadState"]
+slice = "8.3"
+definition = "ReadState.mention_count: direct @mentions and replies to the session (7.2, 7.4), @everyone/@role counted on read (7.4), and in DMs and group DMs every new message from someone else (9.1)"
+notes = "The counter exists from 8.3 but stays 0 for channels until mentions are parsed (7.4) and replies exist (7.2): see the ordering conflicts in the report."
+
+[[derived]]
+name = "workspace_unread"
+store = "ReadStateStore"
+inputs = ["channel_unread", "Channel"]
+slice = "8.3"
+definition = "any channel of the workspace is channel_unread and (from 13.3) not channel_muted"
+
+[[derived]]
+name = "workspace_mention_count"
+store = "ReadStateStore"
+inputs = ["channel_mention_count", "Channel"]
+slice = "7.4"
+definition = "sum of channel_mention_count over the workspace's channels and their threads (DMs belong to no workspace)"
+
+[[derived]]
+name = "new_messages_marker"
+store = "ReadStateStore"
+inputs = ["ReadState", "ChannelHead"]
+slice = "8.3"
+definition = "the first message after ReadState.last_read_seq as it was when the conversation was opened; the 'New messages' divider sits above it and stays until the conversation is left"
+
+[[derived]]
+name = "followed_threads_unread_count"
+store = "ReadStateStore"
+inputs = ["channel_unread", "ChannelMember"]
+slice = "9.4"
+definition = "the number of threads the session follows (ChannelMember.following) that are channel_unread ('3 with new replies')"
+
+[[derived]]
+name = "inbox_unread_count"
+store = "NotificationStore"
+inputs = ["Notification"]
+slice = "13.1"
+definition = "the number of Notifications with no read_at, overall and per kind; the sidebar's Inbox badge, the inbox header and its tab counts"
+
+[[derived]]
+name = "should_notify"
+store = "NotificationStore"
+inputs = ["Notification", "Message", "FocusedConversation", "DeviceNotificationPrefs"]
+slice = "13.2"
+definition = "post an OS notification for a new Notification or a DM message from someone else, unless its conversation is open and focused or desktop notifications are off on this device; from 13.3 also unless channel_muted or dnd_active (urgent mentions may bypass)"
+
+[[derived]]
+name = "channel_muted"
+store = "NotificationStore"
+inputs = ["NotificationPref"]
+slice = "13.3"
+definition = "the channel's (else the workspace's) NotificationPref has level 'none' or muted_until in the future; a muted channel is dimmed and never counts as unread on the rail or in the switcher"
+
+[[derived]]
+name = "dnd_active"
+store = "NotificationStore"
+inputs = ["NotificationPref", "Presence"]
+slice = "13.3"
+definition = "the session's Presence is dnd (until dnd_until) or now falls inside the enabled DND schedule in the user's time zone"
+
+# ── Commands ──────────────────────────────────────────────────────────────
+
+[[command]]
+name = "identity.sign_out"
+context = "identity"
+slice = "3.1"
+changes = ["Session"]
+emits = ["identity.session_revoked"]
+idempotent = true
+notes = "Revokes this device's session; the local cache is wiped."
+
+[[command]]
+name = "identity.revoke_session"
+context = "identity"
+slice = "3.3"
+changes = ["Session"]
+emits = ["identity.session_revoked"]
+idempotent = true
+notes = "One session, or every other session ('Sign out of all other sessions')."
+
+[[command]]
+name = "identity.update_profile"
+context = "identity"
+slice = "3.4"
+changes = ["Profile"]
+emits = ["identity.profile_updated"]
+idempotent = true
+notes = "display_name, pronouns, title, timezone, picture colour; avatar upload from 11.5."
+
+[[command]]
+name = "identity.set_presence"
+context = "identity"
+slice = "8.1"
+changes = ["Presence"]
+emits = ["identity.presence_changed"]
+idempotent = true
+notes = "online / idle / dnd with an optional until (30 min, 1 h, tomorrow, off) / invisible ('Appear offline'). Auto-idle sends it too."
+
+[[command]]
+name = "identity.set_status"
+context = "identity"
+slice = "8.4"
+changes = ["Profile"]
+emits = ["identity.profile_updated"]
+idempotent = true
+notes = "emoji, text (≤ 100), expiry (30 min, 1 h, 4 h, today, this week, never); empty clears."
+
+[[command]]
+name = "identity.subscribe_presence"
+context = "identity"
+slice = "8.1"
+idempotent = true
+protocol = true
+notes = "presence:{ws}:{range}: the visible slice of a member list, DM partners and open profile cards."
+
+[[command]]
+name = "directory.create_workspace"
+context = "directory"
+slice = "4.1"
+changes = ["Workspace", "Member", "RoleAssignment"]
+emits = ["directory.workspace_created", "directory.member_joined", "access.role_assigned"]
+idempotent = true
+notes = "Also creates the default roles and channel server-side."
+
+[[command]]
+name = "directory.update_workspace"
+context = "directory"
+slice = "4.1"
+changes = ["Workspace"]
+emits = ["directory.workspace_updated"]
+idempotent = true
+notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6)."
+
+[[command]]
+name = "directory.accept_invite"
+context = "directory"
+slice = "4.2"
+changes = ["Member", "Invite"]
+emits = ["directory.member_joined", "directory.invite_updated"]
+idempotent = true
+notes = "A signed-in person joining with a link or code. People with no account use the directory.redeem_invite endpoint."
+
+[[command]]
+name = "directory.create_invite"
+context = "directory"
+slice = "4.2"
+changes = ["Invite"]
+emits = ["directory.invite_created"]
+idempotent = true
+notes = "expiry (30 min, 1 h, 1 day, 7 days, never), max uses (none, 1, 5, 10, 25, 100)."
+
+[[command]]
+name = "directory.revoke_invite"
+context = "directory"
+slice = "4.2"
+changes = ["Invite"]
+emits = ["directory.invite_updated"]
+idempotent = true
+
+[[command]]
+name = "directory.invite_members"
+context = "directory"
+slice = "4.2"
+changes = ["Invite"]
+emits = ["directory.invite_created"]
+idempotent = true
+notes = "The invite modal's 'invite by username' (people on the server not in the workspace). Not in any ROADMAP slice or table; an owner decision (recommended: drop)."
+
+[[command]]
+name = "directory.reorder_workspaces"
+context = "directory"
+slice = "4.4"
+changes = ["Member"]
+emits = ["directory.member_updated"]
+idempotent = true
+notes = "Sets the session's rail_position on its memberships (4.4: 'order syncs across devices')."
+
+[[command]]
+name = "directory.leave_workspace"
+context = "directory"
+slice = "4.5"
+changes = ["Member"]
+emits = ["directory.member_left"]
+idempotent = true
+
+[[command]]
+name = "directory.kick_member"
+context = "directory"
+slice = "4.5"
+changes = ["Member"]
+emits = ["directory.member_left"]
+idempotent = true
+notes = "Optional reason. member_left reaches the kicked person's sessions, which drop the workspace live; from 10.3 an access.permissions_changed follows."
+
+[[command]]
+name = "access.update_role"
+context = "access"
+slice = "10.1"
+changes = ["Role"]
+emits = ["access.role_updated"]
+idempotent = true
+notes = "name, colour, mentionable, permission bits (the matrix). The role-position rule is checked server-side. No 'create role' in the mock."
+
+[[command]]
+name = "access.reorder_roles"
+context = "access"
+slice = "10.1"
+changes = ["Role"]
+emits = ["access.role_updated"]
+idempotent = true
+
+[[command]]
+name = "access.delete_role"
+context = "access"
+slice = "10.1"
+changes = ["Role", "RoleAssignment"]
+emits = ["access.role_deleted", "access.role_unassigned"]
+idempotent = true
+notes = "From 10.2 it also removes the role's channel overwrites (access.overwrite_removed)."
+
+[[command]]
+name = "access.set_member_roles"
+context = "access"
+slice = "10.1"
+changes = ["RoleAssignment"]
+emits = ["access.role_assigned", "access.role_unassigned"]
+idempotent = true
+
+[[command]]
+name = "access.set_channel_overwrite"
+context = "access"
+slice = "10.2"
+changes = ["ChannelOverwrite"]
+emits = ["access.overwrite_set"]
+idempotent = true
+notes = "Adds or changes an overwrite (allow / inherit / deny per permission) for a role or a member."
+
+[[command]]
+name = "access.remove_channel_overwrite"
+context = "access"
+slice = "10.2"
+changes = ["ChannelOverwrite"]
+emits = ["access.overwrite_removed"]
+idempotent = true
+
+[[command]]
+name = "access.timeout_member"
+context = "access"
+slice = "10.4"
+changes = ["Timeout"]
+emits = ["access.member_timed_out", "access.permissions_changed"]
+idempotent = true
+notes = "duration (60 s, 5 min, 1 h, 1 day, 1 week), optional reason."
+
+[[command]]
+name = "access.end_timeout"
+context = "access"
+slice = "10.4"
+changes = ["Timeout"]
+emits = ["access.timeout_ended", "access.permissions_changed"]
+idempotent = true
+
+[[command]]
+name = "access.ban_member"
+context = "access"
+slice = "10.4"
+changes = ["Ban", "Member"]
+emits = ["access.member_banned", "directory.member_left", "messaging.message_deleted", "access.permissions_changed"]
+idempotent = true
+notes = "Optional reason; delete their messages from the last hour / 24 h / 7 days / none."
+
+[[command]]
+name = "access.unban_member"
+context = "access"
+slice = "10.4"
+changes = ["Ban"]
+emits = ["access.member_unbanned"]
+idempotent = true
+
+[[command]]
+name = "access.update_automod"
+context = "access"
+slice = "10.4"
+changes = ["AutomodRules"]
+emits = ["access.automod_updated"]
+idempotent = true
+
+[[command]]
+name = "conversation.create_channel"
+context = "conversation"
+slice = "5.1"
+changes = ["Channel"]
+emits = ["conversation.channel_created"]
+idempotent = true
+notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2). The mock has no topic field."
+
+[[command]]
+name = "conversation.create_category"
+context = "conversation"
+slice = "5.1"
+changes = ["Category"]
+emits = ["conversation.category_created"]
+idempotent = true
+
+[[command]]
+name = "conversation.update_channel"
+context = "conversation"
+slice = "5.3"
+changes = ["Channel"]
+emits = ["conversation.channel_updated"]
+idempotent = true
+notes = "rename, topic, position (5.3); slow mode (10.4); group DM name (9.2)."
+
+[[command]]
+name = "conversation.archive_channel"
+context = "conversation"
+slice = "5.3"
+changes = ["Channel"]
+emits = ["conversation.channel_archived"]
+idempotent = true
+notes = "The mock's 'Delete channel' confirmation."
+
+[[command]]
+name = "conversation.leave_channel"
+context = "conversation"
+slice = "5.2"
+changes = ["ChannelMember"]
+emits = ["conversation.channel_member_removed"]
+idempotent = true
+notes = "Private channels (5.2) and group DMs (9.2)."
+
+[[command]]
+name = "conversation.open_dm"
+context = "conversation"
+slice = "9.1"
+changes = ["Channel", "ChannelMember"]
+emits = ["conversation.channel_created", "conversation.channel_member_added"]
+idempotent = true
+notes = "Returns the existing DM for the same people (dedupes the pair); groups of up to 10 from 9.2."
+
+[[command]]
+name = "conversation.create_thread"
+context = "conversation"
+slice = "9.3"
+changes = ["Channel", "Message"]
+emits = ["conversation.thread_created", "messaging.thread_started"]
+idempotent = true
+notes = "Sent with the first reply under a message; one thread per root."
+
+[[command]]
+name = "messaging.subscribe_channels"
+context = "messaging"
+slice = "6.1"
+idempotent = true
+protocol = true
+notes = "channel:{id} for open conversations plus an LRU of 20; the permission check happens at subscribe."
+
+[[command]]
+name = "messaging.send_message"
+context = "messaging"
+slice = "6.1"
+changes = ["Message", "ChannelHead"]
+emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
+idempotent = true
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Extended: reply_to (7.2), mentions (7.4), attachments (11.1), also-send-to-channel for threads (9.3)."
+
+[[command]]
+name = "messaging.edit_message"
+context = "messaging"
+slice = "7.1"
+changes = ["Message"]
+emits = ["messaging.message_edited"]
+idempotent = true
+
+[[command]]
+name = "messaging.delete_message"
+context = "messaging"
+slice = "7.1"
+changes = ["Message"]
+emits = ["messaging.message_deleted"]
+idempotent = true
+notes = "Own messages (7.1); others' with permission (10.4)."
+
+[[command]]
+name = "messaging.add_reaction"
+context = "messaging"
+slice = "7.3"
+changes = ["Message"]
+emits = ["messaging.reaction_added"]
+idempotent = true
+
+[[command]]
+name = "messaging.remove_reaction"
+context = "messaging"
+slice = "7.3"
+changes = ["Message"]
+emits = ["messaging.reaction_removed"]
+idempotent = true
+
+[[command]]
+name = "messaging.pin_message"
+context = "messaging"
+slice = "7.5"
+changes = ["Message", "ChannelHead"]
+emits = ["messaging.message_pinned", "messaging.channel_head_advanced"]
+idempotent = true
+notes = "Also posts the 'pinned a message' system message."
+
+[[command]]
+name = "messaging.unpin_message"
+context = "messaging"
+slice = "7.5"
+changes = ["Message", "ChannelHead"]
+emits = ["messaging.message_unpinned", "messaging.channel_head_advanced"]
+idempotent = true
+
+[[command]]
+name = "messaging.start_typing"
+context = "messaging"
+slice = "8.2"
+changes = ["TypingState"]
+emits = ["messaging.typing_started"]
+idempotent = true
+notes = "Throttled to one per 3 s per user and conversation; never persisted."
+
+[[command]]
+name = "messaging.update_draft"
+context = "messaging"
+slice = "6.4"
+changes = ["Draft"]
+emits = ["messaging.draft_updated"]
+idempotent = true
+notes = "A Loro update; an empty draft deletes it everywhere."
+
+[[command]]
+name = "readstate.mark_read"
+context = "readstate"
+slice = "8.3"
+changes = ["ReadState"]
+emits = ["readstate.read_state_updated"]
+idempotent = true
+notes = "A batch of (channel, seq) cursors, coalesced 1-2 s; only moves forward. The threads inbox's 'Mark all read' sends one batch."
+
+[[command]]
+name = "readstate.set_notifications_read"
+context = "readstate"
+slice = "13.1"
+changes = ["Notification"]
+emits = ["readstate.notification_updated"]
+idempotent = true
+notes = "Some ids or all, read or unread (the inbox's M key toggles)."
+
+[[command]]
+name = "readstate.set_notification_prefs"
+context = "readstate"
+slice = "13.3"
+changes = ["NotificationPref"]
+emits = ["readstate.notification_prefs_updated"]
+idempotent = true
+notes = "level (all / mentions / none) globally and per channel, mute, DND schedule, email digest."
+
+[[command]]
+name = "media.begin_upload"
+context = "media"
+slice = "11.1"
+changes = ["Attachment"]
+emits = ["media.attachment_updated"]
+idempotent = true
+notes = "Returns presigned URLs for media.upload; the server moves the attachment through scanning to ready."
+
+[[command]]
+name = "media.cancel_upload"
+context = "media"
+slice = "11.1"
+changes = ["Attachment"]
+emits = ["media.attachment_updated"]
+idempotent = true
+
+[[command]]
+name = "compliance.request_data_export"
+context = "compliance"
+slice = "14.1"
+changes = ["DataRequest"]
+emits = ["compliance.data_request_updated"]
+idempotent = true
+
+[[command]]
+name = "compliance.request_account_erasure"
+context = "compliance"
+slice = "14.2"
+changes = ["DataRequest"]
+emits = ["compliance.data_request_updated"]
+idempotent = true
+
+[[command]]
+name = "compliance.cancel_account_erasure"
+context = "compliance"
+slice = "14.2"
+changes = ["DataRequest"]
+emits = ["compliance.data_request_updated"]
+idempotent = true
+notes = "The Undo during the 30-day grace period."
+
+[[command]]
+name = "compliance.set_consent"
+context = "compliance"
+slice = "14.7"
+changes = ["Consent"]
+emits = ["compliance.consent_updated"]
+idempotent = true
+
+[[command]]
+name = "compliance.set_retention_policy"
+context = "compliance"
+slice = "14.3"
+changes = ["RetentionPolicy"]
+emits = ["compliance.retention_policy_updated"]
+idempotent = true
+notes = "Workspace default or a channel override; 'keep forever' removes the override."
+
+[[command]]
+name = "compliance.create_legal_hold"
+context = "compliance"
+slice = "14.4"
+changes = ["LegalHold"]
+emits = ["compliance.legal_hold_updated"]
+idempotent = true
+
+[[command]]
+name = "compliance.release_legal_hold"
+context = "compliance"
+slice = "14.4"
+changes = ["LegalHold"]
+emits = ["compliance.legal_hold_updated"]
+idempotent = true
+
+[[command]]
+name = "compliance.start_ediscovery_export"
+context = "compliance"
+slice = "14.5"
+changes = ["EDiscoveryExport"]
+emits = ["compliance.ediscovery_export_updated"]
+idempotent = true
+notes = "date range, custodians, channels, format (JSON, EML, PDF)."
+
+[[command]]
+name = "integration.create_webhook"
+context = "integration"
+slice = "19.1"
+changes = ["Integration"]
+emits = ["integration.integration_updated"]
+idempotent = true
+notes = "Phase 18 is not sliced: see the report. The reply carries the secret URL, shown once."
+
+[[command]]
+name = "integration.set_integration_enabled"
+context = "integration"
+slice = "19.1"
+changes = ["Integration"]
+emits = ["integration.integration_updated"]
+idempotent = true
+
+[[command]]
+name = "integration.remove_integration"
+context = "integration"
+slice = "19.1"
+changes = ["Integration"]
+emits = ["integration.integration_updated"]
+idempotent = true
+
+[[command]]
+name = "integration.grant_agent_access"
+context = "integration"
+slice = "19.2"
+changes = ["AgentGrant"]
+emits = ["integration.agent_grant_updated"]
+idempotent = true
+notes = "scopes, channels, expiry (1 h, 1 day, 30 days, until revoked); also connects a custom agent (name, https endpoint). No revoke in the mock."
+
+[[command]]
+name = "integration.set_agent_paused"
+context = "integration"
+slice = "19.5"
+changes = ["AgentGrant"]
+emits = ["integration.agent_grant_updated"]
+idempotent = true
+
+[[command]]
+name = "integration.set_agent_kill_switch"
+context = "integration"
+slice = "19.5"
+changes = ["AgentKillSwitch"]
+emits = ["integration.kill_switch_changed"]
+idempotent = true
+notes = "Stop all agents / resume, per workspace."
+
+[[command]]
+name = "integration.decide_approval"
+context = "integration"
+slice = "19.4"
+changes = ["Approval"]
+emits = ["integration.approval_decided"]
+idempotent = true
+notes = "approve, or deny with an optional reason."
+
+# ── Events (each updates exactly one entity) ──────────────────────────────
+
+[[event]]
+name = "identity.session_revoked"
+context = "identity"
+slice = "3.1"
+updates = "Session"
+protocol = true
+notes = "Pushed on user:{me} to the revoked device (closes the socket, wipes the cache) and to the user's other sessions (3.3)."
+
+[[event]]
+name = "identity.session_opened"
+context = "identity"
+slice = "3.3"
+updates = "Session"
+
+[[event]]
+name = "identity.profile_updated"
+context = "identity"
+slice = "3.4"
+updates = "Profile"
+
+[[event]]
+name = "identity.presence_changed"
+context = "identity"
+slice = "8.1"
+updates = "Presence"
+
+[[event]]
+name = "directory.workspace_created"
+context = "directory"
+slice = "4.1"
+updates = "Workspace"
+
+[[event]]
+name = "directory.workspace_updated"
+context = "directory"
+slice = "4.1"
+updates = "Workspace"
+
+[[event]]
+name = "directory.member_joined"
+context = "directory"
+slice = "4.1"
+updates = "Member"
+
+[[event]]
+name = "directory.member_updated"
+context = "directory"
+slice = "4.4"
+updates = "Member"
+
+[[event]]
+name = "directory.member_left"
+context = "directory"
+slice = "4.5"
+updates = "Member"
+notes = "Left, kicked or banned; a kicked session drops the workspace live."
+
+[[event]]
+name = "directory.invite_created"
+context = "directory"
+slice = "4.2"
+updates = "Invite"
+
+[[event]]
+name = "directory.invite_updated"
+context = "directory"
+slice = "4.2"
+updates = "Invite"
+notes = "Uses counted, revoked."
+
+[[event]]
+name = "access.role_created"
+context = "access"
+slice = "4.1"
+updates = "Role"
+
+[[event]]
+name = "access.role_updated"
+context = "access"
+slice = "10.1"
+updates = "Role"
+
+[[event]]
+name = "access.role_deleted"
+context = "access"
+slice = "10.1"
+updates = "Role"
+
+[[event]]
+name = "access.role_assigned"
+context = "access"
+slice = "4.1"
+updates = "RoleAssignment"
+
+[[event]]
+name = "access.role_unassigned"
+context = "access"
+slice = "10.1"
+updates = "RoleAssignment"
+
+[[event]]
+name = "access.overwrite_set"
+context = "access"
+slice = "10.2"
+updates = "ChannelOverwrite"
+
+[[event]]
+name = "access.overwrite_removed"
+context = "access"
+slice = "10.2"
+updates = "ChannelOverwrite"
+
+[[event]]
+name = "access.member_banned"
+context = "access"
+slice = "10.4"
+updates = "Ban"
+
+[[event]]
+name = "access.member_unbanned"
+context = "access"
+slice = "10.4"
+updates = "Ban"
+
+[[event]]
+name = "access.member_timed_out"
+context = "access"
+slice = "10.4"
+updates = "Timeout"
+
+[[event]]
+name = "access.timeout_ended"
+context = "access"
+slice = "10.4"
+updates = "Timeout"
+
+[[event]]
+name = "access.automod_updated"
+context = "access"
+slice = "10.4"
+updates = "AutomodRules"
+
+[[event]]
+name = "access.permissions_changed"
+context = "access"
+slice = "10.3"
+updates = "EffectivePermissions"
+notes = "Pushed to the affected principal's sessions after role, overwrite, kick, ban and timeout changes."
+
+[[event]]
+name = "conversation.category_created"
+context = "conversation"
+slice = "5.1"
+updates = "Category"
+
+[[event]]
+name = "conversation.channel_created"
+context = "conversation"
+slice = "5.1"
+updates = "Channel"
+
+[[event]]
+name = "conversation.channel_updated"
+context = "conversation"
+slice = "5.3"
+updates = "Channel"
+
+[[event]]
+name = "conversation.channel_archived"
+context = "conversation"
+slice = "5.3"
+updates = "Channel"
+
+[[event]]
+name = "conversation.channel_member_added"
+context = "conversation"
+slice = "9.1"
+updates = "ChannelMember"
+
+[[event]]
+name = "conversation.channel_member_removed"
+context = "conversation"
+slice = "9.1"
+updates = "ChannelMember"
+
+[[event]]
+name = "conversation.thread_created"
+context = "conversation"
+slice = "9.3"
+updates = "Channel"
+
+[[event]]
+name = "messaging.message_posted"
+context = "messaging"
+slice = "6.1"
+updates = "Message"
+
+[[event]]
+name = "messaging.channel_head_advanced"
+context = "messaging"
+slice = "6.1"
+updates = "ChannelHead"
+protocol = true
+notes = "On ws:{id}:activity for unread without full fan-out, and implied by the heartbeat's head seqs (a lost last event is noticed)."
+
+[[event]]
+name = "messaging.message_edited"
+context = "messaging"
+slice = "7.1"
+updates = "Message"
+
+[[event]]
+name = "messaging.message_deleted"
+context = "messaging"
+slice = "7.1"
+updates = "Message"
+
+[[event]]
+name = "messaging.reaction_added"
+context = "messaging"
+slice = "7.3"
+updates = "Message"
+
+[[event]]
+name = "messaging.reaction_removed"
+context = "messaging"
+slice = "7.3"
+updates = "Message"
+
+[[event]]
+name = "messaging.message_pinned"
+context = "messaging"
+slice = "7.5"
+updates = "Message"
+
+[[event]]
+name = "messaging.message_unpinned"
+context = "messaging"
+slice = "7.5"
+updates = "Message"
+
+[[event]]
+name = "messaging.thread_started"
+context = "messaging"
+slice = "9.3"
+updates = "Message"
+notes = "Sets the root message's thread_id."
+
+[[event]]
+name = "messaging.typing_started"
+context = "messaging"
+slice = "8.2"
+updates = "TypingState"
+
+[[event]]
+name = "messaging.draft_updated"
+context = "messaging"
+slice = "6.4"
+updates = "Draft"
+
+[[event]]
+name = "readstate.read_state_updated"
+context = "readstate"
+slice = "8.3"
+updates = "ReadState"
+notes = "To the user's other sessions too: read on A clears the badge on B."
+
+[[event]]
+name = "readstate.notification_created"
+context = "readstate"
+slice = "13.1"
+updates = "Notification"
+
+[[event]]
+name = "readstate.notification_updated"
+context = "readstate"
+slice = "13.1"
+updates = "Notification"
+
+[[event]]
+name = "readstate.notification_prefs_updated"
+context = "readstate"
+slice = "13.3"
+updates = "NotificationPref"
+
+[[event]]
+name = "media.attachment_updated"
+context = "media"
+slice = "11.1"
+updates = "Attachment"
+notes = "uploading → scanning → ready, or quarantined / failed."
+
+[[event]]
+name = "media.unfurl_ready"
+context = "media"
+slice = "11.3"
+updates = "Unfurl"
+
+[[event]]
+name = "compliance.data_request_updated"
+context = "compliance"
+slice = "14.1"
+updates = "DataRequest"
+
+[[event]]
+name = "compliance.consent_updated"
+context = "compliance"
+slice = "14.7"
+updates = "Consent"
+
+[[event]]
+name = "compliance.retention_policy_updated"
+context = "compliance"
+slice = "14.3"
+updates = "RetentionPolicy"
+
+[[event]]
+name = "compliance.legal_hold_updated"
+context = "compliance"
+slice = "14.4"
+updates = "LegalHold"
+
+[[event]]
+name = "compliance.ediscovery_export_updated"
+context = "compliance"
+slice = "14.5"
+updates = "EDiscoveryExport"
+notes = "Progress, then ready."
+
+[[event]]
+name = "integration.integration_updated"
+context = "integration"
+slice = "19.1"
+updates = "Integration"
+
+[[event]]
+name = "integration.agent_grant_updated"
+context = "integration"
+slice = "19.2"
+updates = "AgentGrant"
+
+[[event]]
+name = "integration.approval_requested"
+context = "integration"
+slice = "19.4"
+updates = "Approval"
+
+[[event]]
+name = "integration.approval_decided"
+context = "integration"
+slice = "19.4"
+updates = "Approval"
+
+[[event]]
+name = "integration.kill_switch_changed"
+context = "integration"
+slice = "19.5"
+updates = "AgentKillSwitch"
+
+# ── Queries ───────────────────────────────────────────────────────────────
+
+[[query]]
+name = "messaging.fetch_channel_deltas"
+context = "messaging"
+slice = "2.4"
+returns = ["ChannelHead", "Message"]
+paging = "one round trip: every channel cursor in, deltas (or 'reload') only for channels that changed"
+protocol = true
+notes = "The resync of ADR 035, after Welcome{resync: true}. Off-screen channels get only their head."
+
+[[query]]
+name = "identity.fetch_profiles"
+context = "identity"
+slice = "3.1"
+returns = ["Profile"]
+paging = "by ids (batch)"
+
+[[query]]
+name = "identity.fetch_sessions"
+context = "identity"
+slice = "3.3"
+returns = ["Session"]
+paging = "none (all active sessions)"
+
+[[query]]
+name = "identity.search_people"
+context = "identity"
+slice = "4.2"
+returns = ["Profile"]
+paging = "first N matches by username or name"
+notes = "Server-wide people search for the invite modal's 'invite by username'. Exposes who is on the server; an owner decision (recommended: drop with directory.invite_members)."
+
+[[query]]
+name = "audit.fetch_audit_events"
+context = "audit"
+slice = "3.5"
+returns = ["AuditEntry"]
+paging = "by occurred_at, newest first, cursor"
+notes = "Scope: my own security events (3.5), a workspace's log with actor / action / date filters (10.5), agent actions (19.5). One query, three screens."
+
+[[query]]
+name = "access.fetch_roles"
+context = "access"
+slice = "3.4"
+returns = ["Role", "RoleAssignment"]
+paging = "none (a workspace's roles); assignments for the requested members"
+
+[[query]]
+name = "directory.fetch_my_workspaces"
+context = "directory"
+slice = "4.1"
+returns = ["Workspace", "Member"]
+paging = "none"
+
+[[query]]
+name = "directory.fetch_invites"
+context = "directory"
+slice = "4.2"
+returns = ["Invite"]
+paging = "none (a workspace's live invites)"
+
+[[query]]
+name = "directory.fetch_members"
+context = "directory"
+slice = "9.1"
+returns = ["Member", "Profile", "RoleAssignment"]
+paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
+notes = "One query for the member list, admin members, the new DM picker, @mention autocomplete, overwrite / custodian pickers and search's From filter. Introduced by the DM picker (9.1, Milestone B), reused by 4.3."
+
+[[query]]
+name = "conversation.fetch_channels"
+context = "conversation"
+slice = "5.1"
+returns = ["Category", "Channel"]
+paging = "none (a workspace's sidebar)"
+
+[[query]]
+name = "conversation.fetch_dms"
+context = "conversation"
+slice = "9.1"
+returns = ["Channel", "ChannelMember", "ChannelHead"]
+paging = "newest activity first, cursor"
+notes = "User-scoped (DMs belong to no workspace), so not a scope of fetch_channels."
+
+[[query]]
+name = "conversation.fetch_channel_details"
+context = "conversation"
+slice = "5.4"
+returns = ["Channel", "Profile"]
+paging = "none"
+notes = "About, members count, created by (the mock lacks created by)."
+
+[[query]]
+name = "conversation.fetch_common_channels"
+context = "conversation"
+slice = "3.4"
+returns = ["Channel"]
+paging = "none"
+notes = "'Channels with Mei and you' on the full profile."
+
+[[query]]
+name = "conversation.fetch_followed_threads"
+context = "conversation"
+slice = "9.4"
+returns = ["Channel", "ChannelMember", "ChannelHead", "Message"]
+paging = "newest activity first, cursor (the mock caps at 40)"
+
+[[query]]
+name = "conversation.fetch_forum_posts"
+context = "conversation"
+slice = "9.5"
+returns = ["Channel", "ChannelHead", "Message", "ForumTag"]
+paging = "sort (latest activity, newest, most replies, most votes) + tag filter, cursor"
+
+[[query]]
+name = "conversation.search_channels"
+context = "conversation"
+slice = "12.1"
+returns = ["Channel"]
+paging = "first N matches"
+notes = "The quick switcher's server fallback behind its client-side index."
+
+[[query]]
+name = "messaging.fetch_history"
+context = "messaging"
+slice = "6.2"
+returns = ["Message"]
+paging = "by seq: before / after / around"
+notes = "Message list and thread panel (scroll up), jump to latest, jump to a message (search, inbox, OS notification, reply quote)."
+
+[[query]]
+name = "messaging.fetch_reactions"
+context = "messaging"
+slice = "7.3"
+returns = ["Reaction"]
+paging = "per message and emoji, first N"
+
+[[query]]
+name = "messaging.fetch_pins"
+context = "messaging"
+slice = "7.5"
+returns = ["Message"]
+paging = "newest pin first"
+
+[[query]]
+name = "messaging.fetch_saved"
+context = "messaging"
+slice = "7.5"
+returns = ["SavedItem", "Message"]
+paging = "newest first, cursor"
+
+[[query]]
+name = "messaging.search_messages"
+context = "messaging"
+slice = "12.2"
+returns = ["Message", "Attachment"]
+paging = "relevance with recency, cursor; filters: text, in, from, date range, has link / file / image"
+notes = "Results are hydrated messages with highlight ranges; the context lines come from fetch_history (around)."
+
+[[query]]
+name = "media.fetch_channel_files"
+context = "media"
+slice = "11.4"
+returns = ["Attachment", "Message"]
+paging = "newest first, cursor"
+
+[[query]]
+name = "readstate.fetch_read_states"
+context = "readstate"
+slice = "8.3"
+returns = ["ReadState"]
+paging = "none (every conversation the session sees)"
+
+[[query]]
+name = "readstate.fetch_notifications"
+context = "readstate"
+slice = "13.1"
+returns = ["Notification", "Message"]
+paging = "newest first, cursor; filter by kind (all, mentions, replies, reactions)"
+
+[[query]]
+name = "readstate.fetch_notification_prefs"
+context = "readstate"
+slice = "13.3"
+returns = ["NotificationPref"]
+paging = "none"
+
+[[query]]
+name = "access.fetch_effective_permissions"
+context = "access"
+slice = "10.3"
+returns = ["EffectivePermissions"]
+paging = "per workspace (its channels)"
+
+[[query]]
+name = "access.fetch_channel_overwrites"
+context = "access"
+slice = "10.2"
+returns = ["ChannelOverwrite"]
+paging = "per channel"
+
+[[query]]
+name = "access.fetch_bans"
+context = "access"
+slice = "10.4"
+returns = ["Ban", "Timeout"]
+paging = "newest first, cursor"
+
+[[query]]
+name = "access.fetch_automod_rules"
+context = "access"
+slice = "10.4"
+returns = ["AutomodRules"]
+paging = "none"
+
+[[query]]
+name = "compliance.fetch_data_requests"
+context = "compliance"
+slice = "14.1"
+returns = ["DataRequest"]
+paging = "none (the user's own)"
+
+[[query]]
+name = "compliance.fetch_consents"
+context = "compliance"
+slice = "14.7"
+returns = ["Consent"]
+paging = "none"
+
+[[query]]
+name = "compliance.fetch_retention_policies"
+context = "compliance"
+slice = "14.3"
+returns = ["RetentionPolicy"]
+paging = "none (per workspace)"
+
+[[query]]
+name = "compliance.fetch_legal_holds"
+context = "compliance"
+slice = "14.4"
+returns = ["LegalHold"]
+paging = "newest first"
+
+[[query]]
+name = "compliance.fetch_ediscovery_exports"
+context = "compliance"
+slice = "14.5"
+returns = ["EDiscoveryExport"]
+paging = "newest first"
+
+[[query]]
+name = "integration.fetch_integrations"
+context = "integration"
+slice = "19.1"
+returns = ["Integration"]
+paging = "none (per workspace)"
+
+[[query]]
+name = "integration.fetch_agent_catalog"
+context = "integration"
+slice = "19.1"
+returns = ["Agent"]
+paging = "none"
+
+[[query]]
+name = "integration.fetch_agent_grants"
+context = "integration"
+slice = "19.2"
+returns = ["AgentGrant", "Agent"]
+paging = "none (per workspace)"
+
+[[query]]
+name = "integration.fetch_approvals"
+context = "integration"
+slice = "19.4"
+returns = ["Approval"]
+paging = "oldest pending first"
+
+# ── Endpoints (out-of-band HTTP) ──────────────────────────────────────────
+
+[[endpoint]]
+name = "infra.readiness"
+context = "infra"
+slice = "0.2"
+purpose = "GET /readyz: is the server up and ready (the server picker's 'Reachable · 38 ms')"
+
+[[endpoint]]
+name = "infra.diagnostics"
+context = "infra"
+slice = "0.3"
+purpose = "GET /diagz: versions, uptime, CPU/RSS, environment, the last trace id (Diagnostics)"
+
+[[endpoint]]
+name = "infra.gateway"
+context = "infra"
+slice = "2.3"
+purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited), carrying every command, reply and event"
+protocol = true
+
+[[endpoint]]
+name = "identity.sign_in_config"
+context = "identity"
+slice = "3.1"
+purpose = "unauthenticated: the server's Kanidm issuer and OAuth2 public client id; the server picker shows the identity host from it"
+
+[[endpoint]]
+name = "identity.oidc_callback"
+context = "identity"
+slice = "3.1"
+purpose = "loopback redirect target (http://localhost:<port>/callback): receives the authorization code and state from the browser"
+
+[[endpoint]]
+name = "identity.exchange_token"
+context = "identity"
+slice = "3.1"
+purpose = "trades the Kanidm ID token (after the PKCE code exchange) and the device for a kizuna session token, kept in the OS keychain"
+
+[[endpoint]]
+name = "directory.redeem_invite"
+context = "directory"
+slice = "4.2"
+purpose = "unauthenticated, rate-limited per IP: previews an invite and, for a person with no account, creates the Kanidm person and returns the one-time enrolment link (slice 3.2's machinery)"
+
+[[endpoint]]
+name = "media.upload"
+context = "media"
+slice = "11.1"
+purpose = "presigned multipart PUT into the quarantine bucket"
+
+[[endpoint]]
+name = "media.download"
+context = "media"
+slice = "11.1"
+purpose = "streams a decrypted attachment or preview, authorised by a short-lived token scoped to one attachment"
+
+[[endpoint]]
+name = "compliance.download_export"
+context = "compliance"
+slice = "14.1"
+purpose = "downloads a ready data export or eDiscovery export (expiring link: 7 days for 'export my data')"
+
+# ── Local (client-only) ───────────────────────────────────────────────────
+
+[[local]]
+name = "SessionToken"
+store = "SessionStore"
+purpose = "the opaque kizuna session token in the OS keychain; survives restarts, deleted on sign-out or revoke"
+
+[[local]]
+name = "ConnectionStatus"
+store = "SessionStore"
+purpose = "connecting / connected (RTT) / reconnecting (attempt, retry at) / offline, rate-limited until, last sync kind (resumed or resynced)"
+
+[[local]]
+name = "FocusedConversation"
+store = "SessionStore"
+purpose = "the conversation open and focused in the window, so notifications for it are skipped"
+
+[[local]]
+name = "LocalCache"
+store = "SessionStore"
+purpose = "the SQLCipher cache of workspaces, channels, profiles, recent messages and sync cursors; opens the app instantly and offline; wiped on sign-out, revoke and erasure"
+
+[[local]]
+name = "NetworkSimulation"
+store = "SessionStore"
+purpose = "Developer menu: simulated offline, latency, error rate, server restart (mock backend only)"
+
+[[local]]
+name = "Outbox"
+store = "MessageStore"
+purpose = "commands made while offline or unanswered, with their idempotency keys, and each pending message's delivery state (sending, queued, failed)"
+
+[[local]]
+name = "UploadQueue"
+store = "MessageStore"
+purpose = "files attached in the composer: name, size, progress, cancel / remove, until the message is sent"
+
+[[local]]
+name = "KnownServers"
+store = "PrefsStore"
+purpose = "the servers added in the server picker and the one chosen"
+
+[[local]]
+name = "PaneSizes"
+store = "PrefsStore"
+purpose = "sidebar and right panel widths, collapsed sidebar, right panel open; kept between runs (shell-main.json)"
+
+[[local]]
+name = "CollapsedSections"
+store = "PrefsStore"
+purpose = "which sidebar categories and the Direct messages header are collapsed (not kept between runs today)"
+
+[[local]]
+name = "AppearancePrefs"
+store = "PrefsStore"
+purpose = "theme (system / light / dark / high contrast), density, text size 90-130 % (not kept between runs today)"
+
+[[local]]
+name = "AccessibilityPrefs"
+store = "PrefsStore"
+purpose = "reduce motion, always show focus rings, underline links, increase contrast, announce new messages (not kept between runs today)"
+
+[[local]]
+name = "KeyBindings"
+store = "PrefsStore"
+purpose = "rebound shortcuts (not kept between runs today)"
+
+[[local]]
+name = "EmojiPrefs"
+store = "PrefsStore"
+purpose = "recently used emoji (up to 16) and the skin tone"
+
+[[local]]
+name = "SwitcherRecents"
+store = "PrefsStore"
+purpose = "the quick switcher's recent channels, DMs and people (a fixed list in the mock)"
+
+[[local]]
+name = "RecentSearches"
+store = "PrefsStore"
+purpose = "the search overlay's recent searches (a fixed list in the mock)"
+
+[[local]]
+name = "DeviceNotificationPrefs"
+store = "PrefsStore"
+purpose = "desktop notifications on/off and sounds on/off for this device"

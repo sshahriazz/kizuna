@@ -1,0 +1,1647 @@
+# The mock-to-live transition ledger: every item and part of the screen inventory
+# (software design §6.3), in §6.3 order, keyed exactly as apps/kizuna-desktop/src/screens.rs
+# forms them, plus [[extra]] behaviour the inventory doesn't list but that must survive.
+#
+#   slice      the ROADMAP slice that makes THIS item real ("local": never needs the server)
+#   reads      entities, derived values and local state it shows (contracts/catalog.toml)
+#   sends      commands it can send
+#   queries    queries it runs
+#   endpoints  out-of-band HTTP it uses
+#   status     mock (static mock data) · store (stores fed by the mock backend) · live
+#   notes      what the mock shows that the slice must deliver, where it isn't obvious
+#
+# An item's slice is never earlier, in the ROADMAP's delivery order, than the slice of anything
+# it uses; where the ROADMAP names an earlier slice, the notes say so (see "ordering conflicts").
+# Checked by apps/kizuna-desktop/tests/ledger.rs (`just ledger`).
+
+# ── Onboarding ────────────────────────────────────────────────────────────
+
+[[item]]
+key = "Splash / server picker"
+slice = "3.1"
+reads = ["KnownServers"]
+sends = []
+queries = []
+endpoints = ["infra.readiness", "identity.sign_in_config"]
+status = "mock"
+notes = "Mock: a list of known servers (name, address, 'Reachable · N ms' / 'Not reachable', identity host), Add server (must start with https://), Continue. Health is from mock::SERVERS today; /readyz is already live in Diagnostics (0.2). The onboarding screens are being rewritten for Kanidm; recheck after."
+
+[[item]]
+key = "Sign in"
+slice = "3.1"
+reads = ["Session", "Profile"]
+sends = []
+queries = []
+endpoints = ["identity.sign_in_config", "identity.oidc_callback", "identity.exchange_token"]
+status = "mock"
+notes = "Kanidm in the system browser, PKCE, loopback redirect; kizuna session token to the keychain. The current mock is still the PIN log-in (being rewritten)."
+
+[[item]]
+key = "Sign in › opens Kanidm in the system browser; waiting"
+slice = "3.1"
+reads = ["Session"]
+sends = []
+queries = []
+endpoints = ["identity.sign_in_config", "identity.oidc_callback"]
+status = "mock"
+notes = "Waiting state while the browser is open; Cancel returns to the picker."
+
+[[item]]
+key = "Sign in › cancelled and failed states"
+slice = "3.1"
+reads = ["Session"]
+sends = []
+queries = []
+endpoints = ["identity.oidc_callback", "identity.exchange_token"]
+status = "mock"
+notes = "Cancelled (browser closed / denied), failed (state mismatch, Kanidm or server unreachable). Each failure shows its error_id."
+
+[[item]]
+key = "Join by invite"
+slice = "4.2"
+reads = []
+sends = []
+queries = []
+endpoints = ["directory.redeem_invite"]
+status = "mock"
+notes = "ROADMAP puts the join screen in 3.2, but redeeming needs invites and workspaces (4.1, 4.2): see ordering conflicts. Mock (first-run): 'Invite link or code' field, 'Paste the whole invite link, or its 8-character code.'"
+
+[[item]]
+key = "Join by invite › accept"
+slice = "4.2"
+reads = []
+sends = ["directory.accept_invite"]
+queries = []
+endpoints = ["directory.redeem_invite"]
+status = "mock"
+notes = "Signed-in people join with directory.accept_invite; people with no account redeem through the endpoint."
+
+[[item]]
+key = "Join by invite › then the Kanidm enrolment link for a passkey or password"
+slice = "4.2"
+reads = []
+sends = []
+queries = []
+endpoints = ["directory.redeem_invite"]
+status = "mock"
+notes = "One-time enrolment link (Open in browser · Copy · QR), then Sign in. Kanidm person creation and the link are 3.2's server work, reachable only once invites exist (4.2)."
+
+[[item]]
+key = "First-run \"create or join workspace\""
+slice = "4.2"
+reads = ["Workspace"]
+sends = ["directory.create_workspace", "directory.accept_invite"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock: Create (workspace name ≤ 64; 'Only admins can create workspaces on this server' as the denied state) and Join with an invite. Create is real at 4.1, join at 4.2. Who may create workspaces is an owner decision."
+
+# ── Shell ─────────────────────────────────────────────────────────────────
+
+[[item]]
+key = "Workspace rail"
+slice = "4.1"
+reads = ["Workspace", "Member"]
+sends = []
+queries = ["directory.fetch_my_workspaces"]
+endpoints = []
+status = "mock"
+notes = "Also your avatar with presence (8.1, see extras) and your menu (status, presence, settings, sign out)."
+
+[[item]]
+key = "Workspace rail › icons"
+slice = "4.1"
+reads = ["Workspace"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Initials on a colour; uploaded icons from 11.5."
+
+[[item]]
+key = "Workspace rail › unread dot"
+slice = "8.3"
+reads = ["Workspace", "workspace_unread"]
+sends = []
+queries = ["readstate.fetch_read_states"]
+endpoints = []
+status = "mock"
+notes = "Mock: Workspace.unread stored as a flag; becomes derived. Muted channels stop counting from 13.3."
+
+[[item]]
+key = "Workspace rail › mention badge"
+slice = "7.4"
+reads = ["Workspace", "workspace_mention_count"]
+sends = []
+queries = ["readstate.fetch_read_states"]
+endpoints = []
+status = "mock"
+notes = "ROADMAP names mention badges in 8.3, but channel mentions only exist from 7.4 (parsing) and 7.2 (replies): see ordering conflicts. Mock: Workspace.mentions stored as a number."
+
+[[item]]
+key = "Workspace rail › drag to reorder"
+slice = "4.4"
+reads = ["Member"]
+sends = ["directory.reorder_workspaces"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Drag or ⌥⇧↑ / ⌥⇧↓. Kept locally today (rail-order.json); 4.4 syncs it across devices, and the local file goes."
+
+[[item]]
+key = "Workspace rail › add/join"
+slice = "4.2"
+reads = []
+sends = ["directory.create_workspace", "directory.accept_invite"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Opens the first-run create-or-join screen."
+
+[[item]]
+key = "Sidebar"
+slice = "5.1"
+reads = ["Workspace", "workspace_channels"]
+sends = []
+queries = ["conversation.fetch_channels"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Sidebar › workspace header menu"
+slice = "4.5"
+reads = ["Workspace"]
+sends = ["directory.leave_workspace"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Invite people (4.2), Create channel / category (5.1), Workspace settings, Notification settings, Leave workspace (4.5). Hiding items you may not use: 10.3 (extra)."
+
+[[item]]
+key = "Sidebar › search trigger"
+slice = "12.2"
+reads = []
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Opens the search overlay (⌘F)."
+
+[[item]]
+key = "Sidebar › threads/inbox/saved shortcuts"
+slice = "9.4"
+reads = ["inbox_unread_count", "followed_threads_unread_count"]
+sends = []
+queries = ["messaging.fetch_saved"]
+endpoints = []
+status = "mock"
+notes = "Inbox badge (13.1), Threads (9.4), Saved (7.5). The mock's Saved view is a placeholder and no message action saves: see gaps."
+
+[[item]]
+key = "Sidebar › categories with collapse"
+slice = "5.1"
+reads = ["Category", "workspace_channels", "CollapsedSections"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Collapse state is local and not kept between runs today (owner decision: keep, sync?)."
+
+[[item]]
+key = "Sidebar › channels with unread/muted/private states"
+slice = "13.3"
+reads = ["Channel", "channel_unread", "channel_mention_count", "channel_muted"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Private lock (5.2), forum and announcement glyphs (9.5, 10.4), bold unread (8.3), mention count (7.4), muted dimmed (13.3). Mock: Channel.unread / mentions / muted stored per channel; all become derived."
+
+[[item]]
+key = "Sidebar › DM list with presence"
+slice = "8.1"
+reads = ["dm_list", "conversation_title", "channel_mention_count", "presence_indicator"]
+sends = []
+queries = ["conversation.fetch_dms"]
+endpoints = []
+status = "mock"
+notes = "DMs at 9.1 with their unread counts; presence dots arrive with 8.1, which comes after 9.1 in delivery order."
+
+[[item]]
+key = "Main pane"
+slice = "6.1"
+reads = ["Channel"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Hosts the open conversation or a route (Threads, Inbox, Saved, Direct messages)."
+
+[[item]]
+key = "Right panel"
+slice = "5.4"
+reads = ["Channel", "channel_member_count"]
+sends = []
+queries = ["conversation.fetch_channel_details"]
+endpoints = []
+status = "mock"
+notes = "Resizable and collapsible (local PaneSizes, extras)."
+
+[[item]]
+key = "Right panel › thread"
+slice = "9.3"
+reads = ["Channel", "Message", "thread_summary"]
+sends = []
+queries = ["messaging.fetch_history"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Right panel › members"
+slice = "4.3"
+reads = ["member_list_groups", "Member", "display_name"]
+sends = []
+queries = ["directory.fetch_members", "access.fetch_roles"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Right panel › channel details"
+slice = "5.4"
+reads = ["Channel", "channel_member_count"]
+sends = []
+queries = ["conversation.fetch_channel_details"]
+endpoints = []
+status = "mock"
+notes = "Mock: name, topic, 'N members', links to Members, Pinned messages, Files. 5.4 also promises 'created by', which the mock lacks."
+
+[[item]]
+key = "Right panel › pins"
+slice = "7.5"
+reads = ["Message", "channel_pin_count", "display_name"]
+sends = []
+queries = ["messaging.fetch_pins"]
+endpoints = []
+status = "mock"
+notes = "'Pinned messages, 4': author, day and time, text; empty state 'Pin a message (P, or its menu)…'."
+
+[[item]]
+key = "Right panel › files"
+slice = "11.4"
+reads = ["Attachment", "Message", "display_name"]
+sends = []
+queries = ["media.fetch_channel_files"]
+endpoints = ["media.download"]
+status = "mock"
+notes = "Images (size) and files (name, size), from whom and when."
+
+[[item]]
+key = "Right panel › profile"
+slice = "3.4"
+reads = ["Profile", "display_name", "local_time", "member_top_role"]
+sends = []
+queries = ["conversation.fetch_common_channels", "access.fetch_roles"]
+endpoints = []
+status = "mock"
+notes = "The full profile in the panel. Presence (8.1) and status (8.4) join via the extras."
+
+[[item]]
+key = "Status bar"
+slice = "2.3"
+reads = ["ConnectionStatus"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Status bar › connection pill"
+slice = "2.3"
+reads = ["ConnectionStatus"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "mock"
+notes = "Connected / Connecting… / Reconnecting (try N)… / Offline; 'Resumed' or 'Resynced' after a blip (2.4)."
+
+[[item]]
+key = "Status bar › RTT"
+slice = "2.3"
+reads = ["ConnectionStatus"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "mock"
+notes = "'12 ms' from Ping / heartbeat round trips."
+
+[[item]]
+key = "Status bar › sync state"
+slice = "6.7"
+reads = ["ConnectionStatus", "Outbox"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "'All changes synced' / 'Sending…' / 'N changes waiting to send' (the offline outbox)."
+
+# ── Message pane ──────────────────────────────────────────────────────────
+
+[[item]]
+key = "Channel header"
+slice = "5.1"
+reads = ["Channel"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Channel header › name"
+slice = "9.1"
+reads = ["Channel", "conversation_title"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "'# name' at 5.1; DM and group DM titles at 9.1 (conversation_title)."
+
+[[item]]
+key = "Channel header › topic"
+slice = "5.3"
+reads = ["Channel", "Profile"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Channel topic (set from 5.3; the create modal has none). In a DM: the person's title · pronouns; a group: 'Group of N'."
+
+[[item]]
+key = "Channel header › members count"
+slice = "5.1"
+reads = ["channel_member_count"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock: Channel.members stored per channel. Opens the member list."
+
+[[item]]
+key = "Channel header › pins"
+slice = "7.5"
+reads = ["channel_pin_count"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Shown only when > 0; opens the pins panel."
+
+[[item]]
+key = "Channel header › call (later)"
+slice = "local"
+reads = []
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "A disabled button, 'Calls are coming later'. Real calls are Phase 17, which has no slices yet."
+
+[[item]]
+key = "Channel header › details"
+slice = "5.4"
+reads = ["Channel"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Toggles channel details (⌘.)."
+
+[[item]]
+key = "Message list"
+slice = "6.2"
+reads = ["Message", "display_name", "Profile"]
+sends = ["messaging.subscribe_channels"]
+queries = ["messaging.fetch_history", "identity.fetch_profiles"]
+endpoints = []
+status = "mock"
+notes = "VirtualList, 120 rows per page, older pages on scroll up; author avatar and name; time. Live messages from 6.1."
+
+[[item]]
+key = "Message list › day dividers"
+slice = "6.2"
+reads = ["day_label"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Message list › \"New messages\" divider"
+slice = "8.3"
+reads = ["new_messages_marker"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "ROADMAP names it in 6.2, but it needs read state (8.3): see ordering conflicts."
+
+[[item]]
+key = "Message list › author grouping"
+slice = "6.4"
+reads = ["message_groups"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Message list › hover toolbar: react/reply/thread/more"
+slice = "9.3"
+reads = ["Message"]
+sends = ["messaging.add_reaction", "messaging.remove_reaction", "conversation.create_thread", "messaging.pin_message", "messaging.unpin_message", "messaging.delete_message", "messaging.send_message"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Quick reactions (8) + More emoji…; Reply (7.2); Reply in thread (9.3); More: Retry sending (6.3), Edit (7.1), Pin / Unpin (7.5), Copy text (local), View profile (3.4), Delete message (7.1; others' with permission 10.4)."
+
+[[item]]
+key = "Message list › edited marker"
+slice = "7.1"
+reads = ["Message"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "'(edited)'. 7.1 also promises an edit-history popover the mock lacks."
+
+[[item]]
+key = "Message list › deleted tombstone"
+slice = "7.1"
+reads = ["Message"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Message list › system messages"
+slice = "7.5"
+reads = ["Message", "display_name"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock: '<name> joined #design.' and '<name> pinned a message.'. No slice names system messages; the server writes them at join (4.2) and pin (7.5)."
+
+[[item]]
+key = "Message list › reply quote"
+slice = "7.2"
+reads = ["Message", "display_name"]
+sends = []
+queries = ["messaging.fetch_history"]
+endpoints = []
+status = "mock"
+notes = "'Reply to <name>: <text>'; click jumps to the original (around)."
+
+[[item]]
+key = "Message list › thread summary \"12 replies · last 3m ago\""
+slice = "9.3"
+reads = ["thread_summary"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock: Message.thread {replies, last, people} stored on the message; becomes derived from the thread channel's head."
+
+[[item]]
+key = "Message list › reactions bar"
+slice = "7.3"
+reads = ["Message", "Reaction"]
+sends = ["messaging.add_reaction", "messaging.remove_reaction"]
+queries = ["messaging.fetch_reactions"]
+endpoints = []
+status = "mock"
+notes = "emoji + count, yours outlined ('3, including you'), click toggles. 7.3's who-reacted tooltip (names) is not in the mock; fetch_reactions serves it."
+
+[[item]]
+key = "Message list › attachments grid"
+slice = "11.1"
+reads = ["Attachment"]
+sends = []
+queries = []
+endpoints = ["media.download"]
+status = "mock"
+notes = "Images (thumbnails and lightbox 11.2) and files (name, size)."
+
+[[item]]
+key = "Message list › link unfurl cards"
+slice = "11.3"
+reads = ["Unfurl"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Message list › code blocks"
+slice = "6.6"
+reads = ["Message"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Rendered from the AST at 6.4; highlighting, Copy and collapse at 6.6."
+
+[[item]]
+key = "Message list › mentions highlight"
+slice = "7.4"
+reads = ["Message", "display_name"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Messages that mention you are highlighted; mention chips show display names."
+
+[[item]]
+key = "Message list › jump-to-present button"
+slice = "6.2"
+reads = ["ChannelHead"]
+sends = []
+queries = ["messaging.fetch_history"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Typing indicator"
+slice = "8.2"
+reads = ["typing_line"]
+sends = ["messaging.start_typing"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock: a fixed list per conversation."
+
+[[item]]
+key = "Composer"
+slice = "6.1"
+reads = ["Channel"]
+sends = ["messaging.send_message"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Placeholder 'Message #name'; Enter sends."
+
+[[item]]
+key = "Composer › rich text"
+slice = "6.4"
+reads = ["Draft"]
+sends = ["messaging.send_message", "messaging.update_draft"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "The 1.4/1.5 editor as the channel composer; markdown AST v1 on the wire."
+
+[[item]]
+key = "Composer › mentions"
+slice = "7.4"
+reads = ["display_name"]
+sends = []
+queries = ["directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "Mock: people only (first 8 matches); 7.4 adds roles, @here, @channel."
+
+[[item]]
+key = "Composer › emoji"
+slice = "local"
+reads = ["EmojiPrefs"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Opens the emoji picker at the caret."
+
+[[item]]
+key = "Composer › attachments with progress"
+slice = "11.1"
+reads = ["UploadQueue"]
+sends = ["media.begin_upload", "media.cancel_upload", "messaging.send_message"]
+queries = []
+endpoints = ["media.upload"]
+status = "mock"
+notes = "Chips with progress, cancel / remove; 'Wait for the files to finish uploading.'"
+
+[[item]]
+key = "Composer › edit mode"
+slice = "7.1"
+reads = ["Message"]
+sends = ["messaging.edit_message", "messaging.delete_message"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "'Editing your message', Esc to cancel; emptying an edit asks to delete."
+
+[[item]]
+key = "Composer › reply mode"
+slice = "7.2"
+reads = ["Message", "display_name"]
+sends = ["messaging.send_message"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "'Replying to <name>', Esc to cancel."
+
+[[item]]
+key = "Composer › slow-mode countdown"
+slice = "10.4"
+reads = ["slow_mode_remaining"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "'Slow mode · 0:24' and 'Slow mode: you can send again in …'. Mock: #general is fixed at 30 s."
+
+[[item]]
+key = "Composer › disabled-by-permission state"
+slice = "10.3"
+reads = ["allowed_actions"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock: #deploys 'Only the release pipeline posts in #deploys.' (an announcement channel, 10.4)."
+
+[[item]]
+key = "Composer › offline queued state"
+slice = "6.7"
+reads = ["Outbox", "ConnectionStatus"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+# ── Threads & DMs ─────────────────────────────────────────────────────────
+
+[[item]]
+key = "Thread panel"
+slice = "9.3"
+reads = ["Channel", "Message", "thread_summary", "conversation_title", "display_name"]
+sends = ["messaging.send_message", "conversation.create_thread"]
+queries = ["messaging.fetch_history"]
+endpoints = []
+status = "mock"
+notes = "'Thread', where it is, root + replies, its own composer. 9.3 also promises participants and 'also send to channel', which the mock lacks."
+
+[[item]]
+key = "Threads inbox"
+slice = "9.4"
+reads = ["thread_summary", "channel_unread", "followed_threads_unread_count", "conversation_title", "display_name"]
+sends = ["readstate.mark_read"]
+queries = ["conversation.fetch_followed_threads"]
+endpoints = []
+status = "mock"
+notes = "'All caught up' / 'N with new replies', Mark all read, newest activity first. Mock: 'unread' = last reply within 2 h; becomes channel_unread on the thread."
+
+[[item]]
+key = "DM list"
+slice = "9.1"
+reads = ["dm_list", "conversation_title", "channel_mention_count", "Message"]
+sends = []
+queries = ["conversation.fetch_dms"]
+endpoints = []
+status = "mock"
+notes = "Title, last message and when, unread count; 'Find a conversation' filters loaded DMs; New message. Presence labels arrive with 8.1 (extras)."
+
+[[item]]
+key = "New DM / group DM picker"
+slice = "9.1"
+reads = ["dm_list", "display_name"]
+sends = ["conversation.open_dm"]
+queries = ["directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "'Opens your DM with …' vs 'Starts a DM with …'; chips; group DMs (more than one person) from 9.2."
+
+[[item]]
+key = "Forum channel grid"
+slice = "9.5"
+reads = ["Channel", "ForumTag", "thread_summary", "Message", "display_name"]
+sends = []
+queries = ["conversation.fetch_forum_posts"]
+endpoints = []
+status = "mock"
+notes = "No 'new post' in the mock."
+
+[[item]]
+key = "Forum channel grid › posts"
+slice = "9.5"
+reads = ["Channel", "Message", "thread_summary"]
+sends = []
+queries = ["conversation.fetch_forum_posts"]
+endpoints = []
+status = "mock"
+notes = "Title, author, tags, preview, replies, 👍 votes (the root's reaction count), posted, last activity, Pinned."
+
+[[item]]
+key = "Forum channel grid › tags"
+slice = "9.5"
+reads = ["ForumTag"]
+sends = []
+queries = ["conversation.fetch_forum_posts"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Forum channel grid › sort"
+slice = "9.5"
+reads = []
+sends = []
+queries = ["conversation.fetch_forum_posts"]
+endpoints = []
+status = "mock"
+notes = "Latest activity, Newest, Most replies, Most votes (server-side, so paging stays right)."
+
+# ── People ────────────────────────────────────────────────────────────────
+
+[[item]]
+key = "Member list"
+slice = "4.3"
+reads = ["member_list_groups", "display_name", "Profile"]
+sends = []
+queries = ["directory.fetch_members", "access.fetch_roles"]
+endpoints = []
+status = "mock"
+notes = "'Members' + total, 'Find a member' (over everyone, server-side), '(you)'. Presence dots and sort (8.1) and status (8.4) via extras."
+
+[[item]]
+key = "Member list › grouped by role"
+slice = "4.3"
+reads = ["member_list_groups", "Role"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "'Admins — 3': counts over everyone, not loaded rows."
+
+[[item]]
+key = "Member list › lazy"
+slice = "4.3"
+reads = []
+sends = []
+queries = ["directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "Pages of 100, loaded 20 rows ahead, 'Loading more members…'."
+
+[[item]]
+key = "Profile popover"
+slice = "3.4"
+reads = ["Profile", "display_name", "member_top_role", "local_time"]
+sends = ["conversation.open_dm"]
+queries = ["access.fetch_roles"]
+endpoints = []
+status = "mock"
+notes = "Name, @username · pronouns, role badge, title, local time and offset; Message (opens the DM) or 'Set a status' for yourself; View full profile."
+
+[[item]]
+key = "Full profile"
+slice = "3.4"
+reads = ["Profile", "display_name", "member_top_role", "local_time"]
+sends = ["conversation.open_dm"]
+queries = ["conversation.fetch_common_channels", "access.fetch_roles"]
+endpoints = []
+status = "mock"
+notes = "Facts: username, local time, time zone, role; 'Channels with X and you'."
+
+[[item]]
+key = "Custom status editor"
+slice = "8.4"
+reads = ["Profile", "status_line"]
+sends = ["identity.set_status"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "12 emoji, text ≤ 100 with counter, Clear after (never, 30 min, 1 h, 4 h, today, this week), 5 presets, Clear status."
+
+[[item]]
+key = "Presence picker"
+slice = "8.1"
+reads = ["presence_indicator"]
+sends = ["identity.set_presence"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Online, Away, Do not disturb (30 min, 1 h, until tomorrow, until off, Schedule… → 13.3), Appear offline; View profile. Its 'Set / Edit / Clear status' items arrive with 8.4 (Custom status editor)."
+
+# ── Overlays ──────────────────────────────────────────────────────────────
+
+[[item]]
+key = "Quick switcher"
+slice = "12.1"
+reads = ["workspace_channels", "dm_list", "conversation_title", "channel_unread", "channel_mention_count", "display_name", "SwitcherRecents"]
+sends = ["conversation.open_dm"]
+queries = ["conversation.search_channels", "directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "Channels (topic, private), DMs (last message, unread), people (@username · title; Enter opens the DM). Muted rows not shown unread from 13.3 (extra)."
+
+[[item]]
+key = "Quick switcher › ⌘K"
+slice = "12.1"
+reads = ["SwitcherRecents"]
+sends = []
+queries = ["conversation.search_channels"]
+endpoints = []
+status = "mock"
+notes = "'#' limits to channels, '@' to people; an empty query shows Recent."
+
+[[item]]
+key = "Search overlay with filters and results in context"
+slice = "12.3"
+reads = ["workspace_channels", "display_name", "RecentSearches"]
+sends = []
+queries = ["messaging.search_messages", "messaging.fetch_history", "directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "Filters: In (channel), From (person), Date (any, today, week, month), Has (link, file, image); results grouped by channel with highlights and the messages around; Enter jumps (12.3). Recent searches are local."
+
+[[item]]
+key = "Emoji picker"
+slice = "local"
+reads = ["EmojiPrefs"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "9 categories, 159 emoji, search by name and keyword, skin tone, recents. Picks go to the composer or a reaction (7.3). No custom emoji."
+
+[[item]]
+key = "Invite modal"
+slice = "4.2"
+reads = ["Workspace", "invite_link"]
+sends = ["directory.create_invite", "directory.invite_members"]
+queries = ["identity.search_people"]
+endpoints = []
+status = "mock"
+notes = "Link with Copy, Expires after, Max uses; 'invite by username' with Send invites is in no ROADMAP slice (owner decision). Denied state: Invite permission."
+
+[[item]]
+key = "Create channel / category modal"
+slice = "5.1"
+reads = ["workspace_channels", "Category"]
+sends = ["conversation.create_channel", "conversation.create_category"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Channel: name rules (lowercase, digits, hyphens, ≤ 80, unique), Text / Forum / Announcement, category, Private. Category: name ≤ 50, unique. Private needs 5.2, Forum 9.5, Announcement 10.4. Mock only toasts; the sidebar doesn't change."
+
+[[item]]
+key = "Confirmations"
+slice = "5.3"
+reads = ["Workspace", "channel_member_count", "invite_link"]
+sends = ["directory.leave_workspace", "identity.sign_out", "conversation.leave_channel", "conversation.archive_channel", "directory.revoke_invite"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Leave workspace and Sign out are reachable; Leave channel, Delete channel and Revoke invite are defined but never opened in the mock."
+
+# ── Notifications ─────────────────────────────────────────────────────────
+
+[[item]]
+key = "Inbox"
+slice = "13.1"
+reads = ["Notification", "inbox_unread_count", "conversation_title", "display_name"]
+sends = ["readstate.set_notifications_read"]
+queries = ["readstate.fetch_notifications", "messaging.fetch_history"]
+endpoints = []
+status = "mock"
+notes = "'All caught up' / 'N unread', Mark all read, M toggles read, Enter opens the message (around). ROADMAP 13.1 sits before the slices that create its items (7.2, 7.3, 7.4, 9.3): see ordering conflicts."
+
+[[item]]
+key = "Inbox › mentions"
+slice = "7.4"
+reads = ["Notification"]
+sends = []
+queries = ["readstate.fetch_notifications"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Inbox › replies"
+slice = "9.3"
+reads = ["Notification"]
+sends = []
+queries = ["readstate.fetch_notifications"]
+endpoints = []
+status = "mock"
+notes = "Replies to you (7.2) and replies in your threads (9.3)."
+
+[[item]]
+key = "Inbox › reactions"
+slice = "7.3"
+reads = ["Notification"]
+sends = []
+queries = ["readstate.fetch_notifications"]
+endpoints = []
+status = "mock"
+notes = "'reacted to your message': the emoji and your message."
+
+[[item]]
+key = "OS notification"
+slice = "13.2"
+reads = ["should_notify", "Notification", "conversation_title", "display_name", "DeviceNotificationPrefs"]
+sends = ["readstate.set_notifications_read", "readstate.mark_read"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Today an in-window stand-in (Preview a notification). Click or Reply opens the target (no inline reply); Mark as read; Close."
+
+[[item]]
+key = "DND schedule"
+slice = "13.3"
+reads = ["NotificationPref", "dnd_active", "Profile"]
+sends = ["readstate.set_notification_prefs"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Switch, from / to (30-min steps; overnight), days, 'Let urgent mentions through', summary ('Weekdays, 18:00 to 09:00'); in the user's time zone. Mock saves in memory and nothing applies it."
+
+# ── Settings: user ────────────────────────────────────────────────────────
+
+[[item]]
+key = "Profile"
+slice = "3.4"
+reads = ["Profile"]
+sends = ["identity.update_profile"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Display name (1-64), @username read-only, pronouns, title, time zone (12 fixed), picture colour (upload 11.5). 'title' and a fixed username disagree with docs/03 (owner decision)."
+
+[[item]]
+key = "Sessions and devices"
+slice = "3.3"
+reads = ["Session"]
+sends = []
+queries = ["identity.fetch_sessions"]
+endpoints = []
+status = "mock"
+notes = "Device, app · version · OS, place, last active, 'This device'."
+
+[[item]]
+key = "Sessions and devices › revoke"
+slice = "3.3"
+reads = ["Session"]
+sends = ["identity.revoke_session"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "One session (confirmed), or 'Sign out of all other sessions'."
+
+[[item]]
+key = "Notifications"
+slice = "13.3"
+reads = ["NotificationPref", "DeviceNotificationPrefs", "workspace_channels"]
+sends = ["readstate.set_notification_prefs"]
+queries = ["readstate.fetch_notification_prefs"]
+endpoints = []
+status = "mock"
+notes = "Desktop and Sounds switches (per device), Notify me about (all, mentions and DMs, nothing), per-channel overrides (first 5 channels only in the mock), email digest (never, daily, weekly). No per-workspace level in the mock though 13.3 names one."
+
+[[item]]
+key = "Appearance"
+slice = "local"
+reads = ["AppearancePrefs"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Appearance › theme"
+slice = "local"
+reads = ["AppearancePrefs"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Appearance › density"
+slice = "local"
+reads = ["AppearancePrefs"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Appearance › font size"
+slice = "local"
+reads = ["AppearancePrefs"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Accessibility"
+slice = "local"
+reads = ["AccessibilityPrefs"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Keybindings"
+slice = "local"
+reads = ["KeyBindings"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Find a shortcut, Change (conflicts refused), Reset, 'Changed' badge."
+
+[[item]]
+key = "Privacy"
+slice = "14.1"
+reads = ["DataRequest"]
+sends = []
+queries = ["compliance.fetch_data_requests"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Privacy › export my data"
+slice = "14.1"
+reads = ["DataRequest"]
+sends = ["compliance.request_data_export"]
+queries = []
+endpoints = ["compliance.download_export"]
+status = "mock"
+notes = "Preparing… (continues if you leave), then a download link that works for 7 days."
+
+[[item]]
+key = "Privacy › delete my account"
+slice = "14.2"
+reads = ["DataRequest"]
+sends = ["compliance.request_account_erasure", "compliance.cancel_account_erasure"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Type 'delete my account'; scheduled in 30 days with Undo; 'Workspaces you own need a new owner first' (not enforced)."
+
+[[item]]
+key = "Privacy › consents"
+slice = "14.7"
+reads = ["Consent"]
+sends = ["compliance.set_consent"]
+queries = ["compliance.fetch_consents"]
+endpoints = []
+status = "mock"
+notes = "Product analytics, crash reports, product announcements by email, research invitations; 'Granted on …'."
+
+[[item]]
+key = "Security activity"
+slice = "3.5"
+reads = ["AuditEntry"]
+sends = []
+queries = ["audit.fetch_audit_events"]
+endpoints = []
+status = "mock"
+notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, failed sign-ins, revoked sessions); 'This wasn't me' advice dialog. Failed sign-ins and method changes happen in Kanidm: kizuna only sees them if it reads Kanidm's audit (open question)."
+
+# ── Settings: workspace ───────────────────────────────────────────────────
+
+[[item]]
+key = "Overview"
+slice = "4.6"
+reads = ["Workspace", "workspace_channels"]
+sends = ["directory.update_workspace"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "GAP: no ROADMAP slice names the Overview page; 5.1 is the earliest it can be real (its default-channel picker needs channels). Mock: Members / Channels / 'Messages this week' cards, name, description, icon colour, default channel, Save. 'Messages this week' has no data source."
+
+[[item]]
+key = "Roles"
+slice = "10.1"
+reads = ["Role", "RoleAssignment"]
+sends = []
+queries = ["access.fetch_roles"]
+endpoints = []
+status = "mock"
+notes = "No 'create role' in the mock (its empty state mentions one)."
+
+[[item]]
+key = "Roles › editor"
+slice = "10.1"
+reads = ["Role"]
+sends = ["access.update_role", "access.delete_role"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Name, colour (8), mentionable, Delete role (not Owner or Member). The mock doesn't audit renames."
+
+[[item]]
+key = "Roles › hierarchy drag"
+slice = "10.1"
+reads = ["Role"]
+sends = ["access.reorder_roles"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Drag or ⌥⇧↑ / ⌥⇧↓; Owner stays first."
+
+[[item]]
+key = "Roles › permission matrix"
+slice = "10.1"
+reads = ["Role"]
+sends = ["access.update_role"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "12 permissions × roles; Owner always on."
+
+[[item]]
+key = "Channel permissions"
+slice = "10.2"
+reads = ["ChannelOverwrite", "workspace_channels", "Role", "display_name"]
+sends = []
+queries = ["access.fetch_channel_overwrites"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Channel permissions › overwrites"
+slice = "10.2"
+reads = ["ChannelOverwrite"]
+sends = ["access.set_channel_overwrite", "access.remove_channel_overwrite"]
+queries = ["directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "Add overwrite (role or member), Allow / Inherit / Deny per permission, Remove (confirmed). No effective-permission preview."
+
+[[item]]
+key = "Members"
+slice = "10.4"
+reads = ["Member", "display_name", "member_top_role", "Ban", "Timeout"]
+sends = []
+queries = ["directory.fetch_members", "access.fetch_bans"]
+endpoints = []
+status = "mock"
+notes = "'Members · 1,284', role chips, 'Timed out until 12:20' / 'Banned' badges. No ROADMAP slice names this page; 4.5 kicks from the member menu, 10.4 bans and timeouts."
+
+[[item]]
+key = "Members › search"
+slice = "4.3"
+reads = []
+sends = []
+queries = ["directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "'Find by name or username' (server-side, the same query as the member list)."
+
+[[item]]
+key = "Members › roles"
+slice = "10.1"
+reads = ["Role", "RoleAssignment"]
+sends = ["access.set_member_roles"]
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Members › kick/ban/timeout"
+slice = "10.4"
+reads = ["Ban", "Timeout"]
+sends = ["directory.kick_member", "access.ban_member", "access.unban_member", "access.timeout_member", "access.end_timeout"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Timeout durations and reason; ban with 'delete messages from' and reason; Unban; Remove time-out. Not for yourself or the Owner."
+
+[[item]]
+key = "Invites"
+slice = "4.2"
+reads = ["Invite", "invite_link", "display_name"]
+sends = ["directory.create_invite", "directory.revoke_invite"]
+queries = ["directory.fetch_invites"]
+endpoints = []
+status = "mock"
+notes = "Code, creator, uses '4 / 25', expires; Create (expiry, max uses) and Copy link; Revoke (confirmed)."
+
+[[item]]
+key = "Moderation"
+slice = "10.4"
+reads = ["Ban", "AutomodRules"]
+sends = ["access.update_automod"]
+queries = ["access.fetch_bans", "access.fetch_automod_rules"]
+endpoints = []
+status = "mock"
+notes = "Automod: block links from new members, filter listed words (the word list isn't saved in the mock). 10.4 promises reports to moderators, which the mock lacks."
+
+[[item]]
+key = "Moderation › slow mode"
+slice = "10.4"
+reads = ["Channel", "workspace_channels"]
+sends = ["conversation.update_channel"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Per channel: off, 5 s … 1 h."
+
+[[item]]
+key = "Moderation › bans"
+slice = "10.4"
+reads = ["Ban", "display_name"]
+sends = ["access.unban_member"]
+queries = ["access.fetch_bans"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Audit log viewer"
+slice = "10.5"
+reads = ["AuditEntry", "display_name"]
+sends = []
+queries = ["audit.fetch_audit_events"]
+endpoints = []
+status = "mock"
+notes = "Actor and action filters, expandable before → after changes. 10.5 promises export and 'hash chain verified', which the mock lacks; it has no date range."
+
+[[item]]
+key = "Retention"
+slice = "14.3"
+reads = ["RetentionPolicy", "workspace_channels"]
+sends = ["compliance.set_retention_policy"]
+queries = ["compliance.fetch_retention_policies"]
+endpoints = []
+status = "mock"
+notes = "Workspace default (forever, 1 year, 90 / 30 days) with a 30-day warning, channel overrides. 14.3 promises an impact preview the mock lacks."
+
+[[item]]
+key = "Legal holds"
+slice = "14.4"
+reads = ["LegalHold", "display_name", "workspace_channels"]
+sends = ["compliance.create_legal_hold", "compliance.release_legal_hold"]
+queries = ["compliance.fetch_legal_holds", "directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "Name, custodians, channels; Active / Released; Release (confirmed)."
+
+[[item]]
+key = "eDiscovery export"
+slice = "14.5"
+reads = ["EDiscoveryExport", "workspace_channels"]
+sends = ["compliance.start_ediscovery_export"]
+queries = ["compliance.fetch_ediscovery_exports", "directory.fetch_members"]
+endpoints = ["compliance.download_export"]
+status = "mock"
+notes = "From / To presets, custodians, channels, JSON / EML / PDF; progress, size, Ready / Downloaded."
+
+[[item]]
+key = "Integrations"
+slice = "19.1"
+reads = ["Integration", "display_name", "workspace_channels"]
+sends = ["integration.create_webhook", "integration.set_integration_enabled", "integration.remove_integration"]
+queries = ["integration.fetch_integrations"]
+endpoints = []
+status = "mock"
+notes = "GAP: Phase 18 (webhooks, bots) has no slices; 19.1 is a stand-in. Webhooks and bots with enable switch and Remove; Add a webhook (name, channel) shows its secret URL once. No add-bot flow."
+
+[[item]]
+key = "Agents"
+slice = "19.5"
+reads = ["AgentGrant", "Agent", "display_name"]
+sends = ["integration.set_agent_paused"]
+queries = ["integration.fetch_agent_grants"]
+endpoints = []
+status = "mock"
+notes = "Cards: name, Active / Paused, what it does, channels, connected by and when; Pause / Resume; Open agent console; Connect an agent. Must share AgentGrant with the agent console."
+
+# ── Agents (Phase 19) ─────────────────────────────────────────────────────
+
+[[item]]
+key = "Connect agent"
+slice = "19.1"
+reads = ["Agent"]
+sends = []
+queries = ["integration.fetch_agent_catalog"]
+endpoints = []
+status = "mock"
+notes = "Catalogue cards (name, maker, description, 'Connected'), Custom agent (name ≤ 40, https endpoint)."
+
+[[item]]
+key = "Grant consent screen"
+slice = "19.2"
+reads = ["Agent", "workspace_channels"]
+sends = ["integration.grant_agent_access"]
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[item]]
+key = "Grant consent screen › scopes"
+slice = "19.2"
+reads = ["Agent"]
+sends = ["integration.grant_agent_access"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Read messages, post, react, read the member list, create threads; channels per scope."
+
+[[item]]
+key = "Grant consent screen › expiry"
+slice = "19.2"
+reads = []
+sends = ["integration.grant_agent_access"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "1 hour, 1 day, 30 days, until revoked. No revoke anywhere in the mock."
+
+[[item]]
+key = "Agent activity feed"
+slice = "19.5"
+reads = ["AuditEntry", "Agent"]
+sends = []
+queries = ["audit.fetch_audit_events"]
+endpoints = []
+status = "mock"
+notes = "Agent filter, expandable details, 'agent X on behalf of user Y'."
+
+[[item]]
+key = "Pending approvals"
+slice = "19.4"
+reads = ["Approval", "Agent"]
+sends = ["integration.decide_approval"]
+queries = ["integration.fetch_approvals"]
+endpoints = []
+status = "mock"
+notes = "'N waiting'; Approve; Deny with an optional reason."
+
+[[item]]
+key = "Kill switch"
+slice = "19.5"
+reads = ["AgentKillSwitch", "AgentGrant", "Agent"]
+sends = ["integration.set_agent_kill_switch", "integration.set_agent_paused"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Stop all agents (confirmed), Resume, pause one agent."
+
+# ── Extras: behaviour that must survive but isn't a §6.3 item ──────────
+
+[[extra]]
+key = "The seven screen states from real data"
+slice = "2.3"
+reads = ["ConnectionStatus"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "mock"
+notes = "Every screen: loading (skeleton), empty, populated, error (a Reply error, with error_id; UNAVAILABLE for commands the server lacks), offline, reconnecting, permission denied (FORBIDDEN). Today forced from Developer → Screen state."
+
+[[extra]]
+key = "Optimistic sending: Sending, Sent (fades solid), Failed with Retry"
+slice = "6.3"
+reads = ["Outbox", "Message"]
+sends = ["messaging.send_message"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Retry resends with the same idempotency key; 'Your message couldn't be sent. Retry from its actions.' is announced."
+
+[[extra]]
+key = "Offline outbox: queued messages go out once when the connection is back"
+slice = "6.7"
+reads = ["Outbox", "ConnectionStatus", "LocalCache"]
+sends = ["messaging.send_message"]
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "Cached history opens instantly and offline"
+slice = "6.7"
+reads = ["LocalCache", "Message"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "Resume or resync after a blip (\"Resumed\" / \"Resynced\")"
+slice = "2.4"
+reads = ["ConnectionStatus", "ChannelHead"]
+sends = []
+queries = ["messaging.fetch_channel_deltas"]
+endpoints = ["infra.gateway"]
+status = "mock"
+notes = "Not in the mock yet beyond the reconnect states; protocol rule (ADR 035)."
+
+[[extra]]
+key = "Stay signed in across restarts"
+slice = "3.1"
+reads = ["SessionToken", "Session"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "A revoked session is signed out at once and its cache wiped"
+slice = "3.3"
+reads = ["Session", "LocalCache"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Protocol rule (session revoke, < 1 s); the mock's Sign out only returns to the server picker."
+
+[[extra]]
+key = "Per-conversation drafts, kept when you switch away"
+slice = "6.4"
+reads = ["Draft"]
+sends = ["messaging.update_draft"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "The mock keeps one draft per conversation in memory; 6.4 syncs them across devices."
+
+[[extra]]
+key = "Message list keys: Enter actions, R reply, T thread, E edit, + react, P pin, Delete"
+slice = "9.3"
+reads = ["Message"]
+sends = ["messaging.add_reaction", "messaging.edit_message", "messaging.pin_message", "messaging.unpin_message", "messaging.delete_message", "conversation.create_thread", "messaging.send_message"]
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "Inbox key M toggles read / unread"
+slice = "13.1"
+reads = ["Notification"]
+sends = ["readstate.set_notifications_read"]
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "⌘N new message (DM or group)"
+slice = "9.1"
+reads = ["dm_list"]
+sends = ["conversation.open_dm"]
+queries = ["directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "Rail order kept between runs (rail-order.json today), synced across devices"
+slice = "4.4"
+reads = ["Member"]
+sends = ["directory.reorder_workspaces"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Persisted locally today; 4.4 moves it to Member.rail_position. Owner decision: confirm sync."
+
+[[extra]]
+key = "Pane sizes, collapsed sidebar and open right panel kept between runs"
+slice = "local"
+reads = ["PaneSizes"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "shell-main.json today (1.9)."
+
+[[extra]]
+key = "Presence dots everywhere (rail avatar, member list, DM list, profile card and page, switcher)"
+slice = "8.1"
+reads = ["presence_indicator"]
+sends = ["identity.subscribe_presence"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Member list sorts by presence within a group; offline names dimmed."
+
+[[extra]]
+key = "Custom status shown everywhere (member list, profile card and page, your menu)"
+slice = "8.4"
+reads = ["status_line"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Expired statuses disappear (the mock never clears them)."
+
+[[extra]]
+key = "Muting quiets a conversation everywhere: dimmed, never unread on the rail or switcher, no OS notification"
+slice = "13.3"
+reads = ["channel_muted", "workspace_unread"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock: Channel.muted; muted rows not bold in the switcher; settings show mute as 'Nothing'."
+
+[[extra]]
+key = "DND silences OS notifications (timed DND and the schedule; urgent mentions may pass)"
+slice = "13.3"
+reads = ["dnd_active", "should_notify"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "Controls you may not use are hidden or disabled, saying why"
+slice = "10.3"
+reads = ["allowed_actions"]
+sends = []
+queries = ["access.fetch_effective_permissions"]
+endpoints = []
+status = "mock"
+notes = "Composer, message menu (Edit / Delete only your own today), workspace menu, invite and create-channel denied states, every admin page's denied text. Several denied texts name permissions not in the mock's 12 (Manage workspace, Manage agents, compliance admins)."
+
+[[extra]]
+key = "Deep links: open a conversation at a message (inbox, OS notification, search, reply quote, pins)"
+slice = "13.1"
+reads = ["Message"]
+sends = []
+queries = ["messaging.fetch_history"]
+endpoints = []
+status = "mock"
+notes = ""
+
+[[extra]]
+key = "Workspace left or kicked disappears from the rail live"
+slice = "4.5"
+reads = ["Member"]
+sends = ["directory.leave_workspace"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "The mock removes it with a toast 'You left X'."
+
+[[extra]]
+key = "Diagnostics: versions, uptime, server CPU/RSS, environment badge, last trace id"
+slice = "0.3"
+reads = []
+sends = []
+queries = []
+endpoints = ["infra.diagnostics", "infra.readiness"]
+status = "live"
+notes = "Live today (0.2-0.4). 2.2 adds the negotiated protocol version (ServerInfo)."
+
+[[extra]]
+key = "Open-source licences screen"
+slice = "local"
+reads = []
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Embedded at build time (0.5); no server."
+
+[[extra]]
+key = "Developer menu: simulate offline, latency, errors, server restart; force a screen state"
+slice = "local"
+reads = ["NetworkSimulation"]
+sends = []
+queries = []
+endpoints = []
+status = "mock"
+notes = "Mock backend only (1.11); the live backend refuses simulations."
