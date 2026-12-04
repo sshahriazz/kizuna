@@ -100,9 +100,17 @@ fn a_normal_launch_hands_over_after_the_intro(cx: &mut TestAppContext) {
     );
     assert_eq!(status(&view, cx), None, "quick launches say nothing");
 
+    // Built, not drawn: a screen reader meets only the launch screen.
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("status-bar").is_none(), "nothing behind it");
+
     wait(cx, INTRO + TAILS - Duration::from_millis(300));
     let leaving = screen(&view, cx).expect("fading out");
     assert!(leaving.read_with(cx, |s, _| s.is_leaving()));
+    assert!(
+        cx.debug_bounds("status-bar").is_some(),
+        "the fade reveals the shell"
+    );
     wait(cx, EXIT);
     assert!(screen(&view, cx).is_none(), "handed over");
     let shell_has_focus = cx.update(|window, cx| {

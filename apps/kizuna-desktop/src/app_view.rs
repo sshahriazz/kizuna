@@ -3,8 +3,9 @@
 //!
 //! At start (slice 1.12) the launch screen ([`crate::launch`]) covers the
 //! window while the app gets ready: the session is restored, the connection
-//! comes up (signed in), and the first screen is built behind it; then it
-//! fades out over that screen. Retry and Work offline come from it.
+//! comes up (signed in), and the first screen is built behind it (built, not
+//! drawn, so screen readers meet only the launch screen); then it fades out
+//! over that screen. Retry and Work offline come from it.
 //!
 //! Adding a workspace from the rail shows onboarding's "create or join"
 //! screen in place of the shell (a page): done adds it, Esc goes back.
@@ -328,6 +329,8 @@ impl AppView {
                 cx.background_executor().timer(left).await;
             }
             view.update(cx, |v, cx| v.leave(cx));
+            // The screen behind joins the render (and the a11y tree) now.
+            let _ = app.update(cx, |_, cx| cx.notify());
             cx.background_executor().timer(launch::EXIT).await;
             let _ = app.update_in(cx, |app, window, cx| app.end_launch(window, cx));
         }));
@@ -557,7 +560,17 @@ impl Focusable for AppView {
 impl Render for AppView {
     #[cfg_attr(not(feature = "dev-tools"), allow(unused_variables))]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = if let Some(page) = &self.page {
+        // While the launch screen covers the window, the first screen is
+        // built but not drawn: a screen reader would otherwise reach the
+        // whole app behind the loader. It is drawn once the launch screen
+        // starts fading out, so the fade reveals it.
+        let covered = self
+            .launch
+            .as_ref()
+            .is_some_and(|l| !l.view.read(cx).is_leaving());
+        let content = if covered {
+            div().size_full().into_any_element()
+        } else if let Some(page) = &self.page {
             page.view.clone().into_any_element()
         } else {
             match &self.stage {
