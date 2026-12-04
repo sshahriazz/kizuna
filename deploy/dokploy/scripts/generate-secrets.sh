@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Generate a fresh set of secrets for a NEW environment (full rebuild only).
-# Never overwrites an existing file. Never prints values.
+# Generate the secrets of an environment: a fresh set for a NEW environment, and
+# for an existing one only the keys its files lack (e.g. after a service is added).
+# Never changes an existing value. Never prints values.
 #
 # Usage: KIZUNA_ENV=dev deploy/dokploy/scripts/generate-secrets.sh <base-domain> [admin-email]
 #   e.g. KIZUNA_ENV=dev deploy/dokploy/scripts/generate-secrets.sh bitbound.app
@@ -10,8 +11,9 @@ DOMAIN=${1:?usage: generate-secrets.sh <base-domain> [admin-email]}
 EMAIL=${2:-admin@$DOMAIN}
 secure_dir "$SECRETS_DIR"
 python3 - "$SECRETS_DIR" "$KIZUNA_ENV" "$DOMAIN" "$EMAIL" <<'PY'
-import os, secrets, string, sys
+import datetime, os, secrets, string, sys
 d, env, dom, email = sys.argv[1:5]
+in_a_year = (datetime.date.today() + datetime.timedelta(days=365)).isoformat() + "T00:00:00Z"
 alnum = string.ascii_letters + string.digits
 def pw(n=28, special="-_.~"):
     # strong; no '$', quotes or backslashes (safe in compose, HCL and JSON)
@@ -37,7 +39,17 @@ files = {
                "OPENOBSERVE_ROOT_EMAIL": email, "OPENOBSERVE_ROOT_PASSWORD": pw(),
                "OPENOBSERVE_RETENTION_DAYS": "14", "NATS_PASSWORD": pw(32, "-_"),
                "NATS_OPS_PASSWORD": pw(32, "-_"), "VALKEY_PASSWORD": pw(32, "-_")},
- "identity.env": {"KIZUNA_ENV": env, "IDM_HOST": f"{idm}.{dom}"},
+ "identity.env": {"KIZUNA_ENV": env, "IDM_HOST": f"{idm}.{dom}",
+               # ZITADEL: the masterkey encrypts its secrets at rest and can never change
+               # (exactly 32 characters); the database role is made by zitadel-bootstrap.sh.
+               "ZITADEL_MASTERKEY": ''.join(secrets.choice(alnum) for _ in range(32)),
+               "ZITADEL_DB_PASSWORD": sk(),
+               "ZITADEL_ADMIN_PASSWORD": pw(),
+               "ZITADEL_LOGIN_COOKIE_SECRET": sk(),
+               # The automation token is rotated yearly; the login UI's token must not
+               # lapse (sign-in would stop), so it follows ZITADEL's own example.
+               "ZITADEL_ADMIN_PAT_EXPIRES": in_a_year,
+               "ZITADEL_LOGIN_PAT_EXPIRES": "2099-01-01T00:00:00Z"},
  "authz.env": {"KIZUNA_ENV": env, "SPICEDB_PRESHARED_KEY": sk(),
                "SPICEDB_DB_PASSWORD": sk()},   # alphanumeric: safe inside a postgres:// URI
  "db.env": {"KIZUNA_ENV": env, "POSTGRES_SUPERUSER_PASSWORD": sk(),
@@ -49,7 +61,16 @@ if env == "dev":   # dev is public (scripts/lib.sh): SpiceDB's gRPC and Postgres
 for name, kv in files.items():
     p = os.path.join(d, name)
     if os.path.exists(p):
-        print(f"  keep  {name} (exists)"); continue
+        with open(p) as fh:
+            have = {line.split("=", 1)[0] for line in fh if "=" in line}
+        missing = {k: v for k, v in kv.items() if k not in have}
+        if missing:
+            with open(p, "a") as fh:
+                fh.write("".join(f"{k}={v}\n" for k, v in missing.items()))
+            print(f"  added {', '.join(missing)} to {name}")
+        else:
+            print(f"  keep  {name} (complete)")
+        continue
     fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as fh:
         fh.write("\n".join(f"{k}={v}" for k, v in kv.items()) + "\n")

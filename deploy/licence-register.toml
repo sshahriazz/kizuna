@@ -8,7 +8,7 @@
 #     Commons Clause, RSAL, "enterprise" editions).
 # `cargo xtask check-infra-licences` fails CI if a deployed image is missing here
 # or carries a forbidden licence. Licences checked against each project's
-# repository on 2026-12-03 (Kanidm and SpiceDB on 2026-12-04).
+# repository on 2026-12-03 (SpiceDB, ZITADEL and BusyBox on 2026-12-04).
 
 [[service]]
 name = "OpenBao"
@@ -65,12 +65,28 @@ source = "https://www.postgresql.org/about/licence/"
 notes = "Permissive. kizuna-db (kizuna's database; dev shared over TLS, prod internal) and SpiceDB's own datastore in kizuna-authz. Postgres.app for offline dev."
 
 [[service]]
-name = "Kanidm"
-role = "identity provider: OIDC sign-in, accounts, MFA (ADR 027)"
-images = ["kanidm/server"]
-licence = "MPL-2.0"
-source = "https://github.com/kanidm/kanidm"
-notes = "Weak (file-level) copyleft; unmodified separate service."
+name = "ZITADEL"
+role = "identity provider: sign-up, OIDC sign-in, passkeys, MFA, accounts (ADR 027)"
+images = ["ghcr.io/zitadel/zitadel"]
+licence = "AGPL-3.0"
+source = "https://github.com/zitadel/zitadel"
+notes = "Network copyleft; unmodified separate service, so no obligation reaches kizuna. Its protobuf API definitions (proto/) are Apache-2.0, so generated clients are not AGPL (LICENSING.md)."
+
+[[service]]
+name = "ZITADEL Login"
+role = "ZITADEL's hosted sign-in and sign-up UI (Login V2)"
+images = ["ghcr.io/zitadel/zitadel-login"]
+licence = "MIT"
+source = "https://github.com/zitadel/zitadel/tree/main/apps/login"
+notes = "apps/login is MIT-licensed (ZITADEL's LICENSING.md)."
+
+[[service]]
+name = "BusyBox"
+role = "one-shot helper: sets the owners of ZITADEL's token volumes"
+images = ["busybox"]
+licence = "GPL-2.0"
+source = "https://git.busybox.net/busybox"
+notes = "Unmodified image run once at deploy time; nothing is linked or redistributed."
 
 [[service]]
 name = "SpiceDB"

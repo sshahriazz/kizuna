@@ -3,7 +3,7 @@
 Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md); decisions in Architecture ADRs 027–037.
 
 > **Companion docs:** [01-SOFTWARE-DESIGN.md](01-SOFTWARE-DESIGN.md) (contexts, protocol, phases) · [02-ARCHITECTURE.md](02-ARCHITECTURE.md) (actors, flows, failure model)
-> **Target:** PostgreSQL 18 (local: Postgres.app 18.7) · Kanidm (identity) · SpiceDB (authorization) · OpenBao Transit (KEK) · NATS JetStream · Valkey · OpenSearch · SeaweedFS (S3 API) · SQLite/SQLCipher on clients. All open source (Architecture §2.2).
+> **Target:** PostgreSQL 18 (local: Postgres.app 18.7) · ZITADEL (identity) · SpiceDB (authorization) · OpenBao Transit (KEK) · NATS JetStream · Valkey · OpenSearch · SeaweedFS (S3 API) · SQLite/SQLCipher on clients. All open source (Architecture §2.2).
 > **Status:** Draft v0.1, 2026-12-02
 
 ---
@@ -13,7 +13,7 @@ Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md); dec
 | Store | Role | Source of truth? | Holds |
 |---|---|---|---|
 | **PostgreSQL** (one cluster to start; schemas per context) | System of record | **Yes** | Everything durable: identity mappings, workspaces, memberships, roles and overwrites (the authority for permissions), channels, messages, read states, wrapped data keys, audit, compliance, durable jobs, the outboxes |
-| **Kanidm** (on Dokploy, ADR 027) | Identity provider (OIDC) | Yes (credentials) | People, passkeys, passwords, MFA, upstream SSO. kizuna stores no credentials |
+| **ZITADEL** (on Dokploy, ADR 027; its data in its own database `zitadel` in this Postgres) | Identity provider (OIDC) | Yes (credentials) | Accounts (open sign-up), passkeys, passwords, MFA, corporate SSO later. kizuna stores no credentials, and kizuna's roles cannot connect to the `zitadel` database |
 | **SpiceDB** + its own small Postgres (on Dokploy, ADR 028) | Authorization engine | No (projection of `access`, rebuildable) | Relationships written from `access.authz_outbox`; answers `CheckPermission` and `LookupResources`. Not backed up: `rebuild_spicedb` recreates it (§10.3) |
 | **OpenBao Transit** (existing, on Dokploy) | Key-encryption key (KEK) | Yes (KEK) | The KEK only; it never leaves OpenBao. Wrapped DEKs live in Postgres (`crypto.data_keys`, §5.9; ADR 034) |
 | **NATS JetStream** (from search, slice 12.2, or clustering; ADR 032) | Durable event streams | No (replayable from Postgres) | Domain events (7–30 days), audit pipeline, DLQ. Until it arrives the Postgres outbox is the event bus (§5.12) |
@@ -24,7 +24,7 @@ Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md); dec
 | **Client SQLite + SQLCipher** | Offline cache and outbox | No (cache) | Recently viewed data, drafts, pending commands |
 | **Analytics** (later) | Postgres views + DuckDB exports | No (derived) | Pseudonymised metadata only, never content. No extra server |
 
-**Where each runs at the design point:** `kizuna`, PostgreSQL 18, NATS and Valkey on the app node (1 vCPU / 2 GB, the hot path). Kanidm, SpiceDB (with its own Postgres), OpenSearch, OpenObserve, OpenBao and SeaweedFS on the Dokploy server. Locally (macOS): Postgres.app 18.7 and `brew install nats-server valkey` (the installed Redis 8 also works as the dev cache); `--dev` uses the fake `TokenVerifier` and the in-memory `Authorizer` instead of Kanidm and SpiceDB.
+**Where each runs at the design point:** `kizuna`, PostgreSQL 18, NATS and Valkey on the app node (1 vCPU / 2 GB, the hot path; the `zitadel` database is there too). ZITADEL, SpiceDB (with its own Postgres), OpenSearch, OpenObserve, OpenBao and SeaweedFS on the Dokploy server. Locally (macOS): Postgres.app 18.7 and `brew install nats-server valkey` (the installed Redis 8 also works as the dev cache); `--dev` uses the fake `TokenVerifier` and the in-memory `Authorizer` instead of ZITADEL and SpiceDB.
 
 ## 2. Principles and boundaries
 
@@ -149,7 +149,7 @@ erDiagram
 | Decision | Rationale |
 |---|---|
 | **Principal** covers humans, agents, bots and the system | One identity model makes "agents can do what users do" natural, and attribution uniform |
-| **Our own `principal_id` is the only key anything references** (ADR 027) | OIDC identities map to it through `external_identities (issuer, subject)`. Nothing keys on `sub`, email or the Kanidm name, so changing the IdP means new mapping rows, not foreign-key changes. SpiceDB objects use the same ids (`user:<uuid>`) |
+| **Our own `principal_id` is the only key anything references** (ADR 027) | OIDC identities map to it through `external_identities (issuer, subject)`. Nothing keys on `sub`, email or the IdP's user name, so changing the IdP means new mapping rows, not foreign-key changes. SpiceDB objects use the same ids (`user:<uuid>`) |
 | **Threads are channels** (`kind='thread'`, `parent_id`, `root_message_id`) | Threads get ordering, read state, permissions and fan-out for free. The thread summary (reply count, last reply) is read from the thread's own `channel_heads` row, never written onto the root message |
 | **DMs are channels without a workspace** | One message path for everything. `dm_pairs` dedupes 1:1 DMs |
 | **Messages addressed by `(channel_id, id)`, ordered by `(channel_id, seq)`** | `id` is the stable address on the wire; `seq` is the only order (ADR 031). Both are unique per channel |
@@ -202,9 +202,9 @@ CREATE TABLE identity.external_identities (
 );
 ```
 
-**No credential tables.** Kanidm holds passwords, passkeys and MFA, and later upstream corporate SSO; kizuna stores no credential, password hash or MFA secret. Bots and agents authenticate with `integration.api_tokens` (§5.11), not OIDC.
+**No credential tables.** ZITADEL holds passwords, passkeys and MFA, and later upstream corporate SSO; kizuna stores no credential, password hash or MFA secret. Bots and agents authenticate with `integration.api_tokens` (§5.11), not OIDC.
 
-**`principals.username` is our own handle**, unique per instance, and not derived from or keyed on Kanidm's name (Kanidm's `preferred_username` is the SPN `name@domain` and changes on rename). At first login it is proposed from the local part of `preferred_username` (with a numeric suffix if taken), and the user can change it later. Changing it in kizuna does not touch Kanidm, and a rename in Kanidm does not touch kizuna. `display_name` in `profiles` is prefilled from the ID token the same way.
+**`principals.username` is our own handle**, unique per instance, and not derived from or keyed on the IdP's name (ZITADEL's `preferred_username` is the login name, e.g. an email address, and changes when the person changes it). At first login it is proposed from the local part of `preferred_username` (with a numeric suffix if taken), and the user can change it later. Changing it in kizuna does not touch ZITADEL, and a change in ZITADEL does not touch kizuna. `display_name` in `profiles` is prefilled from the ID token the same way.
 
 **First login** creates the principal and the mapping in one transaction. Two devices signing in at once make one principal: the second transaction waits on the `(issuer, subject)` conflict, inserts nothing, rolls back and reads the winner's mapping.
 
@@ -262,7 +262,7 @@ CREATE TABLE identity.sessions (
   last_seen_at   timestamptz NOT NULL DEFAULT now(),
   idle_expires_at     timestamptz NOT NULL,
   absolute_expires_at timestamptz NOT NULL,
-  -- IdP re-check (ADR 027): the user is re-checked against Kanidm every 10 min.
+  -- IdP re-check (ADR 027): the user is re-checked against ZITADEL every 10 min.
   idp_issuer        text NOT NULL,             -- → identity.external_identities (issuer, subject)
   idp_subject       text NOT NULL,
   idp_checked_at    timestamptz NOT NULL DEFAULT now(),
@@ -324,13 +324,13 @@ CREATE TABLE directory.invites (
 CREATE INDEX invites_by_ws ON directory.invites (workspace_id) WHERE revoked_at IS NULL;
 ```
 
-**Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A user disabled in Kanidm does not notify us, so:
+**Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A user deactivated in ZITADEL does not notify us, so:
 
-- The node holding a live session re-checks it every 10 minutes by redeeming the stored refresh token at Kanidm's token endpoint, and on success stores the new refresh token (if Kanidm rotated it) and `idp_checked_at = now()`. `invalid_grant` (account disabled, expired or the grant revoked) revokes the session with `idp_revoked`. The schedule lives in process memory for connected sessions; `idp_checked_at` has no index, so the update stays HOT. A reconnecting session whose `idp_checked_at` is older than 10 minutes is re-checked before it is accepted.
+- The node holding a live session re-checks it every 10 minutes by redeeming the stored refresh token at ZITADEL's token endpoint, and on success stores the new refresh token (ZITADEL rotates it) and `idp_checked_at = now()`. `invalid_grant` (account deactivated, expired or the grant revoked) revokes the session with `idp_revoked`. The schedule lives in process memory for connected sessions; `idp_checked_at` has no index, so the update stays HOT. A reconnecting session whose `idp_checked_at` is older than 10 minutes is re-checked before it is accepted.
 - **The refresh token is a credential, so it is encrypted** like content: AES-256-GCM with the principal's personal-scope DEK (`crypto.data_keys`, scope 2), AAD = `identity.sessions‖id‖idp_refresh‖key_id`. It never appears in logs, events or the client. Erasure deletes the session rows and shreds the key.
-- To confirm in slice 3.x: that Kanidm issues refresh tokens to our public PKCE client. If it does not, the re-check reads the account's state through kizuna's Kanidm service account instead, and the three `idp_refresh_*` columns are dropped (nothing else changes).
-- If Kanidm is unreachable, sessions stay valid and the check retries with backoff, so the IdP-side revocation delay grows by the length of the outage. *(Open: whether to cap that, e.g. revoke after N hours without a successful check.)*
-- `invite.accept` creates the Kanidm person through kizuna's service account (ADR 027); no row is written here until the person's first login.
+- To confirm in slice 3.x: that ZITADEL issues refresh tokens to our public PKCE client (a native app with the refresh-token grant, asking for `offline_access`). If it does not, the re-check reads the account's state through kizuna's ZITADEL service user instead, and the three `idp_refresh_*` columns are dropped (nothing else changes).
+- If ZITADEL is unreachable, sessions stay valid and the check retries with backoff, so the IdP-side revocation delay grows by the length of the outage. *(Open: whether to cap that, e.g. revoke after N hours without a successful check.)*
+- Accounts are created at ZITADEL (open sign-up, ADR 027); no row is written here until the person's first sign-in. `invite.accept` needs a signed-in person.
 
 ### 5.3 Access and the permission model
 
@@ -1230,7 +1230,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | # | Access pattern | Query shape | Served by | p99 target |
 |---|---|---|---|---|
 | 1 | Session auth (every connect) | `sessions WHERE token_hash = $1` | unique index + 30 s in-memory cache | < 1 ms |
-| 2 | Login (after the OIDC code exchange with Kanidm) | `external_identities WHERE issuer = $1 AND subject = $2`; first login inserts principal + mapping (§5.2) | PK | < 2 ms in Postgres; ID-token check against cached JWKS. No password hashing in kizuna |
+| 2 | Login (after the OIDC code exchange with ZITADEL) | `external_identities WHERE issuer = $1 AND subject = $2`; first login inserts principal + mapping (§5.2) | PK | < 2 ms in Postgres; ID-token check against cached JWKS. No password hashing in kizuna |
 | 3 | Sidebar bootstrap | channels by workspace + `channel_heads` by IDs + `read_states` by principal + the member's `joined_at` | `channels_sidebar`, PKs | < 20 ms |
 | 4 | Unread computation | `channel_heads.last_message_seq > read_states.last_read_seq`; no row → `uuid_extract_timestamp(last_message_id) > joined_at` (§5.6) | in memory (heads cached per node) | < 1 ms |
 | 4a | Broad-mention count (`@everyone` / `@role`), only where `last_broad_mention_seq > last_read_seq` | `messages WHERE channel_id=$1 AND seq > $2 AND (mention_everyone OR mention_role_ids && $3)` | `messages_broad_mentions` (partial) | < 3 ms per channel |
@@ -1271,7 +1271,7 @@ All of these were verified against the local **PostgreSQL 18.7** (Postgres.app) 
 | **MD5 deprecated** | `password_encryption = scram-sha-256`; static SCRAM credentials read at boot (dynamic credentials deferred, ADR 034) | Stronger DB credentials |
 | **`pg_stat_io`** (now including WAL) and `EXPLAIN` with `BUFFERS` by default | OpenObserve **Database** dashboard (sampled by `kizuna`); slow-query analysis | I/O visibility without extra tools |
 
-Not used: PG18's OAuth authentication (people sign in to kizuna through Kanidm, never to Postgres; the app uses one static SCRAM role).
+Not used: PG18's OAuth authentication (people sign in to kizuna through ZITADEL, never to Postgres; the app uses one static SCRAM role).
 
 ## 7. Partitioning, maintenance and tuning
 
@@ -1516,7 +1516,7 @@ Results feed metrics, the OpenObserve **Data health** dashboard and its alerts.
 |---|---|---|---|---|
 | Postgres (includes the wrapped DEKs, §5.9) | pgBackRest: full + diff + continuous WAL archive (`archive_timeout = 60`), compressed and encrypted (repo cipher). Two repositories: `archive-push` sends WAL to both, with `archive-async = y` so an unreachable one does not hold back the other | full weekly, diff daily, WAL continuous | **35 days PITR** (`repo*-retention-full-type = time`, `repo*-retention-full = 35`) | **repo1:** SeaweedFS on the Dokploy server, `kizuna-backups` bucket. **repo2:** the off-site bucket |
 | OpenBao (the Transit KEK) | OpenBao snapshot (Dokploy-scheduled), plus one taken before every KEK rotation | daily | 35 days | SeaweedFS bucket of its own, copied off-site. Losing every copy of the KEK makes all content unreadable, so this copy matters as much as the database's |
-| Kanidm (credentials, people) | Kanidm's built-in online backups | daily | 35 days (estimate) | copied off-site |
+| ZITADEL (accounts, passkeys) | its own database `zitadel` in this Postgres, so pgBackRest above | as Postgres | as Postgres | as Postgres |
 | Erasure ledger copy | appended object per erasure | on each erasure | forever | `kizuna-ledger` bucket (object lock where SeaweedFS supports it, otherwise write-only credentials), copied off-site |
 | SeaweedFS objects (attachments) | SeaweedFS replication on the Dokploy side + off-site copy | continuous / daily copy | versions 35 days | Dokploy server + off-site |
 | SpiceDB and its Postgres | **not** backed up | n/a | n/a | rebuildable from Postgres (`rebuild_spicedb`, §10.3) |
@@ -1525,7 +1525,7 @@ Results feed metrics, the OpenObserve **Data health** dashboard and its alerts.
 | OpenSearch | daily snapshot to SeaweedFS (speeds up recovery) | daily | 7 days | rebuildable from Postgres (`kizuna search reindex`) |
 
 - **Who may delete.** The app node's pgBackRest runs `backup` with `expire-auto = n` and credentials that can read and write the repositories but not delete. **`expire` runs on the backup side**: a scheduled `pgbackrest expire` on the Dokploy server holds the only delete-capable credentials (pgBackRest cannot expire without them, so without this job the repositories grow forever). A compromised app node can therefore not erase its own backups. For repo2 the off-site provider's delete-capable key is likewise kept off the app node.
-- **The other off-site copies** (OpenBao snapshots, Kanidm backups, ledger, attachments) are made daily with rclone from the Dokploy server. Deletions at the source reach the off-site copy within 7 days (bucket versioning with a 7-day expiry of old versions, estimate), except the ledger, which is never deleted.
+- **The other off-site copies** (OpenBao snapshots, ledger, attachments) are made daily with rclone from the Dokploy server. Deletions at the source reach the off-site copy within 7 days (bucket versioning with a 7-day expiry of old versions, estimate), except the ledger, which is never deleted.
 - **What 35 days means.** Time-based retention keeps the newest full backup older than 35 days, so PITR always reaches back 35 days and, with weekly fulls, the oldest backup can be up to about 42 days old. A destroyed key can therefore survive in a Postgres backup for at most about 42 days, and in an off-site object copy for 35 + 7 days.
 - **Size the backup disk explicitly.** Ciphertext does not compress, so a full backup is about the size of the database. With weekly fulls and 35-day time retention:
 
@@ -1541,8 +1541,8 @@ Results feed metrics, the OpenObserve **Data health** dashboard and its alerts.
 | Postgres crash | **0** | seconds (crash recovery) |
 | Logical corruption / bad migration | to any second within 35 days (PITR) | < 1 h, plus the erasure-ledger replay and `rebuild_spicedb` before ready (§11.4) |
 | Total loss of the app node (design point) | **≤ 60 s** (WAL archive interval) | < 1 h (new node + pgBackRest restore from repo1, or repo2 if the Dokploy server is also gone) |
-| **Dokploy server lost** | Postgres: **0** (it lives on the app node and keeps archiving WAL to repo2). Attachments, Kanidm, OpenBao: since the last off-site copy (≤ 24 h) | hours (estimate): new server, restore OpenBao (the KEK) and Kanidm from off-site, restore the SeaweedFS buckets, `rebuild_spicedb`, reindex OpenSearch. Meanwhile chat keeps working for connected users on cached keys and cached permission decisions; new logins, uncached permission checks (denied), uncached keys, uploads and search fail |
-| App node and Dokploy server both lost | Postgres: **≤ 60 s** (repo2). Attachments, Kanidm, OpenBao: ≤ 24 h | about a day (estimate): everything above, restoring Postgres from repo2 |
+| **Dokploy server lost** | Postgres: **0** (it lives on the app node and keeps archiving WAL to repo2). Attachments, OpenBao: since the last off-site copy (≤ 24 h) | hours (estimate): new server, restore OpenBao (the KEK) from off-site, redeploy ZITADEL (its data is in Postgres), restore the SeaweedFS buckets, `rebuild_spicedb`, reindex OpenSearch. Meanwhile chat keeps working for connected users on cached keys and cached permission decisions; new logins, uncached permission checks (denied), uncached keys, uploads and search fail |
+| App node and Dokploy server both lost | Postgres (ZITADEL included): **≤ 60 s** (repo2). Attachments, OpenBao: ≤ 24 h | about a day (estimate): everything above, restoring Postgres from repo2 |
 | *(Growth stage 2)* Postgres node loss with a sync standby | **0** | < 1 min (Patroni failover) |
 
 **Restore drill: quarterly**, on a temporary VM, from the **off-site** copies (so the drill also proves they work), plus **one before testers get real accounts**. It restores Postgres and the OpenBao snapshot, replays the erasure ledger, runs the §10.3 checks, decrypts a sample of messages, and records the measured RTO as SOC 2 / HIPAA evidence. Between drills, `pgbackrest verify` runs weekly (§10.3).
@@ -1659,7 +1659,7 @@ CREATE TABLE settings       (key TEXT PRIMARY KEY, value BLOB);
 |---|---|
 | 0 | `public` helpers (`uuidv7_floor`, `uuid_nil`), `btree_gist` extension, roles. Requires PostgreSQL ≥ 18 (startup check) |
 | 2 | `infra.outbox`, `infra.consumer_cursors`, `infra.idempotency` (one each, ADR 033), `audit.events` skeleton. `jobs.*` (+ apalis-postgres schema) arrive with the first job (7.5 or 11.2) |
-| 3 | `identity.principals`, `profiles`, `external_identities`, `devices`, `sessions` (Kanidm login, ADR 027); `crypto.data_keys` (personal scope); `audit.anchors` |
+| 3 | `identity.principals`, `profiles`, `external_identities`, `devices`, `sessions` (ZITADEL sign-in, ADR 027); `crypto.data_keys` (personal scope); `audit.anchors` |
 | 4 | `directory.*`; `access.authz_heads`, `access.authz_outbox`, `access.authz_sync_state` and the `@everyone` role (SpiceDB from day one, ADR 028) |
 | 5 | `conversation.categories`, `conversation.channels`, `conversation.channel_members` |
 | 6 | `messaging.channel_heads`, `messaging.messages` (16 hash partitions), `messaging.channel_events`; `crypto.data_keys` workspace-author scope (encryption from the first stored message) |
@@ -1672,6 +1672,6 @@ CREATE TABLE settings       (key TEXT PRIMARY KEY, value BLOB);
 | 13 | `readstate.notification_prefs`, `readstate.notifications` |
 | 14 | `compliance.*` (incl. `erasure_ledger`) |
 | 15 | `analytics` aggregates; Citus distribution only if ever needed |
-| 16 | no credential tables: passkeys, passwords, MFA and upstream SSO live in Kanidm (ADR 027) |
+| 16 | no credential tables: passkeys, passwords, MFA and corporate SSO live in ZITADEL (ADR 027) |
 | 18 | `integration.webhooks`, `integration.api_tokens` |
 | 19 | `integration.agent_grants`, `integration.approvals` |

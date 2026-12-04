@@ -4,13 +4,6 @@
 #   ssh bitbound 'sudo tee /etc/dokploy/traefik/dynamic/kizuna.yml >/dev/null' < deploy/dokploy/traefik/kizuna.yml
 # Only what labels can't declare lives here.
 
-http:
-  serversTransports:
-    # kizuna-identity.compose.yml: Traefik talks HTTPS to Kanidm, whose own
-    # certificate is self-signed (Kanidm only speaks TLS).
-    kizuna-kanidm:
-      insecureSkipVerify: true
-
 tls:
   options:
     # kizuna-db.compose.yml: libpq 17+ offers ALPN "postgresql" and aborts

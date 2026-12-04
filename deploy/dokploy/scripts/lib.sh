@@ -16,7 +16,7 @@ DEPLOY_DIR="$(cd "$SCRIPTS_DIR/.." && pwd)"
 #   dev  → public: every service has an HTTPS hostname (<svc>-dev.bitbound.app)
 #          with its own credentials, so local development and the dev server
 #          share one set of infrastructure, Postgres included. Valkey stays internal.
-#   prod → internal only: no hostnames except Kanidm; each service publishes
+#   prod → internal only: no hostnames except identity (ZITADEL); each service publishes
 #          one port on the server's loopback, and scripts/tunnel.sh forwards
 #          the same port here.
 # The loopback ports must match the *_LOCAL_PORT values in the compose files.

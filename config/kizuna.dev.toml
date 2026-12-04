@@ -12,7 +12,7 @@
 mode = "dev"          # "prod" refuses fake auth, secrets on disk and plain HTTP
 environment = "dev"   # badge + telemetry: dev, staging, prod, …
 
-# Sign-in is Kanidm (idm-dev.bitbound.app, slice 3.1). `fake_auth = true` swaps in
+# Sign-in is ZITADEL (idm-dev.bitbound.app, slice 3.1). `fake_auth = true` swaps in
 # the fake token verifier for offline work; never allowed in prod.
 [auth]
 fake_auth = false

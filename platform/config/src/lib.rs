@@ -111,7 +111,7 @@ pub struct DeploymentConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthConfig {
-    /// A fake token verifier instead of Kanidm, for tests and `--dev`
+    /// A fake token verifier instead of ZITADEL, for tests and `--dev`
     /// (slice 3.1, ADR 027). Never allowed in prod mode.
     pub fake_auth: bool,
 }

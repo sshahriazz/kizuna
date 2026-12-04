@@ -1,5 +1,7 @@
 # Review before Phase 2: what we plan, and what we're doing wrong
 
+> **Update 2026-12-04, after this review:** the identity provider is **ZITADEL**, not Kanidm (ADR 027 as amended). Kanidm is built for an organisation's own people (no self-registration), and Kizuna needs open sign-up. The Kanidm findings below (§2.1 and the plan items that mention it) are kept as the record of this review; the design docs and ROADMAP are current.
+
 **Date:** 2026-12-04 · **Status:** for the owner's decisions · **Scope:** the design docs (01–03), the roadmap, the Dokploy compose files and the server code as of `f583d4f`. Fake auth itself was not reviewed. It is replaced by Kanidm anyway (§2).
 
 **How this was made.** Three independent reviews read the docs cold: product and roadmap, architecture and infrastructure, and database. Each finding below was checked against the docs or the code before it went in. Where a claim is an estimate, it says so. References: **S** = [01-SOFTWARE-DESIGN.md](01-SOFTWARE-DESIGN.md), **A** = [02-ARCHITECTURE.md](02-ARCHITECTURE.md), **D** = [03-DATABASE-DESIGN.md](03-DATABASE-DESIGN.md), **R** = [ROADMAP.md](../ROADMAP.md), followed by line numbers.

@@ -4,7 +4,7 @@
 #      (only SSH and HTTP(S); not even the Dokploy panel's 3000); in prod, no
 #      service hostname exists either
 #   2. TLS: every public hostname has a verified Let's Encrypt certificate
-#      (dev: all services but Valkey; prod: Kanidm only)
+#      (dev: all services but Valkey; prod: identity only)
 #   3. services and credentials, at the environment's endpoints (scripts/lib.sh:
 #      dev → public HTTPS; prod → the SSH tunnel, start it first: `just tunnel`)
 # Read-only except for a tiny S3 probe object that is deleted again.
@@ -48,10 +48,16 @@ for h in "${PUBLIC_HOSTS[@]}"; do
   check "$h certificate" "$iss" "Let's Encrypt"
 done
 
-echo "Kanidm:"
-check "$IDM /status" "$(curl -s --max-time 15 "https://$IDM/status")" true
-check "http → https redirect" "$(code "http://$IDM/status" | grep -E -q '^30[178]$' && echo yes || echo no)" yes
-check "OIDC discovery reachable (no client yet → 404 ok)" "$(code "https://$IDM/oauth2/openid/kizuna-desktop/.well-known/openid-configuration" | grep -E -q '^(200|404)$' && echo yes || echo no)" yes
+echo "Identity (ZITADEL):"
+check "$IDM /debug/healthz" "$(code "https://$IDM/debug/healthz")" 200
+check "http → https redirect" "$(code "http://$IDM/debug/healthz" | grep -E -q '^30[178]$' && echo yes || echo no)" yes
+check "OIDC discovery (issuer, PKCE S256)" "$(curl -s --max-time 15 "https://$IDM/.well-known/openid-configuration" | python3 -c '
+import sys, json
+d = json.load(sys.stdin); want = "https://" + sys.argv[1]
+print("yes" if d.get("issuer") == want and "S256" in d.get("code_challenge_methods_supported", []) else "no")' "$IDM" 2>/dev/null || echo down)" yes
+check "login UI /ui/v2/login" "$(code -L "https://$IDM/ui/v2/login/healthy")" 200
+check "sign-up open" "$(code "https://$IDM/ui/v2/login/register")" 200
+check "user API rejects anonymous" "$(code -X POST -H 'content-type: application/json' -d '{}' "https://$IDM/v2/users")" 401
 
 echo "Services ($ACCESS):"
 need_access
@@ -100,13 +106,17 @@ check "spicedb accepts the preshared key"  "$(spicedb_status "$(env_get "$A" SPI
 # STARTTLS; the tunnel is plain TCP over SSH). The password goes in via the environment.
 if [[ $ACCESS == public ]]; then PGSSL="sslmode=verify-full sslrootcert=system"; else PGSSL="sslmode=disable"; fi
 pg() { PGPASSWORD="$2" PGCONNECT_TIMEOUT=10 psql -X -A -t -v ON_ERROR_STOP=1 \
-  "host=$DB_ADDR port=$DB_PORT dbname=kizuna_$KIZUNA_ENV user=$1 $PGSSL" -c "$3" 2>&1 || true; }
+  "host=$DB_ADDR port=$DB_PORT dbname=${4:-kizuna_$KIZUNA_ENV} user=$1 $PGSSL" -c "$3" 2>&1 || true; }
 D="$SECRETS_DIR/db.env"
 check "postgres: kizuna_app logs in (TLS)" "$(pg kizuna_app "$(env_get "$D" KIZUNA_DB_APP_PASSWORD)" 'select current_user' | head -1)" kizuna_app
 check "postgres: version 18" "$(pg kizuna_app "$(env_get "$D" KIZUNA_DB_APP_PASSWORD)" "select current_setting('server_version_num')::int / 10000" | head -1)" 18
 check "postgres: migrator owns the database" "$(pg kizuna_migrator "$(env_get "$D" KIZUNA_DB_MIGRATOR_PASSWORD)" "select pg_get_userbyid(datdba) from pg_database where datname = current_database()" | head -1)" kizuna_migrator
 check "postgres: superuser refused over the network" "$(pg postgres "$(env_get "$D" POSTGRES_SUPERUSER_PASSWORD)" 'select 1' | grep -q 'pg_hba.conf rejects' && echo refused || echo allowed)" refused
 check "postgres: wrong password refused" "$(pg kizuna_app wrong 'select 1' | grep -q 'password authentication failed' && echo refused || echo allowed)" refused
+ZPW=$(env_get "$SECRETS_DIR/identity.env" ZITADEL_DB_PASSWORD)
+check "postgres: zitadel owns its database" "$(pg zitadel "$ZPW" "select pg_get_userbyid(datdba) from pg_database where datname = current_database()" zitadel | head -1)" zitadel
+check "postgres: zitadel can't open kizuna's" "$(pg zitadel "$ZPW" 'select 1' | grep -q 'CONNECT privilege' && echo refused || echo allowed)" refused
+check "postgres: kizuna_app can't open zitadel's" "$(pg kizuna_app "$(env_get "$D" KIZUNA_DB_APP_PASSWORD)" 'select 1' zitadel | grep -q 'CONNECT privilege' && echo refused || echo allowed)" refused
 check "s3 rejects anonymous" "$(code "$EP_S3/kizuna-$KIZUNA_ENV-files/x")" 403
 
 echo "S3 scoping:"

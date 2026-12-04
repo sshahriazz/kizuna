@@ -2,7 +2,7 @@
 
 How to get a working Kizuna development environment on a **new device**, and how to **rebuild the dev infrastructure from scratch** if it is ever lost.
 
-> Shared dev infrastructure runs on Dokploy (`dp.bitbound.app`), project **`kizuna`**, environment **`development`**, on the one Dokploy server. In **dev every service is public** (`<svc>-dev.bitbound.app`, HTTPS, each behind its own credentials), so every laptop and the dev server share one database and one set of services. **Prod is internal**: only Kanidm (`idm.bitbound.app`) has a hostname; operators use the SSH tunnel (`just tunnel`).
+> Shared dev infrastructure runs on Dokploy (`dp.bitbound.app`), project **`kizuna`**, environment **`development`**, on the one Dokploy server. In **dev every service is public** (`<svc>-dev.bitbound.app`, HTTPS, each behind its own credentials), so every laptop and the dev server share one database and one set of services. **Prod is internal**: only identity (ZITADEL, `idm.bitbound.app`) has a hostname; operators use the SSH tunnel (`just tunnel`).
 > Secrets never live in this repository. They live in Dokploy, in OpenBao, in your password manager, and in owner-only files under `~/.kizuna/secrets/`.
 
 ---
@@ -16,9 +16,9 @@ How to get a working Kizuna development environment on a **new device**, and how
 | OpenBao seal key | Dokploy env of `kizuna-vault` (+ `vault.env` locally) | `pull-dev-secrets.sh` |
 | **OpenBao operator token** | password manager + `openbao-operator.json` | **password manager only** |
 | **OpenBao recovery keys** (3, any 2 can generate a new root token) | password manager + `openbao-init.json` | **password manager only** |
-| **Kanidm admin passwords** (`admin`, `idm_admin`) | password manager + `kanidm-admin.json` | password manager, or reset with `kanidm-bootstrap.sh` (SSH to the server) |
+| **ZITADEL**: masterkey, DB password, human admin `kizuna-admin` password (all in `identity.env`); automation token `zitadel-admin.pat` (IAM owner, expires yearly) | `identity.env` as above; the token only in the password manager + `zitadel-admin.pat` | password manager; a lost token is replaced in the Console (service user `kizuna-automation`). **The masterkey can never change**: losing it loses ZITADEL's encrypted data |
 | Dev data (Postgres `kizuna_dev`) | the `kizuna-db` volume on the Dokploy server; **no backups until slice 2.11**, so nothing real goes in | nowhere: dev data is disposable |
-| Traefik extras (Kanidm transport, Postgres TLS option) | this repo: `deploy/dokploy/traefik/kizuna.yml`, installed at `/etc/dokploy/traefik/dynamic/` | git |
+| Traefik extras (Postgres TLS option) | this repo: `deploy/dokploy/traefik/kizuna.yml`, installed at `/etc/dokploy/traefik/dynamic/` | git |
 | App credentials (AppRole) | issued per device by `pull-dev-secrets.sh` | re-issue any time |
 | **Dokploy API key** | Dokploy → Settings → Profile → API/CLI | Dokploy UI login |
 | DNS (`*-dev.bitbound.app`) | Cloudflare zone `bitbound.app` (managed via Dokploy's Cloudflare DNS provider) | Cloudflare |
@@ -28,7 +28,7 @@ How to get a working Kizuna development environment on a **new device**, and how
 1. **Kizuna Dokploy**: panel URL `https://dp.bitbound.app` and your login. (An API key can be regenerated in the UI.)
 2. **Kizuna OpenBao operator token**: the `token` value from `~/.kizuna/secrets/dev/openbao-operator.json`.
 3. **Kizuna OpenBao recovery keys**: the whole `~/.kizuna/secrets/dev/openbao-init.json` file (attach it, or paste the three `recovery_keys_base64` values).
-4. **Kizuna Kanidm admins (dev)**: the whole `~/.kizuna/secrets/dev/kanidm-admin.json` file.
+4. **Kizuna ZITADEL automation token (dev)**: the whole `~/.kizuna/secrets/dev/zitadel-admin.pat` file (and `ZITADEL_MASTERKEY` from `identity.env`, which can never be regenerated).
 
 Without item 3 nobody can ever create a new OpenBao root token. Without item 2 you need item 3 to mint a new operator token (§5).
 
@@ -94,7 +94,7 @@ Copy `openbao-init.json` (recovery keys) from the password manager into `~/.kizu
 deploy/dokploy/scripts/verify.sh
 ```
 
-Expected output ends with `ALL CHECKS PASSED`: no raw service port open on the server (only 22 and 443), Let's Encrypt on every public host, Kanidm status, OpenBao unsealed, OpenObserve, OpenSearch auth + green cluster, NATS WebSocket upgrade, SpiceDB key check, Postgres (TLS login, version 18, role ownership, superuser and wrong password refused), S3 anonymous denial and per-key bucket scoping, AppRole login + transit round-trip. Prod: start `KIZUNA_ENV=prod just tunnel` in another terminal first.
+Expected output ends with `ALL CHECKS PASSED`: no raw service port open on the server (only 22 and 443), Let's Encrypt on every public host, ZITADEL (health, OIDC discovery with PKCE, login UI, open sign-up, anonymous API refused), OpenBao unsealed, OpenObserve, OpenSearch auth + green cluster, NATS WebSocket upgrade, SpiceDB key check, Postgres (TLS login, version 18, role ownership, superuser and wrong password refused), S3 anonymous denial and per-key bucket scoping, AppRole login + transit round-trip. Prod: start `KIZUNA_ENV=prod just tunnel` in another terminal first.
 
 ### 2.6 Database and local services
 
@@ -174,7 +174,7 @@ Try it safely: `KIZUNA__DEPLOYMENT__MODE=prod cargo run -p kizuna-server -- conf
 | OpenObserve | `https://observe-dev.bitbound.app` | `OPENOBSERVE_ROOT_EMAIL` / `OPENOBSERVE_ROOT_PASSWORD` in `infra.env` |
 | NATS | `wss://nats-dev.bitbound.app` | users `kizuna` (`NATS_PASSWORD`) and read-only `ops` (`NATS_OPS_PASSWORD`). **WebSocket only**: a browser visit shows `400 Bad Request`, which is expected |
 | Postgres | `db-dev.bitbound.app:443` | database `kizuna_dev`; roles `kizuna_app` (runtime) and `kizuna_migrator` (migrations), passwords in `db.env`. Postgres protocol with TLS through Traefik (STARTTLS, SNI): clients need `sslmode=require` or `verify-full`. The superuser `postgres` is refused over the network (`docker exec` on the server only) |
-| Kanidm | `https://idm-dev.bitbound.app` | sign-in (OIDC). Admin accounts `admin` / `idm_admin` in `kanidm-admin.json`. The name is permanent (ADR 027) |
+| ZITADEL | `https://idm-dev.bitbound.app` | sign-up and sign-in (OIDC; issuer `https://idm-dev.bitbound.app`). Console at `/ui/console`: human admin `kizuna-admin@kizuna.idm-dev.bitbound.app`, password `ZITADEL_ADMIN_PASSWORD` in `identity.env`; API automation with `zitadel-admin.pat`. The name is permanent (ADR 027) |
 | SpiceDB | `authz-dev.bitbound.app:443` | gRPC over TLS; `authorization: Bearer <SPICEDB_PRESHARED_KEY>` from `authz.env` (e.g. `zed context set dev authz-dev.bitbound.app:443 <key>`) |
 | Valkey | internal only | not exposed; use local Valkey/Redis for development |
 
@@ -207,8 +207,8 @@ for svc in vault storage infra db authz identity; do
   echo "$svc $id"
 done
 
-# 4. HTTP domains (Dokploy-managed, Let's Encrypt). Kanidm, SpiceDB and Postgres
-#    route by labels in their compose files instead (HTTPS backend, gRPC, TCP).
+# 4. HTTP domains (Dokploy-managed, Let's Encrypt). ZITADEL, SpiceDB and Postgres
+#    route by labels in their compose files instead (two containers split by path, gRPC, TCP).
 d() { dokploy domain create --composeId "$1" --domainType compose --serviceName "$2" --host "$3" --path / --port "$4" --https --certificateType letsencrypt; }
 d <id-vault>   openbao     vault-$KIZUNA_ENV.bitbound.app   8200
 d <id-storage> seaweedfs   s3-$KIZUNA_ENV.bitbound.app      8333
@@ -223,8 +223,11 @@ for h in vault s3 search observe nats db authz idm; do
     --type A --name $h-$KIZUNA_ENV --content $IP --ttl 300
 done
 
-# 6. deploy; OpenSearch needs ~90 s to boot on its 0.6-CPU cap
-for id in <id-vault> <id-storage> <id-infra> <id-db> <id-authz> <id-identity>; do dokploy compose deploy --composeId $id; done
+# 6. deploy; OpenSearch needs ~90 s to boot on its 0.6-CPU cap. ZITADEL's role and
+#    database go into kizuna-db before kizuna-identity's first start.
+for id in <id-vault> <id-storage> <id-infra> <id-db> <id-authz>; do dokploy compose deploy --composeId $id; done
+$S/zitadel-bootstrap.sh db
+dokploy compose deploy --composeId <id-identity>
 ```
 
 Then initialise and configure:
@@ -249,15 +252,16 @@ done
 ROOT=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/.kizuna/secrets/'$KIZUNA_ENV'/openbao-init.json")))["root_token"])')
 curl -s -X POST -H "X-Vault-Token: $ROOT" https://vault-$KIZUNA_ENV.bitbound.app/v1/auth/token/revoke-self; unset ROOT
 
-# 10. Kanidm admin passwords (over SSH; writes kanidm-admin.json, prints nothing)
-$S/kanidm-bootstrap.sh
-# → put kanidm-admin.json in the password manager NOW
+# 10. ZITADEL's automation token (over SSH; writes zitadel-admin.pat, prints nothing,
+#     deletes it from the server)
+$S/zitadel-bootstrap.sh token
+# → put zitadel-admin.pat in the password manager NOW
 
 # 11. app credentials for this device + full check
 $S/pull-dev-secrets.sh && $S/verify.sh
 ```
 
-The Postgres roles (`kizuna_migrator`, `kizuna_app`) are created by the `kizuna-db` container on its first start, from `db.env`.
+The Postgres roles (`kizuna_migrator`, `kizuna_app`) are created by the `kizuna-db` container on its first start, from `db.env`; ZITADEL's role and database by `zitadel-bootstrap.sh db` (step 6).
 
 **Production** uses the same files with `KIZUNA_ENV=prod`, the `production` environment and its own secrets. The differences come from `scripts/lib.sh` and `generate-secrets.sh`: no `DB_PUBLIC` / `SPICEDB_PUBLIC`, no Dokploy Domains and no DNS records except `idm`; every operator step runs with `KIZUNA_ENV=prod just tunnel` open in another terminal. See `docs/02-ARCHITECTURE.md` §12.1 for the production memory budget.
 
@@ -307,6 +311,9 @@ If the lost device held the operator token, also create a new operator token (§
 | `openbao-configure.sh` fails with a JSON decode error | macOS bash 3.2 mangles `\"` inside `"$( … )"`; build JSON bodies in a variable first (the script does) |
 | Dokploy panel unreachable at `https://dp.bitbound.app` | Port 3000 is closed (2026-12-04), so the panel is only served through Traefik. To get in by IP again, on the server: `sudo docker service update --publish-add published=3000,target=3000,mode=host dokploy`, then close it again with `--publish-rm` once the domain works |
 | `ssh bitbound` sometimes times out | The network path to the server drops some SSH connects; retry. fail2ban bans after 5 failed logins in 10 min, for 1 h |
+| `https://idm-dev…` answers **"Instance not found"** | ZITADEL's external domain, port or scheme doesn't match the URL used: `ZITADEL_EXTERNALDOMAIN` must be `IDM_HOST`, port 443, secure (the compose file sets them; never reach ZITADEL by IP or another name) |
+| ZITADEL's login UI stays unhealthy, log "Awaiting file and reading token" | It can't read `login-client.pat`: it must run as `1001:1001` (the image's user has group `nogroup`), and the `zitadel-volumes` step must have run. If the first setup failed before writing the token, empty the `zitadel` database (`zitadel-bootstrap.sh db` recreates nothing that exists; drop it by hand first) and redeploy |
+| `zitadel-bootstrap.sh token`: "no token on the server" | The automation token was already taken (it is in `zitadel-admin.pat`) or expired: make a new one for the service user `kizuna-automation` in the Console (`/ui/console`) |
 | OpenBao sealed after a restart | The seal key in the `kizuna-vault` Dokploy env changed or is missing; restore it from `vault.env` |
 | Need to rotate the OpenBao seal key | Set the new key as `OPENBAO_SEAL_KEY`, the old as `previous_key` in the compose config, bump `OPENBAO_SEAL_KEY_ID`, redeploy |
 | Desktop window shows backgrounds but no text, or exits with "cannot render text" | GPUI built without a text system: `gpui_platform` needs `features = ["font-kit"]` in `apps/kizuna-desktop/Cargo.toml` (a unit test guards this) |
