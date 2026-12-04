@@ -1,0 +1,8 @@
+Window "Kizuna"
+  Main "Kizuna" · focusable
+    Status "Update required. Update to 0.2.0"
+    Group "Update Kizuna"
+      Heading "Update Kizuna" · level 1
+      Label "This version of Kizuna (0.1.0) is older than the server accepts. Update to keep going; what's saved on this device stays…"
+      Button "Get the update, opens the release page in your browser" · focusable
+      Button "Quit" · focusable

@@ -8,6 +8,7 @@ Window "Kizuna"
   List "Diagnostics"
     ListItem "Client: 0.0.0 (snapshot)"
     ListItem "Server: —"
+    ListItem "Protocol: —"
     ListItem "Last trace: none"
     ListItem "Licences"
       Button "Open-source licences" · focusable
