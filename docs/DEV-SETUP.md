@@ -118,6 +118,8 @@ just package    # this Mac's installable .dmg, without the Gallery and Developer
 
 Installable builds for testers (dev) and users (prod), versions and the changelog: [RELEASING.md](RELEASING.md).
 
+The accessibility snapshots can also be rewritten without opening windows here: GitHub → Actions → **CI** → **Run workflow** with **update_a11y** ticked, then copy the `a11y-snapshots` artifact into `apps/kizuna-desktop/tests/a11y/` and commit it.
+
 Required dependencies (`/readyz` returns 503 without them): PostgreSQL ≥ 18, NATS with JetStream, OpenBao (unsealed). Optional ones (Valkey, OpenSearch, OpenObserve, S3) only mark the node **degraded**.
 
 ### 2.7 How configuration is resolved

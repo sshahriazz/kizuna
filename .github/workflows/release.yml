@@ -2,8 +2,10 @@
 #
 #   prod: push a tag vX.Y.Z (equal to [workspace.package] version, made by
 #         `cargo xtask release X.Y.Z`) → release "Kizuna X.Y.Z".
-#   dev:  Actions → Release → Run workflow (any branch) → pre-release
-#         "Kizuna Dev X.Y.Z-dev.N", tagged vX.Y.Z-dev.N on that commit.
+#   dev:  every push to main (code, not docs), or Actions → Release → Run
+#         workflow (any branch) → pre-release "Kizuna Dev X.Y.Z-dev.N", tagged
+#         vX.Y.Z-dev.N on that commit. Until KIZUNA_DEV_SERVER_URL is set,
+#         pushes build as dry runs. A newer push cancels an older push's build.
 #   dry run: the same with "Dry run" ticked: builds and packages everything
 #         but publishes nothing (installers stay on the run as artifacts);
 #         works before the dev server has an address.
@@ -20,7 +22,9 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -34,7 +38,8 @@ on:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer push to main supersedes the older dev build; tags and manual runs finish.
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 permissions:
   contents: read
@@ -53,6 +58,7 @@ jobs:
       tag: ${{ steps.what.outputs.tag }}
       title: ${{ steps.what.outputs.title }}
       server: ${{ steps.what.outputs.server }}
+      publish: ${{ steps.what.outputs.publish }}
       matrix: ${{ steps.platforms.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +76,7 @@ jobs:
           PROD_SERVER: ${{ vars.KIZUNA_PROD_SERVER_URL }}
           # Building only some platforms never publishes either.
           DRY_RUN: ${{ (inputs.dry_run || (inputs.platforms != '' && inputs.platforms != 'all')) && 'yes' || '' }}
+          EVENT: ${{ github.event_name }}
         run: |
           version=$(cargo xtask version)
           if [[ $GITHUB_REF_TYPE == tag ]]; then
@@ -81,6 +88,12 @@ jobs:
           else
             channel=dev; release="$version-dev.$GITHUB_RUN_NUMBER"; title="Kizuna Dev $release"; server=$DEV_SERVER
           fi
+          # A push to main before the dev server has an address: build anyway,
+          # publish nothing.
+          if [[ $EVENT == push && $GITHUB_REF_TYPE == branch && -z $server ]]; then
+            echo "::notice::KIZUNA_DEV_SERVER_URL isn't set: building as a dry run"
+            DRY_RUN=yes
+          fi
           # A dry run publishes nothing, so it may go without a server.
           [[ -n $DRY_RUN && -z $server ]] && server=https://server-not-set.invalid
           [[ $server =~ ^https?:// ]] || {
@@ -91,6 +104,7 @@ jobs:
             echo "tag=v$release"
             echo "title=$title"
             echo "server=$server"
+            echo "publish=$([[ -n $DRY_RUN ]] && echo false || echo true)"
           } >>"$GITHUB_OUTPUT"
       - name: Platforms
         id: platforms
@@ -242,7 +256,7 @@ jobs:
 
   publish:
     needs: [prepare, build]
-    if: ${{ !inputs.dry_run && (inputs.platforms == '' || inputs.platforms == 'all') }}
+    if: ${{ needs.prepare.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

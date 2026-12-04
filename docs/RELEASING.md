@@ -11,7 +11,7 @@ two channels and the release workflow ([`.github/workflows/release.yml`](../.git
 | App name | **Kizuna Dev** (amber icon) | **Kizuna** (indigo icon) |
 | Talks to | `KIZUNA_DEV_SERVER_URL` | `KIZUNA_PROD_SERVER_URL` |
 | Version | `X.Y.Z-dev.N` (N = workflow run) | `X.Y.Z` |
-| Started by | running the workflow by hand | pushing the tag `vX.Y.Z` |
+| Started by | every push to `main` (code, not docs), or by hand | pushing the tag `vX.Y.Z` |
 | GitHub release | pre-release | release |
 
 Both install side by side, each with its own settings folder and app id
@@ -49,17 +49,19 @@ SHA256SUMS.txt are attached as files.
 
 ## A dev build for testers
 
-GitHub → Actions → **Release** → **Run workflow** → pick the branch (usually
-`main`). About 30–40 minutes later the pre-release **Kizuna Dev
-X.Y.Z-dev.N** has every installer. Its notes show the Unreleased section.
+Every push to `main` that changes code builds one: about 30–40 minutes later
+the pre-release **Kizuna Dev X.Y.Z-dev.N** has every installer, and its notes
+show the Unreleased section. A newer push cancels the build of an older one.
+Until `KIZUNA_DEV_SERVER_URL` is set, these builds are dry runs (nothing is
+published). To build another branch, or again: GitHub → Actions → **Release**
+→ **Run workflow**.
 
 Tick **Dry run** to build and package everything without publishing: the
 installers stay on the workflow run as artifacts, and it works before
 `KIZUNA_DEV_SERVER_URL` is set (they then point at a placeholder address).
 Use it to check a change to the packaging. **Platforms** builds only the
 ones you list (e.g. `linux-aarch64`, or `macos-arm64,windows-x64`), always as
-a dry run: the cheap way to test one platform (macOS costs ten times the
-minutes).
+a dry run: the quick way to test one platform.
 
 ## A prod release
 
@@ -116,7 +118,7 @@ like a chain: 絆, a bond made of conversation.
 
 ## Cost
 
-The repository is private, so Actions minutes count against the plan, and
-macOS minutes count ten times (Windows twice). One release builds on five
-runners (macOS, two Windows, two Linux), roughly 170 billed minutes. That's
-why dev builds start by hand rather than on every push.
+The repository is public, so GitHub Actions minutes are free, macOS and
+Windows runners included. (While it was private, macOS minutes counted ten
+times and a release cost about 170 of the plan's minutes; if it goes private
+again, start dev builds by hand instead of on every push.)
