@@ -40,8 +40,6 @@ Window "Kizuna"
       ListBoxOption "Aiko Tanaka, @aiko, Member" · 6 of 1284
       ListBoxOption "Noah Williams, @noah, Moderator" · 7 of 1284
       ListBoxOption "Sofia Rossi, @sofia.r, Member" · 8 of 1284
-      ListBoxOption "Yusuf Demir, @yusuf, Member" · 9 of 1284
-      ListBoxOption "Elena Petrova, @elena, Admin" · 10 of 1284
     Button "Roles: Roles" · collapsed · focusable
     Button "Time out"
     Button "Kick"
