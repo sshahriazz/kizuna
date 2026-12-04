@@ -79,6 +79,12 @@ fn normalise(outline: &str, screen: &str) -> String {
         {
             line.replace_range(start + 9..start + end, "W × H");
         }
+        // The lock-out countdown ticks while the snapshot is taken.
+        if let Some(start) = line.find("\"Try again in ")
+            && let Some(end) = line[start + 1..].find('"')
+        {
+            line.replace_range(start + 14..start + 1 + end, "<m:ss>");
+        }
         if let Some(start) = line.find("Label \"").filter(|_| licences)
             && line[start..].contains(" components · ")
         {
@@ -272,44 +278,54 @@ mod macos {
         )
     }
 
+    /// The size (in points) of `name`'s window. Every snapshot depends on
+    /// it: the layout (whether the right panel docks needs at least 1,086
+    /// wide) and how many rows a list shows.
+    fn window_size(name: &str) -> (f32, f32) {
+        match name {
+            "splash" | "licences" => (640.0, 640.0),
+            "gallery-wide" | "inspector" => (1100.0, 760.0),
+            "gallery-compact" => (380.0, 760.0),
+            "shortcut-sheet" => (900.0, 720.0),
+            // The app shell and every inventory screen.
+            _ => (1200.0, 760.0),
+        }
+    }
+
     fn open_screen(name: &str, cx: &mut App) -> gpui::Result<AnyWindowHandle> {
+        let (width, height) = window_size(name);
         if name.starts_with(SCREEN_PREFIX) {
             // Signed in, default sizes; `capture` goes to the screen once
             // the window is drawn (some screens open from what it drew).
             return Ok(cx
-                .open_window(options("Kizuna", 1200.0, 760.0, cx), |window, cx| {
+                .open_window(options("Kizuna", width, height, cx), |window, cx| {
                     cx.new(|cx| AppView::new(None, true, window, cx))
                 })?
                 .into());
         }
         Ok(match name {
             "splash" => cx
-                .open_window(options("Kizuna", 640.0, 640.0, cx), |_, cx| cx.new(splash))?
+                .open_window(options("Kizuna", width, height, cx), |_, cx| cx.new(splash))?
                 .into(),
             "licences" => cx
-                .open_window(options("Kizuna", 640.0, 640.0, cx), |window, cx| {
+                .open_window(options("Kizuna", width, height, cx), |window, cx| {
                     let view = cx.new(splash);
                     view.update(cx, |v, cx| v.open_licences(window, cx));
                     view
                 })?
                 .into(),
-            "gallery-wide" | "gallery-compact" => {
-                let width = if name == "gallery-wide" {
-                    1100.0
-                } else {
-                    380.0
-                };
-                cx.open_window(options("Kizuna Gallery", width, 760.0, cx), |window, cx| {
-                    cx.new(|cx| Gallery::new(window, cx))
-                })?
-                .into()
-            }
+            "gallery-wide" | "gallery-compact" => cx
+                .open_window(
+                    options("Kizuna Gallery", width, height, cx),
+                    |window, cx| cx.new(|cx| Gallery::new(window, cx)),
+                )?
+                .into(),
             // The app shell, with default sizes (no saved state, so the
             // snapshot is the same on every machine); then with the right
             // panel open.
             "shell" | "shell-details" => {
                 let details = name == "shell-details";
-                cx.open_window(options("Kizuna", 1200.0, 760.0, cx), move |window, cx| {
+                cx.open_window(options("Kizuna", width, height, cx), move |window, cx| {
                     let view = cx.new(|cx| ShellView::new(None, window, cx));
                     if details {
                         view.update(cx, |v, cx| v.toggle_right_panel(window, cx));
@@ -320,7 +336,7 @@ mod macos {
             }
             "inspector" => cx
                 .open_window(
-                    options("Kizuna Gallery", 1100.0, 760.0, cx),
+                    options("Kizuna Gallery", width, height, cx),
                     |window, cx| {
                         let view = cx.new(|cx| Gallery::new(window, cx));
                         view.update(cx, |g, cx| g.toggle_inspector(window, cx));
@@ -329,11 +345,14 @@ mod macos {
                 )?
                 .into(),
             _ => cx
-                .open_window(options("Kizuna Gallery", 900.0, 720.0, cx), |window, cx| {
-                    let view = cx.new(|cx| Gallery::new(window, cx));
-                    view.update(cx, |g, cx| g.toggle_sheet(window, cx));
-                    view
-                })?
+                .open_window(
+                    options("Kizuna Gallery", width, height, cx),
+                    |window, cx| {
+                        let view = cx.new(|cx| Gallery::new(window, cx));
+                        view.update(cx, |g, cx| g.toggle_sheet(window, cx));
+                        view
+                    },
+                )?
                 .into(),
         })
     }
@@ -345,6 +364,7 @@ mod macos {
             .map_err(|e| format!("could not open a window: {e:#}"))?;
         let _ = handle.update(cx, |_, window, _| window.activate_window());
         cx.background_executor().timer(SETTLE).await;
+        ensure_size(name, handle, cx).await?;
         if let Some(id) = name.strip_prefix(SCREEN_PREFIX) {
             let app = handle
                 .downcast::<AppView>()
@@ -379,6 +399,44 @@ mod macos {
             .flatten();
         let _ = handle.update(cx, |_, window, _| window.remove_window());
         json.ok_or_else(|| "no accessibility tree (activation did not take)".into())
+    }
+
+    /// Makes `name`'s window the size the snapshot was taken at. macOS
+    /// shrinks a new window to fit the screen (CI's virtual display is
+    /// small), which would change the layout and the rows a list shows, so
+    /// the window is resized once it is on screen; if it still doesn't fit,
+    /// the snapshot fails with the reason instead of a confusing diff.
+    async fn ensure_size(
+        name: &str,
+        handle: AnyWindowHandle,
+        cx: &mut AsyncApp,
+    ) -> Result<(), String> {
+        let (width, height) = window_size(name);
+        let viewport = |cx: &mut AsyncApp| {
+            handle
+                .update(cx, |_, window, _| {
+                    let s = window.viewport_size();
+                    (f32::from(s.width), f32::from(s.height))
+                })
+                .map_err(|e| format!("window closed: {e:#}"))
+        };
+        let fits = |(w, h): (f32, f32)| (w - width).abs() < 0.5 && (h - height).abs() < 0.5;
+        if fits(viewport(cx)?) {
+            return Ok(());
+        }
+        let _ = handle.update(cx, |_, window, _| {
+            window.resize(size(px(width), px(height)));
+        });
+        cx.background_executor().timer(SETTLE).await;
+        let (w, h) = viewport(cx)?;
+        if fits((w, h)) {
+            Ok(())
+        } else {
+            Err(format!(
+                "the window should be {width} × {height} but is {w} × {h} \
+                 (the screen is too small?), so the layout would differ"
+            ))
+        }
     }
 
     /// The first lines that differ, with context, for the failure message.
