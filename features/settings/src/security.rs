@@ -1,5 +1,6 @@
 //! Settings → Security activity: what happened to your account lately
-//! (sign-ins, PIN changes, new devices, failed PIN attempts, revoked
+//! (sign-ins, sign-in method changes such as a passkey or password added
+//! or removed at the identity server, new devices, failed sign-ins, revoked
 //! sessions), each with when, which device and where. A filter shows one
 //! kind; **This wasn't me** on any entry says what to do next.
 //!
@@ -22,6 +23,8 @@ use kizuna_ui_kit::overlay::{Dialog, DialogAction, Kind, Shape, Slot};
 use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{ActiveTheme, Theme, card, media, screen, status, text};
 
+use kizuna_client_core::mock::IDENTITY_HOST;
+
 use crate::common::{self, stop};
 use crate::mock::{EventKind, SECURITY_EVENTS, SecurityEvent};
 
@@ -39,9 +42,9 @@ pub struct SecuritySettings {
 fn icon_for(kind: EventKind) -> Icon {
     match kind {
         EventKind::SignedIn => Icon::User,
-        EventKind::PinChanged => Icon::Lock,
+        EventKind::MethodChanged => Icon::Lock,
         EventKind::NewDevice => Icon::Monitor,
-        EventKind::FailedPin => Icon::TriangleAlert,
+        EventKind::FailedSignIn => Icon::TriangleAlert,
         EventKind::SessionRevoked => Icon::LogOut,
     }
 }
@@ -143,7 +146,9 @@ impl SecuritySettings {
                         "\u{201c}{}\u{201d} on {} in {}, {}.",
                         e.what, e.device, e.place, e.when
                     ))
-                    .body("1. Change your PIN, from a device you trust.")
+                    .body(format!(
+                        "1. From a device you trust, change your password or remove the passkey in your account at {IDENTITY_HOST}."
+                    ))
                     .body("2. In Sessions and devices, revoke any session you don't recognise.")
                     .body("3. Tell a workspace admin, so they can watch for anything odd.")
                     .action(
@@ -169,7 +174,7 @@ impl SecuritySettings {
         focus::name_with(&handle, || format!("event:{}", e.what), cx);
         let active = ix == self.list.active();
         let button_focus = self.not_me[ix].clone().tab_stop(active);
-        let tone = if e.kind == EventKind::FailedPin {
+        let tone = if e.kind == EventKind::FailedSignIn {
             Tone::Warning
         } else {
             Tone::Neutral

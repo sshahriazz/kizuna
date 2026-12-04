@@ -1,44 +1,58 @@
-//! Onboarding (slice 1.10, mock): the screens before the shell.
+//! Onboarding (slices 1.10, 3.1, 3.2; mock): the screens before the shell.
 //!
 //! 1. **Server picker:** the app's name, the servers it knows (with whether
 //!    each answers), and a field to add one.
-//! 2. **Log in:** username and PIN. Five wrong PINs lock the account.
-//! 3. **Sign up:** username, PIN and confirm PIN, with the PIN's rules
-//!    ticking as you type.
-//! 4. **Locked-out notice:** why, and a countdown until you can try again.
-//! 5. **First run:** create a workspace or join one with an invite.
+//! 2. **Sign in** ([`sign_in`]): "Sign in" opens the server's identity
+//!    server (Kanidm, ADR 027) in the system browser, where people use their
+//!    passkey or password; Kizuna never sees it. While the browser is out the
+//!    screen waits (open it again, copy the link, cancel); it can come back
+//!    cancelled or failed, with what to do next.
+//! 3. **Join by invite** ([`join`]): an invite link or code, a preview of
+//!    the workspace, then, for someone new, a one-time enrolment link (open,
+//!    copy or scan as a QR code) to set up a passkey or password, then sign
+//!    in.
+//! 4. **First run:** create a workspace or join one with an invite.
 //!
-//! All keyboard: Tab between fields, Enter submits, Esc goes back a step.
-//! Mock only: no account exists anywhere; any username logs in with the
-//! PIN [`MOCK_PIN`] (the form says so). Fake auth never touches real data.
+//! All keyboard: Tab between controls, Enter submits, Esc goes back a step
+//! (or cancels a sign-in that is waiting). Screen readers hear every change
+//! of state (a live region, like the status bar's connection news).
+//!
+//! Mock only: no browser opens and no account exists anywhere. What the
+//! browser "does" is picked under Developer → Sign-in outcome
+//! ([`set_sign_in_outcome`]); the join screen's hint lists the mock invite
+//! codes. Fake auth never touches real data.
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Task, Window, div, prelude::*, px,
+    App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock::{self, Health};
-use kizuna_client_core::rules;
 use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::screen::{self, Place, ScreenInfo, frame};
-use kizuna_ui_kit::status::{Severity, callout, error_state};
+use kizuna_ui_kit::status::error_state;
 use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
     ActiveTheme, Dismiss, FocusNext, FocusPrev, TextEditor, TextEditorEvent, Theme, TypographyExt,
     a11y, card, form, heading, link, text, toolbar, typography,
 };
 
-/// The PIN every mock account takes.
-pub const MOCK_PIN: &str = "402917";
+pub mod join;
+mod mock_invites;
+pub mod sign_in;
+
+pub use join::JoinPhase;
+pub use sign_in::{Failure, SignInOutcome, SignInPhase, set_sign_in_outcome, sign_in_outcome};
 
 /// The onboarding screens, in the inventory's order.
-pub const SCREENS: [ScreenInfo; 5] = [
+pub const SCREENS: [ScreenInfo; 4] = [
     ScreenInfo {
         id: "onboarding.server-picker",
         name: "Server picker",
@@ -48,34 +62,28 @@ pub const SCREENS: [ScreenInfo; 5] = [
         path: "Your avatar (rail) → Sign out → Sign out",
     },
     ScreenInfo {
-        id: "onboarding.sign-up",
-        name: "Sign up",
+        id: "onboarding.sign-in",
+        name: "Sign in",
         area: "Onboarding",
         place: Place::Window,
         covers: &[
-            "Sign up",
-            "Sign up › username",
-            "Sign up › PIN",
-            "Sign up › confirm PIN",
-            "Sign up › strength rules",
+            "Sign in",
+            "Sign in › opens Kanidm in the system browser; waiting",
+            "Sign in › cancelled and failed states",
         ],
-        path: "Server picker → Continue → Create an account",
+        path: "Server picker → Continue (Developer → Sign-in outcome picks what the browser does)",
     },
     ScreenInfo {
-        id: "onboarding.log-in",
-        name: "Log in",
+        id: "onboarding.join",
+        name: "Join by invite",
         area: "Onboarding",
         place: Place::Window,
-        covers: &["Log in"],
-        path: "Server picker → Continue",
-    },
-    ScreenInfo {
-        id: "onboarding.locked-out",
-        name: "Locked-out notice",
-        area: "Onboarding",
-        place: Place::Window,
-        covers: &["Locked-out notice"],
-        path: "Log in → five wrong PINs",
+        covers: &[
+            "Join by invite",
+            "Join by invite › accept",
+            "Join by invite › then the Kanidm enrolment link for a passkey or password",
+        ],
+        path: "Sign in → Join with an invite (try invite 8XK2-PQ7M)",
     },
     ScreenInfo {
         id: "onboarding.first-run",
@@ -83,7 +91,7 @@ pub const SCREENS: [ScreenInfo; 5] = [
         area: "Onboarding",
         place: Place::Window,
         covers: &["First-run \"create or join workspace\""],
-        path: "Log in → right PIN",
+        path: "Sign in → Sign in (the browser comes back signed in)",
     },
 ];
 
@@ -91,44 +99,27 @@ pub const SCREENS: [ScreenInfo; 5] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     ServerPicker,
-    LogIn,
-    SignUp,
-    LockedOut,
+    SignIn,
+    Join,
     FirstRun,
 }
 
 impl Step {
-    pub const ALL: [Self; 5] = [
-        Self::ServerPicker,
-        Self::LogIn,
-        Self::SignUp,
-        Self::LockedOut,
-        Self::FirstRun,
-    ];
+    pub const ALL: [Self; 4] = [Self::ServerPicker, Self::SignIn, Self::Join, Self::FirstRun];
 
     /// This step's entry in [`SCREENS`].
     #[must_use]
     pub fn screen(self) -> &'static ScreenInfo {
         let id = match self {
             Self::ServerPicker => "onboarding.server-picker",
-            Self::LogIn => "onboarding.log-in",
-            Self::SignUp => "onboarding.sign-up",
-            Self::LockedOut => "onboarding.locked-out",
+            Self::SignIn => "onboarding.sign-in",
+            Self::Join => "onboarding.join",
             Self::FirstRun => "onboarding.first-run",
         };
         SCREENS
             .iter()
             .find(|s| s.id == id)
             .expect("every step is a screen")
-    }
-
-    /// Esc: the step before.
-    fn back(self) -> Option<Self> {
-        match self {
-            Self::ServerPicker => None,
-            Self::LogIn | Self::SignUp | Self::LockedOut => Some(Self::ServerPicker),
-            Self::FirstRun => Some(Self::LogIn),
-        }
     }
 }
 
@@ -146,6 +137,8 @@ pub enum OnboardingEvent {
 struct ServerRow {
     name: SharedString,
     url: SharedString,
+    /// Where its people sign in (Kanidm's host).
+    identity: SharedString,
     /// `None`: not checked yet (just added).
     health: Option<Health>,
 }
@@ -160,6 +153,19 @@ impl ServerRow {
     }
 }
 
+/// What screen readers were last told (a live region says it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Announcement {
+    text: SharedString,
+    /// Interrupts (failures) rather than waiting for a pause.
+    urgent: bool,
+    /// Counts announcements, so the same words can be said again.
+    serial: u32,
+}
+
+/// How long the "Copied" on a copy button lasts.
+const COPIED_FOR: Duration = Duration::from_secs(2);
+
 pub struct Onboarding {
     step: Step,
     /// Opened from the shell's rail to add a workspace (Esc cancels).
@@ -167,6 +173,10 @@ pub struct Onboarding {
     /// Focus the step's first control once it is drawn.
     enter: bool,
     root: FocusHandle,
+    announcement: Option<Announcement>,
+    /// Which copy button says "Copied" (its id), for a moment.
+    copied: Option<&'static str>,
+    _revert: Option<Task<()>>,
     // server picker
     servers: Vec<ServerRow>,
     server_list: RovingList,
@@ -175,23 +185,41 @@ pub struct Onboarding {
     add_server: Entity<TextEditor>,
     add_button: FocusHandle,
     continue_button: FocusHandle,
-    // log in
-    login_user: Entity<TextEditor>,
-    login_pin: Entity<TextEditor>,
-    login_button: FocusHandle,
-    to_signup: FocusHandle,
-    attempts: u32,
-    login_error: Option<SharedString>,
-    // sign up
-    signup_user: Entity<TextEditor>,
-    signup_pin: Entity<TextEditor>,
-    signup_confirm: Entity<TextEditor>,
-    signup_button: FocusHandle,
-    to_login: FocusHandle,
-    // locked out
-    remaining: u64,
-    locked_back: FocusHandle,
-    _ticking: Option<Task<()>>,
+    picker_join: FocusHandle,
+    // sign in
+    sign_in: SignInPhase,
+    sign_in_button: FocusHandle,
+    sign_in_join: FocusHandle,
+    open_again: FocusHandle,
+    copy_sign_in: FocusHandle,
+    cancel_sign_in: FocusHandle,
+    try_again: FocusHandle,
+    copy_details: FocusHandle,
+    /// The browser's answer, on its way (dropped: never comes).
+    _waiting: Option<Task<()>>,
+    // join by invite
+    join: JoinPhase,
+    /// The invite being looked at or accepted.
+    joining: Option<&'static mock_invites::Invite>,
+    /// Where Esc and "Not now" go back to.
+    join_from: Step,
+    invite_code: Entity<TextEditor>,
+    look_up: FocusHandle,
+    accept: FocusHandle,
+    not_now: FocusHandle,
+    join_sign_in: FocusHandle,
+    open_enrol: FocusHandle,
+    copy_enrol: FocusHandle,
+    show_qr: FocusHandle,
+    enrolled: FocusHandle,
+    new_link: FocusHandle,
+    /// Whether the enrolment link shows as a QR code.
+    qr_shown: bool,
+    /// The enrolment link and its QR modules (width, dark modules).
+    enrol_link: SharedString,
+    qr: Option<(usize, Rc<[bool]>)>,
+    /// New links asked for (each is a different mock token).
+    links_issued: u32,
     // first run
     workspace_name: Entity<TextEditor>,
     create_button: FocusHandle,
@@ -225,6 +253,32 @@ fn set_error(field: &Entity<TextEditor>, error: Option<&str>, cx: &mut App) {
     });
 }
 
+/// A link on its own line, named for tests (`"link:<label>"`).
+fn link_row(
+    id: &'static str,
+    lead: Option<&'static str>,
+    label: &'static str,
+    handle: &FocusHandle,
+    theme: &Theme,
+    cx: &mut Context<Onboarding>,
+    go: impl Fn(&mut Onboarding, &mut Window, &mut Context<Onboarding>) + 'static,
+) -> gpui::Div {
+    focus::name(handle, format!("link:{label}"), cx);
+    div()
+        .pt(px(space::S2))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(space::S1))
+        .children(lead.map(|lead| text::secondary(lead, theme)))
+        .child(
+            link::link(id, label)
+                .focusable(handle)
+                .child(label)
+                .on_click(cx.listener(move |view, _, window, cx| go(view, window, cx))),
+        )
+}
+
 impl Onboarding {
     /// Onboarding at its first step.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -239,24 +293,21 @@ impl Onboarding {
             .map(|s| ServerRow {
                 name: s.name.into(),
                 url: s.url.into(),
+                identity: s.identity.into(),
                 health: Some(s.health),
             })
             .collect();
         let mut server_list =
             RovingList::new(servers.iter().map(|s| s.name.clone()).collect(), false, cx);
-        server_list.select(0);
+        let server = 0;
+        server_list.select(server);
         let add_server = field(cx, |cx| {
             TextEditor::single_line("Server address", cx).placeholder("https://chat.example.org")
         });
-        let login_user = field(cx, |cx| {
-            TextEditor::single_line("Username", cx).placeholder("e.g. mei.chen")
+        let invite_code = field(cx, |cx| {
+            TextEditor::single_line("Invite link or code", cx)
+                .placeholder("https://chat.example.org/invite/8XK2-PQ7M")
         });
-        let login_pin = field(cx, |cx| TextEditor::secret("PIN", cx));
-        let signup_user = field(cx, |cx| {
-            TextEditor::single_line("Username", cx).placeholder("e.g. mei.chen")
-        });
-        let signup_pin = field(cx, |cx| TextEditor::secret("PIN", cx));
-        let signup_confirm = field(cx, |cx| TextEditor::secret("Confirm PIN", cx));
         let workspace_name = field(cx, |cx| {
             TextEditor::single_line("Workspace name", cx).placeholder("e.g. Design guild")
         });
@@ -273,58 +324,73 @@ impl Onboarding {
                     window,
                     move |view, _, event: &TextEditorEvent, window, cx| match event {
                         TextEditorEvent::Submit => f(view, window, cx),
-                        // Rules and errors follow the typing.
                         TextEditorEvent::Changed => cx.notify(),
                     },
                 ));
             };
         on_submit(&add_server, Self::add_server);
-        on_submit(&login_user, Self::log_in);
-        on_submit(&login_pin, Self::log_in);
-        on_submit(&signup_user, Self::sign_up);
-        on_submit(&signup_pin, Self::sign_up);
-        on_submit(&signup_confirm, Self::sign_up);
         on_submit(&workspace_name, Self::create_workspace);
         on_submit(&invite, Self::join_workspace);
+        // The invite code is checked as it is typed.
+        subscriptions.push(cx.subscribe_in(
+            &invite_code,
+            window,
+            |view, _, event: &TextEditorEvent, window, cx| match event {
+                TextEditorEvent::Submit => view.look_up_invite(window, cx),
+                TextEditorEvent::Changed => view.check_invite_as_typed(cx),
+            },
+        ));
         subscriptions.push(kizuna_ui_kit::theme::follow_system_appearance(window, cx));
         subscriptions.push(a11y::follow(window, cx));
 
-        let mut view = Self {
+        Self {
             step,
             adding: false,
             enter: true,
             root: cx.focus_handle(),
+            announcement: None,
+            copied: None,
+            _revert: None,
             servers,
             server_list,
-            server: 0,
+            server,
             server_error: None,
             add_server,
             add_button: stop(cx),
             continue_button: stop(cx),
-            login_user,
-            login_pin,
-            login_button: stop(cx),
-            to_signup: stop(cx),
-            attempts: 0,
-            login_error: None,
-            signup_user,
-            signup_pin,
-            signup_confirm,
-            signup_button: stop(cx),
-            to_login: stop(cx),
-            remaining: 0,
-            locked_back: stop(cx),
-            _ticking: None,
+            picker_join: stop(cx),
+            sign_in: SignInPhase::Ready,
+            sign_in_button: stop(cx),
+            sign_in_join: stop(cx),
+            open_again: stop(cx),
+            copy_sign_in: stop(cx),
+            cancel_sign_in: stop(cx),
+            try_again: stop(cx),
+            copy_details: stop(cx),
+            _waiting: None,
+            join: JoinPhase::Enter,
+            joining: None,
+            join_from: Step::SignIn,
+            invite_code,
+            look_up: stop(cx),
+            accept: stop(cx),
+            not_now: stop(cx),
+            join_sign_in: stop(cx),
+            open_enrol: stop(cx),
+            copy_enrol: stop(cx),
+            show_qr: stop(cx),
+            enrolled: stop(cx),
+            new_link: stop(cx),
+            qr_shown: false,
+            enrol_link: SharedString::default(),
+            qr: None,
+            links_issued: 0,
             workspace_name,
             create_button: stop(cx),
             invite,
             join_button: stop(cx),
             _subscriptions: subscriptions,
-        };
-        if step == Step::LockedOut {
-            view.lock(cx);
         }
-        view
     }
 
     /// Create or join another workspace, from the shell (Esc cancels).
@@ -339,27 +405,80 @@ impl Onboarding {
         self.step
     }
 
-    /// Seconds left of a lockout.
+    /// What screen readers were last told, if anything.
     #[must_use]
-    pub fn remaining(&self) -> u64 {
-        self.remaining
+    pub fn announcement(&self) -> Option<SharedString> {
+        self.announcement.as_ref().map(|a| a.text.clone())
     }
 
     /// Goes to `step` and focuses its first control once drawn.
     pub fn go(&mut self, step: Step, _: &mut Window, cx: &mut Context<Self>) {
+        self.set_step(step, cx);
+    }
+
+    /// Goes to `step` (from a task, without a window): each step starts
+    /// afresh.
+    fn set_step(&mut self, step: Step, cx: &mut Context<Self>) {
+        if step == Step::Join && self.step != Step::Join {
+            self.join_from = match self.step {
+                Step::ServerPicker => Step::ServerPicker,
+                _ => Step::SignIn,
+            };
+            self.reset_join(cx);
+        }
         self.step = step;
         self.enter = true;
         self.server_error = None;
-        self.login_error = None;
+        self.sign_in = SignInPhase::Ready;
+        self._waiting = None;
+        self.copied = None;
         cx.notify();
+    }
+
+    /// Says `text` to screen readers (`urgent`: at once).
+    fn announce(&mut self, text: impl Into<SharedString>, urgent: bool) {
+        let serial = self.announcement.as_ref().map_or(1, |a| a.serial + 1);
+        self.announcement = Some(Announcement {
+            text: text.into(),
+            urgent,
+            serial,
+        });
+    }
+
+    /// Puts `value` on the clipboard; button `which` says "Copied" for a
+    /// moment.
+    fn copy(&mut self, which: &'static str, value: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(value));
+        self.copied = Some(which);
+        self._revert = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(COPIED_FOR).await;
+            this.update(cx, |v, cx| {
+                v.copied = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    /// A copy button's label: `label`, or "Copied" just after.
+    fn copy_label(&self, which: &'static str, label: &'static str) -> &'static str {
+        if self.copied == Some(which) {
+            "Copied"
+        } else {
+            label
+        }
+    }
+
+    fn current_server(&self) -> &ServerRow {
+        &self.servers[self.server]
     }
 
     fn first_control(&self, cx: &App) -> FocusHandle {
         match self.step {
             Step::ServerPicker => self.server_list.handle(self.server_list.active()),
-            Step::LogIn => self.login_user.read(cx).focus_handle().clone(),
-            Step::SignUp => self.signup_user.read(cx).focus_handle().clone(),
-            Step::LockedOut => self.locked_back.clone(),
+            Step::SignIn => self.sign_in_first_control(),
+            Step::Join => self.join_first_control(cx),
             Step::FirstRun => self.workspace_name.read(cx).focus_handle().clone(),
         }
     }
@@ -384,7 +503,8 @@ impl Onboarding {
         set_error(&self.add_server, None, cx);
         self.servers.push(ServerRow {
             name: host.to_owned().into(),
-            url: url.into(),
+            url: url.clone().into(),
+            identity: format!("idm.{host}").into(),
             health: None,
         });
         self.server_list = RovingList::new(
@@ -399,7 +519,8 @@ impl Onboarding {
         cx.notify();
     }
 
-    fn continue_with_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Whether the chosen server answers; says why not if it doesn't.
+    fn server_ok(&mut self, cx: &mut Context<Self>) -> bool {
         let row = &self.servers[self.server];
         if row.health == Some(Health::Unreachable) {
             self.server_error = Some(
@@ -410,91 +531,20 @@ impl Onboarding {
                 .into(),
             );
             cx.notify();
-            return;
+            return false;
         }
-        self.go(Step::LogIn, window, cx);
+        true
     }
 
-    // ── log in ──────────────────────────────────────────────────────────
-
-    fn log_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let user = text(&self.login_user, cx);
-        let pin = text(&self.login_pin, cx);
-        let user_error = rules::username_problem(&user);
-        set_error(&self.login_user, user_error, cx);
-        let pin_error = (!rules::pin_rules(&pin)[0].met).then_some("Enter your 6 to 8 digit PIN.");
-        set_error(&self.login_pin, pin_error, cx);
-        if user_error.is_some() || pin_error.is_some() {
-            self.login_error = None;
-            cx.notify();
-            return;
-        }
-        if pin == MOCK_PIN {
-            self.attempts = 0;
-            self.go(Step::FirstRun, window, cx);
-            return;
-        }
-        self.attempts += 1;
-        self.login_pin
-            .update(cx, |f, cx| f.update_editor(cx, |e| e.clear()));
-        if self.attempts >= rules::MAX_ATTEMPTS {
-            self.attempts = 0;
-            self.lock(cx);
-            self.go(Step::LockedOut, window, cx);
-        } else {
-            let left = rules::MAX_ATTEMPTS - self.attempts;
-            let tries = if left == 1 { "try" } else { "tries" };
-            self.login_error = Some(
-                format!(
-                    "That username and PIN don't match. {left} {tries} left before a 15-minute lock."
-                )
-                .into(),
-            );
-            cx.notify();
+    fn continue_with_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.server_ok(cx) {
+            self.go(Step::SignIn, window, cx);
         }
     }
 
-    /// Starts the lockout countdown.
-    fn lock(&mut self, cx: &mut Context<Self>) {
-        self.remaining = rules::LOCKOUT_SECS;
-        self._ticking = Some(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
-                let done = this
-                    .update(cx, |view, cx| {
-                        view.remaining = view.remaining.saturating_sub(1);
-                        cx.notify();
-                        view.remaining == 0
-                    })
-                    .unwrap_or(true);
-                if done {
-                    break;
-                }
-            }
-            // Over: back to logging in.
-            this.update(cx, |view, cx| {
-                view.step = Step::LogIn;
-                view.enter = true;
-                cx.notify();
-            })
-            .ok();
-        }));
-    }
-
-    // ── sign up ─────────────────────────────────────────────────────────
-
-    fn sign_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let user = text(&self.signup_user, cx);
-        let pin = text(&self.signup_pin, cx);
-        let confirm = text(&self.signup_confirm, cx);
-        let user_error = rules::username_problem(&user);
-        set_error(&self.signup_user, user_error, cx);
-        let pin_error = (!rules::pin_ok(&pin)).then_some("The PIN doesn't meet the rules below.");
-        set_error(&self.signup_pin, pin_error, cx);
-        let confirm_error = (confirm != pin).then_some("The two PINs don't match.");
-        set_error(&self.signup_confirm, confirm_error, cx);
-        if user_error.is_none() && pin_error.is_none() && confirm_error.is_none() {
-            self.go(Step::FirstRun, window, cx);
+    fn join_from_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.server_ok(cx) {
+            self.go(Step::Join, window, cx);
         }
     }
 
@@ -539,9 +589,14 @@ impl Onboarding {
             cx.emit(OnboardingEvent::Cancel);
             return;
         }
-        match self.step.back() {
-            Some(step) => self.go(step, window, cx),
-            None => cx.propagate(),
+        match self.step {
+            Step::ServerPicker => cx.propagate(),
+            Step::SignIn if self.sign_in == SignInPhase::Waiting => {
+                self.cancel_sign_in(cx);
+            }
+            Step::SignIn => self.go(Step::ServerPicker, window, cx),
+            Step::Join => self.join_back(window, cx),
+            Step::FirstRun => self.go(Step::SignIn, window, cx),
         }
     }
 
@@ -655,151 +710,15 @@ impl Onboarding {
                     ),
                 ),
             )
-    }
-
-    fn log_in_form(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        frame(Step::LogIn.screen().id, "the log-in form", cx)
-            .h_auto()
-            .empty(
-                Icon::User,
-                "No accounts on this server",
-                "Be the first: create an account.",
-            )
-            .denied("This account is suspended. Contact the workspace owner.")
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::S4))
-                    .child(form::field("Username", self.login_user.clone(), theme))
-                    .child(form::field("PIN", self.login_pin.clone(), theme))
-                    .children(
-                        self.login_error
-                            .clone()
-                            .map(|e| error_state("login-error", e, theme)),
-                    )
-                    .child(
-                        button(
-                            "log-in",
-                            "Log in",
-                            ButtonStyle::Primary,
-                            &self.login_button,
-                            theme,
-                        )
-                        .on_click(cx.listener(|view, _, window, cx| view.log_in(window, cx))),
-                    )
-                    .child(form::hint(
-                        "mock-hint",
-                        format!("Mock server: any username logs in with PIN {MOCK_PIN}."),
-                        theme,
-                    )),
-            )
-            .child({
-                focus::name(&self.to_signup, "link:Create an account", cx);
-                div().pt(px(space::S2)).child(
-                    link::link("to-sign-up", "Create an account")
-                        .focusable(&self.to_signup)
-                        .child("Create an account")
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.go(Step::SignUp, window, cx)),
-                        ),
-                )
-            })
-    }
-
-    fn sign_up_form(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let pin = text(&self.signup_pin, cx);
-        let confirm = text(&self.signup_confirm, cx);
-        let mut checks: Vec<(&'static str, bool)> = rules::pin_rules(&pin)
-            .iter()
-            .map(|r| (r.label, r.met))
-            .collect();
-        checks.push(("Both PINs match", !pin.is_empty() && pin == confirm));
-        frame(Step::SignUp.screen().id, "the sign-up form", cx)
-            .h_auto()
-            .empty(
-                Icon::User,
-                "Sign-ups aren't set up",
-                "An admin needs to finish setting up this server first.",
-            )
-            .denied("This server takes new accounts by invitation only. Ask an admin for an invite link.")
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::S4))
-                    .child(form::field("Username", self.signup_user.clone(), theme).child(
-                        form::hint(
-                            "username-hint",
-                            "3 to 32 lowercase letters, digits, dots or underscores.",
-                            theme,
-                        ),
-                    ))
-                    .child(form::field("PIN", self.signup_pin.clone(), theme))
-                    .child(form::field("Confirm PIN", self.signup_confirm.clone(), theme))
-                    .child(form::rules("pin-rules", "PIN rules", &checks, theme))
-                    .child(
-                        button(
-                            "sign-up",
-                            "Create account",
-                            ButtonStyle::Primary,
-                            &self.signup_button,
-                            theme,
-                        )
-                        .on_click(cx.listener(|view, _, window, cx| view.sign_up(window, cx))),
-                    ),
-            )
-            .child({
-                focus::name(&self.to_login, "link:I have an account", cx);
-                div().pt(px(space::S2)).child(
-                    link::link("to-log-in", "I have an account")
-                        .focusable(&self.to_login)
-                        .child("I have an account")
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.go(Step::LogIn, window, cx)),
-                        ),
-                )
-            })
-    }
-
-    fn locked_out(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        frame(Step::LockedOut.screen().id, "the account's status", cx)
-            .h_auto()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(space::S4))
-                    .child(callout(
-                        "locked-why",
-                        Severity::Warning,
-                        format!(
-                            "After {} wrong PINs in a row, this account is locked for 15 minutes to keep it safe.",
-                            rules::MAX_ATTEMPTS
-                        ),
-                        theme,
-                    ))
-                    .child(
-                        div()
-                            .type_style(&typography::TITLE_2)
-                            .child(a11y::text(
-                                "locked-countdown",
-                                format!("Try again in {}", rules::countdown(self.remaining)),
-                            )),
-                    )
-                    .child(
-                        button(
-                            "locked-back",
-                            "Back to servers",
-                            ButtonStyle::Secondary,
-                            &self.locked_back,
-                            theme,
-                        )
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.go(Step::ServerPicker, window, cx);
-                        })),
-                    ),
-            )
+            .child(link_row(
+                "picker-join",
+                Some("Have an invite?"),
+                "Join with an invite",
+                &self.picker_join,
+                theme,
+                cx,
+                Self::join_from_picker,
+            ))
     }
 
     fn first_run(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -849,6 +768,27 @@ impl Onboarding {
                     ),
             )
     }
+
+    /// The card's title and the line under it.
+    fn titles(&self) -> (SharedString, SharedString) {
+        let (title, subtitle): (&str, String) = match self.step {
+            Step::ServerPicker => (
+                "Choose a server",
+                "Kizuna runs on your team's own server.".into(),
+            ),
+            Step::SignIn => return self.sign_in_titles(),
+            Step::Join => return self.join_titles(),
+            Step::FirstRun if self.adding => (
+                "Add a workspace",
+                "Make another workspace, or join one. Esc goes back.".into(),
+            ),
+            Step::FirstRun => (
+                "Get started",
+                "Make a workspace for your team, or join one.".into(),
+            ),
+        };
+        (title.to_owned().into(), subtitle.into())
+    }
 }
 
 impl Render for Onboarding {
@@ -860,34 +800,26 @@ impl Render for Onboarding {
             let first = self.first_control(cx);
             cx.defer_in(window, move |_, window, cx| window.focus(&first, cx));
         }
-        let (title, subtitle) = match self.step {
-            Step::ServerPicker => ("Choose a server", "Kizuna runs on your team's own server."),
-            Step::LogIn => ("Log in", "Welcome back."),
-            Step::SignUp => (
-                "Create your account",
-                "A username and a PIN is all it takes.",
-            ),
-            Step::LockedOut => ("Too many tries", "Your account is safe."),
-            Step::FirstRun if self.adding => (
-                "Add a workspace",
-                "Make another workspace, or join one. Esc goes back.",
-            ),
-            Step::FirstRun => (
-                "Get started",
-                "Make a workspace for your team, or join one.",
-            ),
-        };
+        let (title, subtitle) = self.titles();
         let body = match self.step {
             Step::ServerPicker => self.server_picker(&theme, cx).into_any_element(),
-            Step::LogIn => self.log_in_form(&theme, cx).into_any_element(),
-            Step::SignUp => self.sign_up_form(&theme, cx).into_any_element(),
-            Step::LockedOut => self.locked_out(&theme, cx).into_any_element(),
+            Step::SignIn => self.sign_in_screen(&theme, cx).into_any_element(),
+            Step::Join => self.join_screen(&theme, cx).into_any_element(),
             Step::FirstRun => self.first_run(&theme, cx).into_any_element(),
         };
+        // The same words again get a no-break space, so they are said again.
+        let announcement = self.announcement.as_ref().map(|a| {
+            let text = if a.serial.is_multiple_of(2) {
+                format!("{}\u{a0}", a.text)
+            } else {
+                a.text.to_string()
+            };
+            a11y::live_region("announcement", text, a.urgent)
+        });
         let card = card::floating(&theme)
             .id("onboarding-card")
             .role(Role::Main)
-            .aria_label(title)
+            .aria_label(title.clone())
             .w_full()
             .max_w(px(440.0))
             .child(
@@ -922,6 +854,7 @@ impl Render for Onboarding {
             .key_context("Onboarding")
             .track_focus(&self.root)
             .debug_selector(|| "onboarding".into())
+            .relative()
             .size_full()
             .overflow_y_scroll()
             .flex()
@@ -936,6 +869,7 @@ impl Render for Onboarding {
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrev, window, cx| window.focus_prev(cx))
             .on_action(cx.listener(|view, _: &Dismiss, window, cx| view.dismiss(window, cx)))
+            .children(announcement)
             .child(
                 div()
                     .flex()
@@ -965,222 +899,4 @@ pub fn show_state(state: screen::ScreenState, cx: &mut App) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use gpui::{KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
-
-    fn open(cx: &mut TestAppContext, step: Step) -> (Entity<Onboarding>, &mut VisualTestContext) {
-        cx.update(kizuna_ui_kit::init);
-        let (view, cx) = cx.add_window_view(move |window, cx| Onboarding::at(step, window, cx));
-        cx.run_until_parked();
-        (view, cx)
-    }
-
-    fn focused(cx: &mut VisualTestContext) -> String {
-        cx.update(|window, cx| focus::focused_name(window, cx))
-            .map_or_else(|| "nothing".into(), |n| n.to_string())
-    }
-
-    fn step(view: &Entity<Onboarding>, cx: &mut VisualTestContext) -> Step {
-        view.read_with(cx, |v, _| v.step())
-    }
-
-    /// Enter / Space click on key-up, so send both halves.
-    fn press(cx: &mut VisualTestContext, key: &'static str) {
-        cx.simulate_keystrokes(key);
-        cx.simulate_event(KeyUpEvent {
-            keystroke: Keystroke::parse(key).unwrap(),
-        });
-        cx.run_until_parked();
-    }
-
-    fn type_in(cx: &mut VisualTestContext, text: &str) {
-        cx.simulate_input(text);
-        cx.run_until_parked();
-    }
-
-    fn tab_to(cx: &mut VisualTestContext, name: &str) {
-        for _ in 0..30 {
-            cx.simulate_keystrokes("tab");
-            cx.run_until_parked();
-            if focused(cx) == name {
-                return;
-            }
-        }
-        panic!("never reached {name}");
-    }
-
-    #[gpui::test]
-    fn the_whole_flow_works_by_keyboard(cx: &mut TestAppContext) {
-        let (view, cx) = open(cx, Step::ServerPicker);
-        assert_eq!(focused(cx), "option:This computer", "starts on the list");
-        // The unreachable server says so instead of continuing.
-        cx.simulate_keystrokes("end");
-        press(cx, "enter");
-        assert_eq!(step(&view, cx), Step::ServerPicker);
-        assert!(view.read_with(cx, |v, _| v.server_error.is_some()));
-        cx.simulate_keystrokes("up");
-        press(cx, "enter");
-        assert_eq!(step(&view, cx), Step::LogIn);
-        assert_eq!(focused(cx), "field:Username");
-
-        // To sign up and back with Esc.
-        tab_to(cx, "link:Create an account");
-        press(cx, "enter");
-        assert_eq!(step(&view, cx), Step::SignUp);
-        assert_eq!(focused(cx), "field:Username");
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
-        assert_eq!(step(&view, cx), Step::ServerPicker);
-
-        // Log in with the mock PIN: Enter in the PIN field submits.
-        press(cx, "enter");
-        type_in(cx, "mei.chen");
-        cx.simulate_keystrokes("tab");
-        type_in(cx, MOCK_PIN);
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert_eq!(step(&view, cx), Step::FirstRun);
-        assert_eq!(focused(cx), "field:Workspace name");
-
-        // Create a workspace: done.
-        let done = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let seen = done.clone();
-        cx.update(|_, cx| {
-            cx.subscribe(&view, move |_, event: &OnboardingEvent, _| {
-                *seen.borrow_mut() = Some(event.clone());
-            })
-            .detach();
-        });
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert!(done.borrow().is_none(), "a name is needed");
-        type_in(cx, "Design guild");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert_eq!(
-            *done.borrow(),
-            Some(OnboardingEvent::Done {
-                workspace: "Design guild".into()
-            })
-        );
-    }
-
-    #[gpui::test]
-    fn five_wrong_pins_lock_the_account_for_fifteen_minutes(cx: &mut TestAppContext) {
-        let (view, cx) = open(cx, Step::LogIn);
-        type_in(cx, "mei.chen");
-        for tries_left in (1..rules::MAX_ATTEMPTS).rev() {
-            cx.update(|window, cx| {
-                let pin = view.read(cx).login_pin.read(cx).focus_handle().clone();
-                window.focus(&pin, cx);
-            });
-            type_in(cx, "111222");
-            cx.simulate_keystrokes("enter");
-            cx.run_until_parked();
-            let error = view
-                .read_with(cx, |v, _| v.login_error.clone())
-                .expect("error");
-            assert!(error.contains(&format!("{tries_left} tr")), "{error}");
-        }
-        cx.update(|window, cx| {
-            let pin = view.read(cx).login_pin.read(cx).focus_handle().clone();
-            window.focus(&pin, cx);
-        });
-        type_in(cx, "111222");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert_eq!(step(&view, cx), Step::LockedOut);
-        assert_eq!(focused(cx), "button:Back to servers");
-        assert_eq!(
-            view.read_with(cx, |v, _| v.remaining()),
-            rules::LOCKOUT_SECS
-        );
-        cx.executor().advance_clock(Duration::from_secs(61));
-        cx.run_until_parked();
-        assert_eq!(
-            view.read_with(cx, |v, _| v.remaining()),
-            rules::LOCKOUT_SECS - 61
-        );
-        cx.executor()
-            .advance_clock(Duration::from_secs(rules::LOCKOUT_SECS));
-        cx.run_until_parked();
-        assert_eq!(step(&view, cx), Step::LogIn, "unlocked: back to log in");
-    }
-
-    #[gpui::test]
-    fn sign_up_ticks_the_pin_rules_and_checks_both_pins(cx: &mut TestAppContext) {
-        let (view, cx) = open(cx, Step::SignUp);
-        type_in(cx, "Mei");
-        cx.simulate_keystrokes("tab");
-        type_in(cx, "123456");
-        cx.simulate_keystrokes("tab");
-        type_in(cx, "123456");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert_eq!(step(&view, cx), Step::SignUp, "bad username and a sequence");
-        let errors = |view: &Entity<Onboarding>, cx: &mut VisualTestContext| {
-            view.read_with(cx, |v, cx| {
-                [&v.signup_user, &v.signup_pin, &v.signup_confirm]
-                    .map(|f| f.read(cx).error().is_some())
-            })
-        };
-        assert_eq!(errors(&view, cx), [true, true, false]);
-
-        // Fix them: a good PIN, then a mismatched confirmation.
-        cx.update(|window, cx| {
-            let v = view.read(cx);
-            let fields = [
-                v.signup_user.clone(),
-                v.signup_pin.clone(),
-                v.signup_confirm.clone(),
-            ];
-            for f in &fields {
-                f.update(cx, |f, cx| f.update_editor(cx, |e| e.clear()));
-            }
-            let user = fields[0].read(cx).focus_handle().clone();
-            window.focus(&user, cx);
-        });
-        type_in(cx, "mei.chen");
-        cx.simulate_keystrokes("tab");
-        type_in(cx, "402917");
-        cx.simulate_keystrokes("tab");
-        type_in(cx, "402918");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert_eq!(errors(&view, cx), [false, false, true]);
-        cx.simulate_keystrokes("backspace");
-        type_in(cx, "7");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert_eq!(step(&view, cx), Step::FirstRun);
-    }
-
-    #[gpui::test]
-    fn added_servers_join_the_list(cx: &mut TestAppContext) {
-        let (view, cx) = open(cx, Step::ServerPicker);
-        tab_to(cx, "field:Server address");
-        type_in(cx, "chat");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert!(view.read_with(cx, |v, cx| v.add_server.read(cx).error().is_some()));
-        cx.simulate_keystrokes("secondary-a backspace");
-        type_in(cx, "https://kizuna.example.com");
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
-        assert_eq!(
-            focused(cx),
-            "option:kizuna.example.com",
-            "the new server, selected"
-        );
-        assert_eq!(view.read_with(cx, |v, _| v.servers.len()), 4);
-    }
-
-    #[test]
-    fn every_step_is_a_screen_once() {
-        let mut ids: Vec<_> = Step::ALL.iter().map(|s| s.screen().id).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), SCREENS.len());
-    }
-}
+mod tests;

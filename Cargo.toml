@@ -107,6 +107,9 @@ getrandom = "0.3"
 
 # ── general
 anyhow = "1"
+# QR codes for enrolment links (onboarding, slice 3.2): the module grid only,
+# drawn as GPUI quads; no `image` or other renderers.
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
 # Deflate (pure Rust; already in the tree through png): fonts and licence
 # texts are packed at build time and unpacked when used.
 flate2 = "1.1"

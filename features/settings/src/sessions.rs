@@ -19,6 +19,8 @@ use kizuna_ui_kit::list_item::{Density, list_item};
 use kizuna_ui_kit::overlay::{Dialog, DialogAction, DialogEvent, Kind, Shape, Slot};
 use kizuna_ui_kit::{ActiveTheme, card, heading, media, screen, status, text};
 
+use kizuna_client_core::mock::IDENTITY_HOST;
+
 use crate::common::{self, stop};
 use crate::mock::{self, Session};
 
@@ -87,7 +89,7 @@ impl SessionSettings {
             move |window, cx| {
                 let d = Dialog::new("Revoke this session?", Shape::Centre, cx)
                     .body(format!(
-                        "{} ({}, {}) will be signed out at once. Signing in there again needs your PIN.",
+                        "{} ({}, {}) will be signed out at once. Signing in there again needs your passkey or password at {IDENTITY_HOST}.",
                         s.device, s.app, s.place
                     ))
                     .action(
@@ -268,7 +270,10 @@ impl Render for SessionSettings {
                             "sessions-group",
                             "Where you're signed in",
                             Some(
-                                "Revoke anything you don't recognise, then change your PIN.".into(),
+                                format!(
+                                    "Revoke anything you don't recognise, then change your password or remove the passkey in your account at {IDENTITY_HOST}."
+                                )
+                                .into(),
                             ),
                             &theme,
                         )

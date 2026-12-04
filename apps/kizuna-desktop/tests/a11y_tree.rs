@@ -79,12 +79,6 @@ fn normalise(outline: &str, screen: &str) -> String {
         {
             line.replace_range(start + 9..start + end, "W × H");
         }
-        // The lock-out countdown ticks while the snapshot is taken.
-        if let Some(start) = line.find("\"Try again in ")
-            && let Some(end) = line[start + 1..].find('"')
-        {
-            line.replace_range(start + 14..start + 1 + end, "<m:ss>");
-        }
         if let Some(start) = line.find("Label \"").filter(|_| licences)
             && line[start..].contains(" components · ")
         {

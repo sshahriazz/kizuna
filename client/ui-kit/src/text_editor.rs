@@ -997,7 +997,7 @@ pub struct TextEditor {
     /// No border, fill or focus glow of its own: the view around it draws
     /// the frame (the message composer's card).
     frameless: bool,
-    /// Masked, unreadable by screen readers, never copied (PINs).
+    /// Masked, unreadable by screen readers, never copied (a token or key).
     secret: bool,
 }
 
@@ -1053,7 +1053,7 @@ impl TextEditor {
         Self::new(Config::SINGLE_LINE, label, cx)
     }
 
-    /// A one-line secret (a PIN): each character shows as `•`, screen
+    /// A one-line secret (a token or key): each character shows as `•`, screen
     /// readers hear it as a password field without its text, and it can't
     /// be copied or cut. Enter submits.
     pub fn secret(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
@@ -2500,7 +2500,7 @@ mod tests {
 
     #[gpui::test]
     fn secret_fields_hide_their_text_and_never_copy_it(cx: &mut TestAppContext) {
-        let (view, cx) = open(cx, |cx| TextEditor::secret("PIN", cx));
+        let (view, cx) = open(cx, |cx| TextEditor::secret("Token", cx));
         cx.simulate_input("4071");
         assert_eq!(
             cx.update(|_, cx| view.read(cx).editor().plain_text()),

@@ -1,9 +1,0 @@
-Window "Kizuna"
-  Label "Kizuna"
-  Label "Chat that respects your time"
-  Main "Too many tries"
-    Heading "Too many tries" · level 1
-    Label "Your account is safe."
-    Status "After 5 wrong PINs in a row, this account is locked for 15 minutes to keep it safe."
-    Label "Try again in <m:ss>"
-    Button "Back to servers" · focusable

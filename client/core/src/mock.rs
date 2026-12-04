@@ -358,7 +358,13 @@ pub struct Server {
     pub name: &'static str,
     pub url: &'static str,
     pub health: Health,
+    /// Its identity server (Kanidm, ADR 027): where people sign in, in
+    /// their browser, with a passkey or password.
+    pub identity: &'static str,
 }
+
+/// The identity server of the account the mock app is signed in to.
+pub const IDENTITY_HOST: &str = "idm.example.org";
 
 /// Servers the app knows (example addresses, never real ones).
 pub const SERVERS: [Server; 3] = [
@@ -366,16 +372,19 @@ pub const SERVERS: [Server; 3] = [
         name: "This computer",
         url: "http://127.0.0.1:7400",
         health: Health::Reachable { rtt_ms: 2 },
+        identity: "localhost:8443",
     },
     Server {
         name: "Team server",
         url: "https://chat.example.org",
         health: Health::Reachable { rtt_ms: 38 },
+        identity: IDENTITY_HOST,
     },
     Server {
         name: "Old staging",
         url: "https://staging.example.net",
         health: Health::Unreachable,
+        identity: "idm.staging.example.net",
     },
 ];
 

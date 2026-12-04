@@ -1,5 +1,5 @@
 //! Forms (slice 1.10): a visible label over each field, a hint under it, and
-//! a checklist of rules that tick as people type (a new PIN's rules).
+//! a checklist of rules that tick as people type (a new channel name's rules).
 //!
 //! The visible label repeats the field's accessible name (set when the
 //! [`crate::TextEditor`] is made), so screen readers read it once, on the

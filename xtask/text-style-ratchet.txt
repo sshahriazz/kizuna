@@ -7,6 +7,6 @@ kizuna-feature-admin 7
 kizuna-feature-agents 1
 kizuna-feature-messaging 21
 kizuna-feature-notifications 5
-kizuna-feature-onboarding 5
+kizuna-feature-onboarding 4
 kizuna-feature-overlays 3
 kizuna-feature-settings 1

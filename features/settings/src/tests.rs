@@ -581,19 +581,19 @@ fn security_activity_filters_and_advises(cx: &mut TestAppContext) {
     key(cx, "down");
     press(cx, "enter");
     let kinds: Vec<_> = view.read_with(cx, |v, _| v.shown().iter().map(|e| e.kind).collect());
-    assert_eq!(kinds, [mock::EventKind::FailedPin; 2]);
-    assert_eq!(focused(cx), "button:Show: Failed PIN attempts");
+    assert_eq!(kinds, [mock::EventKind::FailedSignIn; 2]);
+    assert_eq!(focused(cx), "button:Show: Failed sign-ins");
 
     tab(cx);
-    assert_eq!(focused(cx), "event:3 failed PIN attempts");
+    assert_eq!(focused(cx), "event:3 failed sign-ins");
     key(cx, "down");
-    assert_eq!(focused(cx), "event:1 failed PIN attempt");
+    assert_eq!(focused(cx), "event:1 failed sign-in");
     press(cx, "enter");
     assert!(view.read_with(cx, |v, _| v.dialog_open()));
     assert_eq!(focused(cx), "button:Got it");
     press(cx, "enter");
     assert!(!view.read_with(cx, |v, _| v.dialog_open()));
-    assert_eq!(focused(cx), "event:1 failed PIN attempt");
+    assert_eq!(focused(cx), "event:1 failed sign-in");
     tab(cx);
     assert_eq!(focused(cx), "button:This wasn't me");
     press(cx, "enter");

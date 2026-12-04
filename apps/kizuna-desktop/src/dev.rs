@@ -11,12 +11,18 @@
 //! - **Screen state**: *Follow the connection* (the default), or force
 //!   loading, empty, populated, error, offline, reconnecting or permission
 //!   denied on every screen at once (`ui-kit::screen::set_state`).
+//! - **Sign-in outcome**: what the mock browser does after onboarding's
+//!   "Sign in" (no browser opens): succeeds after 1.5 s (the default), is
+//!   cancelled in the browser, fails (can't reach the identity server, the
+//!   sign-in expired, the account is turned off) or never returns, so the
+//!   screen keeps waiting (`kizuna_feature_onboarding::set_sign_in_outcome`).
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, Menu, MenuItem as OsMenuItem, ParentElement, Render, Role,
     StatefulInteractiveElement, Styled, Subscription, Window, actions, div, px,
 };
+use kizuna_feature_onboarding::{Failure, SignInOutcome, set_sign_in_outcome, sign_in_outcome};
 use kizuna_session::{Network, Simulation};
 use kizuna_ui_kit::focus::Step;
 use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
@@ -60,7 +66,19 @@ actions!(
         /// Simulate failing commands.
         NetworkFlaky,
         /// Simulate a server restart.
-        RestartServer
+        RestartServer,
+        /// The next sign-in succeeds.
+        SignInSucceeds,
+        /// The next sign-in is cancelled in the browser.
+        SignInCancelled,
+        /// The next sign-in can't reach the identity server.
+        SignInUnreachable,
+        /// The next sign-in expires.
+        SignInExpired,
+        /// The next sign-in finds the account turned off.
+        SignInDisabled,
+        /// The next sign-in never comes back from the browser.
+        SignInNeverReturns
     ]
 );
 
@@ -113,6 +131,24 @@ pub fn install(cx: &mut App) {
         simulate(Simulation::Network(Network::Flaky), cx);
     });
     cx.on_action(|_: &RestartServer, cx: &mut App| simulate(Simulation::RestartServer, cx));
+    cx.on_action(|_: &SignInSucceeds, cx: &mut App| {
+        set_sign_in_outcome(SignInOutcome::Succeed, cx);
+    });
+    cx.on_action(|_: &SignInCancelled, cx: &mut App| {
+        set_sign_in_outcome(SignInOutcome::Cancel, cx);
+    });
+    cx.on_action(|_: &SignInUnreachable, cx: &mut App| {
+        set_sign_in_outcome(SignInOutcome::Fail(Failure::Unreachable), cx);
+    });
+    cx.on_action(|_: &SignInExpired, cx: &mut App| {
+        set_sign_in_outcome(SignInOutcome::Fail(Failure::Expired), cx);
+    });
+    cx.on_action(|_: &SignInDisabled, cx: &mut App| {
+        set_sign_in_outcome(SignInOutcome::Fail(Failure::Disabled), cx);
+    });
+    cx.on_action(|_: &SignInNeverReturns, cx: &mut App| {
+        set_sign_in_outcome(SignInOutcome::NeverReturns, cx);
+    });
 }
 
 /// The menu bar's Developer menu.
@@ -150,6 +186,20 @@ pub fn menu() -> Menu {
                 ],
                 disabled: false,
             }),
+            OsMenuItem::submenu(Menu {
+                name: "Sign-in Outcome".into(),
+                items: vec![
+                    OsMenuItem::action("Succeeds (after 1.5 s)", SignInSucceeds),
+                    OsMenuItem::action("Cancelled in the Browser", SignInCancelled),
+                    OsMenuItem::separator(),
+                    OsMenuItem::action("Fails: Can't Reach the Identity Server", SignInUnreachable),
+                    OsMenuItem::action("Fails: the Sign-in Expired", SignInExpired),
+                    OsMenuItem::action("Fails: the Account Is Turned Off", SignInDisabled),
+                    OsMenuItem::separator(),
+                    OsMenuItem::action("Never Returns (Keeps Waiting)", SignInNeverReturns),
+                ],
+                disabled: false,
+            }),
         ],
         disabled: false,
     }
@@ -161,6 +211,7 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
     let now = screen::state(cx);
     let forced = screen::forced(cx);
     let network = kizuna_session::session(cx).map(|s| s.read(cx).network());
+    let sign_in = sign_in_outcome(cx);
     let mut states =
         vec![MenuItem::new("dev:state:follow", "Follow the connection").checked(forced.is_none())];
     states.extend(ScreenState::ALL.iter().map(|s| {
@@ -193,6 +244,18 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
             })
             .group(DEVELOPER)
             .submenu(states),
+        MenuItem::new("dev:sign-in", "Sign-in outcome")
+            .detail(sign_in.label())
+            .group(DEVELOPER)
+            .submenu(
+                SignInOutcome::ALL
+                    .iter()
+                    .map(|o| {
+                        MenuItem::new(format!("dev:sign-in:{}", o.id()), o.label())
+                            .checked(sign_in == *o)
+                    })
+                    .collect(),
+            ),
     ]
 }
 
@@ -205,6 +268,10 @@ pub fn pick(id: &str, cx: &mut App) -> bool {
     } else if let Some(state) = id.strip_prefix("dev:state:") {
         if let Some(s) = ScreenState::ALL.iter().find(|s| s.id() == state) {
             screen::set_state(*s, cx);
+        }
+    } else if let Some(outcome) = id.strip_prefix("dev:sign-in:") {
+        if let Some(o) = SignInOutcome::ALL.iter().find(|o| o.id() == outcome) {
+            set_sign_in_outcome(*o, cx);
         }
     } else if let Some(network) = id.strip_prefix("dev:network:") {
         if let Some(n) = Network::ALL.iter().find(|n| n.id() == network) {

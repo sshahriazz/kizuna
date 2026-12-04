@@ -82,18 +82,18 @@ pub const SESSIONS: [Session; 5] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventKind {
     SignedIn,
-    PinChanged,
+    MethodChanged,
     NewDevice,
-    FailedPin,
+    FailedSignIn,
     SessionRevoked,
 }
 
 impl EventKind {
     pub const ALL: [Self; 5] = [
         Self::SignedIn,
-        Self::PinChanged,
+        Self::MethodChanged,
         Self::NewDevice,
-        Self::FailedPin,
+        Self::FailedSignIn,
         Self::SessionRevoked,
     ];
 
@@ -102,9 +102,9 @@ impl EventKind {
     pub fn plural(self) -> &'static str {
         match self {
             Self::SignedIn => "Sign-ins",
-            Self::PinChanged => "PIN changes",
+            Self::MethodChanged => "Sign-in method changes",
             Self::NewDevice => "New devices",
-            Self::FailedPin => "Failed PIN attempts",
+            Self::FailedSignIn => "Failed sign-ins",
             Self::SessionRevoked => "Revoked sessions",
         }
     }
@@ -113,9 +113,9 @@ impl EventKind {
     pub fn id(self) -> &'static str {
         match self {
             Self::SignedIn => "signed-in",
-            Self::PinChanged => "pin-changed",
+            Self::MethodChanged => "method-changed",
             Self::NewDevice => "new-device",
-            Self::FailedPin => "failed-pin",
+            Self::FailedSignIn => "failed-sign-in",
             Self::SessionRevoked => "session-revoked",
         }
     }
@@ -156,8 +156,8 @@ pub const SECURITY_EVENTS: [SecurityEvent; 8] = [
         "Lagos, Nigeria",
     ),
     event(
-        EventKind::FailedPin,
-        "3 failed PIN attempts",
+        EventKind::FailedSignIn,
+        "3 failed sign-ins",
         "Yesterday at 23:41",
         "Unknown Windows device",
         "Rotterdam, Netherlands",
@@ -177,8 +177,8 @@ pub const SECURITY_EVENTS: [SecurityEvent; 8] = [
         "Lagos, Nigeria",
     ),
     event(
-        EventKind::PinChanged,
-        "PIN changed",
+        EventKind::MethodChanged,
+        "Passkey added",
         "21 November at 09:30",
         "MacBook Pro",
         "Lagos, Nigeria",
@@ -191,8 +191,8 @@ pub const SECURITY_EVENTS: [SecurityEvent; 8] = [
         "Nairobi, Kenya",
     ),
     event(
-        EventKind::FailedPin,
-        "1 failed PIN attempt",
+        EventKind::FailedSignIn,
+        "1 failed sign-in",
         "12 November at 14:53",
         "Pixel 8",
         "Nairobi, Kenya",
