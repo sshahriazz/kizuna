@@ -1,0 +1,281 @@
+//! Rate limits at the gateway (slice 2.3; docs/02 §8): token buckets
+//! (governor's GCRA), checked before any work.
+//!
+//! - **Per session and command class**: each session has its own bucket per
+//!   class ([`CLASSES`]); past it, the command is answered `RATE_LIMITED`
+//!   with `retry_after_ms` and nothing runs. Per-principal buckets join
+//!   with sign-in (3.1); until then sessions are anonymous.
+//! - **Per connection**: frames of any kind ([`FRAMES`]); a client past
+//!   it is flooding, and the socket closes.
+//! - **Per IP address**: new connections per minute and open sessions
+//!   (`[gateway]`), answered HTTP 429 before the upgrade.
+//!
+//! One client over its limits never slows anyone else: every bucket is its
+//! own, and a refused command costs a reply, nothing more.
+
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use axum::http::HeaderMap;
+use governor::clock::{Clock as _, DefaultClock};
+use governor::{DefaultDirectRateLimiter, DefaultKeyedRateLimiter, Quota, RateLimiter};
+
+/// A command class and its per-session bucket.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Class {
+    /// A name from code (a metric attribute; never the client's text).
+    pub name: &'static str,
+    pub per_second: u32,
+    pub burst: u32,
+}
+
+/// The classes, by command type prefix (first match wins); [`OTHER`] for
+/// the rest. Commands arrive with their slices; their classes are here
+/// already so the limits are one table.
+pub const CLASSES: [(&str, Class); 5] = [
+    (
+        "gateway.ping",
+        Class {
+            name: "ping",
+            per_second: 1,
+            burst: 5,
+        },
+    ),
+    (
+        "messaging.send",
+        Class {
+            name: "send",
+            per_second: 5,
+            burst: 10,
+        },
+    ),
+    (
+        "messaging.edit",
+        Class {
+            name: "edit",
+            per_second: 2,
+            burst: 5,
+        },
+    ),
+    (
+        "messaging.typing",
+        Class {
+            name: "typing",
+            per_second: 1,
+            burst: 3,
+        },
+    ),
+    (
+        "search.",
+        Class {
+            name: "search",
+            per_second: 1,
+            burst: 3,
+        },
+    ),
+];
+
+/// Every other command.
+pub const OTHER: Class = Class {
+    name: "other",
+    per_second: 10,
+    burst: 20,
+};
+
+/// Frames of any kind on one connection (heartbeats, commands, garbage).
+pub const FRAMES: Class = Class {
+    name: "frames",
+    per_second: 30,
+    burst: 60,
+};
+
+/// The class of command `type`.
+#[must_use]
+pub fn class_of(command_type: &str) -> &'static Class {
+    CLASSES
+        .iter()
+        .find(|(prefix, _)| command_type.starts_with(prefix))
+        .map_or(&OTHER, |(_, class)| class)
+}
+
+fn nonzero(n: u32) -> NonZeroU32 {
+    NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN)
+}
+
+fn bucket(class: &Class) -> DefaultDirectRateLimiter {
+    RateLimiter::direct(
+        Quota::per_second(nonzero(class.per_second)).allow_burst(nonzero(class.burst)),
+    )
+}
+
+/// One session's buckets.
+pub struct SessionLimits {
+    commands: HashMap<&'static str, DefaultDirectRateLimiter>,
+    frames: DefaultDirectRateLimiter,
+}
+
+impl Default for SessionLimits {
+    fn default() -> Self {
+        Self {
+            commands: HashMap::new(),
+            frames: bucket(&FRAMES),
+        }
+    }
+}
+
+impl SessionLimits {
+    /// Takes one command of `class`; `Err(wait)` when over the limit.
+    ///
+    /// # Errors
+    /// How long until the next one would pass.
+    pub fn command(&mut self, class: &'static Class) -> Result<(), Duration> {
+        self.commands
+            .entry(class.name)
+            .or_insert_with(|| bucket(class))
+            .check()
+            .map_err(|not_until| not_until.wait_time_from(DefaultClock::default().now()))
+    }
+
+    /// Takes one frame; false when the connection is flooding.
+    #[must_use]
+    pub fn frame(&self) -> bool {
+        self.frames.check().is_ok()
+    }
+}
+
+/// New connections per IP address.
+pub struct IpLimits {
+    connects: DefaultKeyedRateLimiter<IpAddr>,
+    checks: AtomicU64,
+}
+
+impl IpLimits {
+    #[must_use]
+    pub fn new(per_minute: u32, burst: u32) -> Self {
+        Self {
+            connects: RateLimiter::keyed(
+                Quota::per_minute(nonzero(per_minute)).allow_burst(nonzero(burst)),
+            ),
+            checks: AtomicU64::new(0),
+        }
+    }
+
+    /// Takes one connection from `ip`.
+    ///
+    /// # Errors
+    /// How long until `ip` may connect again.
+    pub fn connect(&self, ip: IpAddr) -> Result<(), Duration> {
+        // Forget idle addresses now and then, so the table stays small.
+        if self.checks.fetch_add(1, Ordering::Relaxed) % 4096 == 4095 {
+            self.connects.retain_recent();
+        }
+        self.connects
+            .check_key(&ip)
+            .map_err(|not_until| not_until.wait_time_from(DefaultClock::default().now()))
+    }
+}
+
+/// The client's address: the last value of `header` when one is configured
+/// and parses (the proxy in front appends it), else the TCP peer.
+#[must_use]
+pub fn client_ip(peer: SocketAddr, headers: &HeaderMap, header: Option<&str>) -> IpAddr {
+    header
+        .and_then(|name| headers.get_all(name).iter().next_back())
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.rsplit(',').next())
+        .and_then(|last| last.trim().parse().ok())
+        .unwrap_or_else(|| peer.ip())
+}
+
+/// Milliseconds for the wire, rounded up (never 0 while limited).
+#[must_use]
+pub fn retry_ms(wait: Duration) -> u32 {
+    u32::try_from(wait.as_millis().max(1)).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classes_come_from_the_type_prefix() {
+        assert_eq!(class_of("gateway.ping").name, "ping");
+        assert_eq!(class_of("messaging.send").name, "send");
+        assert_eq!(class_of("search.messages").name, "search");
+        assert_eq!(class_of("whatever").name, "other");
+        assert_eq!(class_of("").name, "other");
+    }
+
+    #[test]
+    fn a_session_is_limited_per_class_and_classes_are_separate() {
+        let mut limits = SessionLimits::default();
+        let ping = class_of("gateway.ping");
+        for _ in 0..ping.burst {
+            assert!(limits.command(ping).is_ok());
+        }
+        let wait = limits.command(ping).unwrap_err();
+        assert!(
+            wait > Duration::ZERO && wait <= Duration::from_secs(1),
+            "{wait:?}"
+        );
+        // Another class still has its whole bucket.
+        assert!(limits.command(class_of("messaging.send")).is_ok());
+        // And another session is untouched.
+        assert!(SessionLimits::default().command(ping).is_ok());
+    }
+
+    #[test]
+    fn a_flooding_connection_runs_out_of_frames() {
+        let limits = SessionLimits::default();
+        let passed = (0..FRAMES.burst * 2).filter(|_| limits.frame()).count();
+        assert!(passed >= FRAMES.burst as usize && passed < (FRAMES.burst * 2) as usize);
+    }
+
+    #[test]
+    fn connects_are_limited_per_ip() {
+        let limits = IpLimits::new(60, 2);
+        let a: IpAddr = "203.0.113.1".parse().unwrap();
+        let b: IpAddr = "203.0.113.2".parse().unwrap();
+        assert!(limits.connect(a).is_ok() && limits.connect(a).is_ok());
+        assert!(limits.connect(a).is_err());
+        assert!(limits.connect(b).is_ok(), "another address is unaffected");
+    }
+
+    #[test]
+    fn the_client_ip_comes_from_the_configured_header_only() {
+        let peer: SocketAddr = "10.0.0.9:5555".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert("cf-connecting-ip", "198.51.100.7".parse().unwrap());
+        headers.insert("x-forwarded-for", "1.1.1.1, 198.51.100.8".parse().unwrap());
+        assert_eq!(client_ip(peer, &headers, None), peer.ip(), "not trusted");
+        assert_eq!(
+            client_ip(peer, &headers, Some("cf-connecting-ip")).to_string(),
+            "198.51.100.7"
+        );
+        assert_eq!(
+            client_ip(peer, &headers, Some("x-forwarded-for")).to_string(),
+            "198.51.100.8",
+            "the last hop"
+        );
+        assert_eq!(
+            client_ip(peer, &headers, Some("x-real-ip")),
+            peer.ip(),
+            "absent"
+        );
+        headers.insert("x-real-ip", "not an ip".parse().unwrap());
+        assert_eq!(
+            client_ip(peer, &headers, Some("x-real-ip")),
+            peer.ip(),
+            "garbage"
+        );
+    }
+
+    #[test]
+    fn retry_is_never_zero() {
+        assert_eq!(retry_ms(Duration::ZERO), 1);
+        assert_eq!(retry_ms(Duration::from_millis(1500)), 1500);
+    }
+}

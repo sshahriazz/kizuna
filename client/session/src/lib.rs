@@ -1,11 +1,15 @@
 //! The connection to the server as GPUI state (software design §6.1,
 //! "Stores"; slice 1.11).
 //!
-//! [`Session`] owns the app's [`Backend`] (the simulated [`MockBackend`]
-//! until the live one exists) and drives it from GPUI timers: it polls when
-//! the backend says something is due, applies what happened and tells the
-//! views ([`SessionEvent`]). Views send commands through it and match the
+//! [`Session`] owns the app's [`Backend`] and drives it from GPUI: it polls
+//! when the backend says something is due (a timer) or has news (the live
+//! connection's frames), applies what happened and tells the views
+//! ([`SessionEvent`]). Views send commands through it and match the
 //! replies by [`CommandId`].
+//!
+//! The backend is the simulated [`MockBackend`] ([`init_mock`]), or, when a
+//! server is configured, the real connection with the mock answering what
+//! the server can't yet ([`init_live`], slice 2.3).
 //!
 //! It also keeps the rest of the UI in step with the connection:
 //!
@@ -16,16 +20,19 @@
 //!   as a live region by the app): offline, connection lost, back online,
 //!   and what views add with [`Session::announce`] (a message that couldn't
 //!   be sent).
-//! - **The status bar** reads [`Session::status`], what is waiting to send
-//!   and the round trip.
+//! - **The status bar** reads [`Session::status`], what is waiting to send,
+//!   the round trip and, after a command was refused for going too fast,
+//!   the "Slow down" countdown ([`Session::slow_down`]).
+//! - **A build too old** for the server hears [`SessionEvent::UpdateRequired`]
+//!   (the app shows its update screen).
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::{
-    Backend, BackendError, Command, CommandId, Event, MockBackend, Network, Reply, Simulation,
-    Status,
+    Backend, BackendError, Command, CommandId, Event, HybridBackend, LiveBackend, MockBackend,
+    Network, Reply, ServerInfo, Simulation, Status,
 };
 use kizuna_ui_kit::screen::{self, ScreenState};
 
@@ -38,6 +45,14 @@ pub enum SessionEvent {
     Queued(CommandId),
     /// The server answered.
     Reply(CommandId, Result<Reply, BackendError>),
+    /// A connection opened: who the server is.
+    Welcome(ServerInfo),
+    /// The server won't accept this build; it stops connecting until
+    /// [`Session::retry_now`].
+    UpdateRequired {
+        min_client_version: String,
+        release_url: String,
+    },
 }
 
 /// Something screen readers should hear now.
@@ -66,6 +81,17 @@ pub struct Session {
     network: Network,
     /// Wakes the session when the backend next has something.
     driver: Option<Task<()>>,
+    /// Wakes the session when the live connection has news.
+    listener: Option<Task<()>>,
+    /// Who the server is (live, once connected).
+    server: Option<ServerInfo>,
+    /// The real server, not the simulation (Developer → Network faults
+    /// don't apply).
+    live: bool,
+    /// Refused for going too fast: nothing more until then.
+    slow_until: Option<Instant>,
+    /// Redraws the "Slow down" countdown each second.
+    slow_ticker: Option<Task<()>>,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -78,11 +104,24 @@ impl Global for Current {}
 pub fn init(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
     let session = cx.new(|cx| {
         let mut s = Session::new(backend);
+        s.listen(cx);
         s.pump(cx);
         s
     });
     cx.set_global(Current(session.clone()));
     session
+}
+
+/// Starts the app's session on the server at `base_url` (`http(s)://…`),
+/// connecting now; the mock answers what the server can't yet.
+///
+/// # Errors
+/// `base_url` is not a server address, or the connection can't start.
+pub fn init_live(base_url: &str, cx: &mut App) -> Result<Entity<Session>, String> {
+    let live = LiveBackend::start(base_url)?;
+    let session = init(Box::new(HybridBackend::new(live)), cx);
+    session.update(cx, |s, _| s.live = true);
+    Ok(session)
 }
 
 /// Starts the app's session on the simulated server, connecting now.
@@ -120,7 +159,41 @@ impl Session {
             announcement: None,
             network: Network::Normal,
             driver: None,
+            listener: None,
+            server: None,
+            live: false,
+            slow_until: None,
+            slow_ticker: None,
         }
+    }
+
+    /// Talking to a real server (else the simulation).
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+
+    /// Who the server said it is when the connection last opened.
+    #[must_use]
+    pub fn server(&self) -> Option<&ServerInfo> {
+        self.server.as_ref()
+    }
+
+    /// How long until commands may go again, after one was refused for
+    /// going too fast (`None`: they may now).
+    #[must_use]
+    pub fn slow_down(&self, now: Instant) -> Option<Duration> {
+        self.slow_until
+            .map(|until| until.saturating_duration_since(now))
+            .filter(|left| !left.is_zero())
+    }
+
+    /// Connect now instead of waiting for the next attempt (Retry; also
+    /// after "Update required", to ask again).
+    pub fn retry_now(&mut self, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        self.backend.retry_now(now);
+        self.pump(cx);
     }
 
     /// The connection now.
@@ -190,6 +263,20 @@ impl Session {
         cx.notify();
     }
 
+    /// Polls whenever the backend says it has news (a live connection).
+    fn listen(&mut self, cx: &mut Context<Self>) {
+        self.listener = self.backend.news().map(|news| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    news.notified().await;
+                    if this.update(cx, |s, cx| s.pump(cx)).is_err() {
+                        return;
+                    }
+                }
+            })
+        });
+    }
+
     /// Applies what the backend has up to now, then sleeps until it next
     /// has something.
     fn pump(&mut self, cx: &mut Context<Self>) {
@@ -212,17 +299,73 @@ impl Session {
             Event::Queued(id) => {
                 self.queued.insert(*id);
             }
-            Event::Reply(id, _) => {
+            Event::Reply(id, result) => {
                 self.pending.remove(id);
                 self.queued.remove(id);
+                if let Err(BackendError::RateLimited { retry_after }) = result {
+                    self.slowed(*retry_after, cx);
+                }
             }
+            Event::Welcome(info) => self.server = Some(info.clone()),
+            Event::UpdateRequired { .. } => {}
         }
         cx.emit(match event {
             Event::Status(s) => SessionEvent::Status(s),
             Event::Queued(id) => SessionEvent::Queued(id),
             Event::Reply(id, r) => SessionEvent::Reply(id, r),
+            Event::Welcome(info) => SessionEvent::Welcome(info),
+            Event::UpdateRequired {
+                min_client_version,
+                release_url,
+            } => SessionEvent::UpdateRequired {
+                min_client_version,
+                release_url,
+            },
         });
         cx.notify();
+    }
+
+    /// A command was refused for going too fast: say so once, and count
+    /// down until commands may go again.
+    fn slowed(&mut self, retry_after: Duration, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let already = self.slow_down(now).is_some();
+        let until = now + retry_after;
+        self.slow_until = Some(self.slow_until.map_or(until, |u| u.max(until)));
+        if !already {
+            let secs = seconds(retry_after);
+            let unit = if secs == 1 { "second" } else { "seconds" };
+            self.announce(
+                format!("Slow down. You can send again in {secs} {unit}."),
+                true,
+                cx,
+            );
+        }
+        self.slow_ticker = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let left = this
+                    .update(cx, |s, cx| {
+                        let now = cx.background_executor().now();
+                        cx.notify();
+                        let left = s.slow_down(now);
+                        if left.is_none() {
+                            s.slow_until = None;
+                        }
+                        left
+                    })
+                    .ok()
+                    .flatten();
+                let Some(left) = left else { return };
+                // Wake as the shown second changes.
+                let step = Duration::from_nanos(u64::from(left.subsec_nanos()));
+                let step = if step.is_zero() {
+                    Duration::from_secs(1)
+                } else {
+                    step
+                };
+                cx.background_executor().timer(step).await;
+            }
+        }));
     }
 
     fn status_changed(&mut self, status: Status, cx: &mut Context<Self>) {
@@ -276,6 +419,12 @@ pub fn screen_state(status: Status, was_down: bool) -> ScreenState {
         Status::Connecting if was_down => ScreenState::Reconnecting,
         Status::Connecting | Status::Connected { .. } => ScreenState::Populated,
     }
+}
+
+/// Whole seconds left, rounded up (what a countdown shows).
+#[must_use]
+pub fn seconds(left: Duration) -> u64 {
+    left.as_secs() + u64::from(left.subsec_nanos() > 0)
 }
 
 /// The connection in words: the status bar's pill.

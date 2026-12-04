@@ -74,6 +74,8 @@ actions!(
         NetworkFlaky,
         /// Simulate a server restart.
         RestartServer,
+        /// Use up the posting allowance ("Slow down").
+        HitRateLimit,
         /// The next sign-in succeeds.
         SignInSucceeds,
         /// The next sign-in is cancelled in the browser.
@@ -164,6 +166,7 @@ pub fn install(cx: &mut App) {
         simulate(Simulation::Network(Network::Flaky), cx);
     });
     cx.on_action(|_: &RestartServer, cx: &mut App| simulate(Simulation::RestartServer, cx));
+    cx.on_action(|_: &HitRateLimit, cx: &mut App| simulate(Simulation::RateLimit, cx));
     cx.on_action(|_: &SignInSucceeds, cx: &mut App| {
         set_sign_in_outcome(SignInOutcome::Succeed, cx);
     });
@@ -203,6 +206,7 @@ pub fn menu() -> Menu {
                 disabled: false,
             }),
             OsMenuItem::action("Restart Server", RestartServer),
+            OsMenuItem::action("Hit the Rate Limit", HitRateLimit),
             OsMenuItem::separator(),
             OsMenuItem::submenu(Menu {
                 name: "Screen State".into(),
@@ -254,6 +258,9 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
     let now = screen::state(cx);
     let forced = screen::forced(cx);
     let network = kizuna_session::session(cx).map(|s| s.read(cx).network());
+    // A real server: the network is the real one (only the posting limit,
+    // still the simulated server's, can be hit).
+    let live = kizuna_session::session(cx).is_some_and(|s| s.read(cx).is_live());
     let sign_in = sign_in_outcome(cx);
     let launch_now = launch::outcome(cx);
     let mut states =
@@ -268,8 +275,13 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
             .keys(registry::display(cx, "dev.go-to-screen"))
             .group(DEVELOPER),
         MenuItem::new("dev:network", "Network")
-            .detail(network.unwrap_or_default().label())
+            .detail(if live {
+                "The real one"
+            } else {
+                network.unwrap_or_default().label()
+            })
             .group(DEVELOPER)
+            .disabled(live)
             .submenu(
                 Network::ALL
                     .iter()
@@ -279,7 +291,10 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
                     })
                     .collect(),
             ),
-        MenuItem::new("dev:restart", "Restart server").group(DEVELOPER),
+        MenuItem::new("dev:restart", "Restart server")
+            .group(DEVELOPER)
+            .disabled(live),
+        MenuItem::new("dev:rate-limit", "Hit the rate limit").group(DEVELOPER),
         MenuItem::new("dev:state", "Screen state")
             .detail(if forced.is_some() {
                 now.label()
@@ -319,6 +334,8 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
 pub fn pick(id: &str, cx: &mut App) -> bool {
     if id == "dev:restart" {
         simulate(Simulation::RestartServer, cx);
+    } else if id == "dev:rate-limit" {
+        simulate(Simulation::RateLimit, cx);
     } else if id == "dev:state:follow" {
         screen::follow_connection(cx);
     } else if let Some(state) = id.strip_prefix("dev:state:") {

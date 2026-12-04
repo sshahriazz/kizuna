@@ -314,6 +314,7 @@ mod navigation {
 
     /// The wheel over the picker's list scrolls the list (a scroll area
     /// inside a dialog), and nothing behind the dialog.
+    #[cfg(feature = "dev-tools")]
     #[gpui::test]
     fn the_wheel_scrolls_a_list_inside_a_dialog(cx: &mut TestAppContext) {
         cx.update(|cx| {

@@ -1,7 +1,7 @@
 {
   "version": 8,
   "title": "Kizuna · Runtime",
-  "description": "The server's small runtime (slice 2.1): long-lived tasks, circuit breakers, the handler watchdog, queues and hubs. Defined in deploy/openobserve/dashboards/runtime.json and applied by `kizuna doctor --apply-observability`; edits made in the UI are overwritten.",
+  "description": "The server's small runtime (slice 2.1): long-lived tasks, circuit breakers, the handler watchdog, queues and hubs; and the WebSocket gateway (slice 2.3): sessions, handshakes, closes and rate limits. Defined in deploy/openobserve/dashboards/runtime.json and applied by `kizuna doctor --apply-observability`; edits made in the UI are overwritten.",
   "defaultDatetimeDuration": {
     "type": "relative",
     "relativeTimePeriod": "1h",
@@ -385,6 +385,170 @@
             "w": 96,
             "h": 12,
             "i": 9
+          }
+        },
+        {
+          "id": "gateway_sessions",
+          "type": "line",
+          "title": "Open sessions",
+          "description": "WebSocket sessions open on each node (anonymous until sign-in, slice 3.1). [gateway] max_sessions caps it; past it, clients are told to come back later.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum(kizuna_gateway_sessions)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_gateway_sessions",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "sessions"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 76,
+            "w": 48,
+            "h": 16,
+            "i": 10
+          }
+        },
+        {
+          "id": "gateway_handshakes",
+          "type": "line",
+          "title": "Handshakes by outcome (per 5 min)",
+          "description": "welcome; update_required (a build below [clients] min_version); refused, timeout (no Hello in 5 s); draining, full (told to come back later).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (outcome) (increase(kizuna_gateway_handshakes[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_gateway_handshakes",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{outcome}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 76,
+            "w": 48,
+            "h": 16,
+            "i": 11
+          }
+        },
+        {
+          "id": "gateway_closed",
+          "type": "line",
+          "title": "Sessions ended, by reason (per 5 min)",
+          "description": "client (closed or the network went), idle (no heartbeat for 2½ intervals), flood (too many frames), protocol (a bad frame), operator (kizuna ops close-session), draining.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (reason) (increase(kizuna_gateway_closed[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_gateway_closed",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{reason}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 92,
+            "w": 48,
+            "h": 16,
+            "i": 12
+          }
+        },
+        {
+          "id": "gateway_rate_limited",
+          "type": "line",
+          "title": "Rate-limited, by class (per 5 min)",
+          "description": "Commands answered RATE_LIMITED, by command class; ip_connects and ip_sessions: connections refused with HTTP 429 before the upgrade.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (class) (increase(kizuna_gateway_rate_limited[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_gateway_rate_limited",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{class}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 92,
+            "w": 48,
+            "h": 16,
+            "i": 13
           }
         }
       ]

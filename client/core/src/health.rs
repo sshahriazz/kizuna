@@ -80,6 +80,19 @@ pub fn server_url_from_env() -> String {
         .unwrap_or_else(|| default_server_url().to_owned())
 }
 
+/// The server the app was told to talk to: `KIZUNA_SERVER_URL`, else the
+/// one a dev or prod release was built for; `None` for a plain local build
+/// (it runs on the simulated server, slice 2.3).
+#[must_use]
+pub fn configured_server_url() -> Option<String> {
+    std::env::var("KIZUNA_SERVER_URL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            Some(kizuna_build_info::DEFAULT_SERVER_URL.to_owned()).filter(|s| !s.is_empty())
+        })
+}
+
 /// The server this build was made for (a dev or prod release), else
 /// [`DEFAULT_SERVER_URL`] (a local server).
 #[must_use]

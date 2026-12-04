@@ -141,3 +141,51 @@ fn announcements_count(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!((a.serial, a.urgent), (2, true));
 }
+
+/// Refused for going too fast: screen readers hear it once, and the
+/// countdown runs until commands may go again.
+#[gpui::test]
+fn going_too_fast_says_slow_down_and_counts_down(cx: &mut TestAppContext) {
+    let session = start(cx);
+    wait(cx, 300);
+    assert!(session.update(cx, |s, cx| s.simulate(Simulation::RateLimit, cx)));
+    let id = session.update(cx, |s, cx| s.send(post(), cx));
+    let replies = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = replies.clone();
+    let _sub = cx.update(|cx| {
+        cx.subscribe(&session, move |_, event: &SessionEvent, _| {
+            seen.borrow_mut().push(event.clone());
+        })
+    });
+    wait(cx, 20);
+    assert!(matches!(
+        replies.borrow().as_slice(),
+        [SessionEvent::Reply(got, Err(BackendError::RateLimited { .. }))] if *got == id
+    ));
+    assert_eq!(
+        said(&session, cx).as_deref(),
+        Some("Slow down. You can send again in 5 seconds.")
+    );
+    let left = |cx: &mut TestAppContext| {
+        session.read_with(cx, |s, cx| s.slow_down(cx.background_executor().now()))
+    };
+    assert_eq!(left(cx).map(seconds), Some(5));
+
+    // A second refusal while slowed isn't announced again.
+    session.update(cx, |s, cx| s.send(post(), cx));
+    wait(cx, 20);
+    let serial = session.read_with(cx, |s, _| s.announcement().map(|a| a.serial));
+    assert_eq!(serial, Some(1));
+
+    wait(cx, 2000);
+    assert_eq!(left(cx).map(seconds), Some(3));
+    wait(cx, 3000);
+    assert_eq!(left(cx), None);
+}
+
+#[test]
+fn countdowns_round_up() {
+    assert_eq!(seconds(Duration::from_millis(4001)), 5);
+    assert_eq!(seconds(Duration::from_secs(4)), 4);
+    assert_eq!(seconds(Duration::ZERO), 0);
+}

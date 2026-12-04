@@ -142,6 +142,7 @@ pub const SCREENS: [ScreenInfo; 5] = [
             "Status bar › connection pill",
             "Status bar › RTT",
             "Status bar › sync state",
+            "Status bar › slow down",
         ],
         path: "Along the bottom of the window",
     },

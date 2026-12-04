@@ -6,6 +6,10 @@
 //! ops tree`), can read it; every read is logged. It works while
 //! OpenObserve is down: it reads the kernel's in-process state.
 //!
+//! Slice 2.3 adds the gateway's sessions: `GET /opsz/sessions` (`kizuna ops
+//! sessions`) and `POST /opsz/sessions/{id}/close` (`kizuna ops
+//! close-session`, which makes that app reconnect).
+//!
 //! `/opsz` is the kernel's [`OpsTree`] as JSON. It is not a public contract:
 //! only the `kizuna` binary reads it, and the CLI in the container is the
 //! same build as the server in it.
@@ -15,28 +19,145 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use axum::extract::{ConnectInfo, State};
-use axum::routing::get;
+use axum::extract::{ConnectInfo, Path, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use kizuna_kernel::tree::{BreakerInfo, TaskInfo};
 use kizuna_kernel::{BreakerState, OpsTree, TaskState, Tree};
 
+use crate::gateway::registry::{SessionInfo, Sessions};
+
 /// The kernel's live state.
 pub const OPS_PATH: &str = "/opsz";
 
+/// The gateway's open sessions.
+pub const SESSIONS_PATH: &str = "/opsz/sessions";
+
+#[derive(Clone)]
+struct OpsState {
+    tree: Tree,
+    sessions: Sessions,
+}
+
 /// The admin listener's routes.
-pub fn router(tree: Tree) -> Router {
+pub fn router(tree: Tree, sessions: Sessions) -> Router {
     Router::new()
         .route(OPS_PATH, get(ops_tree))
-        .with_state(tree)
+        .route(SESSIONS_PATH, get(list_sessions))
+        .route("/opsz/sessions/{id}/close", post(close_session))
+        .with_state(OpsState { tree, sessions })
 }
 
 async fn ops_tree(
-    State(tree): State<Tree>,
+    State(state): State<OpsState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
 ) -> Json<OpsTree> {
     tracing::info!(peer = %peer, path = OPS_PATH, "operator read the ops tree");
-    Json(tree.snapshot())
+    Json(state.tree.snapshot())
+}
+
+async fn list_sessions(
+    State(state): State<OpsState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+) -> Json<Vec<SessionInfo>> {
+    tracing::info!(peer = %peer, path = SESSIONS_PATH, "operator listed the sessions");
+    Json(state.sessions.list())
+}
+
+async fn close_session(
+    State(state): State<OpsState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(id): Path<String>,
+) -> StatusCode {
+    let Ok(id) = uuid::Uuid::parse_str(&id) else {
+        return StatusCode::BAD_REQUEST;
+    };
+    let closed = state.sessions.close(id);
+    tracing::warn!(peer = %peer, session = %id, closed, "operator closed a session");
+    if closed {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+fn admin_client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(2))
+        // Loopback only: never through a proxy from the environment.
+        .no_proxy()
+        .build()
+        .context("building HTTP client")
+}
+
+fn unreachable(admin: SocketAddr) -> String {
+    format!("no kizuna node at {admin} (is `kizuna serve` running here? set --admin)")
+}
+
+/// `kizuna ops sessions`: the node's open sessions, oldest first.
+pub async fn print_sessions(admin: SocketAddr, json: bool) -> Result<bool> {
+    let url = format!("http://{admin}{SESSIONS_PATH}");
+    let sessions: Vec<SessionInfo> = admin_client()?
+        .get(&url)
+        .send()
+        .await
+        .with_context(|| unreachable(admin))?
+        .error_for_status()
+        .with_context(|| format!("reading {url}"))?
+        .json()
+        .await
+        .with_context(|| format!("decoding {url}"))?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&sessions).context("encoding the sessions")?
+        );
+    } else {
+        print!("{}", render_sessions(&sessions));
+    }
+    Ok(true)
+}
+
+/// `kizuna ops close-session <id>`: closes one session (its app reconnects).
+pub async fn close(admin: SocketAddr, id: &str) -> Result<bool> {
+    let url = format!("http://{admin}/opsz/sessions/{id}/close");
+    let status = admin_client()?
+        .post(&url)
+        .send()
+        .await
+        .with_context(|| unreachable(admin))?
+        .status();
+    match status {
+        reqwest::StatusCode::NO_CONTENT => {
+            println!("closed session {id}; its app reconnects");
+            Ok(true)
+        }
+        reqwest::StatusCode::NOT_FOUND => {
+            println!("no open session {id}");
+            Ok(false)
+        }
+        reqwest::StatusCode::BAD_REQUEST => anyhow::bail!("{id} is not a session id"),
+        other => anyhow::bail!("{url} answered {other}"),
+    }
+}
+
+/// The sessions as `kizuna ops sessions` prints them.
+#[must_use]
+pub fn render_sessions(sessions: &[SessionInfo]) -> String {
+    let mut out = format!("{} open session(s)\n", sessions.len());
+    for s in sessions {
+        let _ = writeln!(
+            out,
+            "  {}  {:<15} {:<12} {:<8} open {}",
+            s.id,
+            s.ip,
+            s.client_version,
+            s.platform,
+            duration(s.age_ms)
+        );
+    }
+    out
 }
 
 /// `kizuna ops tree`: reads `/opsz` from the node at `admin` and prints it.
@@ -55,16 +176,12 @@ pub async fn print_tree(admin: SocketAddr, json: bool) -> Result<bool> {
 }
 
 async fn fetch(admin: SocketAddr) -> Result<OpsTree> {
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(2))
-        // Loopback only: never through a proxy from the environment.
-        .no_proxy()
-        .build()
-        .context("building HTTP client")?;
     let url = format!("http://{admin}{OPS_PATH}");
-    let response = http.get(&url).send().await.with_context(|| {
-        format!("no kizuna node at {admin} (is `kizuna serve` running here? set --admin)")
-    })?;
+    let response = admin_client()?
+        .get(&url)
+        .send()
+        .await
+        .with_context(|| unreachable(admin))?;
     let response = response
         .error_for_status()
         .with_context(|| format!("reading {url}"))?;
@@ -294,7 +411,7 @@ breaker open (dependency failing; calls fail fast): nats
             .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000))))
             .body(Body::empty())
             .unwrap();
-        let response = router(kernel.tree().clone())
+        let response = router(kernel.tree().clone(), Sessions::default())
             .oneshot(request)
             .await
             .unwrap();
@@ -303,5 +420,54 @@ breaker open (dependency failing; calls fail fast): nats
         let tree: OpsTree = serde_json::from_slice(&body).unwrap();
         assert_eq!(tree.breakers[0].name, "postgres");
         assert_eq!(tree.breakers[0].state, BreakerState::Closed);
+    }
+
+    #[tokio::test]
+    async fn operators_list_and_close_sessions() {
+        let kernel = kizuna_kernel::Kernel::start();
+        let sessions = Sessions::default();
+        let (registered, mut closed) =
+            sessions.register("203.0.113.9".parse().unwrap(), "0.1.0", "macos");
+        let app = router(kernel.tree().clone(), sessions.clone());
+        let peer = ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000)));
+        let call = |method: &str, path: String| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .extension(peer)
+                .body(Body::empty())
+                .unwrap()
+        };
+
+        let response = app
+            .clone()
+            .oneshot(call("GET", SESSIONS_PATH.to_owned()))
+            .await
+            .unwrap();
+        let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        let list: Vec<SessionInfo> = serde_json::from_slice(&body).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(
+            (list[0].ip.as_str(), list[0].platform.as_str()),
+            ("203.0.113.9", "macos")
+        );
+        assert!(render_sessions(&list).starts_with("1 open session(s)\n"));
+
+        let close = |id: String| call("POST", format!("/opsz/sessions/{id}/close"));
+        let status = |r: axum::response::Response| r.status();
+        let id = registered.id().to_string();
+        assert_eq!(
+            status(app.clone().oneshot(close(id.clone())).await.unwrap()),
+            StatusCode::NO_CONTENT
+        );
+        assert!(closed.try_recv().is_ok(), "the session was told");
+        assert_eq!(
+            status(app.clone().oneshot(close(id)).await.unwrap()),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            status(app.oneshot(close("nope".into())).await.unwrap()),
+            StatusCode::BAD_REQUEST
+        );
     }
 }

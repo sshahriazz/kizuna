@@ -343,10 +343,12 @@ fn report(result: Result<String>, ok: &mut bool) {
 mod tests {
     use super::*;
 
-    /// The metric streams the kernel exports (OpenObserve turns `.` into `_`).
+    /// The metric streams the kernel and the gateway export (OpenObserve
+    /// turns `.` into `_`).
     fn kernel_streams() -> Vec<String> {
         kizuna_kernel::METRICS
             .iter()
+            .chain(crate::gateway::metrics::METRICS.iter())
             .map(|m| m.replace('.', "_"))
             .collect()
     }

@@ -963,11 +963,31 @@ pub fn shortcuts() -> Vec<Shortcut> {
     list
 }
 
-/// Theme, fonts and every shortcut (kit + app) bound from the registry.
+/// Theme, fonts and every shortcut (kit + app) bound from the registry,
+/// on the simulated server (tests, the Gallery).
 pub fn init(cx: &mut App) {
+    init_with_server(None, cx);
+}
+
+/// [`init`], connecting to `server` (`http(s)://…`) when there is one
+/// (slice 2.3): the real connection, with the simulated server answering
+/// what the server can't yet. Without one, the simulated server
+/// (Developer → Network).
+pub fn init_with_server(server: Option<&str>, cx: &mut App) {
     kizuna_ui_kit::init(cx);
-    // No live backend yet: the simulated server (Developer → Network).
-    kizuna_session::init_mock(cx);
+    let live = server.and_then(|url| match kizuna_session::init_live(url, cx) {
+        Ok(session) => {
+            log::info!("connecting to {url}");
+            Some(session)
+        }
+        Err(e) => {
+            log::warn!("can't connect to {url} ({e}); using the simulated server");
+            None
+        }
+    });
+    if live.is_none() {
+        kizuna_session::init_mock(cx);
+    }
     kizuna_feature_people::init(cx);
     #[cfg(feature = "dev-tools")]
     dev::install(cx);
@@ -1003,7 +1023,10 @@ pub fn run() {
             eprintln!("kizuna-desktop: cannot render text (GPUI text system missing); exiting");
             std::process::exit(1);
         }
-        init(cx);
+        init_with_server(
+            kizuna_client_core::health::configured_server_url().as_deref(),
+            cx,
+        );
         if let Some(outcome) = launch_outcome {
             launch::set_outcome(outcome, cx);
         }
@@ -1121,13 +1144,18 @@ pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
     let main = cx.open_window(options, move |window, cx| {
         cx.new(|cx| app_view::AppView::launching(prefs, signed_in, window, cx))
     })?;
-    check_version(main, cx);
+    // A live connection says whether it accepts this build itself.
+    let live = kizuna_session::session(cx).is_some_and(|s| s.read(cx).is_live());
+    if !live {
+        check_version(main, cx);
+    }
     Ok(())
 }
 
-/// Says hello to the server's gateway once (slice 2.2): if it won't accept
-/// this build, the main window shows "Update Kizuna". No server, or any
-/// other answer, changes nothing (the app works on what it has).
+/// Says hello to the server's gateway once (slice 2.2) when on the
+/// simulated server: if it won't accept this build, the main window shows
+/// "Update Kizuna". No server, or any other answer, changes nothing (the
+/// app works on what it has).
 fn check_version(main: gpui::WindowHandle<app_view::AppView>, cx: &mut App) {
     let url = server_url_from_env();
     cx.spawn(async move |cx| {

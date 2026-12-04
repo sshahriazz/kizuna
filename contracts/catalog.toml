@@ -1930,7 +1930,7 @@ purpose = "GET /diagz: versions, uptime, CPU/RSS, environment, the last trace id
 name = "infra.gateway"
 context = "infra"
 slice = "2.2"
-purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited, UpdateRequired), carrying every command, reply and event. 2.2: the version handshake only (Hello → Welcome or UpdateRequired, then close); 2.3 keeps it open as the session"
+purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited, UpdateRequired), carrying every command, reply and event. 2.2: the version handshake (Hello → Welcome or UpdateRequired). 2.3: kept open as the session (anonymous until 3.1): heartbeats both ways, gateway.ping, RATE_LIMITED per session and command class, HTTP 429 per IP before the upgrade, Control.Reconnect when draining; commands the server lacks answer UNAVAILABLE (the desktop's mock answers them meanwhile)"
 protocol = true
 
 [[endpoint]]

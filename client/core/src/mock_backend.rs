@@ -13,6 +13,10 @@
 //!   (1 s, 2 s, 4 s… up to 30 s) until the server is up again, after
 //!   [`RESTART_DOWN`]. Commands in flight when it dropped are sent again
 //!   (their ids are idempotency keys).
+//! - **Rate limits:** like the server's `send` class (slice 2.3), posts
+//!   past [`SEND_BURST`] at once, then [`SEND_PER_SECOND`], are refused
+//!   with `RateLimited`. *Hit the rate limit* uses up the allowance for
+//!   [`RATE_LIMIT_FOR`].
 
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -31,6 +35,13 @@ pub const FLAKY_EVERY: u64 = 3;
 pub const RESTART_DOWN: Duration = Duration::from_millis(2500);
 /// The longest wait between reconnect attempts.
 pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
+/// Posts allowed at once (the server's `send` class,
+/// `apps/kizuna/src/gateway/limits.rs`)…
+pub const SEND_BURST: u32 = 10;
+/// …and per second after that.
+pub const SEND_PER_SECOND: u32 = 5;
+/// *Hit the rate limit* refuses posts this long.
+pub const RATE_LIMIT_FOR: Duration = Duration::from_secs(5);
 
 /// The network the mock simulates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -78,6 +89,39 @@ impl Network {
 pub enum Simulation {
     Network(Network),
     RestartServer,
+    /// Use up the posting allowance (posts are refused for a while).
+    RateLimit,
+}
+
+/// A token bucket on the mock's clock (GCRA: the theoretical arrival time),
+/// so it stays deterministic.
+#[derive(Debug, Default)]
+struct Bucket {
+    tat: Option<Instant>,
+}
+
+impl Bucket {
+    const EVERY: Duration = Duration::from_millis(1000 / SEND_PER_SECOND as u64);
+
+    fn tolerance() -> Duration {
+        Self::EVERY * (SEND_BURST - 1)
+    }
+
+    /// Takes one at `now`; `Err(wait)` when over the limit.
+    fn take(&mut self, now: Instant) -> Result<(), Duration> {
+        let tat = self.tat.map_or(now, |t| t.max(now));
+        let ahead = tat.saturating_duration_since(now);
+        if ahead > Self::tolerance() {
+            return Err(ahead - Self::tolerance());
+        }
+        self.tat = Some(tat + Self::EVERY);
+        Ok(())
+    }
+
+    /// Full: nothing passes for `for_`.
+    fn exhaust(&mut self, now: Instant, for_: Duration) {
+        self.tat = Some(now + Self::tolerance() + for_);
+    }
 }
 
 /// A command on its way: its answer arrives at `due`.
@@ -109,6 +153,8 @@ pub struct MockBackend {
     /// Where each post went: sent again (its id is the idempotency key),
     /// it gets the same answer and isn't posted twice.
     posted: HashMap<CommandId, u64>,
+    /// The posting allowance.
+    sends: Bucket,
 }
 
 impl MockBackend {
@@ -127,6 +173,7 @@ impl MockBackend {
             dispatched: 0,
             seq: 1000,
             posted: HashMap::new(),
+            sends: Bucket::default(),
         }
     }
 
@@ -163,7 +210,13 @@ impl MockBackend {
     fn dispatch(&mut self, id: CommandId, command: Command, now: Instant) {
         self.dispatched += 1;
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
-        let result = if fails {
+        let limited = match command {
+            Command::Post { .. } => self.sends.take(now).err(),
+            Command::Ping => None,
+        };
+        let result = if let Some(retry_after) = limited {
+            Err(BackendError::RateLimited { retry_after })
+        } else if fails {
             Err(BackendError::Server(
                 "The server couldn't take it just now.".into(),
             ))
@@ -292,6 +345,7 @@ impl Backend for MockBackend {
                     self.set_status(Status::Connected { rtt: network.rtt() });
                 }
             }
+            Simulation::RateLimit => self.sends.exhaust(now, RATE_LIMIT_FOR),
             Simulation::RestartServer => {
                 if self.network == Network::Offline {
                     return true;
@@ -438,6 +492,63 @@ mod tests {
             [Event::Reply(id, Ok(Reply::Posted { seq: 1001 }))],
             "answered once"
         );
+    }
+
+    #[test]
+    fn posts_past_the_send_limit_are_refused_with_a_wait() {
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        let ids: Vec<_> = (0..=SEND_BURST)
+            .map(|i| b.send(post(&i.to_string()), t))
+            .collect();
+        let replies = b.poll(t + BASE_RTT);
+        let limited: Vec<_> = replies
+            .iter()
+            .filter_map(|e| match e {
+                Event::Reply(id, Err(BackendError::RateLimited { retry_after })) => {
+                    Some((*id, *retry_after))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            limited,
+            [(ids[SEND_BURST as usize], ms(200))],
+            "the 11th waits 200 ms"
+        );
+        // 200 ms later one more goes through.
+        let later = t + ms(200);
+        let id = b.send(post("later"), later);
+        assert_eq!(
+            b.poll(later + BASE_RTT),
+            [Event::Reply(id, Ok(Reply::Posted { seq: 1011 }))]
+        );
+        // Pings are never limited by posts.
+        let ping = b.send(Command::Ping, later);
+        assert_eq!(
+            b.poll(later + BASE_RTT),
+            [Event::Reply(ping, Ok(Reply::Pong))]
+        );
+    }
+
+    #[test]
+    fn hitting_the_rate_limit_refuses_posts_for_a_while() {
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        assert!(b.simulate(Simulation::RateLimit, t));
+        let id = b.send(post("too soon"), t);
+        assert_eq!(
+            b.poll(t + BASE_RTT),
+            [Event::Reply(
+                id,
+                Err(BackendError::RateLimited {
+                    retry_after: RATE_LIMIT_FOR
+                })
+            )]
+        );
+        let after = t + RATE_LIMIT_FOR;
+        let id = b.send(post("fine now"), after);
+        assert!(matches!(b.poll(after + BASE_RTT)[..], [Event::Reply(i, Ok(_))] if i == id));
     }
 
     #[test]

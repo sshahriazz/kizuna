@@ -1,6 +1,7 @@
 //! The status bar along the foot of the window: the connection (a pill:
-//! connecting, connected, reconnecting, offline), its round trip, and
-//! whether every change is synced. Screen readers can read it as one
+//! connecting, connected, reconnecting, offline), its round trip, whether
+//! every change is synced and, after the server refused something for
+//! going too fast, "Slow down" with the seconds left (slice 2.3). Screen readers can read it as one
 //! status line, and hear each change of the connection from the live
 //! region next to it (the session's announcement, slice 1.11).
 //!
@@ -25,13 +26,15 @@ pub const HEIGHT: f32 = 24.0;
 pub use kizuna_ui_kit::badge::Tone;
 
 /// What the bar says: the pill, the round trip in ms (if connected), the
-/// sync state and the dot.
+/// sync state, the dot, and the seconds until commands may go again (if
+/// rate-limited).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parts {
     pub pill: String,
     pub rtt: Option<u128>,
     pub sync: String,
     pub tone: Tone,
+    pub slow_down: Option<u64>,
 }
 
 /// What a forced screen state would show (Developer → Screen state).
@@ -53,13 +56,15 @@ pub fn forced_parts(state: ScreenState) -> Parts {
         rtt,
         sync: sync.into(),
         tone,
+        slow_down: None,
     }
 }
 
 /// What the connection shows: `waiting` commands in the outbox, `sending`
-/// sent and not yet answered.
+/// sent and not yet answered, `slow_down` seconds until commands may go
+/// again.
 #[must_use]
-pub fn live_parts(status: Status, waiting: usize, sending: usize) -> Parts {
+pub fn live_parts(status: Status, waiting: usize, sending: usize, slow_down: Option<u64>) -> Parts {
     let tone = match status {
         Status::Connected { .. } => Tone::Good,
         Status::Offline => Tone::Danger,
@@ -80,6 +85,7 @@ pub fn live_parts(status: Status, waiting: usize, sending: usize) -> Parts {
         rtt,
         sync,
         tone,
+        slow_down,
     }
 }
 
@@ -92,7 +98,10 @@ pub fn parts(cx: &App) -> Parts {
     match kizuna_session::session(cx) {
         Some(s) => {
             let s = s.read(cx);
-            live_parts(s.status(), s.waiting(), s.unanswered())
+            let slow_down = s
+                .slow_down(cx.background_executor().now())
+                .map(kizuna_session::seconds);
+            live_parts(s.status(), s.waiting(), s.unanswered(), slow_down)
         }
         None => forced_parts(ScreenState::Populated),
     }
@@ -105,12 +114,18 @@ pub fn status_bar(theme: &Theme, cx: &App) -> impl IntoElement + use<> {
         rtt,
         sync,
         tone,
+        slow_down,
     } = parts(cx);
     let rtt_text = rtt.map(|ms| format!("{ms} ms"));
-    let label = match &rtt_text {
+    let slow_text = slow_down.map(|secs| format!("Slow down · {secs} s"));
+    let mut label = match &rtt_text {
         Some(rtt) => format!("{pill}, round trip {rtt}. {sync}."),
         None => format!("{pill}. {sync}."),
     };
+    if let Some(secs) = slow_down {
+        let unit = if secs == 1 { "second" } else { "seconds" };
+        label.push_str(&format!(" Slow down: you can send again in {secs} {unit}."));
+    }
     // What screen readers hear when the connection changes (the same words
     // again get a no-break space, so they are said again).
     let announcement = kizuna_session::session(cx).and_then(|s| {
@@ -155,7 +170,20 @@ pub fn status_bar(theme: &Theme, cx: &App) -> impl IntoElement + use<> {
                 )
                 .children(rtt_text.map(|rtt| a11y::text("rtt", rtt))),
         )
-        .child(a11y::text("sync", sync))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(space::S2))
+                .children(slow_text.map(|text| {
+                    badge::status(text.clone(), Tone::Warning, theme)
+                        .id("slow-down")
+                        .debug_selector(|| "status-bar.slow-down".into())
+                        .role(Role::Label)
+                        .aria_label(text)
+                }))
+                .child(a11y::text("sync", sync)),
+        )
 }
 
 #[cfg(test)]
@@ -170,16 +198,18 @@ mod tests {
             rtt: Duration::from_millis(12),
         };
         assert_eq!(
-            live_parts(connected, 0, 0),
+            live_parts(connected, 0, 0, None),
             Parts {
                 pill: "Connected".into(),
                 rtt: Some(12),
                 sync: "All changes synced".into(),
                 tone: Tone::Good,
+                slow_down: None,
             }
         );
-        assert_eq!(live_parts(connected, 0, 1).sync, "Sending…");
-        let offline = live_parts(Status::Offline, 2, 2);
+        assert_eq!(live_parts(connected, 0, 0, Some(4)).slow_down, Some(4));
+        assert_eq!(live_parts(connected, 0, 1, None).sync, "Sending…");
+        let offline = live_parts(Status::Offline, 2, 2, None);
         assert_eq!(
             (offline.rtt, offline.tone),
             (None, Tone::Danger),
@@ -190,7 +220,7 @@ mod tests {
             attempt: 3,
             retry_at: Instant::now(),
         };
-        assert_eq!(live_parts(retry, 0, 0).pill, "Reconnecting (try 3)…");
+        assert_eq!(live_parts(retry, 0, 0, None).pill, "Reconnecting (try 3)…");
     }
 
     #[test]

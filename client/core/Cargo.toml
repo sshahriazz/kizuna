@@ -14,6 +14,12 @@ kizuna-contract-envelope.workspace = true
 kizuna-contract-health.workspace = true
 # The gateway handshake (slice 2.2): tungstenite over our own rustls stream.
 rustls = { workspace = true, features = ["ring", "tls12"] }
+# The live connection (slice 2.3) runs on its own Tokio thread.
+fastrand.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
+tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros"] }
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
 # Small state kept between runs (slice 1.9).
 serde.workspace = true
 serde_json.workspace = true

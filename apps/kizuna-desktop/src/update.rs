@@ -59,12 +59,19 @@ impl UpdateNotice {
             Handshake::UpdateRequired {
                 min_client_version,
                 release_url,
-            } => Some(Self {
-                current: kizuna_build_info::RELEASE.to_owned(),
-                required: min_client_version.clone(),
-                release_url: release_url.clone(),
-            }),
+            } => Some(Self::required(min_client_version, release_url)),
             _ => None,
+        }
+    }
+
+    /// This build needs `min_client_version` or later (from the live
+    /// connection's `Control.UpdateRequired`, slice 2.3).
+    #[must_use]
+    pub fn required(min_client_version: &str, release_url: &str) -> Self {
+        Self {
+            current: kizuna_build_info::RELEASE.to_owned(),
+            required: min_client_version.to_owned(),
+            release_url: release_url.to_owned(),
         }
     }
 

@@ -15,6 +15,7 @@ anyhow.workspace = true
 async-nats.workspace = true
 axum.workspace = true
 clap = { workspace = true, features = ["env"] }
+governor.workspace = true
 kizuna-build-info.workspace = true
 kizuna-config.workspace = true
 kizuna-contract-envelope.workspace = true
@@ -29,10 +30,12 @@ redis.workspace = true
 reqwest.workspace = true
 rustls = { workspace = true, features = ["aws_lc_rs"] }
 semver.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true

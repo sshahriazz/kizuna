@@ -4,12 +4,17 @@
 //! [`prefs`] (small state kept between runs, such as pane sizes); slice 1.10
 //! adds [`rules`] (what forms and screens share, such as a countdown) and
 //! the [`mock`] data every mock screen shows; slice 1.11 adds the [`backend`] seam (the `Backend`
-//! trait and the simulated server, `MockBackend`). Later phases add the
-//! live backend, sync engine and local store (docs/02-ARCHITECTURE.md §15).
+//! trait and the simulated server, `MockBackend`); slice 2.2 adds the
+//! [`gateway`] version handshake; slice 2.3 the [`live_backend`] (the real
+//! connection) and `HybridBackend` (it, with the mock answering what the
+//! server can't yet). Later phases add the sync engine and local store
+//! (docs/02-ARCHITECTURE.md §15).
 
 pub mod backend;
 pub mod gateway;
 pub mod health;
+mod hybrid_backend;
+pub mod live_backend;
 pub mod mock;
 mod mock_backend;
 pub mod prefs;

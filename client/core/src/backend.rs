@@ -8,12 +8,21 @@
 //! to ask again. That keeps backends free of any runtime, makes the mock
 //! deterministic (tests drive it with a fake clock), and lets the app run
 //! it wherever it likes: the desktop drives it from GPUI timers
-//! (`kizuna-session`); the live backend will run on its own Tokio thread
-//! behind the same calls.
+//! (`kizuna-session`). The live backend ([`crate::live_backend`], slice
+//! 2.3) runs the connection on its own Tokio thread behind the same calls,
+//! and says when it has news ([`Backend::news`]) instead of a wake time.
+//! Until the server has every command, the app runs the
+//! [`HybridBackend`]: the live connection, with the mock answering what
+//! the server can't yet.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub use crate::hybrid_backend::{HybridBackend, Side};
+pub use crate::live_backend::LiveBackend;
 pub use crate::mock_backend::{MockBackend, Network, Simulation};
+/// Wakes whoever drives a backend that has news ([`Backend::news`]).
+pub use tokio::sync::Notify;
 
 /// Names a command; its [`Event::Reply`] carries the same id.
 pub type CommandId = u64;
@@ -43,6 +52,9 @@ pub enum Reply {
 pub enum BackendError {
     /// The server failed or refused it; trying again may work.
     Server(String),
+    /// Too many of these too fast (`RATE_LIMITED`): nothing was done; the
+    /// same command may go again after `retry_after`.
+    RateLimited { retry_after: Duration },
 }
 
 impl BackendError {
@@ -50,8 +62,21 @@ impl BackendError {
     pub fn message(&self) -> &str {
         match self {
             Self::Server(m) => m,
+            Self::RateLimited { .. } => "Slow down",
         }
     }
+}
+
+/// What the server said about itself when the connection opened
+/// (`Welcome`; the catalog's `ServerInfo`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerInfo {
+    pub server_version: String,
+    pub protocol: u32,
+    pub min_client_version: String,
+    pub heartbeat_interval: Duration,
+    /// This connection's session (hex).
+    pub session_id: String,
 }
 
 /// The connection to the server.
@@ -85,6 +110,13 @@ pub enum Event {
     Queued(CommandId),
     /// The server answered command `CommandId`.
     Reply(CommandId, Result<Reply, BackendError>),
+    /// A connection opened: who the server is.
+    Welcome(ServerInfo),
+    /// The server won't accept this build: it stops connecting.
+    UpdateRequired {
+        min_client_version: String,
+        release_url: String,
+    },
 }
 
 /// A server connection, real or simulated.
@@ -106,5 +138,15 @@ pub trait Backend {
     /// can't simulate (a live one).
     fn simulate(&mut self, _simulation: Simulation, _now: Instant) -> bool {
         false
+    }
+
+    /// Reconnect now instead of waiting for the next attempt (Retry).
+    fn retry_now(&mut self, _now: Instant) {}
+
+    /// Notified whenever [`Backend::poll`] has something that no
+    /// [`Backend::next_wake`] foretold (a live connection's frames); `None`
+    /// for backends that only change when polled.
+    fn news(&self) -> Option<Arc<Notify>> {
+        None
     }
 }

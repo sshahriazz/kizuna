@@ -7,8 +7,9 @@
 //! the Mozilla roots (the same TLS stack as the HTTP client), so the
 //! desktop needs no C toolchain on any platform.
 //!
-//! Slice 2.3 keeps the socket open as the session; until then the server
-//! closes it after answering.
+//! The session that stays open after the answer is
+//! [`crate::live_backend`]'s (slice 2.3); this one closes it, and serves
+//! Diagnostics and the start-up version check.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs as _};
@@ -101,17 +102,7 @@ fn try_handshake(
     timeout: Duration,
 ) -> Result<Handshake, Handshake> {
     let url = ws_url(base_url).map_err(Handshake::Failed)?;
-    let uri: tungstenite::http::Uri = url
-        .parse()
-        .map_err(|e| Handshake::Failed(format!("bad server address ({e})")))?;
-    let secure = uri.scheme_str() == Some("wss");
-    let host = uri
-        .host()
-        .ok_or_else(|| Handshake::Failed("the server address has no host".to_owned()))?
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .to_owned();
-    let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
+    let (host, port, secure) = endpoint(&url).map_err(Handshake::Failed)?;
 
     let tcp = connect(&host, port, timeout).map_err(Handshake::Failed)?;
     let stream: Box<dyn Stream> = if secure {
@@ -125,16 +116,7 @@ fn try_handshake(
     let (mut ws, _) = tungstenite::client::client_with_config(url.as_str(), stream, Some(config))
         .map_err(|e| Handshake::Failed(handshake_error(&e)))?;
 
-    let hello = frame(Body::Hello(Hello {
-        client_version: client_version.to_owned(),
-        device: Some(Device {
-            platform: std::env::consts::OS.to_owned(),
-            os_version: String::new(),
-            channel: kizuna_build_info::CHANNEL.to_owned(),
-        }),
-        ..Hello::default()
-    }));
-    ws.send(Message::Binary(encode(&hello).into()))
+    ws.send(Message::Binary(encode(&hello(client_version)).into()))
         .map_err(|e| Handshake::Failed(short(&e.to_string())))?;
 
     let answer = loop {
@@ -201,10 +183,9 @@ fn connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, String
     Err(last)
 }
 
-fn tls(
-    host: &str,
-    tcp: TcpStream,
-) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>, String> {
+/// TLS for the gateway: rustls with the ring provider and the Mozilla
+/// roots (shared with [`crate::live_backend`]).
+pub(crate) fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
@@ -215,10 +196,52 @@ fn tls(
     .map_err(|e| e.to_string())?
     .with_root_certificates(roots)
     .with_no_client_auth();
-    let name = rustls::pki_types::ServerName::try_from(host.to_owned())
-        .map_err(|e| format!("bad server name ({e})"))?;
-    let conn = rustls::ClientConnection::new(Arc::new(config), name).map_err(|e| e.to_string())?;
+    Ok(Arc::new(config))
+}
+
+/// The host name TLS checks the certificate against.
+pub(crate) fn server_name(host: &str) -> Result<rustls::pki_types::ServerName<'static>, String> {
+    rustls::pki_types::ServerName::try_from(host.to_owned())
+        .map_err(|e| format!("bad server name ({e})"))
+}
+
+fn tls(
+    host: &str,
+    tcp: TcpStream,
+) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>, String> {
+    let conn = rustls::ClientConnection::new(tls_config()?, server_name(host)?)
+        .map_err(|e| e.to_string())?;
     Ok(rustls::StreamOwned::new(conn, tcp))
+}
+
+/// Where `url` (`ws://` or `wss://`) points: host (no brackets), port,
+/// and whether it is TLS.
+pub(crate) fn endpoint(url: &str) -> Result<(String, u16, bool), String> {
+    let uri: tungstenite::http::Uri = url
+        .parse()
+        .map_err(|e| format!("bad server address ({e})"))?;
+    let secure = uri.scheme_str() == Some("wss");
+    let host = uri
+        .host()
+        .ok_or_else(|| "the server address has no host".to_owned())?
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_owned();
+    let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
+    Ok((host, port, secure))
+}
+
+/// What this build tells the server about itself.
+pub(crate) fn hello(client_version: &str) -> kizuna_contract_envelope::Frame {
+    frame(Body::Hello(Hello {
+        client_version: client_version.to_owned(),
+        device: Some(Device {
+            platform: std::env::consts::OS.to_owned(),
+            os_version: String::new(),
+            channel: kizuna_build_info::CHANNEL.to_owned(),
+        }),
+        ..Hello::default()
+    }))
 }
 
 fn handshake_error<S: tungstenite::handshake::HandshakeRole>(
@@ -234,7 +257,7 @@ fn handshake_error<S: tungstenite::handshake::HandshakeRole>(
     }
 }
 
-fn short(message: &str) -> String {
+pub(crate) fn short(message: &str) -> String {
     let lower = message.to_lowercase();
     if lower.contains("connection refused") {
         "connection refused (is `kizuna serve` running?)".to_owned()

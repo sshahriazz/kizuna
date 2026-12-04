@@ -1,0 +1,561 @@
+//! The live connection (slice 2.3; docs/02 §8, §9): one WebSocket to the
+//! server's gateway, kept open, behind the same [`Backend`] calls as the
+//! mock.
+//!
+//! The socket lives on its own thread with a small Tokio runtime; the app
+//! talks to it through channels and is woken by [`Backend::news`]. What it
+//! does:
+//!
+//! - **Connect:** `Hello` with this build's version; `Welcome` brings
+//!   [`Event::Welcome`] and `Connected` (the first round trip is the
+//!   `Hello` → `Welcome` time).
+//! - **Heartbeats:** every interval the server named it sends a
+//!   `Heartbeat` and a ping (the round trip shown in the status bar). A
+//!   server silent for 2½ intervals is gone: reconnect.
+//! - **Reconnect:** full-jitter backoff ([`BACKOFF_BASE`] doubling, up to
+//!   [`BACKOFF_MAX`]); a server that says when (`Control.Reconnect`, HTTP
+//!   429 `Retry-After`) is believed. Retry (`retry_now`) skips the wait.
+//! - **Outbox:** commands sent while not connected are `Queued` and go out
+//!   once it is; commands without an answer when the connection dropped go
+//!   again, with the same idempotency key.
+//! - **Too old:** `Control.UpdateRequired` brings
+//!   [`Event::UpdateRequired`] and it stops trying until Retry.
+
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::{Arc, mpsc as std_mpsc};
+use std::time::{Duration, Instant};
+
+use futures_util::{SinkExt as _, StreamExt as _};
+use kizuna_contract_envelope::v1::{control, reply};
+use kizuna_contract_envelope::{
+    Body, ErrorCode, Frame, Heartbeat, MAX_FRAME_BYTES, decode, encode, frame,
+};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::{Notify, mpsc};
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::{self, Message};
+
+use crate::backend::{Backend, BackendError, Command, CommandId, Event, Reply, ServerInfo, Status};
+use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
+
+/// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// The first reconnect waits up to twice this; each attempt doubles it…
+pub const BACKOFF_BASE: Duration = Duration::from_millis(250);
+/// …up to this.
+pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
+/// When the server names no heartbeat interval.
+const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(25);
+/// The connection's own pings (round trip) have this bit in their id, so
+/// they never meet the app's commands.
+const PING_BIT: u64 = 1 << 63;
+
+/// The bytes under the socket: plain TCP or TLS.
+trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+type Ws = WebSocketStream<Box<dyn Io>>;
+
+/// From the app to the connection thread.
+enum ToConn {
+    Send(CommandId, Command),
+    RetryNow,
+}
+
+/// A connection to the server's gateway. Dropping it closes the socket
+/// and ends its thread.
+pub struct LiveBackend {
+    to_conn: mpsc::UnboundedSender<ToConn>,
+    events: std_mpsc::Receiver<Event>,
+    news: Arc<Notify>,
+    status: Status,
+    next_id: CommandId,
+    /// Answers made here (the thread is gone).
+    local: Vec<Event>,
+}
+
+impl LiveBackend {
+    /// Starts connecting to the server at `base_url` (`http(s)://…`) as
+    /// this build.
+    ///
+    /// # Errors
+    /// The address is not a server address, or the thread can't start.
+    pub fn start(base_url: &str) -> Result<Self, String> {
+        Self::start_as(base_url, kizuna_build_info::RELEASE)
+    }
+
+    /// [`LiveBackend::start`] claiming to be `client_version` (tests).
+    ///
+    /// # Errors
+    /// As [`LiveBackend::start`].
+    pub fn start_as(base_url: &str, client_version: &str) -> Result<Self, String> {
+        let url = ws_url(base_url)?;
+        endpoint(&url)?;
+        let (to_conn, rx) = mpsc::unbounded_channel();
+        let (tx, events) = std_mpsc::channel();
+        let news = Arc::new(Notify::new());
+        let conn = Conn {
+            url,
+            client_version: client_version.to_owned(),
+            rx,
+            out: Out {
+                tx,
+                news: news.clone(),
+            },
+            outbox: VecDeque::new(),
+            in_flight: BTreeMap::new(),
+            key_prefix: fastrand::u64(..).to_be_bytes(),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("can't start the connection ({e})"))?;
+        std::thread::Builder::new()
+            .name("kizuna-live".to_owned())
+            .spawn(move || runtime.block_on(conn.run()))
+            .map_err(|e| format!("can't start the connection ({e})"))?;
+        Ok(Self {
+            to_conn,
+            events,
+            news,
+            status: Status::Connecting,
+            next_id: 1,
+            local: Vec::new(),
+        })
+    }
+}
+
+impl Backend for LiveBackend {
+    fn send(&mut self, command: Command, _now: Instant) -> CommandId {
+        let id = self.next_id;
+        self.next_id += 1;
+        if self.to_conn.send(ToConn::Send(id, command)).is_err() {
+            self.local.push(Event::Reply(
+                id,
+                Err(BackendError::Server("The connection stopped.".to_owned())),
+            ));
+        }
+        id
+    }
+
+    fn poll(&mut self, _now: Instant) -> Vec<Event> {
+        let mut events = std::mem::take(&mut self.local);
+        events.extend(self.events.try_iter());
+        for event in &events {
+            if let Event::Status(status) = event {
+                self.status = *status;
+            }
+        }
+        events
+    }
+
+    fn next_wake(&self) -> Option<Instant> {
+        None
+    }
+
+    fn status(&self) -> Status {
+        self.status
+    }
+
+    fn retry_now(&mut self, _now: Instant) {
+        let _ = self.to_conn.send(ToConn::RetryNow);
+    }
+
+    fn news(&self) -> Option<Arc<Notify>> {
+        Some(self.news.clone())
+    }
+}
+
+/// Events to the app, and the nudge to come and get them.
+struct Out {
+    tx: std_mpsc::Sender<Event>,
+    news: Arc<Notify>,
+}
+
+impl Out {
+    fn emit(&self, event: Event) {
+        let _ = self.tx.send(event);
+        self.news.notify_one();
+    }
+}
+
+/// How a connection (or an attempt at one) ended.
+#[derive(Debug)]
+enum End {
+    /// Gone; try again after this long (else back off).
+    Lost(Option<Duration>),
+    UpdateRequired {
+        min_client_version: String,
+        release_url: String,
+    },
+    /// The app dropped the backend.
+    Stop,
+}
+
+/// The connection thread's state.
+struct Conn {
+    url: String,
+    client_version: String,
+    rx: mpsc::UnboundedReceiver<ToConn>,
+    out: Out,
+    /// Not sent yet, oldest first.
+    outbox: VecDeque<(CommandId, Command)>,
+    /// Sent and not answered: sent again on the next connection.
+    in_flight: BTreeMap<CommandId, Command>,
+    /// With the command id, the idempotency key (random per run, so two
+    /// runs never share keys).
+    key_prefix: [u8; 8],
+}
+
+impl Conn {
+    async fn run(mut self) {
+        let mut attempt = 0u32;
+        loop {
+            let end = match self.connect().await {
+                Ok((ws, info, rtt)) => {
+                    attempt = 0;
+                    self.session(ws, info, rtt).await
+                }
+                Err(end) => end,
+            };
+            match end {
+                End::Stop => return,
+                End::UpdateRequired {
+                    min_client_version,
+                    release_url,
+                } => {
+                    self.out.emit(Event::UpdateRequired {
+                        min_client_version,
+                        release_url,
+                    });
+                    if !self.wait(None).await {
+                        return;
+                    }
+                    attempt = 0;
+                    self.out.emit(Event::Status(Status::Connecting));
+                }
+                End::Lost(after) => {
+                    attempt = attempt.saturating_add(1);
+                    let delay = after.unwrap_or_else(|| backoff(attempt));
+                    self.out.emit(Event::Status(Status::Reconnecting {
+                        attempt,
+                        retry_at: Instant::now() + delay,
+                    }));
+                    if !self.wait(Some(delay)).await {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Waits `delay` (or until Retry when `None`), queueing what the app
+    /// sends meanwhile; false when the app is gone.
+    async fn wait(&mut self, delay: Option<Duration>) -> bool {
+        let sleep = tokio::time::sleep(delay.unwrap_or(Duration::MAX / 4));
+        tokio::pin!(sleep);
+        loop {
+            tokio::select! {
+                () = &mut sleep, if delay.is_some() => return true,
+                message = self.rx.recv() => match message {
+                    None => return false,
+                    Some(ToConn::RetryNow) => return true,
+                    Some(ToConn::Send(id, command)) => self.queue(id, command),
+                },
+            }
+        }
+    }
+
+    fn queue(&mut self, id: CommandId, command: Command) {
+        self.outbox.push_back((id, command));
+        self.out.emit(Event::Queued(id));
+    }
+
+    /// One attempt, queueing what the app sends meanwhile.
+    async fn connect(&mut self) -> Result<(Ws, ServerInfo, Duration), End> {
+        let (url, client_version) = (self.url.clone(), self.client_version.clone());
+        let opening = open(&url, &client_version);
+        tokio::pin!(opening);
+        loop {
+            tokio::select! {
+                opened = &mut opening => return opened,
+                message = self.rx.recv() => match message {
+                    None => return Err(End::Stop),
+                    Some(ToConn::RetryNow) => {}
+                    Some(ToConn::Send(id, command)) => self.queue(id, command),
+                },
+            }
+        }
+    }
+
+    /// Runs an open connection until it ends.
+    async fn session(&mut self, mut ws: Ws, info: ServerInfo, rtt: Duration) -> End {
+        let heartbeat = info.heartbeat_interval;
+        self.out.emit(Event::Welcome(info));
+        self.out.emit(Event::Status(Status::Connected { rtt }));
+
+        // Unanswered commands go again (same ids, same keys), then the outbox.
+        while let Some((id, command)) = self.outbox.pop_front() {
+            self.in_flight.insert(id, command);
+        }
+        let pending: Vec<(CommandId, Command)> = self
+            .in_flight
+            .iter()
+            .map(|(id, command)| (*id, command.clone()))
+            .collect();
+        for (id, command) in pending {
+            if self.send_command(&mut ws, id, &command).await.is_err() {
+                return End::Lost(None);
+            }
+        }
+
+        let start = tokio::time::Instant::now() + heartbeat;
+        let mut tick = tokio::time::interval_at(start, heartbeat);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut last_heard = Instant::now();
+        let mut pings: HashMap<u64, Instant> = HashMap::new();
+        let mut next_ping = PING_BIT;
+
+        loop {
+            tokio::select! {
+                message = self.rx.recv() => match message {
+                    None => {
+                        let _ = ws.close(None).await;
+                        return End::Stop;
+                    }
+                    Some(ToConn::RetryNow) => {}
+                    Some(ToConn::Send(id, command)) => {
+                        self.in_flight.insert(id, command.clone());
+                        if self.send_command(&mut ws, id, &command).await.is_err() {
+                            return End::Lost(None);
+                        }
+                    }
+                },
+                _ = tick.tick() => {
+                    if last_heard.elapsed() >= heartbeat * 5 / 2 {
+                        return End::Lost(None);
+                    }
+                    next_ping = (next_ping + 1) | PING_BIT;
+                    pings.retain(|_, sent| sent.elapsed() < heartbeat * 5 / 2);
+                    pings.insert(next_ping, Instant::now());
+                    let sent = send(&mut ws, &frame(Body::Heartbeat(Heartbeat::default()))).await;
+                    let pinged = sent.is_ok() && send(&mut ws, &wire(next_ping, None, &Command::Ping)).await.is_ok();
+                    if !pinged {
+                        return End::Lost(None);
+                    }
+                }
+                message = ws.next() => {
+                    let bytes = match message {
+                        Some(Ok(Message::Binary(bytes))) => bytes,
+                        Some(Ok(Message::Close(_)) | Err(_)) | None => return End::Lost(None),
+                        Some(Ok(_)) => {
+                            last_heard = Instant::now();
+                            continue;
+                        }
+                    };
+                    last_heard = Instant::now();
+                    let Ok(received) = decode(&bytes) else {
+                        let _ = ws.close(None).await;
+                        return End::Lost(None);
+                    };
+                    match received.body {
+                        Some(Body::Reply(answer)) => {
+                            if answer.req_id & PING_BIT != 0 {
+                                if let Some(sent) = pings.remove(&answer.req_id) {
+                                    self.out.emit(Event::Status(Status::Connected { rtt: sent.elapsed() }));
+                                }
+                            } else if let Some(command) = self.in_flight.remove(&answer.req_id) {
+                                self.out.emit(Event::Reply(answer.req_id, result(&command, answer.result)));
+                            }
+                        }
+                        Some(Body::Control(c)) => match c.action {
+                            Some(control::Action::Reconnect(r)) => {
+                                let _ = ws.close(None).await;
+                                return End::Lost(Some(spread(r.after_ms)));
+                            }
+                            Some(control::Action::UpdateRequired(u)) => {
+                                let _ = ws.close(None).await;
+                                return End::UpdateRequired {
+                                    min_client_version: u.min_client_version,
+                                    release_url: u.release_url,
+                                };
+                            }
+                            // Resync and live events arrive with their slices.
+                            _ => {}
+                        },
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    async fn send_command(
+        &self,
+        ws: &mut Ws,
+        id: CommandId,
+        command: &Command,
+    ) -> Result<(), tungstenite::Error> {
+        let mut key = self.key_prefix.to_vec();
+        key.extend_from_slice(&id.to_be_bytes());
+        send(ws, &wire(id, Some(key), command)).await
+    }
+}
+
+/// Opens a connection and says hello: the socket, who the server is, and
+/// the round trip.
+async fn open(url: &str, client_version: &str) -> Result<(Ws, ServerInfo, Duration), End> {
+    match tokio::time::timeout(CONNECT_TIMEOUT, try_open(url, client_version)).await {
+        Ok(opened) => opened,
+        Err(_) => Err(End::Lost(None)),
+    }
+}
+
+async fn try_open(url: &str, client_version: &str) -> Result<(Ws, ServerInfo, Duration), End> {
+    let lost = |_| End::Lost(None);
+    let (host, port, secure) = endpoint(url).map_err(lost)?;
+    let tcp = tokio::net::TcpStream::connect((host.as_str(), port))
+        .await
+        .map_err(|_| End::Lost(None))?;
+    let _ = tcp.set_nodelay(true);
+    let stream: Box<dyn Io> = if secure {
+        let tls = tokio_rustls::TlsConnector::from(tls_config().map_err(lost)?)
+            .connect(server_name(&host).map_err(lost)?, tcp)
+            .await
+            .map_err(|_| End::Lost(None))?;
+        Box::new(tls)
+    } else {
+        Box::new(tcp)
+    };
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_FRAME_BYTES))
+        .max_frame_size(Some(MAX_FRAME_BYTES));
+    let (mut ws, _) = tokio_tungstenite::client_async_with_config(url, stream, Some(config))
+        .await
+        .map_err(|e| match e {
+            tungstenite::Error::Http(response) if response.status().as_u16() == 429 => {
+                End::Lost(Some(retry_after(response.headers())))
+            }
+            _ => End::Lost(None),
+        })?;
+
+    let started = Instant::now();
+    send(&mut ws, &hello(client_version))
+        .await
+        .map_err(|_| End::Lost(None))?;
+    loop {
+        let bytes = match ws.next().await {
+            Some(Ok(Message::Binary(bytes))) => bytes,
+            Some(Ok(Message::Close(_)) | Err(_)) | None => return Err(End::Lost(None)),
+            Some(Ok(_)) => continue,
+        };
+        let answer = decode(&bytes).map_err(|_| End::Lost(None))?;
+        return match answer.body {
+            Some(Body::Welcome(w)) => {
+                let rtt = started.elapsed();
+                let info = ServerInfo {
+                    server_version: w.server_version,
+                    protocol: w.protocol,
+                    min_client_version: w.min_client_version,
+                    heartbeat_interval: match w.heartbeat_interval_ms {
+                        0 => DEFAULT_HEARTBEAT,
+                        ms => Duration::from_millis(ms.into()),
+                    },
+                    session_id: hex(&w.session_id),
+                };
+                Ok((ws, info, rtt))
+            }
+            Some(Body::Control(c)) => Err(match c.action {
+                Some(control::Action::UpdateRequired(u)) => End::UpdateRequired {
+                    min_client_version: u.min_client_version,
+                    release_url: u.release_url,
+                },
+                Some(control::Action::Reconnect(r)) => End::Lost(Some(spread(r.after_ms))),
+                _ => End::Lost(None),
+            }),
+            _ => Err(End::Lost(None)),
+        };
+    }
+}
+
+async fn send(ws: &mut Ws, f: &Frame) -> Result<(), tungstenite::Error> {
+    ws.send(Message::Binary(encode(f).into())).await
+}
+
+/// The command as it goes on the wire.
+fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Frame {
+    let r#type = match command {
+        Command::Ping => "gateway.ping",
+        Command::Post { .. } => "messaging.send",
+    };
+    frame(Body::Command(kizuna_contract_envelope::Command {
+        req_id,
+        idempotency_key: idempotency_key.unwrap_or_default(),
+        r#type: r#type.to_owned(),
+        ..kizuna_contract_envelope::Command::default()
+    }))
+}
+
+/// The app's answer to `command` from the server's.
+fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, BackendError> {
+    match answer {
+        Some(reply::Result::Ok(_)) => match command {
+            Command::Ping => Ok(Reply::Pong),
+            // Posting arrives with its slice (6.x); until then the server
+            // never says yes.
+            Command::Post { .. } => Err(BackendError::Server(
+                "The server's answer wasn't understood.".to_owned(),
+            )),
+        },
+        Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {
+            Err(BackendError::RateLimited {
+                retry_after: Duration::from_millis(e.retry_after_ms.max(1).into()),
+            })
+        }
+        Some(reply::Result::Error(e)) => Err(BackendError::Server(e.message)),
+        None => Err(BackendError::Server(
+            "The server's answer was empty.".to_owned(),
+        )),
+    }
+}
+
+/// Full jitter: a random wait up to [`BACKOFF_BASE`] × 2^attempt, capped.
+fn backoff(attempt: u32) -> Duration {
+    let ceiling = BACKOFF_BASE
+        .saturating_mul(1 << attempt.min(16))
+        .min(BACKOFF_MAX);
+    Duration::from_millis(fastrand::u64(0..=millis(ceiling)))
+}
+
+/// A random part of `after_ms`, so clients told together don't return
+/// together.
+fn spread(after_ms: u32) -> Duration {
+    Duration::from_millis(fastrand::u64(0..=u64::from(after_ms)))
+}
+
+/// HTTP 429's `Retry-After` (seconds), plus up to a second of jitter.
+fn retry_after(headers: &tungstenite::http::HeaderMap) -> Duration {
+    let seconds = headers
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(1)
+        .min(millis(BACKOFF_MAX) / 1000);
+    Duration::from_secs(seconds) + Duration::from_millis(fastrand::u64(0..1000))
+}
+
+fn millis(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+#[cfg(test)]
+#[path = "live_backend_tests.rs"]
+mod tests;

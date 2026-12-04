@@ -34,8 +34,8 @@ pub struct AppState {
     pub secrets: SecretsInfo,
     /// Once it says stopping, `/readyz` answers not ready (draining).
     pub shutdown: Shutdown,
-    /// Which apps the gateway admits.
-    pub gateway: crate::gateway::Policy,
+    /// The WebSocket gateway: who may connect, and the open sessions.
+    pub gateway: crate::gateway::Gateway,
 }
 
 #[cfg(test)]
@@ -58,10 +58,19 @@ impl AppState {
             },
             secrets: SecretsInfo::default(),
             shutdown: Shutdown::new(),
-            gateway: crate::gateway::Policy {
-                min_client_version: semver::Version::new(0, 1, 0),
-                release_url: kizuna_config::DEFAULT_RELEASE_URL.to_owned(),
-            },
+            gateway: crate::gateway::Gateway::new(
+                crate::gateway::Policy {
+                    min_client_version: semver::Version::new(0, 1, 0),
+                    release_url: kizuna_config::DEFAULT_RELEASE_URL.to_owned(),
+                },
+                &kizuna_config::GatewayConfig {
+                    max_sessions: 100,
+                    ip_connects_per_minute: 600,
+                    ip_connect_burst: 100,
+                    ip_max_sessions: 100,
+                    client_ip_header: None,
+                },
+            ),
         }
     }
 }

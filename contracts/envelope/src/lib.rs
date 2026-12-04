@@ -15,6 +15,8 @@ pub mod v1 {
 }
 
 pub use prost::Message;
+/// The `ok` of a [`Reply`] (a well-known type).
+pub use prost_types::Any;
 pub use v1::frame::Body;
 pub use v1::{
     ChannelHead, Command, Control, Device, Error, ErrorCode, Event, Frame, Heartbeat, Hello,

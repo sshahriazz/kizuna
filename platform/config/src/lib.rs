@@ -75,6 +75,7 @@ pub struct Config {
     pub deployment: DeploymentConfig,
     pub auth: AuthConfig,
     pub clients: ClientsConfig,
+    pub gateway: GatewayConfig,
     /// Where each secret came from (names only, never values).
     pub secret_origins: BTreeMap<String, SecretOrigin>,
     /// Non-fatal problems found while loading (dev fallbacks). Log them once
@@ -125,6 +126,24 @@ pub struct ClientsConfig {
     pub min_version: semver::Version,
     /// Where an app that must update gets the new version.
     pub release_url: String,
+}
+
+/// The WebSocket gateway's admission and per-IP limits (slice 2.3; docs/02 §8).
+/// Per-session command limits are in code (`kizuna::gateway::limits`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewayConfig {
+    /// Sessions this node takes; past it, new ones get `Control.Reconnect`.
+    pub max_sessions: u32,
+    /// New connections per IP address per minute (HTTP 429 past it)…
+    pub ip_connects_per_minute: u32,
+    /// …with this many at once.
+    pub ip_connect_burst: u32,
+    /// Open sessions per IP address (HTTP 429 past it).
+    pub ip_max_sessions: u32,
+    /// Where the client's address is, behind a proxy that sets it (e.g.
+    /// `cf-connecting-ip` behind Cloudflare); the last value counts. `None`:
+    /// the TCP peer. Only set it when nothing else can reach the node.
+    pub client_ip_header: Option<String>,
 }
 
 /// The release page apps are sent to when they must update.
@@ -292,6 +311,30 @@ struct RawConfig {
     auth: RawAuth,
     #[serde(default)]
     clients: RawClients,
+    #[serde(default)]
+    gateway: RawGateway,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawGateway {
+    max_sessions: u32,
+    ip_connects_per_minute: u32,
+    ip_connect_burst: u32,
+    ip_max_sessions: u32,
+    client_ip_header: Option<String>,
+}
+
+impl Default for RawGateway {
+    fn default() -> Self {
+        Self {
+            max_sessions: 10_000,
+            ip_connects_per_minute: 60,
+            ip_connect_burst: 20,
+            ip_max_sessions: 50,
+            client_ip_header: None,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -757,6 +800,30 @@ impl Config {
         if raw.telemetry.metrics_interval_secs == 0 {
             bail!("[telemetry] metrics_interval_secs must be at least 1");
         }
+        let g = &raw.gateway;
+        if [
+            g.max_sessions,
+            g.ip_connects_per_minute,
+            g.ip_connect_burst,
+            g.ip_max_sessions,
+        ]
+        .contains(&0)
+        {
+            bail!("[gateway] limits must be at least 1");
+        }
+        let client_ip_header = g
+            .client_ip_header
+            .as_deref()
+            .map(str::trim)
+            .filter(|h| !h.is_empty())
+            .map(str::to_ascii_lowercase);
+        if let Some(h) = &client_ip_header
+            && !h
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            bail!("[gateway] client_ip_header must be a header name, e.g. cf-connecting-ip");
+        }
         let min_version = semver::Version::parse(&raw.clients.min_version)
             .context("[clients] min_version must be a version like 0.1.0")?;
         if !raw.clients.release_url.starts_with("https://") {
@@ -824,6 +891,13 @@ impl Config {
             },
             auth: AuthConfig {
                 fake_auth: raw.auth.fake_auth,
+            },
+            gateway: GatewayConfig {
+                max_sessions: raw.gateway.max_sessions,
+                ip_connects_per_minute: raw.gateway.ip_connects_per_minute,
+                ip_connect_burst: raw.gateway.ip_connect_burst,
+                ip_max_sessions: raw.gateway.ip_max_sessions,
+                client_ip_header,
             },
             clients: ClientsConfig {
                 min_version,
@@ -1067,6 +1141,25 @@ mod tests {
         for refused in ["ops", "@example.com", "ops@localhost", "a b@example.com"] {
             assert!(with(refused).is_err(), "{refused} must be refused");
         }
+    }
+
+    #[test]
+    fn gateway_limits_have_defaults_and_are_checked() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.gateway.max_sessions, 10_000);
+        assert_eq!(c.gateway.client_ip_header, None);
+        let with = |extra: &str| {
+            Config::from_str_with(&format!("{SAMPLE}\n[gateway]\n{extra}\n"), &secrets())
+        };
+        let c = with("ip_max_sessions = 7\nclient_ip_header = \"CF-Connecting-IP\"").unwrap();
+        assert_eq!(c.gateway.ip_max_sessions, 7);
+        assert_eq!(
+            c.gateway.client_ip_header.as_deref(),
+            Some("cf-connecting-ip")
+        );
+        assert!(with("max_sessions = 0").is_err());
+        assert!(with("client_ip_header = \"x forwarded\"").is_err());
+        assert!(with("typo = 1").is_err());
     }
 
     #[test]

@@ -112,6 +112,27 @@ chaos-pg-restart:
     cargo build -q -p kizuna-server
     python3 -I tools/chaos/pg_restart_check.py
 
+# A fresh local node with its per-IP limits raised (it all comes from
+# 127.0.0.1); macOS allows 10240 open files per process, just enough.
+# Slice 2.3's done-checks: N sessions (10k) held 70 s, none dropped; a closed session reconnects by itself.
+soak connections="10000":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build -q -p kizuna-server
+    cargo build -q --release -p kizuna-client-core --example gateway_soak
+    ulimit -n 10240
+    KIZUNA__GATEWAY__MAX_SESSIONS=$(( {{connections}} + 1000 )) \
+    KIZUNA__GATEWAY__IP_CONNECTS_PER_MINUTE=1000000 \
+    KIZUNA__GATEWAY__IP_CONNECT_BURST=$(( {{connections}} + 1000 )) \
+    KIZUNA__GATEWAY__IP_MAX_SESSIONS=$(( {{connections}} + 1000 )) \
+        ./target/debug/kizuna serve > target/soak-serve.log 2>&1 & pid=$!
+    trap 'kill $pid 2>/dev/null' EXIT
+    for _ in $(seq 1 100); do curl -sf -o /dev/null http://127.0.0.1:7400/livez && break; sleep 0.1; done
+    (peak=0; while kill -0 $pid 2>/dev/null; do r=$(ps -o rss= -p $pid || echo 0); [ "${r// /}" -gt "$peak" ] && peak=${r// /} && echo $peak > target/soak-rss.txt; sleep 2; done) &
+    ./target/release/examples/gateway_soak soak --connections {{connections}}
+    echo "  server memory at its peak: $(( $(cat target/soak-rss.txt) / 1024 )) MiB (debug build)"
+    ./target/release/examples/gateway_soak reconnect
+
 # Local NATS with JetStream (Homebrew's service starts it WITHOUT JetStream).
 nats:
     mkdir -p ~/.kizuna/nats

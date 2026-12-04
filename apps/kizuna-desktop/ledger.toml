@@ -74,7 +74,7 @@ sends = []
 queries = []
 endpoints = ["infra.gateway"]
 status = "live"
-notes = "Slice 2.2 (ADR 035). At start the app says Hello to the gateway with its version; a server whose [clients] min_version is newer answers Control.UpdateRequired and this screen replaces the window: 'Update Kizuna', 'Update to X', why, and the two buttons. No server, or any other answer, shows nothing. ServerInfo is held by the app view until the session store exists (2.3)."
+notes = "Slice 2.2 (ADR 035). At start the app says Hello to the gateway with its version; a server whose [clients] min_version is newer answers Control.UpdateRequired and this screen replaces the window: 'Update Kizuna', 'Update to X', why, and the two buttons. No server, or any other answer, shows nothing. Since 2.3, with a server configured, the live connection's Control.UpdateRequired brings it too (and the session store holds ServerInfo from Welcome)."
 
 [[item]]
 key = "Update required › get the update"
@@ -405,8 +405,8 @@ reads = ["ConnectionStatus"]
 sends = []
 queries = []
 endpoints = ["infra.gateway"]
-status = "mock"
-notes = ""
+status = "live"
+notes = "Slice 2.3. Live when a server is configured (KIZUNA_SERVER_URL, or a dev/prod build's server); a plain local build runs on the mock backend (Developer → Network)."
 
 [[item]]
 key = "Status bar › connection pill"
@@ -415,8 +415,8 @@ reads = ["ConnectionStatus"]
 sends = []
 queries = []
 endpoints = ["infra.gateway"]
-status = "mock"
-notes = "Connected / Connecting… / Reconnecting (try N)… / Offline; 'Resumed' or 'Resynced' after a blip (2.4)."
+status = "live"
+notes = "Connected / Connecting… / Reconnecting (try N)… / Offline, from the gateway connection (2.3; reconnects back off with full jitter, and a server that says when is believed). 'Resumed' or 'Resynced' after a blip arrives with 2.4. Offline is the simulation's: a real connection that can't reach the server says Reconnecting."
 
 [[item]]
 key = "Status bar › RTT"
@@ -425,8 +425,18 @@ reads = ["ConnectionStatus"]
 sends = []
 queries = []
 endpoints = ["infra.gateway"]
-status = "mock"
-notes = "'12 ms' from Ping / heartbeat round trips."
+status = "live"
+notes = "'12 ms': Hello → Welcome, then a ping with every heartbeat (2.3)."
+
+[[item]]
+key = "Status bar › slow down"
+slice = "2.3"
+reads = ["ConnectionStatus"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "live"
+notes = "A command refused RATE_LIMITED (the gateway's per-session class buckets): 'Slow down · N s' counting down from retry_after_ms, and 'Slow down. You can send again in N seconds.' said once. Posting is still the mock's until 6.x, with the server's send limit; Developer → Hit the rate limit."
 
 [[item]]
 key = "Status bar › sync state"
@@ -1513,8 +1523,8 @@ reads = ["ConnectionStatus", "LaunchProgress"]
 sends = []
 queries = []
 endpoints = ["infra.gateway"]
-status = "store"
-notes = "Today it waits on the mock backend's connection (300 ms). Live: Hello / resume over the gateway; offline (no network) opens the app at once on the local cache."
+status = "live"
+notes = "Slice 2.3: with a server configured it waits for Welcome; Retry skips the reconnect wait; a server that turns the build away shows 'Update Kizuna'. Resume (instead of a new session) arrives with 2.4. Without a server, the mock backend's connection (300 ms)."
 
 [[extra]]
 key = "Launch: restores the session from the keychain before connecting"
@@ -1547,8 +1557,18 @@ status = "mock"
 notes = "From the local cache at once when there is one; otherwise the first page from the server. Today: the mock directory."
 
 [[extra]]
-key = "The seven screen states from real data"
+key = "Screens show reconnecting from the real connection"
 slice = "2.3"
+reads = ["ConnectionStatus"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "live"
+notes = "Slice 2.3: the reconnecting banner (and 'Lost the connection to the server. Reconnecting…' / 'Connected again.') follow the gateway connection. Split from the seven states below, whose data arrives with the first live queries."
+
+[[extra]]
+key = "The seven screen states from real data"
+slice = "4.1"
 reads = ["ConnectionStatus"]
 sends = []
 queries = []

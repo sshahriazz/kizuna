@@ -35,7 +35,7 @@ use gpui::{
 use kizuna_client_core::mock;
 use kizuna_client_core::rules::countdown;
 use kizuna_rich_text::{Fragment, Line, Marks, Mention};
-use kizuna_session::{Command, CommandId, SessionEvent};
+use kizuna_session::{BackendError, Command, CommandId, SessionEvent};
 use kizuna_ui_kit::badge::Tone;
 use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
 use kizuna_ui_kit::card;
@@ -1250,20 +1250,26 @@ impl MessagePane {
                 };
                 if result.is_ok() {
                     self.set_delivery(conversation, id, Delivery::Sent, cx);
-                } else {
-                    self.set_delivery(conversation, id, Delivery::Failed, cx);
-                    if let Some(session) = kizuna_session::session(cx) {
-                        session.update(cx, |s, cx| {
-                            s.announce(
-                                "Your message couldn't be sent. Retry from its actions.",
-                                true,
-                                cx,
-                            );
-                        });
-                    }
+                    return;
+                }
+                self.set_delivery(conversation, id, Delivery::Failed, cx);
+                // Too fast: the session says "Slow down" and counts down
+                // itself; either way it can be sent again from its actions.
+                if !matches!(result, Err(BackendError::RateLimited { .. }))
+                    && let Some(session) = kizuna_session::session(cx)
+                {
+                    session.update(cx, |s, cx| {
+                        s.announce(
+                            "Your message couldn't be sent. Retry from its actions.",
+                            true,
+                            cx,
+                        );
+                    });
                 }
             }
-            SessionEvent::Status(_) => {}
+            SessionEvent::Status(_)
+            | SessionEvent::Welcome(_)
+            | SessionEvent::UpdateRequired { .. } => {}
         }
     }
 

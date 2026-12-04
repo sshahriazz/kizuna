@@ -77,6 +77,21 @@ enum OpsCommand {
         #[arg(long)]
         json: bool,
     },
+    /// The gateway's open sessions (id, address, app version, platform, age).
+    Sessions {
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+        /// Print the JSON as served at /opsz/sessions.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Close one session; its app reconnects. Exit 1 if there is no such session.
+    CloseSession {
+        /// The session id (from `kizuna ops sessions`).
+        id: String,
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+    },
 }
 
 #[derive(Debug, clap::Args)]
@@ -120,13 +135,21 @@ fn main() -> ExitCode {
             print!("{}", describe_config(&config));
             true
         }),
-        Some(Command::Ops(OpsCommand::Tree { admin, json })) => {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .context("starting Tokio runtime")
-                .and_then(|rt| rt.block_on(ops::print_tree(admin, json)))
-        }
+        Some(Command::Ops(command)) => tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("starting Tokio runtime")
+            .and_then(|rt| {
+                rt.block_on(async {
+                    match command {
+                        OpsCommand::Tree { admin, json } => ops::print_tree(admin, json).await,
+                        OpsCommand::Sessions { admin, json } => {
+                            ops::print_sessions(admin, json).await
+                        }
+                        OpsCommand::CloseSession { id, admin } => ops::close(admin, &id).await,
+                    }
+                })
+            }),
         Some(Command::Licenses) => kizuna_notices::Notices::parse(LICENSES_JSON)
             .map(|notices| {
                 // Ignore write errors: `kizuna licenses | head` closes the pipe early.
@@ -323,6 +346,10 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         .ok();
 
     // Gateway: the admin listener, then the public one (which stops first).
+    let gateway = gateway::Gateway::new(
+        gateway::Policy::from_config(&config.clients),
+        &config.gateway,
+    );
     let admin_listen = config.server.admin_listen;
     let admin = tokio::net::TcpListener::bind(admin_listen)
         .await
@@ -330,7 +357,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     let admin = tokio::spawn(
         axum::serve(
             admin,
-            ops::router(kernel.tree().clone()).into_make_service_with_connect_info::<SocketAddr>(),
+            ops::router(kernel.tree().clone(), gateway.sessions().clone())
+                .into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(kernel.shutdown().stopping().wait())
         .into_future(),
@@ -357,16 +385,19 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         },
         secrets: secrets_info(&config),
         shutdown: kernel.shutdown().clone(),
-        gateway: gateway::Policy::from_config(&config.clients),
+        gateway,
     };
     let listener = tokio::net::TcpListener::bind(&listen)
         .await
         .with_context(|| format!("binding {listen}"))?;
     // `/readyz` turns false at the stop signal; open requests then finish.
     let public = tokio::spawn(
-        axum::serve(listener, http::router(state))
-            .with_graceful_shutdown(kernel.shutdown().stopping().wait())
-            .into_future(),
+        axum::serve(
+            listener,
+            http::router(state).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(kernel.shutdown().stopping().wait())
+        .into_future(),
     );
     kernel
         .shutdown()

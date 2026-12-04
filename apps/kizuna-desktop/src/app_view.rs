@@ -77,6 +77,8 @@ pub struct AppView {
     /// Focus while nothing is built yet.
     blank_focus: FocusHandle,
     _stage_events: Option<Subscription>,
+    /// The live connection's "update required" (slice 2.3).
+    _session_events: Option<Subscription>,
 }
 
 impl AppView {
@@ -104,6 +106,22 @@ impl AppView {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut view = Self::blank(prefs, cx);
+        view._session_events = kizuna_session::session(cx).map(|session| {
+            cx.subscribe_in(
+                &session,
+                window,
+                |app, _, event: &SessionEvent, window, cx| {
+                    if let SessionEvent::UpdateRequired {
+                        min_client_version,
+                        release_url,
+                    } = event
+                    {
+                        let notice = UpdateNotice::required(min_client_version, release_url);
+                        app.require_update(notice, window, cx);
+                    }
+                },
+            )
+        });
         view.start_launch(signed_in, launch::outcome(cx), window, cx);
         view
     }
@@ -118,6 +136,7 @@ impl AppView {
             update: None,
             blank_focus: cx.focus_handle(),
             _stage_events: None,
+            _session_events: None,
         }
     }
 
@@ -287,6 +306,11 @@ impl AppView {
             return;
         };
         launch.outcome = launch::outcome(cx);
+        // A live connection waiting to try again tries now.
+        if let Some(session) = kizuna_session::session(cx) {
+            session.update(cx, |s, cx| s.retry_now(cx));
+        }
+        let Some(launch) = &self.launch else { return };
         let step = launch.view.read(cx).current().map(|r| r.step);
         match step {
             Some(LaunchStep::Connect) => self.launch_connect(window, cx),

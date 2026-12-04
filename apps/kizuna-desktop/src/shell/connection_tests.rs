@@ -226,6 +226,34 @@ fn retry_is_in_the_actions(cx: &mut TestAppContext) {
     assert_eq!(delivery(&view, cx, failed), Some(Delivery::Sending));
 }
 
+/// Going too fast (slice 2.3): the post is refused, nothing is posted,
+/// screen readers hear "Slow down" once (not "couldn't be sent"), and the
+/// status bar counts down until posts may go again.
+#[gpui::test]
+fn going_too_fast_says_slow_down(cx: &mut TestAppContext) {
+    let (view, cx) = connected(cx);
+    pick(&view, cx, "dev:rate-limit");
+    let id = post(&view, cx, "Too fast");
+    wait(cx, 12);
+    assert_eq!(delivery(&view, cx, id), Some(Delivery::Failed));
+    assert_eq!(
+        heard(cx),
+        Some(("Slow down. You can send again in 5 seconds.".into(), true))
+    );
+    assert_eq!(bar(cx).slow_down, Some(5));
+    assert!(cx.debug_bounds("status-bar.slow-down").is_some());
+    wait(cx, 2000);
+    assert_eq!(bar(cx).slow_down, Some(3));
+    wait(cx, 3000);
+    assert_eq!(bar(cx).slow_down, None);
+    assert!(cx.debug_bounds("status-bar.slow-down").is_none());
+
+    // Then it goes.
+    pane(&view, cx).update(cx, |p, cx| p.retry(id, cx));
+    wait(cx, 12);
+    assert_eq!(delivery(&view, cx, id), Some(Delivery::Sent));
+}
+
 /// Restart server: reconnecting (banner, status bar, announced once), the
 /// tries back off, then it's back and says so.
 #[gpui::test]
