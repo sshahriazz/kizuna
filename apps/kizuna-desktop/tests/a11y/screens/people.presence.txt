@@ -63,4 +63,5 @@ Window "Kizuna"
     MenuItem "Network" · collapsed · focusable
     MenuItem "Restart server" · focusable
     MenuItem "Screen state" · collapsed · focusable
+    MenuItem "Sign-in outcome" · collapsed · focusable
     MenuItem "Sign out" · focusable

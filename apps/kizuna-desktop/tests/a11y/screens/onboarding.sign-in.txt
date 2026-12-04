@@ -1,0 +1,10 @@
+Window "Kizuna"
+  Label "Kizuna"
+  Label "Chat that respects your time"
+  Main "Sign in"
+    Heading "Sign in" · level 1
+    Label "With your passkey or password, in your browser."
+    Label "You'll sign in at localhost:8443 in your browser, with your passkey or password. Kizuna never sees your password."
+    Button "Sign in" · focusable
+    Label "Mock: no browser opens. Developer → Sign-in outcome picks what happens: succeeds (after 1.5 s)."
+    Link "Join with an invite" · focusable

@@ -12,3 +12,4 @@ Window "Kizuna"
     TextInput "Server address" · focusable
       TextRun ""
     Button "Add server" · focusable
+    Link "Join with an invite" · focusable

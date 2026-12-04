@@ -25,18 +25,18 @@ Window "Kizuna"
     List "Security activity"
       ListItem "Signed in, Today at 08:12, MacBook Pro, Lagos, Nigeria" · 1 of 8 · focusable
         Button "This wasn't me: Signed in, Today at 08:12" · focusable
-      ListItem "3 failed PIN attempts, Yesterday at 23:41, Unknown Windows device, Rotterdam, Netherlands" · 2 of 8 · focusable
-        Button "This wasn't me: 3 failed PIN attempts, Yesterday at 23:41" · focusable
+      ListItem "3 failed sign-ins, Yesterday at 23:41, Unknown Windows device, Rotterdam, Netherlands" · 2 of 8 · focusable
+        Button "This wasn't me: 3 failed sign-ins, Yesterday at 23:41" · focusable
       ListItem "Signed in, Yesterday at 18:02, Framework Laptop, Berlin, Germany" · 3 of 8 · focusable
         Button "This wasn't me: Signed in, Yesterday at 18:02" · focusable
       ListItem "Session revoked, 28 November at 10:15, iPad Air, Lagos, Nigeria" · 4 of 8 · focusable
         Button "This wasn't me: Session revoked, 28 November at 10:15" · focusable
-      ListItem "PIN changed, 21 November at 09:30, MacBook Pro, Lagos, Nigeria" · 5 of 8 · focusable
-        Button "This wasn't me: PIN changed, 21 November at 09:30" · focusable
+      ListItem "Passkey added, 21 November at 09:30, MacBook Pro, Lagos, Nigeria" · 5 of 8 · focusable
+        Button "This wasn't me: Passkey added, 21 November at 09:30" · focusable
       ListItem "New device signed in, 12 November at 14:55, Pixel 8, Nairobi, Kenya" · 6 of 8 · focusable
         Button "This wasn't me: New device signed in, 12 November at 14:55" · focusable
-      ListItem "1 failed PIN attempt, 12 November at 14:53, Pixel 8, Nairobi, Kenya" · 7 of 8 · focusable
-        Button "This wasn't me: 1 failed PIN attempt, 12 November at 14:53" · focusable
+      ListItem "1 failed sign-in, 12 November at 14:53, Pixel 8, Nairobi, Kenya" · 7 of 8 · focusable
+        Button "This wasn't me: 1 failed sign-in, 12 November at 14:53" · focusable
       ListItem "New device signed in, 21 October at 19:20, Windows desktop, Accra, Ghana" · 8 of 8 · focusable
         Button "This wasn't me: New device signed in, 21 October at 19:20" · focusable
   Status "Connected, round trip 12 ms. All changes synced."
