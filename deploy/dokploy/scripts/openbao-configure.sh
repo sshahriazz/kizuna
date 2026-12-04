@@ -44,7 +44,7 @@ EOF
 ok "$(bao PUT "sys/policies/acl/kizuna-$E-operator" "$(policy_json <<EOF
 path "kizuna/*"                           { capabilities = ["create","read","update","delete","list"] }
 path "transit/keys/kizuna-$E-*"           { capabilities = ["read","list","update"] }
-path "auth/approle/role/kizuna-$E-*"      { capabilities = ["read","update"] }
+path "auth/approle/role/kizuna-$E-*"      { capabilities = ["read","update","list"] }   # list: find a container's old secret-ids
 path "sys/policies/acl/kizuna-$E-*"       { capabilities = ["read","list"] }
 path "sys/audit"                          { capabilities = ["read","sudo"] }
 path "sys/health"                         { capabilities = ["read","sudo"] }

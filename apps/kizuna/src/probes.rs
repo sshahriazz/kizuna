@@ -440,6 +440,9 @@ impl S3 {
             .with_access_key_id(cfg.access_key.expose())
             .with_secret_access_key(cfg.secret_key.expose())
             .with_virtual_hosted_style_request(false)
+            // Plain HTTP only where the endpoint says so (the private network
+            // inside a deployment); prod config refuses it to remote hosts.
+            .with_allow_http(cfg.endpoint.starts_with("http://"))
             .build()
             .context("invalid [s3] settings")?;
         Ok(Self {

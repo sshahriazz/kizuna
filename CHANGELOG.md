@@ -20,10 +20,25 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   everything works with a screen reader.
 - Light, dark and high-contrast themes that follow the system, and the
   system's text size and reduced motion.
-- Server status and diagnostics (Window → Server status).
+- Server status and diagnostics (Window → Server status), including the
+  protocol version the app and the server agreed on.
+- A real connection to the Kizuna server: dev builds connect to the dev
+  server (kizuna-dev.bitbound.app) when they start. The status bar shows
+  whether you're connected and the round trip in milliseconds, and the
+  launch screen waits for the connection (Retry tries again at once).
+- If the connection drops, the app says so, shows "Reconnecting" over each
+  screen, and comes back by itself; messages you send meanwhile wait and go
+  out when it's back.
+- "Slow down": if you send too fast, the status bar counts down until you can
+  send again, and screen readers hear it once.
+- "Update Kizuna": if the server no longer accepts your version, the app
+  says which version you need and links to the download.
 
 ### Known limitations
 
-- Conversations and people are sample data on a simulated server: nothing you
-  write is sent anywhere yet. Live messaging arrives with the server phases
-  (see the roadmap).
+- Only the connection is real so far. Conversations and people are still
+  sample data, answered on your device: nothing you write is sent anywhere
+  yet, and there is no sign-in. Live messaging arrives with the server
+  phases (see the roadmap).
+- Builds aren't signed yet: macOS and Windows ask once before the first
+  launch (the install notes say how).

@@ -53,7 +53,8 @@ async fn ops_tree(
     State(state): State<OpsState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
 ) -> Json<OpsTree> {
-    tracing::info!(peer = %peer, path = OPS_PATH, "operator read the ops tree");
+    // Debug: the container healthcheck reads it every 30 s.
+    tracing::debug!(peer = %peer, path = OPS_PATH, "operator read the ops tree");
     Json(state.tree.snapshot())
 }
 
