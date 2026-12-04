@@ -8,7 +8,7 @@
 #     Commons Clause, RSAL, "enterprise" editions).
 # `cargo xtask check-infra-licences` fails CI if a deployed image is missing here
 # or carries a forbidden licence. Licences checked against each project's
-# repository on 2026-12-03.
+# repository on 2026-12-03 (Kanidm and SpiceDB on 2026-12-04).
 
 [[service]]
 name = "OpenBao"
@@ -62,7 +62,23 @@ role = "primary database (18+)"
 images = ["postgres"]
 licence = "PostgreSQL"
 source = "https://www.postgresql.org/about/licence/"
-notes = "Permissive. Dev uses Postgres.app; prod uses a Dokploy-managed or native Postgres 18."
+notes = "Permissive. kizuna-db (kizuna's database; dev shared over TLS, prod internal) and SpiceDB's own datastore in kizuna-authz. Postgres.app for offline dev."
+
+[[service]]
+name = "Kanidm"
+role = "identity provider: OIDC sign-in, accounts, MFA (ADR 027)"
+images = ["kanidm/server"]
+licence = "MPL-2.0"
+source = "https://github.com/kanidm/kanidm"
+notes = "Weak (file-level) copyleft; unmodified separate service."
+
+[[service]]
+name = "SpiceDB"
+role = "authorization: relationship-based permission checks, a projection of Postgres (ADR 028)"
+images = ["authzed/spicedb"]
+licence = "Apache-2.0"
+source = "https://github.com/authzed/spicedb"
+notes = "Open-source edition only (not AuthZed Dedicated or Cloud). Telemetry switched off in the compose file."
 
 [[service]]
 name = "Dokploy"

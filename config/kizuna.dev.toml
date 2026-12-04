@@ -9,11 +9,13 @@
 # `kizuna config` shows the result and where every secret came from.
 
 [deployment]
-mode = "dev"          # "prod" refuses PIN login, secrets on disk and plain HTTP
+mode = "dev"          # "prod" refuses fake auth, secrets on disk and plain HTTP
 environment = "dev"   # badge + telemetry: dev, staging, prod, …
 
+# Sign-in is Kanidm (idm-dev.bitbound.app, slice 3.1). `fake_auth = true` swaps in
+# the fake token verifier for offline work; never allowed in prod.
 [auth]
-pin_login = true      # temporary fake auth (Phase 3); never allowed in prod
+fake_auth = false
 
 [server]
 listen = "127.0.0.1:7400"
@@ -21,9 +23,13 @@ listen = "127.0.0.1:7400"
 [secrets]
 dir = "~/.kizuna/secrets/dev"
 
-# Local Postgres.app 18 (user = your macOS login).
+# Shared dev Postgres on Dokploy (kizuna-db): TLS through Traefik on 443,
+# verified against the system roots. Every laptop and the dev server use it.
+# Offline instead (Postgres.app 18, user = your macOS login; trust auth, so the
+# password is never asked for): KIZUNA__POSTGRES__URL=postgres://localhost:5432/kizuna_dev
 [postgres]
-url = "postgres://localhost:5432/kizuna_dev"
+url = "postgres://kizuna_app@db-dev.bitbound.app:443/kizuna_dev?sslmode=verify-full"
+password_secret = "KIZUNA_DB_APP_PASSWORD"
 min_major_version = 18
 
 # Local NATS with JetStream (`just nats`). To use the shared dev NATS instead:
@@ -59,7 +65,7 @@ password_secret = "OPENOBSERVE_ROOT_PASSWORD"
 [openbao]
 url = "https://vault-dev.bitbound.app"
 kv_mount = "kizuna"
-kv_paths = ["dev/app/infra", "dev/app/storage"]
+kv_paths = ["dev/app/infra", "dev/app/storage", "dev/app/db"]
 approle_file = "openbao-approle.json"
 
 [s3]

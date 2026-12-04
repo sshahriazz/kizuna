@@ -1,0 +1,88 @@
+# Kizuna identity: Kanidm (Dokploy Docker Compose service "kizuna-identity"), ADR 027.
+#
+# The ONE public service of the stack: browsers and the desktop app sign in at
+# https://${IDM_HOST} (idm-dev.bitbound.app / idm.bitbound.app). These names are
+# permanent: renaming Kanidm's domain invalidates every enrolled passkey.
+#
+# Kanidm only speaks TLS, so Traefik terminates the public certificate (Let's
+# Encrypt) and talks HTTPS to Kanidm's own self-signed certificate, made once by
+# `kanidm-certs` into the data volume. Traefik skips verifying that one hop via
+# the serversTransport "kizuna-kanidm@file" (deploy/dokploy/traefik/kizuna.yml,
+# installed on the server as described there; as Kanidm's docs say, it can't
+# be declared in labels). The routes are labels here, not Dokploy Domains,
+# because Dokploy's Domains can't route to an HTTPS backend.
+#
+# Admin accounts: `kanidmd recover-account admin|idm_admin` (scripts/kanidm-bootstrap.sh),
+# passwords written to ~/.kizuna/secrets/<env>/kanidm-admin.json, never printed.
+
+services:
+  kanidm-certs:
+    image: kanidm/server:1.12.2
+    command: ["kanidmd", "cert-generate", "-c", "/data/server.toml"]   # no-op once the files exist
+    configs:
+      - source: server_toml
+        target: /data/server.toml
+    volumes:
+      - kanidm-data:/data
+    restart: "no"
+    networks: [kizuna]
+
+  kanidm:
+    image: kanidm/server:1.12.2
+    restart: unless-stopped
+    depends_on:
+      kanidm-certs:
+        condition: service_completed_successfully
+    configs:
+      - source: server_toml
+        target: /data/server.toml
+    volumes:
+      - kanidm-data:/data
+    mem_limit: 256m
+    cpus: 0.25
+    # No Docker healthcheck: the image has no shell. scripts/verify.sh checks
+    # https://${IDM_HOST}/status.
+    networks:
+      kizuna:
+        aliases: [kanidm]
+      dokploy-network: {}
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm.rule=Host(`${IDM_HOST}`)
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm.entrypoints=websecure
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm.tls.certresolver=letsencrypt
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm.service=kizuna-${KIZUNA_ENV}-idm
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-http.rule=Host(`${IDM_HOST}`)
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-http.entrypoints=web
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-http.middlewares=redirect-to-https@file
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-http.service=kizuna-${KIZUNA_ENV}-idm
+      - traefik.http.services.kizuna-${KIZUNA_ENV}-idm.loadbalancer.server.port=8443
+      - traefik.http.services.kizuna-${KIZUNA_ENV}-idm.loadbalancer.server.scheme=https
+      - traefik.http.services.kizuna-${KIZUNA_ENV}-idm.loadbalancer.serversTransport=kizuna-kanidm@file
+
+configs:
+  server_toml:
+    content: |
+      version = "2"
+      bindaddress = "0.0.0.0:8443"
+      db_path = "/data/kanidm.db"
+      tls_chain = "/data/chain.pem"
+      tls_key = "/data/key.pem"
+      log_level = "info"
+      # Permanent (passkeys are bound to it).
+      domain = "${IDM_HOST}"
+      origin = "https://${IDM_HOST}"
+      # Traefik (on the Docker networks) passes the caller's address.
+      [http_client_address_info]
+      x-forward-for = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+
+volumes:
+  kanidm-data:
+
+networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
+  dokploy-network:
+    external: true

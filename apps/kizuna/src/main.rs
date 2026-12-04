@@ -134,8 +134,8 @@ fn describe_config(config: &Config) -> String {
     let _ = writeln!(out, "listen       {}", config.server.listen);
     let _ = writeln!(
         out,
-        "pin login    {}",
-        if config.auth.pin_login {
+        "fake auth    {}",
+        if config.auth.fake_auth {
             "on (dev only)"
         } else {
             "off"
@@ -320,9 +320,14 @@ mod tests {
             ("S3_APP_SECRET_KEY", "placeholder"),
             ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
             ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
+            ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
         ]);
         let cfg = Config::from_str_with(&text, &secrets).unwrap();
         assert_eq!(cfg.postgres.min_major_version, 18);
+        assert!(
+            cfg.postgres.password.is_some(),
+            "dev uses the shared Postgres as kizuna_app"
+        );
         assert!(cfg.telemetry.export, "dev exports to OpenObserve");
         let settings = telemetry_settings(&cfg);
         assert_eq!(

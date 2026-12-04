@@ -1,0 +1,21 @@
+# Traefik dynamic configuration for Kizuna, shared by every environment.
+# Lives on the Dokploy server at /etc/dokploy/traefik/dynamic/kizuna.yml
+# (Traefik watches that directory; no restart needed). Install or update:
+#   ssh bitbound 'sudo tee /etc/dokploy/traefik/dynamic/kizuna.yml >/dev/null' < deploy/dokploy/traefik/kizuna.yml
+# Only what labels can't declare lives here.
+
+http:
+  serversTransports:
+    # kizuna-identity.compose.yml: Traefik talks HTTPS to Kanidm, whose own
+    # certificate is self-signed (Kanidm only speaks TLS).
+    kizuna-kanidm:
+      insecureSkipVerify: true
+
+tls:
+  options:
+    # kizuna-db.compose.yml: libpq 17+ offers ALPN "postgresql" and aborts
+    # when the server picks none; Traefik's default list is HTTP-only.
+    kizuna-postgres:
+      minVersion: VersionTLS12
+      alpnProtocols:
+        - postgresql

@@ -1,0 +1,113 @@
+# Kizuna's database: PostgreSQL 18 (Dokploy Docker Compose service "kizuna-db").
+# The source of truth for everything (docs/03-DATABASE-DESIGN.md); SpiceDB and
+# OpenSearch are projections of it.
+#
+# Reachability (scripts/lib.sh):
+#   dev  → also public at db-dev.bitbound.app:443, switched on by DB_PUBLIC=true
+#          in the dev environment: Traefik answers Postgres's STARTTLS request,
+#          terminates TLS with a Let's Encrypt certificate and routes by SNI
+#          (TCP router; labels, because a Dokploy Domain is HTTP only;
+#          TLS option kizuna-postgres from traefik/kizuna.yml offers ALPN "postgresql").
+#          Clients: sslmode=require (libpq and sqlx send SNI). Every laptop and
+#          the dev server share this one database, so the shared dev SpiceDB is
+#          a projection of exactly one Postgres.
+#   prod → internal only: kizuna reaches postgres:5432 on the private network
+#          kizuna-<env>; an operator through scripts/tunnel.sh.
+#
+# Roles (docs/03-DATABASE-DESIGN.md §2.1), created once on an empty volume:
+#   kizuna_migrator  owns the database and every schema; used by migrations only
+#   kizuna_app       the one runtime role (ADR 033); grants come from migrations
+#   postgres         superuser; NEVER over the network (pg_hba rejects it), only
+#                    `docker exec … psql` on the server
+# Backups: pgBackRest arrives with slice 2.11 (ADR 034); dev has none until then.
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=384MB
+      - -c
+      - max_connections=60
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - log_min_duration_statement=500ms
+      - -c
+      - log_connections=authorization
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_SUPERUSER_PASSWORD}
+      - POSTGRES_DB=kizuna_${KIZUNA_ENV}
+      - KIZUNA_DB_MIGRATOR_PASSWORD=${KIZUNA_DB_MIGRATOR_PASSWORD}
+      - KIZUNA_DB_APP_PASSWORD=${KIZUNA_DB_APP_PASSWORD}
+    configs:
+      - source: pg_hba
+        target: /etc/postgresql/pg_hba.conf
+      - source: initdb_roles
+        target: /docker-entrypoint-initdb.d/10-kizuna-roles.sh
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${POSTGRES_LOCAL_PORT:-15432}:5432"   # loopback only: SSH tunnel
+    mem_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kizuna_${KIZUNA_ENV}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      kizuna:
+        aliases: [postgres]
+      dokploy-network: {}
+    labels:
+      - traefik.enable=${DB_PUBLIC:-false}
+      - traefik.docker.network=dokploy-network
+      - traefik.tcp.routers.kizuna-${KIZUNA_ENV}-db.rule=HostSNI(`${DB_HOST:-db.invalid}`)
+      - traefik.tcp.routers.kizuna-${KIZUNA_ENV}-db.entrypoints=websecure
+      - traefik.tcp.routers.kizuna-${KIZUNA_ENV}-db.tls=true
+      - traefik.tcp.routers.kizuna-${KIZUNA_ENV}-db.tls.certresolver=letsencrypt
+      - traefik.tcp.routers.kizuna-${KIZUNA_ENV}-db.tls.options=kizuna-postgres@file   # ALPN "postgresql" (traefik/kizuna.yml)
+      - traefik.tcp.routers.kizuna-${KIZUNA_ENV}-db.service=kizuna-${KIZUNA_ENV}-db
+      - traefik.tcp.services.kizuna-${KIZUNA_ENV}-db.loadbalancer.server.port=5432
+
+configs:
+  pg_hba:
+    content: |
+      # TYPE  DATABASE  USER      ADDRESS  METHOD
+      local   all       all                trust          # docker exec on the server only
+      host    all       postgres  all      reject         # the superuser never logs in over the network
+      host    all       all       all      scram-sha-256
+  initdb_roles:
+    content: |
+      # Runs once, on an empty data directory (docker-entrypoint-initdb.d).
+      # Passwords go in as psql variables: never on a command line, never logged.
+      psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" \
+        -v db="$$POSTGRES_DB" -v mig="$$KIZUNA_DB_MIGRATOR_PASSWORD" -v app="$$KIZUNA_DB_APP_PASSWORD" <<'SQL'
+      CREATE ROLE kizuna_migrator LOGIN PASSWORD :'mig';
+      CREATE ROLE kizuna_app      LOGIN PASSWORD :'app';
+      ALTER DATABASE :"db" OWNER TO kizuna_migrator;
+      REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+      GRANT CONNECT, TEMPORARY ON DATABASE :"db" TO kizuna_app;
+      ALTER SCHEMA public OWNER TO kizuna_migrator;
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+      -- Guard rails (§2.1); long jobs raise them per transaction with SET LOCAL.
+      ALTER ROLE kizuna_app SET statement_timeout = '2s';
+      ALTER ROLE kizuna_app SET idle_in_transaction_session_timeout = '5s';
+      SQL
+
+volumes:
+  postgres-data:
+
+networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
+  dokploy-network:
+    external: true

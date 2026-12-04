@@ -86,6 +86,12 @@ shots-accept:
 inventory:
     KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" cargo test -p kizuna-desktop --test inventory
 
+# The mock-to-live transition ledger: every inventory item mapped to the slice that
+# makes it real and to the one catalog entry (contracts/catalog.toml) for each piece
+# of data or command it uses; `UPDATE=1 just ledger` rewrites docs/design/transition-ledger.md.
+ledger:
+    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" cargo test -p kizuna-desktop --test ledger
+
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}
@@ -102,6 +108,10 @@ doctor:
 nats:
     mkdir -p ~/.kizuna/nats
     nats-server -js -sd ~/.kizuna/nats -a 127.0.0.1 -p 4222 -m 8222
+
+# SSH tunnel to an internal environment's services, until Ctrl-C (dev is public): KIZUNA_ENV=prod just tunnel
+tunnel:
+    deploy/dokploy/scripts/tunnel.sh
 
 # End-to-end: build, run `doctor`, start `serve`, assert /livez and /readyz over HTTP.
 e2e:

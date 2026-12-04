@@ -25,6 +25,7 @@ pub fn all(cfg: &Config) -> Result<Vec<Arc<dyn Probe>>> {
     Ok(vec![
         Arc::new(Postgres::new(
             &cfg.postgres.url,
+            cfg.postgres.password.as_ref(),
             cfg.postgres.min_major_version,
         )?),
         Arc::new(Nats::new(
@@ -66,12 +67,16 @@ pub struct Postgres {
 }
 
 impl Postgres {
-    fn new(url: &str, min_major: u32) -> Result<Self> {
+    fn new(url: &str, password: Option<&Secret>, min_major: u32) -> Result<Self> {
+        let mut options: sqlx::postgres::PgConnectOptions =
+            url.parse().context("invalid [postgres] url")?;
+        if let Some(password) = password {
+            options = options.password(password.expose());
+        }
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(2)
             .acquire_timeout(Duration::from_secs(2))
-            .connect_lazy(url)
-            .context("invalid [postgres] url")?;
+            .connect_lazy_with(options);
         Ok(Self { pool, min_major })
     }
 }

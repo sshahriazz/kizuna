@@ -1,13 +1,16 @@
 # Kizuna secrets tier: OpenBao (Dokploy Docker Compose service "kizuna-vault").
 #
-# - Raft integrated storage on a named volume (single node; add nodes later).
+# Reachability (scripts/lib.sh): dev → public at vault-dev.bitbound.app
+# (Dokploy Domain, HTTPS), so local development shares it; prod → internal
+# only: kizuna reaches http://openbao:8200 on the private network kizuna-<env>,
+# an operator through the SSH tunnel (scripts/tunnel.sh) via the loopback port.
+#
+# - Raft integrated storage on a named volume (single node).
 # - Static-key auto-unseal: the 32-byte seal key comes from the Dokploy
 #   environment, so a reboot or redeploy recovers without manual unsealing.
-#   Trade-off: whoever controls the Dokploy server/env can unseal. See
-#   docs/02-ARCHITECTURE.md §11 and replace with a transit/KMS seal when an
-#   external root of trust exists.
-# - TLS terminates at Traefik (domain managed in Dokploy's Domains tab); the listener
-#   is plain HTTP on the private network.
+#   An offline copy of the seal key is kept too; the root token and recovery
+#   keys exist ONLY offline (ADR 034).
+# - Holds the KEK (Transit) and boot secrets. Wrapped data keys live in Postgres.
 # - Initialised ONCE over the API (`/v1/sys/init`); the root token and recovery
 #   keys are written to a chmod-600 file on the operator's machine, never logged.
 
@@ -23,6 +26,8 @@ services:
         target: /openbao/config/openbao.hcl
     volumes:
       - openbao-data:/openbao/file
+    ports:
+      - "127.0.0.1:${OPENBAO_LOCAL_PORT:-18200}:8200"   # loopback only: SSH tunnel
     mem_limit: 192m
     cpus: 0.1
     healthcheck:
@@ -32,15 +37,18 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-    networks: [default, dokploy-network]
+    networks:
+      kizuna:
+        aliases: [openbao]
+      dokploy-network: {}
 
 configs:
   openbao_hcl:
     content: |
-      ui            = true
+      ui            = true                     # dev: /ui behind the operator token
       disable_mlock = true
-      api_addr      = "https://${VAULT_HOST}"
-      cluster_addr  = "https://openbao:8201"
+      api_addr      = "http://openbao:8200"
+      cluster_addr  = "http://openbao:8201"
       log_level     = "info"
       log_format    = "json"
 
@@ -51,7 +59,7 @@ configs:
 
       listener "tcp" {
         address     = "0.0.0.0:8200"
-        tls_disable = true                       # TLS at Traefik (websecure)
+        tls_disable = true                       # TLS at Traefik (dev) or private only (prod)
         x_forwarded_for_authorized_addrs = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
       }
 
@@ -80,5 +88,8 @@ volumes:
   openbao-data:
 
 networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
   dokploy-network:
     external: true

@@ -5,20 +5,20 @@
 # operator token from your password manager (asked for once, input hidden).
 #
 # Produces (all chmod 600) in ~/.kizuna/secrets/<env>/:
-#   vault.env, storage.env, infra.env   ← pulled from the Dokploy compose environments
+#   vault.env, storage.env, infra.env, identity.env, authz.env, db.env ← pulled from the Dokploy compose environments
 #   openbao-operator.json               ← the operator token you paste (renewed on every run)
 #   openbao-approle.json                ← a NEW AppRole secret-id issued for this device
 #
 # Usage: deploy/dokploy/scripts/pull-dev-secrets.sh [--force]
 #   --force   overwrite existing env files with Dokploy's current values
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-need curl python3 npm hostname
+need curl python3 npm hostname nc
 FORCE=0; [[ "${1:-}" == "--force" ]] && FORCE=1
 secure_dir "$SECRETS_DIR"
 echo "secrets dir: $SECRETS_DIR"
 
 # 1. env files from Dokploy (the compose environment is the source of truth)
-for svc in vault storage infra; do
+for svc in vault storage infra identity authz db; do
   f="$SECRETS_DIR/$svc.env"
   if [[ -s "$f" && $FORCE -eq 0 ]]; then echo "  keep  $svc.env (exists; use --force to refresh)"; continue; fi
   id=$(compose_id "kizuna-$svc")
@@ -34,7 +34,9 @@ print(f"  pull  {sys.argv[2]}.env ({n} vars)")
 ' "$f" "$svc"
 done
 
-VAULT_ADDR="https://$(env_get "$SECRETS_DIR/vault.env" VAULT_HOST)"
+# dev: public HTTPS; prod: through the SSH tunnel (lib.sh).
+need_access
+VAULT_ADDR="$EP_VAULT"
 
 # 2. operator token (from the password manager, once per device)
 OPF="$SECRETS_DIR/openbao-operator.json"
@@ -51,16 +53,16 @@ echo "  ok    operator token valid and renewed (30-day period restarts now)"
 
 # 3. a fresh AppRole secret-id for THIS device (revocable individually)
 APF="$SECRETS_DIR/openbao-approle.json"
-python3 - "$APF" "$VAULT_ADDR" "$OPTOK" "$(hostname -s)" <<'PY'
+python3 - "$APF" "$VAULT_ADDR" "$OPTOK" "$(hostname -s)" "$KIZUNA_ENV" <<'PY'
 import json, os, sys, urllib.request
-path, addr, tok, host = sys.argv[1:5]
+path, addr, tok, host, env = sys.argv[1:6]
 def call(method, p, body=None):
     req = urllib.request.Request(f"{addr}/v1/{p}", method=method,
         data=json.dumps(body).encode() if body is not None else None,
         headers={"X-Vault-Token": tok, "content-type": "application/json"})
     return json.load(urllib.request.urlopen(req))
-role_id = call("GET", "auth/approle/role/kizuna-dev-app/role-id")["data"]["role_id"]
-sec = call("POST", "auth/approle/role/kizuna-dev-app/secret-id",
+role_id = call("GET", f"auth/approle/role/kizuna-{env}-app/role-id")["data"]["role_id"]
+sec = call("POST", f"auth/approle/role/kizuna-{env}-app/secret-id",
            {"metadata": json.dumps({"issued_for": host})})["data"]
 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w") as fh:

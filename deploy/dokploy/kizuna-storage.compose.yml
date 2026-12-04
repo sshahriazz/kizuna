@@ -1,7 +1,10 @@
 # Kizuna object storage tier: SeaweedFS (Dokploy Docker Compose service "kizuna-storage").
 #
 # One container runs master + volume + filer + S3 gateway (`weed server -s3`).
-# S3 is the only exposed API (via Traefik HTTPS). There is no anonymous access.
+# Reachability (scripts/lib.sh): dev → S3 public at s3-dev.bitbound.app
+# (Dokploy Domain, HTTPS); prod → internal only (http://seaweedfs:8333 on the
+# private network kizuna-<env>; operators via scripts/tunnel.sh).
+# There is no anonymous access.
 # Identities are least-privilege and scoped to buckets:
 #   admin     → bucket creation and maintenance only (operator)
 #   app       → kizuna-<env>-files + kizuna-<env>-quarantine
@@ -28,6 +31,8 @@ services:
         target: /etc/seaweedfs/s3.json
     volumes:
       - seaweedfs-data:/data
+    ports:
+      - "127.0.0.1:${S3_LOCAL_PORT:-18333}:8333"   # loopback only: SSH tunnel
     mem_limit: 384m
     cpus: 0.2
     healthcheck:
@@ -36,7 +41,10 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-    networks: [default, dokploy-network]
+    networks:
+      kizuna:
+        aliases: [seaweedfs]
+      dokploy-network: {}
 
 configs:
   s3_json:
@@ -73,5 +81,8 @@ volumes:
   seaweedfs-data:
 
 networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
   dokploy-network:
     external: true

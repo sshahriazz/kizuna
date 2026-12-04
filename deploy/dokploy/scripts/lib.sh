@@ -11,6 +11,51 @@ DOKPLOY_ENVIRONMENT="${DOKPLOY_ENVIRONMENT:-development}"
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_DIR="$(cd "$SCRIPTS_DIR/.." && pwd)"
 
+# How an operator's machine reaches the services (ADR 032, owner decision
+# 2026-12-04):
+#   dev  → public: every service has an HTTPS hostname (<svc>-dev.bitbound.app)
+#          with its own credentials, so local development and the dev server
+#          share one set of infrastructure, Postgres included. Valkey stays internal.
+#   prod → internal only: no hostnames except Kanidm; each service publishes
+#          one port on the server's loopback, and scripts/tunnel.sh forwards
+#          the same port here.
+# The loopback ports must match the *_LOCAL_PORT values in the compose files.
+BASE_DOMAIN="${KIZUNA_BASE_DOMAIN:-bitbound.app}"
+case "$KIZUNA_ENV" in
+  dev)  ACCESS=public
+        PORT_OPENBAO=18200 PORT_S3=18333 PORT_OPENSEARCH=19200 PORT_OPENOBSERVE=15080 PORT_NATS=14222 PORT_VALKEY=16379 PORT_SPICEDB=15051 PORT_POSTGRES=15432
+        IDM_HOST="idm-dev.$BASE_DOMAIN" ;;
+  prod) ACCESS=tunnel
+        PORT_OPENBAO=28200 PORT_S3=28333 PORT_OPENSEARCH=29200 PORT_OPENOBSERVE=25080 PORT_NATS=24222 PORT_VALKEY=26379 PORT_SPICEDB=25051 PORT_POSTGRES=25432
+        IDM_HOST="idm.$BASE_DOMAIN" ;;
+  *)    echo "error: KIZUNA_ENV must be dev or prod" >&2; exit 1 ;;
+esac
+TUNNEL_PORTS="$PORT_OPENBAO $PORT_S3 $PORT_OPENSEARCH $PORT_OPENOBSERVE $PORT_NATS $PORT_VALKEY $PORT_SPICEDB $PORT_POSTGRES"
+SSH_HOST="${KIZUNA_SSH_HOST:-bitbound}"          # an ~/.ssh/config alias for the Dokploy server
+# Public hostnames (dev only), one per exposed service.
+host_of() { echo "$1-$KIZUNA_ENV.$BASE_DOMAIN"; }   # host_of vault → vault-dev.bitbound.app
+if [[ $ACCESS == public ]]; then
+  EP_VAULT="https://$(host_of vault)";   EP_S3="https://$(host_of s3)"
+  EP_SEARCH="https://$(host_of search)"; EP_OBSERVE="https://$(host_of observe)"
+  EP_NATS="wss://$(host_of nats)";       EP_SPICEDB="$(host_of authz):443"
+  DB_ADDR="$(host_of db)";               DB_PORT=443          # Postgres STARTTLS → Traefik
+else
+  L=127.0.0.1
+  EP_VAULT="http://$L:$PORT_OPENBAO";      EP_S3="http://$L:$PORT_S3"
+  EP_SEARCH="http://$L:$PORT_OPENSEARCH";  EP_OBSERVE="http://$L:$PORT_OPENOBSERVE"
+  EP_NATS="nats://$L:$PORT_NATS";          EP_SPICEDB="$L:$PORT_SPICEDB"
+  DB_ADDR="$L";                            DB_PORT="$PORT_POSTGRES"
+fi
+VAULT_ADDR_LOCAL="$EP_VAULT"   # kept for older callers
+
+# Tunnel environments: fail early (with the fix) when the tunnel isn't up.
+need_access() {
+  [[ $ACCESS == tunnel ]] || return 0
+  nc -z -G 2 127.0.0.1 "$PORT_OPENBAO" 2>/dev/null || nc -z -w 2 127.0.0.1 "$PORT_OPENBAO" 2>/dev/null \
+    || die "the SSH tunnel isn't running: start it in another terminal with \`KIZUNA_ENV=$KIZUNA_ENV just tunnel\`"
+}
+need_tunnel() { need_access; }
+
 die() { echo "error: $*" >&2; exit 1; }
 need() { for c in "$@"; do command -v "$c" >/dev/null 2>&1 || die "missing command: $c"; done; }
 
@@ -32,9 +77,10 @@ else:
 PY
 }
 
-# Dokploy API access. The Dokploy CLI (0.30.x) returns HTTP 400 on every
-# read command, so reads go straight to the API using the CLI's own login
-# (or DOKPLOY_URL + DOKPLOY_AUTH_TOKEN if set).
+# Dokploy API access for reads. The Dokploy CLI 0.30.x sends read parameters
+# without tRPC's {"json": …} wrapper, so its read commands fail with HTTP 400;
+# these scripts call the API directly with the CLI's own login instead (or
+# DOKPLOY_URL + DOKPLOY_AUTH_TOKEN if set).
 _dokploy_cfg() {
   if [[ -n "${DOKPLOY_URL:-}" && -n "${DOKPLOY_AUTH_TOKEN:-}" ]]; then
     printf '%s\n%s\n' "${DOKPLOY_URL%/}" "$DOKPLOY_AUTH_TOKEN"; return

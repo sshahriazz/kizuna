@@ -1,12 +1,21 @@
-# Kizuna infrastructure stack for Dokploy (Docker Compose service).
+# Kizuna infrastructure stack for Dokploy (Docker Compose service "kizuna-infra"):
+# OpenSearch, OpenObserve, NATS, Valkey.
 #
-# One file for every environment: the "development" environment is deployed
-# now; "production" is created later with `dokploy environment duplicate` and
-# different .env values. No secrets live in this file. They come from the
-# environment that Dokploy writes to .env (see kizuna.env.example).
+# Reachability (owner decision 2026-12-04, scripts/lib.sh):
+#   dev  → OpenSearch, OpenObserve and NATS (WebSocket) are public through
+#          Dokploy Domains (<svc>-dev.bitbound.app, HTTPS, Let's Encrypt), each
+#          behind its own credentials, so local development shares them.
+#   prod → no Domains: internal only, reached by name on the private network
+#          kizuna-<env>, and by an operator through the SSH tunnel
+#          (scripts/tunnel.sh) via the loopback-only ports below.
+# Joining dokploy-network exposes nothing by itself (Traefik's
+# exposedByDefault is false); only a Domain or traefik labels do.
+# Valkey is internal in every environment.
 #
-# Budget: the WHOLE server has 4 GB RAM / 1.5 vCPU, shared with Dokploy and
-# Traefik plus kizuna-vault and kizuna-storage. Limits are hard caps (mem_limit, cpus).
+# One file for every environment: "development" now; "production" later with
+# its own .env (other KIZUNA_ENV, other *_LOCAL_PORT values). No secrets live
+# in this file; they come from the environment Dokploy writes to .env
+# (see kizuna.env.example). Limits are hard caps (mem_limit, cpus).
 
 services:
   opensearch:
@@ -18,7 +27,7 @@ services:
       - node.name=kizuna-${KIZUNA_ENV}-search-1
       - bootstrap.memory_lock=false
       - node.store.allow_mmap=false                 # no host vm.max_map_count tuning needed
-      - plugins.security.ssl.http.enabled=false     # Traefik terminates TLS; auth stays ON
+      - plugins.security.ssl.http.enabled=false     # TLS at Traefik (dev) or private only (prod); auth stays ON
       - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
       - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_ADMIN_PASSWORD}
       - DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI=true
@@ -27,6 +36,8 @@ services:
       - cluster.routing.allocation.disk.watermark.flood_stage=97%
     volumes:
       - opensearch-data:/usr/share/opensearch/data
+    ports:
+      - "127.0.0.1:${OPENSEARCH_LOCAL_PORT:-19200}:9200"   # loopback only: SSH tunnel
     mem_limit: 1g
     cpus: 0.6
     healthcheck:
@@ -35,11 +46,14 @@ services:
       timeout: 10s
       retries: 10
       start_period: 120s
-    networks: [default, dokploy-network]
+    networks:
+      kizuna:
+        aliases: [opensearch]
+      dokploy-network: {}
 
   openobserve:
     # Distroless image (no shell, wget or curl), so no Docker healthcheck is possible.
-    # Health is probed externally via GET /healthz by `kizuna doctor` and OpenObserve.
+    # Health is probed via GET /healthz by `kizuna doctor` and scripts/verify.sh.
     image: public.ecr.aws/zinclabs/openobserve:v1.2.0
     restart: unless-stopped
     environment:
@@ -52,9 +66,14 @@ services:
       - ZO_TELEMETRY=false                     # no phone-home
     volumes:
       - openobserve-data:/data
+    ports:
+      - "127.0.0.1:${OPENOBSERVE_LOCAL_PORT:-15080}:5080"  # loopback only: UI + OTLP via the tunnel
     mem_limit: 384m
     cpus: 0.25
-    networks: [default, dokploy-network]
+    networks:
+      kizuna:
+        aliases: [openobserve]
+      dokploy-network: {}
 
   nats:
     image: nats:2.15.3-alpine
@@ -67,6 +86,8 @@ services:
         target: /etc/nats/nats.conf
     volumes:
       - nats-data:/data
+    ports:
+      - "127.0.0.1:${NATS_LOCAL_PORT:-14222}:4222"   # loopback only: SSH tunnel (monitoring 8222 stays inside)
     mem_limit: 128m
     cpus: 0.15
     healthcheck:
@@ -74,7 +95,10 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks: [default, dokploy-network]
+    networks:
+      kizuna:
+        aliases: [nats]
+      dokploy-network: {}
 
   valkey:
     image: valkey/valkey:9.2.1-alpine
@@ -97,6 +121,8 @@ services:
       - --rename-command
       - KEYS
       - ""
+    ports:
+      - "127.0.0.1:${VALKEY_LOCAL_PORT:-16379}:6379"   # loopback only: SSH tunnel
     mem_limit: 160m
     cpus: 0.15
     healthcheck:
@@ -106,14 +132,16 @@ services:
       retries: 5
     environment:
       - VALKEY_PASSWORD=${VALKEY_PASSWORD}
-    networks: [default]   # internal only, never exposed
+    networks:
+      kizuna:
+        aliases: [valkey]
 
 configs:
   nats_conf:
     content: |
       server_name: kizuna-${KIZUNA_ENV}-nats-1
       listen: 0.0.0.0:4222
-      http: 0.0.0.0:8222
+      http: 0.0.0.0:8222                      # monitoring: private network only
       max_payload: 1MB
       max_connections: 2000
       jetstream {
@@ -121,14 +149,28 @@ configs:
         max_memory_store: 32MB
         max_file_store: 2GB
       }
+      # WebSocket listener for dev's public Domain (TLS at Traefik). In prod
+      # there is no Domain, so it is reachable on the private network only.
       websocket {
         port: 8080
-        no_tls: true          # TLS is terminated by Traefik (wss://)
+        no_tls: true
         compression: true
       }
+      # One user per role (ADR 032).
       authorization {
         users: [
-          { user: kizuna, password: "${NATS_PASSWORD}" }
+          # the kizuna server: its own subjects; never the system account
+          { user: kizuna, password: "${NATS_PASSWORD}",
+            permissions: {
+              publish:   { deny: ["$$SYS.>"] }
+              subscribe: { deny: ["$$SYS.>"] }
+            } }
+          # `kizuna ops` CLI and probes: read-only views
+          { user: ops, password: "${NATS_OPS_PASSWORD}",
+            permissions: {
+              publish:   ["$$JS.API.INFO", "$$JS.API.STREAM.INFO.>", "$$JS.API.STREAM.NAMES", "$$JS.API.CONSUMER.INFO.>", "$$JS.API.CONSUMER.NAMES.>"]
+              subscribe: ["ops.>", "_INBOX.>"]
+            } }
         ]
       }
 
@@ -138,5 +180,8 @@ volumes:
   nats-data:
 
 networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
   dokploy-network:
     external: true

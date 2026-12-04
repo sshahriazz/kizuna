@@ -1,39 +1,119 @@
 #!/usr/bin/env bash
-# End-to-end check of the Kizuna dev infrastructure from this machine.
+# End-to-end check of one Kizuna environment's infrastructure from this machine.
+#   1. exposure: no raw service port answers on the server's public address
+#      (only SSH and HTTP(S); not even the Dokploy panel's 3000); in prod, no
+#      service hostname exists either
+#   2. TLS: every public hostname has a verified Let's Encrypt certificate
+#      (dev: all services but Valkey; prod: Kanidm only)
+#   3. services and credentials, at the environment's endpoints (scripts/lib.sh:
+#      dev → public HTTPS; prod → the SSH tunnel, start it first: `just tunnel`)
 # Read-only except for a tiny S3 probe object that is deleted again.
 # Prints status codes only, never secrets.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-need curl python3 openssl
-V="$SECRETS_DIR/vault.env"; S="$SECRETS_DIR/storage.env"; I="$SECRETS_DIR/infra.env"
-for f in "$V" "$S" "$I"; do [[ -s "$f" ]] || die "missing $f, run pull-dev-secrets.sh first"; done
-
-VAULT="https://$(env_get "$V" VAULT_HOST)"; S3="https://$(env_get "$S" S3_HOST)"
-SEARCH="https://$(env_get "$I" SEARCH_HOST)"; OBS="https://$(env_get "$I" OBSERVE_HOST)"; NATS="https://$(env_get "$I" NATS_HOST)"
+PGAPP=/Applications/Postgres.app/Contents/Versions/latest/bin
+[[ -x $PGAPP/psql ]] && PATH="$PGAPP:$PATH"   # Postgres.app's psql (docs/DEV-SETUP.md §2)
+need curl python3 openssl dig psql
+for f in vault storage infra identity authz db; do [[ -s "$SECRETS_DIR/$f.env" ]] || die "missing $SECRETS_DIR/$f.env, run pull-dev-secrets.sh first"; done
+S="$SECRETS_DIR/storage.env"; I="$SECRETS_DIR/infra.env"; A="$SECRETS_DIR/authz.env"
+IDM="$IDM_HOST"
 FAIL=0
-check() { local name=$1 got=$2 want=$3; if [[ "$got" == "$want" ]]; then printf '  ok    %-34s %s\n' "$name" "$got"; else printf '  FAIL  %-34s got %s, want %s\n' "$name" "$got" "$want"; FAIL=1; fi; }
+check() { local name=$1 got=$2 want=$3; if [[ "$got" == "$want" ]]; then printf '  ok    %-40s %s\n' "$name" "$got"; else printf '  FAIL  %-40s got %s, want %s\n' "$name" "$got" "$want"; FAIL=1; fi; }
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$@" || true; }
+# Python, not nc: macOS nc ignores its timeout on filtered (dropped) ports.
+open_port() { python3 -c 'import socket,sys
+try: socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=4).close(); print("open")
+except OSError: print("closed")' "$1" "$2"; }
+
+IP=$(dig +short "$IDM" A | tail -1)
+[[ -n "$IP" ]] || die "$IDM does not resolve"
+echo "Exposure of $IP (from the internet):"
+# SSH is rate-limited on the server, so an expected-open port gets a second try.
+for p in 22 443; do check "port $p" "$(r=$(open_port "$IP" "$p"); [[ $r == open ]] || { sleep 3; r=$(open_port "$IP" "$p"); }; echo "$r")" open; done
+for p in 3000 8200 8333 9200 5080 4222 8222 6379 50051 5432 8443 \
+         $PORT_OPENBAO $PORT_S3 $PORT_OPENSEARCH $PORT_OPENOBSERVE $PORT_NATS $PORT_VALKEY $PORT_SPICEDB $PORT_POSTGRES; do
+  check "port $p" "$(open_port "$IP" "$p")" closed
+done
+PUBLIC_HOSTS=("$IDM")
+if [[ $ACCESS == public ]]; then
+  for h in vault s3 search observe nats authz; do PUBLIC_HOSTS+=("$(host_of $h)"); done
+else
+  for h in vault s3 search observe nats authz db; do
+    check "$(host_of $h) has no DNS record" "$(dig +short "$(host_of $h)" A | head -1 | grep -q . && echo present || echo none)" none
+  done
+fi
 
 echo "TLS (Let's Encrypt, verified):"
-for u in "$VAULT" "$S3" "$SEARCH" "$OBS" "$NATS"; do
-  h=${u#https://}
+for h in "${PUBLIC_HOSTS[@]}"; do
   iss=$(echo | openssl s_client -connect "$h:443" -servername "$h" 2>/dev/null | openssl x509 -noout -issuer 2>/dev/null | grep -o "Let's Encrypt" || echo none)
   check "$h certificate" "$iss" "Let's Encrypt"
 done
 
-echo "Services:"
-check "openbao unsealed" "$(curl -s --max-time 15 "$VAULT/v1/sys/health" | python3 -c 'import sys,json;d=json.load(sys.stdin);print("yes" if d["initialized"] and not d["sealed"] else "no")')" yes
-check "openobserve /healthz" "$(code "$OBS/healthz")" 200
-check "opensearch rejects anonymous" "$(code "$SEARCH/")" 401
+echo "Kanidm:"
+check "$IDM /status" "$(curl -s --max-time 15 "https://$IDM/status")" true
+check "http → https redirect" "$(code "http://$IDM/status" | grep -E -q '^30[178]$' && echo yes || echo no)" yes
+check "OIDC discovery reachable (no client yet → 404 ok)" "$(code "https://$IDM/oauth2/openid/kizuna-desktop/.well-known/openid-configuration" | grep -E -q '^(200|404)$' && echo yes || echo no)" yes
+
+echo "Services ($ACCESS):"
+need_access
+check "openbao unsealed" "$(curl -s --max-time 15 "$EP_VAULT/v1/sys/health" | python3 -c 'import sys,json;d=json.load(sys.stdin);print("yes" if d["initialized"] and not d["sealed"] else "no")' 2>/dev/null || echo down)" yes
+check "openobserve /healthz" "$(code "$EP_OBSERVE/healthz")" 200
+check "opensearch rejects anonymous" "$(code "$EP_SEARCH/")" 401
 OSPW=$(env_get "$I" OPENSEARCH_ADMIN_PASSWORD)
-check "opensearch cluster status" "$(curl -s --max-time 15 -u "admin:$OSPW" "$SEARCH/_cluster/health" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("status"))' 2>/dev/null || echo down)" green
-check "nats websocket upgrade" "$(code --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' --max-time 5 "$NATS/")" 101
-check "s3 rejects anonymous" "$(code "$S3/kizuna-$KIZUNA_ENV-files/x")" 403
+check "opensearch cluster status" "$(curl -s --max-time 15 -u "admin:$OSPW" "$EP_SEARCH/_cluster/health" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("status"))' 2>/dev/null || echo down)" green
+if [[ $ACCESS == tunnel ]]; then
+check "nats rejects no credentials" "$(python3 - 127.0.0.1 "$PORT_NATS" <<'PY'
+import socket, sys
+s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)
+s.recv(4096)                                   # INFO
+s.sendall(b'CONNECT {"verbose":false,"pedantic":false}\r\nPING\r\n')
+print("rejected" if b"Authorization Violation" in s.recv(4096) else "accepted")
+PY
+)" rejected
+check "nats accepts kizuna user" "$(python3 - 127.0.0.1 "$PORT_NATS" "$(env_get "$I" NATS_PASSWORD)" <<'PY'
+import json, socket, sys
+s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)
+s.recv(4096)
+s.sendall(b"CONNECT " + json.dumps({"user": "kizuna", "pass": sys.argv[3], "verbose": False}).encode() + b"\r\nPING\r\n")
+print("ok" if b"PONG" in s.recv(4096) else "rejected")
+PY
+)" ok
+check "valkey requires a password" "$(python3 - 127.0.0.1 "$PORT_VALKEY" <<'PY'
+import socket, sys
+s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)
+s.sendall(b"PING\r\n")
+print("yes" if s.recv(256).startswith(b"-NOAUTH") else "no")
+PY
+)" yes
+else
+check "nats websocket upgrade" "$(code --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' --max-time 5 "https://$(host_of nats)/")" 101
+fi
+if [[ $ACCESS == public ]]; then SPICE="https://$EP_SPICEDB"; H2=(--http2); else SPICE="http://$EP_SPICEDB"; H2=(--http2-prior-knowledge); fi
+# gRPC status of an empty ReadSchema call. The 5-byte empty frame is piped in:
+# bash strings can't hold NUL bytes. Wrong key → 7 (PermissionDenied) or 16.
+spicedb_status() { printf '\0\0\0\0\0' | curl -s -o /dev/null -D - "${H2[@]}" --max-time 10 \
+  -H 'content-type: application/grpc' -H 'te: trailers' -H "authorization: Bearer $1" \
+  --data-binary @- "$SPICE/authzed.api.v1.SchemaService/ReadSchema" 2>/dev/null \
+  | tr -d '\r' | grep -i -m1 '^grpc-status:' | awk '{print ($2==7||$2==16)?"rejected":"ok"}' || true; }
+check "spicedb rejects a wrong key"        "$(spicedb_status wrong)" rejected
+check "spicedb accepts the preshared key"  "$(spicedb_status "$(env_get "$A" SPICEDB_PRESHARED_KEY)")" ok
+# Postgres: TLS verified against the system CAs (dev: Let's Encrypt via Traefik's
+# STARTTLS; the tunnel is plain TCP over SSH). The password goes in via the environment.
+if [[ $ACCESS == public ]]; then PGSSL="sslmode=verify-full sslrootcert=system"; else PGSSL="sslmode=disable"; fi
+pg() { PGPASSWORD="$2" PGCONNECT_TIMEOUT=10 psql -X -A -t -v ON_ERROR_STOP=1 \
+  "host=$DB_ADDR port=$DB_PORT dbname=kizuna_$KIZUNA_ENV user=$1 $PGSSL" -c "$3" 2>&1 || true; }
+D="$SECRETS_DIR/db.env"
+check "postgres: kizuna_app logs in (TLS)" "$(pg kizuna_app "$(env_get "$D" KIZUNA_DB_APP_PASSWORD)" 'select current_user' | head -1)" kizuna_app
+check "postgres: version 18" "$(pg kizuna_app "$(env_get "$D" KIZUNA_DB_APP_PASSWORD)" "select current_setting('server_version_num')::int / 10000" | head -1)" 18
+check "postgres: migrator owns the database" "$(pg kizuna_migrator "$(env_get "$D" KIZUNA_DB_MIGRATOR_PASSWORD)" "select pg_get_userbyid(datdba) from pg_database where datname = current_database()" | head -1)" kizuna_migrator
+check "postgres: superuser refused over the network" "$(pg postgres "$(env_get "$D" POSTGRES_SUPERUSER_PASSWORD)" 'select 1' | grep -q 'pg_hba.conf rejects' && echo refused || echo allowed)" refused
+check "postgres: wrong password refused" "$(pg kizuna_app wrong 'select 1' | grep -q 'password authentication failed' && echo refused || echo allowed)" refused
+check "s3 rejects anonymous" "$(code "$EP_S3/kizuna-$KIZUNA_ENV-files/x")" 403
 
 echo "S3 scoping:"
 s3() { local who=$1 m=$2 p=$3 data=${4:-}; local -a extra=(); [[ -n "$data" ]] && extra=(--data-binary "$data")
   curl -s -o /dev/null -w '%{http_code}' --max-time 15 --aws-sigv4 "aws:amz:us-east-1:s3" \
     --user "$(env_get "$S" "S3_${who}_ACCESS_KEY"):$(env_get "$S" "S3_${who}_SECRET_KEY")" \
-    -X "$m" ${extra[@]+"${extra[@]}"} -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "$S3/$p" || true; }
+    -X "$m" ${extra[@]+"${extra[@]}"} -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" "$EP_S3/$p" || true; }
 B="kizuna-$KIZUNA_ENV"
 check "app can write own bucket"        "$(s3 APP PUT "$B-files/.verify" ok)" 200
 check "app cannot write backups"        "$(s3 APP PUT "$B-backups/.verify" no)" 403
@@ -42,9 +122,9 @@ s3 APP DELETE "$B-files/.verify" >/dev/null
 
 if [[ -s "$SECRETS_DIR/openbao-approle.json" ]]; then
   echo "OpenBao app identity:"
-  check "approle login + transit roundtrip" "$(python3 - "$SECRETS_DIR/openbao-approle.json" "$VAULT" <<'PY'
+  check "approle login + transit roundtrip" "$(python3 - "$SECRETS_DIR/openbao-approle.json" "$EP_VAULT" "$KIZUNA_ENV" <<'PY'
 import json, sys, urllib.request, base64
-c = json.load(open(sys.argv[1])); a = sys.argv[2]
+c = json.load(open(sys.argv[1])); a = sys.argv[2]; env = sys.argv[3]
 def call(p, body, tok=None):
     h = {"content-type": "application/json"}
     if tok: h["X-Vault-Token"] = tok
@@ -53,11 +133,11 @@ def call(p, body, tok=None):
     return json.loads(raw) if raw else {}          # e.g. revoke-self answers 204 No Content
 try:
     t = call("auth/approle/login", {"role_id": c["role_id"], "secret_id": c["secret_id"]})["auth"]["client_token"]
-    ct = call("transit/encrypt/kizuna-dev-kek", {"plaintext": base64.b64encode(b"verify").decode()}, t)["data"]["ciphertext"]
-    pt = base64.b64decode(call("transit/decrypt/kizuna-dev-kek", {"ciphertext": ct}, t)["data"]["plaintext"])
+    ct = call(f"transit/encrypt/kizuna-{env}-kek", {"plaintext": base64.b64encode(b"verify").decode()}, t)["data"]["ciphertext"]
+    pt = base64.b64decode(call(f"transit/decrypt/kizuna-{env}-kek", {"ciphertext": ct}, t)["data"]["plaintext"])
     call("auth/token/revoke-self", {}, t)
     print("ok" if pt == b"verify" else "mismatch")
-except Exception as e:
+except Exception:
     print("error")
 PY
 )" ok

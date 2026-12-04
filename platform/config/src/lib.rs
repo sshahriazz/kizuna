@@ -81,7 +81,7 @@ pub struct Config {
     pub warnings: Vec<String>,
 }
 
-/// `dev` allows conveniences (PIN login, secrets on disk); `prod` refuses them.
+/// `dev` allows conveniences (fake auth, secrets on disk); `prod` refuses them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DeploymentMode {
@@ -111,8 +111,9 @@ pub struct DeploymentConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthConfig {
-    /// Temporary username + PIN login (Phase 3). Never allowed in prod mode.
-    pub pin_login: bool,
+    /// A fake token verifier instead of Kanidm, for tests and `--dev`
+    /// (slice 3.1, ADR 027). Never allowed in prod mode.
+    pub fake_auth: bool,
 }
 
 /// Where a secret value was found.
@@ -145,7 +146,11 @@ pub struct ServerConfig {
 
 #[derive(Debug, Clone)]
 pub struct PostgresConfig {
+    /// Connection URL without the password (user, host, database, sslmode).
     pub url: String,
+    /// The role's password, by secret name (`password_secret`); none for
+    /// local trust or peer authentication.
+    pub password: Option<Secret>,
     /// Minimum PostgreSQL major version the server accepts (docs/03-DATABASE-DESIGN.md §6.1).
     pub min_major_version: u32,
 }
@@ -281,7 +286,7 @@ impl Default for RawDeployment {
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 struct RawAuth {
-    pin_login: bool,
+    fake_auth: bool,
 }
 
 #[derive(Deserialize)]
@@ -352,6 +357,7 @@ struct RawSecrets {
 #[serde(deny_unknown_fields)]
 struct RawPostgres {
     url: String,
+    password_secret: Option<String>,
     #[serde(default = "default_pg_major")]
     min_major_version: u32,
 }
@@ -500,6 +506,15 @@ pub fn parse_env_file(text: &str) -> Vec<(String, String)> {
 
 /// Expands a leading `~/` to the home directory.
 #[must_use]
+/// True if a URL's user-info carries a password (`scheme://user:pass@host`).
+fn url_has_password(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let authority = rest.split(['/', '?']).next().unwrap_or_default();
+    authority
+        .rsplit_once('@')
+        .is_some_and(|(user_info, _)| user_info.contains(':'))
+}
+
 pub fn expand_home(path: &str) -> PathBuf {
     match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
         (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
@@ -650,6 +665,15 @@ impl Config {
                 "[deployment] environment must be 1-16 chars of a-z, 0-9 or '-' (got {environment:?})"
             );
         }
+        if url_has_password(&raw.postgres.url) {
+            bail!("[postgres] url must not contain a password: use password_secret");
+        }
+        let postgres_password = raw
+            .postgres
+            .password_secret
+            .as_deref()
+            .map(|n| secrets.get(n))
+            .transpose()?;
         let nats_password = raw
             .nats
             .password_secret
@@ -682,6 +706,7 @@ impl Config {
             },
             postgres: PostgresConfig {
                 url: raw.postgres.url,
+                password: postgres_password,
                 min_major_version: raw.postgres.min_major_version,
             },
             nats: NatsConfig {
@@ -725,7 +750,7 @@ impl Config {
                 environment,
             },
             auth: AuthConfig {
-                pin_login: raw.auth.pin_login,
+                fake_auth: raw.auth.fake_auth,
             },
             secret_origins: secrets.origins(),
             warnings: Vec::new(),
@@ -739,9 +764,9 @@ impl Config {
             return Ok(self);
         }
         let mut problems = Vec::new();
-        if self.auth.pin_login {
+        if self.auth.fake_auth {
             problems.push(
-                "[auth] pin_login = true: PIN login is temporary fake auth and never allowed in prod (docs/01 §8)"
+                "[auth] fake_auth = true: the fake token verifier is for tests and dev only, never prod (docs/01 §8)"
                     .to_owned(),
             );
         }
@@ -868,11 +893,11 @@ mod tests {
     }
 
     #[test]
-    fn deployment_defaults_to_dev_and_pin_login_off() {
+    fn deployment_defaults_to_dev_and_fake_auth_off() {
         let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
         assert_eq!(c.deployment.mode, DeploymentMode::Dev);
         assert_eq!(c.deployment.environment, "dev");
-        assert!(!c.auth.pin_login);
+        assert!(!c.auth.fake_auth);
     }
 
     #[test]
@@ -896,12 +921,12 @@ mod tests {
     }
 
     #[test]
-    fn prod_mode_with_pin_login_refuses_to_boot() {
-        let err = Config::from_str_with(&prod("[auth]\npin_login = true\n"), &openbao_secrets())
+    fn prod_mode_with_fake_auth_refuses_to_boot() {
+        let err = Config::from_str_with(&prod("[auth]\nfake_auth = true\n"), &openbao_secrets())
             .unwrap_err()
             .to_string();
         assert!(err.contains("refusing to start in prod mode"), "{err}");
-        assert!(err.contains("pin_login"), "{err}");
+        assert!(err.contains("fake_auth"), "{err}");
     }
 
     #[test]
@@ -930,7 +955,7 @@ mod tests {
     #[test]
     fn prod_mode_lists_every_violation_at_once() {
         let text =
-            prod("[auth]\npin_login = true\n").replace("https://s3.example", "http://s3.example");
+            prod("[auth]\nfake_auth = true\n").replace("https://s3.example", "http://s3.example");
         let err = Config::from_str_with(&text, &secrets())
             .unwrap_err()
             .to_string();
@@ -965,7 +990,7 @@ mod tests {
                     "KIZUNA__TELEMETRY__SAMPLE_RATIO".to_owned(),
                     "0.25".to_owned(),
                 ),
-                ("KIZUNA__AUTH__PIN_LOGIN".to_owned(), "false".to_owned()),
+                ("KIZUNA__AUTH__FAKE_AUTH".to_owned(), "false".to_owned()),
                 ("UNRELATED".to_owned(), "x".to_owned()),
             ],
         )
@@ -989,6 +1014,30 @@ mod tests {
             apply_env_overrides(&mut t, [("KIZUNA__ONLYSECTION".to_owned(), "x".to_owned())])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn postgres_password_by_secret_name() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert!(c.postgres.password.is_none());
+        let with = SAMPLE.replace(
+            "url = \"postgres://localhost/kizuna_test\"",
+            "url = \"postgres://kizuna_app@db.example:443/kz?sslmode=require\"\npassword_secret = \"TEST_S3_SK\"",
+        );
+        let c = Config::from_str_with(&with, &secrets()).unwrap();
+        assert_eq!(c.postgres.password.as_ref().map(Secret::expose), Some("sk"));
+        let inline = SAMPLE.replace("postgres://localhost/", "postgres://a:b@localhost/");
+        assert!(Config::from_str_with(&inline, &secrets()).is_err());
+    }
+
+    #[test]
+    fn postgres_url_password_detection() {
+        assert!(url_has_password("postgres://app:secret@db.example:443/kz"));
+        assert!(!url_has_password(
+            "postgres://app@db.example:443/kz?sslmode=require"
+        ));
+        assert!(!url_has_password("postgres://localhost:5432/kizuna_dev"));
+        assert!(!url_has_password("postgres:///kz?host=/tmp&user=a:b"));
     }
 
     #[test]

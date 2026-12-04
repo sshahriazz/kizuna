@@ -1,0 +1,103 @@
+# Kizuna authorization: SpiceDB + its own Postgres (Dokploy Docker Compose
+# service "kizuna-authz"), ADR 028.
+#
+# kizuna reaches SpiceDB as spicedb:50051 (gRPC, preshared key) on the private
+# network kizuna-<env>. dev → also public at authz-dev.bitbound.app:443 (gRPC
+# over TLS, still the preshared key), switched on by SPICEDB_PUBLIC=true in the
+# dev environment; labels, because a Dokploy Domain can't route h2c (gRPC).
+# prod → internal only; operators (zed, contract tests) via scripts/tunnel.sh.
+#
+# SpiceDB is a projection of Postgres (kizuna's database is the authority): it
+# can be rebuilt with `rebuild_spicedb`, so its datastore has no backup of its own.
+# Its Postgres needs track_commit_timestamp=on for the Watch API.
+
+services:
+  spicedb-postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - track_commit_timestamp=on        # required by SpiceDB's Watch API
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=40
+    environment:
+      - POSTGRES_USER=spicedb
+      - POSTGRES_PASSWORD=${SPICEDB_DB_PASSWORD}
+      - POSTGRES_DB=spicedb
+    volumes:
+      - spicedb-pg-data:/var/lib/postgresql
+    mem_limit: 256m
+    cpus: 0.2
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spicedb -d spicedb"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [kizuna]
+
+  spicedb-migrate:
+    image: authzed/spicedb:v1.57.1
+    command: ["datastore", "migrate", "head"]
+    environment:
+      - SPICEDB_DATASTORE_ENGINE=postgres
+      - SPICEDB_DATASTORE_CONN_URI=postgres://spicedb:${SPICEDB_DB_PASSWORD}@spicedb-postgres:5432/spicedb?sslmode=disable
+    depends_on:
+      spicedb-postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [kizuna]
+
+  spicedb:
+    image: authzed/spicedb:v1.57.1
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      - SPICEDB_GRPC_PRESHARED_KEY=${SPICEDB_PRESHARED_KEY}
+      - SPICEDB_DATASTORE_ENGINE=postgres
+      - SPICEDB_DATASTORE_CONN_URI=postgres://spicedb:${SPICEDB_DB_PASSWORD}@spicedb-postgres:5432/spicedb?sslmode=disable
+      - SPICEDB_TELEMETRY_ENDPOINT=              # no phone-home (default reports to authzed.com)
+      - SPICEDB_DISPATCH_CACHE_MAX_COST=32MiB    # defaults are % of host memory
+      - SPICEDB_NS_CACHE_MAX_COST=16MiB
+      - SPICEDB_DISPATCH_CLUSTER_ENABLED=false   # single node
+      - SPICEDB_HTTP_ENABLED=false               # gRPC only
+      - SPICEDB_LOG_FORMAT=json
+      - GOMEMLIMIT=200MiB
+    depends_on:
+      spicedb-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${SPICEDB_LOCAL_PORT:-15051}:50051"   # loopback only: SSH tunnel
+    mem_limit: 256m
+    cpus: 0.3
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      kizuna:
+        aliases: [spicedb]
+      dokploy-network: {}
+    labels:
+      - traefik.enable=${SPICEDB_PUBLIC:-false}
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-authz.rule=Host(`${SPICEDB_HOST:-spicedb.invalid}`)
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-authz.entrypoints=websecure
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-authz.tls.certresolver=letsencrypt
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-authz.service=kizuna-${KIZUNA_ENV}-authz
+      - traefik.http.services.kizuna-${KIZUNA_ENV}-authz.loadbalancer.server.port=50051
+      - traefik.http.services.kizuna-${KIZUNA_ENV}-authz.loadbalancer.server.scheme=h2c
+
+volumes:
+  spicedb-pg-data:
+
+networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true
+  dokploy-network:
+    external: true
