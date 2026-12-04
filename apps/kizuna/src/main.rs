@@ -6,6 +6,7 @@
 //! here from Phase 2 onwards.
 
 mod doctor;
+mod gateway;
 mod http;
 mod observability;
 mod ops;
@@ -356,6 +357,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         },
         secrets: secrets_info(&config),
         shutdown: kernel.shutdown().clone(),
+        gateway: gateway::Policy::from_config(&config.clients),
     };
     let listener = tokio::net::TcpListener::bind(&listen)
         .await

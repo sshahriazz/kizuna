@@ -246,7 +246,9 @@ flowchart LR
 
 ### 5.2 Envelope
 
-Schemas live in `crates/proto/` and are checked by `buf lint` in CI; `buf breaking` joins it from the first tester build (§5.3, Versioning).
+The envelope lives in `contracts/envelope/proto/kizuna/v1/envelope.proto` (crate `kizuna-contract-envelope`; each module's payloads in its own `contracts/<module>`). Rust code is generated at build time by prost-build from a pure-Rust parse (protox; no `protoc`). Golden files (`contracts/envelope/golden/`) pin the wire bytes of every frame kind, and the Protocol workflow runs `buf lint`, `buf format` and a 10-minute libFuzzer run of the decoder whenever the schema changes; `buf breaking` joins it from the first tester build (§5.3, Versioning). A frame is at most 1 MiB, binary only (text frames are refused). The gateway answers at `/ws`.
+
+The short version of the handshake (slice 2.2; Architecture §9.2): the client's first frame is `Hello` with its version; the server answers `Welcome` (protocol, server version, minimum client version, heartbeat interval), `Control.UpdateRequired{min_client_version, release_url}` (the app shows "Update Kizuna"), or `Control.Reconnect` while draining, and closes the socket on anything else. Until slice 2.3 adds sessions it closes after answering.
 
 ```proto
 syntax = "proto3";
@@ -261,7 +263,8 @@ message Frame {
     Reply      reply      = 5;        // server → client (correlated by req_id)
     Event      event      = 6;        // server → client (pushed)
     Heartbeat  heartbeat  = 7;        // both ways; server → client carries head seqs of subscribed channels
-    Control    control    = 8;        // server → client: Reconnect{after_ms}, Resync{scope}, RateLimited{retry_ms}
+    Control    control    = 8;        // server → client: Reconnect{after_ms}, Resync{scope}, RateLimited{retry_ms},
+                                      //   UpdateRequired{min_client_version, release_url, protocol}
   }
 }
 
@@ -378,7 +381,7 @@ Every screen has these states: **loading (skeleton) · empty · populated · err
 
 | Area | Screens and components |
 |---|---|
-| **Onboarding** | Launch screen (animated mark, what it is loading, taking longer than usual: retry or work offline, details) · Splash / server picker · Sign in (opens the identity server in the system browser; waiting, create an account (open sign-up, in the browser), cancelled and failed states) · Join by invite (accept, sign in or create an account; then join) · First-run "create or join workspace" |
+| **Onboarding** | Launch screen (animated mark, what it is loading, taking longer than usual: retry or work offline, details) · Update required (get the update, quit) · Splash / server picker · Sign in (opens the identity server in the system browser; waiting, create an account (open sign-up, in the browser), cancelled and failed states) · Join by invite (accept, sign in or create an account; then join) · First-run "create or join workspace" |
 | **Shell** | Workspace rail (icons, unread dot, mention badge, drag to reorder, add/join) · Sidebar (workspace header menu, search trigger, threads/inbox/saved shortcuts, categories with collapse, channels with unread/muted/private states, DM list with presence) · Main pane · Right panel (thread, members, channel details, pins, files, profile) · Status bar (connection pill, RTT, sync state) |
 | **Message pane** | Channel header (name, topic, members count, pins, call (later), details) · Message list (day dividers, "New messages" divider, author grouping, hover toolbar: react/reply/thread/more, edited marker, deleted tombstone, system messages, reply quote, thread summary "12 replies · last 3m ago", reactions bar, attachments grid, link unfurl cards, code blocks, mentions highlight, jump-to-present button) · Typing indicator · Composer (rich text, mentions, emoji, attachments with progress, edit mode, reply mode, slow-mode countdown, disabled-by-permission state, offline queued state) |
 | **Threads & DMs** | Thread panel · Threads inbox · DM list · New DM / group DM picker · Forum channel grid (posts, tags, sort) |

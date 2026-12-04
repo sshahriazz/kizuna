@@ -8,6 +8,7 @@
 //! live backend, sync engine and local store (docs/02-ARCHITECTURE.md §15).
 
 pub mod backend;
+pub mod gateway;
 pub mod health;
 pub mod mock;
 mod mock_backend;

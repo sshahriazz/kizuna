@@ -74,6 +74,7 @@ pub struct Config {
     pub telemetry: TelemetryConfig,
     pub deployment: DeploymentConfig,
     pub auth: AuthConfig,
+    pub clients: ClientsConfig,
     /// Where each secret came from (names only, never values).
     pub secret_origins: BTreeMap<String, SecretOrigin>,
     /// Non-fatal problems found while loading (dev fallbacks). Log them once
@@ -115,6 +116,19 @@ pub struct AuthConfig {
     /// (slice 3.1, ADR 027). Never allowed in prod mode.
     pub fake_auth: bool,
 }
+
+/// Which desktop apps may connect (slice 2.2, ADR 035).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientsConfig {
+    /// The oldest app version accepted; older apps are told to update.
+    /// Compared on major.minor.patch (a `0.2.0-dev.3` build counts as 0.2.0).
+    pub min_version: semver::Version,
+    /// Where an app that must update gets the new version.
+    pub release_url: String,
+}
+
+/// The release page apps are sent to when they must update.
+pub const DEFAULT_RELEASE_URL: &str = "https://github.com/sshahriazz/kizuna/releases";
 
 /// Where a secret value was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -276,6 +290,24 @@ struct RawConfig {
     deployment: RawDeployment,
     #[serde(default)]
     auth: RawAuth,
+    #[serde(default)]
+    clients: RawClients,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawClients {
+    min_version: String,
+    release_url: String,
+}
+
+impl Default for RawClients {
+    fn default() -> Self {
+        Self {
+            min_version: "0.1.0".to_owned(),
+            release_url: DEFAULT_RELEASE_URL.to_owned(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -725,6 +757,11 @@ impl Config {
         if raw.telemetry.metrics_interval_secs == 0 {
             bail!("[telemetry] metrics_interval_secs must be at least 1");
         }
+        let min_version = semver::Version::parse(&raw.clients.min_version)
+            .context("[clients] min_version must be a version like 0.1.0")?;
+        if !raw.clients.release_url.starts_with("https://") {
+            bail!("[clients] release_url must be an https:// link");
+        }
         let admin_listen: std::net::SocketAddr =
             raw.server.admin_listen.parse().context(
                 "[server] admin_listen must be an address and port, e.g. 127.0.0.1:7401",
@@ -787,6 +824,10 @@ impl Config {
             },
             auth: AuthConfig {
                 fake_auth: raw.auth.fake_auth,
+            },
+            clients: ClientsConfig {
+                min_version,
+                release_url: raw.clients.release_url,
             },
             secret_origins: secrets.origins(),
             warnings: Vec::new(),
@@ -1026,6 +1067,21 @@ mod tests {
         for refused in ["ops", "@example.com", "ops@localhost", "a b@example.com"] {
             assert!(with(refused).is_err(), "{refused} must be refused");
         }
+    }
+
+    #[test]
+    fn clients_default_to_0_1_0_and_the_release_page() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.clients.min_version, semver::Version::new(0, 1, 0));
+        assert_eq!(c.clients.release_url, DEFAULT_RELEASE_URL);
+        let with = |extra: &str| {
+            Config::from_str_with(&format!("{SAMPLE}\n[clients]\n{extra}\n"), &secrets())
+        };
+        let c = with("min_version = \"0.3.1\"").unwrap();
+        assert_eq!(c.clients.min_version, semver::Version::new(0, 3, 1));
+        assert!(with("min_version = \"latest\"").is_err());
+        assert!(with("release_url = \"http://example.com\"").is_err());
+        assert!(with("typo = 1").is_err());
     }
 
     #[test]

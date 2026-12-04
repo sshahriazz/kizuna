@@ -138,7 +138,7 @@ store = "SessionStore"
 slice = "2.2"
 fields = ["protocol_version", "min_client_version", "release_url", "heartbeat_interval_ms", "limits", "features"]
 protocol = true
-notes = "From Welcome. Drives the 'Update to X' screen (2.2) and Diagnostics' negotiated version; neither is in the mock yet. features: what this server offers so far, e.g. the channel kinds (forum from 9.5, announcement from 10.4) and private channels (5.2); the create modal shows the rest as 'Coming soon' (owner decision 2026-12-04)."
+notes = "From Welcome (min_client_version, heartbeat) or Control.UpdateRequired (min_client_version, release_url). Drives the 'Update to X' screen and Diagnostics' negotiated version (both live in 2.2). features: what this server offers so far, e.g. the channel kinds (forum from 9.5, announcement from 10.4) and private channels (5.2); the create modal shows the rest as 'Coming soon' (owner decision 2026-12-04)."
 
 [[entity]]
 name = "Session"
@@ -1929,8 +1929,8 @@ purpose = "GET /diagz: versions, uptime, CPU/RSS, environment, the last trace id
 [[endpoint]]
 name = "infra.gateway"
 context = "infra"
-slice = "2.3"
-purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited), carrying every command, reply and event"
+slice = "2.2"
+purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited, UpdateRequired), carrying every command, reply and event. 2.2: the version handshake only (Hello → Welcome or UpdateRequired, then close); 2.3 keeps it open as the session"
 protocol = true
 
 [[endpoint]]

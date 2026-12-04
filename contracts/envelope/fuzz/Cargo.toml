@@ -1,0 +1,24 @@
+# cargo-fuzz (libFuzzer) target for the frame decoder; needs nightly:
+#   cargo +nightly fuzz run decode_frame -- -max_total_time=600
+# Runs in CI (the `fuzz` job). Not a workspace member.
+[package]
+name = "kizuna-contract-envelope-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+kizuna-contract-envelope = { path = ".." }
+
+[[bin]]
+name = "decode_frame"
+path = "fuzz_targets/decode_frame.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

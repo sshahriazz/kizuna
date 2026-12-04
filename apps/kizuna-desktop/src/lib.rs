@@ -14,6 +14,9 @@
 //! (`features/onboarding`) until signed in, then the shell; every screen of
 //! the inventory is listed in [`screens`]. The server status window stays an
 //! operator's tool (Window → Server status), not part of onboarding.
+//! Slice 2.2: the version handshake with the server's gateway. At start,
+//! a server that won't accept this build shows "Update Kizuna"
+//! ([`update`]); Diagnostics shows the negotiated protocol.
 
 pub mod app_view;
 pub mod clipboard;
@@ -26,6 +29,7 @@ pub mod logging;
 pub mod os_access;
 pub mod screens;
 pub mod shell;
+pub mod update;
 
 use std::time::Duration;
 
@@ -34,6 +38,7 @@ use gpui::{
     ScrollStrategy, SharedString, Task, TitlebarOptions, UniformListScrollHandle, Window,
     WindowBounds, WindowOptions, actions, div, prelude::*, px, size, uniform_list,
 };
+use kizuna_client_core::gateway::{self, Handshake};
 use kizuna_client_core::health::{
     ServerStatus, TraceRef, fetch_diagnostics, fetch_status, server_url_from_env,
 };
@@ -64,6 +69,8 @@ actions!(
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const FETCH_TIMEOUT: Duration = Duration::from_millis(1_500);
+/// The version handshake at start: a slow network gets longer than a poll.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What the build is. Pure data, so it is testable without a window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,6 +249,7 @@ impl DiagnosticsPanel {
     pub fn build(
         identity: &AppIdentity,
         diagnostics: Option<&Diagnostics>,
+        handshake: Option<&Handshake>,
         last_trace: Option<&TraceRef>,
     ) -> Self {
         const UNKNOWN: &str = "—";
@@ -286,6 +294,10 @@ impl DiagnosticsPanel {
             }
             None => rows.push(("Server", UNKNOWN.to_owned())),
         }
+        rows.push((
+            "Protocol",
+            handshake.map_or_else(|| UNKNOWN.to_owned(), Handshake::summary),
+        ));
         let trace_url = match (diagnostics, last_trace) {
             (Some(d), Some(t)) => d
                 .telemetry
@@ -300,6 +312,14 @@ impl DiagnosticsPanel {
             trace_url,
         }
     }
+}
+
+/// An answer worth keeping: the server accepted this build or asked for an update.
+fn settled(handshake: &Handshake) -> bool {
+    matches!(
+        handshake,
+        Handshake::Accepted { .. } | Handshake::UpdateRequired { .. }
+    )
 }
 
 /// `42s`, `3m 05s`, `2h 03m`, `4d 01h`.
@@ -337,6 +357,8 @@ pub struct SplashView {
     server_url: String,
     status: ServerStatus,
     diagnostics: Option<Diagnostics>,
+    /// The last version handshake with the gateway.
+    handshake: Option<Handshake>,
     last_trace: Option<TraceRef>,
     root_focus: FocusHandle,
     trace_link_focus: FocusHandle,
@@ -369,6 +391,7 @@ impl SplashView {
             server_url,
             status,
             diagnostics,
+            handshake: None,
             last_trace,
             root_focus: cx.focus_handle().tab_stop(false),
             trace_link_focus: cx.focus_handle().tab_stop(true),
@@ -388,9 +411,13 @@ impl SplashView {
     pub fn polling(identity: AppIdentity, server_url: String, cx: &mut Context<Self>) -> Self {
         let url = server_url.clone();
         let poll = cx.spawn(async move |this, cx| {
+            // The handshake is redone only when it didn't settle or the
+            // server changed (a new version answers /diagz).
+            let mut shaken: (Option<Handshake>, Option<String>) = (None, None);
             loop {
                 let target = url.clone();
-                let (status, trace, diagnostics) = cx
+                let before = shaken.clone();
+                let (status, trace, diagnostics, handshake) = cx
                     .background_executor()
                     .spawn(async move {
                         let (status, trace) = fetch_status(&target, FETCH_TIMEOUT);
@@ -400,15 +427,29 @@ impl SplashView {
                             }
                             _ => None,
                         };
-                        (status, trace, diagnostics)
+                        let server = diagnostics.as_ref().map(|d| d.server_version.clone());
+                        let handshake = match (&status, before) {
+                            (ServerStatus::Reachable(_), (Some(h), seen))
+                                if settled(&h) && seen == server =>
+                            {
+                                Some(h)
+                            }
+                            (ServerStatus::Reachable(_), _) => {
+                                Some(gateway::handshake(&target, FETCH_TIMEOUT))
+                            }
+                            _ => None,
+                        };
+                        (status, trace, diagnostics, (handshake, server))
                     })
                     .await;
+                shaken = handshake.clone();
                 let alive = this.update(cx, |view, cx| {
                     view.status = status;
                     if trace.is_some() {
                         view.last_trace = trace;
                     }
                     view.diagnostics = diagnostics;
+                    view.handshake = handshake.0;
                     cx.notify();
                 });
                 if alive.is_err() {
@@ -438,6 +479,7 @@ impl SplashView {
         DiagnosticsPanel::build(
             &self.identity,
             self.diagnostics.as_ref(),
+            self.handshake.as_ref(),
             self.last_trace.as_ref(),
         )
     }
@@ -1076,10 +1118,31 @@ pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
     if prefs.is_none() {
         log::warn!("no home folder: pane sizes won't be saved");
     }
-    cx.open_window(options, move |window, cx| {
+    let main = cx.open_window(options, move |window, cx| {
         cx.new(|cx| app_view::AppView::launching(prefs, signed_in, window, cx))
     })?;
+    check_version(main, cx);
     Ok(())
+}
+
+/// Says hello to the server's gateway once (slice 2.2): if it won't accept
+/// this build, the main window shows "Update Kizuna". No server, or any
+/// other answer, changes nothing (the app works on what it has).
+fn check_version(main: gpui::WindowHandle<app_view::AppView>, cx: &mut App) {
+    let url = server_url_from_env();
+    cx.spawn(async move |cx| {
+        let handshake = cx
+            .background_executor()
+            .spawn(async move { gateway::handshake(&url, HANDSHAKE_TIMEOUT) })
+            .await;
+        log::info!("gateway handshake: {}", handshake.summary());
+        if let Some(notice) = update::UpdateNotice::from_handshake(&handshake) {
+            let _ = main.update(cx, |view, window, cx| {
+                view.require_update(notice, window, cx)
+            });
+        }
+    })
+    .detach();
 }
 
 /// The server status window (the splash, with Diagnostics).
@@ -1123,6 +1186,8 @@ pub fn open_splash(cx: &mut App) -> gpui::Result<()> {
 
 #[cfg(test)]
 mod launch_tests;
+#[cfg(test)]
+mod update_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1287,9 +1352,16 @@ mod tests {
 
     #[test]
     fn diagnostics_panel_shows_versions_live_stats_and_a_trace_link() {
+        let accepted = Handshake::Accepted {
+            protocol: 0,
+            server_version: "0.1.0 (abc)".into(),
+            min_client_version: "0.1.0".into(),
+            heartbeat_interval_ms: 25_000,
+        };
         let p = DiagnosticsPanel::build(
             &AppIdentity::current(),
             Some(&diagnostics(true)),
+            Some(&accepted),
             Some(&trace()),
         );
         let get = |label| {
@@ -1308,6 +1380,7 @@ mod tests {
         assert_eq!(get("Server CPU"), Some("0.4 % of one core"));
         assert_eq!(get("Server memory"), Some("21.4 MiB"));
         assert_eq!(get("Environment"), Some("dev (dev mode)"));
+        assert_eq!(get("Protocol"), Some("v0 (accepted)"));
         assert_eq!(
             get("Secrets"),
             Some("5 from OpenBao · 0 from env · 1 from files")
@@ -1325,11 +1398,13 @@ mod tests {
         let p = DiagnosticsPanel::build(
             &AppIdentity::current(),
             Some(&diagnostics(false)),
+            None,
             Some(&trace()),
         );
         assert!(p.trace_id.is_some() && p.trace_url.is_none());
-        let p = DiagnosticsPanel::build(&AppIdentity::current(), None, None);
-        assert_eq!(p.rows.len(), 2, "client + unknown server");
+        let p = DiagnosticsPanel::build(&AppIdentity::current(), None, None, None);
+        assert_eq!(p.rows.len(), 3, "client, unknown server, unknown protocol");
+        assert_eq!(p.rows[2], ("Protocol", "—".to_owned()));
         assert!(p.trace_id.is_none());
     }
 

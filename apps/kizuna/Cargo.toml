@@ -17,23 +17,27 @@ axum.workspace = true
 clap = { workspace = true, features = ["env"] }
 kizuna-build-info.workspace = true
 kizuna-config.workspace = true
+kizuna-contract-envelope.workspace = true
 kizuna-contract-health.workspace = true
 kizuna-health.workspace = true
 kizuna-kernel.workspace = true
 kizuna-notices.workspace = true
 kizuna-telemetry.workspace = true
 object_store.workspace = true
+opentelemetry.workspace = true
 redis.workspace = true
 reqwest.workspace = true
-rustls.workspace = true
+rustls = { workspace = true, features = ["aws_lc_rs"] }
+semver.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-opentelemetry.workspace = true
+futures-util.workspace = true
 opentelemetry_sdk.workspace = true
+tokio-tungstenite.workspace = true
 tower.workspace = true
 tracing-opentelemetry.workspace = true
 tracing-subscriber.workspace = true

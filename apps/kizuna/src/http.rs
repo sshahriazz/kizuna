@@ -1,5 +1,7 @@
 //! Operational HTTP endpoints: `/livez`, `/readyz` and `/diagz`
-//! (contract: kizuna-contract-health), and the per-request telemetry middleware.
+//! (contract: kizuna-contract-health), the WebSocket gateway at `/ws`
+//! (contract: kizuna-contract-envelope; see `gateway`), and the per-request
+//! telemetry middleware.
 
 use std::time::Instant;
 
@@ -32,6 +34,8 @@ pub struct AppState {
     pub secrets: SecretsInfo,
     /// Once it says stopping, `/readyz` answers not ready (draining).
     pub shutdown: Shutdown,
+    /// Which apps the gateway admits.
+    pub gateway: crate::gateway::Policy,
 }
 
 #[cfg(test)]
@@ -54,6 +58,10 @@ impl AppState {
             },
             secrets: SecretsInfo::default(),
             shutdown: Shutdown::new(),
+            gateway: crate::gateway::Policy {
+                min_client_version: semver::Version::new(0, 1, 0),
+                release_url: kizuna_config::DEFAULT_RELEASE_URL.to_owned(),
+            },
         }
     }
 }
@@ -63,6 +71,10 @@ pub fn router(state: AppState) -> Router {
         .route(LIVE_PATH, get(live))
         .route(READY_PATH, get(ready))
         .route(DIAG_PATH, get(diagnostics))
+        .route(
+            kizuna_contract_envelope::WS_PATH,
+            get(crate::gateway::upgrade),
+        )
         // route_layer: runs after routing, so the route template is known.
         .route_layer(middleware::from_fn_with_state(
             state.metrics.clone(),

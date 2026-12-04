@@ -67,6 +67,36 @@ status = "store"
 notes = "Each step and how long it took, or how long it has been waiting."
 
 [[item]]
+key = "Update required"
+slice = "2.2"
+reads = ["ServerInfo"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "live"
+notes = "Slice 2.2 (ADR 035). At start the app says Hello to the gateway with its version; a server whose [clients] min_version is newer answers Control.UpdateRequired and this screen replaces the window: 'Update Kizuna', 'Update to X', why, and the two buttons. No server, or any other answer, shows nothing. ServerInfo is held by the app view until the session store exists (2.3)."
+
+[[item]]
+key = "Update required › get the update"
+slice = "2.2"
+reads = ["ServerInfo"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "live"
+notes = "Opens ServerInfo.release_url (the server's [clients] release_url) in the browser."
+
+[[item]]
+key = "Update required › quit"
+slice = "local"
+reads = []
+sends = []
+queries = []
+endpoints = []
+status = "live"
+notes = "Quits the app."
+
+[[item]]
 key = "Splash / server picker"
 slice = "3.1"
 reads = ["KnownServers"]
@@ -1774,7 +1804,17 @@ sends = []
 queries = []
 endpoints = ["infra.diagnostics", "infra.readiness"]
 status = "live"
-notes = "Live today (0.2-0.4). 2.2 adds the negotiated protocol version (ServerInfo)."
+notes = "Live today (0.2-0.4). The negotiated protocol is its own extra (2.2)."
+
+[[extra]]
+key = "Diagnostics: negotiated protocol version"
+slice = "2.2"
+reads = ["ServerInfo"]
+sends = []
+queries = []
+endpoints = ["infra.gateway"]
+status = "live"
+notes = "The Protocol row: 'v0 (accepted)', 'update required: X or later', or why there was no handshake. Redone when the server's version changes."
 
 [[extra]]
 key = "Open-source licences screen"

@@ -10,11 +10,16 @@ publish.workspace = true
 getrandom.workspace = true
 # Release channel and the server a release build talks to.
 kizuna-build-info.workspace = true
+kizuna-contract-envelope.workspace = true
 kizuna-contract-health.workspace = true
+# The gateway handshake (slice 2.2): tungstenite over our own rustls stream.
+rustls = { workspace = true, features = ["ring", "tls12"] }
 # Small state kept between runs (slice 1.9).
 serde.workspace = true
 serde_json.workspace = true
+tungstenite.workspace = true
 ureq.workspace = true
+webpki-roots.workspace = true
 
 [lints]
 workspace = true

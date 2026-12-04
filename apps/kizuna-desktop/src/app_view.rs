@@ -7,6 +7,9 @@
 //! drawn, so screen readers meet only the launch screen); then it fades out
 //! over that screen. Retry and Work offline come from it.
 //!
+//! When the server says this build is too old (slice 2.2), "Update Kizuna"
+//! ([`crate::update`]) replaces everything in the window.
+//!
 //! Adding a workspace from the rail shows onboarding's "create or join"
 //! screen in place of the shell (a page): done adds it, Esc goes back.
 //!
@@ -29,6 +32,7 @@ use crate::dev::{
 };
 use crate::launch::{self, LaunchEvent, LaunchScreen, Outcome, Step as LaunchStep};
 use crate::shell::{ShellEvent, ShellView};
+use crate::update::{UpdateNotice, UpdateScreen};
 use gpui::InteractiveElement as _;
 use gpui::{ParentElement as _, Styled as _, div};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
@@ -68,6 +72,8 @@ pub struct AppView {
     picker: Slot<Dialog>,
     prefs: Option<Prefs>,
     launch: Option<Launch>,
+    /// "Update Kizuna", over everything, once the server asked for it.
+    update: Option<Entity<UpdateScreen>>,
     /// Focus while nothing is built yet.
     blank_focus: FocusHandle,
     _stage_events: Option<Subscription>,
@@ -109,6 +115,7 @@ impl AppView {
             picker: Slot::default(),
             prefs,
             launch: None,
+            update: None,
             blank_focus: cx.focus_handle(),
             _stage_events: None,
         }
@@ -349,6 +356,29 @@ impl AppView {
         cx.notify();
     }
 
+    /// The server won't accept this build: "Update Kizuna" replaces the
+    /// window's content (the launch screen, onboarding or the shell).
+    pub fn require_update(
+        &mut self,
+        notice: UpdateNotice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = cx.new(|cx| UpdateScreen::new(notice, cx));
+        window.focus(&view.read(cx).first_focus().clone(), cx);
+        self.launch = None;
+        self.page = None;
+        self.picker.close(window, cx);
+        self.update = Some(view);
+        cx.notify();
+    }
+
+    /// "Update Kizuna", if it is showing.
+    #[must_use]
+    pub fn update_view(&self) -> Option<Entity<UpdateScreen>> {
+        self.update.clone()
+    }
+
     /// Developer → Replay launch: the launch screen again, from the start,
     /// with `outcome` (signed in as now).
     pub fn replay_launch(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<Self>) {
@@ -472,6 +502,11 @@ impl AppView {
     /// Shows screen `id` of the inventory: an onboarding step, or (signed
     /// in) a screen of the shell. False if there is no such screen.
     pub fn show_screen(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.update = None;
+        if crate::update::SCREENS.iter().any(|s| s.id == id) {
+            self.require_update(UpdateNotice::sample(), window, cx);
+            return true;
+        }
         if launch::SCREENS.iter().any(|s| s.id == id) {
             if matches!(self.stage, Stage::Blank) {
                 self.show_shell(window, cx);
@@ -546,6 +581,9 @@ impl AppView {
 
 impl Focusable for AppView {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if let Some(update) = &self.update {
+            return update.focus_handle(cx);
+        }
         if let Some(launch) = &self.launch {
             return launch.view.focus_handle(cx);
         }
@@ -568,7 +606,9 @@ impl Render for AppView {
             .launch
             .as_ref()
             .is_some_and(|l| !l.view.read(cx).is_leaving());
-        let content = if covered {
+        let content = if let Some(update) = &self.update {
+            update.clone().into_any_element()
+        } else if covered {
             div().size_full().into_any_element()
         } else if let Some(page) = &self.page {
             page.view.clone().into_any_element()

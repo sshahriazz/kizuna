@@ -10,6 +10,7 @@ use kizuna_ui_kit::screen::ScreenInfo;
 pub fn all() -> Vec<&'static ScreenInfo> {
     let mut all: Vec<&'static ScreenInfo> = Vec::new();
     all.extend(crate::launch::SCREENS.iter());
+    all.extend(crate::update::SCREENS.iter());
     all.extend(kizuna_feature_onboarding::SCREENS.iter());
     all.extend(crate::shell::SCREENS.iter());
     all.extend(kizuna_feature_messaging::SCREENS.iter());
