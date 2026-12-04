@@ -427,7 +427,11 @@ pub(super) mod tests {
     pub(in crate::shell) fn open(
         cx: &mut TestAppContext,
     ) -> (Entity<ShellView>, &mut VisualTestContext) {
-        cx.update(crate::init);
+        // Panes snap open and shut: these tests check where they end up.
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
         let (view, cx) = cx.add_window_view(|window, cx| ShellView::new(None, window, cx));
         cx.simulate_resize(size(px(1440.0), px(900.0)));
         cx.update(|window, cx| {

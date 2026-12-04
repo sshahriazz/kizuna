@@ -364,7 +364,7 @@ impl EmojiPicker {
                 let on = *cat == self.category && !searching;
                 let handle = self.tabs.handle(i);
                 let cat = *cat;
-                focus::name(&handle, format!("tab:{}", cat.label()), cx);
+                focus::name_with(&handle, || format!("tab:{}", cat.label()), cx);
                 list_item(("emoji-tab", i), Role::Tab, cat.label())
                     .density(Density::Nav)
                     .selected(on)
@@ -421,7 +421,7 @@ impl Render for EmojiPicker {
             .map(|(i, e)| {
                 let handle = self.grid.handle(i);
                 let glyph = self.glyph(e);
-                focus::name(&handle, format!("emoji:{}", e.name), cx);
+                focus::name_with(&handle, || format!("emoji:{}", e.name), cx);
                 let name = e.name;
                 list_item(("emoji", i), Role::ListItem, e.name)
                     .debug_selector(move || format!("emoji-{name}"))

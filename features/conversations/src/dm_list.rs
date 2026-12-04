@@ -136,7 +136,7 @@ impl DmList {
         let handle = self.list.handle(ix);
         let title = mock::dm_title(dm);
         let id = dm.id;
-        focus::name(&handle, format!("dm:{title}"), cx);
+        focus::name_with(&handle, || format!("dm:{title}"), cx);
         let picture = match dm.with {
             [one] => {
                 let p = mock::person_by_id(one);
@@ -154,14 +154,9 @@ impl DmList {
                     let p = mock::person_by_id(id);
                     let at = if i == 0 { 0.0 } else { 12.0 };
                     div().absolute().top(px(at)).left(px(at)).child(
-                        avatar(
-                            gpui::ElementId::Name(format!("dm-{ix}-{i}").into()),
-                            p.id,
-                            p.name,
-                            24.0,
-                        )
-                        .on_surface(c.bg_app)
-                        .decorative(),
+                        avatar(("dm-face", ix * 2 + i), p.id, p.name, 24.0)
+                            .on_surface(c.bg_app)
+                            .decorative(),
                     )
                 })),
         };

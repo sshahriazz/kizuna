@@ -10,9 +10,17 @@ publish.workspace = true
 name = "kizuna-desktop"
 path = "src/main.rs"
 
+[features]
+default = ["dev-tools"]
+# The design-system Gallery and its accessibility inspector (Window →
+# Gallery, `--gallery`). `just release` builds without them.
+dev-tools = ["kizuna-ui-kit/dev-tools"]
+
 [dependencies]
 # Reads and writes HTML on the clipboard, so formatted text pastes formatted (slice 1.4).
 arboard.workspace = true
+# licenses.json is stored deflated (build.rs): 485 KB → 40 KB.
+flate2.workspace = true
 gpui.workspace = true
 # Without `font-kit`, gpui_macos renders no text at all (it only logs a warning).
 gpui_platform = { workspace = true, features = ["font-kit"] }
@@ -36,6 +44,9 @@ log.workspace = true
 # The rail's order, saved between runs (slice 1.10).
 serde.workspace = true
 
+[build-dependencies]
+flate2.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
 objc2-app-kit.workspace = true
@@ -45,11 +56,13 @@ objc2-foundation.workspace = true
 [[test]]
 name = "a11y_tree"
 harness = false
+required-features = ["dev-tools"]
 
 # Headless screenshots of every screen (review tool); runs outside nextest.
 [[test]]
 name = "shots"
 harness = false
+required-features = ["dev-tools"]
 
 [dev-dependencies]
 toml.workspace = true
@@ -58,3 +71,7 @@ gpui_platform = { workspace = true, features = ["font-kit", "test-support"] }
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "app_frames"
+harness = false

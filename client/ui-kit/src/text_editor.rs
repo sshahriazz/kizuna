@@ -1817,7 +1817,7 @@ impl Render for TextEditor {
                 .child(crate::icon::icon(crate::icon::Icon::CircleAlert, c.danger))
                 .child(error)
         });
-        crate::focus::name(&self.focus, format!("field:{}", self.label), cx);
+        crate::focus::name_with(&self.focus, || format!("field:{}", self.label), cx);
         let editor = div()
             .id("text-editor")
             .key_context(CONTEXT)

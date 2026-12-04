@@ -501,16 +501,11 @@ impl ShellView {
                         let p = mock::person_by_id(one);
                         let presence = super::presence(p.presence);
                         (
-                            avatar::avatar(
-                                ElementId::Name(format!("dm-avatar-{id}").into()),
-                                p.id,
-                                p.name,
-                                20.0,
-                            )
-                            .presence(presence)
-                            .on_surface(c.bg_sidebar)
-                            .decorative()
-                            .into_any_element(),
+                            avatar::avatar("dm-avatar", p.id, p.name, 20.0)
+                                .presence(presence)
+                                .on_surface(c.bg_sidebar)
+                                .decorative()
+                                .into_any_element(),
                             Some(presence.label()),
                         )
                     }

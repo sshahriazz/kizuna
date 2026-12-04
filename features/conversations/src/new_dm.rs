@@ -180,7 +180,7 @@ impl Render for NewDm {
             .into_iter()
             .map(|(person, handle)| {
                 let p = mock::person_by_id(person);
-                focus::name(&handle, format!("button:Remove {}", p.name), cx);
+                focus::name_with(&handle, || format!("button:Remove {}", p.name), cx);
                 removable_chip(SharedString::from(format!("chip-{person}")), p.name)
                     .focusable(&handle)
                     .debug_selector(move || format!("chip-{person}"))

@@ -57,6 +57,11 @@ gallery:
 bench-list:
     cargo bench -p kizuna-ui-kit --bench virtual_list
 
+# Frame-time bench for the whole app window (typing, pointer, switching
+# channels), headless. Compare before and after a change; fails over 16 ms.
+bench-app:
+    cargo bench -p kizuna-desktop --bench app_frames
+
 # Accessibility-tree snapshots from real windows (slices 1.3, 1.10; macOS). Opens
 # and focuses a window per screen, one after another, for ~3 min: don't type
 # meanwhile. `UPDATE=1 just a11y` rewrites them; `ONLY=screens/people just a11y`
@@ -108,7 +113,8 @@ e2e:
 # Optimised, shippable binaries in target/dist/.
 dist:
     cargo build --profile {{server_profile}} -p kizuna-server
-    cargo build --profile {{desktop_profile}} -p kizuna-desktop
+    # Without the Gallery and inspector (`dev-tools`).
+    cargo build --profile {{desktop_profile}} -p kizuna-desktop --no-default-features
     mkdir -p target/dist
     cp target/{{server_profile}}/kizuna target/dist/
     cp target/{{desktop_profile}}/kizuna-desktop target/dist/

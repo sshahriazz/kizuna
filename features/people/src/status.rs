@@ -308,7 +308,7 @@ impl Render for StatusEditor {
             .enumerate()
             .map(|(i, (emoji, text, clear))| {
                 let handle = self.presets.handle(i);
-                focus::name(&handle, format!("preset:{text}"), cx);
+                focus::name_with(&handle, || format!("preset:{text}"), cx);
                 list_item(
                     ("preset", i),
                     Role::ListItem,

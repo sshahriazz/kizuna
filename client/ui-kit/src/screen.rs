@@ -246,7 +246,7 @@ pub fn frame(id: impl Into<SharedString>, what: impl Into<SharedString>, cx: &Ap
     let id = id.into();
     let what = what.into();
     Frame {
-        base: div().id(ElementId::Name(format!("{id}-frame").into())),
+        base: div().id((id.clone(), 0usize)),
         empty: (
             Icon::Inbox,
             "Nothing here yet".into(),
@@ -380,40 +380,22 @@ impl RenderOnce for Frame {
                 } else {
                     "Reconnecting… Showing what was saved."
                 };
-                base.child(banner(
-                    ElementId::Name(format!("{id}-{}", state.id()).into()),
-                    Severity::Warning,
-                    message,
-                    &theme,
-                ))
-                .child(div().flex().flex_col().flex_1().min_h_0().children(content))
+                base.child(banner(state.id(), Severity::Warning, message, &theme))
+                    .child(div().flex().flex_col().flex_1().min_h_0().children(content))
             }
             ScreenState::Loading => base.child(
-                loading(
-                    ElementId::Name(format!("{id}-loading").into()),
-                    format!("Loading {what}"),
-                )
-                .size_full()
-                .overflow_hidden()
-                .child(skeleton.unwrap_or_else(|| skeleton_rows(6).into_any_element())),
+                loading("loading", format!("Loading {what}"))
+                    .size_full()
+                    .overflow_hidden()
+                    .child(skeleton.unwrap_or_else(|| skeleton_rows(6).into_any_element())),
             ),
             ScreenState::Empty => base.items_center().justify_center().child(
-                empty_state(
-                    ElementId::Name(format!("{id}-empty").into()),
-                    empty_icon,
-                    empty_title,
-                    empty_text,
-                    &theme,
-                )
-                .children(empty_action),
+                empty_state("empty", empty_icon, empty_title, empty_text, &theme)
+                    .children(empty_action),
             ),
             ScreenState::Error => {
                 let retry = window
-                    .use_keyed_state(
-                        ElementId::Name(format!("{id}-retry-focus").into()),
-                        cx,
-                        |_, cx| cx.focus_handle().tab_stop(true),
-                    )
+                    .use_keyed_state("retry-focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
                     .read(cx)
                     .clone();
                 let on_retry = on_retry
@@ -428,25 +410,19 @@ impl RenderOnce for Frame {
                         .p(px(space::S4))
                         .rounded(px(radius::LG))
                         .child(error_state(
-                            ElementId::Name(format!("{id}-error").into()),
+                            "error",
                             format!("Couldn't load {what}. Check your connection, then try again."),
                             &theme,
                         ))
                         .child(
-                            button(
-                                ElementId::Name(format!("{id}-retry").into()),
-                                "Retry",
-                                ButtonStyle::Secondary,
-                                &retry,
-                                &theme,
-                            )
-                            .on_click(move |_, window, cx| on_retry(window, cx)),
+                            button("retry", "Retry", ButtonStyle::Secondary, &retry, &theme)
+                                .on_click(move |_, window, cx| on_retry(window, cx)),
                         ),
                 )
             }
             ScreenState::PermissionDenied => {
                 base.items_center().justify_center().child(empty_state(
-                    ElementId::Name(format!("{id}-denied").into()),
+                    "denied",
                     Icon::Lock,
                     "You don't have access",
                     denied.unwrap_or_else(|| {

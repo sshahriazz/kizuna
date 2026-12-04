@@ -141,7 +141,7 @@ impl RenderOnce for Checkbox {
         let theme = cx.theme().clone();
         let c = theme.colors;
         let changes = motion::changes((self.id.clone(), "value"), &self.value, window, cx);
-        crate::focus::name(&self.focus, format!("checkbox:{}", self.label), cx);
+        crate::focus::name_with(&self.focus, || format!("checkbox:{}", self.label), cx);
         let mark = match self.value {
             Check::Off => None,
             Check::On => Some(Icon::Check),
@@ -250,7 +250,7 @@ impl RenderOnce for Switch {
         let theme = cx.theme().clone();
         let c = theme.colors;
         let on = self.on;
-        crate::focus::name(&self.focus, format!("switch:{}", self.label), cx);
+        crate::focus::name_with(&self.focus, || format!("switch:{}", self.label), cx);
         let changes = motion::changes((self.id.clone(), "value"), &on, window, cx);
         let (from, to) = {
             let (off_x, on_x) = (INSET, TRACK_W - KNOB - INSET);

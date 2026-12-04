@@ -2,10 +2,9 @@
 //! messages" divider, and messages with everything they can carry.
 
 use gpui::{
-    AnyElement, ClickEvent, Div, ElementId, FontWeight, HighlightStyle, InteractiveElement,
-    InteractiveText, IntoElement, ParentElement, Point, Role, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, WeakEntity, Window, div,
-    prelude::*, px, relative,
+    AnyElement, ClickEvent, Div, FontWeight, HighlightStyle, InteractiveElement, InteractiveText,
+    IntoElement, ParentElement, Point, Role, SharedString, StatefulInteractiveElement, Styled,
+    StyledText, UnderlineStyle, WeakEntity, Window, div, prelude::*, px, relative,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::Theme;
@@ -359,8 +358,8 @@ fn body(id: Id, m: &Message, theme: &Theme) -> Div {
             for (i, block) in blocks.iter().enumerate() {
                 let edited = m.edited && i == last;
                 out = out.child(match block {
-                    Block::Paragraph(inlines) => paragraph(id, i, inlines, edited, theme),
-                    Block::Code { lang, text } => code_block(id, i, lang, text, edited, theme),
+                    Block::Paragraph(inlines) => paragraph(i, inlines, edited, theme),
+                    Block::Code { lang, text } => code_block(i, lang, text, edited, theme),
                 });
             }
         }
@@ -419,7 +418,7 @@ fn delivery_note(
 
 /// A paragraph as one wrapped text with styled runs: bold, inline code,
 /// links and mention chips.
-fn paragraph(id: Id, ix: usize, inlines: &[Inline], edited: bool, theme: &Theme) -> AnyElement {
+fn paragraph(ix: usize, inlines: &[Inline], edited: bool, theme: &Theme) -> AnyElement {
     let c = theme.colors;
     let mut text = String::new();
     let mut highlights = Vec::new();
@@ -501,24 +500,16 @@ fn paragraph(id: Id, ix: usize, inlines: &[Inline], edited: bool, theme: &Theme)
         .type_style(&typography::BODY)
         .text_color(c.text_primary)
         .child(
-            InteractiveText::new(ElementId::Name(format!("text-{id}-{ix}").into()), styled)
-                .on_click(ranges, move |link, _, cx| {
-                    if let Some(url) = urls.get(link) {
-                        cx.open_url(url);
-                    }
-                }),
+            InteractiveText::new(("text", ix), styled).on_click(ranges, move |link, _, cx| {
+                if let Some(url) = urls.get(link) {
+                    cx.open_url(url);
+                }
+            }),
         )
         .into_any_element()
 }
 
-fn code_block(
-    id: Id,
-    ix: usize,
-    lang: &str,
-    text: &str,
-    edited: bool,
-    theme: &Theme,
-) -> AnyElement {
+fn code_block(ix: usize, lang: &str, text: &str, edited: bool, theme: &Theme) -> AnyElement {
     let label = if lang.is_empty() {
         "Code".to_owned()
     } else {
@@ -529,14 +520,10 @@ fn code_block(
         .flex_col()
         .gap(px(space::S1))
         .child(
-            text::code_block(
-                ElementId::Name(format!("code-{id}-{ix}").into()),
-                text,
-                theme,
-            )
-            .aria_label(label)
-            .max_w(px(640.0))
-            .overflow_x_hidden(),
+            text::code_block(("code", ix), text, theme)
+                .aria_label(label)
+                .max_w(px(640.0))
+                .overflow_x_hidden(),
         )
         .when(edited, |d| d.child(text::caption("(edited)", theme)))
         .into_any_element()
@@ -615,7 +602,7 @@ fn attachments(id: Id, items: &[Attachment], theme: &Theme) -> impl IntoElement 
                     c.avatar_1, c.avatar_2, c.avatar_3, c.avatar_4, c.avatar_5, c.avatar_6,
                 ][(i + id as usize) % 6];
                 div()
-                    .id(ElementId::Name(format!("image-{id}-{i}").into()))
+                    .id(("image", i))
                     .role(Role::Image)
                     .aria_label(format!("Image {name}, {width} by {height}"))
                     .relative()
@@ -647,7 +634,7 @@ fn attachments(id: Id, items: &[Attachment], theme: &Theme) -> impl IntoElement 
             unreachable!()
         };
         card::panel(theme)
-            .id(ElementId::Name(format!("file-{id}-{i}").into()))
+            .id(("file", i))
             .debug_selector(move || format!("file-{id}-{i}"))
             .role(Role::Group)
             .aria_label(format!("File {name}, {}", size_text(*bytes)))
@@ -661,14 +648,10 @@ fn attachments(id: Id, items: &[Attachment], theme: &Theme) -> impl IntoElement 
             // Files are names and sizes until file storage lands (Phase
             // 11), so the download is shown, and says why it is not yet.
             .child(
-                toolbar::tool(
-                    ElementId::Name(format!("download-{id}-{i}").into()),
-                    Icon::Download,
-                    format!("Download {name}"),
-                )
-                .debug_selector(move || format!("download-{id}-{i}"))
-                .tip("Downloads come with file storage")
-                .disabled(true),
+                toolbar::tool("download", Icon::Download, format!("Download {name}"))
+                    .debug_selector(move || format!("download-{id}-{i}"))
+                    .tip("Downloads come with file storage")
+                    .disabled(true),
             )
     });
     div()
@@ -735,18 +718,13 @@ fn reactions(m: &Message, pane: &WeakEntity<MessagePane>) -> impl IntoElement {
         } else {
             count.to_string()
         };
-        reaction(
-            ElementId::Name(format!("reaction-{id}-{i}").into()),
-            emoji,
-            count,
-            mine,
-        )
-        .debug_selector(move || format!("reaction-{id}-{emoji}"))
-        .aria_label(format!("{emoji} {who}"))
-        .on_click(move |_, _, cx| {
-            pane.update(cx, |p, cx| p.toggle_reaction(id, emoji, cx))
-                .ok();
-        })
+        reaction(("reaction", i), emoji, count, mine)
+            .debug_selector(move || format!("reaction-{id}-{emoji}"))
+            .aria_label(format!("{emoji} {who}"))
+            .on_click(move |_, _, cx| {
+                pane.update(cx, |p, cx| p.toggle_reaction(id, emoji, cx))
+                    .ok();
+            })
     });
     let add_pane = pane.clone();
     div()
@@ -798,12 +776,7 @@ fn thread_summary(
         .on_click(move |_, _, cx| {
             pane.update(cx, |p, cx| p.open_thread(id, cx)).ok();
         })
-        .child(avatar_stack(
-            ElementId::Name(format!("thread-{id}-people").into()),
-            &people,
-            20.0,
-            3,
-        ))
+        .child(avatar_stack("thread-people", &people, 20.0, 3))
         .child(
             div()
                 .type_style(&typography::SMALL)
@@ -825,17 +798,13 @@ fn toolbar(
         fn(&mut MessagePane, Id, Point<gpui::Pixels>, &mut Window, &mut gpui::Context<MessagePane>);
     let tool = |name: &'static str, label: &'static str, ic: Icon, act: Act| {
         let pane = pane.clone();
-        tool(
-            ElementId::Name(format!("tool-{name}-{id}").into()),
-            ic,
-            label,
-        )
-        .tip(label)
-        .debug_selector(move || format!("tool-{name}"))
-        .on_click(move |e: &ClickEvent, window, cx| {
-            let at = e.position();
-            pane.update(cx, |p, cx| act(p, id, at, window, cx)).ok();
-        })
+        tool(name, ic, label)
+            .tip(label)
+            .debug_selector(move || format!("tool-{name}"))
+            .on_click(move |e: &ClickEvent, window, cx| {
+                let at = e.position();
+                pane.update(cx, |p, cx| act(p, id, at, window, cx)).ok();
+            })
     };
     let bar = toolbar::floating(("toolbar", id as usize), "Message actions", theme)
         .child(tool(

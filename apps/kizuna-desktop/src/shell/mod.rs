@@ -37,6 +37,7 @@ mod notifications;
 mod overlays;
 pub use overlays::Overlay;
 mod pages;
+mod parts;
 pub use pages::PageKind;
 mod people;
 mod rail;
@@ -332,6 +333,12 @@ pub struct ShellView {
     route: Route,
     /// The conversation's header, messages and composer.
     pane: Entity<MessagePane>,
+    /// The sidebar and the right panel opening and closing.
+    sidebar_motion: shell::PaneMotion,
+    right_motion: shell::PaneMotion,
+    /// The rail and the sidebar, as cached views (see [`parts`]).
+    rail_part: Entity<parts::ShellPart>,
+    sidebar_part: Entity<parts::ShellPart>,
     /// What the right panel shows, and its subscriptions.
     panel: Panel,
     panel_events: Vec<Subscription>,
@@ -457,6 +464,22 @@ impl ShellView {
             kizuna_ui_kit::theme::follow_system_appearance(window, cx),
             a11y::follow(window, cx),
         ];
+        // The rail and the sidebar are cached views drawn from the shell:
+        // when it changes, so may they.
+        subscriptions.push(cx.observe_self(|view, cx| {
+            view.rail_part.update(cx, |_, cx| cx.notify());
+            view.sidebar_part.update(cx, |_, cx| cx.notify());
+        }));
+        // The panes as the window first shows them: at rest, not animating in.
+        let at_start = shell::arrange(
+            sizes,
+            f32::from(window.viewport_size().width),
+            SizeClass::of(window),
+            false,
+        );
+        let me = cx.weak_entity();
+        let rail_part = cx.new(|_| parts::ShellPart::new(me.clone(), parts::Part::Rail));
+        let sidebar_part = cx.new(|_| parts::ShellPart::new(me, parts::Part::Sidebar));
         // The status bar shows the connection: draw again when it changes.
         if let Some(session) = kizuna_session::session(cx) {
             subscriptions.push(cx.observe(&session, |_, _, cx| cx.notify()));
@@ -484,6 +507,10 @@ impl ShellView {
             search_button: stop(cx),
             route,
             pane,
+            rail_part,
+            sidebar_part,
+            sidebar_motion: shell::PaneMotion::new(at_start.sidebar),
+            right_motion: shell::PaneMotion::new(at_start.right),
             panel: Panel::Details,
             panel_events: Vec::new(),
             profile_card: Slot::default(),
@@ -1039,15 +1066,27 @@ impl ShellView {
     ) -> Div {
         let this = cx.entity().downgrade();
         let theme = theme.clone();
-        if let Placement::Docked(w) = arrangement.sidebar {
-            row = row.child(
+        // Where each pane is drawn this frame, and how far open: a pane
+        // being shown or hidden moves on the gentle spring (§7).
+        let sidebar = self.sidebar_motion.frame(arrangement.sidebar, window, cx);
+        let right = self.right_motion.frame(arrangement.right, window, cx);
+        let sidebar_view = |view: &Self| {
+            view.sidebar_part
+                .clone()
+                .cached(parts::ShellPart::style(parts::Part::Sidebar))
+        };
+        if let Some((Placement::Docked(w), open)) = sidebar {
+            // Narrower as it closes; its content slides out to the left
+            // rather than squeezing.
+            row = row.child(docked(
+                w,
+                open,
+                Side::Left,
                 div()
-                    .flex_none()
-                    .w(px(w))
-                    .h_full()
-                    .child(self.sidebar(&theme, cx))
+                    .size_full()
+                    .child(sidebar_view(self))
                     .child(kizuna_ui_kit::screen::marker("shell.sidebar", cx)),
-            );
+            ));
         }
         if arrangement.sidebar_splitter {
             let width = match arrangement.sidebar {
@@ -1058,20 +1097,28 @@ impl ShellView {
         }
         let compact = self.size_class == SizeClass::Compact;
         row = row.child(self.main_pane(&theme, compact, window, cx));
-        if let Placement::Docked(w) = arrangement.right {
-            row = row.child(self.right_splitter(w, this.clone())).child(
-                div()
-                    .flex_none()
-                    .w(px(w))
-                    .h_full()
-                    .child(self.details(&theme, window, cx)),
-            );
+        if let Some((Placement::Docked(w), open)) = right {
+            if let Placement::Docked(_) = arrangement.right {
+                row = row.child(self.right_splitter(w, this.clone()));
+            }
+            row = row.child(docked(
+                w,
+                open,
+                Side::Right,
+                self.details(&theme, window, cx),
+            ));
         }
         // Panes over the main pane come last, so they are on top, over a
-        // scrim that dims what they cover; a click on it closes them.
-        let sidebar_over = matches!(arrangement.sidebar, Placement::Overlay(_));
-        let right_over = matches!(arrangement.right, Placement::Overlay(_));
-        if sidebar_over || right_over {
+        // scrim that dims what they cover; a click on it closes them. A pane
+        // on its way out takes no clicks.
+        let over = |p: Option<(Placement, f32)>| match p {
+            Some((Placement::Overlay(_), open)) => open,
+            _ => 0.0,
+        };
+        let dim = over(sidebar).max(over(right));
+        if dim > 0.0 {
+            let right_over = matches!(arrangement.right, Placement::Overlay(_));
+            let sidebar_over = matches!(arrangement.sidebar, Placement::Overlay(_));
             row = row.child(
                 kizuna_ui_kit::overlay::scrim("overlay-scrim", &theme)
                     .debug_selector(|| "overlay-scrim".into())
@@ -1080,30 +1127,76 @@ impl ShellView {
                     .bottom_0()
                     .left(px(layout::RAIL))
                     .right_0()
-                    .on_click(cx.listener(move |v, _, window, cx| {
-                        if right_over {
-                            v.toggle_right_panel(window, cx);
-                        } else {
-                            v.sidebar_peek = false;
-                            cx.notify();
-                        }
-                    })),
+                    .opacity(dim)
+                    .when(right_over || sidebar_over, |d| {
+                        d.on_click(cx.listener(move |v, _, window, cx| {
+                            if right_over {
+                                v.toggle_right_panel(window, cx);
+                            } else {
+                                v.sidebar_peek = false;
+                                cx.notify();
+                            }
+                        }))
+                    }),
             );
         }
-        if let Placement::Overlay(w) = arrangement.sidebar {
+        if let Some((Placement::Overlay(w), open)) = sidebar {
+            let pane = overlay("sidebar-overlay", &theme, w, Some(0.0))
+                .left(px(-(1.0 - open) * w))
+                .child(sidebar_view(self))
+                .child(kizuna_ui_kit::screen::marker("shell.sidebar", cx));
+            // It slides out from behind the rail, so it never covers it.
             row = row.child(
-                overlay("sidebar-overlay", &theme, w, Some(layout::RAIL))
-                    .child(self.sidebar(&theme, cx))
-                    .child(kizuna_ui_kit::screen::marker("shell.sidebar", cx)),
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(layout::RAIL))
+                    .right_0()
+                    .when(open < 1.0, |d| d.overflow_hidden())
+                    .child(pane),
             );
         }
-        if let Placement::Overlay(w) = arrangement.right {
+        if let Some((Placement::Overlay(w), open)) = right {
+            // In from the window's right edge.
             row = row.child(
-                overlay("details-overlay", &theme, w, None).child(self.details(&theme, window, cx)),
+                overlay("details-overlay", &theme, w, None)
+                    .right(px(-(1.0 - open) * w))
+                    .child(self.details(&theme, window, cx)),
             );
         }
         row
     }
+}
+
+/// Which side of the window a docked pane sits on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+}
+
+/// A pane beside the main pane, `w` wide when open. Part open, it is that
+/// share of `w` wide and its content (always `w` wide, so nothing reflows)
+/// slides in from its window edge.
+fn docked(w: f32, open: f32, side: Side, content: impl IntoElement) -> Div {
+    let moving = open < 1.0;
+    div()
+        .flex_none()
+        .w(px(w * open))
+        .h_full()
+        .when(moving, |d| d.overflow_hidden())
+        .child(
+            div()
+                .relative()
+                .flex_none()
+                .w(px(w))
+                .h_full()
+                .when(moving && side == Side::Left, |d| {
+                    d.left(px(-(1.0 - open) * w))
+                })
+                .child(content),
+        )
 }
 
 impl EventEmitter<ShellEvent> for ShellView {}
@@ -1135,7 +1228,11 @@ impl Render for ShellView {
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(self.rail(&theme, cx))
+            .child(
+                self.rail_part
+                    .clone()
+                    .cached(parts::ShellPart::style(parts::Part::Rail)),
+            )
             .child(kizuna_ui_kit::screen::marker("shell.rail", cx));
         if let Some(page) = self.render_page(cx) {
             row = row.child(page);
@@ -1231,7 +1328,11 @@ mod tests {
         width: f32,
         prefs: Option<Prefs>,
     ) -> (Entity<ShellView>, &mut VisualTestContext) {
-        cx.update(crate::init);
+        // Panes snap open and shut: these tests check where they end up.
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
         reopen(cx, width, prefs)
     }
 
@@ -1600,5 +1701,56 @@ mod tests {
         assert_eq!(width(cx, "sidebar"), Some(SIDEBAR_MIN + shell::STEP));
         assert_eq!(width(cx, "details"), Some(layout::PANEL + shell::STEP));
         let _ = std::fs::remove_dir_all(prefs.dir());
+    }
+
+    /// One frame drawn after `ms` milliseconds.
+    fn frame_after(cx: &mut VisualTestContext, ms: u64) {
+        cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    #[gpui::test]
+    fn panes_open_and_close_on_a_spring(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0, None);
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        let main = |cx: &mut VisualTestContext| width(cx, "main").unwrap();
+        let start = main(cx);
+        let sidebar = width(cx, "sidebar").unwrap();
+
+        // Hiding: the main pane widens over a few frames, not at once…
+        view.update_in(cx, |v, window, cx| v.toggle_sidebar(window, cx));
+        frame_after(cx, 0);
+        frame_after(cx, 60);
+        let early = main(cx);
+        assert!(
+            early > start && early < start + sidebar,
+            "after 60 ms: {early}"
+        );
+        frame_after(cx, 60);
+        let later = main(cx);
+        assert!(later > early, "after 120 ms: {later}");
+        // …and once the spring settles the sidebar is gone.
+        frame_after(cx, 1500);
+        frame_after(cx, 16);
+        assert_eq!(width(cx, "sidebar"), None);
+        assert!((main(cx) - (start + sidebar)).abs() < 0.5, "{}", main(cx));
+
+        // Showing again ends where it started.
+        view.update_in(cx, |v, window, cx| v.toggle_sidebar(window, cx));
+        frame_after(cx, 0);
+        frame_after(cx, 60);
+        assert!(main(cx) < start + sidebar && main(cx) > start);
+        frame_after(cx, 1500);
+        frame_after(cx, 16);
+        assert!((main(cx) - start).abs() < 0.5, "{}", main(cx));
+
+        // Under reduce motion it snaps.
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        view.update_in(cx, |v, window, cx| v.toggle_sidebar(window, cx));
+        frame_after(cx, 0);
+        assert!((main(cx) - (start + sidebar)).abs() < 0.5);
     }
 }

@@ -206,7 +206,11 @@ impl ActivityFeed {
         let c = theme.colors;
         let open = self.open.contains(&a.id);
         let handle = self.rows.handle(ix);
-        focus::name(&handle, format!("activity:{} {}", a.agent, a.summary), cx);
+        focus::name_with(
+            &handle,
+            || format!("activity:{} {}", a.agent, a.summary),
+            cx,
+        );
         let id = a.id;
         let tone = match a.kind {
             ActionKind::Denied | ActionKind::Stopped => c.danger,

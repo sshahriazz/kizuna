@@ -11,9 +11,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Anchor, AnimationExt, App, Context, FocusHandle, InteractiveElement, IntoElement,
+    Anchor, Animation, AnimationExt, App, Context, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window,
-    accesskit, anchored, deferred, div, point, px,
+    accesskit, anchored, deferred, div, point, prelude::FluentBuilder as _, px,
 };
 
 use super::TOASTS;
@@ -30,6 +30,11 @@ pub const AUTO_DISMISS: Duration = Duration::from_secs(5);
 const AFTER_PAUSE: Duration = Duration::from_secs(2);
 /// Most toasts shown at once.
 pub const MAX_SHOWN: usize = 3;
+
+/// How long a closing toast takes to fade out ("fast in, gentle out").
+fn exit() -> Duration {
+    motion::exit_duration(motion::BASE)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tone {
@@ -95,6 +100,8 @@ struct Shown {
     /// When it closes by itself (`None`: never, an error).
     until: Option<Instant>,
     hovered: bool,
+    /// Closing since then: it fades out and takes no clicks.
+    leaving: Option<Instant>,
 }
 
 /// A window's toasts. Render it as the root view's last child.
@@ -103,6 +110,8 @@ pub struct Toaster {
     shown: Vec<Shown>,
     next: usize,
     timer: Option<Task<()>>,
+    /// Removes toasts that finished fading out.
+    sweep: Option<Task<()>>,
 }
 
 impl Toaster {
@@ -124,26 +133,61 @@ impl Toaster {
             close: cx.focus_handle().tab_stop(true),
             until,
             hovered: false,
+            leaving: None,
         });
-        while self.shown.len() > MAX_SHOWN {
-            self.shown.remove(0);
+        // The oldest give way.
+        let staying: Vec<usize> = self
+            .shown
+            .iter()
+            .filter(|s| s.leaving.is_none())
+            .map(|s| s.id)
+            .collect();
+        for &old in staying.iter().take(staying.len().saturating_sub(MAX_SHOWN)) {
+            self.leave(old, window, cx);
         }
         self.schedule(window, cx);
         cx.notify();
         id
     }
 
-    /// Closes toast `id`.
-    pub fn dismiss(&mut self, id: usize, cx: &mut Context<Self>) {
-        self.shown.retain(|s| s.id != id);
+    /// Closes toast `id`: it fades out (at once under reduce motion).
+    pub fn dismiss(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(id, window, cx);
+    }
+
+    fn leave(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if cx.reduce_motion() {
+            self.shown.retain(|s| s.id != id);
+        } else {
+            let now = cx.background_executor().now();
+            let Some(s) = self.shown.iter_mut().find(|s| s.id == id) else {
+                return;
+            };
+            if s.leaving.is_some() {
+                return;
+            }
+            s.leaving = Some(now);
+            s.until = None;
+            self.sweep = Some(cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(exit()).await;
+                this.update(cx, |t, cx| {
+                    let now = cx.background_executor().now();
+                    t.shown
+                        .retain(|s| s.leaving.is_none_or(|at| now < at + exit()));
+                    cx.notify();
+                })
+                .ok();
+            }));
+        }
         cx.notify();
     }
 
-    /// What is shown, oldest first.
+    /// What is shown, oldest first (not those fading out).
     #[must_use]
     pub fn messages(&self) -> Vec<(SharedString, Tone)> {
         self.shown
             .iter()
+            .filter(|s| s.leaving.is_none())
             .map(|s| (s.toast.message.clone(), s.toast.tone))
             .collect()
     }
@@ -178,26 +222,25 @@ impl Toaster {
 
     fn expire(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
-        let mut changed = false;
-        self.shown.retain_mut(|s| {
+        let mut done = Vec::new();
+        for s in &mut self.shown {
             let Some(until) = s.until else {
-                return true;
+                continue;
             };
             if until > now {
-                return true;
+                continue;
             }
             // Paused while the pointer or keyboard focus is on it. Only
             // its buttons take focus: a click on the text must not pause it
             // for good.
             if s.hovered || s.action.is_focused(window) || s.close.is_focused(window) {
                 s.until = Some(now + AFTER_PAUSE);
-                return true;
+            } else {
+                done.push(s.id);
             }
-            changed = true;
-            false
-        });
-        if changed {
-            cx.notify();
+        }
+        for id in done {
+            self.leave(id, window, cx);
         }
         self.schedule(window, cx);
     }
@@ -206,6 +249,7 @@ impl Toaster {
         let theme = cx.theme().clone();
         let c = theme.colors;
         let id = s.id;
+        let leaving = s.leaving.is_some();
         let bar = match s.toast.tone {
             Tone::Info => c.accent_solid,
             Tone::Success => c.success,
@@ -224,23 +268,27 @@ impl Toaster {
                 &theme,
             )
             .text_color(c.accent_text)
-            .on_click(cx.listener(move |t, _, window, cx| {
-                run(window, cx);
-                t.dismiss(id, cx);
-            }))
+            .when(!leaving, |b| {
+                b.on_click(cx.listener(move |t, _, window, cx| {
+                    run(window, cx);
+                    t.dismiss(id, window, cx);
+                }))
+            })
         });
-        div()
+        let toast = div()
             .id(("toast", id))
             .debug_selector(move || format!("toast-{id}"))
             .role(role)
             .aria_label(s.toast.message.clone())
             .a11y_synthetic_children(move |b| b.parent_node().set_live(live))
-            .on_hover(cx.listener(move |t, &on: &bool, _, _| {
-                if let Some(s) = t.shown.iter_mut().find(|s| s.id == id) {
-                    s.hovered = on;
-                }
-            }))
-            .occlude()
+            .when(!leaving, |d| {
+                d.on_hover(cx.listener(move |t, &on: &bool, _, _| {
+                    if let Some(s) = t.shown.iter_mut().find(|s| s.id == id) {
+                        s.hovered = on;
+                    }
+                }))
+                .occlude()
+            })
             .relative()
             .flex()
             .w(px(360.0))
@@ -283,15 +331,32 @@ impl Toaster {
                             &theme,
                         )
                         .flex_none()
-                        .on_click(cx.listener(move |t, _, _, cx| t.dismiss(id, cx))),
+                        .when(!leaving, |b| {
+                            b.on_click(cx.listener(move |t, _, window, cx| {
+                                t.dismiss(id, window, cx);
+                            }))
+                        }),
                     ),
-            )
+            );
+        if leaving {
+            // Fades with an 8-px drift back down, the way it came (§7.3).
+            toast
+                .with_animation(
+                    ("toast-exit", id),
+                    Animation::new(exit()).with_easing(motion::EASE_EXIT.easing()),
+                    |d, t| d.opacity(1.0 - t).top(px(8.0 * t)),
+                )
+                .into_any_element()
+        } else {
             // Rises into place and settles softly.
-            .with_animation(
-                ("toast-enter", id),
-                motion::spring_curve(motion::SPRING_GENTLE),
-                |d, t| d.opacity(t.min(1.0)).top(px(16.0 * (1.0 - t))),
-            )
+            toast
+                .with_animation(
+                    ("toast-enter", id),
+                    motion::spring_curve(motion::SPRING_GENTLE),
+                    |d, t| d.opacity(t.min(1.0)).top(px(16.0 * (1.0 - t))),
+                )
+                .into_any_element()
+        }
     }
 }
 

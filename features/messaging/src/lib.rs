@@ -29,8 +29,8 @@ use std::time::Duration;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Pixels, Point, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, actions, div,
-    point, prelude::*, px,
+    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, WeakEntity, Window,
+    actions, div, point, prelude::*, px,
 };
 use kizuna_client_core::mock;
 use kizuna_client_core::rules::countdown;
@@ -493,6 +493,13 @@ impl MessagePane {
             outgoing: HashMap::new(),
             _subscriptions: vec![submitted],
         };
+        // The list is a cached view (it redraws only when notified), and its
+        // rows draw from the pane: when the pane changes, so may they.
+        let redraw_rows = cx.observe_self(|pane, cx| {
+            let list = pane.current().list.clone();
+            list.update(cx, |_, cx| cx.notify());
+        });
+        pane._subscriptions.push(redraw_rows);
         // Replies to your posts, and the connection, from the session.
         if let Some(session) = kizuna_session::session(cx) {
             let heard = cx.subscribe(&session, |pane, _, e: &SessionEvent, cx| {
@@ -1550,7 +1557,9 @@ impl MessagePane {
                     .denied(format!(
                         "You don't have access to {title}. Ask an admin to add you."
                     ))
-                    .child(list),
+                    // Cached: typing in the composer, or the pointer over
+                    // the sidebar, doesn't lay out the messages again.
+                    .child(list.cached(StyleRefinement::default().size_full())),
             )
             .into_any_element()
     }
@@ -1718,7 +1727,7 @@ impl MessagePane {
                         format!("Uploading {pct} %")
                     };
                     let name = u.name.clone();
-                    focus::name(&u.remove, format!("button:Remove {name}"), cx);
+                    focus::name_with(&u.remove, || format!("button:Remove {name}"), cx);
                     card::well(&theme)
                         .id(("upload", i))
                         .debug_selector(move || format!("upload-{i}"))

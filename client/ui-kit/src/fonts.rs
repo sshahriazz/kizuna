@@ -7,38 +7,58 @@ use gpui::App;
 
 use crate::typography::{MONO, SANS};
 
-/// `(file name, bytes)` of every bundled font.
-pub const FONTS: [(&str, &[u8]); 7] = [
+/// `(file name, deflated bytes)` of every bundled font (packed by build.rs;
+/// [`unpacked`] gives the font files).
+const PACKED: [(&str, &[u8]); 7] = [
     (
         "Inter-Regular.ttf",
-        include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+        include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Regular.ttf.z")),
     ),
     (
         "Inter-Medium.ttf",
-        include_bytes!("../assets/fonts/Inter-Medium.ttf"),
+        include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Medium.ttf.z")),
     ),
     (
         "Inter-SemiBold.ttf",
-        include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+        include_bytes!(concat!(env!("OUT_DIR"), "/Inter-SemiBold.ttf.z")),
     ),
     (
         "Inter-Bold.ttf",
-        include_bytes!("../assets/fonts/Inter-Bold.ttf"),
+        include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Bold.ttf.z")),
     ),
     // Italic and bold italic for the editor's italic mark (slice 1.4).
     (
         "Inter-Italic.ttf",
-        include_bytes!("../assets/fonts/Inter-Italic.ttf"),
+        include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Italic.ttf.z")),
     ),
     (
         "Inter-BoldItalic.ttf",
-        include_bytes!("../assets/fonts/Inter-BoldItalic.ttf"),
+        include_bytes!(concat!(env!("OUT_DIR"), "/Inter-BoldItalic.ttf.z")),
     ),
     (
         "JetBrainsMono-Regular.ttf",
-        include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
+        include_bytes!(concat!(env!("OUT_DIR"), "/JetBrainsMono-Regular.ttf.z")),
     ),
 ];
+
+/// `(file name, bytes)` of every bundled font, unpacked (a few ms).
+///
+/// # Panics
+/// If build.rs packed a font badly (caught by the tests).
+#[must_use]
+pub fn unpacked() -> Vec<(&'static str, Vec<u8>)> {
+    use std::io::Read as _;
+    PACKED
+        .iter()
+        .map(|(name, packed)| {
+            let mut bytes = Vec::with_capacity(packed.len() * 2);
+            flate2::read::DeflateDecoder::new(*packed)
+                .read_to_end(&mut bytes)
+                .expect("bundled fonts are deflated by build.rs");
+            (*name, bytes)
+        })
+        .collect()
+}
 
 /// Licence texts shipped with the fonts (also in the app's notices).
 pub const LICENCES: [(&str, &str); 2] = [
@@ -56,9 +76,9 @@ pub const LICENCES: [(&str, &str); 2] = [
 pub fn register(cx: &App) -> Result<()> {
     cx.text_system()
         .add_fonts(
-            FONTS
-                .iter()
-                .map(|(_, bytes)| Cow::Borrowed(*bytes))
+            unpacked()
+                .into_iter()
+                .map(|(_, bytes)| Cow::Owned(bytes))
                 .collect(),
         )
         .context("registering the bundled fonts")
@@ -80,7 +100,15 @@ mod tests {
 
     #[test]
     fn bundled_fonts_are_truetype_and_licensed() {
-        for (name, bytes) in FONTS {
+        let started = std::time::Instant::now();
+        let fonts = unpacked();
+        // Startup pays for this: keep it small.
+        assert!(
+            started.elapsed().as_millis() < 100,
+            "unpacking took {:?}",
+            started.elapsed()
+        );
+        for (name, bytes) in fonts {
             assert_eq!(&bytes[..4], &[0, 1, 0, 0], "{name} is not a TrueType font");
             assert!(bytes.len() < 300_000, "{name} is not subset");
         }

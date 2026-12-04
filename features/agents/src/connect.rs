@@ -194,7 +194,7 @@ impl ConnectAgent {
         };
         let connected = ix < CUSTOM && self.model.read(cx).is_connected(&name);
         let handle = self.cards.handle(ix);
-        focus::name(&handle, format!("agent:{name}"), cx);
+        focus::name_with(&handle, || format!("agent:{name}"), cx);
         card(
             ("agent-card", ix),
             Role::RadioButton,

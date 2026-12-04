@@ -245,7 +245,7 @@ impl ForumGrid {
         let handle = self.cards.handle(ix);
         let who = mock::person_by_id(post.author);
         let id = post.id;
-        focus::name(&handle, format!("post:{}", post.title), cx);
+        focus::name_with(&handle, || format!("post:{}", post.title), cx);
         let stat = |ic: Icon, value: String| {
             div()
                 .flex()
@@ -321,7 +321,7 @@ impl Render for ForumGrid {
             .map(|(i, tag)| {
                 let on = self.tags.contains(tag);
                 let handle = self.tag_buttons[i].clone();
-                focus::name(&handle, format!("tag:{tag}"), cx);
+                focus::name_with(&handle, || format!("tag:{tag}"), cx);
                 chip(("tag", i), *tag, on)
                     .focusable(&handle)
                     .debug_selector(move || format!("tag-{tag}"))

@@ -58,7 +58,7 @@ impl ShellView {
         let rows = self.workspaces.iter().enumerate().map(|(i, w)| {
             let selected = w.id == self.workspace;
             let handle = self.rail.handle(i);
-            focus::name(&handle, format!("workspace:{}", w.name), cx);
+            focus::name_with(&handle, || format!("workspace:{}", w.name), cx);
             let id = w.id.clone();
             let pill = if selected {
                 Some(24.0)

@@ -22,7 +22,8 @@ kizuna-telemetry = { path = "platform/telemetry" }
 kizuna-contract-health = { path = "contracts/health" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
-kizuna-ui-kit = { path = "client/ui-kit" }
+# Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).
+kizuna-ui-kit = { path = "client/ui-kit", default-features = false }
 kizuna-rich-text = { path = "client/rich-text" }
 kizuna-session = { path = "client/session" }
 # ── client features (one per UI area; never depend on each other)
@@ -104,6 +105,9 @@ getrandom = "0.3"
 
 # ── general
 anyhow = "1"
+# Deflate (pure Rust; already in the tree through png): fonts and licence
+# texts are packed at build time and unpacked when used.
+flate2 = "1.1"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

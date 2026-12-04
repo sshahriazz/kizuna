@@ -257,14 +257,14 @@ Motion explains **cause and effect**: where something came from, where it went, 
 | **Press a button** | Sinks: `shadow-pressed` plus 1 px down; springs back on release | `spring-snappy` |
 | **Menu / popover** | Fades in and travels 4 px from its anchor side; exits fade only | `duration-fast` `ease-enter`; exit `duration-instant` `ease-exit` |
 | **Tooltip** | Fades after a 400 ms hover delay; instant between neighbouring tooltips | `duration-instant` |
-| **Right panel** (thread, members) | Slides 24 px in from the right and fades; content inside staggers 20 ms per block | `spring-gentle` |
+| **Right panel** (thread, members) | Beside the main pane: grows from nothing to its width as its content (always full width, so nothing reflows) slides in from the right; over the main pane: slides in its full width from the window's right edge as the scrim fades in. Closing runs it backwards; a closing panel takes no clicks. Only opening and closing move: dragging its splitter or resizing the window follows at once, and a panel that moves from beside the main pane to over it (the window narrowed) stays open | `spring-gentle` |
 | **Modal / quick switcher** | Scrim fades; dialog rises 8 px and fades | `spring-gentle`; exit 180 ms `ease-exit` |
 | **Sheet** | Slides in from the window's edge, its full width (compact windows: from the bottom, its full height), and fades | `spring-gentle` |
 | **Toast** | Rises 16 px from bottom-right; auto-dismiss fades with 8 px drift | `spring-gentle`; exit `duration-base` `ease-exit` |
 | **Connection banner** | Slides down from under the title bar, pushing content gently (never overlapping it) | `spring-gentle` |
 | **Channel switch** | Cross-fade of the message pane only (no slide, so reading stays calm); the sidebar selection bar glides to the new row | `duration-fast`; bar `spring-snappy` |
 | **Workspace switch** | Shared-axis: the pane slides 24 px in the direction of the rail order and cross-fades | `duration-slow`, `ease-standard` |
-| **Sidebar collapse / resize** | Width follows the pointer (spring with the pointer as target) | `spring-gentle` |
+| **Sidebar collapse / resize** | Collapsing and showing it (and a compact window's sidebar opening over the main pane) move like the right panel, from the left, out from behind the rail; dragging the splitter follows the pointer directly | `spring-gentle` |
 | **Drag to reorder** | Lifted item to level 5 + 2 % size; others make room; drop settles into place | `spring-gentle` |
 | **Loading** | Skeleton shimmer: a soft highlight sweeps left to right, synced app-wide (one clock for every loop: shimmer, spinner, indeterminate bar) | `duration-loop`, `ease-linear` |
 | **Toggle** (checkbox, switch) | The check grows in; the knob slides to its side. Only when the value changes, never on first appearance | `spring-snappy` |

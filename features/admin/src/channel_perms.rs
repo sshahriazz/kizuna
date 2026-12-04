@@ -70,7 +70,11 @@ impl ChannelPermissions {
                     cx,
                 );
                 for (i, t) in Tri::ALL.iter().enumerate() {
-                    focus::name(&list.handle(i), format!("option:{perm}: {}", t.label()), cx);
+                    focus::name_with(
+                        &list.handle(i),
+                        || format!("option:{perm}: {}", t.label()),
+                        cx,
+                    );
                 }
                 list
             })

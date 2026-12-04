@@ -166,7 +166,7 @@ impl SecuritySettings {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let handle = self.list.handle(ix);
-        focus::name(&handle, format!("event:{}", e.what), cx);
+        focus::name_with(&handle, || format!("event:{}", e.what), cx);
         let active = ix == self.list.active();
         let button_focus = self.not_me[ix].clone().tab_stop(active);
         let tone = if e.kind == EventKind::FailedPin {

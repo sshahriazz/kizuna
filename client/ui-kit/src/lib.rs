@@ -43,9 +43,11 @@ pub mod contrast;
 pub mod focus;
 pub mod fonts;
 pub mod form;
+#[cfg(feature = "dev-tools")]
 pub mod gallery;
 pub mod heading;
 pub mod icon;
+#[cfg(feature = "dev-tools")]
 pub mod inspector;
 pub mod layout;
 pub mod link;
@@ -133,7 +135,8 @@ pub fn shortcuts() -> Vec<Shortcut> {
     const MOVING: &str = "Moving around";
     const LISTS: &str = "Lists, menus and options";
     const ACCESS: &str = "Accessibility";
-    vec![
+    #[allow(unused_mut)]
+    let mut list = vec![
         Shortcut::new::<ShowShortcuts>(
             "kit.shortcuts",
             "Show keyboard shortcuts",
@@ -229,14 +232,16 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "secondary-0",
             None,
         ),
-        Shortcut::new::<ToggleInspector>(
-            "kit.inspector",
-            "Accessibility inspector",
-            ACCESS,
-            "secondary-alt-i",
-            None,
-        ),
-    ]
+    ];
+    #[cfg(feature = "dev-tools")]
+    list.push(Shortcut::new::<ToggleInspector>(
+        "kit.inspector",
+        "Accessibility inspector",
+        ACCESS,
+        "secondary-alt-i",
+        None,
+    ));
+    list
 }
 
 /// The `ring-focus` ring when an element has keyboard focus (§11.1).

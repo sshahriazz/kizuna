@@ -452,7 +452,7 @@ impl Render for InviteForm {
             .into_iter()
             .map(|(username, handle)| {
                 let p = mock::candidate(username).expect("a candidate");
-                focus::name(&handle, format!("button:Remove {}", p.name), cx);
+                focus::name_with(&handle, || format!("button:Remove {}", p.name), cx);
                 removable_chip(SharedString::from(format!("chip-{username}")), p.name)
                     .debug_selector(move || format!("chip-{username}"))
                     .focusable(&handle)

@@ -253,7 +253,7 @@ impl KeybindingSettings {
 
     fn row(&self, ix: usize, b: &Binding, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let handle = self.list.handle(ix);
-        focus::name(&handle, format!("shortcut:{}", b.label), cx);
+        focus::name_with(&handle, || format!("shortcut:{}", b.label), cx);
         let recording = self.recording == Some(b.id);
         let keys = b.keys.clone();
         let label = format!(

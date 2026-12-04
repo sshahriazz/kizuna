@@ -496,7 +496,7 @@ impl SearchOverlay {
         let c = theme.colors;
         let handle = self.list.handle(ix);
         let id = m.id;
-        focus::name(&handle, format!("result:{id}"), cx);
+        focus::name_with(&handle, || format!("result:{id}"), cx);
         let who = core::person_by_id(m.author);
         let (before, after) = mock::around(m.id);
         let marks = highlights(m.text, words).into_iter().map(|r| {
@@ -568,7 +568,7 @@ impl SearchOverlay {
         let on = self.filters.has.contains(&has);
         let handle = self.has_buttons[i].clone();
         let label = has.label();
-        focus::name(&handle, format!("toggle:{label}"), cx);
+        focus::name_with(&handle, || format!("toggle:{label}"), cx);
         chip(("has", i), label, on)
             .debug_selector(move || format!("has-{label}"))
             .focusable(&handle)

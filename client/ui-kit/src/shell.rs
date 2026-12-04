@@ -233,6 +233,92 @@ pub fn arrange(sizes: PaneSizes, width: f32, class: SizeClass, sidebar_peek: boo
     }
 }
 
+// ── panes opening and closing ───────────────────────────────────────────────
+
+/// How settled counts as settled: a thousandth of the way.
+const SETTLED: f32 = 0.001;
+
+/// A pane opening and closing (§7 "spring-gentle": panels, sidebar
+/// collapse): how far open it is, from 0.0 (shut) to 1.0 (open), and where it
+/// was last shown, so it is drawn while it closes too.
+///
+/// Only showing and hiding moves: the pane's width comes from its
+/// [`Placement`] each frame, so dragging a splitter or resizing the window
+/// follows at once, and a pane that moves from beside the main pane to over
+/// it (the window got narrower) stays open. A docked pane is drawn
+/// `openness × width` wide; one over the main pane slides in by its width.
+/// Under reduce motion it snaps.
+#[derive(Debug, Clone)]
+pub struct PaneMotion {
+    state: gpui::SpringState,
+    shown: Placement,
+    /// When the spring last moved; `None` while it rests.
+    last: Option<std::time::Instant>,
+}
+
+impl PaneMotion {
+    /// At rest: open if `placement` shows, shut if not (no animation when
+    /// the window first appears).
+    #[must_use]
+    pub fn new(placement: Placement) -> Self {
+        Self {
+            state: gpui::SpringState {
+                position: if placement.is_shown() { 1.0 } else { 0.0 },
+                velocity: 0.0,
+            },
+            shown: placement,
+            last: None,
+        }
+    }
+
+    /// How far open, 0.0 to 1.0.
+    #[must_use]
+    pub fn openness(&self) -> f32 {
+        self.state.position.clamp(0.0, 1.0)
+    }
+
+    /// Moves the pane on to now, towards `placement`, asking for another
+    /// frame while it moves. `None`: shut, draw nothing; otherwise where to
+    /// draw the pane and how far open it is.
+    pub fn frame(
+        &mut self,
+        placement: Placement,
+        window: &mut Window,
+        cx: &App,
+    ) -> Option<(Placement, f32)> {
+        let target = if placement.is_shown() { 1.0 } else { 0.0 };
+        if placement.is_shown() {
+            self.shown = placement;
+        }
+        let resting = gpui::SpringState {
+            position: target,
+            velocity: 0.0,
+        };
+        if cx.reduce_motion() {
+            self.state = resting;
+            self.last = None;
+        } else if self.state != resting {
+            let now = cx.background_executor().now();
+            // The first step of a move takes no time: the pane starts where
+            // it rests, however long it rested.
+            let dt = self
+                .last
+                .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f32());
+            let spring = crate::motion::SPRING_GENTLE;
+            self.state = spring.step(self.state, target, dt);
+            if spring.is_settled(self.state, target, SETTLED) {
+                self.state = resting;
+                self.last = None;
+            } else {
+                self.last = Some(now);
+                window.request_animation_frame();
+            }
+        }
+        let open = self.openness();
+        (open > 0.0).then_some((self.shown, open))
+    }
+}
+
 // ── splitter ────────────────────────────────────────────────────────────────
 
 /// Which side of its pane a splitter is on: dragging towards the pane

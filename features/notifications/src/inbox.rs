@@ -412,7 +412,7 @@ impl Inbox {
         let who = mock::person_by_id(item.from);
         let id = item.id;
         let handle = self.list.handle(pos);
-        focus::name(&handle, format!("inbox:{id}"), cx);
+        focus::name_with(&handle, || format!("inbox:{id}"), cx);
         let what = match item.kind {
             InboxKind::Reaction(emoji) => div()
                 .flex()
@@ -527,7 +527,7 @@ impl Render for Inbox {
             })
             .collect();
         for (i, t) in InboxTab::ALL.iter().enumerate() {
-            focus::name(&self.tabs.handle(i), format!("tab:{}", t.label()), cx);
+            focus::name_with(&self.tabs.handle(i), || format!("tab:{}", t.label()), cx);
         }
         let this = cx.entity().downgrade();
         let tab_list = focus::roving(

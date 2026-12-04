@@ -218,7 +218,7 @@ impl ThreadsInbox {
             })
             .unwrap_or_default();
         let place = f.place();
-        focus::name(&handle, format!("thread:{place}:{}", who.name), cx);
+        focus::name_with(&handle, || format!("thread:{place}:{}", who.name), cx);
         card(("followed", ix), Role::ListItem, f.label())
             .debug_selector(move || format!("followed-{ix}"))
             .focusable(&handle)
@@ -258,12 +258,7 @@ impl ThreadsInbox {
                     .flex()
                     .items_center()
                     .gap(px(space::S2))
-                    .child(avatar_stack(
-                        gpui::ElementId::Name(format!("followed-{ix}-people").into()),
-                        &people,
-                        20.0,
-                        4,
-                    ))
+                    .child(avatar_stack(("followed-people", ix), &people, 20.0, 4))
                     .child(
                         div()
                             .type_style(&typography::SMALL)

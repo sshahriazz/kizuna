@@ -193,7 +193,7 @@ impl SessionSettings {
     fn row(&self, ix: usize, s: &Session, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let handle = self.list.handle(ix);
-        focus::name(&handle, format!("session:{}", s.device), cx);
+        focus::name_with(&handle, || format!("session:{}", s.device), cx);
         let active = ix == self.list.active();
         let revoke = self.revoke_buttons[ix].clone().tab_stop(active);
         let device = s.device;

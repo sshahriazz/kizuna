@@ -892,15 +892,9 @@ impl Render for SplashView {
 #[must_use]
 pub fn shortcuts() -> Vec<Shortcut> {
     const APP: &str = "Application";
-    vec![
+    #[allow(unused_mut)]
+    let mut list = vec![
         Shortcut::new::<Quit>("app.quit", "Quit Kizuna", APP, "secondary-q", None),
-        Shortcut::new::<OpenGallery>(
-            "app.gallery",
-            "Open the Gallery",
-            APP,
-            "secondary-shift-g",
-            None,
-        ),
         Shortcut::new::<OpenServerStatus>(
             "app.server-status",
             "Server status and diagnostics",
@@ -908,7 +902,19 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "",
             None,
         ),
-    ]
+    ];
+    #[cfg(feature = "dev-tools")]
+    list.insert(
+        1,
+        Shortcut::new::<OpenGallery>(
+            "app.gallery",
+            "Open the Gallery",
+            APP,
+            "secondary-shift-g",
+            None,
+        ),
+    );
+    list
 }
 
 /// Theme, fonts and every shortcut (kit + app) bound from the registry.
@@ -952,6 +958,7 @@ pub fn run() {
             log::warn!("bundled fonts not available: {missing:?}; falling back to system fonts");
         }
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
+        #[cfg(feature = "dev-tools")]
         cx.on_action(|_: &OpenGallery, cx: &mut App| {
             if let Err(err) = kizuna_ui_kit::gallery::open(cx) {
                 log::error!("opening the Gallery: {err:#}");
@@ -974,10 +981,13 @@ pub fn run() {
             },
             Menu {
                 name: "Window".into(),
-                items: vec![
-                    MenuItem::action("Server status", OpenServerStatus),
-                    MenuItem::action("Gallery", OpenGallery),
-                ],
+                items: [
+                    Some(MenuItem::action("Server status", OpenServerStatus)),
+                    cfg!(feature = "dev-tools").then(|| MenuItem::action("Gallery", OpenGallery)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 disabled: false,
             },
             dev::menu(),
@@ -997,8 +1007,14 @@ pub fn run() {
         .detach();
 
         if gallery_only {
+            #[cfg(feature = "dev-tools")]
             if let Err(err) = kizuna_ui_kit::gallery::open(cx) {
                 eprintln!("kizuna-desktop: failed to open the Gallery: {err:#}");
+                cx.quit();
+            }
+            #[cfg(not(feature = "dev-tools"))]
+            {
+                eprintln!("kizuna-desktop: this build has no Gallery (built without `dev-tools`)");
                 cx.quit();
             }
             cx.activate(true);

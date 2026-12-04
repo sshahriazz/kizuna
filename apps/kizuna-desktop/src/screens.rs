@@ -171,7 +171,11 @@ mod navigation {
 
     #[gpui::test]
     fn every_screen_is_reachable_by_its_id(cx: &mut TestAppContext) {
-        cx.update(crate::init);
+        // Panes snap open and shut: these tests check where they end up.
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
         let (app, cx) = cx.add_window_view(|window, cx| AppView::new(None, true, window, cx));
         cx.simulate_resize(size(gpui::px(1440.0), gpui::px(900.0)));
         cx.run_until_parked();
@@ -196,7 +200,11 @@ mod navigation {
     /// Developer → Screen state: every screen shows each of the seven.
     #[gpui::test]
     fn every_screen_shows_every_state(cx: &mut TestAppContext) {
-        cx.update(crate::init);
+        // Panes snap open and shut: these tests check where they end up.
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
         let (app, cx) = cx.add_window_view(|window, cx| AppView::new(None, true, window, cx));
         cx.simulate_resize(size(gpui::px(1440.0), gpui::px(900.0)));
         let mut missing = Vec::new();
@@ -223,7 +231,11 @@ mod navigation {
     /// ⌘⌥O: type, Enter, and you're there.
     #[gpui::test]
     fn go_to_a_screen_by_keyboard(cx: &mut TestAppContext) {
-        cx.update(crate::init);
+        // Panes snap open and shut: these tests check where they end up.
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
         let (app, cx) = cx.add_window_view(|window, cx| AppView::new(None, true, window, cx));
         cx.simulate_resize(size(gpui::px(1440.0), gpui::px(900.0)));
         cx.run_until_parked();

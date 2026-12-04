@@ -171,7 +171,7 @@ impl SidePanel {
         let handle = self.list.handle(ix);
         let p = mock::person_by_id(m.author);
         let id = m.id;
-        focus::name(&handle, format!("{}:{id}", self.kind.screen()), cx);
+        focus::name_with(&handle, || format!("{}:{id}", self.kind.screen()), cx);
         let body: gpui::AnyElement = match self.kind {
             PanelKind::Pins => div()
                 .type_style(&typography::SMALL)

@@ -547,6 +547,15 @@ pub fn name(handle: &FocusHandle, name: impl Into<SharedString>, cx: &mut App) {
     names.0.push((handle.downgrade(), name));
 }
 
+/// [`name`], built only when names are kept (debug builds): for names
+/// formatted each frame, which release builds would otherwise format and
+/// throw away.
+pub fn name_with(handle: &FocusHandle, name: impl FnOnce() -> String, cx: &mut App) {
+    if cfg!(debug_assertions) {
+        self::name(handle, name(), cx);
+    }
+}
+
 /// The name of the focused control (see [`name`]), if it has one.
 #[must_use]
 pub fn focused_name(window: &Window, cx: &App) -> Option<SharedString> {

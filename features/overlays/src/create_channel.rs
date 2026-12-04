@@ -230,7 +230,7 @@ impl CreateChannel {
             cx,
         );
         for (i, k) in CreateKind::ALL.iter().enumerate() {
-            focus::name(&tabs.handle(i), format!("tab:{}", k.label()), cx);
+            focus::name_with(&tabs.handle(i), || format!("tab:{}", k.label()), cx);
         }
         tabs.select(usize::from(kind == CreateKind::Category));
         let types = RovingList::new(
@@ -242,7 +242,7 @@ impl CreateChannel {
             cx,
         );
         for (i, (_, label, _)) in TYPES.iter().enumerate() {
-            focus::name(&types.handle(i), format!("radio:{label}"), cx);
+            focus::name_with(&types.handle(i), || format!("radio:{label}"), cx);
         }
         Self {
             kind,

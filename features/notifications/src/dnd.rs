@@ -277,7 +277,7 @@ impl Render for DndSchedule {
             .map(|(i, (short, long))| {
                 let day_on = s.days[i];
                 let handle = self.days[i].clone();
-                focus::name(&handle, format!("toggle:{long}"), cx);
+                focus::name_with(&handle, || format!("toggle:{long}"), cx);
                 // "Mon" on screen, "Monday" to screen readers.
                 chip(("dnd-day", i), *short, day_on)
                     .aria_label(*long)

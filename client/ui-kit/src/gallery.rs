@@ -2105,6 +2105,27 @@ mod tests {
         );
     }
 
+    #[gpui::test]
+    fn a_dismissed_toast_fades_out_then_goes(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        tab_to(&view, cx, "overlay:toast");
+        activate(cx, "enter");
+        tab_to(&view, cx, "toast-close");
+        activate(cx, "enter");
+        // Closed at once for everything that asks (and screen readers)…
+        assert!(view.read_with(cx, |g, cx| g.demo.toaster.read(cx).messages().is_empty()));
+        // …but still drawn while it fades…
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("toast-0").is_some(), "fading out");
+        // …and gone once it has.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(400));
+        cx.run_until_parked();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("toast-0").is_none(), "gone");
+    }
+
     /// The Gallery in a window tall enough to show every section at once
     /// (so the pointer can reach anything).
     fn open_tall(cx: &mut TestAppContext) -> (Entity<Gallery>, &mut VisualTestContext) {
