@@ -71,6 +71,8 @@ pub struct Config {
     pub openobserve: OpenObserveConfig,
     pub openbao: OpenBaoConfig,
     pub s3: S3Config,
+    pub zitadel: ZitadelConfig,
+    pub spicedb: SpiceDbConfig,
     pub telemetry: TelemetryConfig,
     pub deployment: DeploymentConfig,
     pub auth: AuthConfig,
@@ -209,6 +211,26 @@ pub struct ValkeyConfig {
     pub password: Option<Secret>,
 }
 
+/// The identity provider (ADR 027): ZITADEL, over OIDC.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ZitadelConfig {
+    /// The OIDC issuer, `https://idm-dev.bitbound.app` in dev. Permanent:
+    /// passkeys are bound to its host.
+    pub issuer: String,
+    /// The desktop app's public client (PKCE, no secret), made by
+    /// `deploy/dokploy/scripts/zitadel-configure.sh`; the audience of the ID
+    /// tokens kizuna accepts (slice 3.1).
+    pub desktop_client_id: String,
+}
+
+/// The authorization service (ADR 028): SpiceDB, over gRPC.
+#[derive(Debug, Clone)]
+pub struct SpiceDbConfig {
+    /// `https://…` (TLS) or `http://…` (plaintext on a private network).
+    pub endpoint: String,
+    pub preshared_key: Secret,
+}
+
 #[derive(Debug, Clone)]
 pub struct OpenSearchConfig {
     pub url: String,
@@ -305,6 +327,8 @@ struct RawConfig {
     openobserve: RawOpenObserve,
     openbao: RawOpenBao,
     s3: RawS3,
+    zitadel: RawZitadel,
+    spicedb: RawSpiceDb,
     #[serde(default)]
     telemetry: RawTelemetry,
     #[serde(default)]
@@ -482,6 +506,20 @@ struct RawOpenSearch {
     url: String,
     user: String,
     password_secret: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawZitadel {
+    issuer: String,
+    desktop_client_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSpiceDb {
+    endpoint: String,
+    preshared_key_secret: String,
 }
 
 #[derive(Deserialize)]
@@ -842,6 +880,22 @@ impl Config {
             raw.server.admin_listen.parse().context(
                 "[server] admin_listen must be an address and port, e.g. 127.0.0.1:7401",
             )?;
+        let issuer = raw.zitadel.issuer.trim_end_matches('/').to_owned();
+        if !(issuer.starts_with("https://") || is_loopback_url(&issuer)) {
+            bail!(
+                "[zitadel] issuer must be an https:// address, e.g. https://idm-dev.bitbound.app"
+            );
+        }
+        if raw.zitadel.desktop_client_id.trim().is_empty() {
+            bail!("[zitadel] desktop_client_id is empty: zitadel-configure.sh prints it");
+        }
+        if !(raw.spicedb.endpoint.starts_with("https://")
+            || raw.spicedb.endpoint.starts_with("http://"))
+        {
+            bail!(
+                "[spicedb] endpoint must be an http:// or https:// address, e.g. http://spicedb:50051"
+            );
+        }
         if !admin_listen.ip().is_loopback() {
             bail!(
                 "[server] admin_listen must be a loopback address (127.0.0.1 or ::1): it serves operator-only state"
@@ -888,6 +942,14 @@ impl Config {
                 bucket: raw.s3.bucket,
                 access_key: secrets.get(&raw.s3.access_key_secret)?,
                 secret_key: secrets.get(&raw.s3.secret_key_secret)?,
+            },
+            zitadel: ZitadelConfig {
+                issuer,
+                desktop_client_id: raw.zitadel.desktop_client_id.trim().to_owned(),
+            },
+            spicedb: SpiceDbConfig {
+                endpoint: raw.spicedb.endpoint,
+                preshared_key: secrets.get(&raw.spicedb.preshared_key_secret)?,
             },
             telemetry: TelemetryConfig {
                 log: raw.telemetry.log,
@@ -948,6 +1010,7 @@ impl Config {
             ("openobserve", &self.openobserve.url),
             ("opensearch", &self.opensearch.url),
             ("s3", &self.s3.endpoint),
+            ("spicedb", &self.spicedb.endpoint),
         ] {
             if url.starts_with("http://") && !is_loopback_url(url) {
                 problems.push(format!(
@@ -1022,13 +1085,19 @@ mod tests {
         bucket = "kizuna-test-files"
         access_key_secret = "TEST_S3_AK"
         secret_key_secret = "TEST_S3_SK"
+        [zitadel]
+        issuer = "https://idm.example/"
+        desktop_client_id = "1234567890"
+        [spicedb]
+        endpoint = "https://authz.example"
+        preshared_key_secret = "TEST_SPICEDB_KEY"
     "#;
 
     fn secrets() -> SecretSource {
         SecretSource {
             dir: None,
             files: parse_env_file(
-                "TEST_OS_PASSWORD=os-pw\nTEST_S3_AK=ak\n# comment\nTEST_S3_SK=sk\n",
+                "TEST_OS_PASSWORD=os-pw\nTEST_S3_AK=ak\n# comment\nTEST_S3_SK=sk\nTEST_SPICEDB_KEY=sdb\n",
             )
             .into_iter()
             .collect(),
@@ -1046,6 +1115,7 @@ mod tests {
                 ("TEST_OS_PASSWORD", "os-pw"),
                 ("TEST_S3_AK", "ak"),
                 ("TEST_S3_SK", "sk"),
+                ("TEST_SPICEDB_KEY", "sdb"),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_owned(), v.to_owned()))
@@ -1066,7 +1136,7 @@ mod tests {
         let files = secrets();
         let c = Config::from_str_with(SAMPLE, &files).unwrap();
         assert_eq!(c.secret_origins["TEST_OS_PASSWORD"], SecretOrigin::File);
-        assert_eq!(c.secret_origin_counts()[&SecretOrigin::File], 3);
+        assert_eq!(c.secret_origin_counts()[&SecretOrigin::File], 4);
 
         let both = SecretSource {
             files: [("TEST_OS_PASSWORD".to_owned(), "stale".to_owned())].into(),
@@ -1079,6 +1149,44 @@ mod tests {
             "OpenBao wins over files"
         );
         assert_eq!(c.secret_origins["TEST_OS_PASSWORD"], SecretOrigin::OpenBao);
+    }
+
+    #[test]
+    fn identity_and_authz_take_the_issuer_and_the_key_by_name() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.zitadel.issuer, "https://idm.example", "no trailing slash");
+        assert_eq!(c.zitadel.desktop_client_id, "1234567890");
+        assert_eq!(c.spicedb.endpoint, "https://authz.example");
+        assert_eq!(c.spicedb.preshared_key.expose(), "sdb");
+        assert_eq!(c.secret_origins["TEST_SPICEDB_KEY"], SecretOrigin::File);
+    }
+
+    #[test]
+    fn the_issuer_must_be_https_and_the_client_id_set() {
+        let plain = SAMPLE.replace("https://idm.example/", "http://idm.example");
+        let err = Config::from_str_with(&plain, &secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("[zitadel] issuer"), "{err}");
+        let local = SAMPLE.replace("https://idm.example/", "http://127.0.0.1:8080");
+        assert!(
+            Config::from_str_with(&local, &secrets()).is_ok(),
+            "loopback is fine"
+        );
+        let empty = SAMPLE.replace("\"1234567890\"", "\" \"");
+        let err = Config::from_str_with(&empty, &secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("desktop_client_id"), "{err}");
+    }
+
+    #[test]
+    fn prod_mode_refuses_plaintext_spicedb_to_a_remote_host() {
+        let plain = prod("").replace("https://authz.example", "http://authz.example:50051");
+        let err = Config::from_str_with(&plain, &openbao_secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("[spicedb]"), "{err}");
     }
 
     #[test]

@@ -4,7 +4,8 @@
 //! and nothing else (ADR 034).
 //! Optional (the node degrades but keeps serving chat): NATS with JetStream,
 //! OpenBao (initialised + unsealed), Valkey, OpenSearch, OpenObserve, S3
-//! object storage. See docs/02-ARCHITECTURE.md §10.
+//! object storage, ZITADEL (sign-in) and SpiceDB (permissions). See
+//! docs/02-ARCHITECTURE.md §10.
 //!
 //! While serving, Postgres, NATS and OpenBao are checked through their
 //! circuit breakers ([`guarded`]): a failing one opens its breaker (shown by
@@ -14,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use kizuna_config::{Config, Secret};
+use kizuna_config::{Config, Secret, SpiceDbConfig};
 use kizuna_health::{CheckFuture, Probe};
 use kizuna_kernel::{Breaker, BreakerConfig};
 use object_store::ObjectStore;
@@ -51,10 +52,15 @@ pub fn all(cfg: &Config) -> Result<Vec<Arc<dyn Probe>>> {
             password: cfg.opensearch.password.clone(),
         }),
         Arc::new(OpenObserve {
-            http,
+            http: http.clone(),
             url: cfg.openobserve.url.clone(),
         }),
         Arc::new(S3::new(&cfg.s3)?),
+        Arc::new(Zitadel {
+            http,
+            issuer: cfg.zitadel.issuer.clone(),
+        }),
+        Arc::new(SpiceDb::new(&cfg.spicedb)?),
     ])
 }
 
@@ -424,6 +430,149 @@ impl Probe for OpenObserve {
     }
 }
 
+// ── ZITADEL (identity, ADR 027) ────────────────────────────────────────────
+
+/// Reads the OIDC discovery document: ZITADEL is up, it is the issuer kizuna
+/// expects (tokens are checked against it in slice 3.1), and it offers PKCE.
+pub struct Zitadel {
+    http: reqwest::Client,
+    issuer: String,
+}
+
+impl Probe for Zitadel {
+    fn name(&self) -> &'static str {
+        "zitadel"
+    }
+    fn required(&self) -> bool {
+        false
+    }
+    fn check(&self) -> CheckFuture<'_> {
+        Box::pin(async move {
+            let response = self
+                .http
+                .get(format!("{}/.well-known/openid-configuration", self.issuer))
+                .send()
+                .await
+                .map_err(reason)?;
+            if !response.status().is_success() {
+                return Err(format!("HTTP {}", response.status()));
+            }
+            let discovery: serde_json::Value = response.json().await.map_err(reason)?;
+            check_discovery(&discovery, &self.issuer)
+        })
+    }
+}
+
+fn check_discovery(discovery: &serde_json::Value, issuer: &str) -> Result<String, String> {
+    let theirs = discovery["issuer"].as_str().unwrap_or_default();
+    if theirs.trim_end_matches('/') != issuer {
+        return Err(format!("issuer is {theirs:?}, expected {issuer:?}"));
+    }
+    let pkce = discovery["code_challenge_methods_supported"]
+        .as_array()
+        .is_some_and(|methods| methods.iter().any(|m| m == "S256"));
+    if !pkce {
+        return Err("no PKCE (S256) in its discovery document".to_owned());
+    }
+    Ok("OIDC issuer ok · PKCE S256".to_owned())
+}
+
+// ── SpiceDB (permissions, ADR 028) ─────────────────────────────────────────
+
+/// Reads the schema with the preshared key: SpiceDB is up *and* takes our
+/// key. Optional until permission checks use it (slice 2.9), which fail
+/// closed on their own.
+pub struct SpiceDb {
+    channel: tonic::transport::Channel,
+    authorization: tonic::metadata::AsciiMetadataValue,
+}
+
+/// `authzed.api.v1.ReadSchemaRequest` (empty) and the part of its response
+/// the probe reads; slice 2.9 generates the whole API from `authzed/api`.
+#[derive(Clone, PartialEq, prost::Message)]
+struct ReadSchemaRequest {}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct ReadSchemaResponse {
+    #[prost(string, tag = "1")]
+    schema_text: String,
+}
+
+const READ_SCHEMA: &str = "/authzed.api.v1.SchemaService/ReadSchema";
+
+impl SpiceDb {
+    /// Connects lazily: building it never waits for SpiceDB.
+    pub fn new(cfg: &SpiceDbConfig) -> Result<Self> {
+        let mut endpoint = tonic::transport::Endpoint::from_shared(cfg.endpoint.clone())
+            .context("[spicedb] endpoint")?
+            .connect_timeout(Duration::from_secs(2))
+            .timeout(Duration::from_secs(2));
+        if cfg.endpoint.starts_with("https://") {
+            endpoint = endpoint
+                .tls_config(tonic::transport::ClientTlsConfig::new().with_webpki_roots())
+                .context("[spicedb] TLS")?;
+        }
+        let authorization = format!("Bearer {}", cfg.preshared_key.expose())
+            .parse()
+            .context("[spicedb] the preshared key must be printable ASCII")?;
+        Ok(Self {
+            channel: endpoint.connect_lazy(),
+            authorization,
+        })
+    }
+}
+
+impl Probe for SpiceDb {
+    fn name(&self) -> &'static str {
+        "spicedb"
+    }
+    fn required(&self) -> bool {
+        false
+    }
+    fn check(&self) -> CheckFuture<'_> {
+        Box::pin(async move {
+            let mut grpc = tonic::client::Grpc::new(self.channel.clone());
+            grpc.ready().await.map_err(reason)?;
+            let mut request = tonic::Request::new(ReadSchemaRequest {});
+            request
+                .metadata_mut()
+                .insert("authorization", self.authorization.clone());
+            let answer = grpc
+                .unary(
+                    request,
+                    tonic::codegen::http::uri::PathAndQuery::from_static(READ_SCHEMA),
+                    tonic_prost::ProstCodec::<ReadSchemaRequest, ReadSchemaResponse>::default(),
+                )
+                .await;
+            schema_detail(answer.map(|r| r.into_inner().schema_text))
+        })
+    }
+}
+
+fn schema_detail(answer: Result<String, tonic::Status>) -> Result<String, String> {
+    use tonic::Code;
+    match answer {
+        Ok(schema) => {
+            let definitions = schema
+                .lines()
+                .filter(|l| l.trim_start().starts_with("definition "))
+                .count();
+            Ok(format!("schema: {definitions} definition(s)"))
+        }
+        // Up and authenticated; the schema arrives with slice 2.9.
+        Err(status) if status.code() == Code::NotFound => Ok("no schema yet".to_owned()),
+        Err(status)
+            if matches!(
+                status.code(),
+                Code::Unauthenticated | Code::PermissionDenied
+            ) =>
+        {
+            Err("the preshared key was refused".to_owned())
+        }
+        Err(status) => Err(reason(format!("{:?}: {}", status.code(), status.message()))),
+    }
+}
+
 // ── S3 object storage (SeaweedFS) ──────────────────────────────────────────
 
 pub struct S3 {
@@ -549,6 +698,7 @@ mod tests {
                 ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
                 ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
                 ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
+                ("SPICEDB_PRESHARED_KEY", "placeholder"),
             ]),
         )
         .unwrap();
@@ -591,6 +741,78 @@ mod tests {
             "{err}"
         );
         assert!(check_pg_version("garbage", "?", 18).is_err());
+    }
+
+    #[test]
+    fn zitadel_must_be_the_expected_issuer_with_pkce() {
+        let issuer = "https://idm-dev.bitbound.app";
+        let good = serde_json::json!({
+            "issuer": "https://idm-dev.bitbound.app",
+            "code_challenge_methods_supported": ["S256"],
+        });
+        assert_eq!(
+            check_discovery(&good, issuer).unwrap(),
+            "OIDC issuer ok · PKCE S256"
+        );
+        let other = serde_json::json!({
+            "issuer": "https://idm.bitbound.app",
+            "code_challenge_methods_supported": ["S256"],
+        });
+        assert!(
+            check_discovery(&other, issuer)
+                .unwrap_err()
+                .contains("expected")
+        );
+        let plain =
+            serde_json::json!({"issuer": issuer, "code_challenge_methods_supported": ["plain"]});
+        assert!(
+            check_discovery(&plain, issuer)
+                .unwrap_err()
+                .contains("PKCE")
+        );
+        assert!(check_discovery(&serde_json::json!({}), issuer).is_err());
+    }
+
+    #[test]
+    fn spicedb_answers_map_to_details() {
+        let schema = "definition user {}\n\n/** a channel */\ndefinition channel {\n relation member: user\n}";
+        assert_eq!(
+            schema_detail(Ok(schema.to_owned())).unwrap(),
+            "schema: 2 definition(s)"
+        );
+        assert_eq!(
+            schema_detail(Err(tonic::Status::not_found("No schema has been defined"))).unwrap(),
+            "no schema yet"
+        );
+        assert_eq!(
+            schema_detail(Err(tonic::Status::unauthenticated("invalid preshared key")))
+                .unwrap_err(),
+            "the preshared key was refused"
+        );
+        let down = schema_detail(Err(tonic::Status::unavailable("tcp connect error"))).unwrap_err();
+        assert!(down.starts_with("Unavailable"), "{down}");
+    }
+
+    #[tokio::test]
+    async fn spicedb_unreachable_fails_fast_without_the_key_in_the_reason() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let probe = SpiceDb::new(&SpiceDbConfig {
+            endpoint: format!("http://127.0.0.1:{port}"),
+            preshared_key: Secret::new("not-the-key-xyzzy"),
+        })
+        .unwrap();
+        let started = std::time::Instant::now();
+        let err = probe.check().await.unwrap_err();
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(!err.contains("xyzzy"), "{err}");
     }
 
     #[test]

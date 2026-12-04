@@ -83,6 +83,66 @@ PY2
   fi
 fi
 
+# nats_says USER PASSWORD COMMANDS: after logging in as USER and sending
+# COMMANDS (NATS protocol), "refused" if NATS answered with a permissions
+# violation, "allowed" if not, "login refused" if it rejected the user.
+# Raw TCP through the tunnel (prod), its WebSocket listener in public dev.
+nats_says() {
+  python3 - "$ACCESS" "$(host_of nats)" "${PORT_NATS:-0}" "$1" "$2" "$3" <<'PY'
+import base64, json, os, socket, ssl, sys
+access, host, port, user, password, commands = sys.argv[1:7]
+if access == "public":
+    raw = socket.create_connection((host, 443), timeout=8)
+    s = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+    key = base64.b64encode(os.urandom(16)).decode()
+    s.sendall(("GET / HTTP/1.1\r\nHost: " + host + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               "Sec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+    head = b""
+    while b"\r\n\r\n" not in head:
+        head += s.recv(1)
+    if b" 101 " not in head.split(b"\r\n")[0]:
+        sys.exit("no websocket upgrade")
+    def exact(n):
+        out = b""
+        while len(out) < n:
+            chunk = s.recv(n - len(out))
+            if not chunk:
+                raise EOFError
+            out += chunk
+        return out
+    def send(data):
+        mask, n = os.urandom(4), len(data)
+        size = bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + n.to_bytes(2, "big")
+        s.sendall(bytes([0x82]) + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+    def recv():
+        h = exact(2)
+        n = h[1] & 0x7F
+        if n == 126:
+            n = int.from_bytes(exact(2), "big")
+        elif n == 127:
+            n = int.from_bytes(exact(8), "big")
+        return exact(n)
+else:
+    s = socket.create_connection(("127.0.0.1", int(port)), timeout=8)
+    send, recv = s.sendall, lambda: s.recv(4096)
+s.settimeout(4)
+heard = recv()                                   # INFO
+login = json.dumps({"user": user, "pass": password, "verbose": False, "pedantic": False})
+send(("CONNECT " + login + "\r\n" + commands.replace("\\r\\n", "\r\n") + "PING\r\n").encode())
+try:
+    while b"PONG" not in heard and b"Authorization Violation" not in heard:
+        heard += recv()
+except (socket.timeout, EOFError, OSError):
+    pass
+if b"Authorization Violation" in heard:
+    print("login refused")
+elif b"Permissions Violation" in heard:
+    print("refused")
+else:
+    print("allowed")
+PY
+}
+
 echo "Services ($ACCESS):"
 need_access
 check "openbao unsealed" "$(curl -s --max-time 15 "$EP_VAULT/v1/sys/health" | python3 -c 'import sys,json;d=json.load(sys.stdin);print("yes" if d["initialized"] and not d["sealed"] else "no")' 2>/dev/null || echo down)" yes
@@ -117,6 +177,12 @@ PY
 else
 check "nats websocket upgrade" "$(code --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' --max-time 5 "https://$(host_of nats)/")" 101
 fi
+# One user per role (ADR 032): each is refused what it doesn't own.
+NPW=$(env_get "$I" NATS_PASSWORD); NOPS=$(env_get "$I" NATS_OPS_PASSWORD)
+check "nats: kizuna may publish its own subjects" "$(nats_says kizuna "$NPW" 'PUB kizuna.verify 2\r\nok\r\n')" allowed
+check "nats: kizuna refused the system account" "$(nats_says kizuna "$NPW" 'SUB $SYS.> 1\r\n')" refused
+check "nats: ops refused publishing events" "$(nats_says ops "$NOPS" 'PUB kizuna.verify 2\r\nno\r\n')" refused
+check "nats: wrong password refused" "$(nats_says kizuna not-the-password '')" "login refused"
 if [[ $ACCESS == public ]]; then SPICE="https://$EP_SPICEDB"; H2=(--http2); else SPICE="http://$EP_SPICEDB"; H2=(--http2-prior-knowledge); fi
 # gRPC status of an empty ReadSchema call. The 5-byte empty frame is piped in:
 # bash strings can't hold NUL bytes. Wrong key → 7 (PermissionDenied) or 16.

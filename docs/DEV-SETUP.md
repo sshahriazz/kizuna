@@ -259,8 +259,12 @@ curl -s -X POST -H "X-Vault-Token: $ROOT" https://vault-$KIZUNA_ENV.bitbound.app
 #     deletes it from the server)
 $S/zitadel-bootstrap.sh token
 # → put zitadel-admin.pat in the password manager NOW
-# 10b. ZITADEL settings as code (SMTP: dev → Mailpit); idempotent, re-run after changes
+# 10b. ZITADEL settings as code, idempotent, re-run after changes: SMTP (dev → Mailpit),
+#      the project "Kizuna" (role kizuna_admin), the desktop app's public client, and
+#      kizuna's read-only service user (its key goes to OpenBao, with the operator token)
 $S/zitadel-configure.sh
+# → a rebuilt ZITADEL gives the desktop client a NEW ID: put the one it prints in
+#   [zitadel] desktop_client_id of config/kizuna.$KIZUNA_ENV*.toml
 
 # 11. app credentials for this device + full check
 $S/pull-dev-secrets.sh && $S/verify.sh

@@ -119,6 +119,10 @@ prost = "0.14"
 prost-types = "0.14"
 prost-build = "0.14"
 protox = "0.10"
+# gRPC to SpiceDB (ADR 028): the probe now, the authz client in slice 2.9.
+# aws-lc-rs, like the rest of the server's TLS.
+tonic = { version = "0.14", default-features = false, features = ["channel", "codegen", "tls-aws-lc", "tls-webpki-roots"] }
+tonic-prost = "0.14"
 # Client versions in the handshake (ADR 035).
 semver = "1"
 # The gateway (slice 2.3): token buckets per session, command class and IP

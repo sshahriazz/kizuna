@@ -70,7 +70,7 @@ password_secret = "OPENOBSERVE_ROOT_PASSWORD"
 [openbao]
 url = "https://vault-dev.bitbound.app"
 kv_mount = "kizuna"
-kv_paths = ["dev/app/infra", "dev/app/storage", "dev/app/db"]
+kv_paths = ["dev/app/infra", "dev/app/storage", "dev/app/db", "dev/app/authz"]
 approle_file = "openbao-approle.json"
 
 [s3]
@@ -79,6 +79,18 @@ region = "us-east-1"
 bucket = "kizuna-dev-files"
 access_key_secret = "S3_APP_ACCESS_KEY"
 secret_key_secret = "S3_APP_SECRET_KEY"
+
+# Identity (ADR 027): the issuer is permanent (passkeys are bound to its host).
+# The desktop client is made by deploy/dokploy/scripts/zitadel-configure.sh,
+# which prints its ID (public: a PKCE client has no secret).
+[zitadel]
+issuer = "https://idm-dev.bitbound.app"
+desktop_client_id = "402505759734169610"
+
+# Authorization (ADR 028). gRPC over TLS through Traefik (dev is public, behind the preshared key).
+[spicedb]
+endpoint = "https://authz-dev.bitbound.app"
+preshared_key_secret = "SPICEDB_PRESHARED_KEY"
 
 # `RUST_LOG` overrides `log`. `export = false` keeps everything on stdout.
 [telemetry]

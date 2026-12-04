@@ -508,6 +508,7 @@ mod tests {
             ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
             ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
             ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
+            ("SPICEDB_PRESHARED_KEY", "placeholder"),
         ]);
         let cfg = Config::from_str_with(&text, &secrets).unwrap();
         assert_eq!(cfg.postgres.min_major_version, 18);
@@ -535,7 +536,9 @@ mod tests {
                 "valkey",
                 "opensearch",
                 "openobserve",
-                "s3"
+                "s3",
+                "zitadel",
+                "spicedb"
             ]
         );
     }
@@ -557,6 +560,7 @@ mod tests {
             ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
             ("NATS_PASSWORD", "placeholder"),
             ("VALKEY_PASSWORD", "placeholder"),
+            ("SPICEDB_PRESHARED_KEY", "placeholder"),
         ]);
         let cfg = Config::from_str_with(&text, &secrets).unwrap();
         assert_eq!(cfg.server.listen.to_string(), "0.0.0.0:7400");
@@ -566,6 +570,8 @@ mod tests {
             Some("x-forwarded-for")
         );
         assert!(cfg.valkey.password.is_some() && cfg.nats.password.is_some());
-        assert_eq!(probes::all(&cfg).unwrap().len(), 7);
+        assert_eq!(probes::all(&cfg).unwrap().len(), 9);
+        assert_eq!(cfg.spicedb.endpoint, "http://spicedb:50051");
+        assert_eq!(cfg.zitadel.issuer, "https://idm-dev.bitbound.app");
     }
 }

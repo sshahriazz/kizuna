@@ -26,6 +26,7 @@ kizuna-notices.workspace = true
 kizuna-telemetry.workspace = true
 object_store.workspace = true
 opentelemetry.workspace = true
+prost.workspace = true
 redis.workspace = true
 reqwest.workspace = true
 rustls = { workspace = true, features = ["aws_lc_rs"] }
@@ -34,6 +35,8 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+tonic.workspace = true
+tonic-prost.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 

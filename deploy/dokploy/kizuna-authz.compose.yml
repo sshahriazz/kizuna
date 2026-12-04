@@ -20,16 +20,16 @@ services:
       - -c
       - track_commit_timestamp=on        # required by SpiceDB's Watch API
       - -c
-      - shared_buffers=64MB
+      - shared_buffers=32MB
       - -c
-      - max_connections=40
+      - max_connections=16                # SpiceDB's pools (6) + migrate + operators
     environment:
       - POSTGRES_USER=spicedb
       - POSTGRES_PASSWORD=${SPICEDB_DB_PASSWORD}
       - POSTGRES_DB=spicedb
     volumes:
       - spicedb-pg-data:/var/lib/postgresql
-    mem_limit: 256m
+    mem_limit: 128m                      # 32 MB shared buffers + ~8 connections
     cpus: 0.2
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U spicedb -d spicedb"]
@@ -62,6 +62,12 @@ services:
       - SPICEDB_DISPATCH_CACHE_MAX_COST=32MiB    # defaults are % of host memory
       - SPICEDB_NS_CACHE_MAX_COST=16MiB
       - SPICEDB_DISPATCH_CLUSTER_ENABLED=false   # single node
+      # Small pools (defaults: 20 read + 10 write, all kept open): each Postgres
+      # connection costs memory. Raise them when load tests say so.
+      - SPICEDB_DATASTORE_CONN_POOL_READ_MAX_OPEN=4
+      - SPICEDB_DATASTORE_CONN_POOL_READ_MIN_OPEN=1
+      - SPICEDB_DATASTORE_CONN_POOL_WRITE_MAX_OPEN=2
+      - SPICEDB_DATASTORE_CONN_POOL_WRITE_MIN_OPEN=1
       - SPICEDB_HTTP_ENABLED=false               # gRPC only
       - SPICEDB_LOG_FORMAT=json
       - GOMEMLIMIT=200MiB

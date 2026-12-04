@@ -536,8 +536,8 @@ sequenceDiagram
   participant K as kizuna
   participant DB as Postgres
 
-  D->>D: start a loopback listener on localhost:<port> · PKCE verifier + state
-  D->>B: open the authorize URL (redirect_uri = http://localhost:<port>/callback)
+  D->>D: start a loopback listener on 127.0.0.1:<any free port> · PKCE verifier + state
+  D->>B: open the authorize URL (redirect_uri = http://127.0.0.1:<port>/callback)
   B->>I: sign in, or create an account (passkey or password)
   I-->>B: redirect to localhost with code + state
   B->>D: GET /callback?code&state
@@ -551,7 +551,7 @@ sequenceDiagram
 ```
 
 - kizuna's session, not the IdP's token, authenticates the WebSocket (`Hello`). Sessions are long-lived, and revoking one closes its sockets in < 1 s.
-- kizuna re-checks each signed-in user against ZITADEL every 10 minutes; a user deactivated in ZITADEL loses their sessions at the next check. While ZITADEL is unreachable the check is skipped and sessions continue (§10). How the check is made (a refresh token held by kizuna, or a lookup through ZITADEL's user API by kizuna's service user) is not decided yet.
+- kizuna re-checks each signed-in user against ZITADEL every 10 minutes; a user deactivated in ZITADEL loses their sessions at the next check. While ZITADEL is unreachable the check is skipped and sessions continue (§10). How the check is made (a refresh token held by kizuna, or a lookup through ZITADEL's user API by kizuna's service user `kizuna-server`, read-only, its key in OpenBao at `kizuna/<env>/app/identity`) is decided in slice 3.3.
 - The identity hostnames (`idm-dev.bitbound.app`, `idm.bitbound.app`) are permanent: passkeys are bound to the domain (the WebAuthn relying party).
 
 **Create an account.** Sign-up is open (ADR 027). "Create an account" runs the same flow with `prompt=create`: the person registers at ZITADEL (email, then a passkey or password) and comes back signed in; the first sign-in creates the principal. Verifying the email address sends mail: in dev to Mailpit (it catches every message), in prod through an SMTP relay chosen later.
@@ -906,7 +906,7 @@ flowchart TB
 - **Offline-first:** recent channels are cached locally, so the app opens instantly from cache and then syncs deltas by `channel_seq`. Commands made offline wait in the outbox (idempotency keys make replay safe).
 - **Failure isolation in the client:** a panic in the sync engine is caught, the engine restarts (the same supervision idea, applied client-side), and the UI shows "Reconnecting". The UI never crashes because the network did.
 
-- **Sign-in:** the app opens the system browser at ZITADEL (to sign in, or with `prompt=create` to create an account) and receives the result on a loopback listener (`http://localhost:<port>/callback`), as an OAuth2 public client with PKCE and no secret (RFC 8252, ADR 027). It trades the ID token for a kizuna session token, kept in the OS keychain (§9.6). The app never handles a password.
+- **Sign-in:** the app opens the system browser at ZITADEL (to sign in, or with `prompt=create` to create an account) and receives the result on a loopback listener (`http://127.0.0.1:<port>/callback`, or `[::1]`; any free port, RFC 8252 §7.3 and §8.3), as an OAuth2 public client with PKCE and no secret (RFC 8252, ADR 027). The client ("Kizuna desktop" in the project "Kizuna") is made as code by `deploy/dokploy/scripts/zitadel-configure.sh`; its ID is public and sits in `[zitadel] desktop_client_id`. It trades the ID token for a kizuna session token, kept in the OS keychain (§9.6). The app never handles a password.
 - **Version handshake:** `Hello` carries the client version. A client below the server's minimum shows "Update to X" with a link to the release (ADR 035), so old builds stop cleanly before a self-updater exists.
 
 ### 15.2 Evaluation: do we need a local-first sync engine (ElectricSQL and similar)?
