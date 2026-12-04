@@ -13,8 +13,15 @@ Apple or Microsoft yet, so the system asks once before the first launch.
 | Linux on Arm (Raspberry Pi 4/5, Ampere, Snapdragon) | `…-linux-aarch64.deb`, `…-linux-aarch64.AppImage` |
 
 - **macOS:** open the .dmg and drag the app to Applications. The first time,
-  macOS says it can't check the app: open **System Settings → Privacy &
-  Security**, scroll down, and choose **Open Anyway**.
+  macOS says it can't check the app: choose **Done**, then open **System
+  Settings → Privacy & Security**, scroll down, and choose **Open Anyway**.
+  Or, in Terminal, clear the download mark once and open it as usual:
+
+  ```sh
+  xattr -dr com.apple.quarantine "/Applications/Kizuna Dev.app"
+  ```
+
+  (For the stable build, the app is `/Applications/Kizuna.app`.)
 - **Windows:** run the installer (no administrator needed). If SmartScreen
   says it protected your PC, choose **More info → Run anyway**. The
   `-portable.zip` runs without installing.
