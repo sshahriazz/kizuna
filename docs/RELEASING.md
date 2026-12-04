@@ -56,7 +56,10 @@ X.Y.Z-dev.N** has every installer. Its notes show the Unreleased section.
 Tick **Dry run** to build and package everything without publishing: the
 installers stay on the workflow run as artifacts, and it works before
 `KIZUNA_DEV_SERVER_URL` is set (they then point at a placeholder address).
-Use it to check a change to the packaging.
+Use it to check a change to the packaging. **Platforms** builds only the
+ones you list (e.g. `linux-aarch64`, or `macos-arm64,windows-x64`), always as
+a dry run: the cheap way to test one platform (macOS costs ten times the
+minutes).
 
 ## A prod release
 

@@ -27,6 +27,10 @@ on:
         description: "Dry run: build and package only, publish nothing"
         type: boolean
         default: false
+      platforms:
+        description: "Platforms: all, or some of macos-arm64, windows-x64, windows-arm64, linux-x86_64, linux-aarch64 (comma-separated; not all = dry run)"
+        type: string
+        default: all
 
 concurrency:
   group: release-${{ github.ref }}
@@ -49,6 +53,7 @@ jobs:
       tag: ${{ steps.what.outputs.tag }}
       title: ${{ steps.what.outputs.title }}
       server: ${{ steps.what.outputs.server }}
+      matrix: ${{ steps.platforms.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,7 +68,8 @@ jobs:
         env:
           DEV_SERVER: ${{ vars.KIZUNA_DEV_SERVER_URL }}
           PROD_SERVER: ${{ vars.KIZUNA_PROD_SERVER_URL }}
-          DRY_RUN: ${{ inputs.dry_run && 'yes' || '' }}
+          # Building only some platforms never publishes either.
+          DRY_RUN: ${{ (inputs.dry_run || (inputs.platforms != '' && inputs.platforms != 'all')) && 'yes' || '' }}
         run: |
           version=$(cargo xtask version)
           if [[ $GITHUB_REF_TYPE == tag ]]; then
@@ -86,6 +92,34 @@ jobs:
             echo "title=$title"
             echo "server=$server"
           } >>"$GITHUB_OUTPUT"
+      - name: Platforms
+        id: platforms
+        env:
+          ONLY: ${{ inputs.platforms || 'all' }}
+        shell: python3 {0}
+        run: |
+          import json, os, sys
+          every = [
+              {"os": "macos-latest", "platform": "macos", "arch": "arm64", "target": "aarch64-apple-darwin"},
+              {"os": "windows-latest", "platform": "windows", "arch": "x64", "target": "x86_64-pc-windows-msvc"},
+              # Cross-compiled on x64 (the runner has the MSVC ARM64 tools).
+              {"os": "windows-latest", "platform": "windows", "arch": "arm64", "target": "aarch64-pc-windows-msvc"},
+              # Oldest supported Ubuntu, so the binary runs on older glibc too.
+              {"os": "ubuntu-22.04", "platform": "linux", "arch": "x86_64", "target": "x86_64-unknown-linux-gnu"},
+              # Native arm64 runner (2 vCPUs on private repositories).
+              {"os": "ubuntu-22.04-arm", "platform": "linux", "arch": "aarch64", "target": "aarch64-unknown-linux-gnu"},
+          ]
+          by_name = {f"{m['platform']}-{m['arch']}": m for m in every}
+          only = [p.strip() for p in os.environ["ONLY"].split(",") if p.strip()]
+          if only and only != ["all"]:
+              unknown = [p for p in only if p not in by_name]
+              if unknown:
+                  print(f"::error::Unknown platforms {unknown}; choose from {sorted(by_name)}")
+                  sys.exit(1)
+              every = [by_name[p] for p in only]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("matrix=" + json.dumps({"include": every}) + "\n")
+          print("Building: " + ", ".join(f"{m['platform']}-{m['arch']}" for m in every))
       - name: Release notes
         env:
           CHANNEL: ${{ steps.what.outputs.channel }}
@@ -135,16 +169,8 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { os: macos-latest, platform: macos, arch: arm64, target: aarch64-apple-darwin }
-          - { os: windows-latest, platform: windows, arch: x64, target: x86_64-pc-windows-msvc }
-          # Cross-compiled on x64 (the runner has the MSVC ARM64 tools).
-          - { os: windows-latest, platform: windows, arch: arm64, target: aarch64-pc-windows-msvc }
-          # Oldest supported Ubuntu, so the binary runs on older glibc too.
-          - { os: ubuntu-22.04, platform: linux, arch: x86_64, target: x86_64-unknown-linux-gnu }
-          # Native arm64 runner (2 vCPUs on private repositories).
-          - { os: ubuntu-22.04-arm, platform: linux, arch: aarch64, target: aarch64-unknown-linux-gnu }
+      # The platform list lives in prepare's "Platforms" step.
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     env:
       KIZUNA_CHANNEL: ${{ needs.prepare.outputs.channel }}
       KIZUNA_RELEASE: ${{ needs.prepare.outputs.release }}
@@ -216,7 +242,7 @@ jobs:
 
   publish:
     needs: [prepare, build]
-    if: ${{ !inputs.dry_run }}
+    if: ${{ !inputs.dry_run && (inputs.platforms == '' || inputs.platforms == 'all') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
