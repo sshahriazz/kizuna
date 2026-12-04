@@ -3,14 +3,14 @@
 //! 1. **Server picker:** the app's name, the servers it knows (with whether
 //!    each answers), and a field to add one.
 //! 2. **Sign in** ([`sign_in`]): "Sign in" opens the server's identity
-//!    server (Kanidm, ADR 027) in the system browser, where people use their
-//!    passkey or password; Kizuna never sees it. While the browser is out the
+//!    server (ZITADEL, ADR 027) in the system browser, where people use their
+//!    passkey or password; "Create an account" opens its sign-up page (open
+//!    sign-up). Kizuna never sees a password. While the browser is out the
 //!    screen waits (open it again, copy the link, cancel); it can come back
 //!    cancelled or failed, with what to do next.
 //! 3. **Join by invite** ([`join`]): an invite link or code, a preview of
-//!    the workspace, then, for someone new, a one-time enrolment link (open,
-//!    copy or scan as a QR code) to set up a passkey or password, then sign
-//!    in.
+//!    the workspace, then sign in or create an account (the same browser
+//!    flow), and the workspace opens.
 //! 4. **First run:** create a workspace or join one with an invite.
 //!
 //! All keyboard: Tab between controls, Enter submits, Esc goes back a step
@@ -22,7 +22,6 @@
 //! ([`set_sign_in_outcome`]); the join screen's hint lists the mock invite
 //! codes. Fake auth never touches real data.
 
-use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
@@ -49,7 +48,9 @@ mod mock_invites;
 pub mod sign_in;
 
 pub use join::JoinPhase;
-pub use sign_in::{Failure, SignInOutcome, SignInPhase, set_sign_in_outcome, sign_in_outcome};
+pub use sign_in::{
+    BrowserFlow, Failure, SignInOutcome, SignInPhase, set_sign_in_outcome, sign_in_outcome,
+};
 
 /// The onboarding screens, in the inventory's order.
 pub const SCREENS: [ScreenInfo; 4] = [
@@ -68,7 +69,8 @@ pub const SCREENS: [ScreenInfo; 4] = [
         place: Place::Window,
         covers: &[
             "Sign in",
-            "Sign in › opens Kanidm in the system browser; waiting",
+            "Sign in › opens the identity server in the system browser; waiting",
+            "Sign in › create an account (open sign-up, in the browser)",
             "Sign in › cancelled and failed states",
         ],
         path: "Server picker → Continue (Developer → Sign-in outcome picks what the browser does)",
@@ -81,7 +83,7 @@ pub const SCREENS: [ScreenInfo; 4] = [
         covers: &[
             "Join by invite",
             "Join by invite › accept",
-            "Join by invite › then the Kanidm enrolment link for a passkey or password",
+            "Join by invite › sign in or create an account; then join",
         ],
         path: "Sign in → Join with an invite (try invite 8XK2-PQ7M)",
     },
@@ -137,7 +139,7 @@ pub enum OnboardingEvent {
 struct ServerRow {
     name: SharedString,
     url: SharedString,
-    /// Where its people sign in (Kanidm's host).
+    /// Where its people sign in (its identity server's host).
     identity: SharedString,
     /// `None`: not checked yet (just added).
     health: Option<Health>,
@@ -188,7 +190,12 @@ pub struct Onboarding {
     picker_join: FocusHandle,
     // sign in
     sign_in: SignInPhase,
+    /// What the browser is opened for.
+    flow: BrowserFlow,
+    /// Signing in to join this invite's workspace (from "Accept invite").
+    pending_invite: Option<&'static mock_invites::Invite>,
     sign_in_button: FocusHandle,
+    create_account: FocusHandle,
     sign_in_join: FocusHandle,
     open_again: FocusHandle,
     copy_sign_in: FocusHandle,
@@ -208,18 +215,8 @@ pub struct Onboarding {
     accept: FocusHandle,
     not_now: FocusHandle,
     join_sign_in: FocusHandle,
-    open_enrol: FocusHandle,
-    copy_enrol: FocusHandle,
-    show_qr: FocusHandle,
-    enrolled: FocusHandle,
-    new_link: FocusHandle,
-    /// Whether the enrolment link shows as a QR code.
-    qr_shown: bool,
-    /// The enrolment link and its QR modules (width, dark modules).
-    enrol_link: SharedString,
-    qr: Option<(usize, Rc<[bool]>)>,
-    /// New links asked for (each is a different mock token).
-    links_issued: u32,
+    join_create: FocusHandle,
+    join_sign_in_now: FocusHandle,
     // first run
     workspace_name: Entity<TextEditor>,
     create_button: FocusHandle,
@@ -360,7 +357,10 @@ impl Onboarding {
             continue_button: stop(cx),
             picker_join: stop(cx),
             sign_in: SignInPhase::Ready,
+            flow: BrowserFlow::SignIn,
+            pending_invite: None,
             sign_in_button: stop(cx),
+            create_account: stop(cx),
             sign_in_join: stop(cx),
             open_again: stop(cx),
             copy_sign_in: stop(cx),
@@ -376,15 +376,8 @@ impl Onboarding {
             accept: stop(cx),
             not_now: stop(cx),
             join_sign_in: stop(cx),
-            open_enrol: stop(cx),
-            copy_enrol: stop(cx),
-            show_qr: stop(cx),
-            enrolled: stop(cx),
-            new_link: stop(cx),
-            qr_shown: false,
-            enrol_link: SharedString::default(),
-            qr: None,
-            links_issued: 0,
+            join_create: stop(cx),
+            join_sign_in_now: stop(cx),
             workspace_name,
             create_button: stop(cx),
             invite,
@@ -430,6 +423,8 @@ impl Onboarding {
         self.enter = true;
         self.server_error = None;
         self.sign_in = SignInPhase::Ready;
+        self.flow = BrowserFlow::SignIn;
+        self.pending_invite = None;
         self._waiting = None;
         self.copied = None;
         cx.notify();
@@ -594,7 +589,10 @@ impl Onboarding {
             Step::SignIn if self.sign_in == SignInPhase::Waiting => {
                 self.cancel_sign_in(cx);
             }
-            Step::SignIn => self.go(Step::ServerPicker, window, cx),
+            Step::SignIn => match self.pending_invite {
+                Some(invite) => self.back_to_invite(invite, cx),
+                None => self.go(Step::ServerPicker, window, cx),
+            },
             Step::Join => self.join_back(window, cx),
             Step::FirstRun => self.go(Step::SignIn, window, cx),
         }

@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui::{Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
 use kizuna_ui_kit::focus;
 
-use crate::join::{Parsed, parse_invite, qr_modules};
+use crate::join::{Parsed, parse_invite};
 use crate::sign_in::BROWSER_ROUND_TRIP;
 use crate::*;
 
@@ -157,7 +157,11 @@ fn sign_in_can_be_cancelled_here_or_in_the_browser(cx: &mut TestAppContext) {
     tab_to(cx, "button:Copy sign-in link");
     press(cx, "enter");
     let clip = cx.update(|_, cx| cx.read_from_clipboard()).expect("copied");
-    assert!(clip.text().unwrap_or_default().contains("/ui/oauth2?"));
+    let link = clip.text().unwrap_or_default();
+    assert!(
+        link.contains("/oauth/v2/authorize?") && !link.contains("prompt="),
+        "{link}"
+    );
     assert_eq!(focused(cx), "button:Copied");
     wait(cx, Duration::from_secs(3));
     assert_eq!(focused(cx), "button:Copy sign-in link");
@@ -207,7 +211,41 @@ fn failed_sign_ins_say_why_and_try_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_new_person_joins_by_invite_and_sets_up_a_passkey(cx: &mut TestAppContext) {
+fn a_new_person_creates_an_account_in_the_browser(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, Step::SignIn);
+    tab_to(cx, "button:Create an account");
+    press(cx, "enter");
+    assert_eq!(phase(&view, cx), SignInPhase::Waiting);
+    assert_eq!(
+        view.read_with(cx, |v, _| v.browser_flow()),
+        BrowserFlow::CreateAccount
+    );
+    assert!(heard(&view, cx).ends_with("Create your account there."));
+
+    // The link asks the identity server for its sign-up page.
+    tab_to(cx, "button:Copy sign-up link");
+    press(cx, "enter");
+    let clip = cx.update(|_, cx| cx.read_from_clipboard()).expect("copied");
+    let link = clip.text().unwrap_or_default();
+    assert!(
+        link.contains("/oauth/v2/authorize?") && link.contains("prompt=create"),
+        "{link}"
+    );
+
+    // Cancelled offers both ways in again; then it works.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(phase(&view, cx), SignInPhase::Cancelled { here: true });
+    assert_eq!(heard(&view, cx), "Sign-up cancelled.");
+    tab_to(cx, "button:Create an account");
+    press(cx, "enter");
+    wait(cx, BROWSER_ROUND_TRIP);
+    assert_eq!(step(&view, cx), Step::FirstRun);
+    assert_eq!(heard(&view, cx), "Account created. Signed in.");
+}
+
+#[gpui::test]
+fn a_new_person_joins_by_invite(cx: &mut TestAppContext) {
     let (view, cx) = open(cx, Step::SignIn);
     view.update_in(cx, |v, window, cx| v.go(Step::Join, window, cx));
     cx.run_until_parked();
@@ -246,42 +284,69 @@ fn a_new_person_joins_by_invite_and_sets_up_a_passkey(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), "button:Accept invite");
     assert_eq!(heard(&view, cx), "Invite to Design guild from Mei Chen.");
 
+    // Accepting needs an account: make one (or sign in) in the browser.
     press(cx, "enter");
-    assert_eq!(join_phase(&view, cx), JoinPhase::Enrol { expired: false });
-    assert_eq!(focused(cx), "button:Open in browser");
-    let link = view.read_with(cx, |v, _| v.enrol_link());
-    assert!(link.contains("/ui/reset?token="), "{link}");
-
-    tab_to(cx, "button:Show QR code");
-    press(cx, "enter");
-    assert!(view.read_with(cx, |v, _| v.qr_shown()));
-    assert!(heard(&view, cx).starts_with("QR code shown"));
-
-    tab_to(cx, "button:I've set it up: sign in");
+    assert_eq!(join_phase(&view, cx), JoinPhase::Account);
+    assert_eq!(focused(cx), "button:Create an account");
     press(cx, "enter");
     assert_eq!(step(&view, cx), Step::SignIn);
-    assert_eq!(focused(cx), "button:Sign in");
+    assert_eq!(phase(&view, cx), SignInPhase::Waiting);
+    assert_eq!(
+        view.read_with(cx, |v, _| v.browser_flow()),
+        BrowserFlow::CreateAccount
+    );
+
+    // Back signed in: the invite's workspace opens.
+    let done = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let seen = done.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, event: &OnboardingEvent, _| {
+            *seen.borrow_mut() = Some(event.clone());
+        })
+        .detach();
+    });
+    wait(cx, BROWSER_ROUND_TRIP);
+    assert_eq!(
+        *done.borrow(),
+        Some(OnboardingEvent::Done {
+            workspace: "Design guild".into()
+        })
+    );
+    assert_eq!(
+        heard(&view, cx),
+        "Account created. Signed in. Joined Design guild."
+    );
 }
 
 #[gpui::test]
-fn an_expired_setup_link_gets_a_new_one(cx: &mut TestAppContext) {
+fn signing_in_for_an_invite_can_go_back_to_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx, Step::Join);
-    type_in(cx, "4LTE7QWZ");
+    type_in(cx, "8XK2PQ7M");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     press(cx, "enter");
-    assert_eq!(join_phase(&view, cx), JoinPhase::Enrol { expired: true });
-    assert_eq!(focused(cx), "button:Get a new link");
-    let old = view.read_with(cx, |v, _| v.enrol_link());
+    assert_eq!(join_phase(&view, cx), JoinPhase::Account);
+    tab_to(cx, "button:Sign in");
     press(cx, "enter");
-    assert_eq!(join_phase(&view, cx), JoinPhase::Enrol { expired: false });
-    assert_ne!(view.read_with(cx, |v, _| v.enrol_link()), old);
-    assert!(heard(&view, cx).starts_with("New link ready"));
+    assert_eq!(
+        view.read_with(cx, |v, _| v.browser_flow()),
+        BrowserFlow::SignIn
+    );
 
-    // Esc leaves joining for where it began.
+    // Esc cancels the wait, Esc again goes back to the invite.
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert_eq!(step(&view, cx), Step::SignIn);
+    assert_eq!(phase(&view, cx), SignInPhase::Cancelled { here: true });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(step(&view, cx), Step::Join);
+    assert_eq!(join_phase(&view, cx), JoinPhase::Account);
+    assert_eq!(focused(cx), "button:Create an account");
+
+    // And from there, step by step, to where joining began.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(join_phase(&view, cx), JoinPhase::Preview);
 }
 
 #[gpui::test]
@@ -351,16 +416,6 @@ fn invite_links_and_codes_are_read_as_typed() {
         parse_invite("https://chat.example.org/invite/8X!"),
         Parsed::Wrong(_)
     ));
-}
-
-#[test]
-fn setup_links_make_a_qr_code() {
-    let (width, dark) =
-        qr_modules("https://idm.example.org/ui/reset?token=8xk2pq7m-r7mq-v2xc-k8dw").expect("fits");
-    assert_eq!(dark.len(), width * width);
-    // The finder pattern's corner is dark, the one inside it light.
-    assert!(dark[0]);
-    assert!(!dark[width + 1]);
 }
 
 #[test]

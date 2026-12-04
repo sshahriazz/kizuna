@@ -358,8 +358,8 @@ pub struct Server {
     pub name: &'static str,
     pub url: &'static str,
     pub health: Health,
-    /// Its identity server (Kanidm, ADR 027): where people sign in, in
-    /// their browser, with a passkey or password.
+    /// Its identity server (ZITADEL, ADR 027): where people sign in or
+    /// create an account, in their browser, with a passkey or password.
     pub identity: &'static str,
 }
 

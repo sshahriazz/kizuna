@@ -1,6 +1,6 @@
 //! Rules forms and screens share: checked as people type, so the form says
 //! what is wrong before the server does. Who people are (usernames,
-//! passkeys, passwords) is the identity server's business (Kanidm, ADR 027),
+//! passkeys, passwords) is the identity server's business (ZITADEL, ADR 027),
 //! so no identity rules live here.
 
 /// `"14:05"`: minutes and seconds left (slow mode, a timer).

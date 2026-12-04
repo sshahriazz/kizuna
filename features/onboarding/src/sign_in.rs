@@ -1,18 +1,21 @@
 //! Sign in (slice 3.1, mock): "Sign in" opens the server's identity server
-//! (Kanidm) in the system browser, where people use their passkey or
-//! password; the app waits, then the browser comes back signed in,
-//! cancelled or failed (OAuth2 with PKCE and a loopback redirect, RFC 8252:
-//! Kizuna never sees a password).
+//! (ZITADEL, ADR 027) in the system browser, where people use their passkey
+//! or password; "Create an account" opens the same flow at its sign-up page
+//! (open sign-up: OIDC `prompt=create`), where they make the account and its
+//! passkey or password. Either way the app waits, then the browser comes back
+//! signed in, cancelled or failed (OIDC authorization code with PKCE and a
+//! loopback redirect, RFC 8252: Kizuna never sees a password).
 //!
-//! - **Ready:** the server, what will happen, **Sign in**; a link to join
-//!   with an invite.
-//! - **Waiting:** "Finish signing in in your browser", the identity host and
-//!   a progress indicator; **Open browser again**, **Copy sign-in link**,
-//!   **Cancel** (or Esc).
-//! - **Cancelled:** "Sign-in cancelled" and **Sign in** again.
+//! - **Ready:** the server, what will happen, **Sign in** and **Create an
+//!   account**; a link to join with an invite.
+//! - **Waiting:** "Finish signing in in your browser" (or "creating your
+//!   account"), the identity host and a progress indicator; **Open browser
+//!   again**, **Copy link**, **Cancel** (or Esc).
+//! - **Cancelled:** says so, and both ways in again.
 //! - **Failed:** the reason in plain words, **Try again** and **Copy
 //!   details** for whoever helps.
-//! - **Signed in:** on to the first run.
+//! - **Signed in:** on to the first run, or, when it started from an invite
+//!   ([`crate::join`]), straight into that workspace.
 //!
 //! Mock: no browser opens. What it "does" is the Developer menu's pick
 //! ([`set_sign_in_outcome`]): it answers after [`BROWSER_ROUND_TRIP`].
@@ -31,10 +34,20 @@ use kizuna_ui_kit::status::spinner;
 use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{Theme, card, form, media, text, toolbar};
 
-use crate::{Onboarding, Step, link_row};
+use crate::{Onboarding, OnboardingEvent, Step, link_row};
 
 /// How long the mock browser takes to answer.
 pub const BROWSER_ROUND_TRIP: Duration = Duration::from_millis(1500);
+
+/// What the browser is opened for: the same OIDC flow, at the sign-in or the
+/// sign-up page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BrowserFlow {
+    #[default]
+    SignIn,
+    /// Open sign-up (`prompt=create`): a new account, then signed in.
+    CreateAccount,
+}
 
 /// Why signing in failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,11 +180,21 @@ impl Onboarding {
         self.sign_in
     }
 
-    /// The link the browser opens (mock: the shape of Kanidm's
-    /// authorisation URL; nothing answers there).
+    /// What the browser was (or will be) opened for.
+    #[must_use]
+    pub fn browser_flow(&self) -> BrowserFlow {
+        self.flow
+    }
+
+    /// The link the browser opens (mock: the shape of an OIDC authorisation
+    /// URL with PKCE; nothing answers there).
     fn sign_in_link(&self) -> String {
+        let create = match self.flow {
+            BrowserFlow::SignIn => "",
+            BrowserFlow::CreateAccount => "&prompt=create",
+        };
         format!(
-            "https://{}/ui/oauth2?client_id=kizuna-desktop&response_type=code&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A49152%2Fcallback",
+            "https://{}/oauth/v2/authorize?client_id=kizuna-desktop&response_type=code&scope=openid%20profile%20email&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A49152%2Fcallback{create}",
             self.current_server().identity
         )
     }
@@ -193,10 +216,27 @@ impl Onboarding {
 
     /// "Sign in": opens the browser (mock: doesn't) and waits for it.
     pub fn start_sign_in(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.open_browser(BrowserFlow::SignIn, cx);
+    }
+
+    /// "Create an account": the browser at the sign-up page; waits for it.
+    pub fn start_create_account(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.open_browser(BrowserFlow::CreateAccount, cx);
+    }
+
+    pub(crate) fn open_browser(&mut self, flow: BrowserFlow, cx: &mut Context<Self>) {
         let identity = self.current_server().identity.clone();
+        self.flow = flow;
         self.set_phase(SignInPhase::Waiting, cx);
         self.announce(
-            format!("Opened {identity} in your browser. Finish signing in there."),
+            match flow {
+                BrowserFlow::SignIn => {
+                    format!("Opened {identity} in your browser. Finish signing in there.")
+                }
+                BrowserFlow::CreateAccount => {
+                    format!("Opened {identity} in your browser. Create your account there.")
+                }
+            },
             false,
         );
         let outcome = sign_in_outcome(cx);
@@ -219,18 +259,38 @@ impl Onboarding {
         match outcome {
             SignInOutcome::NeverReturns => {}
             SignInOutcome::Succeed => {
-                self.announce("Signed in.", false);
-                self.set_step(Step::FirstRun, cx);
+                let done = match self.flow {
+                    BrowserFlow::SignIn => "Signed in.",
+                    BrowserFlow::CreateAccount => "Account created. Signed in.",
+                };
+                if let Some(invite) = self.pending_invite.take() {
+                    // Signed in: now the invite is accepted (live:
+                    // directory.accept_invite) and its workspace opens.
+                    self.announce(format!("{done} Joined {}.", invite.workspace), false);
+                    cx.emit(OnboardingEvent::Done {
+                        workspace: invite.workspace.into(),
+                    });
+                } else {
+                    self.announce(done, false);
+                    self.set_step(Step::FirstRun, cx);
+                }
             }
             SignInOutcome::Cancel => {
-                self.announce("Sign-in cancelled in your browser.", false);
+                self.announce(
+                    match self.flow {
+                        BrowserFlow::SignIn => "Sign-in cancelled in your browser.",
+                        BrowserFlow::CreateAccount => "Sign-up cancelled in your browser.",
+                    },
+                    false,
+                );
                 self.set_phase(SignInPhase::Cancelled { here: false }, cx);
             }
             SignInOutcome::Fail(failure) => {
-                self.announce(
-                    format!("Couldn't sign in. {}", failure.reason(&identity)),
-                    true,
-                );
+                let what = match self.flow {
+                    BrowserFlow::SignIn => "Couldn't sign in.",
+                    BrowserFlow::CreateAccount => "Couldn't create your account.",
+                };
+                self.announce(format!("{what} {}", failure.reason(&identity)), true);
                 self.set_phase(SignInPhase::Failed(failure), cx);
             }
         }
@@ -239,7 +299,13 @@ impl Onboarding {
     /// "Cancel" (or Esc) while waiting.
     pub fn cancel_sign_in(&mut self, cx: &mut Context<Self>) {
         self._waiting = None;
-        self.announce("Sign-in cancelled.", false);
+        self.announce(
+            match self.flow {
+                BrowserFlow::SignIn => "Sign-in cancelled.",
+                BrowserFlow::CreateAccount => "Sign-up cancelled.",
+            },
+            false,
+        );
         self.set_phase(SignInPhase::Cancelled { here: true }, cx);
     }
 
@@ -250,14 +316,18 @@ impl Onboarding {
     }
 
     fn copy_sign_in_link(&mut self, cx: &mut Context<Self>) {
-        self.announce("Sign-in link copied. Paste it into your browser.", false);
+        self.announce("Link copied. Paste it into your browser.", false);
         self.copy("copy-sign-in-link", self.sign_in_link(), cx);
     }
 
     fn copy_failure_details(&mut self, failure: Failure, cx: &mut Context<Self>) {
         let server = self.current_server();
+        let what = match self.flow {
+            BrowserFlow::SignIn => "sign in",
+            BrowserFlow::CreateAccount => "create an account",
+        };
         let details = format!(
-            "Kizuna couldn't sign in.\nReason: {} ({})\nServer: {}\nIdentity server: {}",
+            "Kizuna couldn't {what}.\nReason: {} ({})\nServer: {}\nIdentity server: {}",
             failure.reason(&server.identity),
             failure.code(),
             server.url,
@@ -269,18 +339,31 @@ impl Onboarding {
 
     pub(crate) fn sign_in_titles(&self) -> (SharedString, SharedString) {
         let identity = &self.current_server().identity;
+        let create = self.flow == BrowserFlow::CreateAccount;
         let (title, subtitle) = match self.sign_in {
             SignInPhase::Ready => (
                 "Sign in",
-                "With your passkey or password, in your browser.".to_owned(),
+                "In your browser, with your passkey or password.".to_owned(),
+            ),
+            SignInPhase::Waiting if create => (
+                "Finish creating your account in your browser",
+                format!("Waiting for {identity}…"),
             ),
             SignInPhase::Waiting => (
                 "Finish signing in in your browser",
                 format!("Waiting for {identity}…"),
             ),
+            SignInPhase::Cancelled { .. } if create => (
+                "Sign-up cancelled",
+                "Nothing changed. Sign in or create an account when you're ready.".to_owned(),
+            ),
             SignInPhase::Cancelled { .. } => (
                 "Sign-in cancelled",
-                "Nothing changed. Sign in again when you're ready.".to_owned(),
+                "Nothing changed. Sign in or create an account when you're ready.".to_owned(),
+            ),
+            SignInPhase::Failed(_) if create => (
+                "Couldn't create your account",
+                "Nothing changed on this device.".to_owned(),
             ),
             SignInPhase::Failed(_) => (
                 "Couldn't sign you in",
@@ -297,18 +380,46 @@ impl Onboarding {
     ) -> impl IntoElement + use<> {
         let server = self.current_server().clone();
         let identity = server.identity.clone();
+        let create = self.flow == BrowserFlow::CreateAccount;
         let body = div().flex().flex_col().gap(px(space::S4));
-        let sign_in_button = |label: &'static str, this: &Self, cx: &mut Context<Self>| {
-            button(
-                "sign-in",
-                label,
-                ButtonStyle::Primary,
-                &this.sign_in_button,
+        // Both ways in: the same browser flow, at the sign-in or sign-up page.
+        let start_buttons = |this: &Self, cx: &mut Context<Self>| {
+            toolbar::actions()
+                .justify_start()
+                .child(
+                    button(
+                        "sign-in",
+                        "Sign in",
+                        ButtonStyle::Primary,
+                        &this.sign_in_button,
+                        theme,
+                    )
+                    .leading_icon(Icon::ExternalLink)
+                    .on_click(cx.listener(|view, _, window, cx| view.start_sign_in(window, cx))),
+                )
+                .child(
+                    button(
+                        "create-account",
+                        "Create an account",
+                        ButtonStyle::Secondary,
+                        &this.create_account,
+                        theme,
+                    )
+                    .leading_icon(Icon::ExternalLink)
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.start_create_account(window, cx);
+                    })),
+                )
+        };
+        // Started from an invite: where signing in leads.
+        let joining = self.pending_invite.map(|invite| {
+            text::readable(
+                "joining-after",
+                format!("Then you'll join {}.", invite.workspace),
+                text::secondary,
                 theme,
             )
-            .leading_icon(Icon::ExternalLink)
-            .on_click(cx.listener(|view, _, window, cx| view.start_sign_in(window, cx)))
-        };
+        });
         let body = match self.sign_in {
             SignInPhase::Ready => body
                 .child(
@@ -329,12 +440,12 @@ impl Onboarding {
                 .child(text::readable(
                     "sign-in-about",
                     format!(
-                        "You'll sign in at {identity} in your browser, with your passkey or password. Kizuna never sees your password."
+                        "You'll sign in at {identity} in your browser, with your passkey or password. New here? Create an account there; Kizuna never sees your password."
                     ),
                     text::secondary,
                     theme,
                 ))
-                .child(sign_in_button("Sign in", self, cx))
+                .child(start_buttons(self, cx))
                 .child(form::hint(
                     "mock-hint",
                     format!(
@@ -352,17 +463,26 @@ impl Onboarding {
                         .child(spinner(20.0).label("waiting", "Waiting for your browser"))
                         .child(text::readable(
                             "waiting-host",
-                            format!("Signing in at {identity}"),
+                            if create {
+                                format!("Creating your account at {identity}")
+                            } else {
+                                format!("Signing in at {identity}")
+                            },
                             text::strong,
                             theme,
                         )),
                 )
                 .child(text::readable(
                     "waiting-about",
-                    "Your browser opened the sign-in page. Use your passkey or password there; you'll come back here by yourself.",
+                    if create {
+                        "Your browser opened the sign-up page. Create your account there with a passkey or password; you'll come back here by yourself."
+                    } else {
+                        "Your browser opened the sign-in page. Use your passkey or password there; you'll come back here by yourself."
+                    },
                     text::secondary,
                     theme,
                 ))
+                .children(joining)
                 .child(
                     toolbar::actions()
                         .justify_start()
@@ -380,7 +500,14 @@ impl Onboarding {
                         .child(
                             button(
                                 "copy-sign-in-link",
-                                self.copy_label("copy-sign-in-link", "Copy sign-in link"),
+                                self.copy_label(
+                                    "copy-sign-in-link",
+                                    if create {
+                                        "Copy sign-up link"
+                                    } else {
+                                        "Copy sign-in link"
+                                    },
+                                ),
                                 ButtonStyle::Secondary,
                                 &self.copy_sign_in,
                                 theme,
@@ -405,21 +532,23 @@ impl Onboarding {
                 )
                 .child(form::hint(
                     "waiting-hint",
-                    "No browser? Copy the sign-in link and open it in one.",
+                    "No browser? Copy the link and open it in one.",
                     theme,
                 )),
             SignInPhase::Cancelled { here } => body
                 .child(text::readable(
                     "cancelled-about",
-                    if here {
-                        "You stopped signing in. Nothing was sent."
-                    } else {
-                        "Signing in was cancelled in your browser."
+                    match (here, create) {
+                        (true, false) => "You stopped signing in. Nothing was sent.",
+                        (true, true) => "You stopped creating your account. Nothing was sent.",
+                        (false, false) => "Signing in was cancelled in your browser.",
+                        (false, true) => "Creating your account was cancelled in your browser.",
                     },
                     text::secondary,
                     theme,
                 ))
-                .child(sign_in_button("Sign in", self, cx)),
+                .children(joining)
+                .child(start_buttons(self, cx)),
             SignInPhase::Failed(failure) => {
                 let failure_row = div()
                     .flex()
@@ -452,7 +581,7 @@ impl Onboarding {
                                 theme,
                             )),
                     );
-                body.child(failure_row).child(
+                body.child(failure_row).children(joining).child(
                     toolbar::actions()
                         .justify_start()
                         .child(
@@ -463,8 +592,8 @@ impl Onboarding {
                                 &self.try_again,
                                 theme,
                             )
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.start_sign_in(window, cx);
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.open_browser(view.flow, cx);
                             })),
                         )
                         .child(
@@ -487,10 +616,11 @@ impl Onboarding {
                 )
             }
         };
-        let join_link = matches!(
-            self.sign_in,
-            SignInPhase::Ready | SignInPhase::Cancelled { .. }
-        )
+        let join_link = (self.pending_invite.is_none()
+            && matches!(
+                self.sign_in,
+                SignInPhase::Ready | SignInPhase::Cancelled { .. }
+            ))
         .then(|| {
             link_row(
                 "sign-in-join",

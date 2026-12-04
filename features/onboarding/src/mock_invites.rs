@@ -21,9 +21,6 @@ pub struct Invite {
     /// "in 6 days".
     pub expires: &'static str,
     pub problem: Option<InviteProblem>,
-    /// The enrolment link it leads to had already expired (to show "Get a
-    /// new link").
-    pub enrolment_expired: bool,
 }
 
 const fn invite(
@@ -42,11 +39,10 @@ const fn invite(
         members,
         expires,
         problem: None,
-        enrolment_expired: false,
     }
 }
 
-pub const INVITES: [Invite; 4] = [
+pub const INVITES: [Invite; 3] = [
     invite(
         "8XK2-PQ7M",
         "Design guild",
@@ -55,17 +51,6 @@ pub const INVITES: [Invite; 4] = [
         42,
         "in 6 days",
     ),
-    Invite {
-        enrolment_expired: true,
-        ..invite(
-            "4LTE-7QWZ",
-            "Open source",
-            "OS",
-            "Noah Williams",
-            318,
-            "in 2 days",
-        )
-    },
     Invite {
         problem: Some(InviteProblem::Expired("on 1 December")),
         ..invite("3RTY-EXPD", "Book club", "BC", "Ada Okafor", 12, "")

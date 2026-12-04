@@ -24,7 +24,7 @@ sends = []
 queries = []
 endpoints = ["infra.readiness", "identity.sign_in_config"]
 status = "mock"
-notes = "Mock: a list of known servers (name, address, 'Reachable · N ms' / 'Not reachable', identity host), Add server (must start with https://), Continue. Health is from mock::SERVERS today; /readyz is already live in Diagnostics (0.2). The onboarding screens are being rewritten for Kanidm; recheck after."
+notes = "Mock: a list of known servers (name, address, 'Reachable · N ms' / 'Not reachable', identity host), Add server (must start with https://), Continue, 'Join with an invite'. Health is from mock::SERVERS today; /readyz is already live in Diagnostics (0.2)."
 
 [[item]]
 key = "Sign in"
@@ -34,17 +34,27 @@ sends = []
 queries = []
 endpoints = ["identity.sign_in_config", "identity.oidc_callback", "identity.exchange_token"]
 status = "mock"
-notes = "Kanidm in the system browser, PKCE, loopback redirect; kizuna session token to the keychain. The current mock is still the PIN log-in (being rewritten)."
+notes = "ZITADEL in the system browser (OIDC code + PKCE, loopback redirect, RFC 8252); kizuna session token to the keychain. Mock: the server, what happens, Sign in and Create an account; Developer → Sign-in outcome picks the browser's answer."
 
 [[item]]
-key = "Sign in › opens Kanidm in the system browser; waiting"
+key = "Sign in › opens the identity server in the system browser; waiting"
 slice = "3.1"
 reads = ["Session"]
 sends = []
 queries = []
 endpoints = ["identity.sign_in_config", "identity.oidc_callback"]
 status = "mock"
-notes = "Waiting state while the browser is open; Cancel returns to the picker."
+notes = "Waiting state while the browser is open: Open browser again, Copy sign-in link, Cancel (Esc)."
+
+[[item]]
+key = "Sign in › create an account (open sign-up, in the browser)"
+slice = "3.2"
+reads = ["Session", "Profile"]
+sends = []
+queries = []
+endpoints = ["identity.sign_in_config", "identity.oidc_callback", "identity.exchange_token"]
+status = "mock"
+notes = "The same browser flow at ZITADEL's sign-up page (prompt=create): the person makes the account and its passkey or password there, comes back signed in, and the first exchange creates the principal. Same waiting, cancelled and failed states, worded for sign-up ('Copy sign-up link', 'Sign-up cancelled', 'Couldn't create your account')."
 
 [[item]]
 key = "Sign in › cancelled and failed states"
@@ -54,7 +64,7 @@ sends = []
 queries = []
 endpoints = ["identity.oidc_callback", "identity.exchange_token"]
 status = "mock"
-notes = "Cancelled (browser closed / denied), failed (state mismatch, Kanidm or server unreachable). Each failure shows its error_id."
+notes = "Cancelled (here or in the browser), failed (identity server unreachable, expired, account turned off; live also state mismatch, server unreachable): reason, advice, Try again, Copy details with the error code. Cancelled offers Sign in and Create an account again."
 
 [[item]]
 key = "Join by invite"
@@ -62,9 +72,9 @@ slice = "4.2"
 reads = []
 sends = []
 queries = []
-endpoints = ["directory.redeem_invite"]
+endpoints = ["directory.preview_invite"]
 status = "mock"
-notes = "ROADMAP puts the join screen in 3.2, but redeeming needs invites and workspaces (4.1, 4.2): see ordering conflicts. Mock (first-run): 'Invite link or code' field, 'Paste the whole invite link, or its 8-character code.'"
+notes = "Invite link or code, checked as typed; expired, used-up and unknown invites say why. Needs invites and workspaces (4.1, 4.2). The first run's own 'Invite link or code' field joins the same way."
 
 [[item]]
 key = "Join by invite › accept"
@@ -72,19 +82,19 @@ slice = "4.2"
 reads = []
 sends = ["directory.accept_invite"]
 queries = []
-endpoints = ["directory.redeem_invite"]
+endpoints = ["directory.preview_invite"]
 status = "mock"
-notes = "Signed-in people join with directory.accept_invite; people with no account redeem through the endpoint."
+notes = "Preview (workspace, inviter, members, expiry), Accept invite or Not now. Joining is directory.accept_invite by a signed-in person."
 
 [[item]]
-key = "Join by invite › then the Kanidm enrolment link for a passkey or password"
+key = "Join by invite › sign in or create an account; then join"
 slice = "4.2"
-reads = []
-sends = []
+reads = ["Session", "Workspace"]
+sends = ["directory.accept_invite"]
 queries = []
-endpoints = ["directory.redeem_invite"]
+endpoints = ["directory.preview_invite", "identity.oidc_callback", "identity.exchange_token"]
 status = "mock"
-notes = "One-time enrolment link (Open in browser · Copy · QR), then Sign in. Kanidm person creation and the link are 3.2's server work, reachable only once invites exist (4.2)."
+notes = "After accepting: Create an account or Sign in (the sign-in screen's browser flow, 3.1 and 3.2); when the browser comes back signed in, the invite is accepted and its workspace opens. Esc goes back to the invite."
 
 [[item]]
 key = "First-run \"create or join workspace\""
@@ -1128,7 +1138,7 @@ sends = []
 queries = ["audit.fetch_audit_events"]
 endpoints = []
 status = "mock"
-notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, failed sign-ins, revoked sessions); 'This wasn't me' advice dialog. Failed sign-ins and method changes happen in Kanidm: kizuna only sees them if it reads Kanidm's audit (open question)."
+notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, failed sign-ins, revoked sessions); 'This wasn't me' advice dialog. Failed sign-ins and method changes happen at the identity server: ZITADEL records them in its event-sourced audit, which kizuna reads through its API."
 
 # ── Settings: workspace ───────────────────────────────────────────────────
 

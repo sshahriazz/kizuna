@@ -30,7 +30,7 @@
 
 [[context]]
 name = "identity"
-owns = "principals, profiles (incl. custom status), sessions and devices, presence (ephemeral), Kanidm sign-in"
+owns = "principals, profiles (incl. custom status), sessions and devices, presence (ephemeral), ZITADEL sign-in and sign-up"
 
 [[context]]
 name = "directory"
@@ -719,7 +719,7 @@ slice = "4.2"
 changes = ["Member", "Invite"]
 emits = ["directory.member_joined", "directory.invite_updated"]
 idempotent = true
-notes = "A signed-in person joining with a link or code. People with no account use the directory.redeem_invite endpoint."
+notes = "A signed-in person joining with a link or code. People with no account sign in or create one first (identity, 3.1 and 3.2); the directory.preview_invite endpoint shows the invite before that."
 
 [[command]]
 name = "directory.create_invite"
@@ -1849,7 +1849,7 @@ protocol = true
 name = "identity.sign_in_config"
 context = "identity"
 slice = "3.1"
-purpose = "unauthenticated: the server's Kanidm issuer and OAuth2 public client id; the server picker shows the identity host from it"
+purpose = "unauthenticated: the server's ZITADEL issuer and OIDC public client id; the server picker shows the identity host from it, and the browser opens its sign-in or, with prompt=create, its sign-up page"
 
 [[endpoint]]
 name = "identity.oidc_callback"
@@ -1861,13 +1861,13 @@ purpose = "loopback redirect target (http://localhost:<port>/callback): receives
 name = "identity.exchange_token"
 context = "identity"
 slice = "3.1"
-purpose = "trades the Kanidm ID token (after the PKCE code exchange) and the device for a kizuna session token, kept in the OS keychain"
+purpose = "trades the ZITADEL ID token (after the PKCE code exchange) and the device for a kizuna session token, kept in the OS keychain; a first sign-in (also right after sign-up) creates the principal from (issuer, subject)"
 
 [[endpoint]]
-name = "directory.redeem_invite"
+name = "directory.preview_invite"
 context = "directory"
 slice = "4.2"
-purpose = "unauthenticated, rate-limited per IP: previews an invite and, for a person with no account, creates the Kanidm person and returns the one-time enrolment link (slice 3.2's machinery)"
+purpose = "unauthenticated, rate-limited per IP: previews an invite (workspace, inviter, member count, expiry, or why it can't be used) before the person signs in; joining is directory.accept_invite once signed in"
 
 [[endpoint]]
 name = "media.upload"

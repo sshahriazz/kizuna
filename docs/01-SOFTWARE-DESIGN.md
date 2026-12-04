@@ -3,9 +3,9 @@
 Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md).
 
 > **Name:** Kizuna (kee-ZOO-nah): Japanese for the deep, lasting bonds between people
-> **Stack:** Rust server (Tokio tasks, kameo for long-lived stateful tasks only, Apalis durable jobs, fastwebsockets) · Rust desktop client (GPUI) · PostgreSQL 18 (system of record; sequences each channel) · Kanidm (sign-in, OIDC) · SpiceDB (permissions, Zanzibar) · NATS + JetStream (events and cluster messaging, behind ports, added at their first consumer) · Valkey (shared cache, from clustering) · OpenSearch (search) · OpenObserve (observability, one container) · SeaweedFS (objects) · OpenBao (keys and secrets)
+> **Stack:** Rust server (Tokio tasks, kameo for long-lived stateful tasks only, Apalis durable jobs, fastwebsockets) · Rust desktop client (GPUI) · PostgreSQL 18 (system of record; sequences each channel) · ZITADEL (sign-up and sign-in, OIDC) · SpiceDB (permissions, Zanzibar) · NATS + JetStream (events and cluster messaging, behind ports, added at their first consumer) · Valkey (shared cache, from clustering) · OpenSearch (search) · OpenObserve (observability, one container) · SeaweedFS (objects) · OpenBao (keys and secrets)
 > **Shape:** **one clusterable server binary (`kizuna`) + one client binary (`kizuna-desktop`)**. The same server binary runs alone or as a cluster, with nodes coordinating through NATS. Infrastructure services run alongside it (Architecture §1).
-> **Design point:** one **1 vCPU / 2 GB RAM** app node running the hot path: `kizuna` + PostgreSQL 18 + NATS + Valkey (NATS and Valkey internal only, ADR 032). OpenSearch, OpenObserve, OpenBao, SeaweedFS, Kanidm and SpiceDB run on the Dokploy server (12 GB / 2 vCPU; for now the only machine, so it hosts the app tier too) (Architecture §1.2, §12.1; ADR 016). Scaling out is a later option that uses the same code, not a requirement.
+> **Design point:** one **1 vCPU / 2 GB RAM** app node running the hot path: `kizuna` + PostgreSQL 18 + NATS + Valkey (NATS and Valkey internal only, ADR 032). OpenSearch, OpenObserve, OpenBao, SeaweedFS, ZITADEL and SpiceDB run on the Dokploy server (12 GB / 2 vCPU; for now the only machine, so it hosts the app tier too) (Architecture §1.2, §12.1; ADR 016). Scaling out is a later option that uses the same code, not a requirement.
 > **Licensing rule:** 100 % free and open source, with no paid tiers, no source-available licences and no "open core" lock-in (§3, principle 9; Architecture §2.2)
 > **Companion docs:** [02-ARCHITECTURE.md](02-ARCHITECTURE.md) (runtime, supervision, scaling, security architecture) · [03-DATABASE-DESIGN.md](03-DATABASE-DESIGN.md) (data modeling, schemas, data engineering)
 > **Status:** Draft v0.1, 2026-12-02
@@ -79,7 +79,7 @@ These are goals, not yet measurements. Every target is measured on the **design-
 | Client memory (desktop, 5 workspaces open) | **< 250 MB** |
 | Message list scrolling with 100k-message history | **Smooth at the display refresh rate**, no frame > 16 ms |
 | Availability SLO (realtime path) | **99.9 %** monthly on one node. 99.95 % once clustered |
-| Dokploy server down | Users already signed in keep chatting: permission decisions and data keys are cached (decisions for a bounded time; anything uncached is denied). New sign-ins need Kanidm, and search is unavailable |
+| Dokploy server down | Users already signed in keep chatting: permission decisions and data keys are cached (decisions for a bounded time; anything uncached is denied). New sign-ups and sign-ins need ZITADEL, and search is unavailable |
 
 **Workload model (to be measured).** Cost scales with how many sessions see each message, not with the number of messages, so the targets above only mean something together with the workload they assume. Each `loadgen` scenario states:
 - **Fan-out:** online viewers per message (sessions subscribed to the channel).
@@ -101,11 +101,11 @@ Phase numbers refer to §9.
 
 | Area | Feature | Phase |
 |---|---|---|
-| **Identity** | Sign in through **Kanidm** (OIDC) at `idm-dev.bitbound.app` (dev) / `idm.bitbound.app` (prod): the app opens the system browser (PKCE, loopback redirect). Passkeys, password and TOTP live in Kanidm | 3 |
-| | Join by invite: Kanidm has no self-registration, so accepting an invite creates the Kanidm person and hands back a one-time enrolment link | 3, 4 |
-| | kizuna's own sessions and device list; revoke a session remotely (< 1 s); a user disabled in Kanidm loses access within 10 min | 3 |
+| **Identity** | Create an account (open sign-up) and sign in through **ZITADEL** (OIDC) at `idm-dev.bitbound.app` (dev) / `idm.bitbound.app` (prod): the app opens the system browser (PKCE, loopback redirect). Passkeys, password and TOTP live in ZITADEL | 3 |
+| | Join by invite: preview the workspace, sign in or create an account, then join | 3, 4 |
+| | kizuna's own sessions and device list; revoke a session remotely (< 1 s); a user deactivated in ZITADEL loses access within 10 min | 3 |
 | | Profile: display name, avatar, bio, pronouns, timezone, custom status | 3, 8 |
-| | Production identity policy: MFA enforced in Kanidm, corporate SSO through Kanidm's upstream OIDC (no SAML), session policies | 16 |
+| | Production identity policy: MFA enforced in ZITADEL, corporate SSO through ZITADEL's identity providers (OIDC, SAML), session policies | 16 |
 | **Workspaces** | Create (team/community), invite links (the way new people join), join, leave, switcher rail | 4 |
 | | Member directory, kick | 4, 10 |
 | **Channels** | Text channels, categories, private channels, archive, reorder | 5 |
@@ -173,8 +173,8 @@ Phase numbers refer to §9.
 | Term | Meaning |
 |---|---|
 | **Principal** | Anything that can act: a `human` user, an `agent`, or the `system`. Its `principal_id` (UUIDv7) is the only key anything references |
-| **External identity** | An `(issuer, subject)` pair from an OIDC provider (Kanidm) mapped to one principal. Never keyed on `sub`, email or username alone |
-| **Session** | kizuna's own sign-in session on one device, issued after the Kanidm login; revocable in < 1 s |
+| **External identity** | An `(issuer, subject)` pair from an OIDC provider (ZITADEL) mapped to one principal. Never keyed on `sub`, email or username alone |
+| **Session** | kizuna's own sign-in session on one device, issued after the ZITADEL sign-in; revocable in < 1 s |
 | **Workspace** | Tenant and compliance boundary; `kind = team \| community` |
 | **Member** | A principal's membership in a workspace (nickname, roles, join date) |
 | **Channel** | A conversation container. Kinds: `text`, `announcement`, `forum`, `voice`, `dm`, `group_dm`, `thread` |
@@ -193,8 +193,8 @@ Each context is its own crate and Postgres schema. The monolith runs them with o
 
 | # | Context | Owns (data) | Key Commands | Key Events | Depends on (events from) |
 |---|---|---|---|---|---|
-| 1 | **Identity** | principals, external identities `(issuer, subject)`, sessions, devices, profiles. Credentials (passkeys, password, TOTP) live in Kanidm, not here | `auth.login` (completes the Kanidm sign-in, opens a kizuna session), `auth.logout`, `session.revoke`, `profile.update` | `UserCreated`, `SessionOpened`, `SessionRevoked`, `ProfileUpdated` | none |
-| 2 | **Directory** | workspaces, memberships, invites | `workspace.create`, `invite.create`, `invite.accept` (creates the Kanidm person and returns an enrolment link), `member.leave`, `member.kick` | `WorkspaceCreated`, `MemberJoined`, `MemberLeft` | Identity |
+| 1 | **Identity** | principals, external identities `(issuer, subject)`, sessions, devices, profiles. Credentials (passkeys, password, TOTP) live in ZITADEL, not here | `auth.login` (completes the ZITADEL sign-in, opens a kizuna session), `auth.logout`, `session.revoke`, `profile.update` | `UserCreated`, `SessionOpened`, `SessionRevoked`, `ProfileUpdated` | none |
+| 2 | **Directory** | workspaces, memberships, invites | `workspace.create`, `invite.create`, `invite.accept` (a signed-in person joins), `member.leave`, `member.kick` | `WorkspaceCreated`, `MemberJoined`, `MemberLeft` | Identity |
 | 3 | **Access** | roles, member-roles, channel overwrites, bans, timeouts, the authz outbox to SpiceDB | `role.*`, `overwrite.set`, `member.ban`, `member.timeout` | `RoleChanged`, `PermissionsChanged`, `MemberBanned` | Directory, Conversation |
 | 4 | **Conversation** | channels, categories, threads, DM participants | `channel.create`, `channel.update`, `channel.archive`, `thread.create`, `dm.open` | `ChannelCreated`, `ChannelUpdated`, `ThreadCreated` | Directory, Access |
 | 5 | **Messaging** | messages, channel events, reactions, pins, edits, saved items, scheduled messages | `message.send`, `message.edit`, `message.delete`, `reaction.add`, `pin.add`, `history.fetch` | `MessageCreated`, `MessageEdited`, `MessageDeleted`, `ReactionAdded` | Conversation, Access |
@@ -377,7 +377,7 @@ Every screen has these states: **loading (skeleton) · empty · populated · err
 
 | Area | Screens and components |
 |---|---|
-| **Onboarding** | Splash / server picker · Sign in (opens Kanidm in the system browser; waiting, cancelled and failed states) · Join by invite (accept, then the Kanidm enrolment link for a passkey or password) · First-run "create or join workspace" |
+| **Onboarding** | Splash / server picker · Sign in (opens the identity server in the system browser; waiting, create an account (open sign-up, in the browser), cancelled and failed states) · Join by invite (accept, sign in or create an account; then join) · First-run "create or join workspace" |
 | **Shell** | Workspace rail (icons, unread dot, mention badge, drag to reorder, add/join) · Sidebar (workspace header menu, search trigger, threads/inbox/saved shortcuts, categories with collapse, channels with unread/muted/private states, DM list with presence) · Main pane · Right panel (thread, members, channel details, pins, files, profile) · Status bar (connection pill, RTT, sync state) |
 | **Message pane** | Channel header (name, topic, members count, pins, call (later), details) · Message list (day dividers, "New messages" divider, author grouping, hover toolbar: react/reply/thread/more, edited marker, deleted tombstone, system messages, reply quote, thread summary "12 replies · last 3m ago", reactions bar, attachments grid, link unfurl cards, code blocks, mentions highlight, jump-to-present button) · Typing indicator · Composer (rich text, mentions, emoji, attachments with progress, edit mode, reply mode, slow-mode countdown, disabled-by-permission state, offline queued state) |
 | **Threads & DMs** | Thread panel · Threads inbox · DM list · New DM / group DM picker · Forum channel grid (posts, tags, sort) |
@@ -492,7 +492,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 
 > **Honest framing:** software cannot "pass" SOC 2, HIPAA, GDPR or CSA STAR. An *organization* passes audits by combining technical controls, policies, processes and evidence. This system's job is to **provide the technical controls and produce the evidence automatically**. Policies (access reviews, incident response, vendor management, BAAs with cloud providers, training) remain organizational work.
 >
-> **Real-data gate:** sign-in goes through Kanidm from the first identity slice (ADR 027), so there is no fake-auth phase. **No real personal or health data may enter the system until (1) off-site backups and a restore drill are done (slice 2.11) and (2) an MFA policy is enforced in Kanidm (slice 16.1).** Until then the deployment holds test accounts and test data only.
+> **Real-data gate:** sign-in goes through ZITADEL from the first identity slice (ADR 027), so there is no fake-auth phase. **No real personal or health data may enter the system until (1) off-site backups and a restore drill are done (slice 2.11) and (2) an MFA policy is enforced in ZITADEL (slice 16.1).** Until then the deployment holds test accounts and test data only.
 
 ### 8.1 Control matrix
 
@@ -502,7 +502,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 | Encryption at rest | Disk encryption, plus application-level AES-256-GCM envelope encryption of user content from the first stored message (slice 6.1). Each DEK is stored **wrapped in Postgres**, written in the transaction that first needs it, so keys and data share one backup; the KEK stays in OpenBao Transit. A history page loads its keys in one query and unwraps them in one Transit batch call (ADR 034) | Art. 32 | CC6.1 | §164.312(a)(2)(iv) | CEK |
 | Crypto-shredding | Data keys per (workspace, author). Erasure destroys the wrapped keys; backups are kept 35 days, so a shredded key outlives its erasure by at most 35 days | Art. 17 | C1.2 | §164.310(d)(2) | DSP, CEK |
 | Access control | Deny by default. **SpiceDB** (Zanzibar) answers permission checks; **Postgres is the authority** and SpiceDB a rebuildable projection fed by an authz outbox. Roles, overwrites, bans, timeouts and agent grants are all in the SpiceDB schema; no Cedar (ADRs 028, 029). Revocations apply locally at commit; SpiceDB unreachable → uncached checks are denied. One runtime DB role; least-privilege per-context roles for human and tool readers (ADR 033) | Art. 25, 32 | CC6.1–6.3 | §164.312(a)(1) | IAM |
-| Authentication | **Kanidm** (OIDC; the desktop app is a public client with PKCE and a loopback redirect). Passkeys, password and TOTP live in Kanidm; people join by invite only. kizuna issues its own sessions: revocation in < 1 s; a user disabled in Kanidm loses access within 10 min. MFA enforced by Kanidm policy before real data (slice 16.1) | Art. 32 | CC6.1 | §164.312(d) | IAM |
+| Authentication | **ZITADEL** (OIDC; the desktop app is a public client with PKCE and a loopback redirect). Passkeys, password and TOTP live in ZITADEL; sign-up is open, workspaces are joined by invite. kizuna issues its own sessions: revocation in < 1 s; a user deactivated in ZITADEL loses access within 10 min. MFA enforced by ZITADEL policy before real data (slice 16.1) | Art. 32 | CC6.1 | §164.312(d) | IAM |
 | Audit logging | Append-only, hash-chained, WORM-anchored audit log. Every authz decision on sensitive actions is logged | Art. 30, 33 | CC7.2 | §164.312(b) | LOG |
 | Integrity | Hash chains, message edit history, signed releases | Art. 5(1)(f) | PI1 | §164.312(c)(1) | DSP |
 | Monitoring and alerting | OpenTelemetry, SLOs, security alerts (brute force, privilege changes, mass export) | Art. 33 (72 h) | CC7.2–7.4 | §164.308(a)(1)(ii)(D) | LOG, SEF |
@@ -511,7 +511,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 | Backup and recovery | **35 days of PITR** (pgBackRest WAL archive every ≤ 60 s, encrypted, to SeaweedFS), no monthly full backups. **Mandatory off-site copy** at a second provider (to be chosen). Wrapped DEKs restore with the data; SpiceDB is rebuilt from Postgres. OpenBao seal key, root token and recovery keys kept offline. **Quarterly restore drill**, the first before real data (slice 2.11) | Art. 32(1)(c) | A1.2–A1.3 | §164.308(a)(7) | BCR |
 | Change management | PR review, CI gates, signed artefacts, migration lint, staged rollout | (n/a) | CC8.1 | §164.308(a)(8) | CCC |
 | Vulnerability management | `cargo-audit`/`deny`/`vet`, SBOM (CycloneDX), image scanning, pen tests | Art. 32 | CC7.1 | §164.308(a)(1) | TVM |
-| Session security | Idle and absolute timeouts, device list, remote revoke, client cache wipe on revoke, re-check against Kanidm every 10 min | Art. 32 | CC6.1 | §164.312(a)(2)(iii) | IAM |
+| Session security | Idle and absolute timeouts, device list, remote revoke, client cache wipe on revoke, re-check against ZITADEL every 10 min | Art. 32 | CC6.1 | §164.312(a)(2)(iii) | IAM |
 
 Data residency is not part of v1. It comes with a second region (cells, ADR 014).
 
@@ -519,7 +519,7 @@ Data residency is not part of v1. It comes with a second region (cells, ADR 014)
 
 | Threat | Mitigation |
 |---|---|
-| Credential attacks | kizuna stores no credentials: passkeys, passwords and TOTP live in Kanidm, and MFA is enforced there before real data. Token-bucket rate limits per principal and per IP at the gateway. |
+| Credential attacks | kizuna stores no credentials: passkeys, passwords and TOTP live in ZITADEL, and MFA is enforced there before real data. Token-bucket rate limits per principal and per IP at the gateway. |
 | Session theft | 256-bit opaque tokens stored hashed. Bound to a device. Kept in the OS keychain. Rotated on privilege change. |
 | Privilege escalation via role edits | Role hierarchy enforced in application code: you cannot edit roles at or above your own. Audit plus admin alert. |
 | Stale permission after a revoke | Kick, ban, role removal and deny overwrites take effect in the local decision cache at commit, before SpiceDB has them; cached decisions are invalidated by SpiceDB Watch; anything uncached is denied while SpiceDB is unreachable. |
@@ -585,8 +585,8 @@ flowchart LR
 | Postgres message storage at very large scale | One cluster has limits (Database doc §8) | `MessageStore` port; **Citus** distributes the `messaging` tables by `channel_id` when the trigger metrics are hit (app-level sharding or Apache Cassandra remain fallbacks; ScyllaDB is no longer open source) |
 | Job system maturity | Apalis is 1.x, actively released and the most adopted Rust job library (~500k recent downloads), but younger than Oban | Slice 2.7 starts with a 2-day spike that measures Apalis + apalis-postgres against the acceptance tests (transactional push, crash rescue, cron). Everything sits behind our `JobQueue` port, with **Underway** and **graphile_worker** as fallbacks. Unique jobs, rate limits and the dashboard sit above the port, so a swap keeps every feature |
 | Small box (1 vCPU / 2 GB) | Every component competes for one core and 2 GB | Memory budget per component (Architecture §12.1), CPU-heavy work capped by semaphores, load shedding by priority, and the §1.4 targets checked in CI with a container limited to `--cpus=1 --memory=2g` |
-| Supporting-services host | OpenSearch (JVM), OpenObserve, Kanidm and SpiceDB need RAM the 2 GB app node doesn't have | They run on the Dokploy server (12 GB / 2 vCPU, ADR 016), off the hot path. If it is down, signed-in users keep chatting on cached decisions and keys; new sign-ins and search wait for it (§1.4; Architecture §10) |
-| Identity provider (Kanidm) | Its domain can never change (renaming invalidates every passkey); no self-registration | Hostnames fixed before the first enrolment (`idm-dev.bitbound.app`, `idm.bitbound.app`). Everything references our own `principal_id`; `external_identities` maps `(issuer, subject)`, and the `TokenVerifier` port keeps the IdP swappable (ADR 027) |
+| Supporting-services host | OpenSearch (JVM), OpenObserve, ZITADEL and SpiceDB need RAM the 2 GB app node doesn't have | They run on the Dokploy server (12 GB / 2 vCPU, ADR 016), off the hot path. If it is down, signed-in users keep chatting on cached decisions and keys; new sign-ins and search wait for it (§1.4; Architecture §10) |
+| Identity provider (ZITADEL) | Its domain can never change (passkeys are bound to it); open sign-up invites abuse (spam accounts); AGPL-3.0 | Sign-up abuse: email verification, rate limits, and ZITADEL's lockout policy before real users (slice 16.1). AGPL: run unmodified as a separate service. Hostnames fixed before the first sign-up (`idm-dev.bitbound.app`, `idm.bitbound.app`). Everything references our own `principal_id`; `external_identities` maps `(issuer, subject)`, and the `TokenVerifier` port keeps the IdP swappable (ADR 027) |
 | Authorization service (SpiceDB) | A second system to run; it can't share a transaction with Postgres | Postgres stays the authority; SpiceDB is fed by an authz outbox, reconciled nightly and rebuildable, so it needs no backup. Decisions are cached per (principal, channel); unreachable → uncached checks are denied (ADR 028) |
 | Mock drift | `MockBackend` encodes guesses that the server will contradict | One conformance suite runs on both backends; the backend swaps as a whole; Phase 10–19 mock screens are sketches (§6.1) |
 | OpenObserve licence | AGPL-3.0 | Approved by policy (principle 9); Kizuna is open source, so AGPL terms cost nothing. Telemetry is plain OTLP, so swapping to Quickwit (Apache-2.0) stays a configuration change |

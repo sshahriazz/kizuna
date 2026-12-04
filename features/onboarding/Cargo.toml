@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-feature-onboarding"
-description = "Client feature: choosing a server, signing in with Kanidm, joining by invite and the first workspace."
+description = "Client feature: choosing a server, signing in or creating an account at the identity server, joining by invite and the first workspace."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,8 +10,6 @@ publish.workspace = true
 gpui.workspace = true
 kizuna-client-core.workspace = true
 kizuna-ui-kit.workspace = true
-# The enrolment link as a QR code, to set up a passkey on a phone (slice 3.2).
-qrcode.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
