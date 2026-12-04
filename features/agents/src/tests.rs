@@ -172,7 +172,7 @@ fn a_custom_agent_is_checked_then_granted(cx: &mut TestAppContext) {
         Some("The URL must start with https://")
     );
     assert_eq!(focused(cx), "field:Endpoint URL");
-    key(cx, "cmd-a");
+    key(cx, "secondary-a");
     type_text(cx, "https://bots.example.com/hook");
     key(cx, "enter");
 

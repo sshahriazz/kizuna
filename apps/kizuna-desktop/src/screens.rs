@@ -299,7 +299,7 @@ mod navigation {
             let root = shell.read(cx).root_focus().clone();
             window.focus(&root, cx);
         });
-        cx.simulate_keystrokes("cmd-alt-o");
+        cx.simulate_keystrokes("secondary-alt-o");
         cx.run_until_parked();
         assert!(app.read_with(cx, |a, _| a.screen_picker_open()));
         cx.simulate_input("forum");

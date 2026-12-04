@@ -30,6 +30,8 @@ esac
 file_name="${name// /-}-$version-windows-$arch"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
+# Absolute: makensis resolves relative paths from the .nsi's folder.
+binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
 
 # makensis wants Windows paths in Git Bash.
 native() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }

@@ -185,7 +185,7 @@ fn the_profile_edits_and_saves(cx: &mut TestAppContext) {
 
     tab(cx);
     assert_eq!(focused(cx), "field:Display name");
-    key(cx, "cmd-a backspace");
+    key(cx, "secondary-a backspace");
     press(cx, "enter");
     assert!(!profile.read_with(cx, |v, _| v.saved()), "a name is needed");
     type_in(cx, "Ada O.");
@@ -478,7 +478,7 @@ fn keybindings_search_rebind_and_reset(cx: &mut TestAppContext) {
     back(cx);
     back(cx);
     assert_eq!(focused(cx), "field:Find a shortcut");
-    key(cx, "cmd-a backspace");
+    key(cx, "secondary-a backspace");
     assert_eq!(view.read_with(cx, |v, _| v.shown().len()), all);
 
     // Recording stops when focus goes elsewhere (a click on the navigation).

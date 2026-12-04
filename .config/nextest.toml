@@ -1,4 +1,4 @@
 # a11y_tree opens real windows on the main thread (macOS); it runs on its own
-# (`just a11y`, macOS CI job), not under nextest.
+# (`just a11y`, on a Mac), not under nextest.
 [profile.default]
 default-filter = "not binary(a11y_tree)"

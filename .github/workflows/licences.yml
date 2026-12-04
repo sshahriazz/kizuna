@@ -1,0 +1,54 @@
+name: Licences
+
+# Open-source-only policy (slice 0.5): licences, advisories, bans, sources;
+# the licence gate really blocks; embedded notices are current; every infra
+# image is registered. Only when dependencies or infra change, plus weekly
+# for new security advisories.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - "deny.toml"
+      - "about.toml"
+      - "deploy/**"
+      - "apps/*/licenses.json"
+      - "xtask/**"
+  pull_request:
+    paths:
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - "deny.toml"
+      - "about.toml"
+      - "deploy/**"
+      - "apps/*/licenses.json"
+      - "xtask/**"
+  schedule:
+    - cron: "17 5 * * 1" # Mondays
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  licences:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: licences
+      - uses: taiki-e/install-action@v2
+        with:
+          # cargo-about is pinned: its version is written into licenses.json.
+          tool: cargo-deny@0.22.2,cargo-about@0.9.3
+      - run: cargo fetch --locked
+      - run: cargo deny --log-level error check --all-features
+      - run: cargo xtask licence-gate-selftest
+      - run: cargo xtask licences --check
+      - run: cargo xtask check-infra-licences

@@ -436,7 +436,7 @@ fn kicked_members_leave_the_list(cx: &mut TestAppContext) {
     // You (the owner) can't be acted on.
     let search = members.read_with(cx, |m, cx| m.focus_handle(cx));
     cx.update(|window, cx| window.focus(&search, cx));
-    cx.simulate_keystrokes("cmd-a backspace");
+    cx.simulate_keystrokes("secondary-a backspace");
     type_in(cx, "ada");
     assert_eq!(
         members.read_with(cx, |m, _| m.active().map(|p| p.id)),

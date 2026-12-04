@@ -177,6 +177,13 @@ jobs:
         run: |
           KIZUNA_GIT_SHA=${KIZUNA_GIT_SHA::12} cargo build --locked --profile release-small \
             -p kizuna-desktop --no-default-features --target ${{ matrix.target }}
+      # The desktop budget from the justfile (`just size` checks the server's).
+      - name: Size budget (40 MB)
+        run: |
+          exe=target/${{ matrix.target }}/release-small/kizuna-desktop${{ matrix.platform == 'windows' && '.exe' || '' }}
+          bytes=$(wc -c <"$exe" | tr -d ' ')
+          echo "$exe: $((bytes / 1048576)) MB of 40" | tee -a "$GITHUB_STEP_SUMMARY"
+          ((bytes <= 40 * 1048576)) || { echo "::error::$exe is over the 40 MB budget"; exit 1; }
       - name: Package (macOS)
         if: matrix.platform == 'macos'
         env:

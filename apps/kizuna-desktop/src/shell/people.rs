@@ -294,7 +294,7 @@ mod tests {
         press(&view, cx, "enter");
         assert_eq!(press(&view, cx, "enter"), "field:Status");
         assert!(view.read_with(cx, |v, _| v.status_dialog_open()));
-        key(&view, cx, "cmd-a");
+        key(&view, cx, "secondary-a");
         cx.simulate_input("Lunch");
         key(&view, cx, "enter");
         assert!(view.read_with(cx, |v, _| !v.status_dialog_open()));
