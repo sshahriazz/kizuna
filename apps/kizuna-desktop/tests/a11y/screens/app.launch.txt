@@ -1,0 +1,10 @@
+Window "Kizuna"
+  Main "Kizuna" · focusable
+    Status "Taking longer than usual. Retry, work offline, or show details."
+    ProgressIndicator "Starting Kizuna"
+    Group "Taking longer than usual"
+      Heading "Taking longer than usual" · level 1
+      Label "Kizuna is still connecting to the server. Try again, or work offline with what's saved on this device; it keeps trying i…"
+      Button "Retry" · focusable
+      Button "Work offline" · focusable
+      Button "Details" · collapsed · focusable
