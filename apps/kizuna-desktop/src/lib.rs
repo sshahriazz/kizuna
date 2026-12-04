@@ -20,6 +20,7 @@ pub mod clipboard;
 /// The Developer menu: only in builds with `dev-tools` (not releases).
 #[cfg(feature = "dev-tools")]
 pub mod dev;
+pub mod launch;
 pub mod licences;
 pub mod logging;
 pub mod os_access;
@@ -943,8 +944,11 @@ pub fn init(cx: &mut App) {
 
 /// Starts the desktop application and blocks until it quits.
 /// `--gallery` opens the design-system Gallery instead of the shell,
-/// `--splash` the server status window, `--onboarding` starts signed out.
+/// `--splash` the server status window, `--onboarding` starts signed out,
+/// `--launch=<slow|stuck|offline>` simulates a hard start (slice 1.12).
 pub fn run() {
+    launch::mark_process_start();
+    let launch_outcome = launch::Outcome::from_args(std::env::args().skip(1));
     let gallery_only = std::env::args().skip(1).any(|a| a == "--gallery");
     let splash_only = std::env::args().skip(1).any(|a| a == "--splash");
     let signed_out = std::env::args().skip(1).any(|a| a == "--onboarding");
@@ -958,6 +962,9 @@ pub fn run() {
             std::process::exit(1);
         }
         init(cx);
+        if let Some(outcome) = launch_outcome {
+            launch::set_outcome(outcome, cx);
+        }
         os_access::install(cx);
         clipboard::install(cx);
         let missing = kizuna_ui_kit::fonts::missing_families(cx);
@@ -1045,8 +1052,8 @@ pub fn run() {
     });
 }
 
-/// The main window: the app shell (signed in) or onboarding, with pane
-/// sizes from the last run.
+/// The main window: the launch screen while the app gets ready, then the
+/// app shell (signed in) or onboarding, with pane sizes from the last run.
 ///
 /// # Errors
 /// If the window can't be opened.
@@ -1070,7 +1077,7 @@ pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
         log::warn!("no home folder: pane sizes won't be saved");
     }
     cx.open_window(options, move |window, cx| {
-        cx.new(|cx| app_view::AppView::new(prefs, signed_in, window, cx))
+        cx.new(|cx| app_view::AppView::launching(prefs, signed_in, window, cx))
     })?;
     Ok(())
 }
@@ -1113,6 +1120,9 @@ pub fn open_splash(cx: &mut App) -> gpui::Result<()> {
     })?;
     Ok(())
 }
+
+#[cfg(test)]
+mod launch_tests;
 
 #[cfg(test)]
 mod tests {

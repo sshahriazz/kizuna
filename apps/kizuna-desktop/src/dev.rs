@@ -16,6 +16,11 @@
 //!   cancelled in the browser, fails (can't reach the identity server, the
 //!   sign-in expired, the account is turned off) or never returns, so the
 //!   screen keeps waiting (`kizuna_feature_onboarding::set_sign_in_outcome`).
+//! - **Replay launch**: the launch screen again (slice 1.12), with the
+//!   connection normal, slow (2.5 s late), stuck (never connects: "Taking
+//!   longer than usual" after 5 s) or offline (the app opens at once).
+//!   Retry keeps the pick; `--launch=<slow|stuck|offline>` picks it at start
+//!   (`crate::launch::set_outcome`).
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
@@ -23,6 +28,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Window, actions, div, px,
 };
 use kizuna_feature_onboarding::{Failure, SignInOutcome, set_sign_in_outcome, sign_in_outcome};
+
+use crate::launch::{self, Outcome};
 use kizuna_session::{Network, Simulation};
 use kizuna_ui_kit::focus::Step;
 use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
@@ -78,9 +85,35 @@ actions!(
         /// The next sign-in finds the account turned off.
         SignInDisabled,
         /// The next sign-in never comes back from the browser.
-        SignInNeverReturns
+        SignInNeverReturns,
+        /// The launch screen again, connecting normally.
+        ReplayLaunchNormal,
+        /// The launch screen again, connecting 2.5 s late.
+        ReplayLaunchSlow,
+        /// The launch screen again, never connecting.
+        ReplayLaunchStuck,
+        /// The launch screen again, with no network.
+        ReplayLaunchOffline
     ]
 );
+
+/// The action that replays the launch with `outcome` (handled by the window).
+#[must_use]
+pub fn replay_launch_action(outcome: Outcome) -> Box<dyn gpui::Action> {
+    match outcome {
+        Outcome::Normal => Box::new(ReplayLaunchNormal),
+        Outcome::Slow => Box::new(ReplayLaunchSlow),
+        Outcome::Stuck => Box::new(ReplayLaunchStuck),
+        Outcome::Offline => Box::new(ReplayLaunchOffline),
+    }
+}
+
+/// The launch outcome named `id` in your menu (`dev:launch:<id>`).
+#[must_use]
+pub fn launch_pick(id: &str) -> Option<Outcome> {
+    let id = id.strip_prefix("dev:launch:")?;
+    Outcome::ALL.into_iter().find(|o| o.id() == id)
+}
 
 /// Applies `simulation` to the app's session.
 fn simulate(simulation: Simulation, cx: &mut App) {
@@ -200,6 +233,16 @@ pub fn menu() -> Menu {
                 ],
                 disabled: false,
             }),
+            OsMenuItem::submenu(Menu {
+                name: "Replay Launch".into(),
+                items: vec![
+                    OsMenuItem::action("Normal", ReplayLaunchNormal),
+                    OsMenuItem::action("Slow (2.5 s Late)", ReplayLaunchSlow),
+                    OsMenuItem::action("Stuck (Never Connects)", ReplayLaunchStuck),
+                    OsMenuItem::action("Offline", ReplayLaunchOffline),
+                ],
+                disabled: false,
+            }),
         ],
         disabled: false,
     }
@@ -212,6 +255,7 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
     let forced = screen::forced(cx);
     let network = kizuna_session::session(cx).map(|s| s.read(cx).network());
     let sign_in = sign_in_outcome(cx);
+    let launch_now = launch::outcome(cx);
     let mut states =
         vec![MenuItem::new("dev:state:follow", "Follow the connection").checked(forced.is_none())];
     states.extend(ScreenState::ALL.iter().map(|s| {
@@ -253,6 +297,18 @@ pub fn menu_items(cx: &App) -> Vec<MenuItem> {
                     .map(|o| {
                         MenuItem::new(format!("dev:sign-in:{}", o.id()), o.label())
                             .checked(sign_in == *o)
+                    })
+                    .collect(),
+            ),
+        MenuItem::new("dev:launch", "Replay launch")
+            .detail(launch_now.label())
+            .group(DEVELOPER)
+            .submenu(
+                Outcome::ALL
+                    .iter()
+                    .map(|o| {
+                        MenuItem::new(format!("dev:launch:{}", o.id()), o.label())
+                            .checked(launch_now == *o)
                     })
                     .collect(),
             ),

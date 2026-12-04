@@ -1998,6 +1998,16 @@ store = "SessionStore"
 purpose = "the SQLCipher cache of workspaces, channels, profiles, recent messages and sync cursors; opens the app instantly and offline; wiped on sign-out, revoke and erasure"
 
 [[local]]
+name = "LaunchProgress"
+store = "SessionStore"
+purpose = "the launch screen's steps (restore the session, connect, load workspaces): when each started and how long it took, and whether it is taking longer than usual (slice 1.12)"
+
+[[local]]
+name = "LaunchSimulation"
+store = "SessionStore"
+purpose = "Developer → Replay launch: the simulated connection at start (normal, slow, stuck, offline; mock backend only)"
+
+[[local]]
 name = "NetworkSimulation"
 store = "SessionStore"
 purpose = "Developer menu: simulated offline, latency, error rate, server restart (mock backend only)"

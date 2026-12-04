@@ -180,7 +180,10 @@ impl ShellView {
                     cx.emit(ShellEvent::GoToScreen);
                 } else {
                     #[cfg(feature = "dev-tools")]
-                    if crate::dev::pick(id, cx) {
+                    if let Some(outcome) = crate::dev::launch_pick(id) {
+                        // The window replays it (it owns the launch screen).
+                        window.dispatch_action(crate::dev::replay_launch_action(outcome), cx);
+                    } else if crate::dev::pick(id, cx) {
                         cx.notify();
                     }
                 }
