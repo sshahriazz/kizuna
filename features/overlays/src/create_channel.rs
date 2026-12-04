@@ -7,6 +7,12 @@
 //! Keys: the tabs (one tab stop: ← → switch), the name field (Enter
 //! submits), then for a channel the type (one tab stop: arrows choose), the
 //! category menu and the "Private channel" switch (Space).
+//!
+//! Kinds the server doesn't offer yet (Forum until 9.5, Announcement until
+//! 10.4, private channels until 5.2) are shown **"Coming soon"**: dimmed,
+//! announced as unavailable, never chosen; arrows and Tab pass over them
+//! (owner decision 2026-12-04). Live, the server announces what it offers
+//! (`ServerInfo.features`); the mock offers text channels only.
 
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
@@ -14,6 +20,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::*, px,
 };
 use kizuna_client_core::mock::{self as core, ChannelKind};
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::card::card;
 use kizuna_ui_kit::choice::{radio_mark, select_button, switch, tab_panel, tabs};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
@@ -66,6 +73,29 @@ pub const TYPES: [(ChannelKind, &str, &str); 3] = [
         "Only admins post; everyone reads and reacts.",
     ),
 ];
+
+/// Shown on a kind the server doesn't offer yet.
+pub const COMING_SOON: &str = "Coming soon";
+
+/// Whether channels of `kind` can be created yet (mock: text only; live: the
+/// kinds in `ServerInfo.features`).
+#[must_use]
+pub fn type_available(kind: ChannelKind) -> bool {
+    matches!(kind, ChannelKind::Text)
+}
+
+/// Whether private channels can be created yet (slice 5.2; mock: no).
+pub const PRIVATE_AVAILABLE: bool = false;
+
+/// The indexes into [`TYPES`] that can be chosen now, in order.
+fn available_types() -> Vec<usize> {
+    TYPES
+        .iter()
+        .enumerate()
+        .filter(|(_, (kind, ..))| type_available(*kind))
+        .map(|(i, _)| i)
+        .collect()
+}
 
 /// What was asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,7 +201,9 @@ pub struct CreateChannel {
     channel_name: Entity<TextEditor>,
     category_name: Entity<TextEditor>,
     channel_type: usize,
+    /// Arrows move over the available types only: roving index → [`TYPES`] index.
     types: RovingList,
+    type_ix: Vec<usize>,
     category: Option<&'static str>,
     category_button: FocusHandle,
     category_at: TriggerBounds,
@@ -233,24 +265,27 @@ impl CreateChannel {
             focus::name_with(&tabs.handle(i), || format!("tab:{}", k.label()), cx);
         }
         tabs.select(usize::from(kind == CreateKind::Category));
+        let type_ix = available_types();
         let types = RovingList::new(
-            TYPES
+            type_ix
                 .iter()
-                .map(|(_, label, _)| SharedString::from(*label))
+                .map(|&i| SharedString::from(TYPES[i].1))
                 .collect(),
             true,
             cx,
         );
-        for (i, (_, label, _)) in TYPES.iter().enumerate() {
-            focus::name_with(&types.handle(i), || format!("radio:{label}"), cx);
+        for (pos, &i) in type_ix.iter().enumerate() {
+            let label = TYPES[i].1;
+            focus::name_with(&types.handle(pos), || format!("radio:{label}"), cx);
         }
         Self {
             kind,
             tabs,
             channel_name,
             category_name,
-            channel_type: 0,
+            channel_type: type_ix.first().copied().unwrap_or(0),
             types,
+            type_ix,
             category: Some(core::CATEGORIES[0].name),
             category_button: cx.focus_handle().tab_stop(true),
             category_at: TriggerBounds::default(),
@@ -347,17 +382,21 @@ impl CreateChannel {
         cx.notify();
     }
 
+    /// Chooses `TYPES[ix]`; a kind that is coming soon can't be chosen.
     pub fn set_type(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if ix < TYPES.len() {
+        if let Some(pos) = self.type_ix.iter().position(|&i| i == ix) {
             self.channel_type = ix;
-            self.types.select(ix);
+            self.types.select(pos);
             cx.notify();
         }
     }
 
+    /// Private on or off; nothing while private channels are coming soon.
     pub fn toggle_private(&mut self, cx: &mut Context<Self>) {
-        self.private = !self.private;
-        cx.notify();
+        if PRIVATE_AVAILABLE {
+            self.private = !self.private;
+            cx.notify();
+        }
     }
 
     fn open_categories(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -397,25 +436,40 @@ impl CreateChannel {
             .enumerate()
             .map(|(i, (_, label, about))| {
                 let on = i == self.channel_type;
-                let handle = self.types.handle(i);
-                card(("channel-type", i), Role::RadioButton, *label)
+                let roving = self.type_ix.iter().position(|&t| t == i);
+                let base = card(("channel-type", i), Role::RadioButton, *label)
                     .checked(on)
                     .debug_selector(move || format!("type-{i}"))
-                    .focusable(&handle)
-                    .aria_description(*about)
                     .aria_position_in_set(i + 1)
                     .aria_size_of_set(TYPES.len())
                     .flex_row()
-                    .items_start()
-                    .on_click(cx.listener(move |v, _, _, cx| v.set_type(i, cx)))
-                    .child(radio_mark(on, &theme).mt(px(2.0)))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(text::strong(*label, &theme))
-                            .child(text::secondary(*about, &theme)),
-                    )
+                    .items_start();
+                let base = match roving {
+                    Some(pos) => base
+                        .focusable(&self.types.handle(pos))
+                        .aria_description(*about)
+                        .on_click(cx.listener(move |v, _, _, cx| v.set_type(i, cx))),
+                    // Coming soon: dimmed, out of the arrows and Tab, announced unavailable.
+                    None => base
+                        .disabled(true)
+                        .aria_description(format!("{about} {COMING_SOON}.")),
+                };
+                base.child(radio_mark(on, &theme).mt(px(2.0))).child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(space::S1_5))
+                                .child(text::strong(*label, &theme))
+                                .when(roving.is_none(), |d| {
+                                    d.child(badge::tag(COMING_SOON, Tone::Neutral, &theme))
+                                }),
+                        )
+                        .child(text::secondary(*about, &theme)),
+                )
             })
             .collect();
         let types = focus::roving(
@@ -429,7 +483,10 @@ impl CreateChannel {
                 .children(types),
             Axis::Both,
             |v: &mut Self| &mut v.types,
-            |v, ix, _, cx| v.set_type(ix, cx),
+            |v, pos, _, cx| {
+                let ix = v.type_ix.get(pos).copied().unwrap_or(0);
+                v.set_type(ix, cx);
+            },
             cx,
         );
         let preview = if name.is_empty() {
@@ -487,11 +544,14 @@ impl CreateChannel {
                             self.private,
                             &self.private_switch,
                         )
+                        .disabled(!PRIVATE_AVAILABLE)
                         .on_click(cx.listener(|v, _, _, cx| v.toggle_private(cx))),
                     )
                     .child(form::hint(
                         "channel-private-hint",
-                        if self.private {
+                        if !PRIVATE_AVAILABLE {
+                            "Private channels are coming soon. For now everyone in the workspace can find and join it."
+                        } else if self.private {
                             "Only people you add can see it or find it."
                         } else {
                             "Everyone in the workspace can find and join it."

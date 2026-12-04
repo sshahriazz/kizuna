@@ -204,7 +204,7 @@ CREATE TABLE identity.external_identities (
 
 **No credential tables.** ZITADEL holds passwords, passkeys and MFA, and later upstream corporate SSO; kizuna stores no credential, password hash or MFA secret. Bots and agents authenticate with `integration.api_tokens` (§5.11), not OIDC.
 
-**`principals.username` is our own handle**, unique per instance, and not derived from or keyed on the IdP's name (ZITADEL's `preferred_username` is the login name, e.g. an email address, and changes when the person changes it). At first login it is proposed from the local part of `preferred_username` (with a numeric suffix if taken), and the user can change it later. Changing it in kizuna does not touch ZITADEL, and a change in ZITADEL does not touch kizuna. `display_name` in `profiles` is prefilled from the ID token the same way.
+**`principals.username` is our own handle**, unique per instance, and not derived from or keyed on the IdP's name (ZITADEL's `preferred_username` is the login name, e.g. an email address, and changes when the person changes it). At first login it is proposed from the local part of `preferred_username` (with a numeric suffix if taken) and the person confirms or edits it once; **after that it is fixed** (owner decision 2026-12-04), so @mentions, links and audit records never point at a renamed handle. Only erasure replaces it. A change in ZITADEL does not touch it. `display_name` in `profiles` is prefilled from the ID token the same way and **changes freely**.
 
 **First login** creates the principal and the mapping in one transaction. Two devices signing in at once make one principal: the second transaction waits on the `(issuer, subject)` conflict, inserts nothing, rolls back and reads the winner's mapping.
 
@@ -231,6 +231,8 @@ CREATE TABLE identity.profiles (
   display_name      text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 64),
   avatar_asset_id   uuid  ,                    -- → media.attachments
   pronouns          text CHECK (char_length(pronouns) <= 32),
+  title             text CHECK (char_length(title) <= 64),        -- "Product designer", shown under the name
+  picture_colour    smallint CHECK (picture_colour BETWEEN 0 AND 15), -- the initials' colour (a palette index) until an avatar is uploaded
   timezone          text,                      -- IANA name
   key_id            uuid  ,                    -- → crypto.data_keys (personal scope)
   bio_ct            bytea,
@@ -260,6 +262,7 @@ CREATE TABLE identity.sessions (
   token_hash     bytea  NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32), -- SHA-256
   created_at     timestamptz NOT NULL DEFAULT now(),
   last_seen_at   timestamptz NOT NULL DEFAULT now(),
+  place          text,                         -- coarse "City, Country" from an open-licence IP-location DB (3.7); the IP is not stored here
   idle_expires_at     timestamptz NOT NULL,
   absolute_expires_at timestamptz NOT NULL,
   -- IdP re-check (ADR 027): the user is re-checked against ZITADEL every 10 min.
@@ -273,6 +276,18 @@ CREATE TABLE identity.sessions (
   revoke_reason  text CHECK (revoke_reason IN ('logout','user_revoked','admin_revoked','idp_revoked','erasure','expired','security'))
 );
 CREATE INDEX sessions_active_by_principal ON identity.sessions (principal_id) WHERE revoked_at IS NULL;
+
+-- Preferences that follow the person to every device (3.6; owner decision 2026-12-04):
+-- 'appearance' = theme, density, text size, accessibility, rebound keybindings;
+-- 'layout' = pane widths, collapsed sidebar, open right panel, collapsed categories and DMs.
+CREATE TABLE identity.user_preferences (
+  principal_id  uuid   NOT NULL REFERENCES identity.principals(id) ON DELETE CASCADE,
+  kind          text   NOT NULL CHECK (kind IN ('appearance','layout')),
+  value         jsonb  NOT NULL CHECK (pg_column_size(value) <= 16384),
+  version       bigint NOT NULL DEFAULT 1,     -- bumped per write; pushed with the event
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (principal_id, kind)
+);
 
 -- ───────────────────────────────────────────────────────────────────────────
 CREATE SCHEMA directory;
@@ -318,11 +333,18 @@ CREATE TABLE directory.invites (
   uses          integer NOT NULL DEFAULT 0,
   expires_at    timestamptz,
   revoked_at    timestamptz,
+  invitee_id    uuid,                         -- invite by username (4.7): a personal invite only this principal can accept
   created_at    timestamptz NOT NULL DEFAULT now(),
-  CHECK (max_uses IS NULL OR uses <= max_uses)
+  CHECK (max_uses IS NULL OR uses <= max_uses),
+  CHECK (invitee_id IS NULL OR max_uses = 1)
 );
 CREATE INDEX invites_by_ws ON directory.invites (workspace_id) WHERE revoked_at IS NULL;
+CREATE INDEX invites_by_invitee ON directory.invites (invitee_id) WHERE invitee_id IS NOT NULL AND revoked_at IS NULL;
 ```
+
+**`identity.user_preferences` is JSONB on purpose.** The keys are defined by the client (protobuf messages `Preferences` and `LayoutState` validate them), the rows are read and written whole by their one owner, and the server never queries inside them. A patch merges field by field (`value || $patch`), so two devices changing different settings don't overwrite each other.
+
+**Who may create workspaces** is a server setting, not a table: `[directory] workspace_creation = "admins"` (the default) or `"everyone"` in the server config; server admins hold the `kizuna_admin` role in ZITADEL (owner decision 2026-12-04).
 
 **Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A user deactivated in ZITADEL does not notify us, so:
 
@@ -382,7 +404,8 @@ CREATE INDEX overwrites_by_target ON access.channel_overwrites (workspace_id, ta
 CREATE TABLE access.bans (
   workspace_id  uuid   NOT NULL,
   principal_id  uuid   NOT NULL,
-  during        tstzrange NOT NULL,             -- [banned_at, expires_at) ; upper = NULL → permanent
+  during        tstzrange NOT NULL,             -- [banned_at, lifted_at) ; upper = NULL while in force. No duration:
+                                                -- bans are permanent until lifted; a timeout is the temporary sanction
   reason        text CHECK (char_length(reason) <= 512),
   banned_by     uuid   NOT NULL,
   lifted_by     uuid,
@@ -425,7 +448,7 @@ CREATE TABLE access.authz_outbox (
   subject_relation text,                     -- e.g. 'member' for role:<id>#member
   op               text   NOT NULL CHECK (op IN ('touch','delete')),
   caveat           jsonb,                    -- {"name": …, "context": {…}} for caveated relationships
-  expires_at       timestamptz,              -- expiring relationships: timeouts, temporary bans, agent grants
+  expires_at       timestamptz,              -- expiring relationships: timeouts, agent grants
   created_at       timestamptz NOT NULL DEFAULT now(),
   CHECK (op = 'delete' OR subject_id IS NOT NULL)
 );
@@ -450,7 +473,7 @@ CREATE TABLE access.authz_sync_state (
 3. **One relay** (woken in process after commit, polling every 1 s as a fallback) takes aggregates from `authz_heads_pending`, reads their rows in `aggregate_seq` order, and sends each `aggregate_seq` as one `WriteRelationships` call (so one Postgres transaction is one atomic SpiceDB write) with `TOUCH` / `DELETE`, which are idempotent, so a retry after a crash is safe. A `delete` with no `subject_id` (deleting a role with many members) uses `DeleteRelationships` with a filter instead. Then, in one Postgres transaction, it sets `applied_seq`, stores the returned ZedToken in `directory.workspaces.authz_zedtoken` (or `conversation.channels.authz_zedtoken` for workspace-less channels) and deletes the applied outbox rows.
 4. Checks after a change pass that ZedToken as `at_least_as_fresh`, so a user sees their own grant at once.
 5. The decision cache per (principal, channel) is invalidated by SpiceDB's Watch stream. Its resume point is `authz_sync_state.watch_revision`; if that revision is older than SpiceDB's garbage-collection window, Watch cannot resume, so the node drops its whole decision cache and starts watching from now.
-6. Expiring relationships (timeouts, temporary bans, agent grants) use SpiceDB's expiring relationships (`use expiration` in the schema, `expires_at` here).
+6. Expiring relationships (timeouts, agent grants) use SpiceDB's expiring relationships (`use expiration` in the schema, `expires_at` here).
 7. The nightly reconcile and `rebuild_spicedb` jobs (§10.3) repair drift and rebuild SpiceDB from these tables. SpiceDB's own Postgres is therefore not backed up.
 
 **Cleanup rules, in the same transaction as the change:**
@@ -704,6 +727,15 @@ CREATE TABLE messaging.scheduled_messages (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX scheduled_by_author ON messaging.scheduled_messages (author_id, send_at) WHERE status = 'scheduled';
+
+-- Workspace Overview's "Messages this week" (4.6): daily counts, added in batches by the
+-- messaging consumer from `message_posted` outbox events, never in the send transaction.
+CREATE TABLE messaging.workspace_activity_daily (
+  workspace_id  uuid   NOT NULL,
+  day           date   NOT NULL,               -- UTC
+  messages      bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (workspace_id, day)
+);
 ```
 
 **Why `messages` is hash-partitioned by `channel_id`.** History pages on `(channel_id, seq)`, which must be unique, and Postgres only allows a unique constraint on a partitioned table if it contains the partition key. Range partitioning by `id` would make that impossible. Hash on `channel_id` keeps both `(channel_id, seq)` and `(channel_id, id)` unique, every hot query names `channel_id` so it touches one partition, and the 16 partitions exist from the first migration, so no maintenance job has to create them and no insert can fail for a missing partition (hash partitioning has no DEFAULT partition and needs none). Each partition's indexes and vacuum stay about 1/16 of the table. It is also the column Citus would distribute by (§8). The cost: retention can no longer drop whole partitions (it is a batched delete per policy anyway, §11.3), and scans by author touch all 16 partitions (batch jobs only). The partition count can only change by rewriting the table, so 16 is fixed now (about 7–18 GB per partition per year at the design point, estimate).
@@ -808,6 +840,7 @@ CREATE TABLE readstate.notification_prefs (
   level         text NOT NULL CHECK (level IN ('all','mentions','none')),
   muted_until   timestamptz,
   dnd_schedule  jsonb,                          -- {"tz":"Asia/Dhaka","days":[1..5],"from":"22:00","to":"08:00"}
+  email_digest  text CHECK (email_digest IN ('never','daily','weekly')),  -- global row only (13.4)
   PRIMARY KEY (principal_id, scope_kind, scope_id)
 );
 
@@ -1041,6 +1074,9 @@ CREATE TABLE audit.events (
   target_kind   text,
   target_id     uuid  ,
   outcome       smallint    NOT NULL,          -- 0 success · 1 denied · 2 error
+  source        text        NOT NULL DEFAULT 'kizuna' CHECK (source IN ('kizuna','idp')),
+                                               -- idp: read from ZITADEL's event API (sign-ins, failed sign-ins,
+                                               -- passkey and password changes; 3.5), idempotent on ZITADEL's event id
   ip            inet,                          -- scrubbed to NULL after 90 days
   user_agent    text,
   request_id    uuid,
@@ -1474,6 +1510,7 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 | principal display cache | gateway | `identity` events | render names and avatars in events without lookups |
 | OpenSearch indices | search | `EVT_MESSAGING`, `EVT_MEDIA`, `EVT_DIRECTORY` (outbox subjects until JetStream) | full-text search, people and channel typeahead |
 | notification inbox, direct mention counts | readstate | `messaging` events | mentions and replies (`@everyone` / `@role` are computed on read, §5.6) |
+| `messaging.workspace_activity_daily` | messaging | `message_posted` outbox events, batched | Overview's "Messages this week" (no content, no consent needed: a count shown to the workspace's admins) |
 
 ### 10.2 Analytics (Phase 15+)
 
@@ -1588,6 +1625,7 @@ The `retention_sweep` job (cron, daily, `compliance` queue) works like this:
 | identity.principals | Confidential | n/a | account lifetime | ✓ | username → `erased.<id>`, status `erased` |
 | identity.external_identities | Confidential (issuer, subject) | n/a | account lifetime | ✓ | delete |
 | identity.profiles | Confidential / Restricted | bio, status text | account lifetime | ✓ | wipe |
+| identity.user_preferences | Internal | n/a | account lifetime | ✓ | delete |
 | identity.devices / sessions | Confidential / Restricted (refresh token) | IdP refresh token (token itself hashed) | 90 days after last use | ✓ (without tokens) | delete |
 | directory.members | Confidential | n/a | membership + 30 days | ✓ | delete nickname, status `left` |
 | access.* (incl. `authz_outbox`, deleted once applied) | Internal | n/a | lifetime of the workspace | ✓ (own roles) | delete member rows (+ SpiceDB deletes through the outbox) |
@@ -1659,17 +1697,17 @@ CREATE TABLE settings       (key TEXT PRIMARY KEY, value BLOB);
 |---|---|
 | 0 | `public` helpers (`uuidv7_floor`, `uuid_nil`), `btree_gist` extension, roles. Requires PostgreSQL ≥ 18 (startup check) |
 | 2 | `infra.outbox`, `infra.consumer_cursors`, `infra.idempotency` (one each, ADR 033), `audit.events` skeleton. `jobs.*` (+ apalis-postgres schema) arrive with the first job (7.5 or 11.2) |
-| 3 | `identity.principals`, `profiles`, `external_identities`, `devices`, `sessions` (ZITADEL sign-in, ADR 027); `crypto.data_keys` (personal scope); `audit.anchors` |
-| 4 | `directory.*`; `access.authz_heads`, `access.authz_outbox`, `access.authz_sync_state` and the `@everyone` role (SpiceDB from day one, ADR 028) |
+| 3 | `identity.principals`, `profiles`, `external_identities`, `devices`, `sessions` (ZITADEL sign-in, ADR 027); `crypto.data_keys` (personal scope); `audit.anchors`; `identity.user_preferences` (3.6); `sessions.place` (3.7) |
+| 4 | `directory.*` (`invites.invitee_id` with 4.7); `access.authz_heads`, `access.authz_outbox`, `access.authz_sync_state` and the `@everyone` role (SpiceDB from day one, ADR 028) |
 | 5 | `conversation.categories`, `conversation.channels`, `conversation.channel_members` |
-| 6 | `messaging.channel_heads`, `messaging.messages` (16 hash partitions), `messaging.channel_events`; `crypto.data_keys` workspace-author scope (encryption from the first stored message) |
+| 6 | `messaging.channel_heads`, `messaging.messages` (16 hash partitions), `messaging.channel_events`, `messaging.workspace_activity_daily` (used by 4.6, which comes after 6.1 in delivery order); `crypto.data_keys` workspace-author scope (encryption from the first stored message) |
 | 7 | `messaging.message_revisions`, `reactions`, `pins`, `saved_items`, `scheduled_messages` |
 | 8 | `readstate.read_states` |
 | 9 | `conversation.dm_pairs`, `forum_tags`, `thread_tags` |
 | 10 | the rest of `access.*` (role editor, `member_roles`, overwrites, bans, timeouts) |
 | 11 | `media.*` |
 | 12 | OpenSearch indices (`kizuna-messages-v1`, `-files-v1`, `-people-v1`, `-channels-v1`); JetStream streams (§9.2) and `infra.inbox` |
-| 13 | `readstate.notification_prefs`, `readstate.notifications` |
+| 13 | `readstate.notification_prefs` (`email_digest` with 13.4), `readstate.notifications` |
 | 14 | `compliance.*` (incl. `erasure_ledger`) |
 | 15 | `analytics` aggregates; Citus distribution only if ever needed |
 | 16 | no credential tables: passkeys, passwords, MFA and corporate SSO live in ZITADEL (ADR 027) |

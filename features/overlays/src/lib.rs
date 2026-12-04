@@ -25,8 +25,9 @@ mod search;
 
 pub use confirm::{CANCEL, Confirm, ConfirmView, confirm_dialog};
 pub use create_channel::{
-    CATEGORY_MAX, CreateChannel, CreateEvent, CreateKind, Created, NAME_MAX, TYPES, category_error,
-    category_rules, channel_error, channel_rules,
+    CATEGORY_MAX, COMING_SOON, CreateChannel, CreateEvent, CreateKind, Created, NAME_MAX,
+    PRIVATE_AVAILABLE, TYPES, category_error, category_rules, channel_error, channel_rules,
+    type_available,
 };
 pub use emoji::{COLUMNS, EmojiEvent, EmojiPicker, EmojiRowDown, EmojiRowUp, GRID, recent};
 pub use invite::{Expiry, InviteEvent, InviteForm, MaxUses};

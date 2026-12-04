@@ -10,7 +10,7 @@
 #   [[event]]    an ENTITY-level push from the server; updates exactly one entity (so one store)
 #   [[query]]    fetches pages of entities into the same stores events feed
 #   [[endpoint]] out-of-band HTTP(S): sign-in, invite redemption, uploads and downloads, health
-#   [[local]]    client-only state, never sent to the server
+#   [[local]]    client-only state, never sent to the server (what stays on this device)
 #
 # `slice` is the ROADMAP slice that INTRODUCES the entry: the earliest slice, in the ROADMAP's
 # delivery order, whose items need it. Later slices reuse it and may extend it (see `notes`).
@@ -126,8 +126,8 @@ notes = "Added to §6.1 for Phases 18-19. One store, so the workspace Agents pag
 
 [[store]]
 name = "PrefsStore"
-purpose = "client-only preferences, kept on this device"
-notes = "Added to §6.1. Everything here is local; anything that must follow the user to other devices becomes an entity instead."
+purpose = "the person's preferences: appearance, accessibility, keybindings and layout (synced to every device they use), plus state that stays on this device"
+notes = "Added to §6.1. Preferences and LayoutState are entities (identity, 3.6; owner decision 2026-12-04: they follow the person); the rest is local. Before sign-in the last synced values come from the LocalCache."
 
 # ── Entities ──────────────────────────────────────────────────────────────
 
@@ -136,9 +136,9 @@ name = "ServerInfo"
 context = "infra"
 store = "SessionStore"
 slice = "2.2"
-fields = ["protocol_version", "min_client_version", "release_url", "heartbeat_interval_ms", "limits"]
+fields = ["protocol_version", "min_client_version", "release_url", "heartbeat_interval_ms", "limits", "features"]
 protocol = true
-notes = "From Welcome. Drives the 'Update to X' screen (2.2) and Diagnostics' negotiated version; neither is in the mock yet."
+notes = "From Welcome. Drives the 'Update to X' screen (2.2) and Diagnostics' negotiated version; neither is in the mock yet. features: what this server offers so far, e.g. the channel kinds (forum from 9.5, announcement from 10.4) and private channels (5.2); the create modal shows the rest as 'Coming soon' (owner decision 2026-12-04)."
 
 [[entity]]
 name = "Session"
@@ -146,7 +146,7 @@ context = "identity"
 store = "SessionStore"
 slice = "3.1"
 fields = ["id", "principal_id", "device_id", "device_name", "platform", "app_version", "place", "created_at", "last_seen_at", "is_current", "revoked_at", "revoke_reason"]
-notes = "Device fields are folded in (identity.devices). 'place' (city, country) is shown by the mock but not in identity.sessions: needs a coarse GeoIP or dropping. The sessions list arrives at 3.3."
+notes = "Device fields are folded in (identity.devices). 'place' (city, country) comes from an open-licence IP-location database at sign-in and when the IP changes (3.7); the IP itself is not stored on the session. The sessions list arrives at 3.3."
 
 [[entity]]
 name = "Profile"
@@ -154,7 +154,23 @@ context = "identity"
 store = "PeopleStore"
 slice = "3.1"
 fields = ["principal_id", "kind", "username", "display_name", "avatar_asset_id", "picture_colour", "pronouns", "title", "timezone", "status_emoji", "status_text", "status_expires_at"]
-notes = "First sign-in creates it (display name from the ID token). Editing at 3.4; status at 8.4; avatar upload at 11.5. 'title' and 'picture_colour' are shown by the mock but missing from identity.profiles."
+notes = "First sign-in creates it (display name from the ID token). Editing at 3.4 (display name, pronouns, title, time zone, picture colour); status at 8.4; avatar upload at 11.5. username is fixed once chosen; display_name changes freely (owner decision 2026-12-04)."
+
+[[entity]]
+name = "Preferences"
+context = "identity"
+store = "PrefsStore"
+slice = "3.6"
+fields = ["theme", "density", "text_size_percent", "reduce_motion", "focus_rings", "underline_links", "increase_contrast", "announce_new_messages", "keybindings", "version"]
+notes = "Appearance, accessibility and rebound shortcuts; one row per person, synced to every device (owner decision 2026-12-04). theme: system / light / dark / high contrast; text size 90-130 %; keybindings only what differs from the defaults."
+
+[[entity]]
+name = "LayoutState"
+context = "identity"
+store = "PrefsStore"
+slice = "3.6"
+fields = ["sidebar_width", "right_panel_width", "sidebar_collapsed", "right_panel_open", "collapsed_category_ids", "dms_collapsed", "version"]
+notes = "Synced to every device (owner decision 2026-12-04); collapsed categories persist. Window position and size stay on the device."
 
 [[entity]]
 name = "Presence"
@@ -178,7 +194,23 @@ context = "directory"
 store = "WorkspaceStore"
 slice = "4.1"
 fields = ["workspace_id", "principal_id", "nickname", "status", "joined_at", "rail_position"]
-notes = "rail_position is meaningful on the session's own rows only (4.4)."
+notes = "rail_position is meaningful on the session's own rows only (4.4). It is the one owner of rail order, synced across devices (owner decision 2026-12-04); the mock's rail-order.json goes."
+
+[[entity]]
+name = "InstancePolicy"
+context = "directory"
+store = "WorkspaceStore"
+slice = "4.1"
+fields = ["workspace_creation", "may_create_workspaces"]
+notes = "Server-level settings that shape the workspace screens. workspace_creation: admins (default) or everyone, from the server config; may_create_workspaces: whether this session may (server admins hold the kizuna_admin role in ZITADEL). Owner decision 2026-12-04."
+
+[[entity]]
+name = "WorkspaceStats"
+context = "messaging"
+store = "WorkspaceStore"
+slice = "4.6"
+fields = ["workspace_id", "messages_this_week", "as_of"]
+notes = "Overview's 'Messages this week': the last 7 days of messages posted, from daily counts the server keeps (messaging.workspace_activity_daily); never counted on the client."
 
 [[entity]]
 name = "Invite"
@@ -186,7 +218,7 @@ context = "directory"
 store = "WorkspaceStore"
 slice = "4.2"
 fields = ["code", "workspace_id", "channel_id", "created_by", "max_uses", "uses", "expires_at", "revoked_at", "created_at", "invitee_id"]
-notes = "invitee_id only for the mock's invite-by-username (an owner decision; not in directory.invites)."
+notes = "invitee_id: set by invite by username (4.7), a personal invite for one person on the server; NULL for a link invite."
 
 [[entity]]
 name = "Role"
@@ -215,8 +247,8 @@ name = "Ban"
 context = "access"
 store = "AccessStore"
 slice = "10.4"
-fields = ["workspace_id", "principal_id", "reason", "banned_by", "banned_at", "expires_at", "deleted_messages_window"]
-notes = "The mock has no ban duration (permanent until lifted); the schema allows one."
+fields = ["workspace_id", "principal_id", "reason", "banned_by", "banned_at", "deleted_messages_window"]
+notes = "Bans are permanent until lifted (owner decision 2026-12-04); a time-limited sanction is a Timeout."
 
 [[entity]]
 name = "Timeout"
@@ -355,15 +387,15 @@ context = "readstate"
 store = "NotificationStore"
 slice = "13.3"
 fields = ["scope_kind", "scope_id", "level", "muted_until", "dnd_schedule", "email_digest"]
-notes = "Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (Never/Daily/Weekly) is in the mock but not in readstate.notification_prefs; the mock has no per-workspace level."
+notes = "Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (never / daily / weekly) on the global row, sent from 13.4. The mock has no per-workspace level."
 
 [[entity]]
 name = "AuditEntry"
 context = "audit"
 store = "ComplianceStore"
 slice = "3.5"
-fields = ["id", "occurred_at", "actor_id", "actor_kind", "on_behalf_of", "grant_id", "workspace_id", "action", "target_kind", "target_id", "outcome", "changes", "device", "place", "chain_verified"]
-notes = "One entity for security activity (own events, 3.5), the workspace audit log (10.5) and the agent activity feed (19.5)."
+fields = ["id", "occurred_at", "actor_id", "actor_kind", "on_behalf_of", "grant_id", "workspace_id", "action", "target_kind", "target_id", "outcome", "changes", "device", "place", "source", "chain_verified"]
+notes = "One entity for security activity (own events, 3.5), the workspace audit log (10.5) and the agent activity feed (19.5). source: kizuna, or idp for what happened at ZITADEL (sign-ins, failed sign-ins, passkey and password changes), read from ZITADEL's event API by kizuna's service user and written into the audit log (3.5; owner decision 2026-12-04)."
 
 [[entity]]
 name = "DataRequest"
@@ -406,9 +438,9 @@ notes = "No table in docs/03 yet (an export job with an audit record)."
 name = "Integration"
 context = "integration"
 store = "IntegrationStore"
-slice = "19.1"
+slice = "18.1"
 fields = ["id", "workspace_id", "kind", "name", "channel_id", "enabled", "created_by", "created_at"]
-notes = "Webhooks and bots (Phase 18, not sliced: see the report). The webhook URL with its secret is returned once, in the create reply, never stored client-side."
+notes = "kind: webhook (18.1) or bot (18.2). A webhook's URL with its secret, and a bot's token, are returned once, in the create reply, never stored client-side."
 
 [[entity]]
 name = "Agent"
@@ -516,8 +548,8 @@ name = "channel_member_count"
 store = "ChannelStore"
 inputs = ["Channel"]
 slice = "5.1"
-definition = "Channel.member_count: for a public channel the workspace members who can view it, for a private channel, DM or group DM its participants; not shown for a 1:1 DM"
-notes = "What 'members' of a public channel means is an owner decision (see the report)."
+definition = "Channel.member_count, maintained by the server: for a public channel everyone who can see it (Discord-style: the workspace members its permissions let view it), for a private channel, DM or group DM its participants; not shown for a 1:1 DM"
+notes = "Owner decision 2026-12-04: Discord-style. Recomputed by the server when members join or leave and when roles or overwrites change who can view the channel; the client never counts."
 
 [[derived]]
 name = "conversation_title"
@@ -581,7 +613,7 @@ store = "ReadStateStore"
 inputs = ["ReadState"]
 slice = "8.3"
 definition = "ReadState.mention_count: direct @mentions and replies to the session (7.2, 7.4), @everyone/@role counted on read (7.4), and in DMs and group DMs every new message from someone else (9.1)"
-notes = "The counter exists from 8.3 but stays 0 for channels until mentions are parsed (7.4) and replies exist (7.2): see the ordering conflicts in the report."
+notes = "The counter arrives at 8.3; replies (7.2) and parsed mentions (7.4) come before it in Milestone B, so it counts them from the start."
 
 [[derived]]
 name = "workspace_unread"
@@ -594,7 +626,7 @@ definition = "any channel of the workspace is channel_unread and (from 13.3) not
 name = "workspace_mention_count"
 store = "ReadStateStore"
 inputs = ["channel_mention_count", "Channel"]
-slice = "7.4"
+slice = "8.3"
 definition = "sum of channel_mention_count over the workspace's channels and their threads (DMs belong to no workspace)"
 
 [[derived]]
@@ -666,7 +698,25 @@ slice = "3.4"
 changes = ["Profile"]
 emits = ["identity.profile_updated"]
 idempotent = true
-notes = "display_name, pronouns, title, timezone, picture colour; avatar upload from 11.5."
+notes = "display_name, pronouns, title, timezone, picture colour; avatar upload from 11.5. Not the username: it is fixed once chosen."
+
+[[command]]
+name = "identity.update_preferences"
+context = "identity"
+slice = "3.6"
+changes = ["Preferences"]
+emits = ["identity.preferences_updated"]
+idempotent = true
+notes = "A partial patch (only the fields changed), field-level last writer wins; applied at once on this device, pushed to the person's other sessions."
+
+[[command]]
+name = "identity.update_layout"
+context = "identity"
+slice = "3.6"
+changes = ["LayoutState"]
+emits = ["identity.layout_updated"]
+idempotent = true
+notes = "A partial patch, sent debounced (a drag sends once it ends); field-level last writer wins."
 
 [[command]]
 name = "identity.set_presence"
@@ -741,11 +791,11 @@ idempotent = true
 [[command]]
 name = "directory.invite_members"
 context = "directory"
-slice = "4.2"
+slice = "4.7"
 changes = ["Invite"]
 emits = ["directory.invite_created"]
 idempotent = true
-notes = "The invite modal's 'invite by username' (people on the server not in the workspace). Not in any ROADMAP slice or table; an owner decision (recommended: drop)."
+notes = "The invite modal's 'invite by username': personal invites to people on the server who aren't in the workspace (4.7; owner decision 2026-12-04: kept). Each invitee gets it in their Inbox."
 
 [[command]]
 name = "directory.reorder_workspaces"
@@ -848,7 +898,7 @@ slice = "10.4"
 changes = ["Ban", "Member"]
 emits = ["access.member_banned", "directory.member_left", "messaging.message_deleted", "access.permissions_changed"]
 idempotent = true
-notes = "Optional reason; delete their messages from the last hour / 24 h / 7 days / none."
+notes = "Permanent until unbanned (no duration; a timeout is the temporary sanction). Optional reason; delete their messages from the last hour / 24 h / 7 days / none."
 
 [[command]]
 name = "access.unban_member"
@@ -873,7 +923,7 @@ slice = "5.1"
 changes = ["Channel"]
 emits = ["conversation.channel_created"]
 idempotent = true
-notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2). The mock has no topic field."
+notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2); kinds the server doesn't offer yet (ServerInfo.features) are refused. The mock has no topic field."
 
 [[command]]
 name = "conversation.create_category"
@@ -1127,16 +1177,25 @@ notes = "date range, custodians, channels, format (JSON, EML, PDF)."
 [[command]]
 name = "integration.create_webhook"
 context = "integration"
-slice = "19.1"
+slice = "18.1"
 changes = ["Integration"]
 emits = ["integration.integration_updated"]
 idempotent = true
-notes = "Phase 18 is not sliced: see the report. The reply carries the secret URL, shown once."
+notes = "name, channel. The reply carries the secret URL, shown once."
+
+[[command]]
+name = "integration.create_bot"
+context = "integration"
+slice = "18.2"
+changes = ["Integration", "Profile"]
+emits = ["integration.integration_updated", "identity.profile_updated"]
+idempotent = true
+notes = "name and scopes; creates a bot principal (Profile kind bot) and its scoped token, which the reply carries, shown once."
 
 [[command]]
 name = "integration.set_integration_enabled"
 context = "integration"
-slice = "19.1"
+slice = "18.1"
 changes = ["Integration"]
 emits = ["integration.integration_updated"]
 idempotent = true
@@ -1144,7 +1203,7 @@ idempotent = true
 [[command]]
 name = "integration.remove_integration"
 context = "integration"
-slice = "19.1"
+slice = "18.1"
 changes = ["Integration"]
 emits = ["integration.integration_updated"]
 idempotent = true
@@ -1205,6 +1264,20 @@ name = "identity.profile_updated"
 context = "identity"
 slice = "3.4"
 updates = "Profile"
+
+[[event]]
+name = "identity.preferences_updated"
+context = "identity"
+slice = "3.6"
+updates = "Preferences"
+notes = "Pushed on user:{me} to the person's other sessions."
+
+[[event]]
+name = "identity.layout_updated"
+context = "identity"
+slice = "3.6"
+updates = "LayoutState"
+notes = "Pushed on user:{me} to the person's other sessions."
 
 [[event]]
 name = "identity.presence_changed"
@@ -1518,7 +1591,7 @@ notes = "Progress, then ready."
 [[event]]
 name = "integration.integration_updated"
 context = "integration"
-slice = "19.1"
+slice = "18.1"
 updates = "Integration"
 
 [[event]]
@@ -1571,12 +1644,20 @@ returns = ["Session"]
 paging = "none (all active sessions)"
 
 [[query]]
+name = "identity.fetch_preferences"
+context = "identity"
+slice = "3.6"
+returns = ["Preferences", "LayoutState"]
+paging = "none (the person's own two rows)"
+notes = "After sign-in and on resync; the LocalCache keeps the last values so the app opens with them."
+
+[[query]]
 name = "identity.search_people"
 context = "identity"
-slice = "4.2"
+slice = "4.7"
 returns = ["Profile"]
 paging = "first N matches by username or name"
-notes = "Server-wide people search for the invite modal's 'invite by username'. Exposes who is on the server; an owner decision (recommended: drop with directory.invite_members)."
+notes = "Server-wide people search for the invite modal's 'invite by username' (4.7; owner decision 2026-12-04: kept). Matches username prefix and display name; rate limited per session; returns profiles only (no email, no memberships)."
 
 [[query]]
 name = "audit.fetch_audit_events"
@@ -1584,7 +1665,7 @@ context = "audit"
 slice = "3.5"
 returns = ["AuditEntry"]
 paging = "by occurred_at, newest first, cursor"
-notes = "Scope: my own security events (3.5), a workspace's log with actor / action / date filters (10.5), agent actions (19.5). One query, three screens."
+notes = "Scope: my own security events (3.5, kizuna's and ZITADEL's), a workspace's log with actor / action / date filters (10.5), agent actions (19.5). One query, three screens."
 
 [[query]]
 name = "access.fetch_roles"
@@ -1597,8 +1678,15 @@ paging = "none (a workspace's roles); assignments for the requested members"
 name = "directory.fetch_my_workspaces"
 context = "directory"
 slice = "4.1"
-returns = ["Workspace", "Member"]
+returns = ["Workspace", "Member", "InstancePolicy"]
 paging = "none"
+
+[[query]]
+name = "messaging.fetch_workspace_stats"
+context = "messaging"
+slice = "4.6"
+returns = ["WorkspaceStats"]
+paging = "none (one workspace)"
 
 [[query]]
 name = "directory.fetch_invites"
@@ -1610,10 +1698,10 @@ paging = "none (a workspace's live invites)"
 [[query]]
 name = "directory.fetch_members"
 context = "directory"
-slice = "9.1"
+slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "One query for the member list, admin members, the new DM picker, @mention autocomplete, overwrite / custodian pickers and search's From filter. Introduced by the DM picker (9.1, Milestone B), reused by 4.3."
+notes = "One query for the member list, admin members, the new DM picker, @mention autocomplete, overwrite / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
 
 [[query]]
 name = "conversation.fetch_channels"
@@ -1799,7 +1887,7 @@ paging = "newest first"
 [[query]]
 name = "integration.fetch_integrations"
 context = "integration"
-slice = "19.1"
+slice = "18.1"
 returns = ["Integration"]
 paging = "none (per workspace)"
 
@@ -1928,31 +2016,6 @@ purpose = "files attached in the composer: name, size, progress, cancel / remove
 name = "KnownServers"
 store = "PrefsStore"
 purpose = "the servers added in the server picker and the one chosen"
-
-[[local]]
-name = "PaneSizes"
-store = "PrefsStore"
-purpose = "sidebar and right panel widths, collapsed sidebar, right panel open; kept between runs (shell-main.json)"
-
-[[local]]
-name = "CollapsedSections"
-store = "PrefsStore"
-purpose = "which sidebar categories and the Direct messages header are collapsed (not kept between runs today)"
-
-[[local]]
-name = "AppearancePrefs"
-store = "PrefsStore"
-purpose = "theme (system / light / dark / high contrast), density, text size 90-130 % (not kept between runs today)"
-
-[[local]]
-name = "AccessibilityPrefs"
-store = "PrefsStore"
-purpose = "reduce motion, always show focus rings, underline links, increase contrast, announce new messages (not kept between runs today)"
-
-[[local]]
-name = "KeyBindings"
-store = "PrefsStore"
-purpose = "rebound shortcuts (not kept between runs today)"
 
 [[local]]
 name = "EmojiPrefs"

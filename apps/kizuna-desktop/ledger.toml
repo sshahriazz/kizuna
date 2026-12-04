@@ -99,12 +99,12 @@ notes = "After accepting: Create an account or Sign in (the sign-in screen's bro
 [[item]]
 key = "First-run \"create or join workspace\""
 slice = "4.2"
-reads = ["Workspace"]
+reads = ["Workspace", "InstancePolicy"]
 sends = ["directory.create_workspace", "directory.accept_invite"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Mock: Create (workspace name ≤ 64; 'Only admins can create workspaces on this server' as the denied state) and Join with an invite. Create is real at 4.1, join at 4.2. Who may create workspaces is an owner decision."
+notes = "Mock: Create (workspace name ≤ 64; 'Only admins can create workspaces on this server' as the denied state) and Join with an invite. Create is real at 4.1, join at 4.2. Who may create workspaces is a server setting, admins only by default (InstancePolicy; owner decision 2026-12-04)."
 
 # ── Shell ─────────────────────────────────────────────────────────────────
 
@@ -140,13 +140,13 @@ notes = "Mock: Workspace.unread stored as a flag; becomes derived. Muted channel
 
 [[item]]
 key = "Workspace rail › mention badge"
-slice = "7.4"
+slice = "8.3"
 reads = ["Workspace", "workspace_mention_count"]
 sends = []
 queries = ["readstate.fetch_read_states"]
 endpoints = []
 status = "mock"
-notes = "ROADMAP names mention badges in 8.3, but channel mentions only exist from 7.4 (parsing) and 7.2 (replies): see ordering conflicts. Mock: Workspace.mentions stored as a number."
+notes = "Mention badges at 8.3; replies (7.2) and parsed mentions (7.4) come before it in Milestone B, so the count is right from the start. Mock: Workspace.mentions stored as a number."
 
 [[item]]
 key = "Workspace rail › drag to reorder"
@@ -156,17 +156,17 @@ sends = ["directory.reorder_workspaces"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Drag or ⌥⇧↑ / ⌥⇧↓. Kept locally today (rail-order.json); 4.4 syncs it across devices, and the local file goes."
+notes = "Drag or ⌥⇧↑ / ⌥⇧↓. Kept locally today (rail-order.json); 4.4 makes Member.rail_position the one owner, synced across devices (owner decision 2026-12-04), and the local file goes."
 
 [[item]]
 key = "Workspace rail › add/join"
 slice = "4.2"
-reads = []
+reads = ["InstancePolicy"]
 sends = ["directory.create_workspace", "directory.accept_invite"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Opens the first-run create-or-join screen."
+notes = "Opens the first-run create-or-join screen; Create shows the denied state unless InstancePolicy.may_create_workspaces."
 
 [[item]]
 key = "Sidebar"
@@ -211,12 +211,12 @@ notes = "Inbox badge (13.1), Threads (9.4), Saved (7.5). The mock's Saved view i
 [[item]]
 key = "Sidebar › categories with collapse"
 slice = "5.1"
-reads = ["Category", "workspace_channels", "CollapsedSections"]
+reads = ["Category", "workspace_channels"]
 sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Collapse state is local and not kept between runs today (owner decision: keep, sync?)."
+notes = "Collapse works within a run; it is kept and synced from 3.6 (LayoutState.collapsed_category_ids, extras). Not kept between runs today."
 
 [[item]]
 key = "Sidebar › channels with unread/muted/private states"
@@ -230,13 +230,13 @@ notes = "Private lock (5.2), forum and announcement glyphs (9.5, 10.4), bold unr
 
 [[item]]
 key = "Sidebar › DM list with presence"
-slice = "8.1"
+slice = "9.1"
 reads = ["dm_list", "conversation_title", "channel_mention_count", "presence_indicator"]
 sends = []
 queries = ["conversation.fetch_dms"]
 endpoints = []
 status = "mock"
-notes = "DMs at 9.1 with their unread counts; presence dots arrive with 8.1, which comes after 9.1 in delivery order."
+notes = "DMs at 9.1 with their unread counts and presence dots (8.1 comes just before 9.1 in Milestone B)."
 
 [[item]]
 key = "Main pane"
@@ -256,7 +256,7 @@ sends = []
 queries = ["conversation.fetch_channel_details"]
 endpoints = []
 status = "mock"
-notes = "Resizable and collapsible (local PaneSizes, extras)."
+notes = "Resizable and collapsible; sizes and open state are kept and synced from 3.6 (LayoutState, extras)."
 
 [[item]]
 key = "Right panel › thread"
@@ -900,21 +900,21 @@ notes = "9 categories, 159 emoji, search by name and keyword, skin tone, recents
 key = "Invite modal"
 slice = "4.2"
 reads = ["Workspace", "invite_link"]
-sends = ["directory.create_invite", "directory.invite_members"]
-queries = ["identity.search_people"]
+sends = ["directory.create_invite"]
+queries = []
 endpoints = []
 status = "mock"
-notes = "Link with Copy, Expires after, Max uses; 'invite by username' with Send invites is in no ROADMAP slice (owner decision). Denied state: Invite permission."
+notes = "Link with Copy, Expires after, Max uses (4.2); 'invite by username' with Send invites arrives at 4.7 (extras). Denied state: Invite permission."
 
 [[item]]
 key = "Create channel / category modal"
 slice = "5.1"
-reads = ["workspace_channels", "Category"]
+reads = ["workspace_channels", "Category", "ServerInfo"]
 sends = ["conversation.create_channel", "conversation.create_category"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Channel: name rules (lowercase, digits, hyphens, ≤ 80, unique), Text / Forum / Announcement, category, Private. Category: name ≤ 50, unique. Private needs 5.2, Forum 9.5, Announcement 10.4. Mock only toasts; the sidebar doesn't change."
+notes = "Channel: name rules (lowercase, digits, hyphens, ≤ 80, unique), Text / Forum / Announcement, category, Private. Category: name ≤ 50, unique. Private needs 5.2, Forum 9.5, Announcement 10.4: until the server offers them (ServerInfo.features) they show 'Coming soon', dimmed, skipped by arrows and Tab and announced unavailable (owner decision 2026-12-04; done in the mock). Mock only toasts; the sidebar doesn't change."
 
 [[item]]
 key = "Confirmations"
@@ -936,11 +936,11 @@ sends = ["readstate.set_notifications_read"]
 queries = ["readstate.fetch_notifications", "messaging.fetch_history"]
 endpoints = []
 status = "mock"
-notes = "'All caught up' / 'N unread', Mark all read, M toggles read, Enter opens the message (around). ROADMAP 13.1 sits before the slices that create its items (7.2, 7.3, 7.4, 9.3): see ordering conflicts."
+notes = "'All caught up' / 'N unread', Mark all read, M toggles read, Enter opens the message (around). Replies (7.2), mentions (7.4) and reactions (7.3) come before 13.1 in Milestone B; thread replies arrive with 9.3."
 
 [[item]]
 key = "Inbox › mentions"
-slice = "7.4"
+slice = "13.1"
 reads = ["Notification"]
 sends = []
 queries = ["readstate.fetch_notifications"]
@@ -960,7 +960,7 @@ notes = "Replies to you (7.2) and replies in your threads (9.3)."
 
 [[item]]
 key = "Inbox › reactions"
-slice = "7.3"
+slice = "13.1"
 reads = ["Notification"]
 sends = []
 queries = ["readstate.fetch_notifications"]
@@ -998,7 +998,7 @@ sends = ["identity.update_profile"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Display name (1-64), @username read-only, pronouns, title, time zone (12 fixed), picture colour (upload 11.5). 'title' and a fixed username disagree with docs/03 (owner decision)."
+notes = "Display name (1-64, changes freely), @username read-only (fixed once chosen; owner decision 2026-12-04), pronouns, title, time zone (12 fixed), picture colour (upload 11.5)."
 
 [[item]]
 key = "Sessions and devices"
@@ -1008,7 +1008,7 @@ sends = []
 queries = ["identity.fetch_sessions"]
 endpoints = []
 status = "mock"
-notes = "Device, app · version · OS, place, last active, 'This device'."
+notes = "Device, app · version · OS, place (from 3.7, extras), last active, 'This device'."
 
 [[item]]
 key = "Sessions and devices › revoke"
@@ -1028,23 +1028,23 @@ sends = ["readstate.set_notification_prefs"]
 queries = ["readstate.fetch_notification_prefs"]
 endpoints = []
 status = "mock"
-notes = "Desktop and Sounds switches (per device), Notify me about (all, mentions and DMs, nothing), per-channel overrides (first 5 channels only in the mock), email digest (never, daily, weekly). No per-workspace level in the mock though 13.3 names one."
+notes = "Desktop and Sounds switches (per device), Notify me about (all, mentions and DMs, nothing), per-channel overrides (first 5 channels only in the mock), email digest (never, daily, weekly; sent from 13.4, extras). No per-workspace level in the mock though 13.3 names one."
 
 [[item]]
 key = "Appearance"
-slice = "local"
-reads = ["AppearancePrefs"]
-sends = []
-queries = []
+slice = "3.6"
+reads = ["Preferences"]
+sends = ["identity.update_preferences"]
+queries = ["identity.fetch_preferences"]
 endpoints = []
 status = "mock"
-notes = ""
+notes = "Appearance, accessibility and keybindings are saved and synced to every device (owner decision 2026-12-04). Not kept between runs today."
 
 [[item]]
 key = "Appearance › theme"
-slice = "local"
-reads = ["AppearancePrefs"]
-sends = []
+slice = "3.6"
+reads = ["Preferences"]
+sends = ["identity.update_preferences"]
 queries = []
 endpoints = []
 status = "mock"
@@ -1052,9 +1052,9 @@ notes = ""
 
 [[item]]
 key = "Appearance › density"
-slice = "local"
-reads = ["AppearancePrefs"]
-sends = []
+slice = "3.6"
+reads = ["Preferences"]
+sends = ["identity.update_preferences"]
 queries = []
 endpoints = []
 status = "mock"
@@ -1062,9 +1062,9 @@ notes = ""
 
 [[item]]
 key = "Appearance › font size"
-slice = "local"
-reads = ["AppearancePrefs"]
-sends = []
+slice = "3.6"
+reads = ["Preferences"]
+sends = ["identity.update_preferences"]
 queries = []
 endpoints = []
 status = "mock"
@@ -1072,9 +1072,9 @@ notes = ""
 
 [[item]]
 key = "Accessibility"
-slice = "local"
-reads = ["AccessibilityPrefs"]
-sends = []
+slice = "3.6"
+reads = ["Preferences"]
+sends = ["identity.update_preferences"]
 queries = []
 endpoints = []
 status = "mock"
@@ -1082,9 +1082,9 @@ notes = ""
 
 [[item]]
 key = "Keybindings"
-slice = "local"
-reads = ["KeyBindings"]
-sends = []
+slice = "3.6"
+reads = ["Preferences"]
+sends = ["identity.update_preferences"]
 queries = []
 endpoints = []
 status = "mock"
@@ -1138,19 +1138,19 @@ sends = []
 queries = ["audit.fetch_audit_events"]
 endpoints = []
 status = "mock"
-notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, failed sign-ins, revoked sessions); 'This wasn't me' advice dialog. Failed sign-ins and method changes happen at the identity server: ZITADEL records them in its event-sourced audit, which kizuna reads through its API."
+notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, failed sign-ins, revoked sessions); 'This wasn't me' advice dialog. Failed sign-ins and method changes happen at the identity server: ZITADEL records them in its event-sourced audit, which kizuna reads through its event API and writes into the audit log (AuditEntry.source = idp; owner decision 2026-12-04)."
 
 # ── Settings: workspace ───────────────────────────────────────────────────
 
 [[item]]
 key = "Overview"
 slice = "4.6"
-reads = ["Workspace", "workspace_channels"]
+reads = ["Workspace", "workspace_channels", "WorkspaceStats"]
 sends = ["directory.update_workspace"]
-queries = []
+queries = ["messaging.fetch_workspace_stats"]
 endpoints = []
 status = "mock"
-notes = "GAP: no ROADMAP slice names the Overview page; 5.1 is the earliest it can be real (its default-channel picker needs channels). Mock: Members / Channels / 'Messages this week' cards, name, description, icon colour, default channel, Save. 'Messages this week' has no data source."
+notes = "Members / Channels / 'Messages this week' cards (Workspace.member_count, workspace_channels, WorkspaceStats), name, description, icon colour, default channel, Save. 4.6 comes after 5.1 and 6.1 in delivery order, so channels and messages exist."
 
 [[item]]
 key = "Roles"
@@ -1250,7 +1250,7 @@ sends = ["directory.kick_member", "access.ban_member", "access.unban_member", "a
 queries = []
 endpoints = []
 status = "mock"
-notes = "Timeout durations and reason; ban with 'delete messages from' and reason; Unban; Remove time-out. Not for yourself or the Owner."
+notes = "Timeout durations and reason; ban (permanent until unbanned, no duration) with 'delete messages from' and reason; Unban; Remove time-out. Not for yourself or the Owner."
 
 [[item]]
 key = "Invites"
@@ -1334,13 +1334,13 @@ notes = "From / To presets, custodians, channels, JSON / EML / PDF; progress, si
 
 [[item]]
 key = "Integrations"
-slice = "19.1"
+slice = "18.1"
 reads = ["Integration", "display_name", "workspace_channels"]
 sends = ["integration.create_webhook", "integration.set_integration_enabled", "integration.remove_integration"]
 queries = ["integration.fetch_integrations"]
 endpoints = []
 status = "mock"
-notes = "GAP: Phase 18 (webhooks, bots) has no slices; 19.1 is a stand-in. Webhooks and bots with enable switch and Remove; Add a webhook (name, channel) shows its secret URL once. No add-bot flow."
+notes = "Webhooks (18.1) and bots (18.2, extras) with enable switch and Remove; Add a webhook (name, channel) shows its secret URL once. The mock has no add-bot flow yet."
 
 [[item]]
 key = "Agents"
@@ -1544,17 +1544,67 @@ sends = ["directory.reorder_workspaces"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Persisted locally today; 4.4 moves it to Member.rail_position. Owner decision: confirm sync."
+notes = "Persisted locally today; 4.4 moves it to Member.rail_position (owner decision 2026-12-04: synced)."
 
 [[extra]]
 key = "Pane sizes, collapsed sidebar and open right panel kept between runs"
-slice = "local"
-reads = ["PaneSizes"]
-sends = []
-queries = []
+slice = "3.6"
+reads = ["LayoutState"]
+sends = ["identity.update_layout"]
+queries = ["identity.fetch_preferences"]
 endpoints = []
 status = "mock"
-notes = "shell-main.json today (1.9)."
+notes = "shell-main.json today (1.9); synced to every device from 3.6 (owner decision 2026-12-04). Window position and size stay on the device."
+
+[[extra]]
+key = "Collapsed categories and the Direct messages header kept between runs, synced across devices"
+slice = "3.6"
+reads = ["LayoutState", "Category"]
+sends = ["identity.update_layout"]
+queries = ["identity.fetch_preferences"]
+endpoints = []
+status = "mock"
+notes = "Owner decision 2026-12-04: collapsed categories persist. Not kept between runs today. A deleted category's id drops out of collapsed_category_ids."
+
+[[extra]]
+key = "Invite by username: search people on the server, Send invites, the invitee joins from their Inbox"
+slice = "4.7"
+reads = ["Profile", "Invite"]
+sends = ["directory.invite_members"]
+queries = ["identity.search_people"]
+endpoints = []
+status = "mock"
+notes = "In the invite modal (mock: search and Send invites toast). Owner decision 2026-12-04: kept."
+
+[[extra]]
+key = "Sessions and security activity show a coarse place (city, country)"
+slice = "3.7"
+reads = ["Session", "AuditEntry"]
+sends = []
+queries = ["identity.fetch_sessions"]
+endpoints = []
+status = "mock"
+notes = "From an open-licence IP-location database (e.g. DB-IP Lite, CC BY 4.0; to be chosen). Owner decision 2026-12-04: kept."
+
+[[extra]]
+key = "Email digest (never, daily, weekly) of unread mentions and DMs"
+slice = "13.4"
+reads = ["NotificationPref"]
+sends = ["readstate.set_notification_prefs"]
+queries = ["readstate.fetch_notification_prefs"]
+endpoints = []
+status = "mock"
+notes = "Set in Settings → Notifications; sent over SMTP (Mailpit in dev). Owner decision 2026-12-04: kept."
+
+[[extra]]
+key = "Add a bot (name, scopes; its token shown once) and a bot badge on its messages"
+slice = "18.2"
+reads = ["Integration", "Profile"]
+sends = ["integration.create_bot"]
+queries = ["integration.fetch_integrations"]
+endpoints = []
+status = "mock"
+notes = "Not in the mock yet (the Integrations page lists bots but can't add one)."
 
 [[extra]]
 key = "Presence dots everywhere (rail avatar, member list, DM list, profile card and page, switcher)"

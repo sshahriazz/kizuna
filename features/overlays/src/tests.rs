@@ -445,27 +445,38 @@ fn create_channel_checks_the_name(cx: &mut TestAppContext) {
     key(cx, "enter");
     assert_eq!(*seen.borrow(), [CreateEvent::Submit]);
 
-    // Type (arrows choose), category (a menu), private (Space).
+    // Type (arrows choose among what the server offers), category (a menu).
+    // Forum, Announcement and private channels are coming soon: shown, never
+    // chosen, and arrows and Tab pass over them.
     tab(cx);
     assert_eq!(focused(cx), "radio:Text");
     key(cx, "down");
-    assert_eq!(focused(cx), "radio:Forum");
+    assert_eq!(focused(cx), "radio:Text");
+    for kind in [ChannelKind::Forum, ChannelKind::Announcement] {
+        assert!(!create_channel::type_available(kind));
+    }
+    view.update(cx, |v, cx| v.set_type(1, cx));
+    assert_eq!(
+        view.read_with(cx, |v, _| v.channel_type()),
+        ChannelKind::Text
+    );
+    view.update(cx, |v, cx| v.toggle_private(cx));
+    assert!(!view.read_with(cx, |v, _| v.private()));
     tab(cx);
     assert_eq!(focused(cx), "button:Category: General");
     press(cx, "enter");
     key(cx, "end");
     press(cx, "enter");
     tab(cx);
-    assert_eq!(focused(cx), "switch:Private channel");
-    press(cx, "space");
+    assert_ne!(focused(cx), "switch:Private channel");
     assert_eq!(
         view.read_with(cx, |v, cx| v.result(cx)),
         Some(Created {
             kind: CreateKind::Channel,
             name: "plan-2027".into(),
-            channel_type: ChannelKind::Forum,
+            channel_type: ChannelKind::Text,
             category: Some("Social"),
-            private: true,
+            private: false,
         })
     );
 
