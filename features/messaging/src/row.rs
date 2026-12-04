@@ -42,7 +42,14 @@ pub(crate) struct Look {
     pub offline: bool,
     /// In a thread: no thread button (threads don't nest).
     pub thread: bool,
+    /// How solid the message is drawn: [`PENDING`] until the server has
+    /// it, easing to 1 once it has (§7.3).
+    pub opacity: f32,
 }
+
+/// A message on its way (sending, or queued while offline) is drawn at
+/// 60 % (§7.3).
+pub(crate) const PENDING: f32 = 0.6;
 
 /// The row at `position` of `log`.
 pub(crate) fn row(
@@ -300,6 +307,7 @@ fn message(
             div()
                 .flex()
                 .gap(px(AVATAR_GAP))
+                .when(look.opacity < 1.0, |d| d.opacity(look.opacity))
                 .child(gutter)
                 .child(content),
         )

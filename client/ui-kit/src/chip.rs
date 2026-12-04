@@ -195,6 +195,6 @@ impl RenderOnce for Chip {
             glow_on: if fill.a > 0.0 { fill } else { c.bg_hover },
             text: false,
         };
-        press.wire(base, feel, &theme)
+        press.wire(base, feel, &theme, window, cx)
     }
 }

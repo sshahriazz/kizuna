@@ -22,7 +22,7 @@ pub mod popover;
 pub mod toast;
 pub mod tooltip;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
@@ -166,33 +166,21 @@ impl TriggerBounds {
     }
 }
 
-/// While an overlay is open nothing else scrolls. Paint this (anywhere)
-/// with it: every scroll is stopped while capturing, before any other view
-/// sees it, whatever the hit test or listener order, and a scroll over one
-/// of `panels` scrolls that panel here instead. Later panels are on top.
+/// While an overlay is open nothing else scrolls. Paint this with it,
+/// before its panels (`panels`, the overlay's own boxes):
+/// - a wheel or swipe outside the panels is stopped while capturing,
+///   before any other view sees it, whatever the hit test or listener order;
+/// - over a panel it goes to the panel and any scroll area inside it (a
+///   dialog's list, a picker's options), which handle it as it bubbles up
+///   from the front, and stops here, before it reaches the window behind.
 pub fn lock_scroll(panels: Vec<ScrollHandle>) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |_, (), window, _| {
-            window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                cx.stop_propagation();
-                let Some(s) = panels
-                    .iter()
-                    .rev()
-                    .find(|s| s.bounds().contains(&e.position))
-                else {
-                    return;
-                };
-                let dy = e.delta.pixel_delta(window.line_height()).y;
-                let mut offset = s.offset();
-                let y = (offset.y + dy).min(px(0.0)).max(-s.max_offset().y);
-                if y != offset.y {
-                    offset.y = y;
-                    s.set_offset(offset);
-                    window.refresh();
+            window.on_mouse_event(move |e: &ScrollEvent, phase, _, cx| {
+                let over_panel = panels.iter().any(|s| s.bounds().contains(&e.position));
+                if phase == DispatchPhase::Bubble || !over_panel {
+                    cx.stop_propagation();
                 }
             });
         },
@@ -207,6 +195,10 @@ pub type OnOutside = Box<dyn Fn(&mut Window, &mut App)>;
 /// The full-window layer of an overlay that takes focus, with `content`
 /// (whose panels stop their own mouse-downs) on it. `panels` scroll
 /// themselves; nothing else does. Modal kinds dim the window.
+///
+/// `leaving`: how far through its [`Exit`] the overlay is. Leaving, the
+/// layer fades with what is on it and lets the pointer and the wheel
+/// through to the window (the overlay's panel takes [`Exit::cover`]).
 pub fn layer(
     kind: Kind,
     panels: Vec<ScrollHandle>,
@@ -214,22 +206,156 @@ pub fn layer(
     theme: &Theme,
     window: &Window,
     content: AnyElement,
+    leaving: Option<f32>,
 ) -> impl IntoElement + use<> {
     let viewport = window.viewport_size();
-    anchored().position(point(px(0.0), px(0.0))).child(
-        div()
-            .id("overlay-layer")
-            .w(viewport.width)
-            .h(viewport.height)
-            .occlude()
-            .when(kind.is_modal(), |d| d.bg(theme.colors.scrim))
-            .child(lock_scroll(panels))
-            .on_any_mouse_down(move |_, window, cx| {
-                cx.stop_propagation();
-                on_outside(window, cx);
-            })
-            .child(content),
-    )
+    let base = div()
+        .id("overlay-layer")
+        .w(viewport.width)
+        .h(viewport.height)
+        .when(kind.is_modal(), |d| d.bg(theme.colors.scrim));
+    let base = match leaving {
+        Some(t) => base.opacity(1.0 - t),
+        None => {
+            base.occlude()
+                .child(lock_scroll(panels))
+                .on_any_mouse_down(move |_, window, cx| {
+                    cx.stop_propagation();
+                    on_outside(window, cx);
+                })
+        }
+    };
+    anchored()
+        .position(point(px(0.0), px(0.0)))
+        .child(base.child(content))
+}
+
+/// An overlay closing (§7.3 "exits fade"): for a moment after it closes it
+/// stays on screen, fading, so it doesn't vanish in a blink. Meanwhile it
+/// takes no input: focus has already gone back, the window behind it gets
+/// the pointer again, and its panel is covered so nothing in it can be
+/// pressed twice. Then it is gone. Under reduce motion it goes at once.
+///
+/// Every overlay a [`Slot`] holds keeps one ([`Exits`]); the slot starts it
+/// and stops drawing the overlay once it is gone.
+///
+/// **Focus.** A fading overlay is not somewhere Tab goes: its own controls
+/// draw with [`Exit::handle`] (out of the Tab order), and one holding
+/// someone else's controls (a popover's content) calls
+/// [`Exit::keep_focus_out`].
+#[derive(Clone, Default)]
+pub struct Exit {
+    phase: Rc<Cell<ExitPhase>>,
+    /// What had focus outside the overlay while it faded.
+    outside: Rc<RefCell<Option<gpui::FocusHandle>>>,
+}
+
+impl std::fmt::Debug for Exit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Exit").field(&self.phase.get()).finish()
+    }
+}
+
+/// `handle` as drawn on a control: while `leaving`, out of the Tab order
+/// (same focus id, so nothing else about the control changes).
+#[must_use]
+pub fn tab_stop_unless(handle: &gpui::FocusHandle, leaving: bool) -> gpui::FocusHandle {
+    let handle = handle.clone();
+    if leaving {
+        handle.tab_stop(false)
+    } else {
+        handle
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+enum ExitPhase {
+    #[default]
+    Open,
+    Leaving(std::time::Instant),
+    Gone,
+}
+
+impl Exit {
+    fn start(&self, cx: &App) {
+        if self.phase.get() == ExitPhase::Open {
+            self.phase.set(if cx.reduce_motion() {
+                ExitPhase::Gone
+            } else {
+                ExitPhase::Leaving(cx.background_executor().now())
+            });
+        }
+    }
+
+    /// Finished leaving: draw nothing.
+    #[must_use]
+    pub fn is_gone(&self) -> bool {
+        self.phase.get() == ExitPhase::Gone
+    }
+
+    /// `handle` for one of the overlay's own controls: once it is leaving,
+    /// out of the Tab order.
+    #[must_use]
+    pub fn handle(&self, handle: &gpui::FocusHandle) -> gpui::FocusHandle {
+        tab_stop_unless(handle, self.phase.get() != ExitPhase::Open)
+    }
+
+    /// For an overlay whose controls are not its own (`inside` holds them):
+    /// if Tab reaches it while it fades, it is gone at once and focus goes
+    /// back to where it was.
+    pub fn keep_focus_out(&self, inside: &gpui::FocusHandle, window: &mut Window, cx: &mut App) {
+        if !matches!(self.phase.get(), ExitPhase::Leaving(_)) {
+            return;
+        }
+        if inside.contains_focused(window, cx) {
+            self.phase.set(ExitPhase::Gone);
+            if let Some(back) = self.outside.borrow_mut().take() {
+                window.focus(&back, cx);
+            }
+        } else {
+            *self.outside.borrow_mut() = window.focused(cx);
+        }
+    }
+
+    /// How far through leaving (0.0 to 1.0, eased), or `None` while open.
+    /// Asks for frames while it fades; at the end it is gone.
+    pub fn progress(
+        &self,
+        duration: std::time::Duration,
+        window: &mut Window,
+        cx: &App,
+    ) -> Option<f32> {
+        match self.phase.get() {
+            ExitPhase::Open => None,
+            ExitPhase::Gone => Some(1.0),
+            ExitPhase::Leaving(since) => {
+                let elapsed = cx
+                    .background_executor()
+                    .now()
+                    .saturating_duration_since(since);
+                let t = elapsed.as_secs_f32() / duration.as_secs_f32().max(f32::EPSILON);
+                if t >= 1.0 {
+                    self.phase.set(ExitPhase::Gone);
+                    Some(1.0)
+                } else {
+                    window.request_animation_frame();
+                    Some(crate::motion::EASE_EXIT.at(t))
+                }
+            }
+        }
+    }
+
+    /// Laid over a leaving overlay's panel: the pointer can't press
+    /// anything in it while it fades. Give the panel `relative()`.
+    #[must_use]
+    pub fn cover() -> gpui::Div {
+        div().absolute().top_0().left_0().size_full().occlude()
+    }
+}
+
+/// An overlay a [`Slot`] can hold: it fades out through its [`Exit`].
+pub trait Exits {
+    fn exit(&self) -> &Exit;
 }
 
 use gpui::prelude::*;
@@ -246,6 +372,8 @@ struct Open<T> {
 /// closes, and where it stacks. Render it as the view's last child.
 pub struct Slot<T> {
     open: Option<Open<T>>,
+    /// The overlay that just closed, fading out (see [`Exit`]).
+    leaving: Option<(Open<T>, Exit)>,
     focus_return: FocusReturn,
 }
 
@@ -253,12 +381,13 @@ impl<T> Default for Slot<T> {
     fn default() -> Self {
         Self {
             open: None,
+            leaving: None,
             focus_return: FocusReturn::default(),
         }
     }
 }
 
-impl<T: Render + EventEmitter<DismissEvent>> Slot<T> {
+impl<T: Render + EventEmitter<DismissEvent> + Exits> Slot<T> {
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.open.is_some()
@@ -281,6 +410,8 @@ impl<T: Render + EventEmitter<DismissEvent>> Slot<T> {
         window: &mut Window,
         cx: &mut Context<V>,
     ) -> Entity<T> {
+        // Anything still fading goes now.
+        self.leaving = None;
         if self.open.is_some() {
             self.open = None;
         } else {
@@ -312,17 +443,27 @@ impl<T: Render + EventEmitter<DismissEvent>> Slot<T> {
         }
     }
 
-    /// Closes the overlay; focus goes back to what had it before.
+    /// Closes the overlay; focus goes back to what had it before. It fades
+    /// out over a moment, taking no input.
     pub fn close(&mut self, window: &mut Window, cx: &mut App) {
-        if self.open.take().is_some() {
+        if let Some(mut open) = self.open.take() {
             self.focus_return.restore(window, cx);
+            open._subscriptions.clear();
+            let exit = open.view.read(cx).exit().clone();
+            exit.start(cx);
+            open.view.update(cx, |_, cx| cx.notify());
+            self.leaving = (!exit.is_gone()).then_some((open, exit));
         }
     }
 
     /// The overlay at its place in the stack, when open.
     #[must_use]
     pub fn render(&self) -> Option<AnyElement> {
-        let open = self.open.as_ref()?;
+        let open = match (&self.open, &self.leaving) {
+            (Some(open), _) => open,
+            (None, Some((leaving, exit))) if !exit.is_gone() => leaving,
+            _ => return None,
+        };
         Some(
             deferred(open.view.clone())
                 .with_priority(priority(open.kind, open.z))

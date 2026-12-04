@@ -330,6 +330,8 @@ impl Render for Ediscovery {
                     .ok();
                 },
                 &theme,
+                window,
+                cx,
             ),
             Axis::Both,
             |v: &mut Self| &mut v.formats,

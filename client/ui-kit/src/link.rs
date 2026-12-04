@@ -44,7 +44,7 @@ pub fn text_link(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Li
 }
 
 impl RenderOnce for Link {
-    fn render(self, _: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
         let theme: Theme = cx.theme().clone();
         // Room for the inset focus ring round the text, given back by the
         // margins so the text sits where it would without it.
@@ -56,6 +56,7 @@ impl RenderOnce for Link {
             .my(px(-space::S0_5))
             .rounded(px(radius::SM))
             .when(self.accent, |d| d.text_color(theme.colors.accent_text));
-        self.press.wire(base, Feel::text(&theme), &theme)
+        self.press
+            .wire(base, Feel::text(&theme), &theme, window, cx)
     }
 }

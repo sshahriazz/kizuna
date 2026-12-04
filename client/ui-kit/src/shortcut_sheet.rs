@@ -13,7 +13,7 @@ use gpui::{
 
 use crate::focus::{self, Axis, RovingList};
 use crate::motion;
-use crate::overlay::{self, Kind, Slot};
+use crate::overlay::{self, Exit, Exits, Kind, Slot};
 use crate::responsive::SizeClass;
 use crate::shortcuts::ShortcutRegistry;
 use crate::theme::{ActiveTheme, Theme};
@@ -80,9 +80,16 @@ pub struct ShortcutSheet {
     rows: RovingList,
     entries: Vec<Entry>,
     scroll: ScrollHandle,
+    exit: Exit,
 }
 
 impl EventEmitter<DismissEvent> for ShortcutSheet {}
+
+impl Exits for ShortcutSheet {
+    fn exit(&self) -> &Exit {
+        &self.exit
+    }
+}
 
 impl ShortcutSheet {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -94,6 +101,7 @@ impl ShortcutSheet {
             rows: RovingList::new(labels, false, cx),
             entries,
             scroll: ScrollHandle::new(),
+            exit: Exit::default(),
         }
     }
 
@@ -161,7 +169,7 @@ impl ShortcutSheet {
             .child(
                 div()
                     .id(("sheet-row", index))
-                    .track_focus(&self.rows.handle(index))
+                    .track_focus(&self.exit.handle(&self.rows.handle(index)))
                     .role(Role::ListItem)
                     .aria_label(format!("{}: {keys_text}", entry.label))
                     .when_some(entry.aria.clone(), |d, keys| d.aria_keyshortcuts(keys))
@@ -203,6 +211,11 @@ pub fn keycap(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement 
 
 impl Render for ShortcutSheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Exits like a dialog's: 180 ms, ease-exit (§7.3).
+        let leaving = self.exit.progress(motion::BASE, window, cx);
+        if self.exit.is_gone() {
+            return div().into_any_element();
+        }
         self.rows.sync(window);
         let theme = cx.theme().clone();
         let c = theme.colors;
@@ -248,13 +261,14 @@ impl Render for ShortcutSheet {
                 &theme,
             ));
         let close = crate::press::Press {
-            focus: Some(self.close.clone()),
+            focus: Some(self.exit.handle(&self.close)),
             disabled: false,
             on_click: Some(std::rc::Rc::new(
                 cx.listener(|_, _, _, cx| cx.emit(DismissEvent)),
             )),
+            on_hover: None,
         }
-        .wire(close, crate::press::Feel::layer(&theme), &theme);
+        .wire(close, crate::press::Feel::layer(&theme), &theme, window, cx);
 
         let dialog = div()
             .id("shortcut-sheet")
@@ -305,6 +319,7 @@ impl Render for ShortcutSheet {
                     .child(close),
             )
             .child(list)
+            .when(leaving.is_some(), |p| p.child(Exit::cover()))
             .with_animation(
                 "sheet-enter",
                 Animation::new(motion::MODERATE).with_easing(motion::EASE_ENTER.easing()),
@@ -331,7 +346,9 @@ impl Render for ShortcutSheet {
                 .p(px(if compact { space::S4 } else { space::S8 }))
                 .child(dialog)
                 .into_any_element(),
+            leaving,
         )
+        .into_any_element()
     }
 }
 

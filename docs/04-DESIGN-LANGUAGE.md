@@ -104,18 +104,18 @@ Surfaces step from back to front: **rail < sunken < sidebar < app < raised < ove
 
 | Role | Family | Size / line height | Weight | Use |
 |---|---|---|---|---|
-| Display | Inter | 30 / 36 | 700 | Onboarding, empty states |
-| Title 1 | Inter | 24 / 30 | 650 | Modal and settings titles |
-| Title 2 | Inter | 20 / 26 | 600 | Section headers |
-| Title 3 | Inter | 16 / 22 | 600 | Channel header name, panel titles |
-| Body | Inter | **14 / 20** | 400 | Messages (comfortable), most UI text |
-| Body strong | Inter | 14 / 20 | 600 | Author names, unread channels |
-| Small | Inter | 13 / 18 | 400 | Sidebar items, secondary text, compact density body |
-| Caption | Inter | 12 / 16 | 500 | Timestamps, badges, hints (tabular numbers) |
-| Micro | Inter | 11 / 14 | 600 | Unread pills, keyboard hint caps |
+| Display | Sans | 30 / 36 | 700 | Onboarding, empty states |
+| Title 1 | Sans | 24 / 30 | 650 | Modal and settings titles |
+| Title 2 | Sans | 20 / 26 | 600 | Section headers |
+| Title 3 | Sans | 16 / 22 | 600 | Channel header name, panel titles |
+| Body | Sans | **14 / 20** | 400 | Messages (comfortable), most UI text |
+| Body strong | Sans | 14 / 20 | 600 | Author names, unread channels |
+| Small | Sans | 13 / 18 | 400 | Sidebar items, secondary text, compact density body |
+| Caption | Sans | 12 / 16 | 500 | Timestamps, badges, hints (tabular numbers) |
+| Micro | Sans | 11 / 14 | 600 | Unread pills, keyboard hint caps |
 | Code | JetBrains Mono | 13 / 20 | 400 | Inline code, code blocks |
 
-- **Fonts:** Inter and JetBrains Mono, both SIL OFL 1.1, **bundled in the binary** (no system dependency, identical on every OS). Subset to Latin + Latin Extended + common symbols to keep the binary inside its size budget; emoji use the OS colour emoji font.
+- **Fonts:** *Sans* is **SF Pro on macOS** (the system font: what macOS draws its own text with, tuned for its screens; chosen 2026-12-04 because Inter at 14 px read lighter and softer beside native apps) and **Inter on Windows and Linux**. Code is JetBrains Mono everywhere. Inter and JetBrains Mono are SIL OFL 1.1, **bundled in the binary** (no system dependency; Inter only in the Windows and Linux builds), subset to Latin + Latin Extended + common symbols and stored deflated; emoji use the OS colour emoji font.
 - Tabular figures (`tnum`) for timestamps, counts and latencies, so columns don't jitter.
 - Hierarchy comes from **weight and colour first, size second**. The message list uses only Body, Body strong and Caption.
 - Minimum UI text is 11 px (Micro), for pills only. Readable content is never below 13 px.
@@ -246,8 +246,8 @@ Motion explains **cause and effect**: where something came from, where it went, 
 
 | Moment | Motion | Tokens |
 |---|---|---|
-| **Send a message** (optimistic) | Appears instantly at 60 % opacity with a small clock; on the server ack it fades to 100 % and the clock fades out. On failure: a `danger` icon plus Retry, with **no shake** | `duration-base`, `ease-standard` |
-| **New incoming message** (at bottom) | Fades in and rises 4 px | `duration-fast`, `ease-enter` |
+| **Send a message** (optimistic) | Appears instantly at 60 % opacity with "Sending…" under it (queued while offline: the same 60 %, with the queued note); on the server ack the note goes and the message eases to 100 %. On failure: a `danger` icon plus Retry, with **no shake** | `duration-base`, `ease-standard` |
+| **New incoming message** (at bottom) | Fades in and rises 4 px (scrolled up: no motion; the "N new messages" pill counts it) | `duration-fast`, `ease-enter` |
 | **New messages while scrolled up** | "N new messages ↓" pill slides up 8 px from the composer edge; clicking it scrolls smoothly to the first unread | `spring-gentle` |
 | **Reaction added** | Emoji pops (SVG scale 0.6 → 1, slight overshoot); its count rolls vertically | `spring-bouncy`; count `duration-fast` |
 | **Typing indicator** | Three dots in a wave (opacity 0.3 → 1, 2-px lift), staggered 150 ms, synced app-wide | `duration-loop`, `repeat_synced`, 60 fps |
@@ -259,7 +259,7 @@ Motion explains **cause and effect**: where something came from, where it went, 
 | **Tooltip** | Fades after a 400 ms hover delay; instant between neighbouring tooltips | `duration-instant` |
 | **Right panel** (thread, members) | Beside the main pane: grows from nothing to its width as its content (always full width, so nothing reflows) slides in from the right; over the main pane: slides in its full width from the window's right edge as the scrim fades in. Closing runs it backwards; a closing panel takes no clicks. Only opening and closing move: dragging its splitter or resizing the window follows at once, and a panel that moves from beside the main pane to over it (the window narrowed) stays open | `spring-gentle` |
 | **Modal / quick switcher** | Scrim fades; dialog rises 8 px and fades | `spring-gentle`; exit 180 ms `ease-exit` |
-| **Sheet** | Slides in from the window's edge, its full width (compact windows: from the bottom, its full height), and fades | `spring-gentle` |
+| **Sheet** | Slides in from the window's edge, its full width (compact windows: from the bottom, its full height), and fades; exits fade with its scrim | `spring-gentle`; exit 180 ms `ease-exit` |
 | **Toast** | Rises 16 px from bottom-right; auto-dismiss fades with 8 px drift | `spring-gentle`; exit `duration-base` `ease-exit` |
 | **Connection banner** | Slides down from under the title bar, pushing content gently (never overlapping it) | `spring-gentle` |
 | **Channel switch** | Cross-fade of the message pane only (no slide, so reading stays calm); the sidebar selection bar glides to the new row | `duration-fast`; bar `spring-snappy` |
@@ -335,8 +335,8 @@ Motion explains **cause and effect**: where something came from, where it went, 
 
 | State | Treatment |
 |---|---|
-| Hover | The `bg-hover` state layer (`duration-instant`); a surface with its own fill keeps it (selected, chosen); cards and chips bring their border up to `border-strong` |
-| Pressed | One step deeper than hover: the `bg-pressed` layer (a translucent fill grows denser); buttons also sink 1 px (`shadow-pressed` on filled ones). Text links dim instead. Every clickable thing has hover and pressed; they come from the kit (`press.rs`), never from a feature |
+| Hover | The `bg-hover` state layer, fading in and out over `duration-instant` (from wherever it was, so a quick pass never flickers); a surface with its own fill keeps it (selected, chosen); cards and chips bring their border up to `border-strong`; an icon button's icon fades to `text.primary` with it |
+| Pressed | One step deeper than hover: the `bg-pressed` layer (a translucent fill grows denser), at once; letting go fades back over `duration-instant`; buttons also sink 1 px (`shadow-pressed` on filled ones). Text links dim (and underline on hover) without fading. Every clickable thing has hover and pressed; they come from the kit (`press.rs`), never from a feature |
 | Selected | `bg.selected` + `text.primary` (+ 2-px accent bar for the active channel) |
 | Focus (keyboard) | `ring-focus`: 2-px ring over a 2-px halo, inside the control (never covered or clipped), appearing over `duration-instant`; keyboard focus only (`:focus-visible` semantics). Children paint above it, so a control whose child reaches its edge keeps `space-1` of padding, and what floats over a control (a message's toolbar) stays over its ring. In a list whose focus stays on the list (the message history), the keyboard's row takes the ring the same way, inside a row inset `space-2` from the left and clear of the scrollbar's 12-px track |
 | Disabled | 40 % opacity, no hover, `not-allowed` cursor; skipped by Tab and ignores the pointer, but screen readers still list it as unavailable; a tooltip (on hover) explains why when permissions are the reason |
@@ -368,7 +368,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 | **Tab order** | Within a pane, Tab / Shift-Tab follow visual order. Composite widgets (lists, menus, rail, tabs, toolbars) are **one tab stop** with **roving focus** inside |
 | **Roving focus** | Arrow keys move, Home/End jump, type-ahead letters find (channels, people, menu items), Enter/Space activate |
 | **Message list** | One tab stop. ↑/↓ moves between messages (arriving starts at the newest one on screen), Page Up / Page Down by a screenful less one, Home / End to the oldest loaded and the newest; the view scrolls only when the message isn't wholly in view. Enter opens actions; R reply, T thread, E edit (own), + react, P pin, Delete (own, with confirmation). Esc returns to the composer |
-| **Overlays** | Focus moves into the overlay and returns to its trigger on close. Esc always closes the topmost overlay. Only modals (dialogs, sheets) trap Tab and F6. While a menu, popover, dialog or sheet is open nothing behind it is hovered, clicked or scrolled; a click outside closes it (except alert dialogs). Stacking: menus, popovers, dialogs and sheets stack in the order they opened (a menu opened from a dialog sits over it); toasts over all of them; tooltips over everything |
+| **Overlays** | Focus moves into the overlay and returns to its trigger on close. Esc always closes the topmost overlay. Only modals (dialogs, sheets) trap Tab and F6. While a menu, popover, dialog or sheet is open nothing behind it is hovered, clicked or scrolled; a click outside closes it (except alert dialogs). Stacking: menus, popovers, dialogs and sheets stack in the order they opened (a menu opened from a dialog sits over it); toasts over all of them; tooltips over everything. A closing overlay fades out (§7.3) but is closed at once: focus is already back, the window behind takes the pointer and the wheel again, nothing in it can be clicked, and Tab never lands in it (a popover that Tab reaches while it fades goes at once) |
 | **Visible focus** | Always `ring-focus` for keyboard focus (`glow-focus` on the composer); never removed, never clipped, never colour-only |
 | **No traps** | Outside modals, focus can always leave a widget with Tab, F6 or Esc |
 | **Shortcuts** | One registry: every shortcut is rebindable (Settings → Keybindings), conflict-checked, shown in tooltips and menus, and listed on the **⌘/** sheet. Core set: ⌘K switcher · ⌥↑/↓ previous/next channel · ⌥⇧↑/↓ previous/next unread · ⌘⇧A threads · ↑ (empty composer) edit last message · Esc mark read / close |

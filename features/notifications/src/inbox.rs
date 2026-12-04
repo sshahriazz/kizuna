@@ -542,6 +542,8 @@ impl Render for Inbox {
                         .ok();
                 },
                 &theme,
+                window,
+                cx,
             ),
             Axis::Horizontal,
             |v: &mut Self| &mut v.tabs,

@@ -61,7 +61,7 @@ pub fn segment(id: impl Into<ElementId>, label: impl Into<SharedString>, on: boo
 }
 
 impl RenderOnce for Segment {
-    fn render(self, _: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
         let theme: Theme = cx.theme().clone();
         let c = theme.colors;
         let on = self.on;
@@ -88,7 +88,7 @@ impl RenderOnce for Segment {
         } else {
             Feel::layer(&theme)
         };
-        self.press.wire(base, feel, &theme)
+        self.press.wire(base, feel, &theme, window, cx)
     }
 }
 
@@ -123,7 +123,7 @@ pub fn swatch(
 }
 
 impl RenderOnce for Swatch {
-    fn render(self, _: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
         let theme: Theme = cx.theme().clone();
         let c = theme.colors;
         let Self {
@@ -165,6 +165,6 @@ impl RenderOnce for Swatch {
             glow_on: c.bg_app,
             text: false,
         };
-        press.wire(base, feel, &theme)
+        press.wire(base, feel, &theme, window, cx)
     }
 }

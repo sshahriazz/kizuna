@@ -201,6 +201,8 @@ impl Render for NotificationSettings {
                     .ok();
                 },
                 &theme,
+                window,
+                cx,
             ),
             Axis::Both,
             |v: &mut Self| &mut v.levels,

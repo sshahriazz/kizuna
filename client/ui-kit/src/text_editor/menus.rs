@@ -655,7 +655,7 @@ impl TextEditor {
         let buttons: Vec<AnyElement> = items
             .into_iter()
             .enumerate()
-            .map(|(i, item)| toolbar_button(&item, &self.toolbar.handle(i), i, &theme, cx))
+            .map(|(i, item)| toolbar_button(&item, &self.toolbar.handle(i), i, &theme, window, cx))
             .collect();
         let bar = focus::roving(
             div()
@@ -859,6 +859,7 @@ fn toolbar_button(
     handle: &gpui::FocusHandle,
     i: usize,
     theme: &Theme,
+    window: &mut Window,
     cx: &mut Context<TextEditor>,
 ) -> AnyElement {
     let c = theme.colors;
@@ -901,6 +902,7 @@ fn toolbar_button(
         crate::press::Feel::layer(theme)
     };
     crate::press::Press {
+        on_hover: None,
         focus: Some(handle.clone()),
         disabled: false,
         on_click: Some(std::rc::Rc::new(cx.listener(
@@ -913,6 +915,6 @@ fn toolbar_button(
             },
         ))),
     }
-    .wire(base, feel, theme)
+    .wire(base, feel, theme, window, cx)
     .into_any_element()
 }

@@ -22,6 +22,7 @@ use kizuna_ui_kit::focus::Step;
 use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
 use kizuna_ui_kit::menu::{ListBox, MenuItem};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use kizuna_ui_kit::scroll::scrollbar;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
 use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{
@@ -315,6 +316,7 @@ impl Render for ScreenPicker {
                     item.label.clone(),
                 )
                 .density(Density::Tall)
+                .debug_selector(move || format!("screen-option-{pos}"))
                 .current(on)
                 .aria_selected(on)
                 .on_click(cx.listener(move |_, _, _, cx| {
@@ -349,14 +351,23 @@ impl Render for ScreenPicker {
             .child(self.field.clone())
             .child(
                 div()
-                    .id("screens")
-                    .role(Role::ListBox)
-                    .aria_label("Screens")
+                    .relative()
                     .h(px(360.0))
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .children(rows),
+                    .child(
+                        div()
+                            .id("screens")
+                            .debug_selector(|| "screens".into())
+                            .role(Role::ListBox)
+                            .aria_label("Screens")
+                            .size_full()
+                            .overflow_y_scroll()
+                            // ↑ ↓ bring the highlighted screen into view.
+                            .track_scroll(self.options.scroll_handle())
+                            .flex()
+                            .flex_col()
+                            .children(rows),
+                    )
+                    .child(scrollbar("screens-scrollbar", self.options.scroll_handle())),
             )
     }
 }

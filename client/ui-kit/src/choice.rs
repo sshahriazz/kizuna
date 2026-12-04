@@ -28,6 +28,7 @@ use crate::typography::{self, TypographyExt};
 use crate::press::OnClick;
 
 /// The row every choice control sits in: focus, label, disabled, click.
+#[allow(clippy::too_many_arguments)]
 fn row(
     id: ElementId,
     role: Role,
@@ -36,6 +37,8 @@ fn row(
     disabled: bool,
     on_click: Option<OnClick>,
     theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Stateful<Div> {
     let c = theme.colors;
     let base = div()
@@ -54,11 +57,12 @@ fn row(
         .type_style(&typography::BODY)
         .text_color(c.text_primary);
     crate::press::Press {
+        on_hover: None,
         focus: Some(focus.clone()),
         disabled,
         on_click,
     }
-    .wire(base, crate::press::Feel::layer(theme), theme)
+    .wire(base, crate::press::Feel::layer(theme), theme, window, cx)
 }
 
 // ── checkbox ────────────────────────────────────────────────────────────────
@@ -183,6 +187,8 @@ impl RenderOnce for Checkbox {
             self.disabled,
             self.on_click,
             &theme,
+            window,
+            cx,
         )
         .aria_toggled(self.value.toggled())
         .child(box_)
@@ -290,6 +296,8 @@ impl RenderOnce for Switch {
             self.disabled,
             self.on_click,
             &theme,
+            window,
+            cx,
         )
         .aria_toggled(if on { Toggled::True } else { Toggled::False })
         .child(track)
@@ -303,6 +311,7 @@ impl RenderOnce for Switch {
 /// One tab stop; wrap it with [`crate::focus::roving`] (`Axis::Both`) and
 /// select in its `on_move` so arrows move and select. `on_select` handles
 /// clicks.
+#[allow(clippy::too_many_arguments)]
 pub fn radio_group(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -311,6 +320,8 @@ pub fn radio_group(
     list: &RovingList,
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
     theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Stateful<Div> {
     let id: ElementId = id.into();
     let on_select = Rc::new(on_select);
@@ -333,6 +344,8 @@ pub fn radio_group(
                     },
                 )),
                 theme,
+                window,
+                cx,
             )
             .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
             .aria_position_in_set(i + 1)
@@ -358,6 +371,7 @@ pub fn radio_group(
 /// stop; wrap it with [`crate::focus::roving`] (`Axis::Horizontal`) and
 /// select in its `on_move` (tabs follow focus). Put the content in a
 /// [`tab_panel`].
+#[allow(clippy::too_many_arguments)]
 pub fn tabs(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -366,6 +380,8 @@ pub fn tabs(
     list: &RovingList,
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
     theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Stateful<Div> {
     let c = theme.colors;
     let id: ElementId = id.into();
@@ -416,6 +432,7 @@ pub fn tabs(
                     )
                 });
             crate::press::Press {
+                on_hover: None,
                 focus: Some(list.handle(i)),
                 disabled: false,
                 on_click: Some(Rc::new(
@@ -424,7 +441,7 @@ pub fn tabs(
                     },
                 )),
             }
-            .wire(tab, crate::press::Feel::layer(theme), theme)
+            .wire(tab, crate::press::Feel::layer(theme), theme, window, cx)
         })
         .collect::<Vec<_>>();
     div()
@@ -595,7 +612,7 @@ impl CheckCell {
 }
 
 impl RenderOnce for CheckCell {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme: Theme = cx.theme().clone();
         let c = theme.colors;
         let base = self
@@ -612,6 +629,6 @@ impl RenderOnce for CheckCell {
             .rounded(px(radius::SM))
             .child(check_mark(self.on, &theme));
         self.press
-            .wire(base, crate::press::Feel::layer(&theme), &theme)
+            .wire(base, crate::press::Feel::layer(&theme), &theme, window, cx)
     }
 }

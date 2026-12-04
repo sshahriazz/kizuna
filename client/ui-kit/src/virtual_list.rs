@@ -83,6 +83,8 @@ pub struct VirtualList {
     waiting: bool,
     /// Where each row was drawn in the last frame (loaded index → bounds).
     drawn: Rc<RefCell<BTreeMap<usize, Bounds<Pixels>>>>,
+    /// Rows that came in at the bottom, by position: when (they fade in).
+    arriving: BTreeMap<usize, std::time::Instant>,
     render_row: Rc<RenderRow>,
 }
 
@@ -117,6 +119,7 @@ impl VirtualList {
             unseen: 0,
             waiting: false,
             drawn: Rc::default(),
+            arriving: BTreeMap::new(),
             render_row: Rc::new(render_row),
         }
     }
@@ -199,6 +202,20 @@ impl VirtualList {
             self.unseen += count;
         }
         cx.notify();
+    }
+
+    /// Adds `count` rows that just came in (someone else's messages): as
+    /// [`Self::push`], and at the bottom they fade in and rise 4 px
+    /// (§7.3: `duration-fast`, `ease-enter`). Your own sends use `push`:
+    /// they appear at once.
+    pub fn arrive(&mut self, count: usize, cx: &mut Context<Self>) {
+        if self.is_at_bottom() && !cx.reduce_motion() {
+            let now = cx.background_executor().now();
+            for position in self.total..self.total + count {
+                self.arriving.insert(position, now);
+            }
+        }
+        self.push(count, cx);
     }
 
     /// Back to the newest row (the pill).
@@ -404,6 +421,23 @@ impl Render for VirtualList {
         let render_row = self.render_row.clone();
         let drawn = self.drawn.clone();
         let this = cx.entity().downgrade();
+        // Arrivals still fading in, as 0 to 1.
+        let now = cx.background_executor().now();
+        self.arriving
+            .retain(|_, since| now.saturating_duration_since(*since) < motion::FAST);
+        let arriving: Rc<BTreeMap<usize, f32>> = Rc::new(
+            self.arriving
+                .iter()
+                .map(|(&position, since)| {
+                    let t = now.saturating_duration_since(*since).as_secs_f32()
+                        / motion::FAST.as_secs_f32();
+                    (position, motion::EASE_ENTER.at(t))
+                })
+                .collect(),
+        );
+        if !arriving.is_empty() {
+            window.request_animation_frame();
+        }
         let rows = gpui::list(self.state.clone(), move |ix, window, cx| {
             let position = first + ix;
             let Row {
@@ -411,6 +445,7 @@ impl Render for VirtualList {
                 element,
                 space_before,
             } = render_row(position, window, cx);
+            let arrive = arriving.get(&position).copied();
             let is_active = active == Some(ix);
             let drawn = drawn.clone();
             let near_top = this.clone();
@@ -431,8 +466,11 @@ impl Render for VirtualList {
                 .ml(px(space::S2))
                 .mr(px(scroll::TRACK))
                 .rounded(px(radius::MD))
-                .hover(move |s| s.bg(c.bg_hover))
                 .when(is_active && focused, |d| d.bg(c.bg_hover))
+                .when_some(arrive, |d, t| d.opacity(t).top(px(4.0 * (1.0 - t))));
+            // Hover eases like every pressable surface's (§10).
+            let row = crate::press::eased(("row", position).into(), window, cx)
+                .apply(row, c.bg_hover, c.bg_hover, None, None)
                 // The keyboard's place: `ring-focus` drawn inside the row,
                 // under its children, so the message toolbar floats over it
                 // and nothing shifts.

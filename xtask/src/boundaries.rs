@@ -189,6 +189,38 @@ pub fn hand_built(source: &str) -> Vec<(usize, &'static str)> {
     found
 }
 
+/// Text styles set by hand (`.type_style(`, `.text_color(`) in `source`,
+/// before its tests: in features and apps the kit's text components
+/// (`kizuna_ui_kit::text`: `caption`, `strong`, `toned`…) carry them. Each
+/// crate's count lives in [`RATCHET`] and may only go down.
+#[must_use]
+pub fn hand_styled_text(source: &str) -> usize {
+    source
+        .lines()
+        .take_while(|line| !line.trim_start().starts_with("#[cfg(test)]"))
+        .map(|line| {
+            let code = line.split("//").next().unwrap_or_default();
+            code.matches(".type_style(").count() + code.matches(".text_color(").count()
+        })
+        .sum()
+}
+
+/// Each feature's and app's hand-set text styles (see [`hand_styled_text`]).
+const RATCHET: &str = "xtask/text-style-ratchet.txt";
+
+/// `crate count` lines; `#` starts a comment.
+fn read_ratchet(text: &str) -> BTreeMap<String, usize> {
+    text.lines()
+        .map(|line| line.split('#').next().unwrap_or_default())
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let name = words.next()?;
+            let count = words.next()?.parse().ok()?;
+            Some((name.to_owned(), count))
+        })
+        .collect()
+}
+
 fn rust_files(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -288,6 +320,7 @@ pub fn run() -> Result<bool> {
     // Design tokens (docs/04-DESIGN-LANGUAGE.md §13): only the UI kit may spell colours.
     let mut scanned = 0;
     let mut excused = 0;
+    let mut text_styles: BTreeMap<String, usize> = BTreeMap::new();
     for (dir, c) in &by_dir {
         if !matches!(c.layer, Layer::Client | Layer::Feature | Layer::App) || c.name == UI_KIT {
             continue;
@@ -302,6 +335,13 @@ pub fn run() -> Result<bool> {
                 ));
             }
             if matches!(c.layer, Layer::Feature | Layer::App) {
+                let test_file = file
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n == "tests.rs" || n.ends_with("_tests.rs"));
+                if !test_file {
+                    *text_styles.entry(c.name.clone()).or_default() += hand_styled_text(&text);
+                }
                 excused += text.matches("raw-ok:").count();
                 for (line, what) in hand_built(&text) {
                     problems.push(format!(
@@ -314,8 +354,30 @@ pub fn run() -> Result<bool> {
         }
     }
 
+    // The text-style ratchet: hand-set styles in features and apps only go down.
+    let allowed = read_ratchet(&std::fs::read_to_string(root.join(RATCHET)).unwrap_or_default());
+    for (name, &count) in &text_styles {
+        let limit = allowed.get(name).copied().unwrap_or(0);
+        if count > limit {
+            problems.push(format!(
+                "{name}: {count} text styles set by hand (`.type_style(` / `.text_color(`), \
+                 {RATCHET} allows {limit}; use kizuna_ui_kit::text (caption, strong, toned…)"
+            ));
+        } else if count < limit {
+            problems.push(format!(
+                "{name}: down to {count} hand-set text styles from {limit}; \
+                 lower it to {count} in {RATCHET}"
+            ));
+        }
+    }
+    let hand_styled: usize = text_styles.values().sum();
+
     if problems.is_empty() {
         println!("token check ok: no raw colours in {scanned} client/app source files");
+        println!(
+            "text-style ratchet ok: {hand_styled} hand-set text styles in features and apps \
+             (they only go down)"
+        );
         println!(
             "kit check ok: features and apps compose kit components \
              ({excused} raw-ok exceptions)"
@@ -337,6 +399,26 @@ pub fn run() -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hand_set_text_styles_count_in_code_but_not_comments_or_tests() {
+        let source = "\
+            div().type_style(&BODY).text_color(c.text_muted)\n\
+            // .text_color(c.danger) in a comment\n\
+            text::caption(\"x\", theme)\n\
+            #[cfg(test)]\n\
+            mod tests { fn t() { div().text_color(red); } }\n";
+        assert_eq!(hand_styled_text(source), 2);
+    }
+
+    #[test]
+    fn the_ratchet_reads_crate_counts_and_skips_comments() {
+        let text = "# per crate\nkizuna-feature-a 3\n\nkizuna-app 12 # the shell\nbroken\n";
+        let read = read_ratchet(text);
+        assert_eq!(read.len(), 2);
+        assert_eq!(read["kizuna-feature-a"], 3);
+        assert_eq!(read["kizuna-app"], 12);
+    }
 
     fn c(name: &str, layer: Layer) -> Crate {
         Crate {

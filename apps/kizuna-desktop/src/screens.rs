@@ -254,4 +254,44 @@ mod navigation {
         assert!(!app.read_with(cx, |a, _| a.screen_picker_open()));
         assert!(cx.debug_bounds("conversations.forum:populated").is_some());
     }
+
+    /// The wheel over the picker's list scrolls the list (a scroll area
+    /// inside a dialog), and nothing behind the dialog.
+    #[gpui::test]
+    fn the_wheel_scrolls_a_list_inside_a_dialog(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (app, cx) = cx.add_window_view(|window, cx| AppView::new(None, true, window, cx));
+        cx.simulate_resize(size(gpui::px(1440.0), gpui::px(900.0)));
+        cx.run_until_parked();
+        app.update_in(cx, |a, window, cx| a.open_screen_picker(window, cx));
+        cx.run_until_parked();
+        let first = cx.debug_bounds("screen-option-0").expect("drawn");
+        let at = first.center();
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-200.0))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        let moved = cx.debug_bounds("screen-option-0").expect("still drawn");
+        assert!(
+            moved.origin.y < first.origin.y - gpui::px(100.0),
+            "the list scrolled: {first:?} -> {moved:?}"
+        );
+        // ↓ keeps the highlighted screen in view.
+        for _ in 0..12 {
+            cx.simulate_keystrokes("down");
+        }
+        cx.run_until_parked();
+        let list = cx.debug_bounds("screens").expect("list drawn");
+        let row = cx.debug_bounds("screen-option-12").expect("row drawn");
+        assert!(
+            row.top() >= list.top() - gpui::px(1.0)
+                && row.bottom() <= list.bottom() + gpui::px(1.0),
+            "highlighted row {row:?} out of the list {list:?}"
+        );
+    }
 }

@@ -94,7 +94,7 @@ impl ListItem {
 }
 
 impl RenderOnce for ListItem {
-    fn render(self, _: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
         let theme: Theme = cx.theme().clone();
         let c = theme.colors;
         let Self {
@@ -138,7 +138,7 @@ impl RenderOnce for ListItem {
             Some(fill) => Feel::on(fill, &theme),
             None => Feel::layer(&theme),
         };
-        press.wire(base, feel, &theme)
+        press.wire(base, feel, &theme, window, cx)
     }
 }
 

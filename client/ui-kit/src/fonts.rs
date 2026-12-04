@@ -8,29 +8,36 @@ use gpui::App;
 use crate::typography::{MONO, SANS};
 
 /// `(file name, deflated bytes)` of every bundled font (packed by build.rs;
-/// [`unpacked`] gives the font files).
-const PACKED: [(&str, &[u8]); 7] = [
+/// [`unpacked`] gives the font files). Inter only off macOS, where UI text
+/// is the system font.
+const PACKED: &[(&str, &[u8])] = &[
+    #[cfg(not(target_os = "macos"))]
     (
         "Inter-Regular.ttf",
         include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Regular.ttf.z")),
     ),
+    #[cfg(not(target_os = "macos"))]
     (
         "Inter-Medium.ttf",
         include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Medium.ttf.z")),
     ),
+    #[cfg(not(target_os = "macos"))]
     (
         "Inter-SemiBold.ttf",
         include_bytes!(concat!(env!("OUT_DIR"), "/Inter-SemiBold.ttf.z")),
     ),
+    #[cfg(not(target_os = "macos"))]
     (
         "Inter-Bold.ttf",
         include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Bold.ttf.z")),
     ),
     // Italic and bold italic for the editor's italic mark (slice 1.4).
+    #[cfg(not(target_os = "macos"))]
     (
         "Inter-Italic.ttf",
         include_bytes!(concat!(env!("OUT_DIR"), "/Inter-Italic.ttf.z")),
     ),
+    #[cfg(not(target_os = "macos"))]
     (
         "Inter-BoldItalic.ttf",
         include_bytes!(concat!(env!("OUT_DIR"), "/Inter-BoldItalic.ttf.z")),
@@ -88,8 +95,10 @@ pub fn register(cx: &App) -> Result<()> {
 #[must_use]
 pub fn missing_families(cx: &App) -> Vec<&'static str> {
     let names = cx.text_system().all_font_names();
+    // The system font (macOS) is always there.
     [SANS, MONO]
         .into_iter()
+        .filter(|family| !family.starts_with('.'))
         .filter(|family| !names.iter().any(|n| n == family))
         .collect()
 }

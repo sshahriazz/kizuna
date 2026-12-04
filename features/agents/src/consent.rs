@@ -319,6 +319,8 @@ impl Render for Consent {
                         .ok();
                 },
                 &theme,
+                window,
+                cx,
             ),
             Axis::Both,
             |v: &mut Self| &mut v.expiry_list,

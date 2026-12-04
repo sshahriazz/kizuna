@@ -246,7 +246,7 @@ pub fn field_trigger(
 }
 
 impl gpui::RenderOnce for FieldTrigger {
-    fn render(self, _: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
         use crate::theme::ActiveTheme;
         let theme: Theme = cx.theme().clone();
         let c = theme.colors;
@@ -267,6 +267,6 @@ impl gpui::RenderOnce for FieldTrigger {
             hover_border: Some(c.border_strong),
             ..crate::press::Feel::on(c.bg_app, &theme)
         };
-        self.press.wire(base, feel, &theme)
+        self.press.wire(base, feel, &theme, window, cx)
     }
 }

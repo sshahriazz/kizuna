@@ -264,7 +264,7 @@ impl Toaster {
                 ("toast-action", id),
                 label,
                 ButtonStyle::Ghost,
-                &s.action,
+                &crate::overlay::tab_stop_unless(&s.action, leaving),
                 &theme,
             )
             .text_color(c.accent_text)
@@ -327,7 +327,7 @@ impl Toaster {
                             ("toast-close", id),
                             Icon::X,
                             "Dismiss notification",
-                            &s.close,
+                            &crate::overlay::tab_stop_unless(&s.close, leaving),
                             &theme,
                         )
                         .flex_none()

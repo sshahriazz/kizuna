@@ -64,7 +64,7 @@ impl Tile {
 }
 
 impl RenderOnce for Tile {
-    fn render(self, _: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
         let theme: Theme = cx.theme().clone();
         let c = theme.colors;
         let Self {
@@ -81,7 +81,7 @@ impl RenderOnce for Tile {
                 .justify_center()
                 .p(px(space::S1))
                 .rounded_full();
-            return press.wire(base, Feel::layer(&theme), &theme);
+            return press.wire(base, Feel::layer(&theme), &theme, window, cx);
         }
         let on = selected == Some(true);
         let fill = if on { c.accent_solid } else { c.bg_hover };
@@ -109,6 +109,6 @@ impl RenderOnce for Tile {
                 ..Feel::on(fill, &theme)
             }
         };
-        press.wire(base, feel, &theme)
+        press.wire(base, feel, &theme, window, cx)
     }
 }

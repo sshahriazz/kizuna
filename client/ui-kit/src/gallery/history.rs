@@ -239,7 +239,7 @@ impl Gallery {
                             &theme,
                         )
                         .on_click(cx.listener(|g, _, _, cx| {
-                            g.history.update(cx, |l, cx| l.push(1, cx));
+                            g.history.update(cx, |l, cx| l.arrive(1, cx));
                             cx.notify();
                         })),
                     )

@@ -547,6 +547,8 @@ impl Render for CreateChannel {
                     .ok();
                 },
                 &theme,
+                window,
+                cx,
             ),
             Axis::Horizontal,
             |v: &mut Self| &mut v.tabs,

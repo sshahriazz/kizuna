@@ -796,7 +796,7 @@
  "type": {
   "fonts": [],
   "families": {
-   "sans": "\"Inter\", system-ui, -apple-system, \"Segoe UI\", sans-serif",
+   "sans": "-apple-system, BlinkMacSystemFont, \"Inter\", \"Segoe UI\", sans-serif",
    "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", monospace"
   },
   "groups": [

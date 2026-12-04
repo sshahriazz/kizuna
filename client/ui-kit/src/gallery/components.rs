@@ -892,7 +892,11 @@ impl Gallery {
 
     // ── Choices ──────────────────────────────────────────────────────────────
 
-    pub(super) fn choices(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn choices(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
         let c = theme.colors;
         let k = &self.parts;
@@ -971,6 +975,8 @@ impl Gallery {
                 .ok();
             },
             &theme,
+            window,
+            cx,
         );
         let display = focus::roving(
             display,
@@ -995,6 +1001,8 @@ impl Gallery {
                 .ok();
             },
             &theme,
+            window,
+            cx,
         );
         let tab_list = focus::roving(
             tab_list,

@@ -1,10 +1,19 @@
-//! Type ramp (§3): Inter for UI, JetBrains Mono for code, both bundled.
+//! Type ramp (§3): the system font (SF Pro) for UI on macOS and Inter
+//! (bundled) on Windows and Linux; JetBrains Mono (bundled) for code.
+//! SF Pro is what macOS draws its own text with, tuned for its screens;
+//! Inter keeps the other platforms consistent.
 
 use std::sync::Arc;
 
 use gpui::{FontFeatures, FontWeight, Styled, rems};
 
-pub const SANS: &str = "Inter";
+/// UI text: SF Pro on macOS (GPUI's name for the system font), Inter
+/// elsewhere.
+pub const SANS: &str = if cfg!(target_os = "macos") {
+    ".SystemUIFont"
+} else {
+    "Inter"
+};
 pub const MONO: &str = "JetBrains Mono";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

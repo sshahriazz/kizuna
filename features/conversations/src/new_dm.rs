@@ -266,6 +266,8 @@ impl Render for NewDm {
                     .aria_label("People")
                     .h(px(280.0))
                     .overflow_y_scroll()
+                    // ↑ ↓ bring the highlighted person into view.
+                    .track_scroll(self.options.scroll_handle())
                     .flex()
                     .flex_col()
                     .gap(px(space::S0_5))

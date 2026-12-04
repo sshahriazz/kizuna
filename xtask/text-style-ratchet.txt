@@ -1,0 +1,12 @@
+# Text styles set by hand (`.type_style(` / `.text_color(`) per feature and
+# app crate, outside tests. The kit's text components (kizuna_ui_kit::text:
+# caption, strong, toned…) carry them instead. `cargo xtask check-boundaries`
+# fails if a count goes up, and asks you to lower it here when it goes down.
+kizuna-desktop 8
+kizuna-feature-admin 7
+kizuna-feature-agents 1
+kizuna-feature-messaging 21
+kizuna-feature-notifications 5
+kizuna-feature-onboarding 5
+kizuna-feature-overlays 3
+kizuna-feature-settings 1

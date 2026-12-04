@@ -107,7 +107,7 @@ impl Tool {
 }
 
 impl RenderOnce for Tool {
-    fn render(self, _: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
         let theme: Theme = cx.theme().clone();
         let base = self
             .base
@@ -125,7 +125,8 @@ impl RenderOnce for Tool {
             .justify_center()
             .rounded(px(radius::SM))
             .child(icon::icon(self.icon, theme.colors.text_secondary));
-        self.press.wire(base, Feel::layer(&theme), &theme)
+        self.press
+            .wire(base, Feel::layer(&theme), &theme, window, cx)
     }
 }
 

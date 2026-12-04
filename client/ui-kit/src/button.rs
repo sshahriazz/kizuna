@@ -279,7 +279,7 @@ impl ParentElement for Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme().clone();
         let Self {
             mut base,
@@ -325,13 +325,24 @@ impl RenderOnce for Button {
                 node.set_busy();
             }
         });
+        // Hover and letting go ease (§7.3); the icon's colour with them.
+        let live = !disabled && !loading;
+        let ease = live.then(|| {
+            let id = base.interactivity().element_id.clone();
+            crate::press::eased(id.expect("a button has an id"), window, cx)
+        });
+        let hover_t = ease.as_ref().map_or(0.0, |e| e.hover);
+        let fg_now = match hover_fg {
+            Some(hover) if live => crate::press::mix(fg, hover, hover_t),
+            _ => fg,
+        };
         if disabled {
             // Not focusable, so Tab skips it; screen readers still list it.
             base = base.opacity(0.4).cursor(CursorStyle::OperationNotAllowed);
         } else {
             crate::focus::name(&focus, name, cx);
             base = base.track_focus(&focus).focus_glow_on(&theme, glow_on);
-            if !loading {
+            if let Some(ease) = ease {
                 let pressed = filled.then(|| theme.shadow(Elevation::Pressed));
                 // Pressing goes one state deeper than hovering (filled
                 // buttons deepen their own colour; the rest add a layer).
@@ -340,15 +351,10 @@ impl RenderOnce for Button {
                 } else {
                     hover_bg.blend(theme.colors.bg_pressed.opacity(0.6))
                 };
-                base = base
+                base = ease
+                    .apply(base, hover_bg, active_bg, None, None)
+                    .text_color(fg_now)
                     .cursor_pointer()
-                    .hover(move |s| {
-                        let s = s.bg(hover_bg);
-                        match hover_fg {
-                            Some(fg) => s.text_color(fg),
-                            None => s,
-                        }
-                    })
                     .active(move |s| {
                         let s = s.bg(active_bg).top(px(1.0));
                         match pressed.clone() {
@@ -376,11 +382,7 @@ impl RenderOnce for Button {
                     d.child(icon::icon(i, theme.colors.text_secondary))
                 })
                 .into_any_element(),
-            Content::Icon(i) => icon::icon(i, fg)
-                .when_some(hover_fg.filter(|_| !disabled && !loading), |svg, hover| {
-                    svg.group_hover(GROUP, move |s| s.text_color(hover))
-                })
-                .into_any_element(),
+            Content::Icon(i) => icon::icon(i, fg_now).into_any_element(),
         };
         if loading {
             // The label keeps the width; the spinner sits over it.

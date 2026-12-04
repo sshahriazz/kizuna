@@ -1,7 +1,8 @@
 # Bundled fonts
 
-Embedded in the desktop binary (docs/04-DESIGN-LANGUAGE.md §3), so text looks the
-same on every OS. Both are SIL Open Font License 1.1 without Reserved Font Names,
+Embedded in the desktop binary (docs/04-DESIGN-LANGUAGE.md §3). Inter is the UI
+font on Windows and Linux only (macOS uses its system font, SF Pro), so the
+macOS build leaves it out; JetBrains Mono is in every build. Both are SIL Open Font License 1.1 without Reserved Font Names,
 so subsetting them is allowed under their original names. Their licences ship in
 the app's notices (Diagnostics → Open-source licences).
 

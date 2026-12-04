@@ -1641,7 +1641,7 @@ impl Render for Gallery {
             self.section(7, &theme, self.text_input(&theme)),
             self.section(8, &theme, self.overlays(cx)),
             self.section(9, &theme, self.buttons(cx)),
-            self.section(10, &theme, self.choices(cx)),
+            self.section(10, &theme, self.choices(window, cx)),
             self.section(11, &theme, self.people(cx)),
             self.section(12, &theme, self.status(cx)),
             self.section(13, &theme, self.virtual_list(cx)),
@@ -2124,6 +2124,69 @@ mod tests {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
         assert!(cx.debug_bounds("toast-0").is_none(), "gone");
+    }
+
+    #[gpui::test]
+    fn a_closed_menu_fades_out_and_tab_never_lands_in_it(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        tab_to(&view, cx, "overlay:menu");
+        activate(cx, "enter");
+        let mut items = vec![focused(&view, cx)];
+        items.extend(walk(&view, cx, "down", 8));
+        assert_eq!(key(&view, cx, "escape"), "overlay:menu");
+        assert!(!view.read_with(cx, |g, _| g.demo.menu.is_open()));
+        // Closed for everything that asks, but still drawn while it fades…
+        assert!(cx.debug_bounds("context-menu").is_some(), "fading out");
+        // …and never a place Tab goes: once round the whole window.
+        let mut round = 0;
+        loop {
+            let at = key(&view, cx, "tab");
+            assert!(!items.contains(&at), "Tab reached {at} in the closed menu");
+            if at == "overlay:menu" {
+                break;
+            }
+            round += 1;
+            assert!(round < 2000, "Tab never came back round");
+        }
+        assert!(
+            cx.debug_bounds("context-menu").is_some(),
+            "the clock stood still"
+        );
+        wait(cx, 200);
+        assert!(cx.debug_bounds("context-menu").is_none(), "gone");
+    }
+
+    #[gpui::test]
+    fn tab_never_lands_in_a_fading_popover(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        tab_to(&view, cx, "overlay:popover");
+        activate(cx, "enter");
+        // Tab through it; past its end it closes and focus is back.
+        let mut inside = vec![focused(&view, cx)];
+        loop {
+            let at = key(&view, cx, "tab");
+            if at == "overlay:popover" {
+                break;
+            }
+            assert!(inside.len() < 50, "Tab never left the popover");
+            inside.push(at);
+        }
+        assert!(cx.debug_bounds("popover").is_some(), "fading out");
+        let mut round = 0;
+        loop {
+            let at = key(&view, cx, "tab");
+            assert!(
+                !inside.contains(&at),
+                "Tab reached {at} in the closed popover"
+            );
+            if at == "overlay:popover" {
+                break;
+            }
+            round += 1;
+            assert!(round < 2000, "Tab never came back round");
+        }
+        wait(cx, 200);
+        assert!(cx.debug_bounds("popover").is_none(), "gone");
     }
 
     /// The Gallery in a window tall enough to show every section at once
@@ -3040,6 +3103,32 @@ mod tests {
         assert!(cx.debug_bounds("jump-to-latest").is_some());
         assert_eq!(key(&view, cx, "tab"), "jump");
         assert_eq!(key(&view, cx, "tab"), "button:New message");
+    }
+
+    #[gpui::test]
+    fn an_arriving_message_fades_in_and_rises_but_a_sent_one_is_there_at_once(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) = open_tall(cx);
+        let newest = history::MESSAGES - 1;
+        let row = |cx: &mut VisualTestContext, position: usize| {
+            row_bounds(cx, position).expect("row drawn")
+        };
+        // Someone else's: 4 px low at first, then in its place.
+        view.update(cx, |g, cx| g.history.update(cx, |l, cx| l.arrive(1, cx)));
+        cx.run_until_parked();
+        let first = row(cx, newest + 1);
+        wait(cx, 300);
+        let settled = row(cx, newest + 1);
+        assert_eq!(first.size, settled.size);
+        let rise = first.origin.y - settled.origin.y;
+        assert!((rise - px(4.0)).abs() < px(0.5), "rose {rise:?}");
+        // Yours: in its place from the first frame.
+        view.update(cx, |g, cx| g.history.update(cx, |l, cx| l.push(1, cx)));
+        cx.run_until_parked();
+        let first = row(cx, newest + 2);
+        wait(cx, 300);
+        assert_eq!(first, row(cx, newest + 2));
     }
 
     #[gpui::test]

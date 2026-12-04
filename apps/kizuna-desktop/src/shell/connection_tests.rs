@@ -147,6 +147,28 @@ fn high_latency(cx: &mut TestAppContext) {
     assert!(!drawn(cx, format!("sending-{id}")));
 }
 
+/// A post is drawn at 60 % until the server has it, then eases solid.
+#[gpui::test]
+fn a_post_goes_solid_once_the_server_has_it(cx: &mut TestAppContext) {
+    let (view, cx) = connected(cx);
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    pick(&view, cx, "dev:network:high-latency");
+    let id = post(&view, cx, "Anyone there?");
+    let opacity = |cx: &mut VisualTestContext| {
+        let pane = pane(&view, cx);
+        cx.update(|_, cx| pane.read(cx).opacity(id, cx))
+            .expect("drawn")
+    };
+    assert_eq!(opacity(cx), 0.6, "on its way");
+    wait(cx, 1500);
+    assert_eq!(delivery(&view, cx, id), Some(Delivery::Sent));
+    // The answer came within the last step: somewhere on its way to solid.
+    let easing = opacity(cx);
+    assert!((0.6..1.0).contains(&easing), "easing: {easing}");
+    wait(cx, 200);
+    assert_eq!(opacity(cx), 1.0, "solid");
+}
+
 /// Flaky: the third post fails; it says so (and screen readers hear it at
 /// once); Retry sends it again.
 #[gpui::test]

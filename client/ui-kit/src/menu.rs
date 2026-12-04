@@ -578,9 +578,16 @@ pub struct ContextMenu {
     /// see the layer in `render`).
     scrolls: [ScrollHandle; 2],
     focus: FocusHandle,
+    exit: crate::overlay::Exit,
 }
 
 impl EventEmitter<MenuEvent> for ContextMenu {}
+
+impl crate::overlay::Exits for ContextMenu {
+    fn exit(&self) -> &crate::overlay::Exit {
+        &self.exit
+    }
+}
 impl EventEmitter<DismissEvent> for ContextMenu {}
 
 impl Focusable for ContextMenu {
@@ -635,6 +642,7 @@ impl ContextMenu {
             main,
             sub: None,
             focus: cx.focus_handle(),
+            exit: crate::overlay::Exit::default(),
         }
     }
 
@@ -785,7 +793,7 @@ impl ContextMenu {
                 .when(sub.is_none() && ix == 0, |d| {
                     d.debug_selector(|| "menu-row-0".into())
                 })
-                .track_focus(&list.handle(ix))
+                .track_focus(&self.exit.handle(&list.handle(ix)))
                 .role(role)
                 .aria_label(item.label.clone())
                 .when_some(item.checked, |d, on| {
@@ -845,6 +853,12 @@ impl ContextMenu {
 
 impl Render for ContextMenu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Exits fade only (§7.3); a closing menu takes no clicks.
+        let leaving = self.exit.progress(crate::motion::INSTANT, window, cx);
+        if self.exit.is_gone() {
+            return div().into_any_element();
+        }
+        let cover = || leaving.map(|_| crate::overlay::Exit::cover());
         self.main.sync(window);
         if let Some(sub) = self.sub.as_mut() {
             sub.list.sync(window);
@@ -864,7 +878,9 @@ impl Render for ContextMenu {
                 .max_h(viewport.height - px(2.0 * space::S2))
                 .overflow_y_scroll()
                 .track_scroll(&self.scrolls[0])
-                .children(main_rows),
+                .children(main_rows)
+                .relative()
+                .children(cover()),
             Axis::Vertical,
             |m: &mut Self| &mut m.main,
             |m, ix, _, _| m.scrolls[0].scroll_to_item(child_index(&m.items, ix)),
@@ -888,7 +904,9 @@ impl Render for ContextMenu {
                             .max_h(viewport.height - px(2.0 * space::S2))
                             .overflow_y_scroll()
                             .track_scroll(&self.scrolls[1])
-                            .children(rows),
+                            .children(rows)
+                            .relative()
+                            .children(cover()),
                         Axis::Vertical,
                         |m: &mut Self| &mut m.sub.as_mut().expect("open submenu").list,
                         |m, ix, _, _| {
@@ -904,39 +922,48 @@ impl Render for ContextMenu {
         });
         // A transparent layer over the window: a click outside the menu
         // closes it (and does nothing else).
-        anchored().position(point(px(0.0), px(0.0))).child(
-            div()
-                .id("menu-layer")
-                .key_context(CONTEXT)
-                .track_focus(&self.focus)
-                .w(viewport.width)
-                .h(viewport.height)
+        let layer = div()
+            .id("menu-layer")
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .w(viewport.width)
+            .h(viewport.height);
+        // Leaving, the window behind gets the pointer and the wheel again.
+        let layer = match leaving {
+            Some(t) => layer.opacity(1.0 - t),
+            None => layer
                 .occlude()
                 // Nothing behind an open menu scrolls; the menu scrolls itself.
                 .child(lock_scroll(panels))
-                .on_any_mouse_down(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
-                .on_action(cx.listener(Self::on_open_submenu))
-                .on_action(cx.listener(Self::on_close_submenu))
-                .on_action(cx.listener(Self::on_dismiss))
-                // Menus are not tab stops: Tab closes the menu.
-                .on_action(cx.listener(|_, _: &FocusNext, _, cx| cx.emit(DismissEvent)))
-                .on_action(cx.listener(|_, _: &FocusPrev, _, cx| cx.emit(DismissEvent)))
-                .child(
-                    match self.place {
-                        Place::At(at) => anchored()
-                            .position(at)
-                            .snap_to_window_with_margin(px(space::S2)),
-                        Place::Below(trigger) => overlay::attach(trigger, overlay::Side::Below),
-                    }
+                .on_any_mouse_down(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
+        };
+        anchored()
+            .position(point(px(0.0), px(0.0)))
+            .child(
+                layer
+                    .on_action(cx.listener(Self::on_open_submenu))
+                    .on_action(cx.listener(Self::on_close_submenu))
+                    .on_action(cx.listener(Self::on_dismiss))
+                    // Menus are not tab stops: Tab closes the menu.
+                    .on_action(cx.listener(|_, _: &FocusNext, _, cx| cx.emit(DismissEvent)))
+                    .on_action(cx.listener(|_, _: &FocusPrev, _, cx| cx.emit(DismissEvent)))
                     .child(
-                        main.on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                            .with_animation("menu-enter", enter(), |d, t| {
-                                d.opacity(t).mt(px(4.0 * (1.0 - t)))
-                            }),
-                    ),
-                )
-                .children(submenu),
-        )
+                        match self.place {
+                            Place::At(at) => anchored()
+                                .position(at)
+                                .snap_to_window_with_margin(px(space::S2)),
+                            Place::Below(trigger) => overlay::attach(trigger, overlay::Side::Below),
+                        }
+                        .child(
+                            main.on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+                                .with_animation("menu-enter", enter(), |d, t| {
+                                    d.opacity(t).mt(px(4.0 * (1.0 - t)))
+                                }),
+                        ),
+                    )
+                    .children(submenu),
+            )
+            .into_any_element()
     }
 }
 

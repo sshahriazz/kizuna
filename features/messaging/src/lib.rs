@@ -249,6 +249,9 @@ pub const PAGE: usize = 120;
 /// A mock upload's progress per tick.
 const UPLOAD_STEP: f32 = 0.125;
 const UPLOAD_TICK: Duration = Duration::from_millis(150);
+/// How long a message you sent takes to go solid once the server has it
+/// (§7.3: `duration-base`).
+const ACK_FADE: Duration = motion::BASE;
 
 /// Quick reactions, in menus (the full emoji picker comes with the
 /// overlays).
@@ -394,6 +397,9 @@ pub struct MessagePane {
     close_button: FocusHandle,
     /// Your posts on their way, by the session's command id.
     outgoing: HashMap<CommandId, (Conversation, Id)>,
+    /// Your messages the server just took, and when: they ease from
+    /// [`row::PENDING`] to solid.
+    acked: HashMap<Id, std::time::Instant>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -491,6 +497,7 @@ impl MessagePane {
             cancel_button: stop(cx),
             close_button: stop(cx),
             outgoing: HashMap::new(),
+            acked: HashMap::new(),
             _subscriptions: vec![submitted],
         };
         // The list is a cached view (it redraws only when notified), and its
@@ -1276,9 +1283,17 @@ impl MessagePane {
         if m.delivery == delivery {
             return;
         }
+        let was = m.delivery;
         m.delivery = delivery;
         if let Some(position) = open.log.position_of(id) {
             open.list.update(cx, |l, cx| l.remeasure(position, cx));
+        }
+        // Taken by the server: it goes solid (§7.3).
+        if was == Delivery::Sending && delivery == Delivery::Sent && !cx.reduce_motion() {
+            let now = cx.background_executor().now();
+            self.acked
+                .retain(|_, since| now.saturating_duration_since(*since) < ACK_FADE);
+            self.acked.insert(id, now);
         }
         cx.notify();
     }
@@ -1287,6 +1302,34 @@ impl MessagePane {
     #[must_use]
     pub fn delivery(&self, id: Id) -> Option<Delivery> {
         self.log().message(id).map(|m| m.delivery)
+    }
+
+    /// How solid message `id` in the conversation shown is drawn (tests).
+    #[must_use]
+    pub fn opacity(&self, id: Id, cx: &App) -> Option<f32> {
+        let now = cx.background_executor().now();
+        self.log().message(id).map(|m| self.solidity(m, now).0)
+    }
+
+    /// How solid `m` is drawn at `now`, and whether it is still easing:
+    /// [`row::PENDING`] on its way, then solid over [`ACK_FADE`] once the
+    /// server has it (§7.3).
+    fn solidity(&self, m: &model::Message, now: std::time::Instant) -> (f32, bool) {
+        match m.delivery {
+            Delivery::Sending | Delivery::Queued => (row::PENDING, false),
+            Delivery::Sent | Delivery::Failed => {
+                self.acked.get(&m.id).map_or((1.0, false), |since| {
+                    let t = now.saturating_duration_since(*since).as_secs_f32()
+                        / ACK_FADE.as_secs_f32();
+                    if t >= 1.0 {
+                        (1.0, false)
+                    } else {
+                        let eased = motion::EASE_STANDARD.at(t);
+                        (row::PENDING + (1.0 - row::PENDING) * eased, true)
+                    }
+                })
+            }
+        }
     }
 
     fn clear_composer(&mut self, cx: &mut Context<Self>) {
@@ -1967,7 +2010,16 @@ fn draw_row(
         .log
         .message_at(position)
         .is_some_and(|m| p.hovered == Some(m.id));
+    let now = cx.background_executor().now();
+    let (opacity, easing) = open
+        .log
+        .message_at(position)
+        .map_or((1.0, false), |m| p.solidity(m, now));
+    if easing {
+        window.request_animation_frame();
+    }
     let look = row::Look {
+        opacity,
         toolbar: keyboard || hovered,
         thread: conversation.is_thread(),
         offline: matches!(

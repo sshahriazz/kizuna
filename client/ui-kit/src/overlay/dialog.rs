@@ -14,7 +14,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px, relative,
 };
 
-use super::{Kind, layer};
+use super::{Exit, Exits, Kind, layer};
 use crate::button::{ButtonStyle, button, icon_button};
 use crate::focus;
 use crate::icon::Icon;
@@ -97,9 +97,16 @@ pub struct Dialog {
     alert: bool,
     container: FocusHandle,
     scroll: ScrollHandle,
+    exit: Exit,
 }
 
 impl EventEmitter<DialogEvent> for Dialog {}
+
+impl Exits for Dialog {
+    fn exit(&self) -> &Exit {
+        &self.exit
+    }
+}
 impl EventEmitter<DismissEvent> for Dialog {}
 
 impl Focusable for Dialog {
@@ -120,6 +127,7 @@ impl Dialog {
             alert: false,
             container: cx.focus_handle(),
             scroll: ScrollHandle::new(),
+            exit: Exit::default(),
         }
     }
 
@@ -201,7 +209,7 @@ impl Dialog {
                     gpui::ElementId::Name(a.id.clone()),
                     a.label.clone(),
                     a.style,
-                    handle,
+                    &self.exit.handle(handle),
                     &theme,
                 )
                 .on_click(cx.listener(move |d, _, _, cx| d.run(id.clone(), cx)))
@@ -229,6 +237,11 @@ impl Dialog {
 
 impl Render for Dialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Exits: 180 ms, ease-exit (§7.3).
+        let leaving = self.exit.progress(motion::BASE, window, cx);
+        if self.exit.is_gone() {
+            return div().into_any_element();
+        }
         let theme = cx.theme().clone();
         let c = theme.colors;
         let compact = SizeClass::of(window) == SizeClass::Compact;
@@ -266,9 +279,15 @@ impl Render for Dialog {
             )
             .when(self.shape == Shape::Side || self.actions.is_empty(), |d| {
                 d.child(
-                    icon_button("dialog-close", Icon::X, "Close", &self.close, &theme)
-                        .aria_keyshortcuts("Escape")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
+                    icon_button(
+                        "dialog-close",
+                        Icon::X,
+                        "Close",
+                        &self.exit.handle(&self.close),
+                        &theme,
+                    )
+                    .aria_keyshortcuts("Escape")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
                 )
             });
         let body = div()
@@ -336,7 +355,8 @@ impl Render for Dialog {
                     .child(body)
                     .child(crate::scroll::scrollbar("dialog-scrollbar", &self.scroll)),
             )
-            .children(footer);
+            .children(footer)
+            .when(leaving.is_some(), |p| p.child(Exit::cover()));
         let place = div().size_full().flex();
         let placed: AnyElement = match (self.shape, compact) {
             (Shape::Centre, _) => {
@@ -398,6 +418,8 @@ impl Render for Dialog {
             &theme,
             window,
             placed,
+            leaving,
         )
+        .into_any_element()
     }
 }

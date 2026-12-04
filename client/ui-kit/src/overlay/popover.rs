@@ -8,10 +8,11 @@
 use gpui::{
     Animation, AnimationExt, AnyView, App, Bounds, Context, DismissEvent, Entity, EventEmitter,
     FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
-use super::{Kind, Side, attach, layer};
+use super::{Exit, Exits, Kind, Side, attach, layer};
 use crate::motion;
 use crate::theme::ActiveTheme;
 use crate::tokens::{Elevation, radius, space};
@@ -24,9 +25,16 @@ pub struct Popover {
     content: AnyView,
     container: FocusHandle,
     scroll: ScrollHandle,
+    exit: Exit,
 }
 
 impl EventEmitter<DismissEvent> for Popover {}
+
+impl Exits for Popover {
+    fn exit(&self) -> &Exit {
+        &self.exit
+    }
+}
 
 impl Focusable for Popover {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -54,6 +62,7 @@ impl Popover {
             content: content.into(),
             container: cx.focus_handle(),
             scroll: ScrollHandle::new(),
+            exit: Exit::default(),
         }
     }
 
@@ -72,6 +81,14 @@ impl Popover {
 
 impl Render for Popover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Exits fade only (§7.3).
+        // The content's controls are its own: Tab can't be kept out of
+        // them, so the popover goes at once if Tab gets there.
+        self.exit.keep_focus_out(&self.container, window, cx);
+        let leaving = self.exit.progress(motion::INSTANT, window, cx);
+        if self.exit.is_gone() {
+            return div().into_any_element();
+        }
         let theme = cx.theme().clone();
         let c = theme.colors;
         let viewport = window.viewport_size();
@@ -102,7 +119,8 @@ impl Render for Popover {
             .bg(c.bg_overlay)
             .text_color(c.text_primary)
             .shadow(theme.shadow(Elevation::Overlay))
-            .child(self.content.clone());
+            .child(self.content.clone())
+            .when(leaving.is_some(), |p| p.relative().child(Exit::cover()));
         layer(
             Kind::Popover,
             vec![self.scroll.clone()],
@@ -118,6 +136,8 @@ impl Render for Popover {
                     |d, t| d.opacity(t).mt(px(4.0 * (1.0 - t))),
                 ))
                 .into_any_element(),
+            leaving,
         )
+        .into_any_element()
     }
 }
