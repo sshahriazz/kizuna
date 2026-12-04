@@ -294,9 +294,22 @@ curl -s https://kizuna-$KIZUNA_ENV.bitbound.app/readyz
 
 After changing the compose file, update it in Dokploy (`dokploy compose update --composeId $id --composeFile "$(cat deploy/dokploy/kizuna-server.compose.yml)"`) and deploy.
 
-## 5. Lost the operator token?
+## 5. A temporary root token (lost operator token, policy changes)
 
-Generate a temporary root token with 2 of the 3 recovery keys (`bao operator generate-root`, or the `sys/generate-root` API), then:
+Every root token takes 2 of the 3 recovery keys. Since OpenBao 2.5.3 the old
+unauthenticated `sys/generate-root` API is off by default
+(`disable_unauthed_generate_root_endpoints`), so:
+
+- **With the operator token:** `BAO_TOKEN=<operator> bao operator generate-root`
+  (2.6+ uses the authenticated `sys/generate-root-token` API; the operator
+  policy allows it once `openbao-configure.sh` has run with it).
+- **Without it** (lost, or the policy predates that rule): add
+  `disable_unauthed_generate_root_endpoints = false` to the `listener "tcp"`
+  block of `kizuna-vault.compose.yml`, update and deploy the compose, generate
+  the token with `sys/generate-root`, then **remove the line and deploy again**
+  at once. Anyone who can reach the listener can cancel an attempt while it's on.
+
+Then:
 
 ```bash
 BAO_TOKEN=<temporary-root> deploy/dokploy/scripts/openbao-configure.sh   # recreates the operator token if the file is missing

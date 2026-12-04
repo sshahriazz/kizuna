@@ -44,12 +44,16 @@ EOF
 ok "$(bao PUT "sys/policies/acl/kizuna-$E-operator" "$(policy_json <<EOF
 path "kizuna/*"                           { capabilities = ["create","read","update","delete","list"] }
 path "transit/keys/kizuna-$E-*"           { capabilities = ["read","list","update"] }
-path "auth/approle/role/kizuna-$E-*"      { capabilities = ["read","update","list"] }   # list: find a container's old secret-ids
+path "auth/approle/role/kizuna-$E-*"      { capabilities = ["read","update","list"] }   # list: find the old secret-ids of a container
 path "sys/policies/acl/kizuna-$E-*"       { capabilities = ["read","list"] }
 path "sys/audit"                          { capabilities = ["read","sudo"] }
 path "sys/health"                         { capabilities = ["read","sudo"] }
 path "auth/token/lookup-self"             { capabilities = ["read"] }
 path "auth/token/renew-self"              { capabilities = ["update"] }
+# A temporary root token still needs 2 of the 3 recovery keys (DEV-SETUP.md §5);
+# OpenBao 2.7 serves that only to an authenticated caller.
+path "sys/generate-root-token/*"          { capabilities = ["create","read","update","delete"] }
+path "sys/decode-token"                   { capabilities = ["update"] }
 EOF
 )")" "policy kizuna-$E-operator"
 
