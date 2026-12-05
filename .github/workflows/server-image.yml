@@ -11,6 +11,8 @@ on:
       - apps/kizuna/**
       - platform/**
       - contracts/**
+      - modules/**
+      - .sqlx/**
       - config/kizuna.dev-server.toml
       - deploy/server/**
       - deploy/openobserve/**
