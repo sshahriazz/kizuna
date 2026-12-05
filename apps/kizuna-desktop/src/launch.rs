@@ -347,7 +347,7 @@ impl LaunchScreen {
     }
 
     fn turn_slow(&mut self, cx: &mut Context<Self>) {
-        if self.leaving || self.current().is_none_or(|r| r.step == Step::Workspaces) {
+        if self.leaving || self.current().is_none() {
             return;
         }
         // Focus stays where it is (Tab reaches Retry); screen readers hear it.

@@ -50,12 +50,14 @@ use kizuna_ui_kit::{
     a11y, card, form, heading, link, text, toolbar, typography,
 };
 
+mod create;
 pub mod join;
 mod live;
 mod mock_invites;
 pub mod sign_in;
 pub mod username;
 
+pub use create::{ADMINS_ONLY, CHECKING, CreateAccess};
 pub use join::JoinPhase;
 pub use sign_in::{
     BrowserFlow, Failure, SignInOutcome, SignInPhase, set_sign_in_outcome, sign_in_outcome,
@@ -154,8 +156,12 @@ impl Step {
 /// What onboarding tells the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OnboardingEvent {
-    /// Finished: open the shell (with this workspace).
-    Done { workspace: SharedString },
+    /// Finished: open the shell (with this workspace; `id`: a workspace
+    /// on the server, else one of the simulation's).
+    Done {
+        workspace: SharedString,
+        id: Option<SharedString>,
+    },
     /// Esc while adding a workspace from the shell: back to it.
     Cancel,
 }
@@ -265,6 +271,10 @@ pub struct Onboarding {
     join_sign_in_now: FocusHandle,
     // first run
     workspace_name: Entity<TextEditor>,
+    kind: kizuna_client_core::backend::WorkspaceKind,
+    kind_list: RovingList,
+    /// The create waiting for the server.
+    creating: Option<kizuna_session::CommandId>,
     create_button: FocusHandle,
     invite: Entity<TextEditor>,
     join_button: FocusHandle,
@@ -405,6 +415,10 @@ impl Onboarding {
         ));
         subscriptions.push(kizuna_ui_kit::theme::follow_system_appearance(window, cx));
         subscriptions.push(a11y::follow(window, cx));
+        // Live: the server's answers to creating a workspace.
+        if let Some((session, _)) = &live {
+            subscriptions.push(create::follow(session, window, cx));
+        }
 
         let mut view = Self {
             step,
@@ -456,6 +470,9 @@ impl Onboarding {
             join_create: stop(cx),
             join_sign_in_now: stop(cx),
             workspace_name,
+            kind: kizuna_client_core::backend::WorkspaceKind::Team,
+            kind_list: create::kind_list(cx),
+            creating: None,
             create_button: stop(cx),
             invite,
             join_button: stop(cx),
@@ -628,7 +645,11 @@ impl Onboarding {
             Step::SignIn => self.sign_in_first_control(),
             Step::Username => self.username.read(cx).focus_handle().clone(),
             Step::Join => self.join_first_control(cx),
-            Step::FirstRun => self.workspace_name.read(cx).focus_handle().clone(),
+            // The name when the form shows; else the invite.
+            Step::FirstRun if self.create_access(cx) == create::CreateAccess::Allowed => {
+                self.workspace_name.read(cx).focus_handle().clone()
+            }
+            Step::FirstRun => self.invite.read(cx).focus_handle().clone(),
         }
     }
 
@@ -718,23 +739,6 @@ impl Onboarding {
 
     // ── first run ───────────────────────────────────────────────────────
 
-    fn create_workspace(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        let name = text(&self.workspace_name, cx);
-        let error = if name.is_empty() {
-            Some("Give the workspace a name.")
-        } else if name.chars().count() > 64 {
-            Some("Use at most 64 characters.")
-        } else {
-            None
-        };
-        set_error(&self.workspace_name, error, cx);
-        if error.is_none() {
-            cx.emit(OnboardingEvent::Done {
-                workspace: name.into(),
-            });
-        }
-    }
-
     fn join_workspace(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         let invite = text(&self.invite, cx);
         let code = invite.rsplit('/').next().unwrap_or_default();
@@ -748,6 +752,7 @@ impl Onboarding {
         if ok {
             cx.emit(OnboardingEvent::Done {
                 workspace: "Guest workspace".into(),
+                id: None,
             });
         }
     }
@@ -894,14 +899,14 @@ impl Onboarding {
             ))
     }
 
-    fn first_run(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn first_run(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         // Under the card's level-1 title, each section's heading is level 2.
         let section = |id: &'static str, title: &'static str| {
             card::panel(theme).child(heading::section_heading(id, title, theme).aria_level(2))
         };
         frame(Step::FirstRun.screen().id, "your invitations", cx)
             .h_auto()
-            .denied("Only admins can create workspaces on this server. Join one with an invite instead.")
+            .denied(create::ADMINS_ONLY)
             .child(
                 div()
                     .flex()
@@ -909,23 +914,15 @@ impl Onboarding {
                     .gap(px(space::S4))
                     .child(
                         section("create-heading", "Create a workspace")
-                            .child(form::field("Name", self.workspace_name.clone(), theme))
-                            .child(
-                                button(
-                                    "create-workspace",
-                                    "Create workspace",
-                                    ButtonStyle::Primary,
-                                    &self.create_button,
-                                    theme,
-                                )
-                                .on_click(cx.listener(|view, _, window, cx| {
-                                    view.create_workspace(window, cx);
-                                })),
-                            ),
+                            .children(self.create_form(theme, cx)),
                     )
                     .child(
                         section("join-heading", "Join with an invite")
-                            .child(form::field("Invite link or code", self.invite.clone(), theme))
+                            .child(form::field(
+                                "Invite link or code",
+                                self.invite.clone(),
+                                theme,
+                            ))
                             .child(
                                 button(
                                     "join-workspace",
@@ -934,9 +931,11 @@ impl Onboarding {
                                     &self.join_button,
                                     theme,
                                 )
-                                .on_click(cx.listener(|view, _, window, cx| {
-                                    view.join_workspace(window, cx);
-                                })),
+                                .on_click(cx.listener(
+                                    |view, _, window, cx| {
+                                        view.join_workspace(window, cx);
+                                    },
+                                )),
                             ),
                     ),
             )

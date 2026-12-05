@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.external_identities\n               SET server_admin = (subject = ANY($3))\n               WHERE issuer = $1 AND subject = ANY($2) AND server_admin <> (subject = ANY($3))\n               RETURNING principal_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.external_identities",
+            "name": "principal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fbfe815ae2bd2ebcf26b4d158c5ce249be86c3af03769a9c46a9b149a4c6e345"
+}

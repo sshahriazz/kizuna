@@ -324,7 +324,13 @@ impl AppView {
                 self.launch_session(cx);
                 self.launch_after_session(window, cx);
             }
-            Some(LaunchStep::Workspaces) | None => {}
+            // The workspace list, asked for again.
+            Some(LaunchStep::Workspaces) => {
+                if let Some(session) = kizuna_session::session(cx) {
+                    session.update(cx, |s, cx| s.refresh_workspaces(cx));
+                }
+            }
+            None => {}
         }
     }
 
@@ -334,12 +340,22 @@ impl AppView {
         let Some(launch) = &mut self.launch else {
             return;
         };
-        if launch.view.read(cx).reached(LaunchStep::Workspaces) {
+        let view = launch.view.clone();
+        if view.read(cx).reached(LaunchStep::Workspaces) {
+            // Work offline while the list is on its way: open with what
+            // there is (it arrives when the server answers).
+            if view
+                .read(cx)
+                .current()
+                .is_some_and(|r| r.step == LaunchStep::Workspaces)
+            {
+                self.launch_workspaces_done(window, cx);
+            }
             return;
         }
         launch._wait = None;
         launch._timer = None;
-        let (view, signed_in) = (launch.view.clone(), launch.signed_in);
+        let signed_in = launch.signed_in;
         if let Some(waiting) = view.read(cx).current().map(|r| r.step) {
             // Work offline: the step being waited on is left behind.
             view.update(cx, |v, cx| v.finish(waiting, cx));
@@ -348,8 +364,44 @@ impl AppView {
         let (stage, events) = self.first_stage(signed_in, window, cx);
         self.stage = stage;
         self._stage_events = Some(events);
-        view.update(cx, |v, cx| v.finish(LaunchStep::Workspaces, cx));
         // Keys stay with the launch screen until it has gone.
+        window.focus(&view.focus_handle(cx), cx);
+        // On a live server the person's workspaces are on their way: the
+        // first screen opens on them, not on the samples a moment before.
+        if let Some(session) = Self::workspaces_on_their_way(cx) {
+            let wait = cx.subscribe_in(
+                &session,
+                window,
+                |app, _, event: &SessionEvent, window, cx| {
+                    if matches!(event, SessionEvent::Workspaces | SessionEvent::SignedOut(_)) {
+                        app.launch_workspaces_done(window, cx);
+                    }
+                },
+            );
+            if let Some(launch) = &mut self.launch {
+                launch._wait = Some(wait);
+            }
+            return;
+        }
+        self.launch_workspaces_done(window, cx);
+    }
+
+    /// The live session asked for the person's workspaces and hasn't heard.
+    fn workspaces_on_their_way(cx: &App) -> Option<Entity<kizuna_session::Session>> {
+        let session = kizuna_session::session(cx)?;
+        let s = session.read(cx);
+        let w = s.workspaces();
+        let waiting = s.is_live() && s.account().is_some() && w.fetching() && !w.loaded();
+        waiting.then(|| session.clone())
+    }
+
+    fn launch_workspaces_done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(launch) = &mut self.launch else {
+            return;
+        };
+        launch._wait = None;
+        let view = launch.view.clone();
+        view.update(cx, |v, cx| v.finish(LaunchStep::Workspaces, cx));
         window.focus(&view.focus_handle(cx), cx);
         self.launch_ready(window, cx);
     }
@@ -467,7 +519,17 @@ impl AppView {
             &onboarding,
             window,
             |view, _, event: &OnboardingEvent, window, cx| match event {
-                OnboardingEvent::Done { .. } | OnboardingEvent::Cancel => {
+                OnboardingEvent::Done { workspace, id } => {
+                    let shell = view.show_shell(window, cx);
+                    // A real workspace (made, or one the person was already
+                    // in) opens; the simulation opens as it always has.
+                    if id.is_some() {
+                        shell.update(cx, |s, cx| {
+                            s.add_workspace(workspace, id.as_deref(), window, cx);
+                        });
+                    }
+                }
+                OnboardingEvent::Cancel => {
                     view.show_shell(window, cx);
                 }
             },
@@ -487,10 +549,12 @@ impl AppView {
                 let Some(mut page) = app.page.take() else {
                     return;
                 };
-                if let (OnboardingEvent::Done { workspace }, Some(shell)) =
+                if let (OnboardingEvent::Done { workspace, id }, Some(shell)) =
                     (event, app.shell_view())
                 {
-                    shell.update(cx, |s, cx| s.add_workspace(workspace, window, cx));
+                    shell.update(cx, |s, cx| {
+                        s.add_workspace(workspace, id.as_deref(), window, cx);
+                    });
                 } else {
                     page.back.restore(window, cx);
                 }

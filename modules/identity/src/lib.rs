@@ -36,6 +36,11 @@ pub use directory::{AccountDirectory, FakeDirectory, ServiceKey, ZitadelDirector
 pub use store::{Ended, NewSession, Resolved, RevokeTarget, SessionEnd, Store};
 pub use verifier::{FakeVerifier, OidcVerifier, TokenVerifier, Verified, VerifyError};
 
+/// The identity server's project role that makes a server admin (made by
+/// `deploy/dokploy/scripts/zitadel-configure.sh`). Server admins may create
+/// workspaces when `[directory] workspace_creation` is "admins".
+pub const SERVER_ADMIN_ROLE: &str = "kizuna_admin";
+
 /// What the app asks the identity server for: who signs in, and their
 /// profile (name and login name, to propose a @username).
 pub const SCOPES: [&str; 2] = ["openid", "profile"];
@@ -316,6 +321,18 @@ impl Identity {
                 }
             };
             let still: Vec<String> = due.iter().filter(|s| !off.contains(s)).cloned().collect();
+            match directory.server_admins(&still).await {
+                Ok(admins) => {
+                    self.0
+                        .store
+                        .set_server_admins(issuer, &still, &admins)
+                        .await?;
+                }
+                // Flags stay as they were; asked again next time.
+                Err(why) => {
+                    tracing::warn!(error = %why, "server admin re-check skipped: the identity server didn't answer");
+                }
+            }
             self.0.store.checked(issuer, &still).await?;
             if !off.is_empty() {
                 let ended = self.0.store.revoke_accounts(issuer, &off).await?;
@@ -332,6 +349,19 @@ impl Identity {
             }
         }
         Ok(ended_total)
+    }
+
+    /// Whether `principal` is a server admin: their token said so at sign-in,
+    /// or the re-check found the role since (within 10 minutes of a change
+    /// at the identity server).
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn is_server_admin(&self, principal: Uuid) -> Result<bool, Error> {
+        self.0
+            .store
+            .is_server_admin(&self.0.settings.issuer, principal)
+            .await
     }
 
     /// The live session behind `token`.

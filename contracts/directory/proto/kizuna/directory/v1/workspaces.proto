@@ -1,0 +1,91 @@
+// Workspaces (slice 4.1; docs/03-DATABASE-DESIGN.md §5.2): the payloads of
+// the directory commands, replies and events that travel in the envelope
+// (contracts/envelope). Commands and events are named by string
+// (Command.type, Event.type); a reply's `ok` is an Any of the message below.
+//
+// | Command.type                  | Payload            | Reply ok      |
+// |-------------------------------|--------------------|---------------|
+// | directory.create_workspace    | CreateWorkspace    | Workspace     |
+// | directory.fetch_my_workspaces | FetchMyWorkspaces  | MyWorkspaces  |
+//
+// | Event.type                   | Payload           | Sent to                         |
+// |------------------------------|-------------------|---------------------------------|
+// | directory.workspace_created  | WorkspaceCreated  | the creator's other connections |
+//
+// Creating needs a signed-in person the server lets create workspaces
+// (Policy); otherwise the reply is FORBIDDEN. Ids are UUIDs as 16 bytes;
+// times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.directory.v1;
+
+// What a workspace is for. Nothing behaves differently by kind yet.
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_TEAM = 1;
+  KIND_COMMUNITY = 2;
+}
+
+// Who may create workspaces on this server (`[directory]
+// workspace_creation` in the server's config).
+enum WorkspaceCreation {
+  WORKSPACE_CREATION_UNSPECIFIED = 0;
+  // Server admins only (the default).
+  WORKSPACE_CREATION_ADMINS = 1;
+  WORKSPACE_CREATION_EVERYONE = 2;
+}
+
+// Makes a workspace owned by the caller, with the default roles and #general.
+message CreateWorkspace {
+  // 1 to 64 characters, trimmed.
+  string name = 1;
+  // Unspecified means a team.
+  Kind kind = 2;
+}
+
+// Every workspace the signed-in person is an active member of, and whether
+// they may create one. No paging: a person is in a handful.
+message FetchMyWorkspaces {}
+
+message MyWorkspaces {
+  // Oldest membership first.
+  repeated Workspace workspaces = 1;
+  Policy policy = 2;
+}
+
+message Policy {
+  WorkspaceCreation workspace_creation = 1;
+  // Whether this person may create a workspace now.
+  bool may_create_workspaces = 2;
+}
+
+message Workspace {
+  bytes id = 1;
+  // Unique on the server; made from the name.
+  string slug = 2;
+  string name = 3;
+  Kind kind = 4;
+  // The owner: a person, not a role.
+  bytes owner_id = 5;
+  // Where new members land: #general when the workspace is created.
+  Channel default_channel = 6;
+  uint32 member_count = 7;
+  // The caller's membership.
+  Membership me = 8;
+  int64 created_at_ms = 9;
+}
+
+// The little of a channel the rail and the empty workspace need; the
+// conversation contract carries the full channel (slice 5.1).
+message Channel {
+  bytes id = 1;
+  string name = 2;
+}
+
+message Membership {
+  int64 joined_at_ms = 1;
+}
+
+message WorkspaceCreated {
+  Workspace workspace = 1;
+}

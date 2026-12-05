@@ -194,7 +194,7 @@ sends = ["directory.create_workspace", "directory.accept_invite"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Mock: Create (workspace name ≤ 64; 'Only admins can create workspaces on this server' as the denied state) and Join with an invite. Create is real at 4.1, join at 4.2. Who may create workspaces is a server setting, admins only by default (InstancePolicy; owner decision 2026-12-04)."
+notes = "Create is live since 4.1: with a server it waits for the server's policy (\"Checking whether you can create workspaces here…\"), then shows the form (name ≤ 64, kind Team or Community) or 'Only admins can create workspaces on this server. Join one with an invite instead.'; the server checks again on every create. Someone already in a workspace goes straight to it. Join with an invite is still the mock's until 4.2. Who may create workspaces is a server setting, admins only by default (InstancePolicy; owner decision 2026-12-04)."
 
 # ── Shell ─────────────────────────────────────────────────────────────────
 
@@ -205,8 +205,8 @@ reads = ["Workspace", "Member"]
 sends = []
 queries = ["directory.fetch_my_workspaces"]
 endpoints = []
-status = "mock"
-notes = "Also your avatar with presence (8.1, see extras) and your menu (status, presence, settings, sign out)."
+status = "live"
+notes = "Live since 4.1: with a server, the person's workspaces first (fetched on every signed-in connection; made here or on another device, they appear at once), then the made-up ones marked Sample (\"sample\" to screen readers), working as before; each group keeps its own order. A real workspace opens on #general with 'No messages yet'. Without a server, the made-up ones as before. Also your avatar with presence (8.1, see extras) and your menu (status, presence, settings, sign out)."
 
 [[item]]
 key = "Workspace rail › icons"
@@ -215,8 +215,8 @@ reads = ["Workspace"]
 sends = []
 queries = []
 endpoints = []
-status = "mock"
-notes = "Initials on a colour; uploaded icons from 11.5."
+status = "live"
+notes = "Initials of the workspace's name (live since 4.1); uploaded icons from 11.5."
 
 [[item]]
 key = "Workspace rail › unread dot"
@@ -1583,8 +1583,8 @@ reads = ["Workspace", "LocalCache"]
 sends = []
 queries = ["directory.fetch_my_workspaces"]
 endpoints = []
-status = "mock"
-notes = "From the local cache at once when there is one; otherwise the first page from the server. Today: the mock directory."
+status = "live"
+notes = "Live since 4.1: signed in to a server, the launch screen's 'Loading your workspaces…' waits for the list, so the first screen opens on a real workspace (slow: Retry asks again, Work offline opens with what there is). A local cache to open at once arrives with offline support."
 
 [[extra]]
 key = "Screens show reconnecting from the real connection"

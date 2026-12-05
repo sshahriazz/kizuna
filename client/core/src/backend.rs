@@ -41,6 +41,72 @@ pub enum Command {
     FetchSessions,
     /// Sign out other sessions (`identity.revoke_session`).
     RevokeSessions(RevokeTarget),
+    /// The person's workspaces and whether they may create one
+    /// (`directory.fetch_my_workspaces`, slice 4.1).
+    FetchMyWorkspaces,
+    /// Make a workspace the person owns (`directory.create_workspace`).
+    CreateWorkspace { name: String, kind: WorkspaceKind },
+}
+
+/// What a workspace is for (the catalog's `Workspace.kind`). Nothing
+/// behaves differently by kind yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WorkspaceKind {
+    #[default]
+    Team,
+    Community,
+}
+
+impl WorkspaceKind {
+    /// "Team", "Community".
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Team => "Team",
+            Self::Community => "Community",
+        }
+    }
+}
+
+/// A workspace the person is in (the catalog's `Workspace`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Workspace {
+    /// A UUID.
+    pub id: String,
+    pub slug: String,
+    pub name: String,
+    pub kind: WorkspaceKind,
+    /// The owner (a UUID): a person, not a role.
+    pub owner_id: String,
+    /// Where it opens: #general when it was made.
+    pub default_channel: Option<ChannelRef>,
+    pub member_count: u32,
+    /// Unix milliseconds.
+    pub created_at_ms: i64,
+    /// When the person joined (Unix milliseconds).
+    pub joined_at_ms: i64,
+}
+
+/// A channel's id and name, as the workspace list carries it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelRef {
+    /// A UUID.
+    pub id: String,
+    /// "general".
+    pub name: String,
+}
+
+/// A workspace name as the server keeps it (trimmed, 1 to 64 characters),
+/// checked the same way the server does; `Err` is the reason to show.
+pub use kizuna_contract_directory::{MAX_NAME_CHARS as MAX_WORKSPACE_NAME, workspace_name};
+
+/// Who may create workspaces on this server (the catalog's `Policy`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspacePolicy {
+    /// The server lets only its admins create workspaces.
+    pub admins_only: bool,
+    /// This person may create one now.
+    pub may_create: bool,
 }
 
 /// Which sessions [`Command::RevokeSessions`] signs out.
@@ -76,6 +142,8 @@ pub enum Push {
     SessionOpened(DeviceSession),
     /// One of the person's other sessions ended.
     SessionRevoked { id: String },
+    /// The person made a workspace on another device.
+    WorkspaceCreated(Workspace),
 }
 
 /// The server's answer to a command that worked.
@@ -90,6 +158,13 @@ pub enum Reply {
     Sessions(Vec<DeviceSession>),
     /// How many sessions were signed out (0: they already were).
     SessionsRevoked(u32),
+    /// The person's workspaces, oldest membership first, and the policy.
+    MyWorkspaces {
+        workspaces: Vec<Workspace>,
+        policy: WorkspacePolicy,
+    },
+    /// The workspace just made.
+    WorkspaceCreated(Workspace),
 }
 
 /// Why a command didn't work, in words for people.

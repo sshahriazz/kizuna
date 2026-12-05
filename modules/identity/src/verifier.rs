@@ -31,6 +31,17 @@ pub struct Verified {
     pub preferred_username: Option<String>,
     /// To prefill the display name.
     pub name: Option<String>,
+    /// The project roles the token asserts (ZITADEL's role claims), sorted;
+    /// [`crate::SERVER_ADMIN_ROLE`] makes a server admin.
+    pub roles: Vec<String>,
+}
+
+impl Verified {
+    /// Whether the identity server says this person is a server admin.
+    #[must_use]
+    pub fn is_server_admin(&self) -> bool {
+        self.roles.iter().any(|r| r == crate::SERVER_ADMIN_ROLE)
+    }
 }
 
 /// Why a token was refused, for logs (never shown as is).
@@ -102,6 +113,28 @@ struct Claims {
     given_name: Option<String>,
     #[serde(default)]
     family_name: Option<String>,
+    /// Everything else, for the role claims (see [`roles`]).
+    #[serde(flatten)]
+    other: std::collections::HashMap<String, serde_json::Value>,
+}
+
+/// The role keys in ZITADEL's role claims: `urn:zitadel:iam:org:project:roles`
+/// and `urn:zitadel:iam:org:project:{project id}:roles`, each a map from role
+/// key to the organisations granting it. Sorted, once each.
+fn roles(other: &std::collections::HashMap<String, serde_json::Value>) -> Vec<String> {
+    let mut roles: Vec<String> = other
+        .iter()
+        .filter(|(claim, _)| {
+            claim
+                .strip_prefix("urn:zitadel:iam:org:project:")
+                .is_some_and(|rest| rest.ends_with("roles"))
+        })
+        .filter_map(|(_, value)| value.as_object())
+        .flat_map(|granted| granted.keys().cloned())
+        .collect();
+    roles.sort();
+    roles.dedup();
+    roles
 }
 
 /// `aud`: one client or several (jsonwebtoken checks ours is among them).
@@ -199,6 +232,7 @@ impl OidcVerifier {
             return Err(invalid("issued too long ago"));
         }
         Ok(Verified {
+            roles: roles(&claims.other),
             issuer: claims.iss,
             subject: claims.sub,
             preferred_username: claims.preferred_username,
@@ -324,8 +358,9 @@ impl TokenVerifier for OidcVerifier {
     }
 }
 
-/// Accepts `fake:<subject>` or `fake:<subject>:<preferred_username>`, as
-/// issuer [`FakeVerifier::ISSUER`]; anything else is invalid. Tests and
+/// Accepts `fake:<subject>`, `fake:<subject>:<preferred_username>` or
+/// `fake:<subject>:<preferred_username>:<role>,<role>…` (e.g. `kizuna_admin`),
+/// as issuer [`FakeVerifier::ISSUER`]; anything else is invalid. Tests and
 /// `[auth] fake_auth` only.
 pub struct FakeVerifier;
 
@@ -339,17 +374,27 @@ impl TokenVerifier for FakeVerifier {
             let mut parts = id_token
                 .strip_prefix("fake:")
                 .ok_or_else(|| VerifyError::Invalid("not a fake token".to_owned()))?
-                .splitn(2, ':');
+                .splitn(3, ':');
             let subject = parts
                 .next()
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| VerifyError::Invalid("no subject".to_owned()))?;
-            let preferred = parts.next().map(str::to_owned);
+            let preferred = parts.next().filter(|p| !p.is_empty()).map(str::to_owned);
+            let mut roles: Vec<String> = parts
+                .next()
+                .into_iter()
+                .flat_map(|r| r.split(','))
+                .filter(|r| !r.is_empty())
+                .map(str::to_owned)
+                .collect();
+            roles.sort();
+            roles.dedup();
             Ok(Verified {
                 issuer: Self::ISSUER.to_owned(),
                 subject: subject.to_owned(),
                 name: preferred.clone(),
                 preferred_username: preferred,
+                roles,
             })
         })
     }
@@ -375,8 +420,30 @@ mod tests {
                 .preferred_username,
             None
         );
+        assert!(!v.is_server_admin());
+        let admin = FakeVerifier
+            .verify("fake:9:ada:kizuna_admin,other")
+            .await
+            .unwrap();
+        assert_eq!(admin.roles, ["kizuna_admin", "other"]);
+        assert!(admin.is_server_admin());
         assert!(FakeVerifier.verify("fake:").await.is_err());
         assert!(FakeVerifier.verify("eyJhbGciOi").await.is_err());
+    }
+
+    #[test]
+    fn roles_come_from_both_zitadel_role_claims() {
+        let other: std::collections::HashMap<String, serde_json::Value> = serde_json::from_str(
+            r#"{
+                "urn:zitadel:iam:org:project:roles": {"kizuna_admin": {"1": "kizuna.example"}},
+                "urn:zitadel:iam:org:project:42:roles": {"kizuna_admin": {"1": "x"}, "auditor": {"1": "x"}},
+                "urn:zitadel:iam:user:resourceowner:id": "1",
+                "email": "a@example.com"
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(roles(&other), ["auditor", "kizuna_admin"]);
+        assert!(roles(&std::collections::HashMap::new()).is_empty());
     }
 
     #[tokio::test]

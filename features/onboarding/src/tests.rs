@@ -139,7 +139,8 @@ fn the_whole_flow_works_by_keyboard(cx: &mut TestAppContext) {
     assert_eq!(
         *done.borrow(),
         Some(OnboardingEvent::Done {
-            workspace: "Design guild".into()
+            workspace: "Design guild".into(),
+            id: None,
         })
     );
 }
@@ -391,7 +392,8 @@ fn a_new_person_joins_by_invite(cx: &mut TestAppContext) {
     assert_eq!(
         *done.borrow(),
         Some(OnboardingEvent::Done {
-            workspace: "Design guild".into()
+            workspace: "Design guild".into(),
+            id: None,
         })
     );
     assert_eq!(heard(&view, cx), "You're @ada. Joined Design guild.");
@@ -511,4 +513,151 @@ fn every_step_is_a_screen_once() {
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), SCREENS.len());
+}
+
+// ── creating a workspace (slice 4.1) ────────────────────────────────────────
+
+fn done_events(
+    view: &Entity<Onboarding>,
+    cx: &mut VisualTestContext,
+) -> std::rc::Rc<std::cell::RefCell<Vec<OnboardingEvent>>> {
+    let done = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = done.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(view, move |_, event: &OnboardingEvent, _| {
+            seen.borrow_mut().push(event.clone());
+        })
+        .detach();
+    });
+    done
+}
+
+/// A session whose server (the mock) lets this person create workspaces,
+/// or not.
+fn signed_in_to(cx: &mut TestAppContext, may_create: bool) -> Entity<kizuna_session::Session> {
+    cx.update(|cx| {
+        let mut backend = kizuna_session::MockBackend::connected();
+        backend.set_workspace_policy(kizuna_session::WorkspacePolicy {
+            admins_only: true,
+            may_create,
+        });
+        kizuna_session::init_as_server(Box::new(backend), cx)
+    })
+}
+
+fn ask_for_workspaces(session: &Entity<kizuna_session::Session>, cx: &mut VisualTestContext) {
+    session.update(cx, |s, cx| s.refresh_workspaces(cx));
+    wait(cx, Duration::from_secs(1));
+}
+
+fn access(view: &Entity<Onboarding>, cx: &mut VisualTestContext) -> CreateAccess {
+    view.read_with(cx, |v, cx| v.create_access(cx))
+}
+
+#[gpui::test]
+fn a_workspace_is_a_team_or_a_community(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, Step::FirstRun);
+    let done = done_events(&view, cx);
+    assert_eq!(focused(cx), "field:Workspace name");
+    type_in(cx, "Design guild");
+    tab_to(cx, "option:Kind: Team");
+    press(cx, "right");
+    assert_eq!(focused(cx), "option:Kind: Community");
+    assert_eq!(
+        view.read_with(cx, |v, _| v.kind()),
+        kizuna_client_core::backend::WorkspaceKind::Community
+    );
+    tab_to(cx, "button:Create workspace");
+    press(cx, "enter");
+    assert_eq!(
+        done.borrow().as_slice(),
+        [OnboardingEvent::Done {
+            workspace: "Design guild".into(),
+            id: None,
+        }]
+    );
+}
+
+/// On a server: the form waits for the server's word, creates there and
+/// opens the new workspace; a bad name never leaves the app.
+#[gpui::test]
+fn a_server_admin_creates_a_workspace_on_the_server(cx: &mut TestAppContext) {
+    let session = signed_in_to(cx, true);
+    let (view, cx) = open(cx, Step::FirstRun);
+    let done = done_events(&view, cx);
+    assert_eq!(access(&view, cx), CreateAccess::Checking, "nothing assumed");
+    assert_eq!(focused(cx), "field:Invite link or code");
+    ask_for_workspaces(&session, cx);
+    assert_eq!(access(&view, cx), CreateAccess::Allowed);
+
+    view.update_in(cx, |v, window, cx| {
+        let name = v.workspace_name.read(cx).focus_handle().clone();
+        window.focus(&name, cx);
+    });
+    cx.run_until_parked();
+    press(cx, "enter");
+    assert_eq!(
+        view.read_with(cx, |v, cx| v
+            .workspace_name
+            .read(cx)
+            .error()
+            .map(ToString::to_string)),
+        Some("Give the workspace a name.".into())
+    );
+    assert!(!view.read_with(cx, |v, _| v.creating()), "nothing sent");
+
+    type_in(cx, "  Book club ");
+    press(cx, "enter");
+    assert!(view.read_with(cx, |v, _| v.creating()));
+    assert_eq!(heard(&view, cx), "Creating Book club…");
+    wait(cx, Duration::from_secs(1));
+    let made = session.read_with(cx, |s, _| s.workspaces().list().to_vec());
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].name, "Book club");
+    assert_eq!(
+        done.borrow().as_slice(),
+        [OnboardingEvent::Done {
+            workspace: "Book club".into(),
+            id: Some(made[0].id.clone().into()),
+        }]
+    );
+    assert_eq!(heard(&view, cx), "Created Book club.");
+}
+
+/// Someone the server won't let create one is told so before trying.
+#[gpui::test]
+fn everyone_else_is_told_only_admins_can(cx: &mut TestAppContext) {
+    let session = signed_in_to(cx, false);
+    let (view, cx) = open(cx, Step::FirstRun);
+    let done = done_events(&view, cx);
+    ask_for_workspaces(&session, cx);
+    assert_eq!(access(&view, cx), CreateAccess::Denied);
+    // Enter in the hidden name field does nothing.
+    view.update_in(cx, |v, window, cx| v.create_workspace(window, cx));
+    cx.run_until_parked();
+    assert!(!view.read_with(cx, |v, _| v.creating()));
+    assert!(done.borrow().is_empty());
+    assert!(session.read_with(cx, |s, _| s.workspaces().list().is_empty()));
+}
+
+/// Signed in on a new device by someone already in a workspace: straight
+/// to it, not "Get started".
+#[gpui::test]
+fn someone_already_in_a_workspace_goes_straight_to_it(cx: &mut TestAppContext) {
+    let session = signed_in_to(cx, true);
+    let (view, cx) = open(cx, Step::FirstRun);
+    let done = done_events(&view, cx);
+    session.update(cx, |s, cx| {
+        s.create_workspace("Kizuna", kizuna_session::WorkspaceKind::Team, cx);
+    });
+    wait(cx, Duration::from_secs(1));
+    let id = session.read_with(cx, |s, _| s.workspaces().list()[0].id.clone());
+    ask_for_workspaces(&session, cx);
+    assert_eq!(
+        done.borrow().first(),
+        Some(&OnboardingEvent::Done {
+            workspace: "Kizuna".into(),
+            id: Some(id.into()),
+        })
+    );
 }

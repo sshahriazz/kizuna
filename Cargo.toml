@@ -23,9 +23,12 @@ kizuna-contract-health = { path = "contracts/health" }
 kizuna-contract-envelope = { path = "contracts/envelope" }
 kizuna-contract-identity = { path = "contracts/identity" }
 kizuna-contract-authz = { path = "contracts/authz" }
+kizuna-contract-directory = { path = "contracts/directory" }
 # ── server modules (bounded contexts; docs/02 §3)
 kizuna-module-identity = { path = "modules/identity" }
 kizuna-module-access = { path = "modules/access" }
+kizuna-module-conversation = { path = "modules/conversation" }
+kizuna-module-directory = { path = "modules/directory" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 # Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).

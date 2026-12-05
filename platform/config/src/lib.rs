@@ -78,6 +78,7 @@ pub struct Config {
     pub auth: AuthConfig,
     pub clients: ClientsConfig,
     pub gateway: GatewayConfig,
+    pub directory: DirectoryConfig,
     /// Where each secret came from (names only, never values).
     pub secret_origins: BTreeMap<String, SecretOrigin>,
     /// Non-fatal problems found while loading (dev fallbacks). Log them once
@@ -146,6 +147,28 @@ pub struct GatewayConfig {
     /// `cf-connecting-ip` behind Cloudflare); the last value counts. `None`:
     /// the TCP peer. Only set it when nothing else can reach the node.
     pub client_ip_header: Option<String>,
+}
+
+/// Who may create workspaces on this server (slice 4.1; owner decision
+/// 2026-12-04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkspaceCreation {
+    /// Server admins only: people holding the `kizuna_admin` role at the
+    /// identity server.
+    #[default]
+    Admins,
+    /// Every signed-in person.
+    Everyone,
+}
+
+/// Workspaces (slice 4.1; docs/03 §5.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryConfig {
+    pub workspace_creation: WorkspaceCreation,
+    /// The cell new workspaces' data lives in (`directory.workspaces.
+    /// data_region`); one cell until multi-region.
+    pub data_region: String,
 }
 
 /// The release page apps are sent to when they must update.
@@ -354,6 +377,24 @@ struct RawConfig {
     clients: RawClients,
     #[serde(default)]
     gateway: RawGateway,
+    #[serde(default)]
+    directory: RawDirectory,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawDirectory {
+    workspace_creation: WorkspaceCreation,
+    data_region: String,
+}
+
+impl Default for RawDirectory {
+    fn default() -> Self {
+        Self {
+            workspace_creation: WorkspaceCreation::Admins,
+            data_region: "main".to_owned(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -901,6 +942,15 @@ impl Config {
         {
             bail!("[gateway] client_ip_header must be a header name, e.g. cf-connecting-ip");
         }
+        let data_region = raw.directory.data_region.trim().to_owned();
+        if data_region.is_empty()
+            || data_region.len() > 32
+            || !data_region
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            bail!("[directory] data_region must be a short cell name, e.g. main or eu-1");
+        }
         let min_version = semver::Version::parse(&raw.clients.min_version)
             .context("[clients] min_version must be a version like 0.1.0")?;
         if !raw.clients.release_url.starts_with("https://") {
@@ -1007,6 +1057,10 @@ impl Config {
                 ip_connect_burst: raw.gateway.ip_connect_burst,
                 ip_max_sessions: raw.gateway.ip_max_sessions,
                 client_ip_header,
+            },
+            directory: DirectoryConfig {
+                workspace_creation: raw.directory.workspace_creation,
+                data_region,
             },
             clients: ClientsConfig {
                 min_version,
@@ -1346,6 +1400,23 @@ mod tests {
         );
         assert!(with("max_sessions = 0").is_err());
         assert!(with("client_ip_header = \"x forwarded\"").is_err());
+        assert!(with("typo = 1").is_err());
+    }
+
+    #[test]
+    fn workspace_creation_defaults_to_admins_only() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.directory.workspace_creation, WorkspaceCreation::Admins);
+        assert_eq!(c.directory.data_region, "main");
+        let with = |extra: &str| {
+            Config::from_str_with(&format!("{SAMPLE}\n[directory]\n{extra}\n"), &secrets())
+        };
+        let c = with("workspace_creation = \"everyone\"\ndata_region = \"eu-1\"").unwrap();
+        assert_eq!(c.directory.workspace_creation, WorkspaceCreation::Everyone);
+        assert_eq!(c.directory.data_region, "eu-1");
+        assert!(with("workspace_creation = \"owners\"").is_err());
+        assert!(with("data_region = \"\"").is_err());
+        assert!(with("data_region = \"EU 1\"").is_err());
         assert!(with("typo = 1").is_err());
     }
 

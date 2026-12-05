@@ -13,6 +13,7 @@ mod http;
 mod observability;
 mod ops;
 mod probes;
+mod workspaces;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -540,12 +541,21 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     kernel
         .supervise(TaskSpec::new("authz.watch"), move || watching.watcher())
         .await;
+    let workspaces = workspaces::Workspaces::new(
+        pool.clone(),
+        identity.clone(),
+        access.clone(),
+        config.directory.clone(),
+    );
+    let facts: std::sync::Arc<dyn kizuna_module_access::FactSource> =
+        std::sync::Arc::new(workspaces.facts());
     let reconciling = access.clone();
+    let reconcile_facts = facts.clone();
     kernel
         .supervise(TaskSpec::new("authz.reconcile"), move || {
             kizuna_module_access::Reconciler::new(
                 reconciling.clone(),
-                std::sync::Arc::new(kizuna_module_access::NoFacts),
+                reconcile_facts.clone(),
                 authz::RECONCILE_EVERY,
             )
         })
@@ -575,8 +585,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     let admin = tokio::spawn(
         axum::serve(
             admin,
-            ops::router(kernel.tree().clone(), gateway.sessions().clone(), access)
-                .into_make_service_with_connect_info::<SocketAddr>(),
+            ops::router(
+                kernel.tree().clone(),
+                gateway.sessions().clone(),
+                authz::Authz { access, facts },
+            )
+            .into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(kernel.shutdown().stopping().wait())
         .into_future(),
@@ -605,6 +619,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         shutdown: kernel.shutdown().clone(),
         gateway,
         identity,
+        workspaces,
     };
     let listener = tokio::net::TcpListener::bind(&listen)
         .await

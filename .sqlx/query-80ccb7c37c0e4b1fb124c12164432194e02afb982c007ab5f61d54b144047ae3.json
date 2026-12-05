@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO directory.members (workspace_id, principal_id)\n               VALUES ($1, $2)\n               RETURNING (extract(epoch FROM joined_at) * 1000)::bigint AS \"joined_ms!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "joined_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "80ccb7c37c0e4b1fb124c12164432194e02afb982c007ab5f61d54b144047ae3"
+}

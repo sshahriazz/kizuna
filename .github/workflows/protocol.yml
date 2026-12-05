@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        schema: [contracts/envelope/proto, contracts/identity/proto]
+        schema: [contracts/envelope/proto, contracts/identity/proto, contracts/directory/proto]
     steps:
       - uses: actions/checkout@v4
       # buf (Apache-2.0): lint and format only; nothing is pushed anywhere.

@@ -403,6 +403,7 @@ impl Onboarding {
             self.announce(format!("{done} Joined {}.", invite.workspace), false);
             cx.emit(OnboardingEvent::Done {
                 workspace: invite.workspace.into(),
+                id: None,
             });
         } else {
             self.announce(done, false);

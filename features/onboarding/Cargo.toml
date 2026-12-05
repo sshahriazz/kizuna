@@ -14,6 +14,7 @@ kizuna-ui-kit.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+kizuna-session = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

@@ -45,6 +45,51 @@ pub const EXTERNAL: [(&str, &str); 5] = [
     (tuple::CHANNEL, "participant"),
 ];
 
+/// A role every new workspace starts with ([`Store::new_workspace`]).
+struct DefaultRole {
+    name: &'static str,
+    color: Option<i32>,
+    position: i32,
+    hoist: bool,
+    mentionable: bool,
+    caps: &'static [Capability],
+}
+
+/// Member (the base role: everyone; may invite), Moderator, Admin.
+const DEFAULT_ROLES: [DefaultRole; 3] = [
+    DefaultRole {
+        name: "Member",
+        color: None,
+        position: 0,
+        hoist: false,
+        mentionable: false,
+        caps: &[Capability::ManageInvites],
+    },
+    DefaultRole {
+        name: "Moderator",
+        color: Some(0x0030_A46C),
+        position: 1,
+        hoist: true,
+        mentionable: true,
+        caps: &[
+            Capability::ManageMessages,
+            Capability::PinMessages,
+            Capability::KickMembers,
+            Capability::BanMembers,
+            Capability::TimeoutMembers,
+            Capability::ViewAuditLog,
+        ],
+    },
+    DefaultRole {
+        name: "Admin",
+        color: Some(0x00E5_484D),
+        position: 2,
+        hoist: true,
+        mentionable: false,
+        caps: &Capability::ALL,
+    },
+];
+
 #[derive(Clone)]
 pub struct Store {
     pool: PgPool,
@@ -734,6 +779,101 @@ impl Store {
     }
 
     // ── Other modules' facts ──────────────────────────────────────────────
+
+    /// A new workspace's defaults (slice 4.1; docs/03 §5.3), written in the
+    /// caller's transaction (directory's create, with its own rows):
+    ///
+    /// - the base role "Member" (everyone's): may manage invites;
+    /// - "Admin": every capability; "Moderator": manage and pin messages,
+    ///   kick, ban and time out members, view the audit log;
+    /// - `general` is public: the base role can see it and post in it.
+    ///
+    /// The owner holds no role: they can do everything. Returns the
+    /// relationship changes, for the caller's [`outbox::record`] (with its
+    /// own facts) before it commits.
+    ///
+    /// # Errors
+    /// The database failed (the workspace already has roles, say).
+    pub async fn new_workspace(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        general: Uuid,
+        by: Uuid,
+    ) -> Result<Vec<Change>, Error> {
+        let ws = workspace.to_string();
+        let mut changes = Vec::new();
+        let mut base = None;
+        for DefaultRole {
+            name,
+            color,
+            position,
+            hoist,
+            mentionable,
+            caps,
+        } in DEFAULT_ROLES
+        {
+            let id = Uuid::now_v7();
+            let is_base = position == 0;
+            sqlx::query!(
+                "INSERT INTO access.roles (id, workspace_id, name, color, position, is_base, hoist, mentionable)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                id,
+                workspace,
+                name,
+                color,
+                position,
+                is_base,
+                hoist,
+                mentionable
+            )
+            .execute(&mut *conn)
+            .await?;
+            let r = id.to_string();
+            if is_base {
+                base = Some(id);
+                changes.push(Change::touch(tuple::base_role(&r, &ws)));
+            }
+            let subject = tuple::Subject::Role(r);
+            for cap in caps {
+                sqlx::query!(
+                    "INSERT INTO access.workspace_grants
+                       (workspace_id, capability, subject_kind, subject_id, granted_by)
+                     VALUES ($1, $2, $3, $4, $5)",
+                    workspace,
+                    cap.name(),
+                    Who::Role(id).kind(),
+                    id,
+                    by
+                )
+                .execute(&mut *conn)
+                .await?;
+                changes.push(Change::touch(tuple::grant(&ws, *cap, &subject)));
+            }
+        }
+        let base = base.ok_or(Error::NotFound("base role"))?;
+        let everyone = Who::Role(base);
+        for rule in [Rule::Viewer, Rule::Poster] {
+            sqlx::query!(
+                "INSERT INTO access.channel_access
+                   (channel_id, workspace_id, rule, subject_kind, subject_id, granted_by)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+                general,
+                workspace,
+                rule.name(),
+                everyone.kind(),
+                everyone.id(),
+                by
+            )
+            .execute(&mut *conn)
+            .await?;
+            changes.push(Change::touch(tuple::access(
+                &general.to_string(),
+                rule,
+                &everyone.subject(),
+            )));
+        }
+        Ok(changes)
+    }
 
     /// Relationships whose truth is another module's (see [`EXTERNAL`]):
     /// owners and members (directory), channels, threads and DM

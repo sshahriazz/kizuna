@@ -384,7 +384,7 @@ async fn migrations_run_twice_and_report_nothing_pending() {
         .execute(&db.pool)
         .await
         .unwrap();
-    assert_eq!(pending_migrations(&db.pool).await.unwrap(), vec![1, 2]);
+    assert_eq!(pending_migrations(&db.pool).await.unwrap(), vec![1, 2, 3]);
     db.drop().await;
 }
 
@@ -743,5 +743,72 @@ async fn accounts_turned_off_at_the_identity_server_lose_their_sessions() {
     directory.set_down(false);
     assert_eq!(id.recheck().await.unwrap(), 1);
     assert_eq!(id.resolve(&ana.token).await, Err(Error::AccountDisabled));
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn server_admins_follow_the_token_then_the_re_check() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let id = db.identity_of_fake_issuer();
+    let directory = Arc::new(FakeDirectory::default());
+    id.recheck_with(directory.clone());
+    let age = || {
+        let pool = db.pool.clone();
+        async move {
+            sqlx::query(
+                "UPDATE identity.sessions SET idp_checked_at = now() - make_interval(mins => 10)",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    // The token's roles count at sign-in, first and later.
+    let ada = id
+        .exchange("fake:ada:ada@example.com:kizuna_admin", &device(None))
+        .await
+        .unwrap();
+    let bo = id
+        .exchange("fake:bo:bo@example.com", &device(None))
+        .await
+        .unwrap();
+    let (ada_id, bo_id) = (
+        uuid::Uuid::parse_str(&ada.principal.id).unwrap(),
+        uuid::Uuid::parse_str(&bo.principal.id).unwrap(),
+    );
+    assert!(id.is_server_admin(ada_id).await.unwrap());
+    assert!(!id.is_server_admin(bo_id).await.unwrap());
+    id.exchange("fake:bo:bo@example.com:kizuna_admin", &device(None))
+        .await
+        .unwrap();
+    assert!(
+        id.is_server_admin(bo_id).await.unwrap(),
+        "a later sign-in updates it"
+    );
+
+    // The re-check follows the identity server: Ada's role is taken away,
+    // Bo keeps his.
+    directory.set_admin("bo", true);
+    age().await;
+    id.recheck().await.unwrap();
+    assert!(!id.is_server_admin(ada_id).await.unwrap());
+    assert!(id.is_server_admin(bo_id).await.unwrap());
+
+    // The identity server is down: nothing changes.
+    directory.set_admin("bo", false);
+    directory.set_down(true);
+    age().await;
+    id.recheck().await.unwrap();
+    assert!(id.is_server_admin(bo_id).await.unwrap());
+    directory.set_down(false);
+    id.recheck().await.unwrap();
+    assert!(!id.is_server_admin(bo_id).await.unwrap());
+
+    // Another issuer's flag doesn't count.
+    let other = db.identity();
+    assert!(!other.is_server_admin(bo_id).await.unwrap());
     db.drop().await;
 }

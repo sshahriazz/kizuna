@@ -201,6 +201,9 @@ CREATE TABLE identity.external_identities (
   principal_id   uuid NOT NULL REFERENCES identity.principals(id) ON DELETE CASCADE,
   linked_at      timestamptz NOT NULL DEFAULT now(),
   last_login_at  timestamptz NOT NULL DEFAULT now(),
+  server_admin   boolean NOT NULL DEFAULT false, -- holds kizuna_admin at this IdP (4.1): from the ID token
+                                               -- at sign-in, then the account re-check (3.3); read fresh by
+                                               -- every create that the [directory] policy limits to admins
   PRIMARY KEY (issuer, subject),
   UNIQUE (principal_id, issuer)                -- one identity per principal per IdP
 );
@@ -304,11 +307,16 @@ CREATE TABLE directory.workspaces (
   data_region    text NOT NULL,                -- residency: pins workspace to a cell
   sensitivity    text NOT NULL DEFAULT 'standard'
                    CHECK (sensitivity IN ('standard','confidential','regulated_phi')),
-  settings       jsonb NOT NULL DEFAULT '{}'::jsonb,
+  settings       jsonb NOT NULL DEFAULT '{}'::jsonb, -- description, icon_colour, default_channel_id
+  member_count   integer NOT NULL DEFAULT 0 CHECK (member_count >= 0),
+                                               -- active members, kept in step with directory.members in
+                                               -- the same transaction (never counted on read)
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
   deleted_at     timestamptz
 );
+CREATE INDEX workspaces_by_owner ON directory.workspaces (owner_id) WHERE deleted_at IS NULL;
+                                               -- the cap on how many one person owns (100)
 
 CREATE TABLE directory.members (
   workspace_id   uuid   NOT NULL REFERENCES directory.workspaces(id),
@@ -342,6 +350,8 @@ CREATE TABLE directory.invites (
 CREATE INDEX invites_by_ws ON directory.invites (workspace_id) WHERE revoked_at IS NULL;
 CREATE INDEX invites_by_invitee ON directory.invites (invitee_id) WHERE invitee_id IS NOT NULL AND revoked_at IS NULL;
 ```
+
+**Creating a workspace** (4.1) is one transaction across three modules, orchestrated by the app (modules never call each other): `conversation.channels` gets #general, `directory.workspaces` the workspace (slug from the name, `-2`… on a clash; `settings.default_channel_id` → #general; `member_count` 1) and `directory.members` the owner, `access` the default roles (Member, the base role every member holds; Moderator; Admin) with their grants and #general's access list (Member: can post), and `access.authz_outbox` every relationship that implies (owner, member, channel in workspace, the roles'). The outbox entry of the `directory.workspace_created` event commits with it; the relay then writes SpiceDB. Who may create one is the server's `[directory] workspace_creation` (admins, the default, or everyone), checked against `external_identities.server_admin` inside the request; one person owns at most 100.
 
 **`identity.user_preferences` is JSONB on purpose.** The keys are defined by the client (protobuf messages `Preferences` and `LayoutState` validate them), the rows are read and written whole by their one owner, and the server never queries inside them. A patch merges field by field (`value || $patch`), so two devices changing different settings don't overwrite each other.
 

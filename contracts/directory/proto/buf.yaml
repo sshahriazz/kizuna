@@ -1,0 +1,9 @@
+# buf (Apache-2.0) lints this module in CI; `buf breaking` joins it with the
+# first tester build (ADR 035). Until then the protocol is v0 and may break.
+version: v2
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - WIRE_JSON

@@ -14,6 +14,12 @@
 #           (server admins); roles are asserted in tokens. No authorization is
 #           required to sign in (open sign-up, ADR 027).
 #
+#   admins  who holds kizuna_admin (may create workspaces while [directory]
+#           workspace_creation = "admins"; slice 4.1): the user IDs or login
+#           names in ~/.kizuna/secrets/<env>/server-admins, one per line (#
+#           comments). That file is not in the repo: it names people. The role
+#           is granted, never revoked, here; anyone else holding it is reported.
+#
 #   desktop the app "Kizuna desktop": a native OIDC public client (PKCE, no
 #           secret) with loopback redirects on any port (RFC 8252 §7.3), the
 #           authorization-code grant only (no refresh tokens: the app keeps no
@@ -202,9 +208,9 @@ assert_policy("no account lockout (edge rate limits instead)", "/admin/v1/polici
               {"maxPasswordAttempts": 0, "maxOtpAttempts": 0})
 PY
 
-python3 - "https://$IDM_HOST" "$PAT" "$EP_VAULT" "$OPERATOR" "$KIZUNA_ENV" <<'PY'
-import base64, datetime, json, sys, urllib.error, urllib.request
-base, pat_file, vault, operator_file, env = sys.argv[1:6]
+python3 - "https://$IDM_HOST" "$PAT" "$EP_VAULT" "$OPERATOR" "$KIZUNA_ENV" "$SECRETS_DIR/server-admins" <<'PY'
+import base64, datetime, json, os, sys, urllib.error, urllib.request
+base, pat_file, vault, operator_file, env, admins_file = sys.argv[1:7]
 token = open(pat_file).read().strip()
 bao_token = json.load(open(operator_file))["token"]
 ORG, PROJECT, DESKTOP, SERVER = "Kizuna", "Kizuna", "Kizuna desktop", "kizuna-server"
@@ -255,6 +261,48 @@ for key, name in [("kizuna_admin", "Server admin")]:
     if key not in roles:
         z("project.v2.ProjectService", "AddProjectRole", {"projectId": pid, "roleKey": key, "displayName": name})
         print(f"project: added role {key}")
+
+# Server admins: the people in admins_file (kept beside the secrets, never in
+# the repo: it names people) hold kizuna_admin. Added, never taken away here:
+# anyone else holding it is reported, and removed by hand in the console.
+ADMIN = "kizuna_admin"
+def user_id(line):
+    if line.isdigit():
+        return line
+    found = z("user.v2.UserService", "ListUsers",
+              {"queries": [{"loginNameQuery": {"loginName": line, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}).get("result", [])
+    return found[0]["userId"] if found else None
+wanted = []
+if os.path.exists(admins_file):
+    for raw in open(admins_file):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        uid_ = user_id(line)
+        if uid_ is None:
+            sys.exit(f"admins: line {line!r} of {admins_file} is no user here")
+        wanted.append(uid_)
+else:
+    print(f"admins: no {admins_file}: nobody added (one user ID or login name per line)")
+holding = z("authorization.v2.AuthorizationService", "ListAuthorizations",
+            {"filters": [{"projectId": {"id": pid}}]}).get("authorizations", [])
+by_user = {a["user"]["id"]: a for a in holding}
+for who in wanted:
+    have = by_user.get(who)
+    keys = [r["key"] for r in (have or {}).get("roles", [])]
+    if have and ADMIN in keys:
+        print(f"admins: {who} is a server admin")
+    elif have:
+        z("authorization.v2.AuthorizationService", "UpdateAuthorization",
+          {"id": have["id"], "roleKeys": sorted({*keys, ADMIN})})
+        print(f"admins: made {who} a server admin")
+    else:
+        z("authorization.v2.AuthorizationService", "CreateAuthorization",
+          {"userId": who, "projectId": pid, "organizationId": org, "roleKeys": [ADMIN]})
+        print(f"admins: made {who} a server admin")
+for who, a in by_user.items():
+    if who not in wanted and any(r["key"] == ADMIN for r in a.get("roles", [])):
+        print(f"admins: WARNING {who} holds {ADMIN} but isn't in {admins_file}")
 
 # The desktop app: a native public client.
 oidc = {

@@ -41,6 +41,8 @@ pub struct AppState {
     pub gateway: crate::gateway::Gateway,
     /// Signing in, people and sessions.
     pub identity: kizuna_module_identity::Identity,
+    /// Creating and listing workspaces (slice 4.1).
+    pub workspaces: crate::workspaces::Workspaces,
 }
 
 #[cfg(test)]
@@ -77,6 +79,15 @@ impl AppState {
                 },
             ),
             identity: test_identity(),
+            workspaces: crate::workspaces::Workspaces::new(
+                crate::authz::unreachable_access_pool(),
+                test_identity(),
+                crate::authz::unreachable_access(),
+                kizuna_config::DirectoryConfig {
+                    workspace_creation: kizuna_config::WorkspaceCreation::Admins,
+                    data_region: "main".to_owned(),
+                },
+            ),
         }
     }
 }

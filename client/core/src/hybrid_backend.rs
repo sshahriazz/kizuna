@@ -61,7 +61,11 @@ impl HybridBackend {
     #[must_use]
     pub fn routes(command: &Command) -> Side {
         match command {
-            Command::Ping | Command::FetchSessions | Command::RevokeSessions(_) => Side::Live,
+            Command::Ping
+            | Command::FetchSessions
+            | Command::RevokeSessions(_)
+            | Command::FetchMyWorkspaces
+            | Command::CreateWorkspace { .. } => Side::Live,
             Command::Post { .. } => Side::Mock,
         }
     }

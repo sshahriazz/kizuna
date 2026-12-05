@@ -196,11 +196,12 @@ impl Store {
         .await
         .map_err(db)?;
         let linked = sqlx::query!(
-            "INSERT INTO identity.external_identities (issuer, subject, principal_id)
-             VALUES ($1, $2, $3) ON CONFLICT (issuer, subject) DO NOTHING",
+            "INSERT INTO identity.external_identities (issuer, subject, principal_id, server_admin)
+             VALUES ($1, $2, $3, $4) ON CONFLICT (issuer, subject) DO NOTHING",
             who.issuer,
             who.subject,
             id,
+            who.is_server_admin(),
         )
         .execute(&mut *tx)
         .await
@@ -218,15 +219,18 @@ impl Store {
         Ok((id, false))
     }
 
-    /// The person already linked to `(issuer, subject)`, noting this sign-in.
+    /// The person already linked to `(issuer, subject)`, noting this sign-in
+    /// (and whether the token says they are a server admin).
     async fn known(&self, who: &Verified) -> Result<Option<Uuid>, Error> {
         let row = sqlx::query!(
-            r#"UPDATE identity.external_identities e SET last_login_at = now()
+            r#"UPDATE identity.external_identities e
+               SET last_login_at = now(), server_admin = $3
                FROM identity.principals p
                WHERE e.issuer = $1 AND e.subject = $2 AND p.id = e.principal_id
                RETURNING e.principal_id AS "principal_id!", p.status AS "status!""#,
             who.issuer,
             who.subject,
+            who.is_server_admin(),
         )
         .fetch_optional(&self.pool)
         .await
@@ -532,6 +536,55 @@ impl Store {
         .await
         .map_err(db)?;
         Ok(())
+    }
+
+    /// Records which of `subjects` (all just checked) the identity server
+    /// says are server admins; the rest aren't.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn set_server_admins(
+        &self,
+        issuer: &str,
+        subjects: &[String],
+        admins: &[String],
+    ) -> Result<(), Error> {
+        let changed = sqlx::query_scalar!(
+            r#"UPDATE identity.external_identities
+               SET server_admin = (subject = ANY($3))
+               WHERE issuer = $1 AND subject = ANY($2) AND server_admin <> (subject = ANY($3))
+               RETURNING principal_id"#,
+            issuer,
+            subjects,
+            admins,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        for principal in changed {
+            tracing::info!(%principal, "server admin role changed at the identity server");
+        }
+        Ok(())
+    }
+
+    /// Whether `principal` is a server admin, as `issuer` last said.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn is_server_admin(&self, issuer: &str, principal: Uuid) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                 SELECT 1 FROM identity.external_identities e
+                 JOIN identity.principals p ON p.id = e.principal_id
+                 WHERE e.issuer = $1 AND e.principal_id = $2 AND e.server_admin
+                   AND p.status = 'active'
+               ) AS "admin!""#,
+            issuer,
+            principal,
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db)
     }
 
     /// Signs out every session of `subjects`' accounts (turned off or

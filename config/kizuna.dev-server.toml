@@ -81,6 +81,11 @@ preshared_key_secret = "SPICEDB_PRESHARED_KEY"
 [gateway]
 client_ip_header = "x-forwarded-for"
 
+# Who may create workspaces (slice 4.1): "admins" (the default; people with
+# the kizuna_admin role at the identity server) or "everyone".
+[directory]
+workspace_creation = "admins"
+
 [telemetry]
 log = "info"
 export = true

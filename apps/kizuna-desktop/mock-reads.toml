@@ -2,7 +2,7 @@
 # `UPDATE=1 just ledger`; the ledger test fails if any count goes UP: route new
 # data through a store instead (docs/design/transition-ledger.md).
 
-"apps/kizuna-desktop/src/shell/mod.rs" = 11
+"apps/kizuna-desktop/src/shell/mod.rs" = 10
 "apps/kizuna-desktop/src/shell/overlays.rs" = 3
 "apps/kizuna-desktop/src/shell/people.rs" = 5
 "apps/kizuna-desktop/src/shell/rail.rs" = 2

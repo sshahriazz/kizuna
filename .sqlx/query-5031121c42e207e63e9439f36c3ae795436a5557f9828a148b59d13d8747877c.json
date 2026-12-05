@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE identity.external_identities e SET last_login_at = now()\n               FROM identity.principals p\n               WHERE e.issuer = $1 AND e.subject = $2 AND p.id = e.principal_id\n               RETURNING e.principal_id AS \"principal_id!\", p.status AS \"status!\"",
+  "query": "UPDATE identity.external_identities e\n               SET last_login_at = now(), server_admin = $3\n               FROM identity.principals p\n               WHERE e.issuer = $1 AND e.subject = $2 AND p.id = e.principal_id\n               RETURNING e.principal_id AS \"principal_id!\", p.status AS \"status!\"",
   "describe": {
     "columns": [
       {
@@ -29,7 +29,8 @@
     "parameters": {
       "Left": [
         "Text",
-        "Text"
+        "Text",
+        "Bool"
       ]
     },
     "nullable": [
@@ -37,5 +38,5 @@
       false
     ]
   },
-  "hash": "b3a3c75f7f001e0041342a2e8139cb1f33dc49de915ca2d41c426aeadfded9c7"
+  "hash": "5031121c42e207e63e9439f36c3ae795436a5557f9828a148b59d13d8747877c"
 }

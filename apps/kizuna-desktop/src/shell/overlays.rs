@@ -279,7 +279,13 @@ impl ShellView {
         if self.workspaces.len() < 2 {
             return;
         }
-        let Some(at) = self.workspaces.iter().position(|w| w.id == id) else {
+        // Leaving a real workspace is the server's (a later slice): only
+        // made-up ones come off here.
+        let Some(at) = self
+            .workspaces
+            .iter()
+            .position(|w| w.id == id && w.source != super::workspaces::Source::Server)
+        else {
             return;
         };
         let left = self.workspaces.remove(at);

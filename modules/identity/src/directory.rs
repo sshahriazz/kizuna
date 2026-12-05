@@ -39,6 +39,10 @@ pub trait AccountDirectory: Send + Sync + 'static {
     /// Which of `subjects` (the identity server's user ids) are turned off.
     /// `Err`: the answer isn't known (the server is down); nobody is.
     fn turned_off<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a>;
+
+    /// Which of `subjects` hold [`crate::SERVER_ADMIN_ROLE`]. `Err`: the
+    /// answer isn't known; nobody's flag changes.
+    fn server_admins<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a>;
 }
 
 /// The service user's key file as ZITADEL issues it (JSON, sometimes
@@ -256,13 +260,21 @@ impl ZitadelDirectory {
         method: &str,
         body: &serde_json::Value,
     ) -> Result<Option<serde_json::Value>, String> {
+        self.call_in("zitadel.user.v2.UserService", method, body)
+            .await
+    }
+
+    /// A call to `service` (Connect protocol, JSON). `Ok(None)`: not found.
+    async fn call_in(
+        &self,
+        service: &str,
+        method: &str,
+        body: &serde_json::Value,
+    ) -> Result<Option<serde_json::Value>, String> {
         let token = self.access_token().await?;
         let answer = self
             .http
-            .post(format!(
-                "{}/zitadel.user.v2.UserService/{method}",
-                self.issuer
-            ))
+            .post(format!("{}/{service}/{method}", self.issuer))
             .bearer_auth(token)
             .header("connect-protocol-version", "1")
             .json(body)
@@ -333,18 +345,82 @@ impl ZitadelDirectory {
         }
         Ok(off)
     }
+
+    /// The active role assignments of [`crate::SERVER_ADMIN_ROLE`] among
+    /// `subjects` (the role exists in kizuna's project only).
+    async fn admins(&self, subjects: &[String]) -> Result<Vec<String>, String> {
+        let limit = u32::try_from(subjects.len()).unwrap_or(u32::MAX);
+        let listed = self
+            .call_in(
+                "zitadel.authorization.v2.AuthorizationService",
+                "ListAuthorizations",
+                &serde_json::json!({
+                    "pagination": { "limit": limit },
+                    "filters": [
+                        { "inUserIds": { "ids": subjects } },
+                        { "roleKey": { "key": crate::SERVER_ADMIN_ROLE, "method": "TEXT_FILTER_METHOD_EQUALS" } },
+                    ],
+                }),
+            )
+            .await?
+            .ok_or("ListAuthorizations: not found")?;
+        let listed: ListAuthorizationsAnswer = serde_json::from_value(listed)
+            .map_err(|e| format!("ListAuthorizations answer: {e}"))?;
+        let mut admins: Vec<String> = listed
+            .authorizations
+            .into_iter()
+            .filter(|a| a.state == "STATE_ACTIVE")
+            .filter(|a| a.roles.iter().any(|r| r.key == crate::SERVER_ADMIN_ROLE))
+            .map(|a| a.user.id)
+            .filter(|id| subjects.contains(id))
+            .collect();
+        admins.sort();
+        admins.dedup();
+        Ok(admins)
+    }
 }
 
 impl AccountDirectory for ZitadelDirectory {
     fn turned_off<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a> {
         Box::pin(self.lookup(subjects))
     }
+
+    fn server_admins<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a> {
+        Box::pin(self.admins(subjects))
+    }
 }
 
-/// A directory where accounts are turned off by hand (tests).
+#[derive(Deserialize)]
+struct ListAuthorizationsAnswer {
+    #[serde(default)]
+    authorizations: Vec<AuthorizationAnswer>,
+}
+
+#[derive(Deserialize)]
+struct AuthorizationAnswer {
+    #[serde(default)]
+    state: String,
+    user: AuthorizedUser,
+    #[serde(default)]
+    roles: Vec<AuthorizedRole>,
+}
+
+#[derive(Deserialize)]
+struct AuthorizedUser {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct AuthorizedRole {
+    key: String,
+}
+
+/// A directory where accounts are turned off, and made server admins, by
+/// hand (tests).
 #[derive(Default)]
 pub struct FakeDirectory {
     off: Mutex<HashSet<String>>,
+    admins: Mutex<HashSet<String>>,
     down: Mutex<bool>,
     asked: Mutex<Vec<String>>,
 }
@@ -354,6 +430,17 @@ impl FakeDirectory {
     pub fn turn_off(&self, subject: &str) {
         if let Ok(mut off) = self.off.lock() {
             off.insert(subject.to_owned());
+        }
+    }
+
+    /// Gives `subject` the server admin role, or takes it away.
+    pub fn set_admin(&self, subject: &str, admin: bool) {
+        if let Ok(mut admins) = self.admins.lock() {
+            if admin {
+                admins.insert(subject.to_owned());
+            } else {
+                admins.remove(subject);
+            }
         }
     }
 
@@ -384,6 +471,20 @@ impl AccountDirectory for FakeDirectory {
             Ok(subjects
                 .iter()
                 .filter(|s| off.contains(*s))
+                .cloned()
+                .collect())
+        })
+    }
+
+    fn server_admins<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a> {
+        Box::pin(async move {
+            if self.down.lock().map(|d| *d).unwrap_or(false) {
+                return Err("the fake directory is down".to_owned());
+            }
+            let admins = self.admins.lock().map_err(|e| e.to_string())?;
+            Ok(subjects
+                .iter()
+                .filter(|s| admins.contains(*s))
                 .cloned()
                 .collect())
         })

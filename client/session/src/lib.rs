@@ -32,14 +32,18 @@
 //!   session the server no longer takes brings [`SessionEvent::SignedOut`]
 //!   (the app asks to sign in again).
 
+mod workspaces;
+
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+pub use workspaces::Workspaces;
+
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::{
-    Backend, BackendError, Command, CommandId, DeviceSession, Event, HybridBackend, LiveBackend,
-    MockBackend, Network, Platform, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason,
-    Simulation, Status,
+    Backend, BackendError, ChannelRef, Command, CommandId, DeviceSession, Event, HybridBackend,
+    LiveBackend, MockBackend, Network, Platform, Push, Reply, RevokeTarget, ServerInfo,
+    SignedOutReason, Simulation, Status, Workspace, WorkspaceKind, WorkspacePolicy,
 };
 pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
 use kizuna_ui_kit::screen::{self, ScreenState};
@@ -67,6 +71,8 @@ pub enum SessionEvent {
     SignedOut(SignedOutReason),
     /// The server pushed something (another session opened or ended).
     Pushed(Push),
+    /// The person's workspaces (or the policy) changed: [`Session::workspaces`].
+    Workspaces,
 }
 
 /// Something screen readers should hear now.
@@ -115,6 +121,8 @@ pub struct Session {
     /// Where people sign in to this server ("idm-dev.bitbound.app"; live,
     /// once the server has said).
     identity_host: Option<String>,
+    /// The person's workspaces (live and signed in).
+    workspaces: Workspaces,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -216,6 +224,30 @@ fn log_warn(message: &str) {
     eprintln!("kizuna: {message}");
 }
 
+/// Starts a session on `backend` standing in for a real server, signed in
+/// as a test person (tests of what live sessions do; never the app).
+#[cfg(feature = "test-support")]
+pub fn init_as_server(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
+    let session = init(backend, cx);
+    session.update(cx, |s, _| {
+        s.live = true;
+        // A closed port: anything that would reach it fails at once.
+        s.base_url = Some("http://127.0.0.1:9".into());
+        s.account = Some(StoredSession {
+            token: "test".into(),
+            session_id: "test-session".into(),
+            device_id: "test-device".into(),
+            principal: kizuna_client_core::sign_in::Principal {
+                id: "00000000-0000-7000-8000-000000000001".into(),
+                username: "ada".into(),
+                username_confirmed: true,
+                display_name: "Ada".into(),
+            },
+        });
+    });
+    session
+}
+
 /// Starts the app's session on the simulated server, connecting now.
 pub fn init_mock(cx: &mut App) -> Entity<Session> {
     let now = cx.background_executor().now();
@@ -260,6 +292,59 @@ impl Session {
             vault: None,
             account: None,
             identity_host: None,
+            workspaces: Workspaces::default(),
+        }
+    }
+
+    /// The person's workspaces on a live server, as it last said (empty
+    /// and not loaded signed out, or in the simulation).
+    #[must_use]
+    pub fn workspaces(&self) -> &Workspaces {
+        &self.workspaces
+    }
+
+    /// Asks the server for the person's workspaces again (Retry).
+    pub fn refresh_workspaces(&mut self, cx: &mut Context<Self>) {
+        if !self.workspaces.fetching() {
+            self.fetch_workspaces(cx.background_executor().now());
+            self.pump(cx);
+        }
+    }
+
+    /// Asks the server to make a workspace; its [`SessionEvent::Reply`]
+    /// carries the id returned, and the list has it once made.
+    pub fn create_workspace(
+        &mut self,
+        name: impl Into<String>,
+        kind: WorkspaceKind,
+        cx: &mut Context<Self>,
+    ) -> CommandId {
+        self.send(
+            Command::CreateWorkspace {
+                name: name.into(),
+                kind,
+            },
+            cx,
+        )
+    }
+
+    /// Sends `directory.fetch_my_workspaces` when there is someone to ask
+    /// for (live and signed in); the caller pumps. A fetch still on its
+    /// way is superseded (its answer is ignored).
+    fn fetch_workspaces(&mut self, now: Instant) {
+        if !self.live || self.account.is_none() {
+            return;
+        }
+        let id = self.backend.send(Command::FetchMyWorkspaces, now);
+        self.pending.insert(id);
+        self.workspaces.asked(id);
+    }
+
+    /// Forgets the workspaces (someone else, or nobody, is signed in).
+    fn forget_workspaces(&mut self, cx: &mut Context<Self>) {
+        if self.workspaces != Workspaces::default() {
+            self.workspaces.clear();
+            cx.emit(SessionEvent::Workspaces);
         }
     }
 
@@ -304,6 +389,8 @@ impl Session {
         };
         self.backend.set_session(Some(account.token.clone()));
         self.account = Some(account);
+        // Fetched again once the connection opens as this person.
+        self.forget_workspaces(cx);
         self.pump(cx);
         cx.notify();
         kept
@@ -340,6 +427,7 @@ impl Session {
                 .detach();
         }
         self.backend.set_session(None);
+        self.forget_workspaces(cx);
         self.pump(cx);
         cx.notify();
     }
@@ -482,14 +570,29 @@ impl Session {
                 if let Err(BackendError::RateLimited { retry_after }) = result {
                     self.slowed(*retry_after, cx);
                 }
+                if self.workspaces.replied(*id, result) {
+                    cx.emit(SessionEvent::Workspaces);
+                }
             }
-            Event::Welcome(info) => self.server = Some(info.clone()),
-            Event::UpdateRequired { .. } | Event::Pushed(_) => {}
+            Event::Welcome(info) => {
+                self.server = Some(info.clone());
+                // Every signed-in connection starts from the server's list.
+                if info.principal_id.is_some() {
+                    self.fetch_workspaces(cx.background_executor().now());
+                }
+            }
+            Event::Pushed(push) => {
+                if self.workspaces.pushed(push) {
+                    cx.emit(SessionEvent::Workspaces);
+                }
+            }
+            Event::UpdateRequired { .. } => {}
             // Signed out here already (the old connection heard it late).
             Event::SignedOut(_) if self.live && self.account.is_none() => return,
             Event::SignedOut(_) => {
                 // The connection already went on signed out.
                 self.account = None;
+                self.forget_workspaces(cx);
                 if let (Some(vault), Some(base)) = (&self.vault, &self.base_url) {
                     let _ = vault.delete(base);
                 }

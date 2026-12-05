@@ -17,14 +17,16 @@
 //! Commands: rate-limited per class first ([`limits`]), then run under the
 //! kernel's handler wrapper (a panic answers `INTERNAL` and the session
 //! carries on). So far: `gateway.ping`, and for a signed-in person
-//! `identity.fetch_sessions` and `identity.revoke_session` (slice 3.3); the
-//! rest are answered `UNAVAILABLE` until their slices land. Events pushed
+//! `identity.fetch_sessions` and `identity.revoke_session` (slice 3.3),
+//! `directory.fetch_my_workspaces` and `directory.create_workspace` (slice
+//! 4.1); the rest are answered `UNAVAILABLE` until their slices land. Events pushed
 //! to the session ([`super::registry::Push`]) go out in order, numbered by
 //! `session_seq` from 1.
 
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, close_code};
+use kizuna_contract_directory as directory;
 use kizuna_contract_envelope::v1::{control, reply};
 use kizuna_contract_envelope::{
     Any, Body, Command, Control, Error, ErrorCode, Event, Heartbeat, Reconnect, Reply, SignedOut,
@@ -32,6 +34,9 @@ use kizuna_contract_envelope::{
 };
 use kizuna_contract_identity::sessions::{self, Message as _};
 use kizuna_module_identity::{Identity, RevokeTarget};
+use std::sync::Arc;
+
+use crate::workspaces::{self, Workspaces};
 use tokio::time::Instant;
 
 use super::limits::{self, SessionLimits};
@@ -67,6 +72,7 @@ pub struct Commands {
     pub caller: Option<Caller>,
     pub identity: Identity,
     pub sessions: Sessions,
+    pub workspaces: Workspaces,
 }
 
 /// Runs the session until it ends; returns why (a metric attribute).
@@ -210,6 +216,8 @@ fn handler_name(command_type: &str) -> &'static str {
         "gateway.ping" => "ws.gateway.ping",
         sessions::FETCH_SESSIONS => "ws.identity.fetch_sessions",
         sessions::REVOKE_SESSION => "ws.identity.revoke_session",
+        directory::FETCH_MY_WORKSPACES => "ws.directory.fetch_my_workspaces",
+        directory::CREATE_WORKSPACE => "ws.directory.create_workspace",
         _ => "ws.unknown",
     }
 }
@@ -222,6 +230,8 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }),
         sessions::FETCH_SESSIONS => fetch_sessions(command, commands).await,
         sessions::REVOKE_SESSION => revoke_session(command, commands).await,
+        directory::FETCH_MY_WORKSPACES => fetch_my_workspaces(command, commands).await,
+        directory::CREATE_WORKSPACE => create_workspace(command, commands).await,
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
             tracing::info!(
@@ -321,6 +331,81 @@ async fn revoke_session(command: &Command, commands: &Commands) -> reply::Result
             value: sessions::SessionsRevoked { revoked }.encode_to_vec(),
         }),
         Err(err) => failed(&err),
+    }
+}
+
+/// A workspace error as the client sees it (details only in the log).
+fn refused(err: &workspaces::Error) -> reply::Result {
+    let e = match err {
+        workspaces::Error::Forbidden => new_error(ErrorCode::Forbidden, directory::ADMINS_ONLY, 0),
+        workspaces::Error::Invalid(why) => new_error(ErrorCode::Invalid, why, 0),
+        workspaces::Error::Unavailable(_) => new_error(
+            ErrorCode::Unavailable,
+            "Workspaces can't be reached right now. Try again shortly.",
+            0,
+        ),
+    };
+    if let workspaces::Error::Unavailable(why) = err {
+        tracing::error!(error = %why, error_id = %e.error_id, "workspace command failed");
+    }
+    reply::Result::Error(e)
+}
+
+/// `directory.fetch_my_workspaces`: the person's workspaces, and whether
+/// they may create one.
+async fn fetch_my_workspaces(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    if directory::FetchMyWorkspaces::decode(command.payload.as_slice()).is_err() {
+        return invalid("The request was malformed.");
+    }
+    match commands.workspaces.mine(caller.principal).await {
+        Ok(mine) => reply::Result::Ok(Any {
+            type_url: directory::MY_WORKSPACES_TYPE.to_owned(),
+            value: mine.encode_to_vec(),
+        }),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `directory.create_workspace`: a workspace owned by the caller; their
+/// other connections hear `directory.workspace_created`.
+async fn create_workspace(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = directory::CreateWorkspace::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    let kind = directory::Kind::try_from(asked.kind).unwrap_or(directory::Kind::Team);
+    match commands
+        .workspaces
+        .create(caller.principal, &asked.name, kind)
+        .await
+    {
+        Ok(made) => {
+            let payload: Arc<[u8]> = directory::WorkspaceCreated {
+                workspace: Some(made.clone()),
+            }
+            .encode_to_vec()
+            .into();
+            commands.sessions.push_to(
+                caller.principal,
+                caller.session,
+                &super::registry::Push {
+                    kind: directory::WORKSPACE_CREATED,
+                    payload,
+                },
+            );
+            reply::Result::Ok(Any {
+                type_url: directory::WORKSPACE_TYPE.to_owned(),
+                value: made.encode_to_vec(),
+            })
+        }
+        Err(err) => refused(&err),
     }
 }
 

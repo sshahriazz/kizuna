@@ -87,6 +87,16 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
         .await
         .context("access migrations")?;
     tracing::info!(applied = ?pending, "access schema up to date");
+    let pending = kizuna_module_directory::pending_migrations(&pool).await?;
+    kizuna_module_directory::migrate(&pool)
+        .await
+        .context("directory migrations")?;
+    tracing::info!(applied = ?pending, "directory schema up to date");
+    let pending = kizuna_module_conversation::pending_migrations(&pool).await?;
+    kizuna_module_conversation::migrate(&pool)
+        .await
+        .context("conversation migrations")?;
+    tracing::info!(applied = ?pending, "conversation schema up to date");
     pool.close().await;
     Ok(())
 }

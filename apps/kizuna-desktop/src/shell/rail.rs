@@ -14,7 +14,7 @@ use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::{ContextMenu, MenuEvent, MenuItem};
 use kizuna_ui_kit::overlay::{Kind, tooltip};
 use kizuna_ui_kit::tokens::{layout, radius, space};
-use kizuna_ui_kit::{ActiveTheme, Theme, card, tile};
+use kizuna_ui_kit::{ActiveTheme, Theme, card, text, tile};
 
 use super::{MoveWorkspaceDown, MoveWorkspaceUp, RAIL, ShellEvent, ShellView, WorkspaceRow};
 
@@ -60,6 +60,10 @@ impl ShellView {
             let handle = self.rail.handle(i);
             focus::name_with(&handle, || format!("workspace:{}", w.name), cx);
             let id = w.id.clone();
+            // On a live server, a rule and "Samples" above the made-up ones
+            // (decorative: each sample says "sample" to screen readers).
+            let first_sample = w.source == super::workspaces::Source::Sample
+                && (i == 0 || self.workspaces[i - 1].source == super::workspaces::Source::Server);
             let pill = if selected {
                 Some(24.0)
             } else if w.unread {
@@ -74,6 +78,22 @@ impl ShellView {
                 .flex()
                 .justify_center()
                 .w(px(layout::RAIL))
+                .when(first_sample && i > 0, |d| d.mt(px(space::S4)))
+                .when(first_sample, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .top(px(-space::S4))
+                            .left_0()
+                            .right_0()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(2.0))
+                            .child(div().w(px(24.0)).h(px(1.0)).bg(c.border_subtle))
+                            .child(text::caption("Samples", theme)),
+                    )
+                })
                 // Selected: a tall pill on the left; unread: a short one.
                 .children(pill.map(|h| {
                     div()
@@ -111,8 +131,7 @@ impl ShellView {
                         .aria_position_in_set(i + 1)
                         .aria_size_of_set(count)
                         .on_click(cx.listener(move |view, _, _, cx| {
-                            view.workspace = id.clone();
-                            cx.notify();
+                            view.choose_workspace(id.clone(), cx);
                         }))
                         .child(w.initials.clone()),
                 )
@@ -216,6 +235,10 @@ impl ShellView {
         cx: &mut Context<Self>,
     ) {
         if from == to || from >= self.workspaces.len() || to >= self.workspaces.len() {
+            return;
+        }
+        // Real workspaces stay above the samples.
+        if self.workspaces[from].source.group() != self.workspaces[to].source.group() {
             return;
         }
         let row = self.workspaces.remove(from);

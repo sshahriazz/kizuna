@@ -44,6 +44,7 @@ mod rail;
 mod sidebar;
 mod status_bar;
 mod views;
+mod workspaces;
 
 pub use views::Panel;
 
@@ -277,25 +278,44 @@ pub enum Route {
 }
 
 /// A workspace on the rail.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct WorkspaceRow {
     id: SharedString,
     name: SharedString,
     initials: SharedString,
     unread: bool,
     mentions: u32,
+    source: workspaces::Source,
 }
 
 impl WorkspaceRow {
-    /// What a screen reader hears: "Design guild, 3 mentions".
+    /// What a screen reader hears: "Design guild, 3 mentions", and
+    /// "Design guild, sample, 3 mentions" beside real workspaces.
     fn label(&self) -> String {
+        let name = if self.source == workspaces::Source::Sample {
+            format!("{}, sample", self.name)
+        } else {
+            self.name.to_string()
+        };
         match (self.mentions, self.unread) {
-            (0, false) => self.name.to_string(),
-            (0, true) => format!("{}, unread messages", self.name),
-            (1, _) => format!("{}, 1 mention", self.name),
-            (n, _) => format!("{}, {n} mentions", self.name),
+            (0, false) => name,
+            (0, true) => format!("{name}, unread messages"),
+            (1, _) => format!("{name}, 1 mention"),
+            (n, _) => format!("{name}, {n} mentions"),
         }
     }
+}
+
+/// The made-up workspaces (the simulation's; samples beside real ones).
+fn made_up_workspaces(source: workspaces::Source) -> impl Iterator<Item = WorkspaceRow> {
+    mock::WORKSPACES.iter().map(move |w| WorkspaceRow {
+        id: w.id.into(),
+        name: w.name.into(),
+        initials: w.initials.into(),
+        unread: w.unread,
+        mentions: w.mentions,
+        source,
+    })
 }
 
 /// The rail's order, saved between runs.
@@ -315,6 +335,10 @@ pub struct ShellView {
     enter: Option<&'static str>,
     // rail
     workspaces: Vec<WorkspaceRow>,
+    /// The person picked a workspace (so a list arriving doesn't move them).
+    chose_workspace: bool,
+    /// #general's row in a real workspace.
+    general_row: FocusHandle,
     rail: RovingList,
     workspace: SharedString,
     add_workspace: FocusHandle,
@@ -414,27 +438,8 @@ impl ShellView {
             .and_then(|p| p.load::<PaneSizes>(SIZES_KEY))
             .unwrap_or_default()
             .sanitized();
-        let mut workspaces: Vec<WorkspaceRow> = mock::WORKSPACES
-            .iter()
-            .map(|w| WorkspaceRow {
-                id: w.id.into(),
-                name: w.name.into(),
-                initials: w.initials.into(),
-                unread: w.unread,
-                mentions: w.mentions,
-            })
-            .collect();
-        if let Some(order) = prefs.as_ref().and_then(rail_order) {
-            // Saved ids first, in their order; any new workspace after them.
-            workspaces.sort_by_key(|w| {
-                order
-                    .ids
-                    .iter()
-                    .position(|id| id == w.id.as_ref())
-                    .unwrap_or(usize::MAX)
-            });
-        }
-        let workspace = mock::WORKSPACES[0].id.into();
+        let workspaces = workspaces::initial_rows(prefs.as_ref(), cx);
+        let workspace = workspaces::first_choice(&workspaces);
         let pane = cx.new(|cx| MessagePane::new(Conversation::Channel("design"), window, cx));
         // The Messages region holds just the list (the channel header is
         // outside it), so entering it lands on the list.
@@ -504,6 +509,8 @@ impl ShellView {
         if let Some(session) = kizuna_session::session(cx) {
             subscriptions.push(cx.observe(&session, |_, _, cx| cx.notify()));
         }
+        // The rail follows the person's workspaces on the server.
+        subscriptions.extend(workspaces::follow(cx));
         Self {
             root: cx.focus_handle(),
             regions,
@@ -511,6 +518,8 @@ impl ShellView {
             sidebar_peek: false,
             enter: None,
             workspaces,
+            chose_workspace: false,
+            general_row: cx.focus_handle(),
             rail,
             workspace,
             add_workspace: stop(cx),
@@ -648,24 +657,6 @@ impl ShellView {
     #[must_use]
     pub fn pane(&self) -> &Entity<MessagePane> {
         &self.pane
-    }
-
-    /// Adds a workspace to the foot of the rail and switches to it.
-    pub fn add_workspace(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let id: SharedString = format!("new-{}", self.workspaces.len()).into();
-        self.workspaces.push(WorkspaceRow {
-            id: id.clone(),
-            name: name.to_owned().into(),
-            initials: kizuna_ui_kit::avatar::initials(name, 2).into(),
-            unread: false,
-            mentions: 0,
-        });
-        self.workspace = id;
-        self.rail = rail::list(&self.workspaces, &self.workspace, cx);
-        let last = self.workspaces.len() - 1;
-        self.rail.focus(last, window, cx);
-        self.save_order(cx);
-        cx.notify();
     }
 
     /// Applies a change to the sizes and saves it shortly after.
@@ -1256,6 +1247,8 @@ impl Render for ShellView {
             .child(kizuna_ui_kit::screen::marker("shell.rail", cx));
         if let Some(page) = self.render_page(cx) {
             row = row.child(page);
+        } else if let Some(open) = self.server_workspace(cx) {
+            row = row.child(self.render_server_workspace(&open, &theme, cx));
         } else {
             row = self.panes(row, arrangement, &theme, window, cx);
         }

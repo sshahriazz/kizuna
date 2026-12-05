@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 5] = [
+pub const CLASSES: [(&str, Class); 6] = [
     (
         "gateway.ping",
         Class {
@@ -66,6 +66,14 @@ pub const CLASSES: [(&str, Class); 5] = [
             name: "typing",
             per_second: 1,
             burst: 3,
+        },
+    ),
+    (
+        "directory.create_workspace",
+        Class {
+            name: "create_workspace",
+            per_second: 1,
+            burst: 2,
         },
     ),
     (

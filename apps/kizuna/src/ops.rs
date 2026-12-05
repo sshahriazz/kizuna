@@ -44,13 +44,13 @@ struct OpsState {
 }
 
 /// The admin listener's routes (with the permission routes, [`crate::authz`]).
-pub fn router(tree: Tree, sessions: Sessions, access: kizuna_module_access::Access) -> Router {
+pub fn router(tree: Tree, sessions: Sessions, authz: crate::authz::Authz) -> Router {
     Router::new()
         .route(OPS_PATH, get(ops_tree))
         .route(SESSIONS_PATH, get(list_sessions))
         .route("/opsz/sessions/{id}/close", post(close_session))
         .with_state(OpsState { tree, sessions })
-        .merge(crate::authz::router(access))
+        .merge(crate::authz::router(authz))
 }
 
 async fn ops_tree(
@@ -420,7 +420,7 @@ breaker open (dependency failing; calls fail fast): nats
         let response = router(
             kernel.tree().clone(),
             Sessions::default(),
-            crate::authz::unreachable_access(),
+            crate::authz::unreachable_authz(),
         )
         .oneshot(request)
         .await
@@ -441,7 +441,7 @@ breaker open (dependency failing; calls fail fast): nats
         let app = router(
             kernel.tree().clone(),
             sessions.clone(),
-            crate::authz::unreachable_access(),
+            crate::authz::unreachable_authz(),
         );
         let peer = ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000)));
         let call = |method: &str, path: String| {

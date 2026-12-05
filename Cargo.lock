@@ -3899,6 +3899,7 @@ dependencies = [
  "getrandom 0.3.4",
  "keyring",
  "kizuna-build-info",
+ "kizuna-contract-directory",
  "kizuna-contract-envelope",
  "kizuna-contract-health",
  "kizuna-contract-identity",
@@ -3940,6 +3941,15 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tonic-prost-build",
+]
+
+[[package]]
+name = "kizuna-contract-directory"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
 ]
 
 [[package]]
@@ -4129,6 +4139,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-module-conversation"
+version = "0.1.0"
+dependencies = [
+ "kizuna-contract-authz",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "kizuna-module-directory"
+version = "0.1.0"
+dependencies = [
+ "kizuna-contract-authz",
+ "kizuna-contract-directory",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "kizuna-module-identity"
 version = "0.1.0"
 dependencies = [
@@ -4180,12 +4211,15 @@ dependencies = [
  "kizuna-build-info",
  "kizuna-config",
  "kizuna-contract-authz",
+ "kizuna-contract-directory",
  "kizuna-contract-envelope",
  "kizuna-contract-health",
  "kizuna-contract-identity",
  "kizuna-health",
  "kizuna-kernel",
  "kizuna-module-access",
+ "kizuna-module-conversation",
+ "kizuna-module-directory",
  "kizuna-module-identity",
  "kizuna-notices",
  "kizuna-telemetry",

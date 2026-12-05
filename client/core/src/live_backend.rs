@@ -40,11 +40,12 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{self, Message};
 
+use kizuna_contract_directory as directory;
 use kizuna_contract_identity::sessions::{self, Message as _};
 
 use crate::backend::{
-    Backend, BackendError, Command, CommandId, DeviceSession, Event, Push, Reply, RevokeTarget,
-    ServerInfo, SignedOutReason, Status,
+    Backend, BackendError, ChannelRef, Command, CommandId, DeviceSession, Event, Push, Reply,
+    RevokeTarget, ServerInfo, SignedOutReason, Status, Workspace, WorkspaceKind, WorkspacePolicy,
 };
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
@@ -583,6 +584,22 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             }
             .encode_to_vec(),
         ),
+        Command::FetchMyWorkspaces => (
+            directory::FETCH_MY_WORKSPACES,
+            directory::FetchMyWorkspaces {}.encode_to_vec(),
+        ),
+        Command::CreateWorkspace { name, kind } => (
+            directory::CREATE_WORKSPACE,
+            directory::CreateWorkspace {
+                name: name.clone(),
+                kind: match kind {
+                    WorkspaceKind::Team => directory::Kind::Team,
+                    WorkspaceKind::Community => directory::Kind::Community,
+                }
+                .into(),
+            }
+            .encode_to_vec(),
+        ),
     };
     frame(Body::Command(kizuna_contract_envelope::Command {
         req_id,
@@ -607,6 +624,29 @@ fn device_session(s: sessions::Session) -> Option<DeviceSession> {
         place: s.place,
         last_seen_at_ms: s.last_seen_at_ms,
         is_current: s.is_current,
+    })
+}
+
+/// A workspace as the app keeps it.
+fn workspace(w: directory::Workspace) -> Option<Workspace> {
+    Some(Workspace {
+        id: uuid_text(&w.id)?,
+        kind: match w.kind() {
+            directory::Kind::Community => WorkspaceKind::Community,
+            directory::Kind::Team | directory::Kind::Unspecified => WorkspaceKind::Team,
+        },
+        owner_id: uuid_text(&w.owner_id)?,
+        default_channel: w.default_channel.and_then(|c| {
+            Some(ChannelRef {
+                id: uuid_text(&c.id)?,
+                name: c.name,
+            })
+        }),
+        slug: w.slug,
+        name: w.name,
+        member_count: w.member_count,
+        created_at_ms: w.created_at_ms,
+        joined_at_ms: w.me.map_or(0, |m| m.joined_at_ms),
     })
 }
 
@@ -637,6 +677,30 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .ok_or_else(not_understood)?;
                 Ok(Reply::SessionsRevoked(done.revoked))
             }
+            Command::FetchMyWorkspaces => {
+                let mine = (any.type_url == directory::MY_WORKSPACES_TYPE)
+                    .then(|| directory::MyWorkspaces::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                // No policy: the server didn't say, so nobody may.
+                let policy = mine.policy.unwrap_or_default();
+                Ok(Reply::MyWorkspaces {
+                    policy: WorkspacePolicy {
+                        admins_only: policy.workspace_creation()
+                            != directory::WorkspaceCreation::Everyone,
+                        may_create: policy.may_create_workspaces,
+                    },
+                    workspaces: mine.workspaces.into_iter().filter_map(workspace).collect(),
+                })
+            }
+            Command::CreateWorkspace { .. } => {
+                let made = (any.type_url == directory::WORKSPACE_TYPE)
+                    .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .and_then(workspace)
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::WorkspaceCreated(made))
+            }
         },
         Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {
             Err(BackendError::RateLimited {
@@ -664,6 +728,11 @@ fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
                 id: uuid_text(&gone.session_id)?,
             })
         }
+        directory::WORKSPACE_CREATED => directory::WorkspaceCreated::decode(payload)
+            .ok()?
+            .workspace
+            .and_then(workspace)
+            .map(Push::WorkspaceCreated),
         _ => None,
     }
 }

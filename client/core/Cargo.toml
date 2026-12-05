@@ -10,6 +10,7 @@ publish.workspace = true
 base64.workspace = true
 getrandom.workspace = true
 # Signing in (slice 3.1): the server's identity API, PKCE, the keychain.
+kizuna-contract-directory.workspace = true
 kizuna-contract-identity.workspace = true
 keyring.workspace = true
 ring.workspace = true

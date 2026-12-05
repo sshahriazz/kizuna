@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.external_identities (issuer, subject, principal_id, server_admin)\n             VALUES ($1, $2, $3, $4) ON CONFLICT (issuer, subject) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20e775b07984af6d7c43aa0c101bf08ba1b1d2cb6654a87639625ebc02e571fc"
+}

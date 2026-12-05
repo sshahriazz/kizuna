@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                 SELECT 1 FROM identity.external_identities e\n                 JOIN identity.principals p ON p.id = e.principal_id\n                 WHERE e.issuer = $1 AND e.principal_id = $2 AND e.server_admin\n                   AND p.status = 'active'\n               ) AS \"admin!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admin!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dde5aef22ead0bc406d3e67d280a9463bf1b27c3ca988f9434359ba673cce105"
+}

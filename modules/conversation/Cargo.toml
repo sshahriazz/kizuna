@@ -1,0 +1,18 @@
+[package]
+name = "kizuna-module-conversation"
+description = "Conversation: channels (slice 4.1 makes #general; categories, the channel list and the rest from 5.1; docs/03 §5.4)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kizuna-contract-authz.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

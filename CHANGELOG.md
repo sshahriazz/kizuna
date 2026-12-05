@@ -50,6 +50,12 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   The list updates by itself when you sign in or out somewhere else.
 - If your account is turned off, you're signed out everywhere within 10
   minutes.
+- Create a workspace on the server: a Team or a Community, with a
+  #general channel ready. It appears at once on your other devices. On
+  servers where only admins may create workspaces, everyone else is told so
+  up front instead of being shown a form.
+- Your real workspaces lead the rail; the made-up ones stay below them,
+  marked "Sample", so you can keep looking around.
 
 ### Changed
 

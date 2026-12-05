@@ -172,12 +172,18 @@ impl Probe for Postgres {
             let access = kizuna_module_access::pending_migrations(&self.pool)
                 .await
                 .map_err(reason)?;
-            if identity.is_empty() && access.is_empty() {
+            let directory = kizuna_module_directory::pending_migrations(&self.pool)
+                .await
+                .map_err(reason)?;
+            let conversation = kizuna_module_conversation::pending_migrations(&self.pool)
+                .await
+                .map_err(reason)?;
+            let pending = identity.len() + access.len() + directory.len() + conversation.len();
+            if pending == 0 {
                 Ok(detail)
             } else {
                 Err(format!(
-                    "{detail}: {} migration(s) pending (identity {identity:?}, access {access:?}); run `kizuna migrate`",
-                    identity.len() + access.len()
+                    "{detail}: {pending} migration(s) pending (identity {identity:?}, access {access:?}, directory {directory:?}, conversation {conversation:?}); run `kizuna migrate`"
                 ))
             }
         })

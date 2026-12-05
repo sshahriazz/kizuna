@@ -12,6 +12,10 @@ kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
 kizuna-ui-kit.workspace = true
 
+[features]
+# `init_as_server`: a backend standing in for a signed-in server (tests).
+test-support = []
+
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 

@@ -216,6 +216,19 @@ impl Sessions {
             .collect()
     }
 
+    /// Sends `push` to `principal`'s connections here, except those of
+    /// kizuna session `except` (the one that caused it already knows).
+    pub fn push_to(&self, principal: Uuid, except: Uuid, push: &Push) {
+        for entry in self.table().sessions.values_mut() {
+            if entry
+                .caller
+                .is_some_and(|c| c.principal == principal && c.session != except)
+            {
+                entry.push(push);
+            }
+        }
+    }
+
     /// Every open session, oldest first.
     #[must_use]
     pub fn list(&self) -> Vec<SessionInfo> {

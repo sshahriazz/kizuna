@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.channels (id, workspace_id, kind, name, position, created_by)\n             VALUES ($1, $2, 'text', $3, 0, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b69b81091570a85388fcb3c4b3b7cd73e7e9528e62e983508c80ab714ea66ffd"
+}

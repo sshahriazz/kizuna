@@ -644,3 +644,118 @@ fn uuids_go_both_ways() {
     assert_eq!(uuid_bytes("nope"), None);
     assert_eq!(uuid_bytes("zz92e0a0-0000-7000-8000-00000000000f"), None);
 }
+
+/// Slice 4.1: workspaces in and out of the wire.
+#[test]
+fn workspaces_are_read_from_the_wire() {
+    use kizuna_contract_directory as directory;
+    let id = [7u8; 16];
+    let owner = [9u8; 16];
+    let general = [3u8; 16];
+    let made = directory::Workspace {
+        id: id.to_vec(),
+        slug: "book-club".into(),
+        name: "Book club".into(),
+        kind: directory::Kind::Community.into(),
+        owner_id: owner.to_vec(),
+        default_channel: Some(directory::Channel {
+            id: general.to_vec(),
+            name: "general".into(),
+        }),
+        member_count: 1,
+        me: Some(directory::Membership { joined_at_ms: 42 }),
+        created_at_ms: 41,
+    };
+    let ok = |type_url: &str, value: Vec<u8>| {
+        Some(reply::Result::Ok(Any {
+            type_url: type_url.into(),
+            value,
+        }))
+    };
+    let create = Command::CreateWorkspace {
+        name: "Book club".into(),
+        kind: WorkspaceKind::Community,
+    };
+    let Ok(Reply::WorkspaceCreated(w)) =
+        result(&create, ok(directory::WORKSPACE_TYPE, made.encode_to_vec()))
+    else {
+        panic!("the workspace")
+    };
+    assert_eq!(w.id, uuid_text(&id).unwrap());
+    assert_eq!(w.owner_id, uuid_text(&owner).unwrap());
+    assert_eq!(w.kind, WorkspaceKind::Community);
+    assert_eq!(
+        w.default_channel,
+        Some(ChannelRef {
+            id: uuid_text(&general).unwrap(),
+            name: "general".into()
+        })
+    );
+    assert_eq!((w.created_at_ms, w.joined_at_ms), (41, 42));
+
+    // The list and the policy; a missing policy means "may not".
+    let mine = directory::MyWorkspaces {
+        workspaces: vec![made.clone()],
+        policy: Some(directory::Policy {
+            workspace_creation: directory::WorkspaceCreation::Admins.into(),
+            may_create_workspaces: false,
+        }),
+    };
+    assert_eq!(
+        result(
+            &Command::FetchMyWorkspaces,
+            ok(directory::MY_WORKSPACES_TYPE, mine.encode_to_vec())
+        ),
+        Ok(Reply::MyWorkspaces {
+            workspaces: vec![w.clone()],
+            policy: WorkspacePolicy {
+                admins_only: true,
+                may_create: false
+            },
+        })
+    );
+    let Ok(Reply::MyWorkspaces { policy, .. }) = result(
+        &Command::FetchMyWorkspaces,
+        ok(
+            directory::MY_WORKSPACES_TYPE,
+            directory::MyWorkspaces::default().encode_to_vec(),
+        ),
+    ) else {
+        panic!("a list")
+    };
+    assert!(!policy.may_create);
+
+    // Another type, or a refusal, isn't a workspace.
+    assert!(result(&create, ok(directory::MY_WORKSPACES_TYPE, Vec::new())).is_err());
+    let refused = Some(reply::Result::Error(Error {
+        code: ErrorCode::Forbidden.into(),
+        message: directory::ADMINS_ONLY.into(),
+        ..Error::default()
+    }));
+    assert_eq!(
+        result(&create, refused),
+        Err(BackendError::Server(directory::ADMINS_ONLY.into()))
+    );
+
+    // Another device's creation is pushed.
+    let push = directory::WorkspaceCreated {
+        workspace: Some(made),
+    }
+    .encode_to_vec();
+    assert_eq!(
+        pushed(directory::WORKSPACE_CREATED, &push),
+        Some(Push::WorkspaceCreated(w))
+    );
+    assert_eq!(pushed(directory::WORKSPACE_CREATED, b"\xff"), None);
+
+    // On the wire, as the gateway expects.
+    let Some(Body::Command(c)) = wire(5, None, &create).body else {
+        panic!("a command")
+    };
+    assert_eq!(c.r#type, directory::CREATE_WORKSPACE);
+    let asked = directory::CreateWorkspace::decode(c.payload.as_slice()).unwrap();
+    assert_eq!(
+        (asked.name.as_str(), asked.kind()),
+        ("Book club", directory::Kind::Community)
+    );
+}

@@ -1,0 +1,164 @@
+//! Contract for workspaces (slice 4.1; docs/03 §5.2): the protobuf payloads
+//! of the directory commands and events on the WebSocket gateway, from
+//! `proto/kizuna/directory/v1/workspaces.proto` (the op table is there).
+//!
+//! A workspace is created with the default roles (the base role "Member",
+//! Admin, Moderator) and #general, owned by the person who made it. Who may
+//! create one is the server's [`Policy`].
+
+/// Generated from `proto/kizuna/directory/v1/workspaces.proto`.
+#[allow(clippy::all, missing_docs)]
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/kizuna.directory.v1.rs"));
+}
+
+pub use generated::{
+    Channel, CreateWorkspace, FetchMyWorkspaces, Kind, Membership, MyWorkspaces, Policy, Workspace,
+    WorkspaceCreated, WorkspaceCreation,
+};
+pub use prost::Message;
+
+/// `Command.type`: [`CreateWorkspace`] → [`Workspace`].
+pub const CREATE_WORKSPACE: &str = "directory.create_workspace";
+/// `Command.type`: [`FetchMyWorkspaces`] → [`MyWorkspaces`].
+pub const FETCH_MY_WORKSPACES: &str = "directory.fetch_my_workspaces";
+/// `Event.type`: [`WorkspaceCreated`], to the creator's other connections.
+pub const WORKSPACE_CREATED: &str = "directory.workspace_created";
+/// The `Any` type of a [`Workspace`] reply.
+pub const WORKSPACE_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.Workspace";
+/// The `Any` type of a [`MyWorkspaces`] reply.
+pub const MY_WORKSPACES_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.MyWorkspaces";
+
+/// The longest workspace name, in characters (the create form says so).
+pub const MAX_NAME_CHARS: usize = 64;
+
+/// The answer when the server's policy doesn't let this person create one.
+pub const ADMINS_ONLY: &str = "Only admins can create workspaces on this server.";
+
+impl Kind {
+    /// As stored (`directory.workspaces.kind`); unspecified is a team.
+    #[must_use]
+    pub fn as_db(self) -> &'static str {
+        match self {
+            Self::Community => "community",
+            Self::Team | Self::Unspecified => "team",
+        }
+    }
+
+    /// From `directory.workspaces.kind`.
+    #[must_use]
+    pub fn from_db(kind: &str) -> Self {
+        match kind {
+            "community" => Self::Community,
+            _ => Self::Team,
+        }
+    }
+
+    /// As people read it: "Team", "Community".
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Community => "Community",
+            Self::Team | Self::Unspecified => "Team",
+        }
+    }
+}
+
+/// A workspace name as it is kept: trimmed, 1 to [`MAX_NAME_CHARS`]
+/// characters, no control characters. `Err` is safe to show.
+///
+/// # Errors
+/// Empty, too long, or with control characters.
+pub fn workspace_name(raw: &str) -> Result<String, &'static str> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err("Give the workspace a name.");
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err("Use at most 64 characters.");
+    }
+    if name.chars().any(char::is_control) {
+        return Err("A workspace name can't contain control characters.");
+    }
+    Ok(name.to_owned())
+}
+
+/// A slug made from `name`: lowercase ASCII letters and digits joined by
+/// single hyphens, 3 to 40 characters ("Design guild" → "design-guild"),
+/// or `None` when the name has too few of them (the server then uses
+/// another base, e.g. "workspace"). The server adds "-2", "-3"… if taken.
+#[must_use]
+pub fn slug_base(name: &str) -> Option<String> {
+    let mut slug = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c);
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+        if slug.len() >= 40 {
+            break;
+        }
+    }
+    let slug = slug.trim_end_matches('-').to_owned();
+    (slug.len() >= 3).then_some(slug)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_trimmed_and_bounded() {
+        assert_eq!(
+            workspace_name("  Design guild "),
+            Ok("Design guild".to_owned())
+        );
+        assert!(workspace_name("   ").is_err());
+        assert!(workspace_name(&"a".repeat(65)).is_err());
+        assert_eq!(
+            workspace_name(&"é".repeat(64)).map(|n| n.chars().count()),
+            Ok(64)
+        );
+        assert!(workspace_name("tab\there").is_err());
+    }
+
+    #[test]
+    fn slugs_are_plain_and_short() {
+        assert_eq!(slug_base("Design guild").as_deref(), Some("design-guild"));
+        assert_eq!(slug_base("  Kizuna — HQ!! ").as_deref(), Some("kizuna-hq"));
+        assert_eq!(slug_base("絆"), None);
+        assert_eq!(slug_base("ab"), None);
+        assert!(slug_base(&"x".repeat(80)).is_some_and(|s| s.len() == 40));
+    }
+
+    #[test]
+    fn payloads_round_trip() {
+        let ws = Workspace {
+            id: vec![1; 16],
+            slug: "design-guild".into(),
+            name: "Design guild".into(),
+            kind: Kind::Community as i32,
+            owner_id: vec![2; 16],
+            default_channel: Some(Channel {
+                id: vec![3; 16],
+                name: "general".into(),
+            }),
+            member_count: 1,
+            me: Some(Membership { joined_at_ms: 1 }),
+            created_at_ms: 1,
+        };
+        let list = MyWorkspaces {
+            workspaces: vec![ws.clone()],
+            policy: Some(Policy {
+                workspace_creation: WorkspaceCreation::Admins as i32,
+                may_create_workspaces: false,
+            }),
+        };
+        let back = MyWorkspaces::decode(list.encode_to_vec().as_slice()).unwrap();
+        assert_eq!(back, list);
+        assert_eq!(back.workspaces[0].kind(), Kind::Community);
+        assert_eq!(Kind::from_db(Kind::Community.as_db()), Kind::Community);
+        assert_eq!(Kind::Unspecified.as_db(), "team");
+    }
+}

@@ -1,0 +1,278 @@
+//! Directory (slice 4.1; docs/03 §5.2): workspaces and who is in them.
+//!
+//! - [`Directory::create`] writes a workspace and its owner's membership in
+//!   the caller's transaction: making a workspace also makes its #general
+//!   (conversation) and default roles (access), and the app commits them
+//!   together with their relationship changes ([`Directory::create`]
+//!   returns the owner and member facts for the authz outbox).
+//! - [`Directory::my_workspaces`] lists a person's workspaces.
+//! - [`Directory::facts`] reads owners and members back for the reconcile.
+//!
+//! The owner is a person, not a role. Queries are checked against the
+//! schema at compile time (`sqlx::query!`, metadata in `.sqlx/`).
+
+use kizuna_contract_authz::tuple::{self, Tuple};
+use kizuna_contract_directory::{Kind, slug_base};
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+/// A request that failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// Not allowed as asked; the message is safe to show.
+    Invalid(String),
+    /// Postgres failed; details for the log.
+    Database(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(why) => f.write_str(why),
+            Self::Database(e) => write!(f, "database: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<sqlx::Error> for Error {
+    fn from(e: sqlx::Error) -> Self {
+        Self::Database(e.to_string())
+    }
+}
+
+/// A workspace as one of its members sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Workspace {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub kind: Kind,
+    pub owner_id: Uuid,
+    /// Where new members land (#general when it is made).
+    pub default_channel_id: Option<Uuid>,
+    pub member_count: i32,
+    pub created_at_ms: i64,
+    /// When the member asking joined.
+    pub joined_at_ms: i64,
+}
+
+/// What [`Directory::create`] is asked to make.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewWorkspace<'a> {
+    pub id: Uuid,
+    /// Already checked ([`kizuna_contract_directory::workspace_name`]).
+    pub name: &'a str,
+    pub kind: Kind,
+    pub owner: Uuid,
+    pub default_channel: Uuid,
+    pub data_region: &'a str,
+}
+
+/// How many "-2", "-3"… a slug tries before a random ending.
+const SLUG_TRIES: u32 = 20;
+
+#[derive(Clone)]
+pub struct Directory {
+    pool: PgPool,
+}
+
+impl Directory {
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    /// Writes the workspace and its owner as its first member, in the
+    /// caller's transaction. Returns the workspace and its directory facts
+    /// (owner and member) for the caller's authz outbox write.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn create(
+        conn: &mut PgConnection,
+        new: &NewWorkspace<'_>,
+    ) -> Result<(Workspace, Vec<Tuple>), Error> {
+        let base = slug_base(new.name).unwrap_or_else(|| "workspace".to_owned());
+        let settings = format!(r#"{{"default_channel_id":"{}"}}"#, new.default_channel);
+        let mut made = None;
+        for n in 1..=SLUG_TRIES + 1 {
+            let slug = match n {
+                1 => base.clone(),
+                n if n <= SLUG_TRIES => format!("{base}-{n}"),
+                _ => format!("{base}-{}", &new.id.simple().to_string()[26..]),
+            };
+            made = sqlx::query!(
+                r#"INSERT INTO directory.workspaces
+                     (id, slug, name, kind, owner_id, data_region, settings, member_count)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb, 1)
+                   ON CONFLICT (slug) DO NOTHING
+                   RETURNING slug, (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!""#,
+                new.id,
+                slug,
+                new.name,
+                new.kind.as_db(),
+                new.owner,
+                new.data_region,
+                settings
+            )
+            .fetch_optional(&mut *conn)
+            .await?;
+            if made.is_some() {
+                break;
+            }
+        }
+        let made = made.ok_or_else(|| Error::Database("no free slug".into()))?;
+        let joined = sqlx::query_scalar!(
+            r#"INSERT INTO directory.members (workspace_id, principal_id)
+               VALUES ($1, $2)
+               RETURNING (extract(epoch FROM joined_at) * 1000)::bigint AS "joined_ms!""#,
+            new.id,
+            new.owner
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        let (ws, owner) = (new.id.to_string(), new.owner.to_string());
+        let facts = vec![tuple::owner(&ws, &owner), tuple::member(&ws, &owner)];
+        Ok((
+            Workspace {
+                id: new.id,
+                slug: made.slug,
+                name: new.name.to_owned(),
+                kind: new.kind,
+                owner_id: new.owner,
+                default_channel_id: Some(new.default_channel),
+                member_count: 1,
+                created_at_ms: made.created_ms,
+                joined_at_ms: joined,
+            },
+            facts,
+        ))
+    }
+
+    /// Every workspace `principal` is an active member of, oldest
+    /// membership first.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn my_workspaces(&self, principal: Uuid) -> Result<Vec<Workspace>, Error> {
+        let rows = sqlx::query!(
+            r#"SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,
+                      (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,
+                      (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
+                      (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
+               FROM directory.members m
+               JOIN directory.workspaces w ON w.id = m.workspace_id
+               WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL
+               ORDER BY m.joined_at, w.id"#,
+            principal
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Workspace {
+                id: r.id,
+                slug: r.slug,
+                name: r.name,
+                kind: Kind::from_db(&r.kind),
+                owner_id: r.owner_id,
+                default_channel_id: r.default_channel_id,
+                member_count: r.member_count,
+                created_at_ms: r.created_ms,
+                joined_at_ms: r.joined_ms,
+            })
+            .collect())
+    }
+
+    /// How many workspaces `principal` owns (not deleted).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn owned(&self, principal: Uuid) -> Result<i64, Error> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM directory.workspaces
+               WHERE owner_id = $1 AND deleted_at IS NULL"#,
+            principal
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// The directory's relationships in `workspace` (its owner and active
+    /// members), for the reconcile. Empty for a workspace that isn't one
+    /// (a DM's aggregate) or is deleted.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn facts(&self, workspace: Uuid) -> Result<Vec<Tuple>, Error> {
+        let ws = workspace.to_string();
+        let Some(owner) = sqlx::query_scalar!(
+            "SELECT owner_id FROM directory.workspaces WHERE id = $1 AND deleted_at IS NULL",
+            workspace
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        else {
+            return Ok(Vec::new());
+        };
+        let mut facts = vec![tuple::owner(&ws, &owner.to_string())];
+        for p in sqlx::query_scalar!(
+            "SELECT principal_id FROM directory.members WHERE workspace_id = $1 AND status = 'active'",
+            workspace
+        )
+        .fetch_all(&self.pool)
+        .await?
+        {
+            facts.push(tuple::member(&ws, &p.to_string()));
+        }
+        Ok(facts)
+    }
+}
+
+/// The table recording which of this module's migrations ran.
+pub const MIGRATIONS_TABLE: &str = "directory._sqlx_migrations";
+
+fn migrator() -> sqlx::migrate::Migrator {
+    let mut migrator = sqlx::migrate!("./migrations");
+    migrator.dangerous_set_table_name(MIGRATIONS_TABLE);
+    migrator.create_schema("directory");
+    migrator
+}
+
+/// Creates or updates the `directory` schema. Run as the schema's owner
+/// (`kizuna_migrator`); safe to run again, and from two places at once.
+///
+/// # Errors
+/// A migration failed, or an applied one was changed since.
+pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    migrator().run(pool).await
+}
+
+/// This build's migrations the database hasn't applied (empty when up to
+/// date), for readiness.
+///
+/// # Errors
+/// The database can't be read (other than the table not existing yet).
+pub async fn pending_migrations(pool: &PgPool) -> Result<Vec<i64>, sqlx::Error> {
+    let applied: Vec<i64> =
+        match sqlx::query_scalar!("SELECT version FROM directory._sqlx_migrations WHERE success")
+            .fetch_all(pool)
+            .await
+        {
+            Ok(versions) => versions,
+            // 42P01 undefined_table, 3F000 invalid_schema_name: nothing applied yet.
+            Err(sqlx::Error::Database(e))
+                if matches!(e.code().as_deref(), Some("42P01" | "3F000")) =>
+            {
+                Vec::new()
+            }
+            Err(e) => return Err(e),
+        };
+    Ok(migrator()
+        .iter()
+        .map(|m| m.version)
+        .filter(|v| !applied.contains(v))
+        .collect())
+}

@@ -21,7 +21,7 @@ use axum::{Json, Router};
 use kizuna_config::SpiceDbConfig;
 use kizuna_contract_authz::{Capability, ChannelPermission};
 use kizuna_kernel::{BreakerConfig, Kernel};
-use kizuna_module_access::{Access, NoFacts, Resource, SpiceDb};
+use kizuna_module_access::{Access, FactSource, Resource, SpiceDb};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -125,18 +125,26 @@ fn failed(e: &kizuna_module_access::Error) -> Failure {
     (StatusCode::SERVICE_UNAVAILABLE, e.to_string())
 }
 
+/// What the permission routes work with: access, and the other modules'
+/// relationships for a reconcile or rebuild.
+#[derive(Clone)]
+pub struct Authz {
+    pub access: Access,
+    pub facts: std::sync::Arc<dyn FactSource>,
+}
+
 /// The admin listener's permission routes.
-pub fn router(access: Access) -> Router {
+pub fn router(authz: Authz) -> Router {
     Router::new()
         .route(STATUS_PATH, get(status))
         .route(CHECK_PATH, post(check))
         .route(RECONCILE_PATH, post(reconcile))
         .route(REBUILD_PATH, post(rebuild))
-        .with_state(access)
+        .with_state(authz)
 }
 
 async fn status(
-    State(access): State<Access>,
+    State(Authz { access, .. }): State<Authz>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
 ) -> Result<Json<StatusView>, Failure> {
     tracing::debug!(peer = %peer, path = STATUS_PATH, "operator read the permission status");
@@ -196,7 +204,7 @@ fn question(req: &CheckRequest) -> Result<(Resource, Vec<&'static str>, bool), S
 }
 
 async fn check(
-    State(access): State<Access>,
+    State(Authz { access, .. }): State<Authz>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(req): Json<CheckRequest>,
 ) -> Result<Json<CheckAnswer>, Failure> {
@@ -230,21 +238,26 @@ async fn check(
 }
 
 async fn reconcile(
-    State(access): State<Access>,
+    State(authz): State<Authz>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
 ) -> Result<Json<ReportView>, Failure> {
     tracing::warn!(peer = %peer, "operator started a reconcile");
-    let r = access.reconcile(&NoFacts).await.map_err(|e| failed(&e))?;
+    let r = authz
+        .access
+        .reconcile(authz.facts.as_ref())
+        .await
+        .map_err(|e| failed(&e))?;
     Ok(Json(r.into()))
 }
 
 async fn rebuild(
-    State(access): State<Access>,
+    State(authz): State<Authz>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
 ) -> Result<Json<ReportView>, Failure> {
     tracing::warn!(peer = %peer, "operator started a SpiceDB rebuild");
-    let r = access
-        .rebuild(&NoFacts, Duration::from_secs(30))
+    let r = authz
+        .access
+        .rebuild(authz.facts.as_ref(), Duration::from_secs(30))
         .await
         .map_err(|e| failed(&e))?;
     Ok(Json(r.into()))
@@ -348,15 +361,36 @@ pub async fn repair(admin: SocketAddr, rebuild: bool) -> Result<bool> {
     Ok(rebuild || r.touched + r.deleted == 0)
 }
 
+/// [`unreachable_access`] with no other facts, for route tests.
+#[cfg(test)]
+pub fn unreachable_authz() -> Authz {
+    Authz {
+        access: unreachable_access(),
+        facts: std::sync::Arc::new(kizuna_module_access::NoFacts),
+    }
+}
+
+/// A pool that reaches nothing (Postgres on a closed port), for tests.
+#[cfg(test)]
+pub fn unreachable_access_pool() -> sqlx::PgPool {
+    sqlx::postgres::PgPoolOptions::new()
+        .acquire_timeout(Duration::from_millis(200))
+        .connect_lazy("postgres://kizuna@127.0.0.1:1/none")
+        .expect("a URL")
+}
+
 /// An Access that reaches nothing (Postgres and SpiceDB on closed ports),
 /// for route tests: every decision is denied.
 #[cfg(test)]
 pub fn unreachable_access() -> Access {
+    access_without_spicedb(unreachable_access_pool())
+}
+
+/// An Access on `pool` whose SpiceDB is on a closed port: changes reach the
+/// outbox and stay there.
+#[cfg(test)]
+pub fn access_without_spicedb(pool: sqlx::PgPool) -> Access {
     let kernel = Kernel::start();
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .acquire_timeout(Duration::from_millis(200))
-        .connect_lazy("postgres://kizuna@127.0.0.1:1/none")
-        .expect("a URL");
     let spicedb = SpiceDb::connect(
         "http://127.0.0.1:1",
         "test",
@@ -386,7 +420,7 @@ mod tests {
             .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000))))
             .body(Body::from(body.to_string()))
             .unwrap();
-        let response = router(unreachable_access()).oneshot(request).await.unwrap();
+        let response = router(unreachable_authz()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let answer: CheckAnswer =
             serde_json::from_slice(&to_bytes(response.into_body(), 1 << 16).await.unwrap())

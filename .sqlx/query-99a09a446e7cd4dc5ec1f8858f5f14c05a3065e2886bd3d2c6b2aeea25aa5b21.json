@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO directory.workspaces\n                     (id, slug, name, kind, owner_id, data_region, settings, member_count)\n                   VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb, 1)\n                   ON CONFLICT (slug) DO NOTHING\n                   RETURNING slug, (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "99a09a446e7cd4dc5ec1f8858f5f14c05a3065e2886bd3d2c6b2aeea25aa5b21"
+}

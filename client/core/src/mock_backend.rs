@@ -26,7 +26,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::backend::{
-    Backend, BackendError, Command, CommandId, Event, Reply, RevokeTarget, Status,
+    Backend, BackendError, ChannelRef, Command, CommandId, Event, Reply, RevokeTarget, Status,
+    Workspace, WorkspaceKind, WorkspacePolicy,
 };
 
 /// Opening a connection takes this long.
@@ -163,6 +164,10 @@ pub struct MockBackend {
     sends: Bucket,
     /// Sessions signed out so far.
     revoked: HashSet<String>,
+    /// Workspaces made so far.
+    workspaces: Vec<Workspace>,
+    /// Who may create them (the mock person is a server admin).
+    policy: WorkspacePolicy,
 }
 
 impl MockBackend {
@@ -183,7 +188,18 @@ impl MockBackend {
             posted: HashMap::new(),
             sends: Bucket::default(),
             revoked: HashSet::new(),
+            workspaces: Vec::new(),
+            policy: WorkspacePolicy {
+                admins_only: true,
+                may_create: true,
+            },
         }
+    }
+
+    /// From now on, who may create workspaces (tests of a server that
+    /// says no).
+    pub fn set_workspace_policy(&mut self, policy: WorkspacePolicy) {
+        self.policy = policy;
     }
 
     /// A backend already connected (tests that don't care about start-up).
@@ -221,7 +237,11 @@ impl MockBackend {
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
         let limited = match command {
             Command::Post { .. } => self.sends.take(now).err(),
-            Command::Ping | Command::FetchSessions | Command::RevokeSessions(_) => None,
+            Command::Ping
+            | Command::FetchSessions
+            | Command::RevokeSessions(_)
+            | Command::FetchMyWorkspaces
+            | Command::CreateWorkspace { .. } => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(BackendError::RateLimited { retry_after })
@@ -255,6 +275,11 @@ impl MockBackend {
                     self.revoked.extend(gone);
                     Ok(Reply::SessionsRevoked(n))
                 }
+                Command::FetchMyWorkspaces => Ok(Reply::MyWorkspaces {
+                    workspaces: self.workspaces.clone(),
+                    policy: self.policy,
+                }),
+                Command::CreateWorkspace { ref name, kind } => self.create_workspace(name, kind),
             }
         };
         self.in_flight.push(InFlight {
@@ -263,6 +288,50 @@ impl MockBackend {
             due: now + self.network.rtt(),
             result,
         });
+    }
+
+    /// A workspace made as the server would: the name checked the same
+    /// way, owned by the mock person, with #general.
+    fn create_workspace(&mut self, name: &str, kind: WorkspaceKind) -> Result<Reply, BackendError> {
+        if !self.policy.may_create {
+            return Err(BackendError::Server(
+                kizuna_contract_directory::ADMINS_ONLY.to_owned(),
+            ));
+        }
+        let name = kizuna_contract_directory::workspace_name(name)
+            .map_err(|why| BackendError::Server(why.to_owned()))?;
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let base =
+            kizuna_contract_directory::slug_base(&name).unwrap_or_else(|| "workspace".into());
+        let taken = |slug: &str| self.workspaces.iter().any(|w| w.slug == slug);
+        let slug = (1..)
+            .map(|n| {
+                if n == 1 {
+                    base.clone()
+                } else {
+                    format!("{base}-{n}")
+                }
+            })
+            .find(|s| !taken(s))
+            .unwrap_or(base);
+        let made = Workspace {
+            id: mock_uuid(),
+            slug,
+            name,
+            kind,
+            owner_id: crate::mock::ME.to_owned(),
+            default_channel: Some(ChannelRef {
+                id: mock_uuid(),
+                name: "general".into(),
+            }),
+            member_count: 1,
+            created_at_ms: now_ms,
+            joined_at_ms: now_ms,
+        };
+        self.workspaces.push(made.clone());
+        Ok(Reply::WorkspaceCreated(made))
     }
 
     /// The mock person's sessions still signed in.
@@ -397,6 +466,19 @@ impl Backend for MockBackend {
         }
         true
     }
+}
+
+/// A random UUID-shaped id (the mock's own things).
+fn mock_uuid() -> String {
+    let hex = format!("{:016x}{:016x}", fastrand::u64(..), fastrand::u64(..));
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
 }
 
 #[cfg(test)]
@@ -591,6 +673,50 @@ mod tests {
     fn backoff_doubles_up_to_the_cap() {
         let waits: Vec<u64> = (1..=8).map(|a| MockBackend::backoff(a).as_secs()).collect();
         assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+    }
+
+    #[test]
+    fn workspaces_are_made_and_listed_like_the_server_does() {
+        use crate::backend::WorkspaceKind;
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        let answer = |b: &mut MockBackend, command: Command| {
+            let id = b.send(command, t);
+            match b.poll(t + BASE_RTT).pop() {
+                Some(Event::Reply(got, result)) if got == id => result,
+                other => panic!("an answer, got {other:?}"),
+            }
+        };
+        let create = |name: &str| Command::CreateWorkspace {
+            name: name.into(),
+            kind: WorkspaceKind::Team,
+        };
+        assert_eq!(
+            answer(&mut b, create("  ")),
+            Err(BackendError::Server("Give the workspace a name.".into()))
+        );
+        let Ok(Reply::WorkspaceCreated(first)) = answer(&mut b, create(" Book club ")) else {
+            panic!("made")
+        };
+        assert_eq!(
+            (first.name.as_str(), first.slug.as_str()),
+            ("Book club", "book-club")
+        );
+        assert_eq!(
+            first.default_channel.as_ref().map(|c| c.name.as_str()),
+            Some("general")
+        );
+        let Ok(Reply::WorkspaceCreated(second)) = answer(&mut b, create("Book Club")) else {
+            panic!("made")
+        };
+        assert_eq!(second.slug, "book-club-2");
+        let Ok(Reply::MyWorkspaces { workspaces, policy }) =
+            answer(&mut b, Command::FetchMyWorkspaces)
+        else {
+            panic!("listed")
+        };
+        assert_eq!(workspaces, vec![first, second]);
+        assert!(policy.may_create);
     }
 
     #[test]
