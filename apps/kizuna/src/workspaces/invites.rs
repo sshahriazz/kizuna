@@ -8,6 +8,9 @@
 //! - Accepting needs a signed-in person who isn't banned there. The
 //!   membership, the invite's use, the member count and the member
 //!   relationship commit in one transaction; then the relay tells SpiceDB.
+//! - A new member is announced: "joined" in #general, a system message
+//!   written in the same transaction (slice 6.1; [`Joined::posted`]).
+//!   Joining again writes nothing.
 //! - A new invite's defaults follow the workspace's kind (owner decision
 //!   2026-12-05): `kizuna_contract_directory::invites::defaults`, which the
 //!   apps' forms start from; any offered choice is accepted here.
@@ -23,10 +26,22 @@ use kizuna_module_access::{Change, Question, Store, outbox};
 use kizuna_module_directory::{AcceptError, Directory, NewInvite};
 use uuid::Uuid;
 
-use super::{Error, Workspaces, to_contract, unavailable};
+use super::messages::{Posted, published};
+use super::{Error, MALFORMED, Workspaces, to_contract, unavailable};
+
+/// An accepted invite.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Joined {
+    pub workspace: contract::Workspace,
+    /// Whether they weren't in already.
+    pub joined: bool,
+    /// The "joined" message in #general, committed; the caller fans it
+    /// out. `None` when they were in already, or it couldn't be sealed.
+    pub posted: Option<Posted>,
+}
 
 pub(super) fn workspace_id(bytes: &[u8]) -> Result<Uuid, Error> {
-    Uuid::from_slice(bytes).map_err(|_| Error::Invalid("The request was malformed.".into()))
+    Uuid::from_slice(bytes).map_err(|_| Error::Invalid(MALFORMED.into()))
 }
 
 fn canonical(code: &str) -> Result<String, Error> {
@@ -193,19 +208,36 @@ impl Workspaces {
         Ok(to_contract_invite(revoked, &names))
     }
 
-    /// Joins `principal` to the workspace of invite `code`; `true` with it
-    /// when they weren't in already.
+    /// Joins `principal` to the workspace of invite `code`, with "joined"
+    /// in its #general when they weren't in already.
     ///
     /// # Errors
     /// `NotFound` for no such invite; `Invalid` when it can't be used (why,
     /// and who to ask); `Forbidden` when banned there; `Unavailable` when a
     /// module fails.
-    pub async fn accept_invite(
-        &self,
-        principal: Uuid,
-        code: &str,
-    ) -> Result<(contract::Workspace, bool), Error> {
+    pub async fn accept_invite(&self, principal: Uuid, code: &str) -> Result<Joined, Error> {
         let code = canonical(code)?;
+        // The key "joined" is sealed with, got before the transaction (so
+        // OpenBao is never waited on with a connection held), and only for
+        // someone not in already.
+        let key = match self
+            .directory
+            .invite_workspace(&code)
+            .await
+            .map_err(unavailable)?
+        {
+            Some(ws)
+                if self
+                    .directory
+                    .members_among(ws, &[principal])
+                    .await
+                    .map_err(unavailable)?
+                    .is_empty() =>
+            {
+                self.joined_key(ws).await.map(|key| (ws, key))
+            }
+            _ => None,
+        };
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let accepted = match Directory::accept(&mut tx, &code, principal).await {
             Ok(a) => a,
@@ -220,6 +252,7 @@ impl Workspaces {
             Err(AcceptError::Database(e)) => return Err(Error::Unavailable(e)),
         };
         let workspace = accepted.workspace.id;
+        let mut written = None;
         if accepted.joined {
             if Store::banned(&mut tx, workspace, principal)
                 .await
@@ -232,10 +265,18 @@ impl Workspaces {
             let pending = outbox::record(&mut tx, workspace, &changes)
                 .await
                 .map_err(unavailable)?;
+            if let (Some(general), Some((ws, key))) = (accepted.workspace.default_channel_id, key)
+                && ws == workspace
+            {
+                written = self
+                    .write_joined(&mut tx, key, (workspace, general), principal)
+                    .await?;
+            }
             tx.commit().await.map_err(unavailable)?;
             self.access.committed(&pending);
             tracing::info!(%workspace, member = %principal, "joined with an invite");
         }
+        let posted = written.map(published);
         let channel = match accepted.workspace.default_channel_id {
             Some(id) => self
                 .conversation
@@ -245,7 +286,11 @@ impl Workspaces {
                 .remove(&id),
             None => None,
         };
-        Ok((to_contract(accepted.workspace, channel), accepted.joined))
+        Ok(Joined {
+            workspace: to_contract(accepted.workspace, channel),
+            joined: accepted.joined,
+            posted,
+        })
     }
 
     /// Invite `code` before signing in.

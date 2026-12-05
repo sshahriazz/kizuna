@@ -1,0 +1,32 @@
+// Profiles (slice 6.1, from the catalog's identity.fetch_profiles; docs/03
+// §5.2): who wrote a message, by id, in batches.
+//
+// | Command.type             | Payload        | Reply ok  | Needs                              |
+// |--------------------------|----------------|-----------|------------------------------------|
+// | identity.fetch_profiles  | FetchProfiles  | Profiles  | signed in; each person shares a    |
+// |                          |                |           | workspace with the asker (or is    |
+// |                          |                |           | the asker)                         |
+//
+// Profiles only: no email, no memberships. Ids the asker may not see are
+// left out of the answer, the same as unknown ids, so an id can't be probed.
+// Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.identity.v1;
+
+message FetchProfiles {
+  // At most PROFILES_MAX ids; duplicates are answered once.
+  repeated bytes principal_ids = 1;
+}
+
+message Profiles {
+  repeated Profile profiles = 1;
+}
+
+message Profile {
+  bytes principal_id = 1;
+  // Fixed once chosen; empty until the person picks one.
+  string username = 2;
+  string display_name = 3;
+  // Later: picture colour and pronouns (3.4), status (8.4), avatar (11.5).
+}

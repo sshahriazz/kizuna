@@ -151,7 +151,9 @@ impl Channels {
             Push::SessionOpened(_)
             | Push::SessionRevoked { .. }
             | Push::WorkspaceCreated(_)
-            | Push::WorkspaceJoined(_) => None,
+            | Push::WorkspaceJoined(_)
+            | Push::MessagePosted(_)
+            | Push::ChannelHeadAdvanced(_) => None,
         }
     }
 

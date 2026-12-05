@@ -142,6 +142,22 @@ nats:
     mkdir -p ~/.kizuna/nats
     nats-server -js -sd ~/.kizuna/nats -a 127.0.0.1 -p 4222 -m 8222
 
+# Slice 6.1's load test on this machine (release build): recreates the local
+# database LOADGEN_DATABASE_URL (default postgres://localhost:5432/kizuna_loadgen),
+# starts its own in-memory SpiceDB, dev-mode OpenBao (`bao`) and server on ports
+# of their own (config/kizuna.loadgen.toml), seeds `connections` people in
+# workspaces of 50, then sends `rate` messages a second for `duration` seconds.
+# Fails over the budget: delivery p99 ≥ 100 ms, anything lost, duplicated or
+# reordered, any error. Report: target/loadgen/report.json. The 10k target:
+# `just loadgen 10000`. More: `cargo run -p kizuna-loadgen -- help run`.
+loadgen connections="5000" rate="200" duration="60":
+    tools/loadgen/local.sh {{connections}} {{rate}} {{duration}}
+
+# The human check of slice 6.1: two sessions in one channel taking turns
+# (`rate` messages a second in all); p99 < 100 ms, both see one order.
+loadgen-two-clients rate="4" duration="30":
+    TWO_CLIENTS=1 tools/loadgen/local.sh 2 {{rate}} {{duration}}
+
 # SSH tunnel to an internal environment's services, until Ctrl-C (dev is public): KIZUNA_ENV=prod just tunnel
 tunnel:
     deploy/dokploy/scripts/tunnel.sh

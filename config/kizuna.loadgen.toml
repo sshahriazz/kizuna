@@ -1,0 +1,84 @@
+# Kizuna server configuration: the load test (slice 6.1; `just loadgen`, the
+# CI `loadgen` job). Everything is on this machine and throwaway: a local
+# Postgres database made for the run, a local SpiceDB, a dev-mode OpenBao.
+# Never point it at a shared environment.
+#
+# Secrets come from the environment only (the recipe and the CI job set
+# them to local, made-up values); the services it doesn't use (NATS,
+# Valkey, OpenSearch, OpenObserve, S3) are named but not running, so their
+# probes fail and readiness stays on Postgres alone.
+
+[deployment]
+mode = "dev"
+environment = "loadgen"
+
+# The seeded people sign in with session tokens loadgen issues through the
+# identity module; nobody signs in at an identity server.
+[auth]
+fake_auth = false
+
+# Ports of their own, so a dev server or SpiceDB already running doesn't clash.
+[server]
+listen = "127.0.0.1:7450"
+admin_listen = "127.0.0.1:7451"
+
+# Nothing is read from disk (every secret is in the environment).
+[secrets]
+dir = "target/loadgen/no-secrets"
+
+# The database `loadgen prepare-db` makes. Locally: KIZUNA__POSTGRES__URL and
+# KIZUNA__POSTGRES__MIGRATOR_USER name your own user (Postgres.app's trust auth).
+[postgres]
+url = "postgres://postgres@127.0.0.1:5432/kizuna_loadgen"
+min_major_version = 18
+migrator_user = "postgres"
+
+# loadgen opens every connection from 127.0.0.1: the per-address limits must
+# let it (the recipe and the job raise them with KIZUNA__GATEWAY__*).
+[gateway]
+max_sessions = 12000
+ip_connects_per_minute = 1000000
+ip_connect_burst = 12000
+ip_max_sessions = 12000
+
+[nats]
+url = "nats://127.0.0.1:4222"
+
+[valkey]
+url = "redis://127.0.0.1:6379"
+
+[opensearch]
+url = "http://127.0.0.1:9200"
+user = "admin"
+password_secret = "LOADGEN_UNUSED"
+
+[openobserve]
+url = "http://127.0.0.1:5080"
+
+# A dev-mode OpenBao with Transit and an AppRole (OPENBAO_ROLE_ID and
+# OPENBAO_SECRET_ID in the environment). No KV: secrets aren't read from it.
+[openbao]
+url = "http://127.0.0.1:8210"
+transit_key = "kizuna-loadgen-kek"
+
+[s3]
+endpoint = "http://127.0.0.1:8333"
+region = "us-east-1"
+bucket = "kizuna-loadgen"
+access_key_secret = "LOADGEN_UNUSED"
+secret_key_secret = "LOADGEN_UNUSED"
+
+[zitadel]
+issuer = "http://127.0.0.1:8080"
+desktop_client_id = "loadgen"
+
+# `spicedb serve` (in memory) with this preshared key, plaintext gRPC on loopback.
+[spicedb]
+endpoint = "http://127.0.0.1:50061"
+preshared_key_secret = "LOADGEN_SPICEDB_KEY"
+
+[telemetry]
+log = "warn"
+export = false
+sample_ratio = 0.0
+metrics_interval_secs = 60

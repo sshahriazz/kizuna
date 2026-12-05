@@ -17,11 +17,17 @@
 //!   typing jumps, Enter opens.
 //! - **The open channel:** the workspace's #general at first; then the one
 //!   last opened (per workspace, while the app runs). A channel this
-//!   session creates opens; one made elsewhere just appears.
+//!   session creates opens; one made elsewhere just appears. Opening one
+//!   (Enter or a click) goes on into its composer when the person may post
+//!   there. The open channel is subscribed to, so its messages arrive
+//!   live (slice 6.1).
 //! - **Main area:** the channel's header (name, topic, how many members can
-//!   see it, as the server counts), "No messages yet" with **Invite
-//!   people**, and where the composer will be (messaging is 6.1): that
-//!   sending comes soon, or that the person can't post here.
+//!   see it, as the server counts), its messages ([`super::server_messages`])
+//!   or, while there are none, "No messages yet" with **Invite people**;
+//!   then the composer, or that the person can't post here.
+//! - **F6** goes through the sidebar (the channel list, landing on its open
+//!   row), the messages (the list) and the composer, as in a sample
+//!   workspace.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -44,7 +50,7 @@ use kizuna_ui_kit::tokens::{layout, radius, space};
 use kizuna_ui_kit::{SelectFirst, SelectLast, SelectNext, SelectPrev, Theme};
 
 use super::sidebar::{Step, lead};
-use super::{MESSAGES, ShellView};
+use super::{COMPOSER, MESSAGES, SIDEBAR, ShellView};
 
 /// Said of a create action the person isn't allowed (the workspace menu).
 pub(super) const NEEDS_PERMISSION: &str = "Needs permission";
@@ -222,7 +228,7 @@ fn fetch(workspace: String, cx: &mut App) {
 impl ShellView {
     /// The channel open in `workspace`: the one last opened, else its
     /// default channel (#general), else the first.
-    fn open_channel<'a>(
+    pub(super) fn open_channel<'a>(
         &self,
         workspace: &Workspace,
         list: &'a WorkspaceChannels,
@@ -372,7 +378,8 @@ impl ShellView {
         }
     }
 
-    /// Enter, Space or a click: open the channel, or fold the category.
+    /// Enter, Space or a click: open the channel (on into its composer,
+    /// when the person may post there), or fold the category.
     fn activate_server_row(&mut self, row: ServerRow, cx: &mut Context<Self>) {
         match &row {
             ServerRow::Category(id) => {
@@ -384,6 +391,13 @@ impl ShellView {
                 self.server
                     .open
                     .insert(self.workspace.to_string(), id.clone());
+                let channel = self
+                    .server_workspace(cx)
+                    .and_then(|w| Store::of(&w.id, cx).list)
+                    .and_then(|l| l.channel(id).cloned());
+                if let Some(channel) = channel.filter(|c| c.can_post) {
+                    self.focus_after_render = Some(self.server_composer_focus(&channel, cx));
+                }
             }
         }
         self.server.active = Some(row);
@@ -397,6 +411,7 @@ impl ShellView {
         &mut self,
         workspace: &Workspace,
         theme: &Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let c = theme.colors;
@@ -415,6 +430,14 @@ impl ShellView {
             .as_ref()
             .and_then(|l| self.open_channel(workspace, l))
             .cloned();
+        // The open channel's messages arrive live.
+        if let Some(open) = &open
+            && let Some(session) = kizuna_session::session(cx)
+            && session.read(cx).messages().open() != Some(open.id.as_str())
+        {
+            let id = open.id.clone();
+            cx.defer(move |cx| session.update(cx, |s, cx| s.open_channel(id, cx)));
+        }
         let open_row = open.as_ref().map(|c| ServerRow::Channel(c.id.clone()));
         let active = self
             .server
@@ -439,7 +462,7 @@ impl ShellView {
             .and_then(|a| self.server.rows.get(a))
             .cloned()
             .unwrap_or_else(|| self.header_button.clone());
-        self.regions.set_entry(MESSAGES, &entry);
+        self.regions.set_entry(SIDEBAR, &entry);
 
         let list_area: AnyElement = match &store.list {
             Some(list) => self
@@ -486,6 +509,7 @@ impl ShellView {
         };
         let sidebar = div()
             .id("server-sidebar")
+            .track_focus(self.regions.container(SIDEBAR))
             .role(Role::Navigation)
             .aria_label(format!("{}: channels", workspace.name))
             .flex_none()
@@ -534,11 +558,17 @@ impl ShellView {
                     )),
             )
             .child(list_area);
-        let main = self.server_channel(workspace, open.as_ref(), store.list.is_some(), theme, cx);
+        let main = self.server_channel(
+            workspace,
+            open.as_ref(),
+            store.list.is_some(),
+            theme,
+            window,
+            cx,
+        );
         div()
             .id("server-workspace")
             .debug_selector(|| "server-workspace".into())
-            .track_focus(self.regions.container(MESSAGES))
             .flex_1()
             .min_w_0()
             .h_full()
@@ -750,14 +780,16 @@ impl ShellView {
         }
     }
 
-    /// The main area: the open channel's header, "No messages yet" with
-    /// Invite people, and the composer's place.
+    /// The main area: the open channel's header, its messages (or "No
+    /// messages yet" with Invite people), and the composer (or why there
+    /// is none).
     fn server_channel(
         &mut self,
         workspace: &Workspace,
         open: Option<&Channel>,
         loaded: bool,
         theme: &Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let c = theme.colors;
@@ -794,16 +826,22 @@ impl ShellView {
             .leading_icon(Icon::Users)
             .on_click(cx.listener(|view, _, window, cx| view.open_invite(window, cx)))
         };
-        let body: Option<AnyElement> = match open {
-            Some(ch) => {
+        let messages = open.and_then(|ch| self.server_message_list(ch, cx));
+        let mut entry = None;
+        let body: Option<AnyElement> = match (open, messages) {
+            (Some(_), Some((list, focus))) => {
+                entry = Some(focus);
+                Some(list)
+            }
+            (Some(ch), None) => {
+                // Only what arrived since the app opened is here (history
+                // is slice 6.2): nothing claims this is the channel's start.
                 let start = if ch.can_post {
-                    format!(
-                        "This is the start of #{}. Invite people to talk here.",
-                        ch.name
-                    )
+                    "Send a message, or invite people to talk here."
                 } else {
-                    format!("This is the start of #{}.", ch.name)
+                    "New messages show up here."
                 };
+                entry = Some(self.server_invite.clone());
                 Some(
                     empty_state(
                         "server-channel-empty",
@@ -812,11 +850,12 @@ impl ShellView {
                         start,
                         theme,
                     )
+                    .debug_selector(|| "server-channel-empty".into())
                     .child(invite(self, cx))
                     .into_any_element(),
                 )
             }
-            None if loaded => Some(
+            (None, _) if loaded => Some(
                 empty_state(
                     "server-channel-empty",
                     Icon::Hash,
@@ -827,40 +866,72 @@ impl ShellView {
                 .child(invite(self, cx))
                 .into_any_element(),
             ),
-            None => None,
+            (None, _) => None,
         };
-        let composer = open.map(|ch| {
-            let (glyph, words, id) = if ch.can_post {
-                (
-                    Icon::SendHorizontal,
-                    "Sending messages arrives soon.".to_owned(),
-                    "server-composer-soon",
+        if let Some(entry) = &entry {
+            self.regions.set_entry(MESSAGES, entry);
+        }
+        let mut writer = None;
+        let composer: Option<AnyElement> = open.map(|ch| {
+            if ch.can_post {
+                let (element, focus) = self.server_composer(&workspace.id, ch, theme, window, cx);
+                writer = Some(focus);
+                return element;
+            }
+            let (glyph, words, id) = (
+                Icon::Eye,
+                format!("You can't post in #{}, but you can read it.", ch.name),
+                "server-composer-read-only",
+            );
+            div()
+                .flex_none()
+                .p(px(space::S4))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::S2))
+                        .px(px(space::S3))
+                        .py(px(space::S2))
+                        .rounded(px(radius::MD))
+                        .border_1()
+                        .border_color(c.border_subtle)
+                        .bg(c.bg_sunken)
+                        .child(icon::icon(glyph, c.text_muted))
+                        .child(
+                            text::readable(id, words, text::muted, theme)
+                                .debug_selector(move || id.into()),
+                        ),
                 )
-            } else {
-                (
-                    Icon::Eye,
-                    format!("You can't post in #{}, but you can read it.", ch.name),
-                    "server-composer-read-only",
-                )
-            };
-            div().flex_none().p(px(space::S4)).child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .px(px(space::S3))
-                    .py(px(space::S2))
-                    .rounded(px(radius::MD))
-                    .border_1()
-                    .border_color(c.border_subtle)
-                    .bg(c.bg_sunken)
-                    .child(icon::icon(glyph, c.text_muted))
-                    .child(
-                        text::readable(id, words, text::muted, theme)
-                            .debug_selector(move || id.into()),
-                    ),
-            )
+                .into_any_element()
         });
+        let has_list = entry.as_ref().is_some_and(|e| *e != self.server_invite);
+        let body = div()
+            .id("server-messages")
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .flex()
+            .justify_center()
+            .when(!has_list, |d| d.items_center())
+            .when(body.is_some(), |d| {
+                d.track_focus(self.regions.container(MESSAGES))
+            })
+            .children(body);
+        // The composer is a region only when there is one to write in.
+        let composer = div()
+            .id("server-composer-region")
+            .flex_none()
+            .w_full()
+            .flex()
+            .justify_center()
+            .when(writer.is_some(), |d| {
+                d.track_focus(self.regions.container(COMPOSER))
+            })
+            .children(composer);
+        if let Some(writer) = &writer {
+            self.regions.set_entry(COMPOSER, writer);
+        }
         div()
             .id("server-channel")
             .role(Role::Main)
@@ -872,16 +943,9 @@ impl ShellView {
             .flex_col()
             .bg(c.bg_app)
             .child(header)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .children(body),
-            )
-            .children(composer)
+            .child(body)
+            .child(composer)
+            .children(self.server_arrivals_region())
     }
 }
 
@@ -1132,7 +1196,7 @@ mod shell_tests {
 
     fn into_list(view: &Entity<ShellView>, cx: &mut VisualTestContext) -> String {
         view.update_in(cx, |v, window, cx| {
-            v.regions.focus(MESSAGES, window, cx);
+            v.regions.focus(SIDEBAR, window, cx);
         });
         cx.run_until_parked();
         focused(view, cx)
@@ -1147,7 +1211,7 @@ mod shell_tests {
         assert!(!shows(cx, "server-category:Information"), "no categories");
         assert_eq!(opened(&view, cx), "general", "opens on #general");
         assert!(shows(cx, "server-channel-members:1 member"));
-        assert!(shows(cx, "server-composer-soon"));
+        assert!(shows(cx, "server-composer"));
 
         // One tab stop: ↓ ↑ move, typing jumps, Enter opens.
         assert_eq!(into_list(&view, cx), "channel:general");
@@ -1256,7 +1320,7 @@ mod shell_tests {
         assert!(shows(cx, "server-channel-header"));
         assert!(shows(cx, "server-channel-members:5 members"));
         assert!(shows(cx, "server-composer-read-only"));
-        assert!(!shows(cx, "server-composer-soon"));
+        assert!(!shows(cx, "server-composer"));
 
         // No creating here: listed, unavailable, saying why; no +.
         let items = menu(&view, cx);

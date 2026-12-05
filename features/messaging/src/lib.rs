@@ -1273,7 +1273,10 @@ impl MessagePane {
             | SessionEvent::SignedOut(_)
             | SessionEvent::Pushed(_)
             | SessionEvent::Workspaces
-            | SessionEvent::Channels { .. } => {}
+            | SessionEvent::Channels { .. }
+            | SessionEvent::Messages { .. }
+            | SessionEvent::ChannelHead { .. }
+            | SessionEvent::People => {}
         }
     }
 

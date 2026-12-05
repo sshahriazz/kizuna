@@ -25,14 +25,18 @@ kizuna-contract-directory.workspace = true
 kizuna-contract-envelope.workspace = true
 kizuna-contract-health.workspace = true
 kizuna-contract-identity.workspace = true
+kizuna-contract-messaging.workspace = true
 kizuna-health.workspace = true
 kizuna-kernel.workspace = true
 kizuna-module-access.workspace = true
 kizuna-module-conversation.workspace = true
+kizuna-module-crypto.workspace = true
 kizuna-module-directory.workspace = true
 kizuna-module-identity.workspace = true
+kizuna-module-messaging.workspace = true
 kizuna-notices.workspace = true
 kizuna-telemetry.workspace = true
+moka.workspace = true
 object_store.workspace = true
 opentelemetry.workspace = true
 prost.workspace = true
@@ -48,9 +52,11 @@ tonic.workspace = true
 tonic-prost.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 kizuna-contract-authz = { workspace = true, features = ["testing"] }
+kizuna-module-crypto = { workspace = true, features = ["testing"] }
 opentelemetry_sdk.workspace = true
 tokio-tungstenite.workspace = true
 tower.workspace = true

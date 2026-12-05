@@ -10,7 +10,15 @@ version = 2
 yanked = "deny"
 # Add exceptions only with a reason and an expiry note:
 # ignore = [{ id = "RUSTSEC-YYYY-NNNN", reason = "..." }]
-ignore = []
+ignore = [
+    # chrono: an "unmaintained" notice (no vulnerability), published 2026-12-05.
+    # GPUI and object_store depend on it, so it can't leave the tree yet; our
+    # own use is one function (`clock` in apps/kizuna-desktop/src/shell/
+    # server_messages.rs, local "10:42" times). Expires: when GPUI or
+    # object_store drop chrono, or at the 6.4 review, whichever comes first;
+    # then move `clock` to a maintained crate (e.g. jiff).
+    { id = "RUSTSEC-2026-0543", reason = "transitive via gpui and object_store; unmaintained notice only, no vulnerability" },
+]
 
 [licenses]
 version = 2

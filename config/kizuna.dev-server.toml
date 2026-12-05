@@ -52,6 +52,10 @@ password_secret = "OPENOBSERVE_ROOT_PASSWORD"
 url = "http://openbao:8200"
 kv_mount = "kizuna"
 kv_paths = ["dev/app/infra", "dev/app/storage", "dev/app/db", "dev/app/authz", "dev/app/identity"]
+# Wraps the data keys of stored messages (Transit, ADR 034); the container's
+# AppRole (OPENBAO_ROLE_ID / OPENBAO_SECRET_ID) may encrypt and decrypt with
+# it. Unset: the server refuses to send messages.
+transit_key = "kizuna-dev-kek"
 
 [s3]
 endpoint = "http://seaweedfs:8333"

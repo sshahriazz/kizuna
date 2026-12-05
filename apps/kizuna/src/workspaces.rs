@@ -18,7 +18,8 @@
 //! `joined`, a community `all`). Workspaces made before 5.1 have neither of
 //! the last two; they read as their kind's defaults.
 //!
-//! Channels and categories (slice 5.1): [`channels`].
+//! Channels and categories (slice 5.1): [`channels`]. Messages and who
+//! wrote them (slice 6.1): [`messages`], [`profiles`].
 //!
 //! Who may create one is the server's `[directory] workspace_creation`:
 //! everyone signed in (the default; the creator owns it) or server admins
@@ -34,6 +35,7 @@ use kizuna_contract_conversation::{self as conv, ChannelList};
 use kizuna_contract_directory as contract;
 use kizuna_module_access::{Access, Change, FactSource, Facts, Store, outbox};
 use kizuna_module_conversation::Conversation;
+use kizuna_module_crypto::Keys;
 use kizuna_module_directory::{Directory, NewWorkspace};
 use kizuna_module_identity::Identity;
 use sqlx::PgPool;
@@ -41,6 +43,15 @@ use uuid::Uuid;
 
 mod channels;
 mod invites;
+mod messages;
+mod profiles;
+
+pub use invites::Joined;
+pub use messages::Posted;
+
+/// The answer to a request that doesn't decode, or whose ids aren't ids
+/// (every module's commands; the client sent something it shouldn't).
+pub const MALFORMED: &str = "The request was malformed.";
 
 /// The most workspaces one person may own.
 pub const MAX_OWNED: i64 = 100;
@@ -57,6 +68,9 @@ pub enum Error {
     Invalid(String),
     /// A module or the database failed; details for the log.
     Unavailable(String),
+    /// Something this needs is down or not set up (OpenBao, for
+    /// messages): what to show, and details for the log.
+    Down(&'static str, String),
 }
 
 impl std::fmt::Display for Error {
@@ -65,6 +79,7 @@ impl std::fmt::Display for Error {
             Self::Forbidden(why) => f.write_str(why),
             Self::NotFound(why) | Self::Invalid(why) => f.write_str(why),
             Self::Unavailable(why) => write!(f, "unavailable: {why}"),
+            Self::Down(shown, why) => write!(f, "{shown} ({why})"),
         }
     }
 }
@@ -119,6 +134,11 @@ pub struct Workspaces {
     access: Access,
     directory: Directory,
     conversation: Conversation,
+    /// The data keys messages are sealed with; `None`: no Transit key
+    /// configured, so nothing is sent ([`Workspaces::with_keys`]).
+    keys: Option<Keys>,
+    /// Each channel's workspace (it never changes), so a send needn't ask.
+    places: messages::Places,
     config: DirectoryConfig,
 }
 
@@ -128,11 +148,19 @@ impl Workspaces {
         Self {
             directory: Directory::new(pool.clone()),
             conversation: Conversation::new(pool.clone()),
+            keys: None,
+            places: messages::Places::default(),
             pool,
             identity,
             access,
             config,
         }
+    }
+
+    /// The same, sealing messages with `keys` (none: messages are refused).
+    #[must_use]
+    pub fn with_keys(self, keys: Option<Keys>) -> Self {
+        Self { keys, ..self }
     }
 
     /// The reconcile's view of directory and conversation.
@@ -375,16 +403,16 @@ mod tests {
 
     use super::*;
 
-    struct World {
+    pub(super) struct World {
         admin: sqlx::postgres::PgConnectOptions,
         name: String,
-        pool: PgPool,
+        pub(super) pool: PgPool,
         spicedb: TestSpiceDb,
         kernel: Kernel,
     }
 
     impl World {
-        async fn new() -> Option<Self> {
+        pub(super) async fn new() -> Option<Self> {
             let Ok(url) = std::env::var("KIZUNA_TEST_DATABASE_URL") else {
                 eprintln!("KIZUNA_TEST_DATABASE_URL not set: skipping");
                 return None;
@@ -404,6 +432,8 @@ mod tests {
             kizuna_module_access::migrate(&pool).await.unwrap();
             kizuna_module_directory::migrate(&pool).await.unwrap();
             kizuna_module_conversation::migrate(&pool).await.unwrap();
+            kizuna_module_crypto::migrate(&pool).await.unwrap();
+            kizuna_module_messaging::migrate(&pool).await.unwrap();
             Some(Self {
                 admin,
                 name,
@@ -413,7 +443,7 @@ mod tests {
             })
         }
 
-        async fn access(&self) -> Access {
+        pub(super) async fn access(&self) -> Access {
             let clients = kizuna_contract_authz::Clients::new(
                 self.spicedb.channel(),
                 kizuna_contract_authz::Bearer::new("workspaces").unwrap(),
@@ -432,7 +462,7 @@ mod tests {
             access
         }
 
-        async fn finish(self) {
+        pub(super) async fn finish(self) {
             self.pool.close().await;
             let mut conn = self.admin.connect().await.unwrap();
             conn.execute(sqlx::AssertSqlSafe(format!(
@@ -444,7 +474,7 @@ mod tests {
         }
     }
 
-    async fn relay_all(access: &Access) {
+    pub(super) async fn relay_all(access: &Access) {
         let mut relay = access.relay();
         for _ in 0..200 {
             relay.run_once().await.unwrap();
@@ -534,12 +564,17 @@ mod tests {
 
         // Bo joins: #general is his to read and post in, and (like every
         // member) he may invite others.
-        let (joined, fresh) = workspaces.accept_invite(bo, &shown).await.unwrap();
+        let Joined {
+            workspace: joined,
+            joined: fresh,
+            posted,
+        } = workspaces.accept_invite(bo, &shown).await.unwrap();
         assert!(fresh);
+        assert_eq!(posted, None, "no data keys here: joined without a message");
         assert_eq!(joined.member_count, 2);
         assert_eq!(joined.default_channel.as_ref().unwrap().name, "general");
-        let (_, again) = workspaces.accept_invite(bo, &invite.code).await.unwrap();
-        assert!(!again, "in already: nothing changes");
+        let again = workspaces.accept_invite(bo, &invite.code).await.unwrap();
+        assert!(!again.joined, "in already: nothing changes");
         relay_all(&access).await;
         let a = access.authorizer();
         let d = a
@@ -707,7 +742,7 @@ mod tests {
         world.finish().await;
     }
 
-    fn service(world: &World, access: &Access) -> Workspaces {
+    pub(super) fn service(world: &World, access: &Access) -> Workspaces {
         let identity = kizuna_module_identity::Identity::new(
             world.pool.clone(),
             std::sync::Arc::new(kizuna_module_identity::FakeVerifier),
@@ -728,7 +763,7 @@ mod tests {
     }
 
     /// `people` join `made` with an invite from its owner.
-    async fn join(
+    pub(super) async fn join(
         workspaces: &Workspaces,
         access: &Access,
         made: &contract::Workspace,
@@ -746,7 +781,7 @@ mod tests {
         relay_all(access).await;
     }
 
-    async fn role(world: &World, ws: Uuid, name: &str) -> Uuid {
+    pub(super) async fn role(world: &World, ws: Uuid, name: &str) -> Uuid {
         sqlx::query_scalar("SELECT id FROM access.roles WHERE workspace_id = $1 AND name = $2")
             .bind(ws)
             .bind(name)

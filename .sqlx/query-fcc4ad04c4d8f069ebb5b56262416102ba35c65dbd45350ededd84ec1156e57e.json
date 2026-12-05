@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT principal_id FROM directory.members\n             WHERE workspace_id = $1 AND status = 'active' AND principal_id = ANY($2)\n             ORDER BY principal_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.members",
+            "name": "principal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fcc4ad04c4d8f069ebb5b56262416102ba35c65dbd45350ededd84ec1156e57e"
+}

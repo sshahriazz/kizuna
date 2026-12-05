@@ -97,6 +97,16 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
         .await
         .context("conversation migrations")?;
     tracing::info!(applied = ?pending, "conversation schema up to date");
+    let pending = kizuna_module_crypto::pending_migrations(&pool).await?;
+    kizuna_module_crypto::migrate(&pool)
+        .await
+        .context("crypto migrations")?;
+    tracing::info!(applied = ?pending, "crypto schema up to date");
+    let pending = kizuna_module_messaging::pending_migrations(&pool).await?;
+    kizuna_module_messaging::migrate(&pool)
+        .await
+        .context("messaging migrations")?;
+    tracing::info!(applied = ?pending, "messaging schema up to date");
     let granted = crate::workspaces::backfill(&pool)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))

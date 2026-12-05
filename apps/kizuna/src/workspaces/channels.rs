@@ -28,10 +28,7 @@ use kizuna_module_conversation::{self as conversation, Conversation, NewChannel}
 use uuid::Uuid;
 
 use super::invites::workspace_id;
-use super::{Error, Workspaces, channel_list, unavailable};
-
-/// A refusal for an id that isn't one.
-const MALFORMED: &str = "The request was malformed.";
+use super::{Error, MALFORMED, Workspaces, channel_list, unavailable};
 
 /// Something made, and who else should hear of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -120,6 +117,18 @@ impl Workspaces {
                 return Vec::new();
             }
         };
+        self.who_see(members, workspace, channel, is_private).await
+    }
+
+    /// Those of `members` who can see `channel`: all of them for a public
+    /// one, else those whose check (decision cache; fail closed) says so.
+    pub(super) async fn who_see(
+        &self,
+        members: Vec<Uuid>,
+        workspace: Uuid,
+        channel: Uuid,
+        is_private: bool,
+    ) -> Vec<Uuid> {
         if !is_private {
             return members;
         }

@@ -232,6 +232,21 @@ impl Directory {
         }))
     }
 
+    /// The workspace invite `code` leads to (whether or not it can still
+    /// be used), for work done before accepting it (slice 6.1: the key
+    /// "joined" is sealed with).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn invite_workspace(&self, code: &str) -> Result<Option<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT workspace_id FROM directory.invites WHERE code = $1",
+            code
+        )
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
     /// Joins `principal` to the workspace of invite `code`, in the caller's
     /// transaction (the invite row is locked until it commits, so two
     /// people can't both take its last use).

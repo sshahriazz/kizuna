@@ -14,6 +14,8 @@ kizuna-contract-directory.workspace = true
 # Channels and categories (slice 5.1).
 kizuna-contract-conversation.workspace = true
 kizuna-contract-identity.workspace = true
+# Messages (slice 6.1).
+kizuna-contract-messaging.workspace = true
 keyring.workspace = true
 ring.workspace = true
 # Release channel and the server a release build talks to.

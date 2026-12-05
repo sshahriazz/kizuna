@@ -335,8 +335,8 @@ reads = ["Channel"]
 sends = []
 queries = []
 endpoints = []
-status = "mock"
-notes = "Hosts the open conversation or a route (Threads, Inbox, Saved, Direct messages)."
+status = "live"
+notes = "Hosts the open conversation or a route (Threads, Inbox, Saved, Direct messages). 6.1: a server workspace's open channel shows its live messages (subscribed while open, plus the 20 most recently opened) with authors' names from identity.fetch_profiles; the Sample workspace keeps the mock pane."
 
 [[item]]
 key = "Right panel"
@@ -538,7 +538,7 @@ sends = ["messaging.subscribe_channels"]
 queries = ["messaging.fetch_history", "identity.fetch_profiles"]
 endpoints = []
 status = "mock"
-notes = "VirtualList, 120 rows per page, older pages on scroll up; author avatar and name; time. Live messages from 6.1."
+notes = "VirtualList, 120 rows per page, older pages on scroll up; author avatar and name; time. 6.1: in server workspaces the list already shows messages received live since the app opened (system 'joined #general' rows muted); history, day dividers and jump to present come with 6.2."
 
 [[item]]
 key = "Message list › day dividers"
@@ -707,8 +707,8 @@ reads = ["Channel"]
 sends = ["messaging.send_message"]
 queries = []
 endpoints = []
-status = "mock"
-notes = "Placeholder 'Message #name'; Enter sends."
+status = "live"
+notes = "Placeholder 'Message #name'; Enter sends, Shift-Enter adds a line. 6.1: plain text in server channels (rich text 6.4); while a message is on its way Send is disabled and 'Sending…' shows, the text stays editable (focus never jumps); on failure the text stays with the server's words under it. Channels the person can't post in show a read-only notice instead."
 
 [[item]]
 key = "Composer › rich text"

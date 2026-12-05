@@ -21,7 +21,9 @@
 //! `directory.fetch_my_workspaces` and `directory.create_workspace` (slice
 //! 4.1), the invites (4.2), and `conversation.fetch_channels`,
 //! `conversation.create_channel` and `conversation.create_category` (5.1,
-//! whose events go to the workspace's members); the rest are answered
+//! whose events go to the workspace's members), and
+//! `messaging.subscribe_channels`, `messaging.send_message` and
+//! `identity.fetch_profiles` (6.1; [`super::channels`]); the rest are answered
 //! `UNAVAILABLE` until their slices land. Events pushed
 //! to the session ([`super::registry::Push`]) go out in order, numbered by
 //! `session_seq` from 1.
@@ -36,13 +38,16 @@ use kizuna_contract_envelope::{
     Any, Body, Command, Control, Error, ErrorCode, Event, Heartbeat, Reconnect, Reply, SignedOut,
     decode, frame,
 };
+use kizuna_contract_identity::profiles;
 use kizuna_contract_identity::sessions::{self, Message as _};
+use kizuna_contract_messaging as messaging;
 use kizuna_module_identity::{Identity, RevokeTarget};
 use std::sync::Arc;
 
 use crate::workspaces::{self, Workspaces};
 use tokio::time::Instant;
 
+use super::channels;
 use super::limits::{self, SessionLimits};
 use super::registry::{Caller, Sessions, Signals};
 use super::{close, metrics, reply as send};
@@ -77,6 +82,8 @@ pub struct Commands {
     pub identity: Identity,
     pub sessions: Sessions,
     pub workspaces: Workspaces,
+    /// This connection (its place in [`Sessions`]): what it subscribes to.
+    pub connection: uuid::Uuid,
 }
 
 /// Runs the session until it ends; returns why (a metric attribute).
@@ -229,6 +236,9 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::FETCH_CHANNELS => "ws.conversation.fetch_channels",
         conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
+        messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
+        messaging::SEND_MESSAGE => "ws.messaging.send_message",
+        profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
         _ => "ws.unknown",
     }
 }
@@ -250,6 +260,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::FETCH_CHANNELS => fetch_channels(command, commands).await,
         conversation::CREATE_CHANNEL => create_channel(command, commands).await,
         conversation::CREATE_CATEGORY => create_category(command, commands).await,
+        messaging::SUBSCRIBE_CHANNELS => subscribe_channels(command, commands).await,
+        messaging::SEND_MESSAGE => send_message(command, commands).await,
+        profiles::FETCH_PROFILES => fetch_profiles(command, commands).await,
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
             tracing::info!(
@@ -295,7 +308,7 @@ async fn fetch_sessions(command: &Command, commands: &Commands) -> reply::Result
         Err(refused) => return refused,
     };
     if sessions::FetchSessions::decode(command.payload.as_slice()).is_err() {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     }
     let mut list = match commands
         .identity
@@ -327,7 +340,7 @@ async fn revoke_session(command: &Command, commands: &Commands) -> reply::Result
         Err(refused) => return refused,
     };
     let Ok(asked) = sessions::RevokeSession::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     let target = match asked.target {
         Some(sessions::Target::SessionId(id)) => match uuid::Uuid::from_slice(&id) {
@@ -363,9 +376,16 @@ fn refused(err: &workspaces::Error) -> reply::Result {
             "Workspaces can't be reached right now. Try again shortly.",
             0,
         ),
+        workspaces::Error::Down(shown, _) => new_error(ErrorCode::Unavailable, shown, 0),
     };
-    if let workspaces::Error::Unavailable(why) = err {
-        tracing::error!(error = %why, error_id = %e.error_id, "workspace command failed");
+    match err {
+        workspaces::Error::Unavailable(why) => {
+            tracing::error!(error = %why, error_id = %e.error_id, "workspace command failed");
+        }
+        workspaces::Error::Down(_, why) => {
+            tracing::warn!(error = %why, error_id = %e.error_id, "workspace command refused");
+        }
+        _ => {}
     }
     reply::Result::Error(e)
 }
@@ -378,7 +398,7 @@ async fn fetch_my_workspaces(command: &Command, commands: &Commands) -> reply::R
         Err(refused) => return refused,
     };
     if directory::FetchMyWorkspaces::decode(command.payload.as_slice()).is_err() {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     }
     match commands.workspaces.mine(caller.principal).await {
         Ok(mine) => reply::Result::Ok(Any {
@@ -397,7 +417,7 @@ async fn create_workspace(command: &Command, commands: &Commands) -> reply::Resu
         Err(refused) => return refused,
     };
     let Ok(asked) = directory::CreateWorkspace::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     let kind = directory::Kind::try_from(asked.kind).unwrap_or(directory::Kind::Team);
     match commands
@@ -442,7 +462,7 @@ async fn create_invite(command: &Command, commands: &Commands) -> reply::Result 
         Err(refused) => return refused,
     };
     let Ok(asked) = directory::CreateInvite::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     match commands
         .workspaces
@@ -466,7 +486,7 @@ async fn fetch_invites(command: &Command, commands: &Commands) -> reply::Result 
         Err(refused) => return refused,
     };
     let Ok(asked) = directory::FetchInvites::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     match commands
         .workspaces
@@ -485,7 +505,7 @@ async fn revoke_invite(command: &Command, commands: &Commands) -> reply::Result 
         Err(refused) => return refused,
     };
     let Ok(asked) = directory::RevokeInvite::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     match commands
         .workspaces
@@ -498,21 +518,26 @@ async fn revoke_invite(command: &Command, commands: &Commands) -> reply::Result 
 }
 
 /// `directory.accept_invite`: joins the invite's workspace; the joiner's
-/// other connections hear `directory.member_joined`.
+/// other connections hear `directory.member_joined`, and the members who
+/// can see #general that it moved on ("joined", slice 6.1).
 async fn accept_invite(command: &Command, commands: &Commands) -> reply::Result {
     let caller = match signed_in(commands) {
         Ok(caller) => caller,
         Err(refused) => return refused,
     };
     let Ok(asked) = directory::AcceptInvite::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     match commands
         .workspaces
         .accept_invite(caller.principal, &asked.code)
         .await
     {
-        Ok((workspace, joined)) => {
+        Ok(workspaces::Joined {
+            workspace,
+            joined,
+            posted,
+        }) => {
             if joined {
                 let payload: Arc<[u8]> = directory::MemberJoined {
                     workspace: Some(workspace.clone()),
@@ -528,6 +553,11 @@ async fn accept_invite(command: &Command, commands: &Commands) -> reply::Result 
                     },
                 );
             }
+            // "joined" in #general, after the joiner's own devices hear
+            // they're in.
+            if let Some(posted) = &posted {
+                channels::deliver(&commands.sessions, &commands.workspaces, posted).await;
+            }
             ok(directory::WORKSPACE_TYPE, workspace.encode_to_vec())
         }
         Err(err) => refused(&err),
@@ -542,7 +572,7 @@ async fn fetch_channels(command: &Command, commands: &Commands) -> reply::Result
         Err(refused) => return refused,
     };
     let Ok(asked) = conversation::FetchChannels::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     match commands
         .workspaces
@@ -563,7 +593,7 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
         Err(refused) => return refused,
     };
     let Ok(asked) = conversation::CreateChannel::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     match commands
         .workspaces
@@ -599,7 +629,7 @@ async fn create_category(command: &Command, commands: &Commands) -> reply::Resul
         Err(refused) => return refused,
     };
     let Ok(asked) = conversation::CreateCategory::decode(command.payload.as_slice()) else {
-        return invalid("The request was malformed.");
+        return invalid(workspaces::MALFORMED);
     };
     match commands
         .workspaces
@@ -622,6 +652,90 @@ async fn create_category(command: &Command, commands: &Commands) -> reply::Resul
             );
             ok(conversation::CATEGORY_TYPE, made.value.encode_to_vec())
         }
+        Err(err) => refused(&err),
+    }
+}
+
+/// `messaging.subscribe_channels`: the connection hears exactly the
+/// channels asked for that the caller can see; the rest are listed as
+/// refused.
+async fn subscribe_channels(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = messaging::SubscribeChannels::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .subscribable(caller.principal, &asked.channel_ids)
+        .await
+    {
+        Ok((allowed, answer)) => {
+            commands.sessions.subscribe(commands.connection, &allowed);
+            ok(messaging::SUBSCRIBED_TYPE, answer.encode_to_vec())
+        }
+        Err(err) => refused(&err),
+    }
+}
+
+/// `messaging.send_message` (post): committed, then answered
+/// `MessageSent`; the channel's subscribers (this connection included)
+/// hear `messaging.message_posted` after the reply, and the members who
+/// can see it `messaging.channel_head_advanced`.
+///
+/// The command's `idempotency_key` isn't honoured yet (slice 6.3): a
+/// retry sends again.
+async fn send_message(command: &Command, commands: &Commands) -> reply::Result {
+    let started = std::time::Instant::now();
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = messaging::SendMessage::decode(command.payload.as_slice()) else {
+        metrics::sent("invalid", started.elapsed());
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .send_message(caller.principal, &asked)
+        .await
+    {
+        Ok(posted) => {
+            metrics::sent("sent", started.elapsed());
+            channels::deliver(&commands.sessions, &commands.workspaces, &posted).await;
+            ok(messaging::MESSAGE_SENT_TYPE, posted.sent().encode_to_vec())
+        }
+        Err(err) => {
+            let outcome = match err {
+                workspaces::Error::Invalid(_) => "invalid",
+                workspaces::Error::Forbidden(_) | workspaces::Error::NotFound(_) => "refused",
+                workspaces::Error::Down(..) => "down",
+                workspaces::Error::Unavailable(_) => "failed",
+            };
+            metrics::sent(outcome, started.elapsed());
+            refused(&err)
+        }
+    }
+}
+
+/// `identity.fetch_profiles`: the profiles of the people asked for who
+/// share a workspace with the caller (and the caller's own).
+async fn fetch_profiles(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = profiles::FetchProfiles::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .fetch_profiles(caller.principal, &asked.principal_ids)
+        .await
+    {
+        Ok(found) => ok(profiles::PROFILES_TYPE, found.encode_to_vec()),
         Err(err) => refused(&err),
     }
 }

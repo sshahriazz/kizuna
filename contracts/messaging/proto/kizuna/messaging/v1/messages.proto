@@ -1,0 +1,109 @@
+// Messages (slice 6.1; docs/03-DATABASE-DESIGN.md §5.5, docs/02 §9.1): the
+// payloads of the messaging commands, replies and events that travel in the
+// envelope (contracts/envelope). A reply's `ok` is an Any of the message
+// named.
+//
+// | Command.type                  | Payload           | Reply ok     | Needs                          |
+// |-------------------------------|-------------------|--------------|--------------------------------|
+// | messaging.subscribe_channels  | SubscribeChannels | Subscribed   | signed in; see on each channel |
+// | messaging.send_message        | SendMessage       | MessageSent  | post in the channel            |
+//
+// | Event.type                        | Payload             | Sent to                                     |
+// |-----------------------------------|---------------------|---------------------------------------------|
+// | messaging.message_posted          | MessagePosted       | every session subscribed to the channel     |
+// |                                   |                     | whose person can still see it (re-checked   |
+// |                                   |                     | per message), the sender's own included     |
+// |                                   |                     | (the sending connection also has the reply) |
+// | messaging.channel_head_advanced   | ChannelHeadAdvanced | every member of the workspace who can see   |
+// |                                   |                     | the channel (later ws:{id}:activity), for   |
+// |                                   |                     | unread (without the body)                   |
+//
+// Ids are UUIDs as 16 bytes (empty: none); times are Unix milliseconds.
+// Bodies are stored encrypted (AES-256-GCM, ADR 034) and travel in clear
+// over TLS to people allowed to read them.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+enum MessageKind {
+  MESSAGE_KIND_UNSPECIFIED = 0;
+  // Written by a person (or, later, an agent).
+  MESSAGE_KIND_DEFAULT = 1;
+  // Written by the server about something that happened (`system` says what).
+  MESSAGE_KIND_SYSTEM = 2;
+  // Replies (7.2) and thread starters (9.3) come later.
+}
+
+// What a person wrote. 6.1: plain text; the formatted body (the markdown
+// AST) arrives with the composer in 6.4 as another field.
+message Body {
+  // 1 to 8,000 characters, kept trimmed of surrounding whitespace.
+  string text = 1;
+}
+
+// What a system message says happened.
+message SystemEvent {
+  oneof event {
+    // The author joined the workspace by invite (4.2): "joined #general".
+    Joined joined = 1;
+  }
+}
+
+message Joined {}
+
+message Message {
+  bytes channel_id = 1;
+  // UUIDv7: an address, not the order.
+  bytes id = 2;
+  // The channel's sequence number of this message: the order (ADR 031).
+  uint64 seq = 3;
+  // The person who wrote it (for a system message, the person it is about).
+  bytes author_id = 4;
+  MessageKind kind = 5;
+  // Set for MESSAGE_KIND_DEFAULT.
+  Body body = 6;
+  // Set for MESSAGE_KIND_SYSTEM.
+  SystemEvent system = 7;
+  int64 created_at_ms = 8;
+}
+
+// Live delivery of these channels' messages to this session, replacing the
+// set it had: the open conversations plus recently opened ones, at most
+// SUBSCRIBE_MAX. Channels the person can't see are left out of the answer.
+message SubscribeChannels {
+  repeated bytes channel_ids = 1;
+}
+
+message Subscribed {
+  // The channels this session now receives, in the order asked.
+  repeated bytes channel_ids = 1;
+  // The channels refused: unknown, or the person can't see them.
+  repeated bytes refused = 2;
+}
+
+message SendMessage {
+  bytes channel_id = 1;
+  Body body = 2;
+}
+
+message MessageSent {
+  bytes id = 1;
+  uint64 seq = 2;
+  int64 created_at_ms = 3;
+}
+
+message MessagePosted {
+  Message message = 1;
+}
+
+// A channel moved on; the body isn't included (it goes to subscribers).
+message ChannelHeadAdvanced {
+  bytes workspace_id = 1;
+  bytes channel_id = 2;
+  // Every channel event (later: edits, deletes, reactions).
+  uint64 last_seq = 3;
+  // New messages only: what unread compares against (ADR 036).
+  uint64 last_message_seq = 4;
+  bytes last_message_id = 5;
+  int64 last_message_at_ms = 6;
+}

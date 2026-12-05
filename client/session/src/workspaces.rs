@@ -129,7 +129,9 @@ impl Workspaces {
             Push::SessionOpened(_)
             | Push::SessionRevoked { .. }
             | Push::ChannelCreated(_)
-            | Push::CategoryCreated(_) => false,
+            | Push::CategoryCreated(_)
+            | Push::MessagePosted(_)
+            | Push::ChannelHeadAdvanced(_) => false,
         }
     }
 }

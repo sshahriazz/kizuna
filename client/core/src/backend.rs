@@ -79,6 +79,18 @@ pub enum Command {
     /// Make a category in `workspace` (`conversation.create_category`;
     /// needs `manage_channels`, Admins). `name` as [`channels::category_name`].
     CreateCategory { workspace: String, name: String },
+    /// Receive these channels' messages live, replacing the set this
+    /// connection had (`messaging.subscribe_channels`, slice 6.1; at most
+    /// [`messages::SUBSCRIBE_MAX`]).
+    SubscribeChannels { channels: Vec<String> },
+    /// Post `text` in `channel` (`messaging.send_message`; needs post).
+    /// Check it with [`messages::body`] first. The command id is its
+    /// idempotency key.
+    SendMessage { channel: String, text: String },
+    /// These people's profiles (`identity.fetch_profiles`; at most
+    /// [`profiles::PROFILES_MAX`] ids). Ids the person may not see are left
+    /// out of the answer, like unknown ones.
+    FetchProfiles { ids: Vec<String> },
 }
 
 /// An invite link, as people who manage invites see it.
@@ -215,6 +227,106 @@ pub mod channels {
         NO_PRIVATE_YET, NO_SUCH_CATEGORY, NOT_A_MEMBER, TOPIC_MAX, TOPIC_TOO_LONG, category_name,
         category_taken, channel_name, channel_taken,
     };
+}
+
+/// Message bodies, limits and the server's refusals (the messaging
+/// contract's, slice 6.1), for the composer to check before sending and to
+/// show the same words the server would.
+pub mod messages {
+    pub use kizuna_contract_messaging::{
+        BODY_MAX, BODY_TOO_LONG, CANNOT_POST, EMPTY_BODY, SUBSCRIBE_MAX, TOO_MANY_CHANNELS, body,
+    };
+}
+
+/// Profile batches (the identity contract's, slice 6.1).
+pub mod profiles {
+    pub use kizuna_contract_identity::profiles::{PROFILES_MAX, TOO_MANY_PROFILES};
+}
+
+/// What a message says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageKind {
+    /// Written by a person: plain text in 6.1 (trimmed, 1 to
+    /// [`messages::BODY_MAX`] characters).
+    Text(String),
+    /// A system message: the author joined the workspace by invite
+    /// ("Ada joined #general.").
+    Joined,
+}
+
+/// A message in a channel (the catalog's `Message`; 6.1's fields).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatMessage {
+    /// A UUID.
+    pub channel_id: String,
+    /// A UUID (v7): an address, not the order.
+    pub id: String,
+    /// Its place in the channel: the order (ADR 031).
+    pub seq: u64,
+    /// Who wrote it; for a system message, whom it is about (a UUID).
+    pub author_id: String,
+    pub kind: MessageKind,
+    /// Unix milliseconds.
+    pub created_at_ms: i64,
+}
+
+impl ChatMessage {
+    /// The text a person wrote (`None`: a system message).
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        match &self.kind {
+            MessageKind::Text(t) => Some(t),
+            MessageKind::Joined => None,
+        }
+    }
+}
+
+/// Where a channel is (the catalog's `ChannelHead`, without the body):
+/// what unread compares against (8.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelHead {
+    /// A UUID.
+    pub workspace_id: String,
+    /// A UUID.
+    pub channel_id: String,
+    /// Every channel event (later: edits, deletes, reactions).
+    pub last_seq: u64,
+    /// New messages only.
+    pub last_message_seq: u64,
+    /// `None` before the first message.
+    pub last_message_id: Option<String>,
+    /// Unix milliseconds.
+    pub last_message_at_ms: i64,
+}
+
+/// A person as others see them (the catalog's `Profile`; 6.1's fields).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    /// A UUID.
+    pub id: String,
+    /// Fixed once chosen; empty until the person picks one.
+    pub username: String,
+    /// May be empty.
+    pub display_name: String,
+}
+
+/// What a message's author is called when nothing is known about them.
+pub const SOMEONE: &str = "Someone";
+
+impl Profile {
+    /// What people see them called: their display name, else @username,
+    /// else [`SOMEONE`].
+    #[must_use]
+    pub fn name(&self) -> String {
+        let display = self.display_name.trim();
+        if !display.is_empty() {
+            display.to_owned()
+        } else if self.username.is_empty() {
+            SOMEONE.to_owned()
+        } else {
+            format!("@{}", self.username)
+        }
+    }
 }
 
 /// What a channel is for. Only [`ChannelKind::is_offered`] kinds can be
@@ -508,6 +620,11 @@ pub enum Push {
     ChannelCreated(Channel),
     /// Someone (not this connection) made a category.
     CategoryCreated(Category),
+    /// A message in a channel this connection subscribes to (slice 6.1);
+    /// the sender's other sessions hear their own messages here too.
+    MessagePosted(ChatMessage),
+    /// A channel the person can see moved on (no body).
+    ChannelHeadAdvanced(ChannelHead),
 }
 
 /// The server's answer to a command that worked.
@@ -541,6 +658,21 @@ pub enum Reply {
     ChannelCreated(Channel),
     /// The category just made ([`Command::CreateCategory`]).
     CategoryCreated(Category),
+    /// The channels this connection now receives, in the order asked, and
+    /// those refused (unknown, or not visible to the person).
+    Subscribed {
+        channels: Vec<String>,
+        refused: Vec<String>,
+    },
+    /// The message just posted ([`Command::SendMessage`]): its id, place
+    /// and time; the body is what was sent.
+    MessageSent {
+        id: String,
+        seq: u64,
+        created_at_ms: i64,
+    },
+    /// The profiles asked for that the person may see.
+    Profiles(Vec<Profile>),
 }
 
 /// Why a command didn't work, in words for people.

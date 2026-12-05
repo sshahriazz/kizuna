@@ -31,6 +31,17 @@
 //!   create channels, in a community neither; #rules and #announcements
 //!   are not theirs to post in. Names, kinds, privacy and categories are
 //!   checked as the server checks them.
+//! - **Messages** (slice 6.1): subscribing keeps the channels the mock
+//!   person can see (refusing the rest, and more than
+//!   [`messages::SUBSCRIBE_MAX`] at once). Sending checks the body and
+//!   posting rights as the server does, counts against the posting
+//!   allowance, gives each channel's messages their own sequence, and
+//!   posts to the subscribers (this connection, when it subscribes: the
+//!   sender's own sessions hear their messages too) with the channel's new
+//!   head, after the reply. Sent again with the same id, it answers the
+//!   same and posts nothing more. Joining by invite moves #general on (its
+//!   "joined" message). Profiles are the mock people's
+//!   ([`crate::mock::PEOPLE`]).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -38,9 +49,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use kizuna_contract_conversation::{self as conversation, Posters};
 
 use crate::backend::{
-    Backend, BackendError, Category, Channel, ChannelKind, ChannelList, ChannelRef, Command,
-    CommandId, Event, Invite, Reply, RevokeTarget, Status, Workspace, WorkspaceChannels,
-    WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
+    Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
+    ChatMessage, Command, CommandId, Event, Invite, MessageKind, Profile, Push, Reply,
+    RevokeTarget, Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy,
+    WorkspaceVisibility, messages, profiles,
 };
 
 /// Opening a connection takes this long.
@@ -186,6 +198,17 @@ pub struct MockBackend {
     /// Each workspace's channels and categories (by workspace id), and who
     /// may post in each channel.
     channels: HashMap<String, Structure>,
+    /// The channels this connection receives (slice 6.1).
+    subscribed: Vec<String>,
+    /// Each channel's last sequence number (by channel id).
+    heads: HashMap<String, u64>,
+    /// Each message sent, by its command id (the idempotency key): sent
+    /// again, the same answer.
+    sent: HashMap<CommandId, Reply>,
+    /// What the command being answered pushes (moved to `pushes`).
+    fresh: Vec<Push>,
+    /// Pushes on their way, each arriving at its time (after its reply).
+    pushes: Vec<(Instant, Push)>,
 }
 
 /// A workspace's channels and categories as the mock server keeps them.
@@ -222,6 +245,11 @@ impl MockBackend {
                 may_create: true,
             },
             channels: HashMap::new(),
+            subscribed: Vec::new(),
+            heads: HashMap::new(),
+            sent: HashMap::new(),
+            fresh: Vec::new(),
+            pushes: Vec::new(),
         }
     }
 
@@ -265,7 +293,7 @@ impl MockBackend {
         self.dispatched += 1;
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
         let limited = match command {
-            Command::Post { .. } => self.sends.take(now).err(),
+            Command::Post { .. } | Command::SendMessage { .. } => self.sends.take(now).err(),
             Command::Ping
             | Command::FetchSessions
             | Command::RevokeSessions(_)
@@ -277,7 +305,9 @@ impl MockBackend {
             | Command::AcceptInvite { .. }
             | Command::FetchChannels { .. }
             | Command::CreateChannel { .. }
-            | Command::CreateCategory { .. } => None,
+            | Command::CreateCategory { .. }
+            | Command::SubscribeChannels { .. }
+            | Command::FetchProfiles { .. } => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(BackendError::RateLimited { retry_after })
@@ -350,14 +380,112 @@ impl MockBackend {
                     ref workspace,
                     ref name,
                 } => self.create_category(workspace, name),
+                Command::SubscribeChannels { ref channels } => self.subscribe(channels),
+                Command::SendMessage {
+                    ref channel,
+                    ref text,
+                } => self.send_message(id, channel, text),
+                Command::FetchProfiles { ref ids } => fetch_profiles(ids),
             }
         };
+        let due = now + self.network.rtt();
+        for push in self.fresh.drain(..) {
+            self.pushes.push((due, push));
+        }
         self.in_flight.push(InFlight {
             id,
             command,
-            due: now + self.network.rtt(),
+            due,
             result,
         });
+    }
+
+    /// A channel the mock person can see, with its workspace and whether
+    /// they may post in it.
+    fn visible(&self, channel: &str) -> Option<(&Workspace, &Channel, bool)> {
+        self.workspaces.iter().find_map(|w| {
+            let (c, posters) = self
+                .channels
+                .get(&w.id)?
+                .channels
+                .iter()
+                .find(|(c, _)| c.id == channel)?;
+            Some((w, c, is_admin(w) || *posters == Posters::Everyone))
+        })
+    }
+
+    /// Receives `channels` from now on: those the mock person can see.
+    fn subscribe(&mut self, channels: &[String]) -> Result<Reply, BackendError> {
+        if channels.len() > messages::SUBSCRIBE_MAX {
+            return Err(BackendError::Server(messages::TOO_MANY_CHANNELS.to_owned()));
+        }
+        let (seen, refused): (Vec<String>, Vec<String>) = channels
+            .iter()
+            .cloned()
+            .partition(|c| self.visible(c).is_some());
+        self.subscribed.clone_from(&seen);
+        Ok(Reply::Subscribed {
+            channels: seen,
+            refused,
+        })
+    }
+
+    /// Posts `text` in `channel` as the server would: once per command id,
+    /// checked, sequenced, then pushed to the subscribers with the head.
+    fn send_message(
+        &mut self,
+        id: CommandId,
+        channel: &str,
+        text: &str,
+    ) -> Result<Reply, BackendError> {
+        if let Some(reply) = self.sent.get(&id) {
+            return Ok(reply.clone());
+        }
+        let refuse = |why: &str| Err(BackendError::Server(why.to_owned()));
+        let Some((w, _, may_post)) = self.visible(channel) else {
+            return refuse(messages::CANNOT_POST);
+        };
+        if !may_post {
+            return refuse(messages::CANNOT_POST);
+        }
+        let workspace = w.id.clone();
+        let text = messages::body(text).map_err(|why| BackendError::Server(why.to_owned()))?;
+        let message = self.post(&workspace, channel, MessageKind::Text(text));
+        let reply = Reply::MessageSent {
+            id: message.id,
+            seq: message.seq,
+            created_at_ms: message.created_at_ms,
+        };
+        self.sent.insert(id, reply.clone());
+        Ok(reply)
+    }
+
+    /// Writes a message by the mock person in `channel` of `workspace`:
+    /// the next in the channel, pushed to the subscribers (if this
+    /// connection is one) and the head to the members.
+    fn post(&mut self, workspace: &str, channel: &str, kind: MessageKind) -> ChatMessage {
+        let seq = self.heads.entry(channel.to_owned()).or_insert(0);
+        *seq += 1;
+        let message = ChatMessage {
+            channel_id: channel.to_owned(),
+            id: mock_uuid(),
+            seq: *seq,
+            author_id: crate::mock::ME.to_owned(),
+            kind,
+            created_at_ms: now_ms(),
+        };
+        if self.subscribed.iter().any(|c| c == channel) {
+            self.fresh.push(Push::MessagePosted(message.clone()));
+        }
+        self.fresh.push(Push::ChannelHeadAdvanced(ChannelHead {
+            workspace_id: workspace.to_owned(),
+            channel_id: channel.to_owned(),
+            last_seq: message.seq,
+            last_message_seq: message.seq,
+            last_message_id: Some(message.id.clone()),
+            last_message_at_ms: message.created_at_ms,
+        }));
+        message
     }
 
     /// A workspace made as the server would: the name checked the same
@@ -613,6 +741,12 @@ impl MockBackend {
         let mut joined = workspace.clone();
         joined.joined_at_ms = now_ms();
         self.workspaces.push(joined.clone());
+        // The server writes "joined #general": that channel moves on. The
+        // joiner subscribes to it only once it shows, so hears nothing.
+        let general = self.structure(&joined).general();
+        if let Some(general) = general {
+            *self.heads.entry(general.id).or_insert(0) += 1;
+        }
         Ok(Reply::Joined(joined))
     }
 
@@ -651,6 +785,8 @@ impl MockBackend {
     /// The connection dropped: what was in flight goes back to the outbox
     /// (in order), to be sent again.
     fn drop_in_flight(&mut self) {
+        // What was being pushed is lost with the connection.
+        self.pushes.clear();
         self.in_flight.sort_by_key(|f| f.id);
         for f in self.in_flight.drain(..).rev() {
             self.outbox.push_front((f.id, f.command));
@@ -700,11 +836,23 @@ impl Backend for MockBackend {
         for f in self.in_flight.drain(..arrived) {
             self.events.push(Event::Reply(f.id, f.result));
         }
+        // Then what they pushed, in order.
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pushes)
+            .into_iter()
+            .partition(|(at, _)| *at <= now);
+        self.pushes = later;
+        self.events
+            .extend(due.into_iter().map(|(_, push)| Event::Pushed(push)));
         std::mem::take(&mut self.events)
     }
 
     fn next_wake(&self) -> Option<Instant> {
-        let mut next = self.in_flight.iter().map(|f| f.due).min();
+        let mut next = self
+            .in_flight
+            .iter()
+            .map(|f| f.due)
+            .chain(self.pushes.iter().map(|(at, _)| *at))
+            .min();
         let mut consider = |at: Instant| next = Some(next.map_or(at, |n: Instant| n.min(at)));
         match self.status {
             Status::Connecting => {
@@ -763,6 +911,28 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The mock people asked for (each once; unknown ids left out), as the
+/// server answers `identity.fetch_profiles`.
+fn fetch_profiles(ids: &[String]) -> Result<Reply, BackendError> {
+    if ids.len() > profiles::PROFILES_MAX {
+        return Err(BackendError::Server(profiles::TOO_MANY_PROFILES.to_owned()));
+    }
+    let mut out: Vec<Profile> = Vec::new();
+    for id in ids {
+        if out.iter().any(|p| p.id == *id) {
+            continue;
+        }
+        if let Some(p) = crate::mock::PEOPLE.iter().find(|p| p.id == id) {
+            out.push(Profile {
+                id: p.id.to_owned(),
+                username: p.username.to_owned(),
+                display_name: p.name.to_owned(),
+            });
+        }
+    }
+    Ok(Reply::Profiles(out))
 }
 
 fn canonical(code: &str) -> Result<String, BackendError> {
@@ -1588,5 +1758,214 @@ mod tests {
             [Event::Reply(rest, Ok(Reply::SessionsRevoked(3)))]
         );
         assert_eq!(fetch(&mut b, t).len(), 1);
+    }
+
+    /// Everything that arrives for `command` within a round trip.
+    fn exchange(b: &mut MockBackend, command: Command) -> (CommandId, Vec<Event>) {
+        let t = Instant::now();
+        let id = b.send(command, t);
+        (id, b.poll(t + BASE_RTT))
+    }
+
+    fn say(channel: &str, text: &str) -> Command {
+        Command::SendMessage {
+            channel: channel.into(),
+            text: text.into(),
+        }
+    }
+
+    /// Slice 6.1: sending checks the body and posting rights, sequences
+    /// each channel, and posts to subscribers after the reply; subscribing
+    /// keeps what can be seen.
+    #[test]
+    fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
+        let mut b = MockBackend::connected();
+        let w = make(&mut b, "Acme", WorkspaceKind::Team);
+        let list = fetch(&mut b, &w.id);
+        let general = list.channel_named("general").unwrap().id.clone();
+        let random = list.channel_named("random").unwrap().id.clone();
+
+        // Not subscribed: the reply and the head, no message.
+        let (id, events) = exchange(&mut b, say(&general, "  hello  "));
+        let Some(Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))) = events.first() else {
+            panic!("sent first: {events:?}")
+        };
+        assert_eq!(*got, id);
+        assert!(matches!(
+            events.as_slice(),
+            [_, Event::Pushed(Push::ChannelHeadAdvanced(h))] if h.channel_id == general && h.last_message_seq == 1
+        ));
+
+        let (id, events) = exchange(
+            &mut b,
+            Command::SubscribeChannels {
+                channels: vec![general.clone(), "nowhere".into()],
+            },
+        );
+        assert_eq!(
+            events,
+            [Event::Reply(
+                id,
+                Ok(Reply::Subscribed {
+                    channels: vec![general.clone()],
+                    refused: vec!["nowhere".into()],
+                })
+            )]
+        );
+        let (id, events) = exchange(&mut b, say(&general, "again"));
+        let Event::Reply(
+            _,
+            Ok(Reply::MessageSent {
+                id: sent, seq: 2, ..
+            }),
+        ) = &events[0]
+        else {
+            panic!("sent: {events:?}")
+        };
+        let Event::Pushed(Push::MessagePosted(m)) = &events[1] else {
+            panic!("posted after the reply: {events:?}")
+        };
+        assert_eq!(
+            (&m.id, m.seq, m.text(), m.author_id.as_str()),
+            (sent, 2, Some("again"), crate::mock::ME)
+        );
+        // Sent again with the same id: the same answer, nothing posted.
+        let t = Instant::now();
+        b.dispatch(id, say(&general, "again"), t);
+        let events = b.poll(t + BASE_RTT);
+        assert!(
+            matches!(
+                events.as_slice(),
+                [Event::Reply(_, Ok(Reply::MessageSent { seq: 2, .. }))]
+            ),
+            "{events:?}"
+        );
+        // Each channel has its own sequence; another channel's isn't pushed.
+        let (_, events) = exchange(&mut b, say(&random, "elsewhere"));
+        assert!(matches!(
+            events.as_slice(),
+            [
+                Event::Reply(_, Ok(Reply::MessageSent { seq: 1, .. })),
+                Event::Pushed(Push::ChannelHeadAdvanced(_))
+            ]
+        ));
+
+        // The body rule and posting rights, as the server checks them.
+        assert_eq!(
+            answer(&mut b, say(&general, " \n ")),
+            refused(messages::EMPTY_BODY)
+        );
+        assert_eq!(
+            answer(&mut b, say(&general, &"a".repeat(messages::BODY_MAX + 1))),
+            refused(messages::BODY_TOO_LONG)
+        );
+        assert_eq!(
+            answer(&mut b, say("nowhere", "hi")),
+            refused(messages::CANNOT_POST)
+        );
+        assert_eq!(
+            answer(
+                &mut b,
+                Command::SubscribeChannels {
+                    channels: vec![general; messages::SUBSCRIBE_MAX + 1],
+                }
+            ),
+            refused(messages::TOO_MANY_CHANNELS)
+        );
+    }
+
+    /// A member of someone's community can't post in #rules; joining moved
+    /// #general on (its "joined" message).
+    #[test]
+    fn members_post_where_the_base_role_may() {
+        let mut b = MockBackend::connected();
+        let mine = make(&mut b, "Mine", WorkspaceKind::Team);
+        let community = Workspace {
+            id: mock_uuid(),
+            owner_id: "someone".into(),
+            kind: WorkspaceKind::Community,
+            default_channel: None,
+            ..mine
+        };
+        b.add_invite_to(
+            community.clone(),
+            Invite {
+                code: "8XK2PQ7M4D9R".into(),
+                workspace_id: community.id.clone(),
+                created_by: "someone".into(),
+                created_by_name: "Grace".into(),
+                uses: 0,
+                max_uses: None,
+                expires_at_ms: None,
+                created_at_ms: 1,
+                revoked: false,
+            },
+        );
+        answer(
+            &mut b,
+            Command::AcceptInvite {
+                code: "8XK2PQ7M4D9R".into(),
+            },
+        )
+        .unwrap();
+        let list = fetch(&mut b, &community.id);
+        let rules = list.channel_named("rules").unwrap().id.clone();
+        let general = list.channel_named("general").unwrap().id.clone();
+        assert_eq!(
+            answer(&mut b, say(&rules, "hi")),
+            refused(messages::CANNOT_POST)
+        );
+        let (_, events) = exchange(&mut b, say(&general, "hi"));
+        assert!(
+            matches!(
+                &events[0],
+                Event::Reply(_, Ok(Reply::MessageSent { seq: 2, .. }))
+            ),
+            "after the joined message: {events:?}"
+        );
+    }
+
+    #[test]
+    fn profiles_are_the_mock_people_s() {
+        let mut b = MockBackend::connected();
+        let Ok(Reply::Profiles(found)) = answer(
+            &mut b,
+            Command::FetchProfiles {
+                ids: vec!["mei".into(), "nobody".into(), "mei".into(), "ada".into()],
+            },
+        ) else {
+            panic!("profiles")
+        };
+        let names: Vec<String> = found.iter().map(Profile::name).collect();
+        assert_eq!(names, ["Mei Chen", "Ada Okafor"]);
+        assert_eq!(found[0].username, "mei.chen");
+        assert_eq!(
+            answer(
+                &mut b,
+                Command::FetchProfiles {
+                    ids: vec!["x".into(); profiles::PROFILES_MAX + 1],
+                }
+            ),
+            refused(profiles::TOO_MANY_PROFILES)
+        );
+    }
+
+    /// Posting counts against the same allowance as the samples' posts.
+    #[test]
+    fn sending_is_rate_limited() {
+        let mut b = MockBackend::connected();
+        let w = make(&mut b, "Acme", WorkspaceKind::Team);
+        let general = fetch(&mut b, &w.id)
+            .channel_named("general")
+            .unwrap()
+            .id
+            .clone();
+        let t = Instant::now();
+        assert!(b.simulate(Simulation::RateLimit, t));
+        let id = b.send(say(&general, "hi"), t);
+        assert!(matches!(
+            b.poll(t + BASE_RTT).as_slice(),
+            [Event::Reply(got, Err(BackendError::RateLimited { .. }))] if *got == id
+        ));
     }
 }

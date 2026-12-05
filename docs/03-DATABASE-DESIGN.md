@@ -172,7 +172,7 @@ erDiagram
 - `id uuid` UUIDv7 primary keys (`DEFAULT uuidv7()` where the database creates the row). Creation time is derivable with `uuid_extract_timestamp(id)`. Tables keep an explicit `created_at` only where it is a partition key or must differ from the ID time; `updated_at timestamptz NOT NULL DEFAULT now()` where rows change.
 - Small closed sets use `text` + `CHECK`, which is easier to evolve than PG enums. Hot, large tables use `smallint` codes documented in proto.
 - `*_ct bytea` is AES-256-GCM ciphertext (includes the 16-byte tag), `*_nonce bytea` is 12 bytes, and `key_id` references a data key in `crypto.data_keys` (§5.9).
-- **AAD** (associated data) for every ciphertext = `table‖row-key‖column‖key_id`. A ciphertext copied into another row fails to decrypt.
+- **AAD** (associated data) for every ciphertext = `table‖row-key‖column‖key_id`. A ciphertext copied into another row fails to decrypt. Message bodies (6.1), 91 bytes: the ASCII bytes `messaging.messages.body_ct`, then `channel_id ‖ message_id ‖ author_id` (16 bytes each, RFC 9562 order) ‖ `kind` (1 byte: 0 default, 2 system) ‖ `key_id` (16 bytes), so a body moved to another row, column, author or kind doesn't open.
 - Logical FKs across schemas are marked `-- → schema.table`.
 
 ### 5.2 Identity and directory
@@ -654,7 +654,7 @@ CREATE TABLE messaging.messages (
   key_id                uuid     NOT NULL,     -- → crypto.data_keys: DEK (workspace, author)
   body_ct               bytea    NOT NULL,     -- empty after delete (tombstone)
   body_nonce            bytea    NOT NULL CHECK (octet_length(body_nonce) = 12),
-  body_format           smallint NOT NULL DEFAULT 1,  -- 1 = Kizuna markdown AST v1
+  body_format           smallint NOT NULL DEFAULT 1,  -- 1 = contract protobuf: Body (kind 0) or SystemEvent (kind 2); the AST arrives in Body (6.4)
   mention_user_ids      uuid[]   NOT NULL DEFAULT '{}',
   mention_role_ids      uuid[]   NOT NULL DEFAULT '{}',
   mention_everyone      boolean  NOT NULL DEFAULT false,
@@ -806,7 +806,7 @@ COMMIT;
 - **`seq` comes from the head row.** `SET last_seq = last_seq + 1 … RETURNING` takes the row lock, so concurrent sends to one channel are totally ordered on any number of nodes, with no lease, fencing or routing. The lock caps one channel at a few hundred sends per second (estimate), far above chat rates.
 - **`attachments.message_id` is set here**, in the send transaction, not by a consumer, so the orphan sweep (§10.3) can never delete a sent file.
 - **The outbox row commits with the message** (§5.12); realtime fan-out on this node happens after `COMMIT` returns, then the client gets its ack.
-- **First message of an author in a workspace.** If the author has no DEK yet, the node generates one, wraps it with one Transit call and inserts it into `crypto.data_keys` in this same transaction (`ON CONFLICT DO NOTHING RETURNING id`, §5.9). If that returns no row, another node won the race: the transaction rolls back and the send is retried with the stored key.
+- **First message of an author in a workspace.** Before `BEGIN`, the node looks for the author's committed active key (KeyCache, else one query on its own connection) and unwraps it; if there is none it generates a DEK and wraps it with one Transit call, so OpenBao is never called while a transaction holds a connection. Inside the send transaction it only inserts the new key into `crypto.data_keys` (`ON CONFLICT DO NOTHING RETURNING id`, §5.9). If that returns no row, another node won the race: the node re-reads the winner's row in a new statement (READ COMMITTED sees the winner's commit; the code refuses to create keys under any other isolation level) and seals with it. No rollback and retry.
 - Several messages for one channel can be written in one transaction (e.g. an import) with `unnest` and `last_seq + n`; the normal path is one message per transaction.
 
 **Edit with history in one statement (PG18 `RETURNING old`)**, in a transaction that also bumps the head (`UPDATE messaging.channel_heads SET last_seq = last_seq + 1, updated_at = now() WHERE channel_id = $1 RETURNING last_seq`; `last_message_seq` does not move, so an edit never makes a channel unread) and writes the `channel_events` and outbox rows:
@@ -1059,7 +1059,7 @@ CREATE INDEX data_keys_by_principal ON crypto.data_keys (principal_id) WHERE des
 CREATE INDEX data_keys_by_workspace ON crypto.data_keys (workspace_id) WHERE destroyed_at IS NULL;  -- workspace deletion
 ```
 
-- **Creation:** in the transaction that first needs the key (§5.5): the node generates the DEK, wraps it with one Transit `encrypt` call, and inserts `ON CONFLICT DO NOTHING RETURNING id` on `data_keys_one_active`. Losing that race rolls the transaction back and retries with the winner's key.
+- **Creation:** the DEK is generated and wrapped (one Transit `encrypt`) before the transaction that first needs it, then inserted in that transaction `ON CONFLICT DO NOTHING RETURNING id` on `data_keys_one_active`. Losing that race means re-reading the winner's row in a new statement (READ COMMITTED) and using it. The owner's *active* key is cached only after it has been read back committed, so a key from a rolled-back transaction is never reused. An active row whose `wrapped_dek` is NULL (destroyed) is an error, never "no key": erasure must also clear `active`.
 - **Reads:** a history page loads the keys it needs in one query, `SELECT id, wrapped_dek, kek_name FROM crypto.data_keys WHERE id = ANY($key_ids) AND destroyed_at IS NULL`, and unwraps the misses with **one Transit batch decrypt** (`batch_input`). A cold page with 50 authors is one Postgres query and one OpenBao round trip, not 50. Unwrapped DEKs stay in the KeyCache (Architecture §11.2), zeroized on eviction, and stay usable while OpenBao is unreachable (ADR 034).
 - **KEK rotation:** Transit gets a new key version; a `rewrap_keys` job rewraps rows in batches (Transit batch `rewrap`) and updates `kek_version`. DEKs and ciphertext do not change.
 - **Erasure:** sets `wrapped_dek = NULL, destroyed_at = now()` for the subject's keys, evicts them from every KeyCache, appends to the erasure ledger, then runs `VACUUM crypto.data_keys` so the old tuple leaves the heap promptly (it remains in WAL and backups until they expire, §11.4). The row stays as a tombstone, so "erased" can be told apart from "missing key" (§10.3).

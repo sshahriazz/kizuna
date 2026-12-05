@@ -555,3 +555,312 @@ fn channels_are_fetched_again_on_welcome_and_forgotten_on_sign_out(cx: &mut Test
         0
     );
 }
+
+type Shared<T> = std::rc::Rc<std::cell::RefCell<Vec<T>>>;
+
+/// A session standing in for one signed in to a server (the mock as the
+/// server, with events a test slips in), and the commands it sent.
+fn signed_in(cx: &mut TestAppContext) -> (Entity<Session>, Shared<Event>, Shared<Command>) {
+    let inject = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let session = cx.update(|cx| {
+        kizuna_ui_kit::init(cx);
+        init(
+            Box::new(Injecting {
+                mock: MockBackend::connected(),
+                inject: inject.clone(),
+                sent: sent.clone(),
+            }),
+            cx,
+        )
+    });
+    session.update(cx, |s, cx| {
+        s.live = true;
+        s.account = Some(StoredSession {
+            token: "t".into(),
+            session_id: "s".into(),
+            device_id: "d".into(),
+            principal: kizuna_client_core::sign_in::Principal {
+                id: "me".into(),
+                username: "ada".into(),
+                username_confirmed: true,
+                display_name: "Ada".into(),
+            },
+        });
+        s.sync_me(cx);
+    });
+    (session, inject, sent)
+}
+
+/// A workspace made and its channels loaded: (workspace, #general, #random).
+fn team_with_channels(
+    session: &Entity<Session>,
+    cx: &mut TestAppContext,
+) -> (String, String, String) {
+    let team = made(session, "Acme", WorkspaceKind::Team, cx);
+    session.update(cx, |s, cx| s.fetch_channels(team.clone(), cx));
+    wait(cx, 20);
+    let (general, random) = session.read_with(cx, |s, _| {
+        let list = s.channels().get(&team).unwrap();
+        (
+            list.channel_named("general").unwrap().id.clone(),
+            list.channel_named("random").unwrap().id.clone(),
+        )
+    });
+    (team, general, random)
+}
+
+fn subscribes(sent: &Shared<Command>) -> Vec<Vec<String>> {
+    sent.borrow()
+        .iter()
+        .filter_map(|c| match c {
+            Command::SubscribeChannels { channels } => Some(channels.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn texts(session: &Entity<Session>, channel: &str, cx: &mut TestAppContext) -> Vec<(u64, String)> {
+    session.read_with(cx, |s, _| {
+        s.messages()
+            .get(channel)
+            .iter()
+            .map(|m| (m.seq, m.text().unwrap_or("(joined)").to_owned()))
+            .collect()
+    })
+}
+
+fn posted(channel: &str, id: &str, seq: u64, author: &str, text: &str) -> Event {
+    Event::Pushed(Push::MessagePosted(ChatMessage {
+        channel_id: channel.into(),
+        id: id.into(),
+        seq,
+        author_id: author.into(),
+        kind: MessageKind::Text(text.into()),
+        created_at_ms: 1,
+    }))
+}
+
+/// Slice 6.1: opening a channel subscribes; a send comes back as the
+/// message (once, though the push follows the reply), by the signed-in
+/// person; others' messages take their place by seq, and their authors are
+/// asked for in one request.
+#[gpui::test]
+fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
+    let (session, inject, sent) = signed_in(cx);
+    let (team, general, _) = team_with_channels(&session, cx);
+    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    assert_eq!(subscribes(&sent), [vec![general.clone()]], "once");
+    wait(cx, 20);
+    assert_eq!(
+        session.read_with(cx, |s, _| s.messages().subscribed().to_vec()),
+        std::slice::from_ref(&general)
+    );
+
+    let (heard, _sub) = listen(&session, cx);
+    let task = session.update(cx, |s, cx| {
+        s.send_message(&team, &general, "  hello \n", cx)
+    });
+    assert!(session.read_with(cx, |s, _| s.messages().sending_to(&general)));
+    wait(cx, 20);
+    let mine = cx.foreground_executor().block_on(task).expect("sent");
+    assert_eq!(
+        (mine.seq, mine.text(), mine.author_id.as_str()),
+        (1, Some("hello"), "me")
+    );
+    // The mock pushed it to this (subscribed) connection too: still once.
+    assert_eq!(texts(&session, &general, cx), [(1, "hello".to_owned())]);
+    assert!(heard.borrow().contains(&SessionEvent::Messages {
+        channel: general.clone(),
+        added: vec![mine.id.clone()],
+    }));
+    assert!(
+        heard
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, SessionEvent::ChannelHead { channel } if *channel == general))
+    );
+    assert_eq!(
+        session.read_with(cx, |s, _| s
+            .messages()
+            .head(&general)
+            .map(|h| h.last_message_seq)),
+        Some(1)
+    );
+    let name = session.read_with(cx, |s, _| s.people().name("me"));
+    assert_eq!(name, "Ada", "the signed-in person, never fetched");
+
+    // Others' messages, out of order and one twice: in order, once; one
+    // request for both authors.
+    heard.borrow_mut().clear();
+    inject.borrow_mut().extend([
+        posted(&general, "m3", 3, "noah", "third"),
+        posted(&general, "m2", 2, "mei", "second"),
+        posted(&general, "m3", 3, "noah", "third"),
+    ]);
+    session.update(cx, |s, cx| s.retry_now(cx));
+    assert_eq!(
+        texts(&session, &general, cx),
+        [
+            (1, "hello".to_owned()),
+            (2, "second".to_owned()),
+            (3, "third".to_owned())
+        ]
+    );
+    let messages_events: Vec<SessionEvent> = heard
+        .borrow()
+        .iter()
+        .filter(|e| matches!(e, SessionEvent::Messages { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(
+        messages_events,
+        [SessionEvent::Messages {
+            channel: general.clone(),
+            added: vec!["m3".into(), "m2".into()],
+        }],
+        "one event for what arrived together"
+    );
+    let fetches: Vec<Vec<String>> = sent
+        .borrow()
+        .iter()
+        .filter_map(|c| match c {
+            Command::FetchProfiles { ids } => Some(ids.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fetches, [vec!["mei".to_owned(), "noah".to_owned()]]);
+    assert!(session.read_with(cx, |s, _| s.people().pending("mei")));
+    wait(cx, 20);
+    assert!(heard.borrow().contains(&SessionEvent::People));
+    let names = session.read_with(cx, |s, _| (s.people().name("mei"), s.people().name("noah")));
+    assert_eq!(names, ("Mei Chen".to_owned(), "Noah Williams".to_owned()));
+
+    // More from them: not asked again.
+    inject
+        .borrow_mut()
+        .push(posted(&general, "m4", 4, "mei", "fourth"));
+    session.update(cx, |s, cx| s.retry_now(cx));
+    wait(cx, 20);
+    let asked = sent
+        .borrow()
+        .iter()
+        .filter(|c| matches!(c, Command::FetchProfiles { .. }))
+        .count();
+    assert_eq!(asked, 1);
+
+    // Signing out forgets them.
+    inject
+        .borrow_mut()
+        .push(Event::SignedOut(SignedOutReason::Revoked));
+    session.update(cx, |s, cx| s.retry_now(cx));
+    assert!(texts(&session, &general, cx).is_empty());
+    assert_eq!(
+        session.read_with(cx, |s, _| s.people().name("mei")),
+        SOMEONE
+    );
+}
+
+/// A send that can't go says why, before or after the server.
+#[gpui::test]
+fn refused_sends_say_why(cx: &mut TestAppContext) {
+    let (session, _, sent) = signed_in(cx);
+    let (team, general, _) = team_with_channels(&session, cx);
+    let blank = session.update(cx, |s, cx| s.send_message(&team, &general, " \n\t", cx));
+    assert_eq!(
+        cx.foreground_executor().block_on(blank),
+        Err(BackendError::Server(messages::EMPTY_BODY.into()))
+    );
+    assert!(
+        !sent
+            .borrow()
+            .iter()
+            .any(|c| matches!(c, Command::SendMessage { .. })),
+        "checked here first"
+    );
+    // A channel this person can't post in, known to the store: refused
+    // here. (The store takes a list from a fetch: ask, then answer it.)
+    session.update(cx, |s, cx| s.fetch_channels(team.clone(), cx));
+    let fetch_id = session.read_with(cx, |s, _| *s.pending.iter().last().unwrap());
+    session.update(cx, |s, _| {
+        let mut list = s.channels.get(&team).unwrap().clone();
+        let mut ch = list.channel(&general).unwrap().clone();
+        ch.can_post = false;
+        list.add_channel(&ch);
+        s.channels.replied(fetch_id, &Ok(Reply::Channels(list)));
+    });
+    let read_only = session.update(cx, |s, cx| s.send_message(&team, &general, "hi", cx));
+    assert_eq!(
+        cx.foreground_executor().block_on(read_only),
+        Err(BackendError::Server(messages::CANNOT_POST.into()))
+    );
+    // Unknown to the store: the server's refusal.
+    let unknown = session.update(cx, |s, cx| s.send_message(&team, "nowhere", "hi", cx));
+    wait(cx, 20);
+    assert_eq!(
+        cx.foreground_executor().block_on(unknown),
+        Err(BackendError::Server(messages::CANNOT_POST.into()))
+    );
+}
+
+/// The open channel and the 20 most recently opened are subscribed; on
+/// every signed-in connection they are subscribed again, and authors the
+/// server didn't know are asked for again.
+#[gpui::test]
+fn subscriptions_follow_what_is_opened_and_come_back_on_welcome(cx: &mut TestAppContext) {
+    let (session, inject, sent) = signed_in(cx);
+    let (_, general, random) = team_with_channels(&session, cx);
+    session.update(cx, |s, cx| {
+        s.open_channel(general.clone(), cx);
+        s.open_channel(random.clone(), cx);
+        // Back to #general: the same set, nothing sent.
+        s.open_channel(general.clone(), cx);
+    });
+    assert_eq!(
+        subscribes(&sent),
+        [vec![general.clone()], vec![random.clone(), general.clone()]]
+    );
+    for n in 0..RECENT {
+        session.update(cx, |s, cx| s.open_channel(format!("c{n:02}"), cx));
+    }
+    let last = subscribes(&sent).pop().unwrap();
+    assert_eq!(last.len(), RECENT + 1);
+    assert!(last.len() <= messages::SUBSCRIBE_MAX);
+    assert_eq!(last[0], "c19");
+    assert!(
+        last.contains(&general) && !last.contains(&random),
+        "the least recent goes"
+    );
+
+    // Someone the server doesn't know.
+    inject
+        .borrow_mut()
+        .push(posted(&general, "m1", 1, "stranger", "hi"));
+    session.update(cx, |s, cx| s.retry_now(cx));
+    wait(cx, 20);
+    assert_eq!(
+        session.read_with(cx, |s, _| s.people().name("stranger")),
+        SOMEONE
+    );
+
+    let before = subscribes(&sent).len();
+    inject.borrow_mut().push(Event::Welcome(ServerInfo {
+        server_version: "1".into(),
+        protocol: 1,
+        min_client_version: "0".into(),
+        heartbeat_interval: Duration::from_secs(25),
+        session_id: "s".into(),
+        principal_id: Some("me".into()),
+    }));
+    session.update(cx, |s, cx| s.retry_now(cx));
+    let again = subscribes(&sent);
+    assert_eq!(again.len(), before + 1, "subscribed again");
+    assert_eq!(again.last(), Some(&last));
+    assert!(
+        sent.borrow().iter().rev().any(
+            |c| matches!(c, Command::FetchProfiles { ids } if ids == &["stranger".to_owned()])
+        ),
+        "asked for again"
+    );
+}

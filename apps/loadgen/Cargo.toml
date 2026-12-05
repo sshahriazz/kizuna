@@ -1,0 +1,42 @@
+[package]
+name = "kizuna-loadgen"
+description = "Load generator for the Kizuna server (slice 6.1): seeds a test population into a local Postgres, then drives WebSocket sessions that send and receive messages, and reports latency, ordering, loss and the server's memory and CPU."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "loadgen"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap = { workspace = true, features = ["env"] }
+fastrand.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
+hdrhistogram.workspace = true
+kizuna-build-info.workspace = true
+kizuna-contract-conversation.workspace = true
+kizuna-contract-directory.workspace = true
+kizuna-contract-envelope.workspace = true
+kizuna-contract-health.workspace = true
+kizuna-contract-identity.workspace = true
+kizuna-contract-messaging.workspace = true
+# Seeding goes through the modules' own stores, so the data is shaped like
+# the server's (docs/02 §3: an app may depend on modules).
+kizuna-module-access.workspace = true
+kizuna-module-conversation.workspace = true
+kizuna-module-directory.workspace = true
+kizuna-module-identity.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+sysinfo.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+tokio-tungstenite.workspace = true
+ureq.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[lints]
+workspace = true

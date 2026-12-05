@@ -23,9 +23,11 @@ use uuid::Uuid;
 
 use super::metrics;
 
-/// Events waiting for one connection; past this it is too slow and is
-/// closed (it reconnects and fetches afresh).
-pub const EVENT_QUEUE: usize = 16;
+/// Events waiting for one connection; past this a push closes it as too
+/// slow (it reconnects and fetches afresh). Room for a burst in a busy
+/// channel (slice 6.1: a message and its head each); the queue only takes
+/// memory as it fills.
+pub const EVENT_QUEUE: usize = 64;
 
 /// An event for one connection: its `Event.type` and payload (encoded once,
 /// shared by every connection it goes to).
@@ -88,6 +90,9 @@ struct Entry {
     close: Option<oneshot::Sender<()>>,
     signed_out: Option<oneshot::Sender<SignedOutReason>>,
     events: mpsc::Sender<Push>,
+    /// The channels it hears messages of (slice 6.1; at most
+    /// `SUBSCRIBE_MAX`), gone with it.
+    channels: Vec<Uuid>,
 }
 
 impl Entry {
@@ -186,6 +191,7 @@ impl Sessions {
                 close: Some(close),
                 signed_out: Some(signed_out_tx),
                 events: events_tx,
+                channels: Vec::new(),
             },
         );
         *table.per_ip.entry(ip).or_default() += 1;
@@ -244,6 +250,58 @@ impl Sessions {
                 .is_some_and(|c| c.session != except && who.contains(&c.principal))
             {
                 entry.push(push);
+            }
+        }
+    }
+
+    /// Connection `connection` hears messages of exactly `channels` from
+    /// now on (checked by the caller).
+    pub fn subscribe(&self, connection: Uuid, channels: &[Uuid]) {
+        if let Some(entry) = self.table().sessions.get_mut(&connection) {
+            entry.channels = channels.to_vec();
+        }
+    }
+
+    /// The channels connection `connection` hears.
+    #[cfg(test)]
+    #[must_use]
+    pub fn subscribed(&self, connection: Uuid) -> Vec<Uuid> {
+        self.table()
+            .sessions
+            .get(&connection)
+            .map(|e| e.channels.clone())
+            .unwrap_or_default()
+    }
+
+    /// The people signed in here, each once.
+    #[must_use]
+    pub fn principals(&self) -> Vec<Uuid> {
+        let set: HashSet<Uuid> = self
+            .table()
+            .sessions
+            .values()
+            .filter_map(|e| e.caller.map(|c| c.principal))
+            .collect();
+        set.into_iter().collect()
+    }
+
+    /// A new message in `channel` (slice 6.1), in one pass over the
+    /// connections here: to those of `listeners` (the people who may see
+    /// it) `message` if they subscribed to the channel, then `head`
+    /// either way. A connection subscribed whose person isn't a listener
+    /// (since lost `see`: banned, a role removed, the channel made
+    /// private) gets nothing.
+    pub fn publish(&self, channel: Uuid, listeners: &[Uuid], message: &Push, head: &Push) {
+        if listeners.is_empty() {
+            return;
+        }
+        let who: HashSet<Uuid> = listeners.iter().copied().collect();
+        for entry in self.table().sessions.values_mut() {
+            if entry.caller.is_some_and(|c| who.contains(&c.principal)) {
+                if entry.channels.contains(&channel) {
+                    entry.push(message);
+                }
+                entry.push(head);
             }
         }
     }
@@ -481,6 +539,55 @@ mod tests {
         assert!(nobody.events.try_recv().is_err());
         sessions.push_to_each(&[], ana_mac, &push);
         assert!(pc.events.try_recv().is_err());
+    }
+
+    /// A message goes to the subscribed connections of the people who may
+    /// see it, the head to all their connections; a subscriber who isn't
+    /// one of them (lost `see` since subscribing) gets neither.
+    #[test]
+    fn a_message_reaches_subscribed_listeners_only() {
+        let sessions = Sessions::default();
+        let ip: IpAddr = "127.0.0.1".parse().unwrap();
+        let (ana, bo, cy) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let (ana_mac, bo_mac, cy_mac) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let (a, mut ana_rx) = sessions.register(ip, "0.1.0", "macos", caller(ana, ana_mac));
+        let (_b, mut bo_rx) = sessions.register(ip, "0.1.0", "macos", caller(bo, bo_mac));
+        let (c, mut cy_rx) = sessions.register(ip, "0.1.0", "macos", caller(cy, cy_mac));
+        let (_n, mut nobody) = sessions.register(ip, "0.1.0", "linux", None);
+        let (channel, other) = (Uuid::now_v7(), Uuid::now_v7());
+        sessions.subscribe(a.id(), &[other, channel]);
+        sessions.subscribe(c.id(), &[channel]);
+        assert_eq!(sessions.subscribed(a.id()), [other, channel]);
+        let mut principals = sessions.principals();
+        principals.sort_unstable();
+        let mut expected = vec![ana, bo, cy];
+        expected.sort_unstable();
+        assert_eq!(principals, expected, "signed in, each once");
+        let message = Push {
+            kind: "messaging.message_posted",
+            payload: Arc::from(&b"m"[..]),
+        };
+        let head = Push {
+            kind: "messaging.channel_head_advanced",
+            payload: Arc::from(&b"h"[..]),
+        };
+        // Cy is subscribed but no longer a listener.
+        sessions.publish(channel, &[ana, bo], &message, &head);
+        assert_eq!(ana_rx.events.try_recv().unwrap(), message);
+        assert_eq!(ana_rx.events.try_recv().unwrap(), head);
+        assert_eq!(bo_rx.events.try_recv().unwrap(), head, "not subscribed");
+        assert!(bo_rx.events.try_recv().is_err());
+        assert!(cy_rx.events.try_recv().is_err(), "lost see: nothing");
+        assert!(nobody.events.try_recv().is_err());
+        // Subscriptions go with the connection.
+        let cy_conn = c.id();
+        drop(c);
+        assert!(sessions.subscribed(cy_conn).is_empty());
+        assert_eq!(sessions.principals().len(), 2);
+        sessions.subscribe(a.id(), &[]);
+        sessions.publish(channel, &[ana], &message, &head);
+        assert_eq!(ana_rx.events.try_recv().unwrap(), head, "unsubscribed");
+        assert!(ana_rx.events.try_recv().is_err());
     }
 
     #[test]

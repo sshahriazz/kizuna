@@ -1175,3 +1175,254 @@ fn channels_are_read_from_the_wire() {
         (space.to_vec(), "Projects")
     );
 }
+
+#[test]
+fn messages_are_read_from_the_wire() {
+    use kizuna_contract_messaging as messaging;
+
+    let (space, general, other) = ([7u8; 16], [4u8; 16], [5u8; 16]);
+    let (ada, message) = ([9u8; 16], [3u8; 16]);
+    let id = |b: &[u8; 16]| uuid_text(b).unwrap();
+    let ok = |type_url: &str, value: Vec<u8>| {
+        Some(reply::Result::Ok(Any {
+            type_url: type_url.into(),
+            value,
+        }))
+    };
+
+    // Subscribing: the channels go as bytes; the answer keeps the order.
+    let subscribe = Command::SubscribeChannels {
+        channels: vec![id(&general), id(&other)],
+    };
+    let Some(Body::Command(cmd)) = wire(1, None, &subscribe).body else {
+        panic!("a command")
+    };
+    assert_eq!(cmd.r#type, messaging::SUBSCRIBE_CHANNELS);
+    assert_eq!(
+        messaging::SubscribeChannels::decode(cmd.payload.as_slice())
+            .unwrap()
+            .channel_ids,
+        [general.to_vec(), other.to_vec()]
+    );
+    let done = messaging::Subscribed {
+        channel_ids: vec![general.to_vec(), vec![1]],
+        refused: vec![other.to_vec()],
+    };
+    assert_eq!(
+        result(
+            &subscribe,
+            ok(messaging::SUBSCRIBED_TYPE, done.encode_to_vec())
+        ),
+        Ok(Reply::Subscribed {
+            channels: vec![id(&general)],
+            refused: vec![id(&other)],
+        }),
+        "a malformed id is skipped"
+    );
+    assert!(result(&subscribe, ok(messaging::MESSAGE_SENT_TYPE, Vec::new())).is_err());
+
+    // Sending: the body, as typed (the server trims it too).
+    let send = Command::SendMessage {
+        channel: id(&general),
+        text: "hello\nthere".into(),
+    };
+    let Some(Body::Command(cmd)) = wire(2, Some(vec![1, 2]), &send).body else {
+        panic!("a command")
+    };
+    assert_eq!(cmd.r#type, messaging::SEND_MESSAGE);
+    assert_eq!(cmd.idempotency_key, [1, 2]);
+    assert_eq!(
+        messaging::SendMessage::decode(cmd.payload.as_slice()).unwrap(),
+        messaging::SendMessage {
+            channel_id: general.to_vec(),
+            body: Some(messaging::Body {
+                text: "hello\nthere".into()
+            }),
+        }
+    );
+    let sent = messaging::MessageSent {
+        id: message.to_vec(),
+        seq: 42,
+        created_at_ms: 1_700,
+    };
+    assert_eq!(
+        result(
+            &send,
+            ok(messaging::MESSAGE_SENT_TYPE, sent.encode_to_vec())
+        ),
+        Ok(Reply::MessageSent {
+            id: id(&message),
+            seq: 42,
+            created_at_ms: 1_700,
+        })
+    );
+    assert!(
+        result(
+            &send,
+            ok(
+                messaging::MESSAGE_SENT_TYPE,
+                messaging::MessageSent::default().encode_to_vec()
+            )
+        )
+        .is_err(),
+        "no id"
+    );
+    let refused = Some(reply::Result::Error(Error {
+        code: ErrorCode::Forbidden.into(),
+        message: messaging::CANNOT_POST.into(),
+        ..Error::default()
+    }));
+    assert_eq!(
+        result(&send, refused),
+        Err(BackendError::Server(messaging::CANNOT_POST.into()))
+    );
+
+    // Posted: a person's text, and a system message.
+    let posted = |m: messaging::ChatMessage| {
+        pushed(
+            messaging::MESSAGE_POSTED,
+            &messaging::MessagePosted { message: Some(m) }.encode_to_vec(),
+        )
+    };
+    let wire_message = messaging::ChatMessage {
+        channel_id: general.to_vec(),
+        id: message.to_vec(),
+        seq: 42,
+        author_id: ada.to_vec(),
+        kind: messaging::MessageKind::Default.into(),
+        body: Some(messaging::Body { text: "hi".into() }),
+        system: None,
+        created_at_ms: 1_700,
+    };
+    assert_eq!(
+        posted(wire_message.clone()),
+        Some(Push::MessagePosted(ChatMessage {
+            channel_id: id(&general),
+            id: id(&message),
+            seq: 42,
+            author_id: id(&ada),
+            kind: MessageKind::Text("hi".into()),
+            created_at_ms: 1_700,
+        }))
+    );
+    let joined = messaging::ChatMessage {
+        kind: messaging::MessageKind::System.into(),
+        body: None,
+        system: Some(messaging::SystemEvent {
+            event: Some(messaging::system_event::Event::Joined(messaging::Joined {})),
+        }),
+        ..wire_message.clone()
+    };
+    assert!(matches!(
+        posted(joined),
+        Some(Push::MessagePosted(ChatMessage {
+            kind: MessageKind::Joined,
+            ..
+        }))
+    ));
+    // What this build can't show is skipped.
+    for unknown in [
+        messaging::ChatMessage {
+            kind: messaging::MessageKind::Unspecified.into(),
+            ..wire_message.clone()
+        },
+        messaging::ChatMessage {
+            body: None,
+            ..wire_message.clone()
+        },
+        messaging::ChatMessage {
+            kind: messaging::MessageKind::System.into(),
+            system: Some(messaging::SystemEvent::default()),
+            ..wire_message.clone()
+        },
+        messaging::ChatMessage {
+            author_id: Vec::new(),
+            ..wire_message
+        },
+    ] {
+        assert_eq!(posted(unknown), None);
+    }
+    assert_eq!(pushed(messaging::MESSAGE_POSTED, b"\xff"), None);
+
+    // A channel moved on.
+    let head = messaging::ChannelHeadAdvanced {
+        workspace_id: space.to_vec(),
+        channel_id: general.to_vec(),
+        last_seq: 43,
+        last_message_seq: 42,
+        last_message_id: message.to_vec(),
+        last_message_at_ms: 1_700,
+    };
+    assert_eq!(
+        pushed(messaging::CHANNEL_HEAD_ADVANCED, &head.encode_to_vec()),
+        Some(Push::ChannelHeadAdvanced(ChannelHead {
+            workspace_id: id(&space),
+            channel_id: id(&general),
+            last_seq: 43,
+            last_message_seq: 42,
+            last_message_id: Some(id(&message)),
+            last_message_at_ms: 1_700,
+        }))
+    );
+}
+
+#[test]
+fn profiles_are_read_from_the_wire() {
+    use kizuna_contract_identity::profiles;
+
+    let (ada, mei) = ([9u8; 16], [8u8; 16]);
+    let id = |b: &[u8; 16]| uuid_text(b).unwrap();
+    let fetch = Command::FetchProfiles {
+        ids: vec![id(&ada), "not-a-uuid".into(), id(&mei)],
+    };
+    let Some(Body::Command(cmd)) = wire(3, None, &fetch).body else {
+        panic!("a command")
+    };
+    assert_eq!(cmd.r#type, profiles::FETCH_PROFILES);
+    assert_eq!(
+        profiles::FetchProfiles::decode(cmd.payload.as_slice())
+            .unwrap()
+            .principal_ids,
+        [ada.to_vec(), mei.to_vec()],
+        "only ids that are ids"
+    );
+    let answer = profiles::Profiles {
+        profiles: vec![
+            profiles::Profile {
+                principal_id: ada.to_vec(),
+                username: "ada".into(),
+                display_name: "Ada Okafor".into(),
+            },
+            profiles::Profile {
+                principal_id: vec![1],
+                ..profiles::Profile::default()
+            },
+        ],
+    };
+    assert_eq!(
+        result(
+            &fetch,
+            Some(reply::Result::Ok(Any {
+                type_url: profiles::PROFILES_TYPE.into(),
+                value: answer.encode_to_vec(),
+            }))
+        ),
+        Ok(Reply::Profiles(vec![Profile {
+            id: id(&ada),
+            username: "ada".into(),
+            display_name: "Ada Okafor".into(),
+        }]))
+    );
+}
+
+#[test]
+fn people_are_called_by_their_display_name_then_username() {
+    let p = |username: &str, display_name: &str| Profile {
+        id: "p".into(),
+        username: username.into(),
+        display_name: display_name.into(),
+    };
+    assert_eq!(p("ada", "Ada Okafor").name(), "Ada Okafor");
+    assert_eq!(p("ada", "  ").name(), "@ada");
+    assert_eq!(p("", "").name(), "Someone");
+}

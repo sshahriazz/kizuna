@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 9] = [
+pub const CLASSES: [(&str, Class); 11] = [
     (
         "gateway.ping",
         Class {
@@ -44,11 +44,28 @@ pub const CLASSES: [(&str, Class); 9] = [
             burst: 5,
         },
     ),
+    // Sending (slice 6.1). People rarely write more than one message a
+    // second; 5 a second goes well past that. The burst of 20 lets a paste
+    // of a few lines, or the client's offline outbox catching up after a
+    // reconnect, through at once. Each send is one transaction and a
+    // fan-out, so this also bounds what one session costs the database.
     (
         "messaging.send",
         Class {
             name: "send",
             per_second: 5,
+            burst: 20,
+        },
+    ),
+    // Choosing the live channels (slice 6.1): sent when a conversation
+    // opens or closes, so a burst of clicking through channels (10) and
+    // about one change every quarter second after it. Each checks `see`
+    // for up to SUBSCRIBE_MAX channels (cached decisions).
+    (
+        "messaging.subscribe",
+        Class {
+            name: "subscribe",
+            per_second: 4,
             burst: 10,
         },
     ),
@@ -105,6 +122,17 @@ pub const CLASSES: [(&str, Class); 9] = [
             name: "conversation",
             per_second: 2,
             burst: 10,
+        },
+    ),
+    // Who wrote what (slice 6.1): one batch of up to PROFILES_MAX ids per
+    // page of history the client hasn't met the authors of. Scrolling back
+    // quickly asks a few in a row (burst 20); one query each.
+    (
+        "identity.fetch_profiles",
+        Class {
+            name: "profiles",
+            per_second: 5,
+            burst: 20,
         },
     ),
     (
@@ -243,6 +271,10 @@ mod tests {
     fn classes_come_from_the_type_prefix() {
         assert_eq!(class_of("gateway.ping").name, "ping");
         assert_eq!(class_of("messaging.send").name, "send");
+        assert_eq!(class_of("messaging.send_message").name, "send");
+        assert_eq!(class_of("messaging.subscribe_channels").name, "subscribe");
+        assert_eq!(class_of("identity.fetch_profiles").name, "profiles");
+        assert_eq!(class_of("identity.fetch_sessions").name, "other");
         assert_eq!(class_of("search.messages").name, "search");
         assert_eq!(
             class_of("conversation.create_channel").name,

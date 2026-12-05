@@ -1047,7 +1047,7 @@ context = "messaging"
 slice = "6.1"
 idempotent = true
 protocol = true
-notes = "channel:{id} for open conversations plus an LRU of 20; the permission check happens at subscribe."
+notes = "The open conversations plus the 20 most recently opened (at most 24), replacing the session's set; see is checked at subscribe and again for every message delivered (6.1)."
 
 [[command]]
 name = "messaging.send_message"
@@ -1553,7 +1553,7 @@ context = "messaging"
 slice = "6.1"
 updates = "ChannelHead"
 protocol = true
-notes = "On ws:{id}:activity for unread without full fan-out, and implied by the heartbeat's head seqs (a lost last event is noticed)."
+notes = "For unread without full fan-out. 6.1 pushes it to the sessions of every member who can see the channel (the 5.1 audience); the ws:{id}:activity subscription replaces that once activity streams exist (2.4/8.3), and the heartbeat's head seqs imply it (a lost last event is noticed)."
 
 [[event]]
 name = "messaging.message_edited"
@@ -1723,9 +1723,10 @@ notes = "The resync of ADR 035, after Welcome{resync: true}. Off-screen channels
 [[query]]
 name = "identity.fetch_profiles"
 context = "identity"
-slice = "3.1"
+slice = "6.1"
 returns = ["Profile"]
 paging = "by ids (batch)"
+notes = "Up to 100 ids; only people who share a workspace with the asker (or the asker), others left out like unknown ids so ids can't be probed. Profiles only: username (empty until chosen) and display name. Built in 6.1 for message authors."
 
 [[query]]
 name = "identity.fetch_sessions"

@@ -25,11 +25,14 @@ kizuna-contract-identity = { path = "contracts/identity" }
 kizuna-contract-authz = { path = "contracts/authz" }
 kizuna-contract-directory = { path = "contracts/directory" }
 kizuna-contract-conversation = { path = "contracts/conversation" }
+kizuna-contract-messaging = { path = "contracts/messaging" }
 # ── server modules (bounded contexts; docs/02 §3)
 kizuna-module-identity = { path = "modules/identity" }
 kizuna-module-access = { path = "modules/access" }
 kizuna-module-conversation = { path = "modules/conversation" }
 kizuna-module-directory = { path = "modules/directory" }
+kizuna-module-crypto = { path = "modules/crypto" }
+kizuna-module-messaging = { path = "modules/messaging" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 # Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).
@@ -65,6 +68,9 @@ arboard = { version = "3.7", default-features = false }
 # ── UI: GPUI from Zed's current published prerelease line, pinned exactly (pre-1.0, API moves)
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
+# Local wall-clock times ("10:42") for messages (slice 6.1); GPUI already builds
+# it with `clock` (MIT/Apache-2.0).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # ── server runtime and infrastructure clients (TLS: rustls + aws-lc-rs everywhere)
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
@@ -75,6 +81,14 @@ sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio",
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 # SHA-256 and the CSPRNG for session tokens (already the TLS provider).
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+# Envelope encryption of stored content (slice 6.1, ADR 034): AES-256-GCM data
+# keys (RustCrypto; MIT/Apache-2.0), wiped from memory when dropped. Nonces and
+# keys come from aws-lc-rs's CSPRNG, so no getrandom feature here.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "zeroize"] }
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
+# `Bytes::from_owner`: a request body that wipes itself (crypto's Transit
+# client); already in the tree through hyper.
+bytes = "1"
 # No `nkeys` feature: it pulls ed25519-dalek 2 → curve25519-dalek 4 (RUSTSEC-2026-0620, not
 # exploitable on stable, but unused here). Re-add for NKey/JWT auth once ed25519-dalek supports
 # curve25519-dalek ≥ 5.1. `aws-lc-rs` instead of `ring`: one TLS crypto backend everywhere.
@@ -124,6 +138,9 @@ opentelemetry-otlp = { version = "0.33", default-features = false, features = ["
 tracing-opentelemetry = { version = "0.34", default-features = false }
 opentelemetry-appender-tracing = { version = "0.33", default-features = false }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# Latency percentiles in `loadgen` (slice 6.1; MIT/Apache-2.0). No serialisation,
+# compression or sync features: plain in-memory histograms only.
+hdrhistogram = { version = "7", default-features = false }
 base64 = "0.23"
 
 # ── client networking (blocking, off the UI thread)

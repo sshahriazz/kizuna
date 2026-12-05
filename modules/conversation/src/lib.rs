@@ -12,7 +12,8 @@
 //!   5.1); [`Conversation::categories`] and [`Conversation::channels`] list
 //!   them in order.
 //! - [`Conversation::names`] names channels for the workspace list;
-//!   [`Conversation::facts`] gives the reconcile each channel's workspace.
+//!   [`Conversation::facts`] gives the reconcile each channel's workspace;
+//!   [`Conversation::workspaces_of`] says where channels are (slice 6.1).
 //!
 //! Who can see or post in a channel isn't stored here: it is the channel's
 //! access list (access). Who may create one is the app's to check. Queries
@@ -423,6 +424,26 @@ impl Conversation {
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(|r| (r.id, r.name)).collect())
+    }
+
+    /// The workspace of each of `channels` that exists and isn't archived
+    /// (slice 6.1: whose access to check, whose data key). Others are left
+    /// out.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn workspaces_of(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Uuid>, Error> {
+        if channels.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT id, workspace_id AS "workspace_id!" FROM conversation.channels
+               WHERE id = ANY($1) AND archived_at IS NULL AND workspace_id IS NOT NULL"#,
+            channels
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|r| (r.id, r.workspace_id)).collect())
     }
 
     /// The channels of `workspace` and their relationships (each channel's

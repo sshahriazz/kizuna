@@ -9,7 +9,8 @@
 //! - [`Directory::facts`] reads owners and members back for the reconcile.
 //! - [`Directory::membership`] and [`Directory::members`] answer who is in
 //!   a workspace (slice 5.1: who may fetch its channels, and who hears a
-//!   new one).
+//!   new one); [`Directory::co_members`] who shares one with someone
+//!   (slice 6.1: whose profiles they may see).
 //!
 //! A workspace's settings (`directory.workspaces.settings`, JSONB) hold
 //! `default_channel_id`, and from slice 5.1 `visibility` and
@@ -272,6 +273,58 @@ impl Directory {
         )
         .fetch_all(&self.pool)
         .await?)
+    }
+
+    /// Which of `people` are active members of `workspace` (slice 6.1: who
+    /// of those connected may hear a channel's messages).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn members_among(
+        &self,
+        workspace: Uuid,
+        people: &[Uuid],
+    ) -> Result<Vec<Uuid>, Error> {
+        if people.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_scalar!(
+            "SELECT principal_id FROM directory.members
+             WHERE workspace_id = $1 AND status = 'active' AND principal_id = ANY($2)
+             ORDER BY principal_id",
+            workspace,
+            people
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Which of `people` share at least one workspace with `principal`
+    /// (both active members, the workspace not deleted), and `principal`
+    /// itself if asked: whose profile they may see (slice 6.1).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn co_members(&self, principal: Uuid, people: &[Uuid]) -> Result<Vec<Uuid>, Error> {
+        if people.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_scalar!(
+            r#"SELECT DISTINCT o.principal_id
+               FROM directory.members m
+               JOIN directory.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL
+               JOIN directory.members o ON o.workspace_id = m.workspace_id AND o.status = 'active'
+               WHERE m.principal_id = $1 AND m.status = 'active' AND o.principal_id = ANY($2)"#,
+            principal,
+            people
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .chain(people.contains(&principal).then_some(principal))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect())
     }
 
     /// Every workspace (not deleted) and its kind, oldest first: for

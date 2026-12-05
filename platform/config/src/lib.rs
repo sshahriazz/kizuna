@@ -341,6 +341,12 @@ pub struct OpenBaoConfig {
     /// Paths under the mount read at startup (e.g. `dev/app/infra`). Empty = OpenBao
     /// is not used as a secrets source.
     pub kv_paths: Vec<String>,
+    /// The Transit key that wraps the data keys of stored content (slice 6.1,
+    /// ADR 034): `kizuna-<env>-kek`. `None`: messages can't be sent.
+    pub transit_key: Option<String>,
+    /// The AppRole the server logs in with (KV at startup, Transit while it
+    /// runs); `None` when neither is configured or no credentials were found.
+    pub approle: Option<AppRole>,
 }
 
 #[derive(Debug, Clone)]
@@ -466,6 +472,8 @@ struct RawOpenBao {
     kv_mount: String,
     #[serde(default)]
     kv_paths: Vec<String>,
+    /// The Transit key for data keys (`kizuna-<env>-kek`); unset, no sending.
+    transit_key: Option<String>,
     /// AppRole JSON (`role_id`, `secret_id`) in the secrets dir, for dev machines.
     /// Containers use `OPENBAO_ROLE_ID` / `OPENBAO_SECRET_ID` instead.
     approle_file: Option<String>,
@@ -473,6 +481,21 @@ struct RawOpenBao {
 
 fn default_kv_mount() -> String {
     "kizuna".to_owned()
+}
+
+/// A Transit key name as OpenBao takes it in a path; blank means none.
+fn transit_key(raw: Option<String>) -> Result<Option<String>> {
+    let Some(name) = raw.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()) else {
+        return Ok(None);
+    };
+    if name.len() > 64
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+    {
+        bail!("[openbao] transit_key must be 1-64 chars of a-z, 0-9, '-' or '_' (got {name:?})");
+    }
+    Ok(Some(name))
 }
 
 #[derive(Deserialize)]
@@ -767,10 +790,30 @@ impl Config {
         let dir = expand_home(&raw.secrets.dir);
         let mut secrets = SecretSource::from_dir(&dir)?;
         let mut warnings = Vec::new();
-        if !raw.openbao.kv_paths.is_empty() {
-            match Self::read_openbao(&raw.openbao, &dir, &secrets) {
+        let dev = raw.deployment.mode == DeploymentMode::Dev;
+        let mut approle = None;
+        if !raw.openbao.kv_paths.is_empty() || raw.openbao.transit_key.is_some() {
+            match Self::approle(&raw.openbao, &dir, &secrets) {
+                Ok(found) => approle = Some(found),
+                Err(err) if dev => warnings.push(format!(
+                    "no OpenBao AppRole: secrets come from the secrets dir and messages can't be sent: {err:#}"
+                )),
+                Err(err) => return Err(err.context("prod mode needs OpenBao's AppRole")),
+            }
+        }
+        if let Some(approle) = approle
+            .as_ref()
+            .filter(|_| !raw.openbao.kv_paths.is_empty())
+        {
+            match openbao::fetch_kv(
+                &raw.openbao.url,
+                &raw.openbao.kv_mount,
+                &raw.openbao.kv_paths,
+                approle,
+                OPENBAO_TIMEOUT,
+            ) {
                 Ok(values) => secrets = secrets.with_openbao(values),
-                Err(err) if raw.deployment.mode == DeploymentMode::Dev => warnings.push(format!(
+                Err(err) if dev => warnings.push(format!(
                     "OpenBao secrets unavailable, using the secrets dir instead: {err:#}"
                 )),
                 Err(err) => {
@@ -779,65 +822,59 @@ impl Config {
             }
         }
         let mut config = Self::resolve(raw, &secrets)?;
+        config.openbao.approle = approle;
         config.warnings.extend(warnings);
         Ok(config)
     }
 
-    fn read_openbao(
-        raw: &RawOpenBao,
-        secrets_dir: &Path,
-        secrets: &SecretSource,
-    ) -> Result<HashMap<String, String>> {
-        let approle = match (
-            std::env::var(OPENBAO_ROLE_ID_ENV)
-                .ok()
-                .filter(|v| !v.is_empty()),
-            std::env::var(OPENBAO_SECRET_ID_ENV)
-                .ok()
-                .filter(|v| !v.is_empty()),
-        ) {
-            (Some(role_id), Some(secret_id)) => {
-                secrets
-                    .origins
-                    .borrow_mut()
-                    .insert(OPENBAO_SECRET_ID_ENV.to_owned(), SecretOrigin::Env);
-                AppRole {
-                    role_id: Secret(role_id),
-                    secret_id: Secret(secret_id),
+    /// The AppRole credentials: `OPENBAO_ROLE_ID` and `OPENBAO_SECRET_ID`,
+    /// else `[openbao] approle_file` in the secrets dir.
+    fn approle(raw: &RawOpenBao, secrets_dir: &Path, secrets: &SecretSource) -> Result<AppRole> {
+        Ok(
+            match (
+                std::env::var(OPENBAO_ROLE_ID_ENV)
+                    .ok()
+                    .filter(|v| !v.is_empty()),
+                std::env::var(OPENBAO_SECRET_ID_ENV)
+                    .ok()
+                    .filter(|v| !v.is_empty()),
+            ) {
+                (Some(role_id), Some(secret_id)) => {
+                    secrets
+                        .origins
+                        .borrow_mut()
+                        .insert(OPENBAO_SECRET_ID_ENV.to_owned(), SecretOrigin::Env);
+                    AppRole {
+                        role_id: Secret(role_id),
+                        secret_id: Secret(secret_id),
+                    }
                 }
-            }
-            _ => {
-                let file = raw.approle_file.as_deref().context(
+                _ => {
+                    let file = raw.approle_file.as_deref().context(
                     "no AppRole credentials: set OPENBAO_ROLE_ID and OPENBAO_SECRET_ID, or [openbao] approle_file",
                 )?;
-                let path = secrets_dir.join(expand_home(file));
-                let json: serde_json::Value = serde_json::from_str(
-                    &std::fs::read_to_string(&path)
-                        .with_context(|| format!("reading {}", path.display()))?,
-                )
-                .with_context(|| format!("parsing {}", path.display()))?;
-                let field = |key: &str| {
-                    json[key]
-                        .as_str()
-                        .map(Secret::new)
-                        .with_context(|| format!("{} has no `{key}`", path.display()))
-                };
-                secrets
-                    .origins
-                    .borrow_mut()
-                    .insert("OPENBAO_APPROLE".to_owned(), SecretOrigin::File);
-                AppRole {
-                    role_id: field("role_id")?,
-                    secret_id: field("secret_id")?,
+                    let path = secrets_dir.join(expand_home(file));
+                    let json: serde_json::Value = serde_json::from_str(
+                        &std::fs::read_to_string(&path)
+                            .with_context(|| format!("reading {}", path.display()))?,
+                    )
+                    .with_context(|| format!("parsing {}", path.display()))?;
+                    let field = |key: &str| {
+                        json[key]
+                            .as_str()
+                            .map(Secret::new)
+                            .with_context(|| format!("{} has no `{key}`", path.display()))
+                    };
+                    secrets
+                        .origins
+                        .borrow_mut()
+                        .insert("OPENBAO_APPROLE".to_owned(), SecretOrigin::File);
+                    AppRole {
+                        role_id: field("role_id")?,
+                        secret_id: field("secret_id")?,
+                    }
                 }
-            }
-        };
-        openbao::fetch_kv(
-            &raw.url,
-            &raw.kv_mount,
-            &raw.kv_paths,
-            &approle,
-            OPENBAO_TIMEOUT,
+            },
         )
     }
 
@@ -1017,6 +1054,8 @@ impl Config {
                 url: raw.openbao.url,
                 kv_mount: raw.openbao.kv_mount,
                 kv_paths: raw.openbao.kv_paths,
+                transit_key: transit_key(raw.openbao.transit_key)?,
+                approle: None,
             },
             s3: S3Config {
                 endpoint: raw.s3.endpoint,
@@ -1225,6 +1264,27 @@ mod tests {
             .map(|(k, v)| (k.to_owned(), v.to_owned()))
             .collect(),
         )
+    }
+
+    #[test]
+    fn the_transit_key_is_optional_and_checked() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.openbao.transit_key, None, "no key: no sending");
+        assert!(c.openbao.approle.is_none());
+        let with = |key: &str| {
+            SAMPLE.replace(
+                "url = \"https://vault.example\"",
+                &format!("url = \"https://vault.example\"\ntransit_key = {key:?}"),
+            )
+        };
+        let c = Config::from_str_with(&with(" kizuna-dev-kek "), &secrets()).unwrap();
+        assert_eq!(c.openbao.transit_key.as_deref(), Some("kizuna-dev-kek"));
+        let c = Config::from_str_with(&with(""), &secrets()).unwrap();
+        assert_eq!(c.openbao.transit_key, None, "blank: none");
+        for bad in ["Kizuna", "a/b", "../kek"] {
+            let err = Config::from_str_with(&with(bad), &secrets()).unwrap_err();
+            assert!(err.to_string().contains("transit_key"), "{bad}: {err}");
+        }
     }
 
     #[test]

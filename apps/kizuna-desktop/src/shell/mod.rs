@@ -42,6 +42,7 @@ pub use pages::PageKind;
 mod people;
 mod rail;
 mod server_channels;
+mod server_messages;
 mod sidebar;
 mod status_bar;
 mod views;
@@ -343,6 +344,8 @@ pub struct ShellView {
     server: server_channels::ServerChannels,
     /// A real workspace's "Invite people" (under its empty channel).
     server_invite: FocusHandle,
+    /// Real channels' message lists and composers.
+    server_messages: server_messages::ServerMessages,
     rail: RovingList,
     workspace: SharedString,
     add_workspace: FocusHandle,
@@ -512,6 +515,12 @@ impl ShellView {
         // The status bar shows the connection: draw again when it changes.
         if let Some(session) = kizuna_session::session(cx) {
             subscriptions.push(cx.observe(&session, |_, _, cx| cx.notify()));
+            // Real channels' messages and their authors' names.
+            subscriptions.push(
+                cx.subscribe(&session, |view, _, e: &kizuna_session::SessionEvent, cx| {
+                    view.server_session_event(e, cx)
+                }),
+            );
         }
         // The rail follows the person's workspaces on the server.
         subscriptions.extend(workspaces::follow(cx));
@@ -525,6 +534,7 @@ impl ShellView {
             chose_workspace: false,
             server: server_channels::ServerChannels::default(),
             server_invite: stop(cx),
+            server_messages: server_messages::ServerMessages::default(),
             rail,
             workspace,
             add_workspace: stop(cx),
@@ -1254,7 +1264,7 @@ impl Render for ShellView {
         if let Some(page) = self.render_page(cx) {
             row = row.child(page);
         } else if let Some(open) = self.server_workspace(cx) {
-            row = row.child(self.render_server_workspace(&open, &theme, cx));
+            row = row.child(self.render_server_workspace(&open, &theme, window, cx));
         } else {
             row = self.panes(row, arrangement, &theme, window, cx);
         }

@@ -37,24 +37,35 @@
 //!   again whenever a signed-in connection opens and kept up to date by the
 //!   replies and the server's pushes ([`SessionEvent::Workspaces`],
 //!   [`SessionEvent::Channels`]).
+//! - **Messages and people** (live, signed in; slice 6.1): the open
+//!   channel and the recently opened ones are subscribed to
+//!   ([`Session::open_channel`]), again on every signed-in connection;
+//!   their messages arrive live into [`Session::messages`]
+//!   ([`SessionEvent::Messages`]); [`Session::send_message`] posts. The
+//!   authors are fetched in batches as they first appear
+//!   ([`Session::people`], [`SessionEvent::People`]).
 
 mod channel_store;
+mod message_store;
+mod people_store;
 mod workspaces;
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 pub use channel_store::Channels;
+pub use message_store::{Messages, RECENT};
+pub use people_store::People;
 pub use workspaces::Workspaces;
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
-    Backend, BackendError, Category, Channel, ChannelKind, ChannelList, ChannelRef, Command,
-    CommandId, DeviceSession, Event, HybridBackend, Invite, LiveBackend, MockBackend, Network,
-    Platform, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason, Simulation, Status,
-    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
-    invite_defaults, invites,
+    Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
+    ChatMessage, Command, CommandId, DeviceSession, Event, HybridBackend, Invite, LiveBackend,
+    MessageKind, MockBackend, Network, Platform, Profile, Push, Reply, RevokeTarget, SOMEONE,
+    ServerInfo, SignedOutReason, Simulation, Status, Workspace, WorkspaceChannels, WorkspaceKind,
+    WorkspacePolicy, WorkspaceVisibility, channels, invite_defaults, invites, messages, profiles,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
@@ -88,6 +99,15 @@ pub enum SessionEvent {
     /// `workspace`'s channels or categories changed (loaded, failed, one
     /// made or pushed, or forgotten): [`Session::channels`].
     Channels { workspace: String },
+    /// Messages arrived in `channel` (`added`: their ids, in the order
+    /// they came), or it was forgotten (`added` empty):
+    /// [`Session::messages`].
+    Messages { channel: String, added: Vec<String> },
+    /// `channel`'s head moved: [`Messages::head`].
+    ChannelHead { channel: String },
+    /// Someone's name arrived, or stopped being on its way:
+    /// [`Session::people`].
+    People,
 }
 
 /// Something screen readers should hear now.
@@ -140,6 +160,10 @@ pub struct Session {
     workspaces: Workspaces,
     /// Each opened workspace's channels and categories.
     channels: Channels,
+    /// Messages received live, subscriptions and channel heads.
+    messages: Messages,
+    /// Who the authors are.
+    people: People,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -185,11 +209,12 @@ pub fn init_live(
     )?;
     let session = init(Box::new(HybridBackend::new(live)), cx);
     let token = account.as_ref().map(|a| a.token.clone());
-    session.update(cx, |s, _| {
+    session.update(cx, |s, cx| {
         s.live = true;
         s.base_url = Some(base_url.clone());
         s.vault = Some(vault);
         s.account = account;
+        s.sync_me(cx);
     });
     find_identity_host(&session, base_url.clone(), cx);
     if let Some(token) = token {
@@ -258,7 +283,7 @@ pub fn init_as_server_at(
     cx: &mut App,
 ) -> Entity<Session> {
     let session = init(backend, cx);
-    session.update(cx, |s, _| {
+    session.update(cx, |s, cx| {
         s.live = true;
         s.base_url = Some(base_url.to_owned());
         s.account = Some(StoredSession {
@@ -272,6 +297,7 @@ pub fn init_as_server_at(
                 display_name: "Ada".into(),
             },
         });
+        s.sync_me(cx);
     });
     session
 }
@@ -322,6 +348,143 @@ impl Session {
             identity_host: None,
             workspaces: Workspaces::default(),
             channels: Channels::default(),
+            messages: Messages::default(),
+            people: People::default(),
+        }
+    }
+
+    /// Messages received live since the app opened, per channel; the
+    /// subscriptions; channel heads.
+    #[must_use]
+    pub fn messages(&self) -> &Messages {
+        &self.messages
+    }
+
+    /// Who people are: the signed-in person and the authors seen so far.
+    #[must_use]
+    pub fn people(&self) -> &People {
+        &self.people
+    }
+
+    /// `channel` is open: it (and the [`RECENT`] most recently opened) is
+    /// subscribed to, so its messages arrive live. Call it whenever a
+    /// channel shows; nothing is sent unless the set changes.
+    pub fn open_channel(&mut self, channel: impl Into<String>, cx: &mut Context<Self>) {
+        if self.messages.opened(&channel.into()) && self.status.is_connected() {
+            self.subscribe(cx.background_executor().now());
+            self.pump(cx);
+        }
+    }
+
+    /// Posts `text` in `channel` of `workspace`; the answer is the message
+    /// (in [`Session::messages`] too), or why not, in words for people:
+    /// the body rule ([`messages::body`]) and posting rights (when the
+    /// channel is known) are checked here first, then by the server.
+    pub fn send_message(
+        &mut self,
+        workspace: &str,
+        channel: &str,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<ChatMessage, BackendError>> {
+        let refuse = |why: &str| Task::ready(Err(BackendError::Server(why.to_owned())));
+        let text = match messages::body(text) {
+            Ok(text) => text,
+            Err(why) => return refuse(why),
+        };
+        let known = self
+            .channels
+            .get(workspace)
+            .and_then(|l| l.channel(channel));
+        if known.is_some_and(|c| !c.can_post) {
+            return refuse(messages::CANNOT_POST);
+        }
+        let author = self.me_id().unwrap_or_default();
+        let (done, answer) = tokio::sync::oneshot::channel();
+        let now = cx.background_executor().now();
+        let id = self.backend.send(
+            Command::SendMessage {
+                channel: channel.to_owned(),
+                text: text.clone(),
+            },
+            now,
+        );
+        self.pending.insert(id);
+        self.messages.asked_send(
+            id,
+            message_store::Outgoing {
+                channel: channel.to_owned(),
+                text,
+                author,
+                done,
+            },
+        );
+        self.pump(cx);
+        cx.notify();
+        cx.background_executor().spawn(async move {
+            answer.await.unwrap_or_else(|_| {
+                Err(BackendError::Server(
+                    "The message couldn't be sent.".to_owned(),
+                ))
+            })
+        })
+    }
+
+    /// The signed-in person's id (live).
+    fn me_id(&self) -> Option<String> {
+        self.account
+            .as_ref()
+            .map(|a| a.principal.id.clone())
+            .or_else(|| self.server.as_ref().and_then(|s| s.principal_id.clone()))
+    }
+
+    /// The people store's idea of who is signed in follows the account.
+    fn sync_me(&mut self, cx: &mut Context<Self>) {
+        let me = self.account.as_ref().map(|a| Profile {
+            id: a.principal.id.clone(),
+            username: a.principal.username.clone(),
+            display_name: a.principal.display_name.clone(),
+        });
+        if self.people.set_me(me) {
+            cx.emit(SessionEvent::People);
+        }
+    }
+
+    /// Sends `messaging.subscribe_channels` for the channels wanted, when
+    /// there is someone to subscribe (live and signed in); the caller
+    /// pumps.
+    fn subscribe(&mut self, now: Instant) {
+        let channels = self.messages.wanted();
+        if !self.live || self.account.is_none() || channels.is_empty() {
+            return;
+        }
+        let id = self
+            .backend
+            .send(Command::SubscribeChannels { channels }, now);
+        self.pending.insert(id);
+        self.messages.asked_subscribe(id);
+    }
+
+    /// After applying what arrived: tells views which channels have new
+    /// messages (once per channel), and asks for the authors not known.
+    fn settle_stores(&mut self, now: Instant, cx: &mut Context<Self>) {
+        for (channel, added) in self.messages.take_added() {
+            for id in &added {
+                if let Some(m) = self.messages.get(&channel).iter().find(|m| m.id == *id) {
+                    self.people.want(&m.author_id);
+                }
+            }
+            cx.emit(SessionEvent::Messages { channel, added });
+        }
+        for channel in self.messages.take_heads() {
+            cx.emit(SessionEvent::ChannelHead { channel });
+        }
+        for ids in self.people.take_batches() {
+            let id = self
+                .backend
+                .send(Command::FetchProfiles { ids: ids.clone() }, now);
+            self.pending.insert(id);
+            self.people.asked(id, ids);
         }
     }
 
@@ -541,6 +704,14 @@ impl Session {
         for workspace in self.channels.clear() {
             cx.emit(SessionEvent::Channels { workspace });
         }
+        for channel in self.messages.clear() {
+            cx.emit(SessionEvent::Messages {
+                channel,
+                added: Vec::new(),
+            });
+        }
+        self.people.clear();
+        cx.emit(SessionEvent::People);
     }
 
     /// Where people sign in to this server (live, once known).
@@ -584,6 +755,7 @@ impl Session {
         };
         self.backend.set_session(Some(account.token.clone()));
         self.account = Some(account);
+        self.sync_me(cx);
         // Fetched again once the connection opens as this person.
         self.forget_workspaces(cx);
         self.pump(cx);
@@ -602,6 +774,7 @@ impl Session {
             if let (Some(vault), Some(base)) = (&self.vault, &self.base_url) {
                 let _ = vault.save(base, account);
             }
+            self.sync_me(cx);
             cx.notify();
         }
     }
@@ -622,6 +795,7 @@ impl Session {
                 .detach();
         }
         self.backend.set_session(None);
+        self.sync_me(cx);
         self.forget_workspaces(cx);
         self.pump(cx);
         cx.notify();
@@ -744,6 +918,7 @@ impl Session {
         for event in self.backend.poll(now) {
             self.apply(event, cx);
         }
+        self.settle_stores(now, cx);
         self.driver = self.backend.next_wake().map(|at| {
             let wait = at.saturating_duration_since(now);
             cx.spawn(async move |this, cx| {
@@ -771,6 +946,10 @@ impl Session {
                 if let Some(workspace) = self.channels.replied(*id, result) {
                     cx.emit(SessionEvent::Channels { workspace });
                 }
+                self.messages.replied(*id, result);
+                if self.people.replied(*id, result) {
+                    cx.emit(SessionEvent::People);
+                }
             }
             Event::Welcome(info) => {
                 self.server = Some(info.clone());
@@ -783,6 +962,20 @@ impl Session {
                     for workspace in asked {
                         self.ask_channels(&workspace, now);
                     }
+                    // Live again for what was open, and those not known
+                    // are asked for again.
+                    self.subscribe(now);
+                    self.people.forget_unknown();
+                    let authors: Vec<String> = self
+                        .messages
+                        .wanted()
+                        .iter()
+                        .flat_map(|c| self.messages.get(c))
+                        .map(|m| m.author_id.clone())
+                        .collect();
+                    for author in authors {
+                        self.people.want(&author);
+                    }
                 }
             }
             Event::Pushed(push) => {
@@ -792,6 +985,7 @@ impl Session {
                 if let Some(workspace) = self.channels.pushed(push) {
                     cx.emit(SessionEvent::Channels { workspace });
                 }
+                self.messages.pushed(push);
             }
             Event::UpdateRequired { .. } => {}
             // Signed out here already (the old connection heard it late).
@@ -799,6 +993,7 @@ impl Session {
             Event::SignedOut(_) => {
                 // The connection already went on signed out.
                 self.account = None;
+                self.sync_me(cx);
                 self.forget_workspaces(cx);
                 if let (Some(vault), Some(base)) = (&self.vault, &self.base_url) {
                     let _ = vault.delete(base);

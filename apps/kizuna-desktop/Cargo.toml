@@ -20,6 +20,8 @@ dev-tools = ["dep:kizuna-ui-gallery"]
 [dependencies]
 # Reads and writes HTML on the clipboard, so formatted text pastes formatted (slice 1.4).
 arboard.workspace = true
+# Messages' local times (slice 6.1).
+chrono.workspace = true
 # licenses.json is stored deflated (build.rs): 485 KB → 40 KB.
 flate2.workspace = true
 gpui.workspace = true

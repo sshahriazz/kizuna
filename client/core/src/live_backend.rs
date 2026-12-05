@@ -42,13 +42,15 @@ use tokio_tungstenite::tungstenite::{self, Message};
 
 use kizuna_contract_conversation as conversation;
 use kizuna_contract_directory as directory;
+use kizuna_contract_identity::profiles;
 use kizuna_contract_identity::sessions::{self, Message as _};
+use kizuna_contract_messaging as messaging;
 
 use crate::backend::{
-    Backend, BackendError, Category, Channel, ChannelKind, ChannelList, ChannelRef, Command,
-    CommandId, DeviceSession, Event, Invite, Push, Reply, RevokeTarget, ServerInfo,
-    SignedOutReason, Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy,
-    WorkspaceVisibility,
+    Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
+    ChatMessage, Command, CommandId, DeviceSession, Event, Invite, MessageKind, Profile, Push,
+    Reply, RevokeTarget, ServerInfo, SignedOutReason, Status, Workspace, WorkspaceChannels,
+    WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
@@ -669,6 +671,31 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             }
             .encode_to_vec(),
         ),
+        Command::SubscribeChannels { channels } => (
+            messaging::SUBSCRIBE_CHANNELS,
+            messaging::SubscribeChannels {
+                channel_ids: channels
+                    .iter()
+                    .map(|c| uuid_bytes(c).unwrap_or_default())
+                    .collect(),
+            }
+            .encode_to_vec(),
+        ),
+        Command::SendMessage { channel, text } => (
+            messaging::SEND_MESSAGE,
+            messaging::SendMessage {
+                channel_id: uuid_bytes(channel).unwrap_or_default(),
+                body: Some(messaging::Body { text: text.clone() }),
+            }
+            .encode_to_vec(),
+        ),
+        Command::FetchProfiles { ids } => (
+            profiles::FETCH_PROFILES,
+            profiles::FetchProfiles {
+                principal_ids: ids.iter().filter_map(|id| uuid_bytes(id)).collect(),
+            }
+            .encode_to_vec(),
+        ),
     };
     frame(Body::Command(kizuna_contract_envelope::Command {
         req_id,
@@ -790,6 +817,48 @@ fn workspace_channels(list: conversation::Channels) -> Option<WorkspaceChannels>
     Some(out)
 }
 
+/// A message as the app keeps it; `None` for one this build doesn't know
+/// how to show (a kind or system event from a newer server), or without
+/// its ids.
+fn chat_message(m: messaging::ChatMessage) -> Option<ChatMessage> {
+    let kind = match m.kind() {
+        messaging::MessageKind::Default => MessageKind::Text(m.body?.text),
+        messaging::MessageKind::System => match m.system?.event? {
+            messaging::system_event::Event::Joined(_) => MessageKind::Joined,
+        },
+        messaging::MessageKind::Unspecified => return None,
+    };
+    Some(ChatMessage {
+        channel_id: uuid_text(&m.channel_id)?,
+        id: uuid_text(&m.id)?,
+        seq: m.seq,
+        author_id: uuid_text(&m.author_id)?,
+        kind,
+        created_at_ms: m.created_at_ms,
+    })
+}
+
+/// A channel head as the app keeps it.
+fn channel_head(h: messaging::ChannelHeadAdvanced) -> Option<ChannelHead> {
+    Some(ChannelHead {
+        workspace_id: uuid_text(&h.workspace_id)?,
+        channel_id: uuid_text(&h.channel_id)?,
+        last_seq: h.last_seq,
+        last_message_seq: h.last_message_seq,
+        last_message_id: uuid_text(&h.last_message_id),
+        last_message_at_ms: h.last_message_at_ms,
+    })
+}
+
+/// A profile as the app keeps it.
+fn profile(p: profiles::Profile) -> Option<Profile> {
+    Some(Profile {
+        id: uuid_text(&p.principal_id)?,
+        username: p.username,
+        display_name: p.display_name,
+    })
+}
+
 /// The app's answer to `command` from the server's.
 fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, BackendError> {
     match answer {
@@ -890,6 +959,37 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .ok_or_else(not_understood)?;
                 Ok(Reply::CategoryCreated(made))
             }
+            Command::SubscribeChannels { .. } => {
+                let done = (any.type_url == messaging::SUBSCRIBED_TYPE)
+                    .then(|| messaging::Subscribed::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                let ids = |list: Vec<Vec<u8>>| list.iter().filter_map(|b| uuid_text(b)).collect();
+                Ok(Reply::Subscribed {
+                    channels: ids(done.channel_ids),
+                    refused: ids(done.refused),
+                })
+            }
+            Command::SendMessage { .. } => {
+                let sent = (any.type_url == messaging::MESSAGE_SENT_TYPE)
+                    .then(|| messaging::MessageSent::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::MessageSent {
+                    id: uuid_text(&sent.id).ok_or_else(not_understood)?,
+                    seq: sent.seq,
+                    created_at_ms: sent.created_at_ms,
+                })
+            }
+            Command::FetchProfiles { .. } => {
+                let list = (any.type_url == profiles::PROFILES_TYPE)
+                    .then(|| profiles::Profiles::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::Profiles(
+                    list.profiles.into_iter().filter_map(profile).collect(),
+                ))
+            }
         },
         Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {
             Err(BackendError::RateLimited {
@@ -937,6 +1037,15 @@ fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
             .category
             .and_then(category)
             .map(Push::CategoryCreated),
+        messaging::MESSAGE_POSTED => messaging::MessagePosted::decode(payload)
+            .ok()?
+            .message
+            .and_then(chat_message)
+            .map(Push::MessagePosted),
+        messaging::CHANNEL_HEAD_ADVANCED => messaging::ChannelHeadAdvanced::decode(payload)
+            .ok()
+            .and_then(channel_head)
+            .map(Push::ChannelHeadAdvanced),
         _ => None,
     }
 }

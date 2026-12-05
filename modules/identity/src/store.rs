@@ -4,6 +4,7 @@
 //! workspace's `.sqlx/`; `cargo xtask sqlx-prepare` refreshes it); times
 //! come from the database's clock.
 
+use kizuna_contract_identity::profiles::Profile;
 use kizuna_contract_identity::sessions::{Platform, Session};
 use kizuna_contract_identity::{
     DeviceInfo, Principal, check_username, propose_username, with_suffix,
@@ -369,6 +370,40 @@ impl Store {
             username_confirmed: row.confirmed,
             display_name: row.display_name,
         }))
+    }
+
+    /// The profiles of `ids` that exist and aren't erased, in no order
+    /// (slice 6.1, `identity.fetch_profiles`; who may see them is the
+    /// caller's to check). The username is empty until confirmed.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn profiles(&self, ids: &[Uuid]) -> Result<Vec<Profile>, Error> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT p.id, p.username, p.username_confirmed_at IS NOT NULL AS "confirmed!",
+                      f.display_name
+               FROM identity.principals p JOIN identity.profiles f ON f.principal_id = p.id
+               WHERE p.id = ANY($1) AND p.status <> 'erased'"#,
+            ids,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Profile {
+                principal_id: r.id.as_bytes().to_vec(),
+                username: if r.confirmed {
+                    r.username
+                } else {
+                    String::new()
+                },
+                display_name: r.display_name,
+            })
+            .collect())
     }
 
     /// Keeps `username` for good (once, right after the first sign-in).

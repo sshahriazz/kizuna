@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crypto.data_keys\n               (id, scope, workspace_id, principal_id, wrapped_dek, kek_name, kek_version)\n             VALUES ($1, $2, nullif($3, '00000000-0000-0000-0000-000000000000'::uuid),\n                     nullif($4, '00000000-0000-0000-0000-000000000000'::uuid), $5, $6, $7)\n             ON CONFLICT DO NOTHING\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "crypto.data_keys",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f0b35418f3a8aa1957e3d4cd74600217d66f2643e4fe601b0c50546f51c2f075"
+}

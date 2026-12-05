@@ -75,6 +75,11 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   category's + creates a channel right in it, and the channel header shows
   the topic and how many members can see it. New channels appear for
   everyone at once.
+- Send and receive messages in your real workspaces. Type in the channel
+  and press Enter (Shift-Enter for a new line); everyone in the channel
+  sees it at once, in the same order, with your name. When someone joins
+  by invite, #general says so. Messages are stored encrypted. Earlier
+  messages (history) come next.
 - Anyone who signs up can now create their own workspace and owns it;
   servers can still limit this to admins.
 

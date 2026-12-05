@@ -355,13 +355,14 @@ fn report(result: Result<String>, ok: &mut bool) {
 mod tests {
     use super::*;
 
-    /// The metric streams the kernel, the gateway and access export
-    /// (OpenObserve turns `.` into `_`).
+    /// The metric streams the kernel, the gateway, access and crypto
+    /// export (OpenObserve turns `.` into `_`).
     fn kernel_streams() -> Vec<String> {
         kizuna_kernel::METRICS
             .iter()
             .chain(crate::gateway::metrics::METRICS.iter())
             .chain(kizuna_module_access::METRICS.iter())
+            .chain(kizuna_module_crypto::METRICS.iter())
             .map(|m| m.replace('.', "_"))
             .collect()
     }

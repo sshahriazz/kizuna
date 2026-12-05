@@ -326,14 +326,19 @@ fn describe_config(config: &Config) -> String {
     );
     let _ = writeln!(
         out,
-        "openbao      {} (kv {}: {})",
+        "openbao      {} (kv {}: {}; transit {})",
         config.openbao.url,
         config.openbao.kv_mount,
         if config.openbao.kv_paths.is_empty() {
             "not used".to_owned()
         } else {
             config.openbao.kv_paths.join(", ")
-        }
+        },
+        config
+            .openbao
+            .transit_key
+            .as_deref()
+            .unwrap_or("not set: no sending")
     );
     let _ = writeln!(out, "secrets      (name ← source; values never shown)");
     for (name, origin) in &config.secret_origins {
@@ -503,6 +508,40 @@ impl LongLived for RecheckLoop {
     }
 }
 
+/// The data keys of stored content (ADR 034), wrapped by OpenBao Transit
+/// with the server's AppRole. Without a Transit key or the AppRole this
+/// server refuses to send messages (said here, at startup): stored content
+/// is never written in the clear.
+fn keys(config: &Config, pool: sqlx::PgPool) -> Option<kizuna_module_crypto::Keys> {
+    use kizuna_module_crypto::{KeyCacheConfig, Keys, Transit, TransitConfig};
+    let (Some(key), Some(approle)) = (&config.openbao.transit_key, &config.openbao.approle) else {
+        tracing::warn!(
+            "no [openbao] transit_key, or no AppRole to use it: this server refuses to send messages"
+        );
+        return None;
+    };
+    let transit = Transit::new(TransitConfig {
+        url: config.openbao.url.clone(),
+        key: key.clone(),
+        role_id: zeroize::Zeroizing::new(approle.role_id.expose().to_owned()),
+        secret_id: zeroize::Zeroizing::new(approle.secret_id.expose().to_owned()),
+    });
+    match transit {
+        Ok(transit) => {
+            tracing::info!(key = %key, "messages are sealed with data keys wrapped by OpenBao Transit");
+            Some(Keys::new(
+                pool,
+                std::sync::Arc::new(transit),
+                KeyCacheConfig::default(),
+            ))
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "OpenBao Transit unusable: this server refuses to send messages");
+            None
+        }
+    }
+}
+
 /// Start order (docs/02 §6): telemetry (in `serve_main`) → dependency
 /// clients → background tasks → gateway; each registers how it stops, so
 /// shutdown runs in reverse. Dependency clients connect lazily and never
@@ -547,7 +586,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         identity.clone(),
         access.clone(),
         config.directory.clone(),
-    );
+    )
+    .with_keys(keys(&config, pool.clone()));
     let facts: std::sync::Arc<dyn kizuna_module_access::FactSource> =
         std::sync::Arc::new(workspaces.facts());
     let reconciling = access.clone();

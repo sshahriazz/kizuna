@@ -1,0 +1,49 @@
+//! Live channels (slice 6.1; docs/02 §9.1): which channels a connection
+//! hears, and how a new message reaches them.
+//!
+//! - A connection subscribes to at most `SUBSCRIBE_MAX` channels (the open
+//!   conversations and the recently opened), those its person can see
+//!   (checked then). Asking again replaces the set; it goes with the
+//!   connection ([`super::registry::Sessions::subscribe`]).
+//! - A message ([`deliver`]) is checked again on the way out, so whoever
+//!   lost `see` since subscribing (banned, a role removed, the channel
+//!   made private) stops hearing it: its **listeners** are the people
+//!   signed in on this node who may see the channel now
+//!   ([`crate::workspaces::Workspaces::listeners`]: members among them, and
+//!   for a private channel those whose check says so). Each listener's
+//!   subscribed connections get `messaging.message_posted` (the sender's
+//!   included: the client keeps one copy per id), and all their
+//!   connections `messaging.channel_head_advanced`, for unread. Its cost
+//!   follows the people connected here, not the workspace's size.
+//! - Best effort, like all realtime fan-out: a connection too far behind
+//!   is closed, reconnects and catches up by `seq`.
+//!
+//! One node for now; across nodes each node delivers to its own
+//! connections (through NATS later).
+
+use std::sync::Arc;
+
+use super::registry::{Push, Sessions};
+use crate::workspaces::{Posted, Workspaces};
+use kizuna_contract_messaging::{self as messaging, Message as _};
+
+/// Tells the connections here about a message just committed.
+pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Posted) {
+    let listeners = workspaces
+        .listeners(posted.workspace, posted.channel, &sessions.principals())
+        .await;
+    let message = Push {
+        kind: messaging::MESSAGE_POSTED,
+        payload: Arc::from(
+            messaging::MessagePosted {
+                message: Some(posted.message.clone()),
+            }
+            .encode_to_vec(),
+        ),
+    };
+    let head = Push {
+        kind: messaging::CHANNEL_HEAD_ADVANCED,
+        payload: Arc::from(posted.head.encode_to_vec()),
+    };
+    sessions.publish(posted.channel, &listeners, &message, &head);
+}

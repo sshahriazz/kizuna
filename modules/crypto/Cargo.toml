@@ -1,0 +1,37 @@
+[package]
+name = "kizuna-module-crypto"
+description = "Crypto: data keys for stored content (envelope encryption, ADR 034): AES-256-GCM data keys wrapped by an OpenBao Transit key, kept in Postgres, cached unwrapped (slice 6.1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# `testing::FakeKek`: a key-encryption key in memory, for tests only (a
+# dev-dependency feature; no configuration can choose it).
+testing = []
+
+[dependencies]
+aes-gcm.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+moka.workspace = true
+opentelemetry.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+kizuna-module-crypto = { path = ".", features = ["testing"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

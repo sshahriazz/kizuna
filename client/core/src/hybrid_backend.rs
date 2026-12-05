@@ -6,8 +6,9 @@
 //!   required, `Welcome` and pushed events come from the [`LiveBackend`];
 //!   so does every command the server has (`Ping`; the sessions list and
 //!   revoking, slice 3.3; workspaces and invites, 4.1 and 4.2; channels and
-//!   categories, 5.1).
-//! - **The rest is the mock's** (`Post`, until messaging lands, 6.x), but
+//!   categories, 5.1; subscribing, sending messages and profiles, 6.1).
+//! - **The rest is the mock's** (`Post`, the sample workspaces' messages,
+//!   which never reach a server), but
 //!   only while the real connection is up: sent while it isn't, a post is
 //!   `Queued` and goes to the mock once it is. The mock's posting limit
 //!   (like the server's) still applies, and *Hit the rate limit* still
@@ -73,7 +74,10 @@ impl HybridBackend {
             | Command::AcceptInvite { .. }
             | Command::FetchChannels { .. }
             | Command::CreateChannel { .. }
-            | Command::CreateCategory { .. } => Side::Live,
+            | Command::CreateCategory { .. }
+            | Command::SubscribeChannels { .. }
+            | Command::SendMessage { .. }
+            | Command::FetchProfiles { .. } => Side::Live,
             Command::Post { .. } => Side::Mock,
         }
     }
@@ -226,6 +230,24 @@ mod tests {
             Side::Live
         );
         assert_eq!(HybridBackend::routes(&post()), Side::Mock);
+        for messaging in [
+            Command::SubscribeChannels {
+                channels: vec!["c".to_owned()],
+            },
+            Command::SendMessage {
+                channel: "c".to_owned(),
+                text: "hi".to_owned(),
+            },
+            Command::FetchProfiles {
+                ids: vec!["p".to_owned()],
+            },
+        ] {
+            assert_eq!(
+                HybridBackend::routes(&messaging),
+                Side::Live,
+                "{messaging:?}"
+            );
+        }
     }
 
     /// Nothing listens here: the live side never connects.
