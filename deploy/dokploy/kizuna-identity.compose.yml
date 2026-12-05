@@ -17,6 +17,8 @@
 #
 # Traefik (Dokploy's, on dokploy-network) terminates TLS: /ui/v2/login and / go to
 # the login UI, everything else to the API (h2c, so gRPC and Connect work too).
+# The login UI is rate limited per IP (its sign-in and sign-up pages strictly);
+# there is no account lockout (scripts/zitadel-configure.sh, slice 3.2).
 #
 # Token files (both written once, by the first setup):
 #   zitadel-login-pat  login-client.pat: the login UI's service user (IAM_LOGIN_CLIENT).
@@ -145,6 +147,9 @@ services:
       ZITADEL_SESSION_COOKIE_SECRET: ${ZITADEL_LOGIN_COOKIE_SECRET}
       CUSTOM_REQUEST_HEADERS: Host:${IDM_HOST},X-Forwarded-Proto:https
       NEXT_TELEMETRY_DISABLED: "1"
+      # A new account verifies its email (a code from Mailpit in dev) before its
+      # first sign-in completes (slice 3.2).
+      EMAIL_VERIFICATION: "true"
     volumes:
       - zitadel-login-pat:/zitadel/login:ro
     # The image's own HEALTHCHECK probes /ui/v2/login/ready.
@@ -162,6 +167,24 @@ services:
       - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-login.entrypoints=websecure
       - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-login.tls.certresolver=letsencrypt
       - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-login.service=kizuna-${KIZUNA_ENV}-idm-login
+      # Per-IP limits on the hosted login (slice 3.2; no account lockout, owner
+      # decision 2026-12-05): the pages that check a login name, password or code
+      # or create an account allow 30 requests a minute (a sign-in or sign-up
+      # takes a handful; guessing gets nowhere); the rest (pages, scripts,
+      # images) 10 a second with bursts for a page's assets. Over: 429.
+      - traefik.http.middlewares.kizuna-${KIZUNA_ENV}-idm-login-limit.ratelimit.average=10
+      - traefik.http.middlewares.kizuna-${KIZUNA_ENV}-idm-login-limit.ratelimit.period=1s
+      - traefik.http.middlewares.kizuna-${KIZUNA_ENV}-idm-login-limit.ratelimit.burst=200
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-login.middlewares=kizuna-${KIZUNA_ENV}-idm-login-limit
+      - traefik.http.middlewares.kizuna-${KIZUNA_ENV}-idm-auth-limit.ratelimit.average=30
+      - traefik.http.middlewares.kizuna-${KIZUNA_ENV}-idm-auth-limit.ratelimit.period=1m
+      - traefik.http.middlewares.kizuna-${KIZUNA_ENV}-idm-auth-limit.ratelimit.burst=30
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-auth.rule=Host(`${IDM_HOST}`) && (PathPrefix(`/ui/v2/login/loginname`) || PathPrefix(`/ui/v2/login/password`) || PathPrefix(`/ui/v2/login/register`) || PathPrefix(`/ui/v2/login/verify`) || PathPrefix(`/ui/v2/login/passkey`) || PathPrefix(`/ui/v2/login/otp`) || PathPrefix(`/ui/v2/login/mfa`) || PathPrefix(`/ui/v2/login/u2f`) || PathPrefix(`/ui/v2/login/authenticator`))
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-auth.priority=300
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-auth.entrypoints=websecure
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-auth.tls.certresolver=letsencrypt
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-auth.middlewares=kizuna-${KIZUNA_ENV}-idm-auth-limit
+      - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-auth.service=kizuna-${KIZUNA_ENV}-idm-login
       - traefik.http.middlewares.kizuna-${KIZUNA_ENV}-idm-root.replacepath.path=/ui/v2/login/
       - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-root.rule=Host(`${IDM_HOST}`) && Path(`/`)
       - traefik.http.routers.kizuna-${KIZUNA_ENV}-idm-root.priority=400

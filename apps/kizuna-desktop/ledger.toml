@@ -134,7 +134,7 @@ sends = []
 queries = []
 endpoints = ["identity.sign_in_config", "identity.oidc_callback", "identity.exchange_token"]
 status = "live"
-notes = "Live since 3.1 (open sign-up): the same browser flow at the identity server's sign-up page (prompt=create): the person makes the account and its passkey or password there, comes back signed in, and the first exchange creates the principal; then they choose their username. Same waiting, cancelled and failed states, worded for sign-up ('Copy sign-up link', 'Sign-up cancelled', 'Couldn't create your account')."
+notes = "Live since 3.1 (open sign-up): the same browser flow at the identity server's sign-up page (prompt=create): the person makes the account and its passkey or password there, confirms their email with a code (EMAIL_VERIFICATION; dev mail goes to Mailpit), comes back signed in, and the first exchange creates the principal; then they choose their username. Sign-up and sign-in pages are rate limited per IP at the edge; no account lockout (owner decision 2026-12-05). Same waiting, cancelled and failed states, worded for sign-up ('Copy sign-up link', 'Sign-up cancelled', 'Couldn't create your account')."
 
 [[item]]
 key = "Sign in › cancelled and failed states"

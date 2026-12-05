@@ -36,7 +36,8 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
 - Sign in, and create an account: the app opens your browser at your
   server's sign-in page, where you use a passkey or password (Kizuna never
   sees your password), then brings you back. A new account picks its
-  @username once, right after signing up.
+  @username once, right after signing up. A new account confirms its email
+  address with a code before its first sign-in.
 - You stay signed in: the app keeps your session in the system's keychain
   for up to 90 days after you last used it. If it ends (it expired, you
   signed out on another device, or an admin turned your account off), the

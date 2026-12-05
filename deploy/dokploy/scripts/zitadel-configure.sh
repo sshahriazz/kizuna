@@ -27,6 +27,14 @@
 #           preview is activated. People never see the identity server's name.
 #           The images are uploaded once (KIZUNA_REBRAND=1 uploads them again).
 #
+#   policy  sign-in and sign-up rules (slice 3.2; owner decisions 2026-12-05):
+#           open sign-up with a passkey or a password, ZITADEL's default password
+#           rules (8+ characters with upper, lower, a number and a symbol), and NO
+#           account lockout: with open sign-up a lockout (permanent until an admin
+#           unlocks) would let anyone lock out a known account, so guessing is
+#           limited per IP at the edge instead (kizuna-identity.compose.yml).
+#           Email verification is enforced by the login UI (EMAIL_VERIFICATION).
+#
 #   server  the service user "kizuna-server": read-only in the org (ORG_OWNER_VIEWER),
 #           for kizuna's own lookups (docs/03 §5.2). Its JSON key (JWT profile,
 #           valid one year) goes straight to OpenBao at kizuna/<env>/app/identity
@@ -145,6 +153,52 @@ if same(preview) != same(active):
     print("brand: activated")
 else:
     print("brand: already active")
+PY
+
+python3 - "https://$IDM_HOST" "$PAT" <<'PY'
+import json, sys, urllib.error, urllib.request
+base, pat_file = sys.argv[1:3]
+token = open(pat_file).read().strip()
+# "… has not been changed": the policy already says this.
+UNCHANGED = ("COMMAND-1m88i", "INSTANCE-28fHe", "has not been changed")
+
+def call(method, path, body=None):
+    req = urllib.request.Request(base + path, method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
+                 "Accept": "application/json", "User-Agent": "kizuna-ops"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            raw = r.read()
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode(errors="replace")[:300]
+        if e.code == 400 and any(u in msg for u in UNCHANGED):
+            return {}
+        sys.exit(f"{method} {path}: HTTP {e.code}: {msg}")
+
+def assert_policy(name, get_path, put_path, wanted):
+    current = call("GET", get_path).get("policy", {})
+    # The API leaves zero and false out of its JSON.
+    if all(str(current.get(k, type(v)())).lower() == str(v).lower() for k, v in wanted.items()):
+        print(f"policy: {name} already set")
+        return
+    call("PUT", put_path, wanted)
+    print(f"policy: {name} set")
+
+assert_policy("sign-in (open sign-up, passkey or password)", "/admin/v1/policies/login", "/admin/v1/policies/login", {
+    # The rest of the policy as it is (the update replaces it whole).
+    **{k: v for k, v in call("GET", "/admin/v1/policies/login").get("policy", {}).items()
+       if k not in ("details", "isDefault", "multiFactors", "secondFactors", "idps")},
+    "allowRegister": True, "allowUsernamePassword": True,
+    "passwordlessType": "PASSWORDLESS_TYPE_ALLOWED",
+})
+assert_policy("password rules (8+, upper, lower, number, symbol)", "/admin/v1/policies/password/complexity",
+              "/admin/v1/policies/password/complexity",
+              {"minLength": 8, "hasUppercase": True, "hasLowercase": True, "hasNumber": True, "hasSymbol": True})
+assert_policy("no account lockout (edge rate limits instead)", "/admin/v1/policies/lockout",
+              "/admin/v1/policies/password/lockout",
+              {"maxPasswordAttempts": 0, "maxOtpAttempts": 0})
 PY
 
 python3 - "https://$IDM_HOST" "$PAT" "$EP_VAULT" "$OPERATOR" "$KIZUNA_ENV" <<'PY'
