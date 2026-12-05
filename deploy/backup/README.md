@@ -95,6 +95,8 @@ $S/backup-credentials.sh                             # snapshot secret-id → ba
 
 **3. Storage.** This deploys the new reader identity. `verify.sh` should report "reader can list the ledger" / "reader cannot write files".
 
+A change only to a compose's `configs:` content (here SeaweedFS's identities) doesn't make Docker Compose recreate the container, so the deploy alone leaves the old identities running (seen applying dev, 2026-12-05). Recreate it: `dokploy docker get-containers-by-app-name-match --appName <appName> --appType docker-compose`, then `dokploy docker remove-container --containerId <id>` and `dokploy compose deploy` again (the data is on its named volume).
+
 ```bash
 dokploy compose save-environment --composeId <id-storage> --env "$(cat ~/.kizuna/secrets/$KIZUNA_ENV/storage.env)" --createEnvFile
 dokploy compose update --composeId <id-storage> --composeFile "$(cat deploy/dokploy/kizuna-storage.compose.yml)"
@@ -156,6 +158,7 @@ The tokens also go in the offline kit. After the redeploy:
 - The sidecar logs "repos 1 2", creates the repo2 stanza and takes a full backup there.
 - kizuna-backup logs "copies into R2 bucket …".
 - The dashboard's "Off-site enabled" panel shows 1.
+- Run `kizuna doctor --apply-observability` again once the first copy has reported: OpenObserve only takes an alert on a stream that has data, so `offsite-copy-stale` and `offsite-budget` wait until then (the apply says so).
 
 There may be a few archive errors in the minute between Postgres starting and the stanza existing. Then run the off-site drill once: `just restore-drill offsite`. That is the "Dokploy server lost" rehearsal.
 

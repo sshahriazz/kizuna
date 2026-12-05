@@ -287,8 +287,8 @@ impl Api {
 }
 
 impl Api {
-    /// Streams the dashboards read that OpenObserve has no data for yet.
-    async fn missing_streams(&self) -> Result<Vec<String>> {
+    /// The metric streams OpenObserve has data for.
+    async fn streams(&self) -> Result<Vec<String>> {
         let list = self
             .send(
                 self.http.get(self.url(
@@ -298,19 +298,24 @@ impl Api {
                 "listing metric streams",
             )
             .await?;
-        let have: Vec<&str> = list["list"]
+        Ok(list["list"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|s| s["name"].as_str())
-            .collect();
+            .filter_map(|s| s["name"].as_str().map(str::to_owned))
+            .collect())
+    }
+
+    /// Streams the dashboards read that OpenObserve has no data for yet.
+    async fn missing_streams(&self) -> Result<Vec<String>> {
+        let have = self.streams().await?;
         let mut missing = Vec::new();
         for (_, json) in DASHBOARDS {
             let d: Value = serde_json::from_str(json)?;
             for p in d["tabs"][0]["panels"].as_array().into_iter().flatten() {
                 for q in p["queries"].as_array().into_iter().flatten() {
                     if let Some(stream) = q["fields"]["stream"].as_str()
-                        && !have.contains(&stream)
+                        && !have.iter().any(|h| h == stream)
                         && !missing.iter().any(|m| m == stream)
                     {
                         missing.push(stream.to_owned());
@@ -354,7 +359,15 @@ pub async fn apply(cfg: &OpenObserveConfig) -> Result<bool> {
             false
         }
     };
+    // OpenObserve refuses an alert on a stream that has never had data (the
+    // off-site ones until off-site is on); such an alert waits for the next
+    // run instead of failing this one. If the list can't be read, try them all.
+    let have = api.streams().await.ok();
     for (file, json) in ALERTS {
+        if let Some(stream) = waiting_for_data(json, have.as_deref()) {
+            println!("  · alert {file}: waits for data in {stream}; the next run applies it");
+            continue;
+        }
         report(api.alert(file, json, emailed).await, &mut ok);
     }
     match api.missing_streams().await {
@@ -367,6 +380,14 @@ pub async fn apply(cfg: &OpenObserveConfig) -> Result<bool> {
     }
     println!();
     Ok(ok)
+}
+
+/// The alert's stream, when OpenObserve is known to have no data in it yet.
+fn waiting_for_data(alert: &str, have: Option<&[String]>) -> Option<String> {
+    let stream = serde_json::from_str::<Value>(alert).ok()?["stream_name"]
+        .as_str()?
+        .to_owned();
+    (!have?.contains(&stream)).then_some(stream)
 }
 
 fn report(result: Result<String>, ok: &mut bool) {
@@ -446,6 +467,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_alert_waits_only_for_a_stream_known_to_have_no_data() {
+        let alert = r#"{"name": "kizuna-x", "stream_name": "kizuna_backup_offsite_bytes"}"#;
+        let have = vec!["kizuna_backup_age_seconds".to_owned()];
+        assert_eq!(
+            waiting_for_data(alert, Some(&have)),
+            Some("kizuna_backup_offsite_bytes".to_owned())
+        );
+        let with_it = vec!["kizuna_backup_offsite_bytes".to_owned()];
+        assert_eq!(waiting_for_data(alert, Some(&with_it)), None);
+        // The list couldn't be read: apply it and let OpenObserve answer.
+        assert_eq!(waiting_for_data(alert, None), None);
     }
 
     #[test]

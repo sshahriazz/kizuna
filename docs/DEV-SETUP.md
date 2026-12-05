@@ -335,6 +335,12 @@ unauthenticated `sys/generate-root` API is off by default
   block of `kizuna-vault.compose.yml`, update and deploy the compose, generate
   the token with `sys/generate-root`, then **remove the line and deploy again**
   at once. Anyone who can reach the listener can cancel an attempt while it's on.
+  A change only to the compose's `configs:` content doesn't recreate the
+  container, so also add a throwaway environment variable (e.g.
+  `KIZUNA_CONFIG_REV=generate-root`) with the line and drop it with the line:
+  each deploy then really restarts OpenBao (it unseals itself). Done this way
+  on dev 2026-12-05 (slice 2.11), which also gave the operator policy the
+  `sys/generate-root-token` rule, so next time the first way works.
 
 Then:
 
