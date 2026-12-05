@@ -146,7 +146,7 @@ context = "identity"
 store = "SessionStore"
 slice = "3.1"
 fields = ["id", "principal_id", "device_id", "device_name", "platform", "app_version", "place", "created_at", "last_seen_at", "is_current", "revoked_at", "revoke_reason"]
-notes = "Device fields are folded in (identity.devices). 'place' (city, country) comes from an open-licence IP-location database at sign-in and when the IP changes (3.7); the IP itself is not stored on the session. The sessions list arrives at 3.3."
+notes = "Device fields are folded in (identity.devices). 'place' (city, country) comes from an open-licence IP-location database at sign-in and when the IP changes (3.7); the IP itself is not stored on the session. 3.3: the wire shape is kizuna.identity.v1.Session (contracts/identity/proto/kizuna/identity/v1/sessions.proto); only active sessions are listed, so revoked_at and revoke_reason stay on the server (the reason a device hears is Control.SignedOut's), and principal_id is always the caller's."
 
 [[entity]]
 name = "Profile"
@@ -689,7 +689,7 @@ slice = "3.3"
 changes = ["Session"]
 emits = ["identity.session_revoked"]
 idempotent = true
-notes = "One session, or every other session ('Sign out of all other sessions')."
+notes = "One session, or every other session ('Sign out of all other sessions'). 3.3: payload kizuna.identity.v1.RevokeSession (contracts/identity/proto), reply SessionsRevoked {revoked}; someone else's session counts as already gone (0). Each ended session's connections get Control.SignedOut(REVOKED) and close."
 
 [[command]]
 name = "identity.update_profile"
@@ -1251,13 +1251,14 @@ context = "identity"
 slice = "3.1"
 updates = "Session"
 protocol = true
-notes = "Pushed on user:{me} to the revoked device (closes the socket, wipes the cache) and to the user's other sessions (3.3)."
+notes = "Pushed on user:{me} to the revoked device (closes the socket, wipes the cache) and to the user's other sessions (3.3). 3.3: the revoked device gets Control.SignedOut (REVOKED, or ACCOUNT_DISABLED from the 10-minute re-check) and is closed; the person's other connections get this event, payload kizuna.identity.v1.SessionRevoked {session_id}. Also sent when a session signs out."
 
 [[event]]
 name = "identity.session_opened"
 context = "identity"
 slice = "3.3"
 updates = "Session"
+notes = "A new sign-in, pushed to the person's other connections: payload kizuna.identity.v1.SessionOpened {session}."
 
 [[event]]
 name = "identity.profile_updated"
@@ -1642,6 +1643,7 @@ context = "identity"
 slice = "3.3"
 returns = ["Session"]
 paging = "none (all active sessions)"
+notes = "3.3: payload kizuna.identity.v1.FetchSessions, reply SessionList, this device first (is_current) then most recently used. last_seen_at is written at most hourly; a session with a connection open counts as active now."
 
 [[query]]
 name = "identity.fetch_preferences"

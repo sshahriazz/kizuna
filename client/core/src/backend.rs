@@ -18,6 +18,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub use kizuna_contract_identity::sessions::Platform;
+
 pub use crate::hybrid_backend::{HybridBackend, Side};
 pub use crate::live_backend::LiveBackend;
 pub use crate::mock_backend::{MockBackend, Network, Simulation};
@@ -35,6 +37,45 @@ pub enum Command {
     Post { conversation: String, text: String },
     /// Measure the round trip.
     Ping,
+    /// Where the person is signed in (`identity.fetch_sessions`, slice 3.3).
+    FetchSessions,
+    /// Sign out other sessions (`identity.revoke_session`).
+    RevokeSessions(RevokeTarget),
+}
+
+/// Which sessions [`Command::RevokeSessions`] signs out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RevokeTarget {
+    /// One, by [`DeviceSession::id`].
+    One(String),
+    /// Every one but this device's.
+    AllOthers,
+}
+
+/// One place the person is signed in (the catalog's `Session`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceSession {
+    /// A UUID.
+    pub id: String,
+    /// "Polash's MacBook".
+    pub device_name: String,
+    pub platform: Platform,
+    pub app_version: String,
+    /// "Lagos, Nigeria"; empty until places arrive (slice 3.7).
+    pub place: String,
+    /// Unix milliseconds.
+    pub last_seen_at_ms: i64,
+    /// The session this app is signed in with.
+    pub is_current: bool,
+}
+
+/// Something the server pushed (an `Event` frame).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Push {
+    /// The person signed in somewhere else.
+    SessionOpened(DeviceSession),
+    /// One of the person's other sessions ended.
+    SessionRevoked { id: String },
 }
 
 /// The server's answer to a command that worked.
@@ -45,6 +86,10 @@ pub enum Reply {
         seq: u64,
     },
     Pong,
+    /// Every active session, this device first.
+    Sessions(Vec<DeviceSession>),
+    /// How many sessions were signed out (0: they already were).
+    SessionsRevoked(u32),
 }
 
 /// Why a command didn't work, in words for people.
@@ -135,6 +180,8 @@ pub enum Event {
     /// The session no longer works: the connection goes on signed out
     /// (ping only) and the app asks the person to sign in again.
     SignedOut(SignedOutReason),
+    /// The server pushed something.
+    Pushed(Push),
 }
 
 /// A server connection, real or simulated.

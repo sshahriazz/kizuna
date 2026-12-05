@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'logout'\n             WHERE id = $1 AND revoked_at IS NULL\n             RETURNING principal_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.sessions",
+            "name": "principal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e6ae5f3bbeddcc08897146d6f9a730fc536a6805d5ec7ebc17968e56dd4dc43d"
+}

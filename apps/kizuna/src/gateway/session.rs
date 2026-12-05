@@ -10,25 +10,32 @@
 //! | nothing from the client for [`IDLE_TIMEOUT`] | close 1001 | `idle` |
 //! | too many frames ([`limits::FRAMES`]) | close 1008 | `flood` |
 //! | text, an undecodable frame, a second `Hello` | close 1002/1003 | `protocol` |
-//! | an operator closed it (`kizuna ops close-session`) | close 1012 | `operator` |
+//! | an operator closed it (`kizuna ops close-session`), or it fell too far behind on events | close 1012 | `operator` |
+//! | its sign-in ended: revoked (here or on another device), signed out, the account turned off (slice 3.3) | `Control.SignedOut{reason}`, close 1008 | `signed_out` |
 //! | the node is stopping | `Control.Reconnect{after_ms}`, close 1001 | `draining` |
 //!
 //! Commands: rate-limited per class first ([`limits`]), then run under the
 //! kernel's handler wrapper (a panic answers `INTERNAL` and the session
-//! carries on). Only `gateway.ping` exists so far; the rest are answered
-//! `UNAVAILABLE` until their slices land.
+//! carries on). So far: `gateway.ping`, and for a signed-in person
+//! `identity.fetch_sessions` and `identity.revoke_session` (slice 3.3); the
+//! rest are answered `UNAVAILABLE` until their slices land. Events pushed
+//! to the session ([`super::registry::Push`]) go out in order, numbered by
+//! `session_seq` from 1.
 
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, close_code};
 use kizuna_contract_envelope::v1::{control, reply};
 use kizuna_contract_envelope::{
-    Any, Body, Command, Control, Error, ErrorCode, Heartbeat, Reconnect, Reply, decode, frame,
+    Any, Body, Command, Control, Error, ErrorCode, Event, Heartbeat, Reconnect, Reply, SignedOut,
+    decode, frame,
 };
-use tokio::sync::oneshot;
+use kizuna_contract_identity::sessions::{self, Message as _};
+use kizuna_module_identity::{Identity, RevokeTarget};
 use tokio::time::Instant;
 
 use super::limits::{self, SessionLimits};
+use super::registry::{Caller, Sessions, Signals};
 use super::{close, metrics, reply as send};
 
 /// The client is gone when it has sent nothing for this long (it sends a
@@ -50,7 +57,16 @@ pub struct Context {
     pub heartbeat: Duration,
     pub idle_timeout: Duration,
     pub stopping: kizuna_kernel::Stopping,
-    pub closed: oneshot::Receiver<()>,
+    pub signals: Signals,
+    pub commands: Commands,
+}
+
+/// What commands run with: who is signed in, and the modules.
+pub struct Commands {
+    /// `None`: a signed-out app (ping only).
+    pub caller: Option<Caller>,
+    pub identity: Identity,
+    pub sessions: Sessions,
 }
 
 /// Runs the session until it ends; returns why (a metric attribute).
@@ -59,8 +75,17 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
         heartbeat,
         idle_timeout,
         stopping,
-        mut closed,
+        signals,
+        commands,
     } = cx;
+    let Signals {
+        mut closed,
+        mut signed_out,
+        mut events,
+    } = signals;
+    let mut session_seq = 0u64;
+    // A oneshot can't be polled once it has answered.
+    let mut may_sign_out = true;
     let stopping = stopping.wait();
     tokio::pin!(stopping);
     let mut tick = tokio::time::interval_at(Instant::now() + heartbeat, heartbeat);
@@ -81,6 +106,26 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
             _ = &mut closed => {
                 close(socket, SERVICE_RESTART, "closed by an operator").await;
                 break "operator";
+            }
+            told = &mut signed_out, if may_sign_out => {
+                may_sign_out = false;
+                let Ok(reason) = told else { continue };
+                let control = Control {
+                    action: Some(control::Action::SignedOut(SignedOut { reason: reason.into() })),
+                };
+                send(&mut socket, frame(Body::Control(control))).await;
+                close(socket, close_code::POLICY, "signed out").await;
+                break "signed_out";
+            }
+            Some(push) = events.recv() => {
+                session_seq += 1;
+                let event = Event {
+                    session_seq,
+                    r#type: push.kind.to_owned(),
+                    payload: push.payload.to_vec(),
+                    ..Event::default()
+                };
+                send(&mut socket, frame(Body::Event(event))).await;
             }
             _ = tick.tick() => {
                 if last_heard.elapsed() >= idle_timeout {
@@ -110,7 +155,7 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
                 match decode(&bytes).map(|f| f.body) {
                     Ok(Some(Body::Heartbeat(_))) => {}
                     Ok(Some(Body::Command(command))) => {
-                        let answer = handle(&mut limits, command).await;
+                        let answer = handle(&mut limits, command, &commands).await;
                         send(&mut socket, frame(Body::Reply(answer))).await;
                     }
                     Ok(_) => {
@@ -130,7 +175,7 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
 }
 
 /// Answers one command: rate limit, then the handler.
-async fn handle(limits: &mut SessionLimits, command: Command) -> Reply {
+async fn handle(limits: &mut SessionLimits, command: Command, commands: &Commands) -> Reply {
     let req_id = command.req_id;
     let class = limits::class_of(&command.r#type);
     if let Err(wait) = limits.command(class) {
@@ -143,7 +188,7 @@ async fn handle(limits: &mut SessionLimits, command: Command) -> Reply {
         );
     }
     let handler = handler_name(&command.r#type);
-    let ran = kizuna_kernel::handler::run(handler, async { dispatch(&command) }).await;
+    let ran = kizuna_kernel::handler::run(handler, dispatch(&command, commands)).await;
     match ran {
         Ok(result) => Reply {
             req_id,
@@ -163,16 +208,20 @@ async fn handle(limits: &mut SessionLimits, command: Command) -> Reply {
 fn handler_name(command_type: &str) -> &'static str {
     match command_type {
         "gateway.ping" => "ws.gateway.ping",
+        sessions::FETCH_SESSIONS => "ws.identity.fetch_sessions",
+        sessions::REVOKE_SESSION => "ws.identity.revoke_session",
         _ => "ws.unknown",
     }
 }
 
-fn dispatch(command: &Command) -> reply::Result {
+async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
     match command.r#type.as_str() {
         "gateway.ping" => reply::Result::Ok(Any {
             type_url: EMPTY_TYPE_URL.to_owned(),
             value: Vec::new(),
         }),
+        sessions::FETCH_SESSIONS => fetch_sessions(command, commands).await,
+        sessions::REVOKE_SESSION => revoke_session(command, commands).await,
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
             tracing::info!(
@@ -182,6 +231,96 @@ fn dispatch(command: &Command) -> reply::Result {
             );
             reply::Result::Error(e)
         }
+    }
+}
+
+/// The signed-in person, or the error a signed-out app gets.
+fn signed_in(commands: &Commands) -> Result<Caller, reply::Result> {
+    commands.caller.ok_or_else(|| {
+        reply::Result::Error(new_error(ErrorCode::Unauthenticated, "Sign in first.", 0))
+    })
+}
+
+fn invalid(why: &str) -> reply::Result {
+    reply::Result::Error(new_error(ErrorCode::Invalid, why, 0))
+}
+
+/// A module's error as the client sees it (details only in the log).
+fn failed(err: &kizuna_module_identity::Error) -> reply::Result {
+    let code = match err.code() {
+        kizuna_contract_identity::ErrorCode::Unauthenticated => ErrorCode::Unauthenticated,
+        kizuna_contract_identity::ErrorCode::Invalid => ErrorCode::Invalid,
+        kizuna_contract_identity::ErrorCode::RateLimited => ErrorCode::RateLimited,
+        kizuna_contract_identity::ErrorCode::Unavailable => ErrorCode::Unavailable,
+        _ => ErrorCode::Internal,
+    };
+    let e = new_error(code, &err.message(), 0);
+    tracing::error!(error = %err, error_id = %e.error_id, "identity command failed");
+    reply::Result::Error(e)
+}
+
+/// `identity.fetch_sessions`: the person's sessions; those with a
+/// connection open here are active now.
+async fn fetch_sessions(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    if sessions::FetchSessions::decode(command.payload.as_slice()).is_err() {
+        return invalid("The request was malformed.");
+    }
+    let mut list = match commands
+        .identity
+        .fetch_sessions(caller.principal, caller.session)
+        .await
+    {
+        Ok(list) => list,
+        Err(err) => return failed(&err),
+    };
+    let connected = commands.sessions.connected(caller.principal);
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    for s in &mut list {
+        if uuid::Uuid::from_slice(&s.id).is_ok_and(|id| connected.contains(&id)) {
+            s.last_seen_at_ms = now_ms;
+        }
+    }
+    reply::Result::Ok(Any {
+        type_url: sessions::SESSION_LIST_TYPE.to_owned(),
+        value: sessions::SessionList { sessions: list }.encode_to_vec(),
+    })
+}
+
+/// `identity.revoke_session`: one session, or every other one.
+async fn revoke_session(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = sessions::RevokeSession::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    let target = match asked.target {
+        Some(sessions::Target::SessionId(id)) => match uuid::Uuid::from_slice(&id) {
+            Ok(id) => RevokeTarget::One(id),
+            Err(_) => return invalid("That isn't a session."),
+        },
+        Some(sessions::Target::AllOthers(true)) => RevokeTarget::AllOthers,
+        Some(sessions::Target::AllOthers(false)) | None => {
+            return invalid("Say which sessions to sign out.");
+        }
+    };
+    match commands
+        .identity
+        .revoke(caller.principal, caller.session, target)
+        .await
+    {
+        Ok(revoked) => reply::Result::Ok(Any {
+            type_url: sessions::SESSIONS_REVOKED_TYPE.to_owned(),
+            value: sessions::SessionsRevoked { revoked }.encode_to_vec(),
+        }),
+        Err(err) => failed(&err),
     }
 }
 

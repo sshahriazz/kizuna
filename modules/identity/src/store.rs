@@ -4,6 +4,7 @@
 //! workspace's `.sqlx/`; `cargo xtask sqlx-prepare` refreshes it); times
 //! come from the database's clock.
 
+use kizuna_contract_identity::sessions::{Platform, Session};
 use kizuna_contract_identity::{
     DeviceInfo, Principal, check_username, propose_username, with_suffix,
 };
@@ -54,6 +55,21 @@ pub struct NewSession {
     pub device_id: Uuid,
     pub principal: Principal,
     pub created: bool,
+}
+
+/// Which sessions a person signs out (`identity.revoke_session`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevokeTarget {
+    One(Uuid),
+    /// Every session but the one asking.
+    AllOthers,
+}
+
+/// A session that just ended, and whose it was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ended {
+    pub principal_id: Uuid,
+    pub session_id: Uuid,
 }
 
 #[derive(Clone)]
@@ -279,7 +295,7 @@ impl Store {
         }
         let hash = token::hash(token);
         let row = sqlx::query!(
-            r#"SELECT s.id, s.principal_id, s.device_id, p.status,
+            r#"SELECT s.id, s.principal_id, s.device_id, p.status, s.revoke_reason,
                       s.revoked_at IS NOT NULL AS "revoked!",
                       (s.idle_expires_at <= now() OR s.absolute_expires_at <= now()) AS "expired!",
                       s.last_seen_at < now() - make_interval(mins => $2) AS "seen_long_ago!"
@@ -295,6 +311,10 @@ impl Store {
             return Ok(Err(SessionEnd::Unknown));
         };
         if row.revoked {
+            // Ended by the re-check: the account was turned off at the identity server.
+            if row.revoke_reason.as_deref() == Some("idp_revoked") {
+                return Ok(Err(SessionEnd::AccountDisabled));
+            }
             return Ok(Err(SessionEnd::Revoked));
         }
         if row.expired {
@@ -376,19 +396,170 @@ impl Store {
             .ok_or_else(|| Error::Unavailable("the principal vanished".to_owned()))
     }
 
-    /// Ends one session (signing out).
+    /// Ends one session (signing out); `None` if it had ended already.
     ///
     /// # Errors
     /// `Unavailable` when the database fails.
-    pub async fn sign_out(&self, session_id: Uuid) -> Result<(), Error> {
-        sqlx::query!(
+    pub async fn sign_out(&self, session_id: Uuid) -> Result<Option<Ended>, Error> {
+        let row = sqlx::query!(
             "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'logout'
-             WHERE id = $1 AND revoked_at IS NULL",
+             WHERE id = $1 AND revoked_at IS NULL
+             RETURNING principal_id",
             session_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(row.map(|row| Ended {
+            principal_id: row.principal_id,
+            session_id,
+        }))
+    }
+
+    /// `principal`'s active sessions, most recently used first, with their
+    /// devices. `is_current` is left false (the caller knows which it is).
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn sessions(&self, principal: Uuid) -> Result<Vec<Session>, Error> {
+        let rows = sqlx::query!(
+            r#"SELECT s.id, s.device_id, d.name AS device_name, d.platform, d.app_version,
+                      s.place,
+                      (extract(epoch FROM s.created_at) * 1000)::bigint AS "created_ms!",
+                      (extract(epoch FROM s.last_seen_at) * 1000)::bigint AS "seen_ms!"
+               FROM identity.sessions s JOIN identity.devices d ON d.id = s.device_id
+               WHERE s.principal_id = $1 AND s.revoked_at IS NULL
+                 AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+               ORDER BY s.last_seen_at DESC, s.id DESC"#,
+            principal,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| Session {
+                id: row.id.as_bytes().to_vec(),
+                device_id: row.device_id.as_bytes().to_vec(),
+                device_name: row.device_name,
+                platform: Platform::from_db(&row.platform).into(),
+                app_version: row.app_version,
+                place: row.place.unwrap_or_default(),
+                created_at_ms: row.created_ms,
+                last_seen_at_ms: row.seen_ms,
+                is_current: false,
+            })
+            .collect())
+    }
+
+    /// Signs out `principal`'s `target` sessions (`current` is the one
+    /// asking); returns those that were still active. Someone else's
+    /// session is never touched: it counts as already gone.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn revoke(
+        &self,
+        principal: Uuid,
+        current: Uuid,
+        target: RevokeTarget,
+    ) -> Result<Vec<Uuid>, Error> {
+        let ids = match target {
+            RevokeTarget::One(id) => {
+                sqlx::query_scalar!(
+                    "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'user_revoked'
+                     WHERE id = $1 AND principal_id = $2 AND revoked_at IS NULL
+                     RETURNING id",
+                    id,
+                    principal,
+                )
+                .fetch_all(&self.pool)
+                .await
+            }
+            RevokeTarget::AllOthers => {
+                sqlx::query_scalar!(
+                    "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'user_revoked'
+                     WHERE principal_id = $1 AND id <> $2 AND revoked_at IS NULL
+                     RETURNING id",
+                    principal,
+                    current,
+                )
+                .fetch_all(&self.pool)
+                .await
+            }
+        };
+        ids.map_err(db)
+    }
+
+    /// Identity-server accounts (subjects of `issuer`) with a session still
+    /// in use that wasn't checked in the last `minutes`; at most `limit`.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn due_for_check(
+        &self,
+        issuer: &str,
+        minutes: i32,
+        limit: i64,
+    ) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar!(
+            r#"SELECT DISTINCT idp_subject AS "subject!" FROM identity.sessions
+               WHERE idp_issuer = $1 AND revoked_at IS NULL
+                 AND idle_expires_at > now() AND absolute_expires_at > now()
+                 AND idp_checked_at < now() - make_interval(mins => $2)
+               LIMIT $3"#,
+            issuer,
+            minutes,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)
+    }
+
+    /// Notes that `subjects`' accounts were found still active.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn checked(&self, issuer: &str, subjects: &[String]) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE identity.sessions SET idp_checked_at = now()
+             WHERE idp_issuer = $1 AND idp_subject = ANY($2) AND revoked_at IS NULL",
+            issuer,
+            subjects,
         )
         .execute(&self.pool)
         .await
         .map_err(db)?;
         Ok(())
+    }
+
+    /// Signs out every session of `subjects`' accounts (turned off or
+    /// deleted at the identity server); returns them.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn revoke_accounts(
+        &self,
+        issuer: &str,
+        subjects: &[String],
+    ) -> Result<Vec<Ended>, Error> {
+        let rows = sqlx::query!(
+            "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'idp_revoked'
+             WHERE idp_issuer = $1 AND idp_subject = ANY($2) AND revoked_at IS NULL
+             RETURNING principal_id, id",
+            issuer,
+            subjects,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| Ended {
+                principal_id: row.principal_id,
+                session_id: row.id,
+            })
+            .collect())
     }
 }

@@ -269,10 +269,7 @@ CREATE TABLE identity.sessions (
   -- IdP re-check (ADR 027): the user is re-checked against ZITADEL every 10 min.
   idp_issuer        text NOT NULL,             -- → identity.external_identities (issuer, subject)
   idp_subject       text NOT NULL,
-  idp_checked_at    timestamptz NOT NULL DEFAULT now(),
-  idp_refresh_ct    bytea,                     -- OIDC refresh token, encrypted (personal-scope DEK)
-  idp_refresh_nonce bytea,
-  idp_refresh_key_id uuid,                     -- → crypto.data_keys (scope 2, the principal's own key)
+  idp_checked_at    timestamptz NOT NULL DEFAULT now(),  -- last time the account was found active
   revoked_at     timestamptz,
   revoke_reason  text CHECK (revoke_reason IN ('logout','user_revoked','admin_revoked','idp_revoked','erasure','expired','security')),
   CHECK (idle_expires_at <= absolute_expires_at)
@@ -350,10 +347,10 @@ CREATE INDEX invites_by_invitee ON directory.invites (invitee_id) WHERE invitee_
 
 **Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token (`kzs_` + 32 random bytes, base64url) and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A session lasts **90 days after its last use and a year at most** (owner decision 2026-12-05): using it moves `idle_expires_at` on (at most once an hour, so the row isn't rewritten on every connect), never past `absolute_expires_at`. A suspended or erased account ends every session at its next use. A user deactivated in ZITADEL does not notify us, so:
 
-- The node holding a live session re-checks it every 10 minutes by redeeming the stored refresh token at ZITADEL's token endpoint, and on success stores the new refresh token (ZITADEL rotates it) and `idp_checked_at = now()`. `invalid_grant` (account deactivated, expired or the grant revoked) revokes the session with `idp_revoked`. The schedule lives in process memory for connected sessions; `idp_checked_at` has no index, so the update stays HOT. A reconnecting session whose `idp_checked_at` is older than 10 minutes is re-checked before it is accepted.
-- **The refresh token is a credential, so it is encrypted** like content: AES-256-GCM with the principal's personal-scope DEK (`crypto.data_keys`, scope 2), AAD = `identity.sessions‖id‖idp_refresh‖key_id`. It never appears in logs, events or the client. Erasure deletes the session rows and shreds the key.
-- To confirm in slice 3.x: that ZITADEL issues refresh tokens to our public PKCE client (a native app with the refresh-token grant, asking for `offline_access`). If it does not, the re-check reads the account's state through kizuna's ZITADEL service user instead, and the three `idp_refresh_*` columns are dropped (nothing else changes).
-- If ZITADEL is unreachable, sessions stay valid and the check retries with backoff, so the IdP-side revocation delay grows by the length of the outage. *(Open: whether to cap that, e.g. revoke after N hours without a successful check.)*
+- **The 10-minute re-check (slice 3.3)** reads each account's state through ZITADEL's user API as kizuna's read-only service user `kizuna-server` (its key in OpenBao at `kizuna/<env>/app/identity`; OAuth JWT profile, RFC 7523). Every minute, accounts whose sessions were last checked 9 or more minutes ago are asked about in batches of 100 (one `ListUsers` per batch; one `GetUserByID` for any the list leaves out). An account deactivated, locked or deleted, or one ZITADEL says doesn't exist, loses every session (`idp_revoked`) and its connections are told `SignedOut(ACCOUNT_DISABLED)` at once; the rest get `idp_checked_at = now()`. The check covers every active session in the table, connected or not, so a reconnect needs no check of its own. `idp_checked_at` has no index, so the update stays HOT.
+- No refresh token is kept: the desktop app keeps no identity-server tokens after the sign-in, so the three `idp_refresh_*` columns planned for one were dropped (migration `0002_sessions.sql`).
+- If ZITADEL is unreachable, or its answer isn't clear (an error, a permission problem), nobody is signed out and the accounts are asked about again a minute later, so the IdP-side revocation delay grows by the length of the outage. *(Open: whether to cap that, e.g. revoke after N hours without a successful check.)*
+- Revoking a session (`identity.revoke_session`: one, or every other one) or signing out sets `revoked_at` and `revoke_reason` (`user_revoked`, `logout`); the gateway sends each of its connections `Control.SignedOut` and closes it in well under a second, and the person's other connections get `identity.session_revoked`. A token whose session was ended by the re-check is answered `ACCOUNT_DISABLED` on its next connect, the rest `REVOKED`.
 - Accounts are created at ZITADEL (open sign-up, ADR 027); no row is written here until the person's first sign-in. `invite.accept` needs a signed-in person.
 
 ### 5.3 Access and the permission model
@@ -1033,7 +1030,7 @@ CREATE SCHEMA crypto;
 CREATE TABLE crypto.data_keys (
   id            uuid   PRIMARY KEY,            -- = key_id in every *_ct row
   scope         smallint NOT NULL CHECK (scope IN (1,2,3,4)),
-                -- 1 = (workspace, principal) content · 2 = principal personal (profile, DMs, session refresh tokens)
+                -- 1 = (workspace, principal) content · 2 = principal personal (profile, DMs)
                 -- 3 = workspace shared (system messages, exports) · 4 = system
   workspace_id  uuid  ,
   principal_id  uuid  ,
@@ -1628,7 +1625,7 @@ The `retention_sweep` job (cron, daily, `compliance` queue) works like this:
 | identity.external_identities | Confidential (issuer, subject) | n/a | account lifetime | ✓ | delete |
 | identity.profiles | Confidential / Restricted | bio, status text | account lifetime | ✓ | wipe |
 | identity.user_preferences | Internal | n/a | account lifetime | ✓ | delete |
-| identity.devices / sessions | Confidential / Restricted (refresh token) | IdP refresh token (token itself hashed) | 90 days after last use | ✓ (without tokens) | delete |
+| identity.devices / sessions | Confidential | n/a (the session token is kept only as its SHA-256) | 90 days after last use | ✓ (without token hashes) | delete |
 | directory.members | Confidential | n/a | membership + 30 days | ✓ | delete nickname, status `left` |
 | access.* (incl. `authz_outbox`, deleted once applied) | Internal | n/a | lifetime of the workspace | ✓ (own roles) | delete member rows (+ SpiceDB deletes through the outbox) |
 | conversation.channels | Internal / Confidential (names, topics) | n/a | workspace lifetime | ✓ (DMs) | n/a (shared object) |

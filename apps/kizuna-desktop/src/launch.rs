@@ -113,8 +113,8 @@ pub fn breath(elapsed: Duration) -> f32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Who was signed in on this device. Mock: known at start
-    /// (`--onboarding` starts signed out). Live (slices 2.3, 3.1): the
-    /// refresh token from the OS keychain, exchanged with the identity server.
+    /// (`--onboarding` starts signed out). Live (slice 3.1): the kizuna
+    /// session kept in the OS keychain.
     Session,
     /// The connection to the server is up (or there is no network: the app
     /// opens on what this device saved).

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT idp_subject AS \"subject!\" FROM identity.sessions\n               WHERE idp_issuer = $1 AND revoked_at IS NULL\n                 AND idle_expires_at > now() AND absolute_expires_at > now()\n                 AND idp_checked_at < now() - make_interval(mins => $2)\n               LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subject!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.sessions",
+            "name": "idp_subject"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ef5da82f5e5c27cb707c5a0683b6ddebf5cd1d36b790f21ad600149d0765035b"
+}

@@ -334,11 +334,38 @@ fn identity(config: &Config, pool: sqlx::PgPool) -> Result<kizuna_module_identit
             config.zitadel.issuer.clone(),
         )
     };
-    Ok(kizuna_module_identity::Identity::new(
+    let identity = kizuna_module_identity::Identity::new(
         pool,
         verifier,
-        kizuna_module_identity::Settings { issuer, client_id },
-    ))
+        kizuna_module_identity::Settings {
+            issuer: issuer.clone(),
+            client_id,
+        },
+    );
+    // The account re-check, with kizuna's service user (not with fake sign-in:
+    // its accounts don't exist at the identity server).
+    match &config.zitadel.service_key {
+        Some(key) if !config.auth.fake_auth => {
+            use kizuna_module_identity::{ServiceKey, ZitadelDirectory};
+            // A bad key loses the re-check, not the server (readiness is Postgres only).
+            match ServiceKey::parse(key.expose()) {
+                Ok(key) => {
+                    let http = reqwest::Client::builder()
+                        .user_agent(concat!("kizuna/", env!("CARGO_PKG_VERSION")))
+                        .build()
+                        .context("building the identity HTTP client")?;
+                    identity.recheck_with(std::sync::Arc::new(ZitadelDirectory::new(
+                        &issuer, key, http,
+                    )));
+                }
+                Err(err) => tracing::error!(error = %err, "no account re-check"),
+            }
+        }
+        _ => tracing::warn!(
+            "no account re-check: a person turned off at the identity server keeps their sessions until they expire"
+        ),
+    }
+    Ok(identity)
 }
 
 fn telemetry_settings(config: &Config) -> Settings {
@@ -381,6 +408,25 @@ impl LongLived for ProbeLoop {
     }
 }
 
+/// How often accounts are re-checked at the identity server (each is asked
+/// about when its last check is 9 minutes old: within 10 in all).
+const RECHECK_INTERVAL: Duration = Duration::from_secs(60);
+
+/// The account re-check (slice 3.3): accounts turned off at the identity
+/// server lose their sessions.
+struct RecheckLoop(kizuna_module_identity::Identity);
+
+impl LongLived for RecheckLoop {
+    async fn step(&mut self) -> Pace {
+        match self.0.recheck().await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(sessions = n, "account re-check signed sessions out"),
+            Err(err) => tracing::warn!(error = %err, "account re-check failed"),
+        }
+        Pace::After(RECHECK_INTERVAL)
+    }
+}
+
 /// Start order (docs/02 §6): telemetry (in `serve_main`) → dependency
 /// clients → background tasks → gateway; each registers how it stops, so
 /// shutdown runs in reverse. Dependency clients connect lazily and never
@@ -418,6 +464,13 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         gateway::Policy::from_config(&config.clients),
         &config.gateway,
     );
+    gateway.hear(&identity);
+    let rechecking = identity.clone();
+    kernel
+        .supervise(TaskSpec::new("identity.recheck"), move || {
+            RecheckLoop(rechecking.clone())
+        })
+        .await;
     let admin_listen = config.server.admin_listen;
     let admin = tokio::net::TcpListener::bind(admin_listen)
         .await
@@ -579,6 +632,7 @@ mod tests {
             ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
             ("KIZUNA_DB_MIGRATOR_PASSWORD", "placeholder"),
             ("SPICEDB_PRESHARED_KEY", "placeholder"),
+            ("ZITADEL_SERVICE_KEY", "placeholder"),
         ]);
         let cfg = Config::from_str_with(&text, &secrets).unwrap();
         assert_eq!(cfg.postgres.min_major_version, 18);
@@ -632,6 +686,7 @@ mod tests {
             ("NATS_PASSWORD", "placeholder"),
             ("VALKEY_PASSWORD", "placeholder"),
             ("SPICEDB_PRESHARED_KEY", "placeholder"),
+            ("ZITADEL_SERVICE_KEY", "placeholder"),
         ]);
         let cfg = Config::from_str_with(&text, &secrets).unwrap();
         assert_eq!(cfg.server.listen.to_string(), "0.0.0.0:7400");

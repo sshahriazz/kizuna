@@ -714,6 +714,7 @@ mod tests {
                 ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
                 ("KIZUNA_DB_MIGRATOR_PASSWORD", "placeholder"),
                 ("SPICEDB_PRESHARED_KEY", "placeholder"),
+                ("ZITADEL_SERVICE_KEY", "placeholder"),
             ]),
         )
         .unwrap();

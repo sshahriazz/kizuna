@@ -9,20 +9,31 @@
 //!   kept). See [`http`] for the routes.
 //! - The gateway turns `Hello.session_token` into a person with
 //!   [`Identity::resolve`].
+//! - Sessions and devices (slice 3.3): [`Identity::fetch_sessions`] and
+//!   [`Identity::revoke`] for the gateway's `identity.*` commands; every
+//!   session that ends is told to the [`SessionListener`] (the gateway, which
+//!   signs its connections out within a second), and so is every new one.
+//! - [`Identity::recheck`] (every minute, from the app): accounts turned off
+//!   at the identity server lose their sessions within 10 minutes
+//!   ([`directory`]).
 //! - Tables live in the schema `identity`, created by [`migrate`] (run by
 //!   `kizuna migrate` as the schema owner, never by the serving process).
 
+pub mod directory;
 pub mod http;
 pub mod store;
 pub mod token;
 pub mod verifier;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
+use kizuna_contract_identity::sessions::Session;
 use kizuna_contract_identity::{ErrorCode, SCHEMA_VERSION, SignInConfig};
 use sqlx::PgPool;
+use uuid::Uuid;
 
-pub use store::{NewSession, Resolved, SessionEnd, Store};
+pub use directory::{AccountDirectory, FakeDirectory, ServiceKey, ZitadelDirectory};
+pub use store::{Ended, NewSession, Resolved, RevokeTarget, SessionEnd, Store};
 pub use verifier::{FakeVerifier, OidcVerifier, TokenVerifier, Verified, VerifyError};
 
 /// What the app asks the identity server for: who signs in, and their
@@ -102,6 +113,23 @@ impl From<VerifyError> for Error {
     }
 }
 
+/// Hears about sessions starting and ending (the gateway: it pushes
+/// events, and closes a revoked session's connections).
+pub trait SessionListener: Send + Sync + 'static {
+    /// `principal` signed in somewhere new.
+    fn opened(&self, principal: Uuid, session: &Session);
+    /// These sessions ended, for `why`.
+    fn ended(&self, sessions: &[Ended], why: SessionEnd);
+}
+
+/// An account is re-checked when its last check is older than this
+/// (`recheck` runs every minute: within 10 minutes in all).
+pub const RECHECK_AFTER_MINUTES: i32 = 9;
+/// Accounts asked about in one call to the identity server.
+const RECHECK_BATCH: i64 = 100;
+/// Batches per `recheck` run (100 × 50 accounts a minute).
+const RECHECK_MAX_BATCHES: usize = 50;
+
 /// Where the app signs in: the identity server and our public client there.
 #[derive(Debug, Clone)]
 pub struct Settings {
@@ -118,6 +146,8 @@ struct Inner {
     verifier: Arc<dyn TokenVerifier>,
     settings: Settings,
     limits: http::Limits,
+    listener: OnceLock<Arc<dyn SessionListener>>,
+    directory: OnceLock<Arc<dyn AccountDirectory>>,
 }
 
 impl Identity {
@@ -128,7 +158,32 @@ impl Identity {
             verifier,
             settings,
             limits: http::Limits::default(),
+            listener: OnceLock::new(),
+            directory: OnceLock::new(),
         }))
+    }
+
+    /// Tells `listener` about every session from now on (once, at start).
+    pub fn listen(&self, listener: Arc<dyn SessionListener>) {
+        if self.0.listener.set(listener).is_err() {
+            tracing::warn!("identity: a session listener was already set");
+        }
+    }
+
+    /// Re-checks accounts at `directory` (once, at start).
+    pub fn recheck_with(&self, directory: Arc<dyn AccountDirectory>) {
+        if self.0.directory.set(directory).is_err() {
+            tracing::warn!("identity: an account directory was already set");
+        }
+    }
+
+    fn ended(&self, ended: &[Ended], why: SessionEnd) {
+        if ended.is_empty() {
+            return;
+        }
+        if let Some(listener) = self.0.listener.get() {
+            listener.ended(ended, why);
+        }
     }
 
     #[must_use]
@@ -156,7 +211,127 @@ impl Identity {
         device: &kizuna_contract_identity::DeviceInfo,
     ) -> Result<NewSession, Error> {
         let who = self.0.verifier.verify(id_token).await?;
-        self.0.store.sign_in(&who, device).await
+        let new = self.0.store.sign_in(&who, device).await?;
+        if let Some(listener) = self.0.listener.get()
+            && let Ok(principal) = Uuid::parse_str(&new.principal.id)
+        {
+            match self.0.store.sessions(principal).await {
+                Ok(all) => {
+                    if let Some(row) = all
+                        .iter()
+                        .find(|s| s.id.as_slice() == new.session_id.as_bytes())
+                    {
+                        listener.opened(principal, row);
+                    }
+                }
+                // Signed in all the same; the other devices see it on their next fetch.
+                Err(err) => tracing::warn!(error = %err, "new session not announced"),
+            }
+        }
+        Ok(new)
+    }
+
+    /// Ends `session_id` (signing out on that device).
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn sign_out(&self, session_id: Uuid) -> Result<(), Error> {
+        if let Some(ended) = self.0.store.sign_out(session_id).await? {
+            self.ended(&[ended], SessionEnd::Revoked);
+        }
+        Ok(())
+    }
+
+    /// `principal`'s active sessions, `current` first and marked.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn fetch_sessions(
+        &self,
+        principal: Uuid,
+        current: Uuid,
+    ) -> Result<Vec<Session>, Error> {
+        let mut all = self.0.store.sessions(principal).await?;
+        for s in &mut all {
+            s.is_current = s.id.as_slice() == current.as_bytes();
+        }
+        all.sort_by_key(|s| !s.is_current); // stable: the rest stay most recent first
+        Ok(all)
+    }
+
+    /// Signs out `principal`'s `target` sessions (`current` asks); how many
+    /// were still active. Their connections are closed at once.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn revoke(
+        &self,
+        principal: Uuid,
+        current: Uuid,
+        target: RevokeTarget,
+    ) -> Result<u32, Error> {
+        let ids = self.0.store.revoke(principal, current, target).await?;
+        let ended: Vec<Ended> = ids
+            .into_iter()
+            .map(|session_id| Ended {
+                principal_id: principal,
+                session_id,
+            })
+            .collect();
+        self.ended(&ended, SessionEnd::Revoked);
+        if !ended.is_empty() {
+            tracing::info!(%principal, sessions = ended.len(), "sessions revoked by their owner");
+        }
+        Ok(u32::try_from(ended.len()).unwrap_or(u32::MAX))
+    }
+
+    /// One pass of the account re-check: accounts not checked for
+    /// [`RECHECK_AFTER_MINUTES`] are asked about; those turned off at the
+    /// identity server lose every session. Returns the sessions ended. When
+    /// the identity server can't answer, nothing changes (they are asked
+    /// again next time).
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn recheck(&self) -> Result<usize, Error> {
+        let Some(directory) = self.0.directory.get() else {
+            return Ok(0);
+        };
+        let issuer = &self.0.settings.issuer;
+        let mut ended_total = 0;
+        for _ in 0..RECHECK_MAX_BATCHES {
+            let due = self
+                .0
+                .store
+                .due_for_check(issuer, RECHECK_AFTER_MINUTES, RECHECK_BATCH)
+                .await?;
+            if due.is_empty() {
+                break;
+            }
+            let off = match directory.turned_off(&due).await {
+                Ok(off) => off,
+                Err(why) => {
+                    tracing::warn!(error = %why, accounts = due.len(), "account re-check skipped: the identity server didn't answer");
+                    break;
+                }
+            };
+            let still: Vec<String> = due.iter().filter(|s| !off.contains(s)).cloned().collect();
+            self.0.store.checked(issuer, &still).await?;
+            if !off.is_empty() {
+                let ended = self.0.store.revoke_accounts(issuer, &off).await?;
+                tracing::info!(
+                    accounts = off.len(),
+                    sessions = ended.len(),
+                    "accounts turned off at the identity server: signed out"
+                );
+                self.ended(&ended, SessionEnd::AccountDisabled);
+                ended_total += ended.len();
+            }
+            if due.len() < usize::try_from(RECHECK_BATCH).unwrap_or(usize::MAX) {
+                break;
+            }
+        }
+        Ok(ended_total)
     }
 
     /// The live session behind `token`.

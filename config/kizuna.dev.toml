@@ -73,7 +73,7 @@ password_secret = "OPENOBSERVE_ROOT_PASSWORD"
 [openbao]
 url = "https://vault-dev.bitbound.app"
 kv_mount = "kizuna"
-kv_paths = ["dev/app/infra", "dev/app/storage", "dev/app/db", "dev/app/authz"]
+kv_paths = ["dev/app/infra", "dev/app/storage", "dev/app/db", "dev/app/authz", "dev/app/identity"]
 approle_file = "openbao-approle.json"
 
 [s3]
@@ -89,6 +89,10 @@ secret_key_secret = "S3_APP_SECRET_KEY"
 [zitadel]
 issuer = "https://idm-dev.bitbound.app"
 desktop_client_id = "402505759734169610"
+# kizuna's read-only service user `kizuna-server` (zitadel-configure.sh puts
+# its key in OpenBao kizuna/dev/app/identity): the 10-minute re-check that
+# signs out anyone turned off at the identity server (slice 3.3).
+service_key_secret = "ZITADEL_SERVICE_KEY"
 
 # Authorization (ADR 028). gRPC over TLS through Traefik (dev is public, behind the preshared key).
 [spicedb]

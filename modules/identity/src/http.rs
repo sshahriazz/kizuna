@@ -241,7 +241,7 @@ async fn sign_out(
 ) -> Result<Response, Failure> {
     Limits::take(&identity.0.limits.other, ip(client))?;
     let me = session(&identity, &headers).await?;
-    identity.store().sign_out(me.session_id).await?;
+    identity.sign_out(me.session_id).await?;
     tracing::info!(session = %me.session_id, "signed out");
     Ok(StatusCode::NO_CONTENT.into_response())
 }

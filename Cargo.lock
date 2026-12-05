@@ -3939,6 +3939,9 @@ dependencies = [
 name = "kizuna-contract-identity"
 version = "0.1.0"
 dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
  "serde",
  "serde_json",
 ]
@@ -4059,6 +4062,7 @@ version = "0.1.0"
 dependencies = [
  "gpui-pre",
  "kizuna-client-core",
+ "kizuna-session",
  "kizuna-ui-kit",
 ]
 

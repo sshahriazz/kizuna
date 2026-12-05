@@ -462,7 +462,7 @@ breaker open (dependency failing; calls fail fast): nats
             status(app.clone().oneshot(close(id.clone())).await.unwrap()),
             StatusCode::NO_CONTENT
         );
-        assert!(closed.try_recv().is_ok(), "the session was told");
+        assert!(closed.closed.try_recv().is_ok(), "the session was told");
         assert_eq!(
             status(app.clone().oneshot(close(id)).await.unwrap()),
             StatusCode::NOT_FOUND

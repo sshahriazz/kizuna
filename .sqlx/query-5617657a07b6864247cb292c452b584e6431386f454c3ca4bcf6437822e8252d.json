@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.principal_id, s.device_id, p.status,\n                      s.revoked_at IS NOT NULL AS \"revoked!\",\n                      (s.idle_expires_at <= now() OR s.absolute_expires_at <= now()) AS \"expired!\",\n                      s.last_seen_at < now() - make_interval(mins => $2) AS \"seen_long_ago!\"\n               FROM identity.sessions s JOIN identity.principals p ON p.id = s.principal_id\n               WHERE s.token_hash = $1",
+  "query": "SELECT s.id, s.principal_id, s.device_id, p.status, s.revoke_reason,\n                      s.revoked_at IS NOT NULL AS \"revoked!\",\n                      (s.idle_expires_at <= now() OR s.absolute_expires_at <= now()) AS \"expired!\",\n                      s.last_seen_at < now() - make_interval(mins => $2) AS \"seen_long_ago!\"\n               FROM identity.sessions s JOIN identity.principals p ON p.id = s.principal_id\n               WHERE s.token_hash = $1",
   "describe": {
     "columns": [
       {
@@ -49,18 +49,29 @@
       },
       {
         "ordinal": 4,
+        "name": "revoke_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.sessions",
+            "name": "revoke_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "revoked!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "expired!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "seen_long_ago!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -77,10 +88,11 @@
       false,
       false,
       false,
+      true,
       null,
       null,
       null
     ]
   },
-  "hash": "78975ba4a1de4b2dd6ed7a429964fdf4b3b8acfa0c4bb42df7e30a8b71fc3834"
+  "hash": "5617657a07b6864247cb292c452b584e6431386f454c3ca4bcf6437822e8252d"
 }

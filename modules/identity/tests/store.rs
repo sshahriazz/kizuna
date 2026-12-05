@@ -9,13 +9,14 @@ use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
+use kizuna_contract_identity::sessions::{Platform as WirePlatform, Session};
 use kizuna_contract_identity::{
     ApiError, DeviceInfo, EXCHANGE_PATH, ErrorCode, ExchangeRequest, ME_PATH, Platform, Principal,
     SIGN_IN_CONFIG_PATH, SIGN_OUT_PATH, SignInConfig, SignedIn, USERNAME_PATH,
 };
 use kizuna_module_identity::{
-    Error, FakeVerifier, Identity, SessionEnd, Settings, TokenVerifier as _, http, migrate,
-    pending_migrations,
+    Ended, Error, FakeDirectory, FakeVerifier, Identity, RevokeTarget, SessionEnd, SessionListener,
+    Settings, TokenVerifier as _, http, migrate, pending_migrations,
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{ConnectOptions as _, Executor as _, PgPool};
@@ -70,6 +71,56 @@ impl TestDb {
                 client_id: "desktop".to_owned(),
             },
         )
+    }
+
+    /// Signs in through the fake identity server, which is also the issuer
+    /// the re-check asks about.
+    fn identity_of_fake_issuer(&self) -> Identity {
+        Identity::new(
+            self.pool.clone(),
+            Arc::new(FakeVerifier),
+            Settings {
+                issuer: FakeVerifier::ISSUER.to_owned(),
+                client_id: "desktop".to_owned(),
+            },
+        )
+    }
+}
+
+/// What the identity module told the gateway.
+#[derive(Default)]
+struct Heard {
+    opened: std::sync::Mutex<Vec<(uuid::Uuid, Vec<u8>)>>,
+    ended: std::sync::Mutex<Vec<(Vec<Ended>, SessionEnd)>>,
+}
+
+impl SessionListener for Heard {
+    fn opened(&self, principal: uuid::Uuid, session: &Session) {
+        self.opened
+            .lock()
+            .unwrap()
+            .push((principal, session.id.clone()));
+    }
+    fn ended(&self, sessions: &[Ended], why: SessionEnd) {
+        self.ended.lock().unwrap().push((sessions.to_vec(), why));
+    }
+}
+
+impl Heard {
+    fn take_ended(&self) -> Vec<(Vec<uuid::Uuid>, SessionEnd)> {
+        std::mem::take(&mut *self.ended.lock().unwrap())
+            .into_iter()
+            .map(|(e, why)| (e.into_iter().map(|e| e.session_id).collect(), why))
+            .collect()
+    }
+}
+
+fn named(name: &str, platform: Platform) -> DeviceInfo {
+    DeviceInfo {
+        name: name.to_owned(),
+        platform,
+        app_version: "0.1.0".to_owned(),
+        device_id: None,
     }
 }
 
@@ -251,7 +302,7 @@ async fn sessions_resolve_until_signed_out_expired_or_the_account_is_disabled() 
     .unwrap();
     assert!(capped);
 
-    id.store().sign_out(a.session_id).await.unwrap();
+    id.sign_out(a.session_id).await.unwrap();
     assert_eq!(
         id.resolve(&a.token).await,
         Err(Error::Unauthenticated(SessionEnd::Revoked))
@@ -333,7 +384,7 @@ async fn migrations_run_twice_and_report_nothing_pending() {
         .execute(&db.pool)
         .await
         .unwrap();
-    assert_eq!(pending_migrations(&db.pool).await.unwrap(), vec![1]);
+    assert_eq!(pending_migrations(&db.pool).await.unwrap(), vec![1, 2]);
     db.drop().await;
 }
 
@@ -493,4 +544,204 @@ async fn sign_in_attempts_are_rate_limited_per_address() {
     assert_eq!(statuses[7], StatusCode::TOO_MANY_REQUESTS);
     // The fake verifier is what refused them, not the database.
     assert!(FakeVerifier.verify("forged").await.is_err());
+}
+
+#[tokio::test]
+async fn sessions_are_listed_this_device_first_and_revoked_one_or_all_others() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let id = db.identity();
+    let heard = Arc::new(Heard::default());
+    id.listen(heard.clone());
+    let mac = id
+        .exchange(
+            "fake:ana:ana@example.com",
+            &named("Ana's MacBook", Platform::Macos),
+        )
+        .await
+        .unwrap();
+    let pc = id
+        .exchange(
+            "fake:ana:ana@example.com",
+            &named("Ana's PC", Platform::Windows),
+        )
+        .await
+        .unwrap();
+    let laptop = id
+        .exchange(
+            "fake:ana:ana@example.com",
+            &named("Framework", Platform::Linux),
+        )
+        .await
+        .unwrap();
+    let bo = id
+        .exchange(
+            "fake:bo:bo@example.com",
+            &named("Bo's Mac", Platform::Macos),
+        )
+        .await
+        .unwrap();
+    let ana: uuid::Uuid = mac.principal.id.parse().unwrap();
+    assert_eq!(
+        heard.opened.lock().unwrap().len(),
+        4,
+        "every new session is announced"
+    );
+    assert_eq!(
+        heard.opened.lock().unwrap()[1],
+        (ana, pc.session_id.as_bytes().to_vec())
+    );
+
+    let listed = id.fetch_sessions(ana, pc.session_id).await.unwrap();
+    assert_eq!(listed.len(), 3, "only Ana's");
+    assert_eq!(
+        listed[0].id,
+        pc.session_id.as_bytes().to_vec(),
+        "this device first"
+    );
+    assert!(listed[0].is_current);
+    assert!(listed[1..].iter().all(|s| !s.is_current));
+    assert_eq!(
+        (listed[0].device_name.as_str(), listed[0].platform()),
+        ("Ana's PC", WirePlatform::Windows)
+    );
+    assert!(
+        listed
+            .iter()
+            .all(|s| s.place.is_empty() && s.last_seen_at_ms > 0)
+    );
+
+    // Someone else's session counts as gone, and stays signed in.
+    assert_eq!(
+        id.revoke(ana, mac.session_id, RevokeTarget::One(bo.session_id))
+            .await
+            .unwrap(),
+        0
+    );
+    id.resolve(&bo.token).await.unwrap();
+
+    // One, then again (idempotent).
+    assert_eq!(
+        id.revoke(ana, mac.session_id, RevokeTarget::One(pc.session_id))
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        id.revoke(ana, mac.session_id, RevokeTarget::One(pc.session_id))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        id.resolve(&pc.token).await,
+        Err(Error::Unauthenticated(SessionEnd::Revoked))
+    );
+    assert_eq!(
+        heard.take_ended(),
+        vec![(vec![pc.session_id], SessionEnd::Revoked)]
+    );
+
+    // Every other: the laptop; the Mac stays.
+    assert_eq!(
+        id.revoke(ana, mac.session_id, RevokeTarget::AllOthers)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        heard.take_ended(),
+        vec![(vec![laptop.session_id], SessionEnd::Revoked)]
+    );
+    let left = id.fetch_sessions(ana, mac.session_id).await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].is_current);
+
+    // Signing out is heard too.
+    id.sign_out(mac.session_id).await.unwrap();
+    assert_eq!(
+        heard.take_ended(),
+        vec![(vec![mac.session_id], SessionEnd::Revoked)]
+    );
+    id.sign_out(mac.session_id).await.unwrap();
+    assert!(heard.take_ended().is_empty(), "nothing ended twice");
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn accounts_turned_off_at_the_identity_server_lose_their_sessions() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let id = db.identity_of_fake_issuer();
+    let heard = Arc::new(Heard::default());
+    id.listen(heard.clone());
+    assert_eq!(id.recheck().await.unwrap(), 0, "no directory: no re-check");
+    let directory = Arc::new(FakeDirectory::default());
+    id.recheck_with(directory.clone());
+
+    let ana = id
+        .exchange("fake:ana:ana@example.com", &device(None))
+        .await
+        .unwrap();
+    let bo1 = id
+        .exchange("fake:bo:bo@example.com", &device(None))
+        .await
+        .unwrap();
+    let bo2 = id
+        .exchange("fake:bo:bo@example.com", &device(None))
+        .await
+        .unwrap();
+    let age = |minutes: i32| {
+        let pool = db.pool.clone();
+        async move {
+            sqlx::query(
+                "UPDATE identity.sessions SET idp_checked_at = now() - make_interval(mins => $1)",
+            )
+            .bind(minutes)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    assert_eq!(id.recheck().await.unwrap(), 0);
+    assert!(directory.asked().is_empty(), "checked at sign-in: not due");
+
+    // Ten minutes on, Bo is turned off.
+    age(10).await;
+    directory.turn_off("bo");
+    assert_eq!(id.recheck().await.unwrap(), 2);
+    let mut asked = directory.asked();
+    asked.sort();
+    assert_eq!(asked, ["ana", "bo"], "each account once");
+    for token in [&bo1.token, &bo2.token] {
+        assert_eq!(id.resolve(token).await, Err(Error::AccountDisabled));
+    }
+    id.resolve(&ana.token).await.unwrap();
+    let ended = heard.take_ended();
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].1, SessionEnd::AccountDisabled);
+    let mut gone = ended[0].0.clone();
+    gone.sort();
+    let mut bos = vec![bo1.session_id, bo2.session_id];
+    bos.sort();
+    assert_eq!(gone, bos);
+
+    // Ana was found active: not asked again until her next turn.
+    assert_eq!(id.recheck().await.unwrap(), 0);
+    assert_eq!(directory.asked().len(), 2);
+
+    // The identity server is down: nobody is signed out, Ana is asked
+    // again next time.
+    age(10).await;
+    directory.turn_off("ana");
+    directory.set_down(true);
+    assert_eq!(id.recheck().await.unwrap(), 0);
+    id.resolve(&ana.token).await.unwrap();
+    directory.set_down(false);
+    assert_eq!(id.recheck().await.unwrap(), 1);
+    assert_eq!(id.resolve(&ana.token).await, Err(Error::AccountDisabled));
+    db.drop().await;
 }

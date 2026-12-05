@@ -17,6 +17,7 @@ How to get a working Kizuna development environment on a **new device**, and how
 | **OpenBao operator token** | password manager + `openbao-operator.json` | **password manager only** |
 | **OpenBao recovery keys** (3, any 2 can generate a new root token) | password manager + `openbao-init.json` | **password manager only** |
 | **ZITADEL**: masterkey, DB password, human admin `kizuna-admin` password (all in `identity.env`); automation token `zitadel-admin.pat` (IAM owner, expires yearly) | `identity.env` as above; the token only in the password manager + `zitadel-admin.pat` | password manager; a lost token is replaced in the Console (service user `kizuna-automation`). **The masterkey can never change**: losing it loses ZITADEL's encrypted data |
+| **kizuna's ZITADEL service key** (`kizuna-server`, read-only in the org; the 10-minute account re-check, slice 3.3) | OpenBao KV `kizuna/dev/app/identity` only (`ZITADEL_SERVICE_KEY`; never on disk) | `zitadel-configure.sh` makes a new one (it expires yearly) and removes the old |
 | Dev data (Postgres `kizuna_dev`) | the `kizuna-db` volume on the Dokploy server; **no backups until slice 2.11**, so nothing real goes in | nowhere: dev data is disposable |
 | Traefik extras (Postgres TLS option) | this repo: `deploy/dokploy/traefik/kizuna.yml`, installed at `/etc/dokploy/traefik/dynamic/` | git |
 | App credentials (AppRole) | issued per device by `pull-dev-secrets.sh` | re-issue any time |
@@ -278,7 +279,8 @@ $S/zitadel-bootstrap.sh token
 # → put zitadel-admin.pat in the password manager NOW
 # 10b. ZITADEL settings as code, idempotent, re-run after changes: SMTP (dev → Mailpit),
 #      the project "Kizuna" (role kizuna_admin), the desktop app's public client, and
-#      kizuna's read-only service user (its key goes to OpenBao, with the operator token)
+#      kizuna's read-only service user (its key goes to OpenBao, with the operator token;
+#      the server reads it as [zitadel] service_key_secret to re-check accounts every 10 min)
 $S/zitadel-configure.sh
 # → a rebuilt ZITADEL gives the desktop client a NEW ID: put the one it prints in
 #   [zitadel] desktop_client_id of config/kizuna.$KIZUNA_ENV*.toml

@@ -1,0 +1,81 @@
+// Sessions and devices (slice 3.3; docs/03-DATABASE-DESIGN.md §5.2): the
+// payloads of the identity commands, replies and events that travel in the
+// envelope (contracts/envelope). Commands and events are named by string
+// (Command.type, Event.type); a reply's `ok` is an Any of the message below.
+//
+// | Command.type             | Payload        | Reply ok          |
+// |--------------------------|----------------|-------------------|
+// | identity.fetch_sessions  | FetchSessions  | SessionList       |
+// | identity.revoke_session  | RevokeSession  | SessionsRevoked   |
+//
+// | Event.type                | Payload        | Sent to                             |
+// |---------------------------|----------------|-------------------------------------|
+// | identity.session_opened   | SessionOpened  | the person's other connections      |
+// | identity.session_revoked  | SessionRevoked | the person's remaining connections  |
+//
+// The revoked device itself gets Control.SignedOut(REVOKED) and is closed.
+// Ids are UUIDs as 16 bytes; times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.identity.v1;
+
+// Every active session of the signed-in person. No paging: a person has a
+// handful.
+message FetchSessions {}
+
+message SessionList {
+  // This device first, then the most recently active.
+  repeated Session sessions = 1;
+}
+
+// One place the person is signed in.
+message Session {
+  bytes id = 1;
+  bytes device_id = 2;
+  // "Polash's MacBook" (the computer's name, as the app reported it).
+  string device_name = 3;
+  Platform platform = 4;
+  string app_version = 5;
+  // "Lagos, Nigeria"; empty until places arrive (slice 3.7).
+  string place = 6;
+  int64 created_at_ms = 7;
+  int64 last_seen_at_ms = 8;
+  // The session this connection is signed in with.
+  bool is_current = 9;
+}
+
+enum Platform {
+  PLATFORM_UNSPECIFIED = 0;
+  PLATFORM_MACOS = 1;
+  PLATFORM_WINDOWS = 2;
+  PLATFORM_LINUX = 3;
+  PLATFORM_IOS = 4;
+  PLATFORM_ANDROID = 5;
+  PLATFORM_OTHER = 6;
+}
+
+// Signs out one session, or every session but this one. Idempotent: a
+// session already gone counts as done.
+message RevokeSession {
+  oneof target {
+    bytes session_id = 1;
+    // "Sign out of all other sessions".
+    bool all_others = 2;
+  }
+}
+
+message SessionsRevoked {
+  // Sessions signed out by this command (0 when they already were).
+  uint32 revoked = 1;
+}
+
+// A new sign-in by the same person, somewhere else.
+message SessionOpened {
+  Session session = 1;
+}
+
+// One of the person's sessions ended (revoked here or elsewhere, signed
+// out, or turned off at the identity server).
+message SessionRevoked {
+  bytes session_id = 1;
+}

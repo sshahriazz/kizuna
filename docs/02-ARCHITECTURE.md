@@ -551,7 +551,7 @@ sequenceDiagram
 ```
 
 - kizuna's session, not the IdP's token, authenticates the WebSocket (`Hello`). Sessions are long-lived, and revoking one closes its sockets in < 1 s.
-- kizuna re-checks each signed-in user against ZITADEL every 10 minutes; a user deactivated in ZITADEL loses their sessions at the next check. While ZITADEL is unreachable the check is skipped and sessions continue (§10). How the check is made (a refresh token held by kizuna, or a lookup through ZITADEL's user API by kizuna's service user `kizuna-server`, read-only, its key in OpenBao at `kizuna/<env>/app/identity`) is decided in slice 3.3.
+- kizuna re-checks each signed-in user against ZITADEL every 10 minutes; a user deactivated in ZITADEL loses their sessions at the next check. While ZITADEL is unreachable the check is skipped and sessions continue (§10). The check is a lookup through ZITADEL's user API by kizuna's read-only service user `kizuna-server` (its key in OpenBao at `kizuna/<env>/app/identity`), decided in slice 3.3: the app keeps no refresh token, so none is held by kizuna either (docs/03 §5.2).
 - The identity hostnames (`idm-dev.bitbound.app`, `idm.bitbound.app`) are permanent: passkeys are bound to the domain (the WebAuthn relying party).
 
 **Create an account.** Sign-up is open (ADR 027). "Create an account" runs the same flow with `prompt=create`: the person registers at ZITADEL (email, then a passkey or password) and comes back signed in; the first sign-in creates the principal. Verifying the email address sends mail: in dev to Mailpit (it catches every message), in prod through an SMTP relay chosen later.

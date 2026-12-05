@@ -1107,8 +1107,8 @@ reads = ["Session"]
 sends = []
 queries = ["identity.fetch_sessions"]
 endpoints = []
-status = "mock"
-notes = "Device, app · version · OS, place (from 3.7, extras), last active, 'This device'."
+status = "live"
+notes = "Device, app · version · OS, place (from 3.7, extras), last active, 'This device'. Slice 3.3: identity.fetch_sessions over the gateway (without a server, the mock backend's list); a session with a connection open counts as active now; sign-ins and revokes elsewhere arrive as identity.session_opened and identity.session_revoked and update the list."
 
 [[item]]
 key = "Sessions and devices › revoke"
@@ -1117,8 +1117,8 @@ reads = ["Session"]
 sends = ["identity.revoke_session"]
 queries = []
 endpoints = []
-status = "mock"
-notes = "One session (confirmed), or 'Sign out of all other sessions'."
+status = "live"
+notes = "One session (confirmed), or 'Sign out of all other sessions'. Slice 3.3: the row goes at once; if the server refuses, the list is fetched again and the notice says why. Someone else's session id counts as already gone."
 
 [[item]]
 key = "Notifications"
@@ -1643,8 +1643,8 @@ reads = ["Session", "LocalCache"]
 sends = []
 queries = []
 endpoints = []
-status = "mock"
-notes = "Protocol rule (session revoke, < 1 s); the mock's Sign out only returns to the server picker."
+status = "live"
+notes = "Protocol rule (session revoke, < 1 s). Slice 3.3: every connection of the revoked session gets Control.SignedOut(REVOKED) and is closed (tested end to end, well under a second); the app forgets the session in the keychain and returns to sign-in saying why. An account turned off at the identity server is signed out the same way within 10 minutes (ACCOUNT_DISABLED). The keychain entry is the only per-account cache so far; caches added later (messages, 6.x) join the wipe."
 
 [[extra]]
 key = "Per-conversation drafts, kept when you switch away"

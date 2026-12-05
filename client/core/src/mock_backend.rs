@@ -17,11 +17,17 @@
 //!   past [`SEND_BURST`] at once, then [`SEND_PER_SECOND`], are refused
 //!   with `RateLimited`. *Hit the rate limit* uses up the allowance for
 //!   [`RATE_LIMIT_FOR`].
+//! - **Sessions** (slice 3.3): the mock person's devices
+//!   ([`crate::mock::device_sessions`]); revoking takes them off the list.
+//!   Their "last active" times are counted back from the wall clock when
+//!   the list is asked for (the one value here that reads a clock).
 
-use std::collections::{HashMap, VecDeque};
-use std::time::{Duration, Instant};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::backend::{Backend, BackendError, Command, CommandId, Event, Reply, Status};
+use crate::backend::{
+    Backend, BackendError, Command, CommandId, Event, Reply, RevokeTarget, Status,
+};
 
 /// Opening a connection takes this long.
 pub const CONNECT: Duration = Duration::from_millis(300);
@@ -155,6 +161,8 @@ pub struct MockBackend {
     posted: HashMap<CommandId, u64>,
     /// The posting allowance.
     sends: Bucket,
+    /// Sessions signed out so far.
+    revoked: HashSet<String>,
 }
 
 impl MockBackend {
@@ -174,6 +182,7 @@ impl MockBackend {
             seq: 1000,
             posted: HashMap::new(),
             sends: Bucket::default(),
+            revoked: HashSet::new(),
         }
     }
 
@@ -212,7 +221,7 @@ impl MockBackend {
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
         let limited = match command {
             Command::Post { .. } => self.sends.take(now).err(),
-            Command::Ping => None,
+            Command::Ping | Command::FetchSessions | Command::RevokeSessions(_) => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(BackendError::RateLimited { retry_after })
@@ -230,6 +239,22 @@ impl MockBackend {
                     Ok(Reply::Posted { seq })
                 }
                 Command::Ping => Ok(Reply::Pong),
+                Command::FetchSessions => Ok(Reply::Sessions(self.sessions())),
+                Command::RevokeSessions(ref target) => {
+                    let gone: Vec<String> = self
+                        .sessions()
+                        .into_iter()
+                        .filter(|s| !s.is_current)
+                        .filter(|s| match target {
+                            RevokeTarget::One(id) => s.id == *id,
+                            RevokeTarget::AllOthers => true,
+                        })
+                        .map(|s| s.id)
+                        .collect();
+                    let n = u32::try_from(gone.len()).unwrap_or(u32::MAX);
+                    self.revoked.extend(gone);
+                    Ok(Reply::SessionsRevoked(n))
+                }
             }
         };
         self.in_flight.push(InFlight {
@@ -238,6 +263,17 @@ impl MockBackend {
             due: now + self.network.rtt(),
             result,
         });
+    }
+
+    /// The mock person's sessions still signed in.
+    fn sessions(&self) -> Vec<crate::backend::DeviceSession> {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        crate::mock::device_sessions(now_ms)
+            .into_iter()
+            .filter(|s| !self.revoked.contains(&s.id))
+            .collect()
     }
 
     /// Up: everything in the outbox goes out, oldest first.
@@ -555,5 +591,50 @@ mod tests {
     fn backoff_doubles_up_to_the_cap() {
         let waits: Vec<u64> = (1..=8).map(|a| MockBackend::backoff(a).as_secs()).collect();
         assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+    }
+
+    #[test]
+    fn sessions_are_listed_this_device_first_and_revoked() {
+        use crate::backend::RevokeTarget;
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        let fetch = |b: &mut MockBackend, at: Instant| {
+            let id = b.send(Command::FetchSessions, at);
+            match b.poll(at + BASE_RTT).pop() {
+                Some(Event::Reply(got, Ok(Reply::Sessions(list)))) if got == id => list,
+                other => panic!("the list, got {other:?}"),
+            }
+        };
+        let all = fetch(&mut b, t);
+        assert_eq!(all.len(), 5);
+        assert!(all[0].is_current && all[1..].iter().all(|s| !s.is_current));
+        let phone = all[1].id.clone();
+        let one = b.send(Command::RevokeSessions(RevokeTarget::One(phone.clone())), t);
+        assert_eq!(
+            b.poll(t + BASE_RTT),
+            [Event::Reply(one, Ok(Reply::SessionsRevoked(1)))]
+        );
+        let again = b.send(Command::RevokeSessions(RevokeTarget::One(phone)), t);
+        assert_eq!(
+            b.poll(t + BASE_RTT),
+            [Event::Reply(again, Ok(Reply::SessionsRevoked(0)))],
+            "idempotent"
+        );
+        let this = b.send(
+            Command::RevokeSessions(RevokeTarget::One(all[0].id.clone())),
+            t,
+        );
+        assert_eq!(
+            b.poll(t + BASE_RTT),
+            [Event::Reply(this, Ok(Reply::SessionsRevoked(0)))],
+            "not this device"
+        );
+        assert_eq!(fetch(&mut b, t).len(), 4);
+        let rest = b.send(Command::RevokeSessions(RevokeTarget::AllOthers), t);
+        assert_eq!(
+            b.poll(t + BASE_RTT),
+            [Event::Reply(rest, Ok(Reply::SessionsRevoked(3)))]
+        );
+        assert_eq!(fetch(&mut b, t).len(), 1);
     }
 }

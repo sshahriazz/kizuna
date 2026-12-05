@@ -43,14 +43,22 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   signed out on another device, or an admin turned your account off), the
   app takes you back to sign-in and says why. Sign out ends it on the
   server too.
+- Settings → Sessions and devices shows where you're really signed in, this
+  device first, with each device's app version and when it was last used.
+  Revoke one, or sign out of all the others: they're signed out at once,
+  and what the app kept of your account on them is wiped.
+  The list updates by itself when you sign in or out somewhere else.
+- If your account is turned off, you're signed out everywhere within 10
+  minutes.
 
 ### Known limitations
 
-- Only the connection and signing in are real so far. Conversations and
+- Only the connection, signing in and your sessions are real so far. Conversations and
   people are still sample data, answered on your device: nothing you write
   is sent anywhere yet. Joining a workspace by invite and creating one are
   still samples too. Live messaging arrives with the server phases (see the
   roadmap).
+- Sessions don't show a place (city, country) yet.
 - The app connects to the one server it was built for; servers you add in
   the server picker are listed and checked but can't be used yet.
 - macOS may ask to let Kizuna use its keychain item after an update

@@ -211,8 +211,8 @@ impl AppView {
         self.launch.as_ref().map(|l| l.view.clone())
     }
 
-    /// Who was signed in on this device. Mock: known at start; live (slices
-    /// 2.3, 3.1) this is the keychain's refresh token, exchanged.
+    /// Who was signed in on this device. Mock: known at start; live (slice
+    /// 3.1) this is the kizuna session kept in the keychain.
     fn launch_session(&mut self, cx: &mut Context<Self>) {
         let Some(launch) = &self.launch else { return };
         launch.view.update(cx, |v, cx| {
@@ -442,6 +442,7 @@ impl AppView {
                         if let Some(session) = kizuna_session::session(cx) {
                             session.update(cx, |s, cx| s.sign_out(cx));
                         }
+                        view.forget_account();
                         view.show_onboarding(Step::ServerPicker, window, cx);
                     }
                     ShellEvent::AddWorkspace => view.add_workspace(window, cx),
@@ -531,6 +532,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.forget_account();
         if self.update.is_some() {
             return;
         }
@@ -543,6 +545,17 @@ impl AppView {
         self.show_onboarding(Step::SignIn, window, cx);
         if let Stage::Onboarding(view) = &self.stage {
             view.update(cx, |v, cx| v.session_ended(signed_out_text(reason), cx));
+        }
+    }
+
+    /// The session ended: what this device kept of the person goes (the
+    /// keychain entry goes in `kizuna-session`; what's in memory goes with
+    /// the shell).
+    fn forget_account(&self) {
+        if let Some(prefs) = &self.prefs
+            && let Err(err) = prefs.forget_account()
+        {
+            log::warn!("wiping the account's local state: {err}");
         }
     }
 

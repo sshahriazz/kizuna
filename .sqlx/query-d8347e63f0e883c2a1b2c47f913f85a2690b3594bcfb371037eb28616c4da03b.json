@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.sessions SET idp_checked_at = now()\n             WHERE idp_issuer = $1 AND idp_subject = ANY($2) AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8347e63f0e883c2a1b2c47f913f85a2690b3594bcfb371037eb28616c4da03b"
+}

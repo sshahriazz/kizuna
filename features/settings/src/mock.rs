@@ -1,5 +1,6 @@
-//! Made-up settings data: your sessions, your security log, consents, time
-//! zones. Fixed, so every run (and every snapshot) looks the same.
+//! Made-up settings data: your security log, consents, time zones. Fixed,
+//! so every run (and every snapshot) looks the same. Your sessions come
+//! from the backend (the mock's are in `kizuna_client_core::mock`).
 
 /// "Today" in the mock data.
 pub const TODAY: &str = "3 December 2026";
@@ -7,76 +8,6 @@ pub const TODAY: &str = "3 December 2026";
 pub const TODAY_ISO: &str = "2026-12-03";
 /// 30 days after [`TODAY`]: when a deleted account goes for good.
 pub const DELETION_DATE: &str = "2 January 2027";
-
-/// One signed-in device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Session {
-    pub id: &'static str,
-    pub device: &'static str,
-    pub app: &'static str,
-    pub place: &'static str,
-    pub active: &'static str,
-    /// The device you are using now (it can't be revoked from here).
-    pub this_device: bool,
-}
-
-const fn session(
-    id: &'static str,
-    device: &'static str,
-    app: &'static str,
-    place: &'static str,
-    active: &'static str,
-) -> Session {
-    Session {
-        id,
-        device,
-        app,
-        place,
-        active,
-        this_device: false,
-    }
-}
-
-pub const SESSIONS: [Session; 5] = [
-    Session {
-        this_device: true,
-        ..session(
-            "mac",
-            "MacBook Pro",
-            "Kizuna 0.4.2 for macOS",
-            "Lagos, Nigeria",
-            "Active now",
-        )
-    },
-    session(
-        "phone",
-        "iPhone 15",
-        "Kizuna 0.4.1 for iOS",
-        "Lagos, Nigeria",
-        "2 hours ago",
-    ),
-    session(
-        "linux",
-        "Framework Laptop",
-        "Kizuna 0.4.2 for Linux",
-        "Berlin, Germany",
-        "Yesterday at 18:04",
-    ),
-    session(
-        "windows",
-        "Windows desktop",
-        "Kizuna 0.3.9 for Windows",
-        "Accra, Ghana",
-        "12 days ago",
-    ),
-    session(
-        "pixel",
-        "Pixel 8",
-        "Kizuna 0.4.0 for Android",
-        "Nairobi, Kenya",
-        "3 weeks ago",
-    ),
-];
 
 /// What kind of thing happened to your account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

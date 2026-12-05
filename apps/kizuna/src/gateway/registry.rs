@@ -1,17 +1,67 @@
 //! The node's open sessions: how many (admission), how many per IP address,
 //! and a handle to close each one (operators: `kizuna ops sessions`,
 //! `kizuna ops close-session`).
+//!
+//! It is also the identity module's [`SessionListener`] (slice 3.3): when a
+//! sign-in session ends, each of its connections is told
+//! `Control.SignedOut` and closed at once, and the person's other
+//! connections get `identity.session_revoked`; a new sign-in sends them
+//! `identity.session_opened`. One node for now; across nodes this goes
+//! through NATS later.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use kizuna_contract_envelope::SignedOutReason;
+use kizuna_contract_identity::sessions::{self, Message as _};
+use kizuna_module_identity::{Ended, SessionEnd, SessionListener};
 use serde::{Deserialize, Serialize};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use super::metrics;
+
+/// Events waiting for one connection; past this it is too slow and is
+/// closed (it reconnects and fetches afresh).
+pub const EVENT_QUEUE: usize = 16;
+
+/// An event for one connection: its `Event.type` and payload (encoded once,
+/// shared by every connection it goes to).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Push {
+    pub kind: &'static str,
+    pub payload: Arc<[u8]>,
+}
+
+/// Who is signed in on a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Caller {
+    pub principal: Uuid,
+    /// Their kizuna session (the token's), not the connection.
+    pub session: Uuid,
+}
+
+/// What a session task listens to.
+pub struct Signals {
+    /// An operator closed it.
+    pub closed: oneshot::Receiver<()>,
+    /// Its sign-in ended (revoked, signed out, account turned off).
+    pub signed_out: oneshot::Receiver<SignedOutReason>,
+    pub events: mpsc::Receiver<Push>,
+}
+
+/// The reason a client is told for a session that ended for `why`.
+#[must_use]
+pub fn reason_of(why: SessionEnd) -> SignedOutReason {
+    match why {
+        SessionEnd::Expired => SignedOutReason::Expired,
+        SessionEnd::Revoked => SignedOutReason::Revoked,
+        SessionEnd::Unknown => SignedOutReason::Unknown,
+        SessionEnd::AccountDisabled => SignedOutReason::AccountDisabled,
+    }
+}
 
 /// What operators see of one session (never its token).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,10 +82,24 @@ struct Entry {
     ip: IpAddr,
     client_version: String,
     platform: String,
-    principal: Option<Uuid>,
+    caller: Option<Caller>,
     opened_unix_ms: u64,
     opened: Instant,
     close: Option<oneshot::Sender<()>>,
+    signed_out: Option<oneshot::Sender<SignedOutReason>>,
+    events: mpsc::Sender<Push>,
+}
+
+impl Entry {
+    /// Queues `push`; a connection too far behind is closed instead.
+    fn push(&mut self, push: &Push) {
+        if self.events.try_send(push.clone()).is_err()
+            && let Some(close) = self.close.take()
+        {
+            let _ = close.send(());
+            metrics::rate_limited("event_queue");
+        }
+    }
 }
 
 #[derive(Default)]
@@ -94,16 +158,18 @@ impl Sessions {
         self.table().per_ip.get(&ip).copied().unwrap_or(0)
     }
 
-    /// Adds a session; the receiver fires when an operator closes it.
+    /// Adds a session, signed in as `caller` (or not).
     pub fn register(
         &self,
         ip: IpAddr,
         client_version: &str,
         platform: &str,
-        principal: Option<Uuid>,
-    ) -> (Registered, oneshot::Receiver<()>) {
+        caller: Option<Caller>,
+    ) -> (Registered, Signals) {
         let id = Uuid::now_v7();
         let (close, closed) = oneshot::channel();
+        let (signed_out_tx, signed_out) = oneshot::channel();
+        let (events_tx, events) = mpsc::channel(EVENT_QUEUE);
         let opened_unix_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
@@ -114,10 +180,12 @@ impl Sessions {
                 ip,
                 client_version: client_version.to_owned(),
                 platform: platform.to_owned(),
-                principal,
+                caller,
                 opened_unix_ms,
                 opened: Instant::now(),
                 close: Some(close),
+                signed_out: Some(signed_out_tx),
+                events: events_tx,
             },
         );
         *table.per_ip.entry(ip).or_default() += 1;
@@ -128,8 +196,24 @@ impl Sessions {
                 sessions: self.clone(),
                 id,
             },
-            closed,
+            Signals {
+                closed,
+                signed_out,
+                events,
+            },
         )
+    }
+
+    /// The kizuna sessions of `principal` with a connection open here.
+    #[must_use]
+    pub fn connected(&self, principal: Uuid) -> HashSet<Uuid> {
+        self.table()
+            .sessions
+            .values()
+            .filter_map(|e| e.caller)
+            .filter(|c| c.principal == principal)
+            .map(|c| c.session)
+            .collect()
     }
 
     /// Every open session, oldest first.
@@ -144,7 +228,7 @@ impl Sessions {
                 ip: e.ip.to_string(),
                 client_version: e.client_version.clone(),
                 platform: e.platform.clone(),
-                principal: e.principal.map(|p| p.to_string()),
+                principal: e.caller.map(|c| c.principal.to_string()),
                 opened_unix_ms: e.opened_unix_ms,
                 age_ms: u64::try_from(e.opened.elapsed().as_millis()).unwrap_or(u64::MAX),
             })
@@ -162,6 +246,53 @@ impl Sessions {
             .get_mut(&id)
             .and_then(|e| e.close.take());
         close.is_some_and(|c| c.send(()).is_ok())
+    }
+}
+
+impl SessionListener for Sessions {
+    fn opened(&self, principal: Uuid, session: &sessions::Session) {
+        let push = Push {
+            kind: sessions::SESSION_OPENED,
+            payload: sessions::SessionOpened {
+                session: Some(session.clone()),
+            }
+            .encode_to_vec()
+            .into(),
+        };
+        let new = Uuid::from_slice(&session.id).ok();
+        for entry in self.table().sessions.values_mut() {
+            if entry
+                .caller
+                .is_some_and(|c| c.principal == principal && Some(c.session) != new)
+            {
+                entry.push(&push);
+            }
+        }
+    }
+
+    fn ended(&self, ended: &[Ended], why: SessionEnd) {
+        let reason = reason_of(why);
+        let mut table = self.table();
+        for gone in ended {
+            let push = Push {
+                kind: sessions::SESSION_REVOKED,
+                payload: sessions::SessionRevoked {
+                    session_id: gone.session_id.as_bytes().to_vec(),
+                }
+                .encode_to_vec()
+                .into(),
+            };
+            for entry in table.sessions.values_mut() {
+                let Some(caller) = entry.caller else { continue };
+                if caller.session == gone.session_id {
+                    if let Some(tell) = entry.signed_out.take() {
+                        let _ = tell.send(reason);
+                    }
+                } else if caller.principal == gone.principal_id {
+                    entry.push(&push);
+                }
+            }
+        }
     }
 }
 
@@ -205,12 +336,106 @@ mod tests {
     #[test]
     fn closing_signals_the_session_once() {
         let sessions = Sessions::default();
-        let (reg, mut closed) =
+        let (reg, mut signals) =
             sessions.register("127.0.0.1".parse().unwrap(), "0.1.0", "macos", None);
-        assert!(closed.try_recv().is_err());
+        assert!(signals.closed.try_recv().is_err());
         assert!(sessions.close(reg.id()));
-        assert!(closed.try_recv().is_ok());
+        assert!(signals.closed.try_recv().is_ok());
         assert!(!sessions.close(reg.id()), "already closing");
         assert!(!sessions.close(Uuid::now_v7()), "no such session");
+    }
+
+    fn caller(principal: Uuid, session: Uuid) -> Option<Caller> {
+        Some(Caller { principal, session })
+    }
+
+    #[test]
+    fn an_ended_session_is_signed_out_and_the_persons_other_connections_hear_it() {
+        let sessions = Sessions::default();
+        let ip: IpAddr = "127.0.0.1".parse().unwrap();
+        let (ana, bo) = (Uuid::now_v7(), Uuid::now_v7());
+        let (mac, pc, bo_mac) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        // The Mac twice (two windows), the PC, Bo, and a signed-out app.
+        let (_m1, mut mac1) = sessions.register(ip, "0.1.0", "macos", caller(ana, mac));
+        let (_m2, mut mac2) = sessions.register(ip, "0.1.0", "macos", caller(ana, mac));
+        let (_p, mut pc_rx) = sessions.register(ip, "0.1.0", "windows", caller(ana, pc));
+        let (_b, mut bo_rx) = sessions.register(ip, "0.1.0", "macos", caller(bo, bo_mac));
+        let (_n, mut nobody) = sessions.register(ip, "0.1.0", "linux", None);
+        assert_eq!(sessions.connected(ana), HashSet::from([mac, pc]));
+
+        sessions.ended(
+            &[Ended {
+                principal_id: ana,
+                session_id: mac,
+            }],
+            SessionEnd::Revoked,
+        );
+        for rx in [&mut mac1, &mut mac2] {
+            assert_eq!(rx.signed_out.try_recv(), Ok(SignedOutReason::Revoked));
+        }
+        let pushed = pc_rx.events.try_recv().unwrap();
+        assert_eq!(pushed.kind, sessions::SESSION_REVOKED);
+        assert_eq!(
+            sessions::SessionRevoked::decode(&*pushed.payload)
+                .unwrap()
+                .session_id,
+            mac.as_bytes().to_vec()
+        );
+        assert!(pc_rx.signed_out.try_recv().is_err(), "the PC stays");
+        assert!(bo_rx.events.try_recv().is_err(), "Bo hears nothing");
+        assert!(nobody.events.try_recv().is_err());
+
+        // Turned off at the identity server: told so.
+        sessions.ended(
+            &[Ended {
+                principal_id: bo,
+                session_id: bo_mac,
+            }],
+            SessionEnd::AccountDisabled,
+        );
+        assert_eq!(
+            bo_rx.signed_out.try_recv(),
+            Ok(SignedOutReason::AccountDisabled)
+        );
+    }
+
+    #[test]
+    fn a_new_sign_in_is_announced_to_the_persons_other_connections_only() {
+        let sessions = Sessions::default();
+        let ip: IpAddr = "127.0.0.1".parse().unwrap();
+        let ana = Uuid::now_v7();
+        let (mac, phone) = (Uuid::now_v7(), Uuid::now_v7());
+        let (_m, mut mac_rx) = sessions.register(ip, "0.1.0", "macos", caller(ana, mac));
+        let (_p, mut phone_rx) = sessions.register(ip, "0.1.0", "macos", caller(ana, phone));
+        let new = sessions::Session {
+            id: phone.as_bytes().to_vec(),
+            device_name: "Phone".into(),
+            ..Default::default()
+        };
+        sessions.opened(ana, &new);
+        let pushed = mac_rx.events.try_recv().unwrap();
+        assert_eq!(pushed.kind, sessions::SESSION_OPENED);
+        assert_eq!(
+            sessions::SessionOpened::decode(&*pushed.payload)
+                .unwrap()
+                .session
+                .unwrap()
+                .device_name,
+            "Phone"
+        );
+        assert!(phone_rx.events.try_recv().is_err(), "not to itself");
+    }
+
+    #[test]
+    fn a_connection_that_falls_behind_is_closed() {
+        let sessions = Sessions::default();
+        let ip: IpAddr = "127.0.0.1".parse().unwrap();
+        let ana = Uuid::now_v7();
+        let (_m, mut slow) = sessions.register(ip, "0.1.0", "macos", caller(ana, Uuid::now_v7()));
+        let new = sessions::Session::default();
+        for _ in 0..=EVENT_QUEUE {
+            sessions.opened(ana, &new);
+        }
+        assert!(slow.closed.try_recv().is_ok());
     }
 }

@@ -232,6 +232,10 @@ pub struct ZitadelConfig {
     /// `deploy/dokploy/scripts/zitadel-configure.sh`; the audience of the ID
     /// tokens kizuna accepts (slice 3.1).
     pub desktop_client_id: String,
+    /// kizuna's read-only service user `kizuna-server` (its JSON key, as
+    /// ZITADEL issued it), for the 10-minute account re-check (slice 3.3).
+    /// `None`: no re-check (dev without the key; prod refuses).
+    pub service_key: Option<Secret>,
 }
 
 /// The authorization service (ADR 028): SpiceDB, over gRPC.
@@ -526,6 +530,8 @@ struct RawOpenSearch {
 struct RawZitadel {
     issuer: String,
     desktop_client_id: String,
+    #[serde(default)]
+    service_key_secret: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -971,6 +977,12 @@ impl Config {
             zitadel: ZitadelConfig {
                 issuer,
                 desktop_client_id: raw.zitadel.desktop_client_id.trim().to_owned(),
+                service_key: raw
+                    .zitadel
+                    .service_key_secret
+                    .as_deref()
+                    .map(|name| secrets.get(name))
+                    .transpose()?,
             },
             spicedb: SpiceDbConfig {
                 endpoint: raw.spicedb.endpoint,
@@ -1015,6 +1027,12 @@ impl Config {
         if self.auth.fake_auth {
             problems.push(
                 "[auth] fake_auth = true: the fake token verifier is for tests and dev only, never prod (docs/01 §8)"
+                    .to_owned(),
+            );
+        }
+        if self.zitadel.service_key.is_none() && !self.auth.fake_auth {
+            problems.push(
+                "[zitadel] service_key_secret is not set: without kizuna's service user, a person turned off at the identity server keeps their sessions (slice 3.3)"
                     .to_owned(),
             );
         }
@@ -1122,7 +1140,7 @@ mod tests {
         SecretSource {
             dir: None,
             files: parse_env_file(
-                "TEST_OS_PASSWORD=os-pw\nTEST_S3_AK=ak\n# comment\nTEST_S3_SK=sk\nTEST_SPICEDB_KEY=sdb\n",
+                "TEST_OS_PASSWORD=os-pw\nTEST_S3_AK=ak\n# comment\nTEST_S3_SK=sk\nTEST_SPICEDB_KEY=sdb\nTEST_ZITADEL_KEY=zk\n",
             )
             .into_iter()
             .collect(),
@@ -1130,8 +1148,13 @@ mod tests {
         }
     }
 
+    /// The sample in prod mode, with kizuna's service-user key (prod needs it).
     fn prod(extra: &str) -> String {
-        format!("{SAMPLE}\n[deployment]\nmode = \"prod\"\nenvironment = \"staging\"\n{extra}")
+        let sample = SAMPLE.replace(
+            "desktop_client_id = \"1234567890\"",
+            "desktop_client_id = \"1234567890\"\n        service_key_secret = \"TEST_ZITADEL_KEY\"",
+        );
+        format!("{sample}\n[deployment]\nmode = \"prod\"\nenvironment = \"staging\"\n{extra}")
     }
 
     fn openbao_secrets() -> SecretSource {
@@ -1141,6 +1164,7 @@ mod tests {
                 ("TEST_S3_AK", "ak"),
                 ("TEST_S3_SK", "sk"),
                 ("TEST_SPICEDB_KEY", "sdb"),
+                ("TEST_ZITADEL_KEY", "zk"),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_owned(), v.to_owned()))
@@ -1181,6 +1205,16 @@ mod tests {
         let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
         assert_eq!(c.zitadel.issuer, "https://idm.example", "no trailing slash");
         assert_eq!(c.zitadel.desktop_client_id, "1234567890");
+        assert!(c.zitadel.service_key.is_none(), "optional outside prod");
+        let keyed = SAMPLE.replace(
+            "desktop_client_id = \"1234567890\"",
+            "desktop_client_id = \"1234567890\"\n        service_key_secret = \"TEST_S3_SK\"",
+        );
+        let c2 = Config::from_str_with(&keyed, &secrets()).unwrap();
+        assert_eq!(
+            c2.zitadel.service_key.as_ref().map(Secret::expose),
+            Some("sk")
+        );
         assert_eq!(c.spicedb.endpoint, "https://authz.example");
         assert_eq!(c.spicedb.preshared_key.expose(), "sdb");
         assert_eq!(c.secret_origins["TEST_SPICEDB_KEY"], SecretOrigin::File);
@@ -1203,6 +1237,16 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("desktop_client_id"), "{err}");
+    }
+
+    #[test]
+    fn prod_mode_needs_the_service_user_for_the_account_re_check() {
+        let without = prod("").replace("\n        service_key_secret = \"TEST_ZITADEL_KEY\"", "");
+        let err = Config::from_str_with(&without, &openbao_secrets())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("service_key_secret"), "{err}");
+        assert!(Config::from_str_with(&prod(""), &openbao_secrets()).is_ok());
     }
 
     #[test]

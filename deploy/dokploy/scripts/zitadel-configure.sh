@@ -16,8 +16,9 @@
 #
 #   desktop the app "Kizuna desktop": a native OIDC public client (PKCE, no
 #           secret) with loopback redirects on any port (RFC 8252 §7.3), the
-#           authorization-code and refresh-token grants, and the user's profile
-#           and roles in the ID token, which the desktop hands to kizuna.
+#           authorization-code grant only (no refresh tokens: the app keeps no
+#           identity-server tokens, slice 3.3), and the user's profile and
+#           roles in the ID token, which the desktop hands to kizuna.
 #           Its client ID is public: it goes in config/kizuna.<env>*.toml.
 #
 #   brand   the instance's look (sign-in, sign-up and its emails): Kizuna's colours
@@ -260,7 +261,7 @@ oidc = {
     "applicationType": "OIDC_APP_TYPE_NATIVE",
     "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
     "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
-    "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"],
+    "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
     # Loopback without a port: ZITADEL accepts any port for native apps.
     "redirectUris": ["http://127.0.0.1/callback", "http://[::1]/callback"],
     "postLogoutRedirectUris": ["http://127.0.0.1/signed-out", "http://[::1]/signed-out"],

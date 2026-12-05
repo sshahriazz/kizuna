@@ -3,8 +3,9 @@
 //! it, so no feature goes missing on the way from mock to real.
 //!
 //! - **The connection is real:** status, round trip, reconnects, update
-//!   required and `Welcome` come from the [`LiveBackend`]; so does every
-//!   command the server has (`Ping`).
+//!   required, `Welcome` and pushed events come from the [`LiveBackend`];
+//!   so does every command the server has (`Ping`; the sessions list and
+//!   revoking, slice 3.3).
 //! - **The rest is the mock's** (`Post`, until messaging lands, 6.x), but
 //!   only while the real connection is up: sent while it isn't, a post is
 //!   `Queued` and goes to the mock once it is. The mock's posting limit
@@ -60,7 +61,7 @@ impl HybridBackend {
     #[must_use]
     pub fn routes(command: &Command) -> Side {
         match command {
-            Command::Ping => Side::Live,
+            Command::Ping | Command::FetchSessions | Command::RevokeSessions(_) => Side::Live,
             Command::Post { .. } => Side::Mock,
         }
     }
@@ -120,10 +121,10 @@ impl Backend for HybridBackend {
                     }
                     out.push(Event::Status(status));
                 }
-                other
-                @ (Event::Welcome(_) | Event::UpdateRequired { .. } | Event::SignedOut(_)) => {
-                    out.push(other)
-                }
+                other @ (Event::Welcome(_)
+                | Event::UpdateRequired { .. }
+                | Event::SignedOut(_)
+                | Event::Pushed(_)) => out.push(other),
             }
         }
         for event in self.mock.poll(now) {
@@ -142,7 +143,8 @@ impl Backend for HybridBackend {
                 Event::Status(_)
                 | Event::Welcome(_)
                 | Event::UpdateRequired { .. }
-                | Event::SignedOut(_) => {}
+                | Event::SignedOut(_)
+                | Event::Pushed(_) => {}
             }
         }
         out
@@ -181,7 +183,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::backend::{BackendError, Reply};
+    use crate::backend::{BackendError, Reply, RevokeTarget};
 
     fn post() -> Command {
         Command::Post {
@@ -193,6 +195,11 @@ mod tests {
     #[test]
     fn commands_go_where_they_can_be_answered() {
         assert_eq!(HybridBackend::routes(&Command::Ping), Side::Live);
+        assert_eq!(HybridBackend::routes(&Command::FetchSessions), Side::Live);
+        assert_eq!(
+            HybridBackend::routes(&Command::RevokeSessions(RevokeTarget::AllOthers)),
+            Side::Live
+        );
         assert_eq!(HybridBackend::routes(&post()), Side::Mock);
     }
 

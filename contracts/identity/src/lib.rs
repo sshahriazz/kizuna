@@ -17,12 +17,75 @@
 //! 5. `POST` [`SIGN_OUT_PATH`] (with the session): ends this session; the
 //!    answer is `204 No Content`.
 //!
+//! Then, over the WebSocket gateway (slice 3.3), the [`sessions`] commands
+//! and events: the person's sessions and devices, and revoking them.
+//!
 //! Errors are [`ApiError`] with a non-2xx status. The session token goes in
 //! `Authorization: Bearer <token>` over HTTP and in `Hello.session_token` on
 //! the WebSocket. Changing a field name is a breaking change: bump
 //! [`SCHEMA_VERSION`].
 
 use serde::{Deserialize, Serialize};
+
+/// Sessions and devices (slice 3.3): the protobuf payloads of the
+/// identity commands and events on the gateway, from
+/// `proto/kizuna/identity/v1/sessions.proto`.
+pub mod sessions {
+    /// Generated from `proto/kizuna/identity/v1/sessions.proto`.
+    #[allow(clippy::all, missing_docs)]
+    mod generated {
+        include!(concat!(env!("OUT_DIR"), "/kizuna.identity.v1.rs"));
+    }
+
+    pub use generated::revoke_session::Target;
+    pub use generated::{
+        FetchSessions, Platform, RevokeSession, Session, SessionList, SessionOpened,
+        SessionRevoked, SessionsRevoked,
+    };
+    pub use prost::Message;
+
+    /// `Command.type`: [`FetchSessions`] → [`SessionList`].
+    pub const FETCH_SESSIONS: &str = "identity.fetch_sessions";
+    /// `Command.type`: [`RevokeSession`] → [`SessionsRevoked`].
+    pub const REVOKE_SESSION: &str = "identity.revoke_session";
+    /// `Event.type`: [`SessionOpened`].
+    pub const SESSION_OPENED: &str = "identity.session_opened";
+    /// `Event.type`: [`SessionRevoked`].
+    pub const SESSION_REVOKED: &str = "identity.session_revoked";
+    /// The `Any` type of a [`SessionList`] reply.
+    pub const SESSION_LIST_TYPE: &str = "type.googleapis.com/kizuna.identity.v1.SessionList";
+    /// The `Any` type of a [`SessionsRevoked`] reply.
+    pub const SESSIONS_REVOKED_TYPE: &str =
+        "type.googleapis.com/kizuna.identity.v1.SessionsRevoked";
+
+    impl Platform {
+        /// From the database's `identity.devices.platform`.
+        #[must_use]
+        pub fn from_db(platform: &str) -> Self {
+            match platform {
+                "macos" => Self::Macos,
+                "windows" => Self::Windows,
+                "linux" => Self::Linux,
+                "ios" => Self::Ios,
+                "android" => Self::Android,
+                _ => Self::Other,
+            }
+        }
+
+        /// The name people know it by ("macOS").
+        #[must_use]
+        pub fn label(self) -> &'static str {
+            match self {
+                Self::Macos => "macOS",
+                Self::Windows => "Windows",
+                Self::Linux => "Linux",
+                Self::Ios => "iOS",
+                Self::Android => "Android",
+                Self::Other | Self::Unspecified => "another system",
+            }
+        }
+    }
+}
 
 /// `GET`: [`SignInConfig`].
 pub const SIGN_IN_CONFIG_PATH: &str = "/v1/identity/sign-in-config";
@@ -305,5 +368,36 @@ mod tests {
             serde_json::from_str(r#"{"name":"Mac","platform":"macos","app_version":"0.1.0"}"#)
                 .unwrap();
         assert_eq!((device.platform, device.device_id), (Platform::Macos, None));
+    }
+
+    #[test]
+    fn session_payloads_round_trip() {
+        use sessions::{Message as _, RevokeSession, SessionList, Target};
+        let list = SessionList {
+            sessions: vec![sessions::Session {
+                id: vec![1; 16],
+                device_name: "Mac".into(),
+                platform: sessions::Platform::Macos.into(),
+                is_current: true,
+                ..Default::default()
+            }],
+        };
+        let back = SessionList::decode(list.encode_to_vec().as_slice()).unwrap();
+        assert_eq!(back, list);
+        assert_eq!(back.sessions[0].platform(), sessions::Platform::Macos);
+        let all = RevokeSession {
+            target: Some(Target::AllOthers(true)),
+        };
+        assert_eq!(
+            RevokeSession::decode(all.encode_to_vec().as_slice()).unwrap(),
+            all
+        );
+        for p in [Platform::Macos, Platform::Windows, Platform::Linux] {
+            assert_ne!(
+                sessions::Platform::from_db(p.as_str()),
+                sessions::Platform::Other
+            );
+        }
+        assert_eq!(sessions::Platform::from_db("macos").label(), "macOS");
     }
 }

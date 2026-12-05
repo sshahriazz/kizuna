@@ -245,7 +245,10 @@ fn sessions_are_revoked_after_a_question(cx: &mut TestAppContext) {
     press(cx, "enter");
     let devices = |cx: &mut VisualTestContext| {
         sessions.read_with(cx, |v, _| {
-            v.sessions().iter().map(|s| s.device).collect::<Vec<_>>()
+            v.sessions()
+                .iter()
+                .map(|s| s.device.clone())
+                .collect::<Vec<_>>()
         })
     };
     assert_eq!(
@@ -267,6 +270,107 @@ fn sessions_are_revoked_after_a_question(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), "button:Sign out other sessions");
     press(cx, "enter");
     assert_eq!(devices(cx), ["MacBook Pro"]);
+}
+
+/// Through the app's session (the mock server here; the real one is the
+/// same commands): the list arrives, revokes go out, pushes keep it current.
+#[gpui::test]
+fn sessions_come_from_the_backend_and_stay_current(cx: &mut TestAppContext) {
+    use kizuna_client_core::backend::{DeviceSession, Platform, Push};
+    use kizuna_session::SessionEvent;
+
+    let session = cx.update(kizuna_session::init_mock);
+    let (page, cx) = open_at(cx, "settings.sessions");
+    let sessions = sub::<SessionSettings>(&page, "settings.sessions", cx);
+    assert!(sessions.read_with(cx, |v, _| v.loading()));
+    assert!(cx.debug_bounds("settings.sessions:loading").is_some());
+    // The mock server connects, then answers.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!sessions.read_with(cx, |v, _| v.loading()));
+    let rows = sessions.read_with(cx, |v, _| v.sessions().to_vec());
+    let shown: Vec<(&str, &str, &str)> = rows
+        .iter()
+        .map(|r| (r.device.as_str(), r.app.as_str(), r.active.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("MacBook Pro", "Kizuna 0.4.2 for macOS", "Active now"),
+            ("iPhone 15", "Kizuna 0.4.1 for iOS", "2 hours ago"),
+            ("Framework Laptop", "Kizuna 0.4.2 for Linux", "Yesterday"),
+            ("Windows desktop", "Kizuna 0.3.9 for Windows", "12 days ago"),
+            ("Pixel 8", "Kizuna 0.4.0 for Android", "3 weeks ago"),
+        ]
+    );
+    assert!(rows[0].this_device);
+
+    // Everywhere else: off the list at once, and the server agrees.
+    tab_to(cx, "button:Sign out of all other sessions");
+    press(cx, "enter");
+    tab(cx);
+    assert_eq!(focused(cx), "button:Sign out other sessions");
+    press(cx, "enter");
+    assert_eq!(sessions.read_with(cx, |v, _| v.sessions().len()), 1);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    sessions.update(cx, |v, cx| v.refetch(cx));
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert_eq!(
+        sessions.read_with(cx, |v, _| v.sessions().len()),
+        1,
+        "still one after a fresh fetch"
+    );
+
+    // Another device signs in, then is revoked elsewhere: pushed.
+    let phone = DeviceSession {
+        id: "0192e0a0-0000-7000-8000-0000000000aa".into(),
+        device_name: "New phone".into(),
+        platform: Platform::Ios,
+        app_version: "0.5.0".into(),
+        place: String::new(),
+        last_seen_at_ms: 0,
+        is_current: false,
+    };
+    session.update(cx, |_, cx| {
+        cx.emit(SessionEvent::Pushed(Push::SessionOpened(phone.clone())));
+    });
+    cx.run_until_parked();
+    let devices = sessions.read_with(cx, |v, _| {
+        v.sessions()
+            .iter()
+            .map(|s| s.device.clone())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(
+        devices,
+        ["MacBook Pro", "New phone"],
+        "this device stays first"
+    );
+    session.update(cx, |_, cx| {
+        cx.emit(SessionEvent::Pushed(Push::SessionRevoked {
+            id: phone.id.clone(),
+        }));
+    });
+    cx.run_until_parked();
+    assert_eq!(sessions.read_with(cx, |v, _| v.sessions().len()), 1);
+}
+
+#[test]
+fn last_active_reads_as_words() {
+    use crate::sessions::active;
+    let now = 100 * 24 * 3_600_000;
+    let ago = |ms: i64| active(now - ms, now, false);
+    assert_eq!(active(0, now, true), "Active now", "this device");
+    assert_eq!(ago(60_000), "Active now");
+    assert_eq!(ago(10 * 60_000), "10 minutes ago");
+    assert_eq!(ago(61 * 60_000), "1 hour ago");
+    assert_eq!(ago(5 * 3_600_000), "5 hours ago");
+    assert_eq!(ago(30 * 3_600_000), "Yesterday");
+    assert_eq!(ago(3 * 24 * 3_600_000), "3 days ago");
+    assert_eq!(ago(15 * 24 * 3_600_000), "2 weeks ago");
+    assert_eq!(active(now + 5_000, now, false), "Active now", "clock skew");
 }
 
 #[gpui::test]

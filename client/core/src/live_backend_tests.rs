@@ -496,3 +496,151 @@ async fn a_session_the_server_refuses_signs_out_and_reconnects_without_it() {
     let mut ws = accept(&mut conns).await;
     assert!(hello_token(&mut ws).await.is_empty());
 }
+
+#[tokio::test]
+async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
+    use kizuna_contract_envelope::Event as WireEvent;
+    use kizuna_contract_identity::sessions::{self, Message as _};
+
+    use crate::backend::{DeviceSession, Platform, Push, RevokeTarget};
+
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start_with(&base, "1.2.3", Some("kzs_me".to_owned())).unwrap();
+    let mut ws = accept(&mut conns).await;
+    admit(&mut ws, 25_000).await;
+    until(&mut backend, connected).await;
+    let mac = [1u8; 16];
+    let pc: Vec<u8> = (0..16).collect();
+
+    let fetch = backend.send(Command::FetchSessions, Instant::now());
+    let asked = read_command(&mut ws).await;
+    assert_eq!(asked.r#type, sessions::FETCH_SESSIONS);
+    let list = sessions::SessionList {
+        sessions: vec![
+            sessions::Session {
+                id: mac.to_vec(),
+                device_name: "Mac".into(),
+                platform: sessions::Platform::Macos.into(),
+                app_version: "0.4.2".into(),
+                last_seen_at_ms: 1_000,
+                is_current: true,
+                ..Default::default()
+            },
+            // Not a UUID: skipped.
+            sessions::Session {
+                id: vec![1, 2],
+                ..Default::default()
+            },
+        ],
+    };
+    write(
+        &mut ws,
+        Body::Reply(WireReply {
+            req_id: asked.req_id,
+            result: Some(reply::Result::Ok(Any {
+                type_url: sessions::SESSION_LIST_TYPE.to_owned(),
+                value: list.encode_to_vec(),
+            })),
+        }),
+    )
+    .await;
+    let seen = until(&mut backend, |e| matches!(e, Event::Reply(..))).await;
+    let mac_id = "01010101-0101-0101-0101-010101010101".to_owned();
+    assert_eq!(
+        seen.last(),
+        Some(&Event::Reply(
+            fetch,
+            Ok(Reply::Sessions(vec![DeviceSession {
+                id: mac_id.clone(),
+                device_name: "Mac".into(),
+                platform: Platform::Macos,
+                app_version: "0.4.2".into(),
+                place: String::new(),
+                last_seen_at_ms: 1_000,
+                is_current: true,
+            }]))
+        ))
+    );
+
+    // Revoke one: its id goes as 16 bytes.
+    let pc_id = "00010203-0405-0607-0809-0a0b0c0d0e0f".to_owned();
+    let revoke = backend.send(
+        Command::RevokeSessions(RevokeTarget::One(pc_id.clone())),
+        Instant::now(),
+    );
+    let asked = read_command(&mut ws).await;
+    assert_eq!(asked.r#type, sessions::REVOKE_SESSION);
+    assert!(!asked.idempotency_key.is_empty());
+    assert_eq!(
+        sessions::RevokeSession::decode(asked.payload.as_slice())
+            .unwrap()
+            .target,
+        Some(sessions::Target::SessionId(pc.clone()))
+    );
+    write(
+        &mut ws,
+        Body::Reply(WireReply {
+            req_id: asked.req_id,
+            result: Some(reply::Result::Ok(Any {
+                type_url: sessions::SESSIONS_REVOKED_TYPE.to_owned(),
+                value: sessions::SessionsRevoked { revoked: 1 }.encode_to_vec(),
+            })),
+        }),
+    )
+    .await;
+    // …and the server pushes the news.
+    write(
+        &mut ws,
+        Body::Event(WireEvent {
+            session_seq: 1,
+            r#type: sessions::SESSION_REVOKED.to_owned(),
+            payload: sessions::SessionRevoked { session_id: pc }.encode_to_vec(),
+            ..WireEvent::default()
+        }),
+    )
+    .await;
+    write(
+        &mut ws,
+        Body::Event(WireEvent {
+            session_seq: 2,
+            r#type: "something.newer".to_owned(),
+            ..WireEvent::default()
+        }),
+    )
+    .await;
+    let seen = until(&mut backend, |e| matches!(e, Event::Pushed(_))).await;
+    assert!(seen.contains(&Event::Reply(revoke, Ok(Reply::SessionsRevoked(1)))));
+    assert_eq!(
+        seen.last(),
+        Some(&Event::Pushed(Push::SessionRevoked { id: pc_id }))
+    );
+
+    // An answer of the wrong type isn't believed.
+    let all = backend.send(
+        Command::RevokeSessions(RevokeTarget::AllOthers),
+        Instant::now(),
+    );
+    let asked = read_command(&mut ws).await;
+    assert_eq!(
+        sessions::RevokeSession::decode(asked.payload.as_slice())
+            .unwrap()
+            .target,
+        Some(sessions::Target::AllOthers(true))
+    );
+    write(&mut ws, ok(asked.req_id)).await;
+    let seen = until(&mut backend, |e| matches!(e, Event::Reply(..))).await;
+    assert!(matches!(
+        seen.last(),
+        Some(Event::Reply(id, Err(BackendError::Server(_)))) if *id == all
+    ));
+}
+
+#[test]
+fn uuids_go_both_ways() {
+    let text = "0192e0a0-0000-7000-8000-00000000000f";
+    let bytes = uuid_bytes(text).unwrap();
+    assert_eq!(bytes.len(), 16);
+    assert_eq!(uuid_text(&bytes).as_deref(), Some(text));
+    assert_eq!(uuid_bytes("nope"), None);
+    assert_eq!(uuid_bytes("zz92e0a0-0000-7000-8000-00000000000f"), None);
+}

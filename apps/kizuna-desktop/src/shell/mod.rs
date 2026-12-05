@@ -386,6 +386,25 @@ pub struct ShellView {
 
 use kizuna_ui_kit::focus::Regions;
 
+/// The rail's order: the person's, so it's kept (and wiped) with their
+/// account. Builds before slice 3.3 kept it beside the device's state: it
+/// moves once.
+fn rail_order(prefs: &Prefs) -> Option<RailOrder> {
+    let account = prefs.account();
+    if let Some(order) = account.load::<RailOrder>(ORDER_KEY) {
+        return Some(order);
+    }
+    let old = prefs.load::<RailOrder>(ORDER_KEY)?;
+    match account
+        .save(ORDER_KEY, &old)
+        .and_then(|()| prefs.remove(ORDER_KEY))
+    {
+        Ok(()) => {}
+        Err(err) => log::warn!("moving the rail's order: {err}"),
+    }
+    Some(old)
+}
+
 impl ShellView {
     /// The shell, with sizes and the rail's order from `prefs` (none:
     /// defaults, nothing saved).
@@ -405,7 +424,7 @@ impl ShellView {
                 mentions: w.mentions,
             })
             .collect();
-        if let Some(order) = prefs.as_ref().and_then(|p| p.load::<RailOrder>(ORDER_KEY)) {
+        if let Some(order) = prefs.as_ref().and_then(rail_order) {
             // Saved ids first, in their order; any new workspace after them.
             workspaces.sort_by_key(|w| {
                 order
@@ -677,7 +696,7 @@ impl ShellView {
         let order = RailOrder {
             ids: self.workspaces.iter().map(|w| w.id.to_string()).collect(),
         };
-        if let Err(err) = prefs.save(ORDER_KEY, &order) {
+        if let Err(err) = prefs.account().save(ORDER_KEY, &order) {
             log::warn!("saving the rail's order: {err}");
         }
     }
@@ -1322,6 +1341,31 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kizuna-shell-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         Prefs::at(dir)
+    }
+
+    /// Slice 3.3: a rail order saved by an older build (beside the device's
+    /// state) moves into the account's folder once, so it's wiped with it.
+    #[test]
+    fn an_old_rail_order_moves_to_the_account() {
+        let prefs = temp_prefs("rail-move");
+        let order = RailOrder {
+            ids: vec!["b".into(), "a".into()],
+        };
+        prefs.save(ORDER_KEY, &order).expect("old place");
+        assert_eq!(rail_order(&prefs), Some(order.clone()));
+        assert_eq!(
+            prefs.load::<RailOrder>(ORDER_KEY),
+            None,
+            "the old file goes"
+        );
+        assert_eq!(
+            prefs.account().load::<RailOrder>(ORDER_KEY),
+            Some(order.clone())
+        );
+        assert_eq!(rail_order(&prefs), Some(order), "and reads from there");
+        prefs.forget_account().expect("wiped");
+        assert_eq!(rail_order(&prefs), None);
+        let _ = std::fs::remove_dir_all(prefs.dir());
     }
 
     fn open(

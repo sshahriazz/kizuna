@@ -26,7 +26,7 @@ Window "Kizuna"
         ListItem "MacBook Pro, Kizuna 0.4.2 for macOS, Lagos, Nigeria, Active now, this device" · 1 of 5 · focusable
         ListItem "iPhone 15, Kizuna 0.4.1 for iOS, Lagos, Nigeria, 2 hours ago" · 2 of 5 · focusable
           Button "Revoke iPhone 15" · focusable
-        ListItem "Framework Laptop, Kizuna 0.4.2 for Linux, Berlin, Germany, Yesterday at 18:04" · 3 of 5 · focusable
+        ListItem "Framework Laptop, Kizuna 0.4.2 for Linux, Berlin, Germany, Yesterday" · 3 of 5 · focusable
           Button "Revoke Framework Laptop" · focusable
         ListItem "Windows desktop, Kizuna 0.3.9 for Windows, Accra, Ghana, 12 days ago" · 4 of 5 · focusable
           Button "Revoke Windows desktop" · focusable

@@ -20,6 +20,7 @@ kizuna-build-info.workspace = true
 kizuna-config.workspace = true
 kizuna-contract-envelope.workspace = true
 kizuna-contract-health.workspace = true
+kizuna-contract-identity.workspace = true
 kizuna-health.workspace = true
 kizuna-kernel.workspace = true
 kizuna-module-identity.workspace = true
@@ -42,7 +43,6 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-kizuna-contract-identity.workspace = true
 futures-util.workspace = true
 opentelemetry_sdk.workspace = true
 tokio-tungstenite.workspace = true

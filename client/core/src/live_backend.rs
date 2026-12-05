@@ -40,8 +40,11 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{self, Message};
 
+use kizuna_contract_identity::sessions::{self, Message as _};
+
 use crate::backend::{
-    Backend, BackendError, Command, CommandId, Event, Reply, ServerInfo, SignedOutReason, Status,
+    Backend, BackendError, Command, CommandId, DeviceSession, Event, Push, Reply, RevokeTarget,
+    ServerInfo, SignedOutReason, Status,
 };
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
@@ -440,9 +443,14 @@ impl Conn {
                                 let _ = ws.close(None).await;
                                 return End::SignedOut(signed_out_reason(s.reason()));
                             }
-                            // Resync and live events arrive with their slices.
+                            // Resync arrives with its slice.
                             _ => {}
                         },
+                        Some(Body::Event(e)) => {
+                            if let Some(push) = pushed(&e.r#type, &e.payload) {
+                                self.out.emit(Event::Pushed(push));
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -556,28 +564,79 @@ async fn send(ws: &mut Ws, f: &Frame) -> Result<(), tungstenite::Error> {
 
 /// The command as it goes on the wire.
 fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Frame {
-    let r#type = match command {
-        Command::Ping => "gateway.ping",
-        Command::Post { .. } => "messaging.send",
+    let (r#type, payload) = match command {
+        Command::Ping => ("gateway.ping", Vec::new()),
+        Command::Post { .. } => ("messaging.send", Vec::new()),
+        Command::FetchSessions => (
+            sessions::FETCH_SESSIONS,
+            sessions::FetchSessions {}.encode_to_vec(),
+        ),
+        Command::RevokeSessions(target) => (
+            sessions::REVOKE_SESSION,
+            sessions::RevokeSession {
+                target: Some(match target {
+                    RevokeTarget::One(id) => {
+                        sessions::Target::SessionId(uuid_bytes(id).unwrap_or_default())
+                    }
+                    RevokeTarget::AllOthers => sessions::Target::AllOthers(true),
+                }),
+            }
+            .encode_to_vec(),
+        ),
     };
     frame(Body::Command(kizuna_contract_envelope::Command {
         req_id,
         idempotency_key: idempotency_key.unwrap_or_default(),
         r#type: r#type.to_owned(),
+        payload,
         ..kizuna_contract_envelope::Command::default()
     }))
+}
+
+fn not_understood() -> BackendError {
+    BackendError::Server("The server's answer wasn't understood.".to_owned())
+}
+
+/// A session as the app keeps it.
+fn device_session(s: sessions::Session) -> Option<DeviceSession> {
+    Some(DeviceSession {
+        id: uuid_text(&s.id)?,
+        platform: s.platform(),
+        device_name: s.device_name,
+        app_version: s.app_version,
+        place: s.place,
+        last_seen_at_ms: s.last_seen_at_ms,
+        is_current: s.is_current,
+    })
 }
 
 /// The app's answer to `command` from the server's.
 fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, BackendError> {
     match answer {
-        Some(reply::Result::Ok(_)) => match command {
+        Some(reply::Result::Ok(any)) => match command {
             Command::Ping => Ok(Reply::Pong),
             // Posting arrives with its slice (6.x); until then the server
             // never says yes.
-            Command::Post { .. } => Err(BackendError::Server(
-                "The server's answer wasn't understood.".to_owned(),
-            )),
+            Command::Post { .. } => Err(not_understood()),
+            Command::FetchSessions => {
+                let list = (any.type_url == sessions::SESSION_LIST_TYPE)
+                    .then(|| sessions::SessionList::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::Sessions(
+                    list.sessions
+                        .into_iter()
+                        .filter_map(device_session)
+                        .collect(),
+                ))
+            }
+            Command::RevokeSessions(_) => {
+                let done = (any.type_url == sessions::SESSIONS_REVOKED_TYPE)
+                    .then(|| sessions::SessionsRevoked::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::SessionsRevoked(done.revoked))
+            }
         },
         Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {
             Err(BackendError::RateLimited {
@@ -588,6 +647,24 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
         None => Err(BackendError::Server(
             "The server's answer was empty.".to_owned(),
         )),
+    }
+}
+
+/// A pushed event the app knows; others (from a newer server) are skipped.
+fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
+    match kind {
+        sessions::SESSION_OPENED => sessions::SessionOpened::decode(payload)
+            .ok()?
+            .session
+            .and_then(device_session)
+            .map(Push::SessionOpened),
+        sessions::SESSION_REVOKED => {
+            let gone = sessions::SessionRevoked::decode(payload).ok()?;
+            Some(Push::SessionRevoked {
+                id: uuid_text(&gone.session_id)?,
+            })
+        }
+        _ => None,
     }
 }
 
@@ -643,6 +720,18 @@ fn uuid_text(bytes: &[u8]) -> Option<String> {
             &h[20..]
         )
     })
+}
+
+/// A UUID's text as its 16 bytes.
+fn uuid_bytes(text: &str) -> Option<Vec<u8>> {
+    let digits: Vec<u8> = text.bytes().filter(|b| *b != b'-').collect();
+    if digits.len() != 32 {
+        return None;
+    }
+    digits
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+        .collect()
 }
 
 fn hex(bytes: &[u8]) -> String {

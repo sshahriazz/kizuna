@@ -8,6 +8,8 @@
 
 use std::sync::{Mutex, OnceLock};
 
+use crate::backend::{DeviceSession, Platform};
+
 /// Someone's availability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
@@ -365,6 +367,76 @@ pub struct Server {
 
 /// The identity server of the account the mock app is signed in to.
 pub const IDENTITY_HOST: &str = "idm.example.org";
+
+/// Where the mock person is signed in: id, device, platform, app version,
+/// place, how long ago it was last active; this device first. A few
+/// minutes are added to each age so the words shown ("2 hours ago") hold
+/// while a test runs.
+const SESSIONS: [(&str, &str, Platform, &str, &str, i64); 5] = [
+    (
+        "0192e0a0-0000-7000-8000-000000000001",
+        "MacBook Pro",
+        Platform::Macos,
+        "0.4.2",
+        "Lagos, Nigeria",
+        0,
+    ),
+    (
+        "0192e0a0-0000-7000-8000-000000000002",
+        "iPhone 15",
+        Platform::Ios,
+        "0.4.1",
+        "Lagos, Nigeria",
+        2 * HOUR + 5 * MINUTE,
+    ),
+    (
+        "0192e0a0-0000-7000-8000-000000000003",
+        "Framework Laptop",
+        Platform::Linux,
+        "0.4.2",
+        "Berlin, Germany",
+        26 * HOUR,
+    ),
+    (
+        "0192e0a0-0000-7000-8000-000000000004",
+        "Windows desktop",
+        Platform::Windows,
+        "0.3.9",
+        "Accra, Ghana",
+        12 * DAY + HOUR,
+    ),
+    (
+        "0192e0a0-0000-7000-8000-000000000005",
+        "Pixel 8",
+        Platform::Android,
+        "0.4.0",
+        "Nairobi, Kenya",
+        21 * DAY + HOUR,
+    ),
+];
+const MINUTE: i64 = 60_000;
+const HOUR: i64 = 60 * MINUTE;
+const DAY: i64 = 24 * HOUR;
+
+/// The mock person's sessions as of `now_ms` (Unix milliseconds).
+#[must_use]
+pub fn device_sessions(now_ms: i64) -> Vec<DeviceSession> {
+    SESSIONS
+        .iter()
+        .enumerate()
+        .map(
+            |(ix, &(id, device, platform, version, place, ago))| DeviceSession {
+                id: id.to_owned(),
+                device_name: device.to_owned(),
+                platform,
+                app_version: version.to_owned(),
+                place: place.to_owned(),
+                last_seen_at_ms: now_ms - ago,
+                is_current: ix == 0,
+            },
+        )
+        .collect()
+}
 
 /// Servers the app knows (example addresses, never real ones).
 pub const SERVERS: [Server; 3] = [

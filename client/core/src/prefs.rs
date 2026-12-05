@@ -4,6 +4,10 @@
 //! Never secrets: those go to the OS keychain. A file that is missing, from
 //! an older build or damaged reads as "nothing saved", so the app starts
 //! with defaults instead of failing.
+//!
+//! What belongs to the person signed in (the rail's order, later caches)
+//! goes in [`Prefs::account`], which [`Prefs::forget_account`] wipes when
+//! the session ends (slice 3.3); the rest (pane sizes) is the device's.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -41,6 +45,36 @@ impl Prefs {
         &self.dir
     }
 
+    /// The signed-in person's state: a folder inside this one, wiped by
+    /// [`Prefs::forget_account`].
+    #[must_use]
+    pub fn account(&self) -> Self {
+        Self::at(self.dir.join(ACCOUNT_DIR))
+    }
+
+    /// Wipes the signed-in person's state ([`Prefs::account`]): the session
+    /// ended (signed out here, revoked elsewhere, expired, turned off).
+    ///
+    /// # Errors
+    /// If the folder exists and can't be removed.
+    pub fn forget_account(&self) -> io::Result<()> {
+        match std::fs::remove_dir_all(self.dir.join(ACCOUNT_DIR)) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+            _ => Ok(()),
+        }
+    }
+
+    /// Forgets what was saved under `name` (nothing saved is fine).
+    ///
+    /// # Errors
+    /// If the file exists and can't be removed.
+    pub fn remove(&self, name: &str) -> io::Result<()> {
+        match std::fs::remove_file(self.path(name)) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+            _ => Ok(()),
+        }
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.dir.join(format!("{name}.json"))
     }
@@ -66,6 +100,9 @@ impl Prefs {
         std::fs::rename(&partial, &path)
     }
 }
+
+/// [`Prefs::account`]'s folder.
+const ACCOUNT_DIR: &str = "account";
 
 fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
@@ -123,6 +160,39 @@ mod tests {
         prefs.save("shell", &sizes).expect("saved");
         assert_eq!(prefs.load::<Sizes>("shell"), Some(sizes));
         assert!(!prefs.dir().join("shell.json.partial").exists());
+        let _ = std::fs::remove_dir_all(prefs.dir());
+    }
+
+    #[test]
+    fn the_account_s_state_is_wiped_and_the_device_s_kept() {
+        let prefs = temp();
+        let sizes = Sizes {
+            sidebar: 280.0,
+            open: false,
+        };
+        prefs.save("shell", &sizes).expect("device state");
+        prefs
+            .account()
+            .save("rail", &vec!["w1", "w2"])
+            .expect("account state");
+        assert_eq!(
+            prefs.account().load::<Vec<String>>("rail").map(|r| r.len()),
+            Some(2)
+        );
+        prefs.forget_account().expect("wiped");
+        assert_eq!(prefs.account().load::<Vec<String>>("rail"), None);
+        assert!(!prefs.dir().join("account").exists());
+        assert_eq!(
+            prefs.load::<Sizes>("shell"),
+            Some(sizes),
+            "the device's stays"
+        );
+        prefs
+            .forget_account()
+            .expect("nothing left to wipe is fine");
+        prefs.remove("shell").expect("removed");
+        prefs.remove("shell").expect("already gone is fine");
+        assert_eq!(prefs.load::<Sizes>("shell"), None);
         let _ = std::fs::remove_dir_all(prefs.dir());
     }
 

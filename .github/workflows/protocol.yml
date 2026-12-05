@@ -1,16 +1,17 @@
 name: Protocol
 
-# The wire protocol (contracts/envelope, ADR 035) when it changes: buf lints
-# the schema, and libFuzzer runs the frame decoder for 10 minutes (slice
+# The wire protocol (contracts/envelope, ADR 035) and the contexts' payloads
+# (contracts/identity/proto, slice 3.3) when they change: buf lints each
+# schema, and libFuzzer runs the frame decoder for 10 minutes (slice
 # 2.2's done-check: no panic). `buf breaking` joins with the first tester
 # build; until then the protocol is v0 and may break (the golden files in
 # the crate's tests say when it does).
 on:
   push:
     branches: [main]
-    paths: ["contracts/envelope/**", ".github/workflows/protocol.yml"]
+    paths: ["contracts/envelope/**", "contracts/*/proto/**", ".github/workflows/protocol.yml"]
   pull_request:
-    paths: ["contracts/envelope/**", ".github/workflows/protocol.yml"]
+    paths: ["contracts/envelope/**", "contracts/*/proto/**", ".github/workflows/protocol.yml"]
   workflow_dispatch:
     inputs:
       fuzz_seconds:
@@ -29,12 +30,15 @@ jobs:
   buf:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      matrix:
+        schema: [contracts/envelope/proto, contracts/identity/proto]
     steps:
       - uses: actions/checkout@v4
       # buf (Apache-2.0): lint and format only; nothing is pushed anywhere.
       - uses: bufbuild/buf-action@v1
         with:
-          input: contracts/envelope/proto
+          input: ${{ matrix.schema }}
           lint: true
           format: true
           breaking: false

@@ -37,8 +37,9 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::{
-    Backend, BackendError, Command, CommandId, Event, HybridBackend, LiveBackend, MockBackend,
-    Network, Reply, ServerInfo, SignedOutReason, Simulation, Status,
+    Backend, BackendError, Command, CommandId, DeviceSession, Event, HybridBackend, LiveBackend,
+    MockBackend, Network, Platform, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason,
+    Simulation, Status,
 };
 pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
 use kizuna_ui_kit::screen::{self, ScreenState};
@@ -64,6 +65,8 @@ pub enum SessionEvent {
     /// The server no longer takes the session (expired, revoked, the
     /// account turned off): it is forgotten; sign in again.
     SignedOut(SignedOutReason),
+    /// The server pushed something (another session opened or ended).
+    Pushed(Push),
 }
 
 /// Something screen readers should hear now.
@@ -109,6 +112,9 @@ pub struct Session {
     vault: Option<Arc<dyn Vault>>,
     /// Who is signed in (live).
     account: Option<StoredSession>,
+    /// Where people sign in to this server ("idm-dev.bitbound.app"; live,
+    /// once the server has said).
+    identity_host: Option<String>,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -160,10 +166,29 @@ pub fn init_live(
         s.vault = Some(vault);
         s.account = account;
     });
+    find_identity_host(&session, base_url.clone(), cx);
     if let Some(token) = token {
         refresh_principal(&session, base_url, token, cx);
     }
     Ok(session)
+}
+
+/// Where this server's people sign in (`GET /v1/identity/sign-in-config`),
+/// for screens that send people there.
+fn find_identity_host(session: &Entity<Session>, base_url: String, cx: &mut App) {
+    let session = session.downgrade();
+    cx.spawn(async move |cx| {
+        let answer = cx
+            .background_executor()
+            .spawn(async move { kizuna_client_core::sign_in::sign_in_config(&base_url) })
+            .await;
+        let Ok(config) = answer else { return };
+        let _ = session.update(cx, |s, cx| {
+            s.identity_host = Some(kizuna_client_core::sign_in::host_of(&config.issuer));
+            cx.notify();
+        });
+    })
+    .detach();
 }
 
 /// Who the kept session is, fresh from the server (`GET /v1/identity/me`):
@@ -234,7 +259,14 @@ impl Session {
             base_url: None,
             vault: None,
             account: None,
+            identity_host: None,
         }
+    }
+
+    /// Where people sign in to this server (live, once known).
+    #[must_use]
+    pub fn identity_host(&self) -> Option<&str> {
+        self.identity_host.as_deref()
     }
 
     /// The server's address (live).
@@ -452,7 +484,9 @@ impl Session {
                 }
             }
             Event::Welcome(info) => self.server = Some(info.clone()),
-            Event::UpdateRequired { .. } => {}
+            Event::UpdateRequired { .. } | Event::Pushed(_) => {}
+            // Signed out here already (the old connection heard it late).
+            Event::SignedOut(_) if self.live && self.account.is_none() => return,
             Event::SignedOut(_) => {
                 // The connection already went on signed out.
                 self.account = None;
@@ -474,6 +508,7 @@ impl Session {
                 release_url,
             },
             Event::SignedOut(reason) => SessionEvent::SignedOut(reason),
+            Event::Pushed(push) => SessionEvent::Pushed(push),
         });
         cx.notify();
     }

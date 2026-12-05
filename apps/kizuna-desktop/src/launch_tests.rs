@@ -290,3 +290,49 @@ fn a_session_ended_in_the_shell_goes_back_to_sign_in(cx: &mut TestAppContext) {
     assert_eq!(notice, heard, "shown and said");
     assert!(notice.is_some_and(|n| n.contains("expired")));
 }
+
+/// Slice 3.3: when the session ends (revoked elsewhere, or signed out
+/// here), what the device kept of the person is wiped; the device's own
+/// state (pane sizes) stays.
+#[gpui::test]
+fn a_session_ended_wipes_the_account_s_local_state(cx: &mut TestAppContext) {
+    use kizuna_client_core::prefs::Prefs;
+
+    use crate::shell::{ORDER_KEY, RailOrder, SIZES_KEY};
+
+    let dir = std::env::temp_dir().join(format!("kizuna-wipe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let prefs = Prefs::at(&dir);
+    prefs
+        .save(SIZES_KEY, &kizuna_ui_kit::shell::PaneSizes::default())
+        .expect("device state");
+    let order = RailOrder {
+        ids: vec!["w2".into(), "w1".into()],
+    };
+    prefs
+        .account()
+        .save(ORDER_KEY, &order)
+        .expect("account state");
+
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let kept = prefs.clone();
+    let (view, cx) = cx.add_window_view(|window, cx| AppView::new(Some(kept), true, window, cx));
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |v, _| v.shell_view().is_some()));
+    view.update_in(cx, |v, window, cx| {
+        v.session_ended(kizuna_session::SignedOutReason::Revoked, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(prefs.account().load::<RailOrder>(ORDER_KEY), None, "wiped");
+    assert!(!dir.join("account").exists());
+    assert!(
+        prefs
+            .load::<kizuna_ui_kit::shell::PaneSizes>(SIZES_KEY)
+            .is_some(),
+        "the device's state stays"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

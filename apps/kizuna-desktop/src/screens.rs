@@ -185,6 +185,11 @@ mod navigation {
         for screen in super::all() {
             let shown = app.update_in(cx, |a, window, cx| a.show_screen(screen.id, window, cx));
             cx.run_until_parked();
+            // Screens that ask the backend (Sessions): the mock server
+            // connects and answers.
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(1));
+            cx.run_until_parked();
             let selector = selector(screen.id);
             let drawn = cx
                 .debug_bounds(Box::leak(selector.clone().into_boxed_str()))

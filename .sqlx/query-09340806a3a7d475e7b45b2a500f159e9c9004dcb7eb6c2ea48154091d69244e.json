@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.device_id, d.name AS device_name, d.platform, d.app_version,\n                      s.place,\n                      (extract(epoch FROM s.created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM s.last_seen_at) * 1000)::bigint AS \"seen_ms!\"\n               FROM identity.sessions s JOIN identity.devices d ON d.id = s.device_id\n               WHERE s.principal_id = $1 AND s.revoked_at IS NULL\n                 AND s.idle_expires_at > now() AND s.absolute_expires_at > now()\n               ORDER BY s.last_seen_at DESC, s.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.sessions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "device_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.sessions",
+            "name": "device_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "device_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.devices",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "platform",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.devices",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "app_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.devices",
+            "name": "app_version"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "place",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.sessions",
+            "name": "place"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "seen_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "09340806a3a7d475e7b45b2a500f159e9c9004dcb7eb6c2ea48154091d69244e"
+}
