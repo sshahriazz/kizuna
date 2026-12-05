@@ -719,11 +719,16 @@ mod tests {
         assert_eq!(all.len(), 50);
         let mut texts = Vec::new();
         for m in &all {
+            let plain = open(&keys, m).await.expect("opens");
+            // The whole stored plaintext isn't in the ciphertext. (Not a
+            // search for the text alone: "m1" is 2 bytes, which random
+            // ciphertext contains by chance in about one run in fifty.)
             assert!(
-                !m.body_ct.windows(2).any(|w| w == b"m1"),
+                !m.body_ct
+                    .windows(plain.len())
+                    .any(|w| w == plain.as_slice()),
                 "not in the clear"
             );
-            let plain = open(&keys, m).await.expect("opens");
             texts.push(contract::Body::decode(plain.as_slice()).unwrap().text);
             let (c, id, a, k) = (m.channel_id, m.id, m.author_id, m.kind);
             assert_eq!(

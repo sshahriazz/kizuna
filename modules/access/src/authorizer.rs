@@ -15,7 +15,15 @@
 //!   connections, expiries in step sent SpiceDB bursts that took p99 to
 //!   ~500 ms).
 //! - **Fail closed:** if SpiceDB can't answer, a cached decision younger
-//!   than the maximum age still serves; anything else is denied.
+//!   than the maximum age still serves; anything else is denied. While
+//!   SpiceDB is failing (a call failed in the last [`DEGRADED_FOR`] and none
+//!   has answered since), such a decision serves at once, refreshed in the
+//!   background, instead of each request waiting for the call to fail
+//!   first (6.1's CI load test: with SpiceDB slow, every delivery past
+//!   freshness waited out the 500 ms timeout). Healthy, nothing changes.
+//!   The failures are logged at most once per [`LOG_EVERY`], with a count
+//!   (that test logged 800,000 lines, one per check, on the server's one
+//!   CPU); the decisions' sources are counted in the metrics.
 //! - Any change in the workspace (a commit here, the relay applying it, a
 //!   Watch event, the reconcile) moves its epoch, part of the cache key, so
 //!   no decision from before a change is used after it.
@@ -32,6 +40,13 @@ use uuid::Uuid;
 use crate::live::Live;
 use crate::spicedb::Checker;
 use crate::{Question, Resource, metrics};
+
+/// How long after a failed SpiceDB call cached decisions serve at once
+/// (unless a call answers sooner).
+pub const DEGRADED_FOR: Duration = Duration::from_secs(10);
+
+/// At most one "SpiceDB didn't answer" log line this often.
+pub const LOG_EVERY: Duration = Duration::from_secs(10);
 
 /// How long decisions are kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +175,31 @@ pub struct Authorizer {
     config: CacheConfig,
     /// Keys being refreshed in the background (one refresh each at a time).
     refreshing: Arc<Mutex<HashSet<Key>>>,
+    /// When the last SpiceDB call failed, until one answers again.
+    failed_at: Arc<Mutex<Option<Instant>>>,
+    failures: Arc<Mutex<FailureLog>>,
+}
+
+/// Counts failures between log lines (one line per [`LOG_EVERY`]).
+#[derive(Debug, Default)]
+struct FailureLog {
+    logged_at: Option<Instant>,
+    unlogged: u64,
+}
+
+impl FailureLog {
+    /// One more failure at `now`: the count to log now, if a line is due.
+    fn record(&mut self, now: Instant) -> Option<u64> {
+        self.unlogged += 1;
+        if self
+            .logged_at
+            .is_some_and(|at| now.duration_since(at) < LOG_EVERY)
+        {
+            return None;
+        }
+        self.logged_at = Some(now);
+        Some(std::mem::take(&mut self.unlogged))
+    }
 }
 
 impl Authorizer {
@@ -173,7 +213,47 @@ impl Authorizer {
                 .build(),
             config,
             refreshing: Arc::default(),
+            failed_at: Arc::default(),
+            failures: Arc::default(),
         }
+    }
+
+    /// A SpiceDB call failed: cached decisions serve at once for a while,
+    /// and a log line goes out if one is due.
+    fn failed(&self, error: &str) {
+        let now = Instant::now();
+        *self
+            .failed_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(now);
+        let due = self
+            .failures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(now);
+        if let Some(count) = due {
+            tracing::warn!(
+                error = %error,
+                failures = count,
+                "permission checks: SpiceDB didn't answer; cached decisions serve up to their maximum age, the rest are denied"
+            );
+        }
+    }
+
+    /// A SpiceDB call answered: back to asking it past freshness.
+    fn answered(&self) {
+        *self
+            .failed_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// SpiceDB failed recently and hasn't answered since.
+    fn degraded(&self) -> bool {
+        self.failed_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some_and(|at| at.elapsed() < DEGRADED_FOR)
     }
 
     /// `key`'s freshness: [`CacheConfig::fresh`] shortened by 0–20 %,
@@ -210,6 +290,10 @@ impl Authorizer {
                 .checker
                 .permissions(key.principal, key.resource, this.live.token(aggregate))
                 .await;
+            match &answer {
+                Ok(_) => this.answered(),
+                Err(e) => this.failed(e),
+            }
             // Kept only if nothing changed meanwhile: a revocation or any
             // other change moves the epoch, and the key with it.
             if let Ok(allowed) = answer
@@ -277,6 +361,18 @@ impl Authorizer {
                 source: Source::Cache,
             };
         }
+        // SpiceDB is failing: a decision under the maximum age serves now
+        // (as it would once the call failed), and one refresh tries again.
+        if let Some(e) = cached
+            && e.at.elapsed() < self.config.max_age
+            && self.degraded()
+        {
+            self.refresh_later(key);
+            return Decision {
+                allowed: e.allowed,
+                source: Source::Stale,
+            };
+        }
         let asked = Instant::now();
         match self
             .checker
@@ -284,6 +380,7 @@ impl Authorizer {
             .await
         {
             Ok(allowed) => {
+                self.answered();
                 // A revocation may have committed while SpiceDB answered;
                 // the epoch moved with it, so this goes under a key no
                 // later check uses.
@@ -305,7 +402,7 @@ impl Authorizer {
                 }
             }
             Err(e) => {
-                tracing::warn!(error = %e, "permission check: SpiceDB didn't answer");
+                self.failed(&e);
                 match cached {
                     Some(e) if e.at.elapsed() < self.config.max_age => Decision {
                         allowed: e.allowed,
@@ -372,6 +469,130 @@ mod tests {
             everything: 0,
             epoch: 0,
         }
+    }
+
+    /// Allows everything, or fails after `delay` while `down`; counts.
+    #[derive(Default)]
+    struct Flaky {
+        calls: AtomicUsize,
+        down: std::sync::atomic::AtomicBool,
+    }
+
+    impl Checker for Flaky {
+        fn permissions(
+            &self,
+            _principal: Uuid,
+            _resource: Resource,
+            _token: Option<String>,
+        ) -> BoxFuture<'_, Result<u16, String>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let down = self.down.load(Ordering::SeqCst);
+            Box::pin(async move {
+                if down {
+                    // As a slow SpiceDB timing out.
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    Err("timed out after 300 ms".to_owned())
+                } else {
+                    Ok(u16::MAX)
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn while_spicedb_fails_cached_decisions_serve_at_once_and_one_refresh_retries() {
+        let checker = Arc::new(Flaky::default());
+        let live = Arc::new(Live::default());
+        live.seed(&[]);
+        let config = CacheConfig {
+            fresh: Duration::from_millis(100),
+            ..CacheConfig::default()
+        };
+        let a = Authorizer::new(checker.clone(), live, config);
+        let (who, ws) = (Uuid::now_v7(), Resource::Workspace(Uuid::now_v7()));
+        let other = Resource::Workspace(Uuid::now_v7());
+        assert_eq!(a.decide(who, ws).await.source, Source::SpiceDb);
+        assert_eq!(a.decide(who, other).await.source, Source::SpiceDb);
+        assert!(!a.degraded());
+
+        // SpiceDB goes slow and failing; both decisions pass freshness.
+        checker.down.store(true, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        // The first to notice waits for the failure, then gets the cache.
+        let first = Instant::now();
+        assert_eq!(a.decide(who, ws).await.source, Source::Stale);
+        assert!(first.elapsed() >= Duration::from_millis(300));
+        assert!(a.degraded());
+        // Now the other decision serves at once, with no call in the way,
+        // however many ask; one background refresh tries SpiceDB again.
+        let calls = checker.calls.load(Ordering::SeqCst);
+        let at_once = Instant::now();
+        let answers = futures_util::future::join_all((0..20).map(|_| a.decide(who, other))).await;
+        assert!(at_once.elapsed() < Duration::from_millis(100), "no waiting");
+        assert!(
+            answers
+                .iter()
+                .all(|d| d.source == Source::Stale && d.allows(ChannelPermission::View))
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(
+            checker.calls.load(Ordering::SeqCst),
+            calls + 1,
+            "one refresh"
+        );
+
+        // Back up: the background refresh answers, and freshness rules again.
+        checker.down.store(false, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        assert_eq!(
+            a.decide(who, other).await.source,
+            Source::Stale,
+            "the failed refresh"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!a.degraded(), "an answer ends it");
+        assert_eq!(
+            a.decide(who, other).await.source,
+            Source::Cache,
+            "refreshed"
+        );
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        assert_eq!(
+            a.decide(who, other).await.source,
+            Source::SpiceDb,
+            "asked again past freshness"
+        );
+    }
+
+    #[tokio::test]
+    async fn without_a_cached_decision_a_failing_spicedb_denies() {
+        let checker = Arc::new(Flaky::default());
+        checker.down.store(true, Ordering::SeqCst);
+        let live = Arc::new(Live::default());
+        live.seed(&[]);
+        let a = Authorizer::new(checker, live, CacheConfig::default());
+        let d = a
+            .decide(Uuid::now_v7(), Resource::Workspace(Uuid::now_v7()))
+            .await;
+        assert_eq!(d.source, Source::Unavailable);
+        assert!(!d.allows(ChannelPermission::View));
+        // Degraded doesn't invent decisions: still denied, still asked.
+        let d = a
+            .decide(Uuid::now_v7(), Resource::Workspace(Uuid::now_v7()))
+            .await;
+        assert_eq!(d.source, Source::Unavailable);
+    }
+
+    #[test]
+    fn failures_are_logged_once_per_interval_with_a_count() {
+        let mut log = FailureLog::default();
+        let t0 = Instant::now();
+        assert_eq!(log.record(t0), Some(1), "the first at once");
+        for i in 1..=5 {
+            assert_eq!(log.record(t0 + Duration::from_secs(i)), None);
+        }
+        assert_eq!(log.record(t0 + LOG_EVERY), Some(6), "then the count since");
+        assert_eq!(log.record(t0 + LOG_EVERY + Duration::from_secs(1)), None);
     }
 
     #[test]
