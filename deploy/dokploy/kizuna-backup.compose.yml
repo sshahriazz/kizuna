@@ -30,7 +30,7 @@
 
 services:
   offsite:
-    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r2
+    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r3
     restart: unless-stopped
     environment:
       - KIZUNA_ENV=${KIZUNA_ENV}

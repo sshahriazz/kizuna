@@ -52,7 +52,7 @@ services:
     networks: [drill]
 
   drill-restore-bao:
-    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r2
+    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r3
     entrypoint: ["/usr/local/lib/kizuna-backup/drill-openbao.sh"]
     restart: "no"
     depends_on: [drill-openbao]
@@ -73,7 +73,7 @@ services:
     networks: [drill, live]
 
   drill-postgres:
-    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r2
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r3
     entrypoint: ["/usr/local/lib/kizuna-backup/drill-postgres.sh"]
     environment:
       # drill-postgres.sh writes pgbackrest.conf for the one repository it may use.
@@ -146,7 +146,7 @@ services:
     networks: [drill]
 
   drill-check:
-    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r2
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r3
     entrypoint: ["/usr/local/lib/kizuna-backup/drill-check.sh"]
     restart: "no"
     user: root          # installs python3 + py3-cryptography (Alpine) in this throwaway container

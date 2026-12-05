@@ -21,7 +21,10 @@ ARG PGBACKREST_SHA256=9a8aaf770e5e57c18426d5c2fa34e749db1ecb2d56979bf064550d5493
 # curl-dev only so pkg-config resolves libpq: PostgreSQL 18's libpq.pc lists
 # libcurl in Requires.private (for libpq-oauth; libpq.so itself doesn't link
 # it, src/interfaces/libpq/Makefile), and pkgconf checks those too.
-RUN apk add --no-cache build-base meson pkgconf openssl-dev libxml2-dev lz4-dev zstd-dev bzip2-dev zlib-dev curl-dev \
+# py3-yaml: the release archive (unlike a `meson dist` tarball) doesn't carry
+# the generated sources, so build/build.py generates them, and it needs PyYAML
+# (its only import outside the standard library in 2.60.1).
+RUN apk add --no-cache build-base meson pkgconf openssl-dev libxml2-dev lz4-dev zstd-dev bzip2-dev zlib-dev curl-dev py3-yaml \
  && wget -q -O /tmp/pgbackrest.tar.gz \
       "https://github.com/pgbackrest/pgbackrest/archive/release/${PGBACKREST_VERSION}.tar.gz" \
  && echo "${PGBACKREST_SHA256}  /tmp/pgbackrest.tar.gz" | sha256sum -c - \
