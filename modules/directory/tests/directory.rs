@@ -3,8 +3,8 @@
 //! running (CI has one).
 
 use kizuna_contract_authz::tuple;
-use kizuna_contract_directory::Kind;
 use kizuna_contract_directory::invites::Problem;
+use kizuna_contract_directory::{Kind, Visibility};
 use kizuna_module_directory::{
     AcceptError, Accepted, Directory, NewInvite, NewWorkspace, migrate, pending_migrations,
 };
@@ -68,6 +68,12 @@ async fn create(
             owner,
             default_channel: Uuid::now_v7(),
             data_region: "eu",
+            visibility: Visibility::default_for(kind),
+            channel_list: if kind == Kind::Community {
+                "all"
+            } else {
+                "joined"
+            },
         },
     )
     .await
@@ -135,6 +141,67 @@ async fn a_workspace_is_made_with_its_owner_as_first_member() {
         .map(|w| w.name)
         .collect();
     assert_eq!(names, ["Design guild", second.name.as_str()]);
+    db.drop().await;
+}
+
+/// Slice 5.1: visibility and channel_list are stored with the workspace
+/// and read back; a workspace made before 5.1 (no such settings) reads as
+/// its kind's defaults. Members are listed for fan-out; membership is only
+/// for active members.
+#[tokio::test]
+async fn settings_round_trip_and_missing_ones_read_as_the_kinds_defaults() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let directory = Directory::new(db.pool.clone());
+    let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+
+    let club = create(&db.pool, "Book club", Kind::Community, ada).await;
+    assert_eq!(
+        (club.visibility, club.channel_list.as_deref()),
+        (Visibility::Public, Some("all"))
+    );
+    let team = create(&db.pool, "Studio", Kind::Team, ada).await;
+    let read = directory.membership(team.id, ada).await.unwrap().unwrap();
+    assert_eq!(
+        (read.visibility, read.channel_list.as_deref()),
+        (Visibility::Private, Some("joined"))
+    );
+    assert_eq!(read, team);
+    assert_eq!(directory.membership(team.id, bo).await.unwrap(), None);
+
+    // Made before 5.1: only default_channel_id.
+    sqlx::query(
+        "UPDATE directory.workspaces
+         SET settings = jsonb_build_object('default_channel_id', settings -> 'default_channel_id')",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let mine = directory.my_workspaces(ada).await.unwrap();
+    assert_eq!(
+        mine.iter()
+            .map(|w| (w.visibility, w.channel_list.clone()))
+            .collect::<Vec<_>>(),
+        [(Visibility::Public, None), (Visibility::Private, None)]
+    );
+    assert_eq!(mine[0].default_channel_id, club.default_channel_id);
+
+    // A community made private stays private.
+    sqlx::query(
+        "UPDATE directory.workspaces SET settings = settings || '{\"visibility\":\"private\"}'
+         WHERE id = $1",
+    )
+    .bind(club.id)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let club_now = directory.membership(club.id, ada).await.unwrap().unwrap();
+    assert_eq!(club_now.visibility, Visibility::Private);
+
+    assert_eq!(directory.members(club.id).await.unwrap(), vec![ada]);
+    assert!(directory.members(Uuid::now_v7()).await.unwrap().is_empty());
     db.drop().await;
 }
 

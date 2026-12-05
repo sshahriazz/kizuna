@@ -11,6 +11,7 @@
 //! the caller's to check, with [`crate::Authorizer`] and
 //! [`Store::highest_position`].
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use kizuna_contract_authz::tuple;
@@ -45,6 +46,30 @@ pub const EXTERNAL: [(&str, &str); 5] = [
     (tuple::CHANNEL, "participant"),
 ];
 
+/// Which template a new workspace starts from (the app passes its kind;
+/// access knows nothing of directory). It picks the base role's grants
+/// (docs/design/workspace-kinds.md §3, §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Template {
+    /// Slack-shaped: every member may invite, create channels, pin and
+    /// mention everyone.
+    Team,
+    /// Discord-shaped: members may invite; Admins make the structure.
+    Community,
+}
+
+/// Who may post in a template channel besides its managers (everyone
+/// there may see it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Posters {
+    /// Every member (the base role).
+    Everyone,
+    /// Moderators and Admins (#announcements).
+    Moderators,
+    /// Admins only (#rules).
+    Admins,
+}
+
 /// A role every new workspace starts with ([`Store::new_workspace`]).
 struct DefaultRole {
     name: &'static str,
@@ -55,40 +80,90 @@ struct DefaultRole {
     caps: &'static [Capability],
 }
 
-/// Member (the base role: everyone; may invite), Moderator, Admin.
-const DEFAULT_ROLES: [DefaultRole; 3] = [
-    DefaultRole {
-        name: "Member",
-        color: None,
-        position: 0,
-        hoist: false,
-        mentionable: false,
-        caps: &[Capability::ManageInvites],
-    },
-    DefaultRole {
-        name: "Moderator",
-        color: Some(0x0030_A46C),
-        position: 1,
-        hoist: true,
-        mentionable: true,
-        caps: &[
-            Capability::ManageMessages,
-            Capability::PinMessages,
-            Capability::KickMembers,
-            Capability::BanMembers,
-            Capability::TimeoutMembers,
-            Capability::ViewAuditLog,
-        ],
-    },
-    DefaultRole {
-        name: "Admin",
-        color: Some(0x00E5_484D),
-        position: 2,
-        hoist: true,
-        mentionable: false,
-        caps: &Capability::ALL,
-    },
+/// What a team's base role may do (owner decision Q2, and §5: members
+/// create channels).
+const TEAM_MEMBER: &[Capability] = &[
+    Capability::ManageInvites,
+    Capability::CreateChannels,
+    Capability::PinMessages,
+    Capability::MentionEveryone,
 ];
+
+/// The name of slice 5.1's backfill in `access.backfills`.
+const BACKFILL_5_1: &str = "5.1-create-channels";
+
+/// What a community's base role may do.
+const COMMUNITY_MEMBER: &[Capability] = &[Capability::ManageInvites];
+
+/// Member (the base role: everyone; what it may do follows the template),
+/// Moderator, Admin (every capability), in position order.
+const fn default_roles(template: Template) -> [DefaultRole; 3] {
+    [
+        DefaultRole {
+            name: "Member",
+            color: None,
+            position: 0,
+            hoist: false,
+            mentionable: false,
+            caps: match template {
+                Template::Team => TEAM_MEMBER,
+                Template::Community => COMMUNITY_MEMBER,
+            },
+        },
+        DefaultRole {
+            name: "Moderator",
+            color: Some(0x0030_A46C),
+            position: 1,
+            hoist: true,
+            mentionable: true,
+            caps: &[
+                Capability::ManageMessages,
+                Capability::PinMessages,
+                Capability::KickMembers,
+                Capability::BanMembers,
+                Capability::TimeoutMembers,
+                Capability::ViewAuditLog,
+            ],
+        },
+        DefaultRole {
+            name: "Admin",
+            color: Some(0x00E5_484D),
+            position: 2,
+            hoist: true,
+            mentionable: false,
+            caps: &Capability::ALL,
+        },
+    ]
+}
+
+/// One channel access entry, in the caller's transaction.
+async fn insert_access(
+    conn: &mut PgConnection,
+    workspace: Uuid,
+    channel: Uuid,
+    rule: Rule,
+    who: Who,
+    by: Uuid,
+) -> Result<Change, Error> {
+    sqlx::query!(
+        "INSERT INTO access.channel_access
+           (channel_id, workspace_id, rule, subject_kind, subject_id, granted_by)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+        channel,
+        workspace,
+        rule.name(),
+        who.kind(),
+        who.id(),
+        by
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(Change::touch(tuple::access(
+        &channel.to_string(),
+        rule,
+        &who.subject(),
+    )))
+}
 
 #[derive(Clone)]
 pub struct Store {
@@ -780,13 +855,18 @@ impl Store {
 
     // ── Other modules' facts ──────────────────────────────────────────────
 
-    /// A new workspace's defaults (slice 4.1; docs/03 §5.3), written in the
-    /// caller's transaction (directory's create, with its own rows):
+    /// A new workspace's defaults (slices 4.1 and 5.1; docs/03 §5.3,
+    /// docs/design/workspace-kinds.md), written in the caller's
+    /// transaction (with directory's and conversation's rows):
     ///
-    /// - the base role "Member" (everyone's): may manage invites;
+    /// - the base role "Member" (everyone's): in a team it may manage
+    ///   invites, create channels, pin messages and mention everyone; in a
+    ///   community it may manage invites;
     /// - "Admin": every capability; "Moderator": manage and pin messages,
     ///   kick, ban and time out members, view the audit log;
-    /// - `general` is public: the base role can see it and post in it.
+    /// - each of the template's `channels` is seen by the base role; who
+    ///   posts follows its [`Posters`]: the base role, or the Moderator and
+    ///   Admin roles, or the Admin role.
     ///
     /// The owner holds no role: they can do everything. Returns the
     /// relationship changes, for the caller's [`outbox::record`] (with its
@@ -797,12 +877,14 @@ impl Store {
     pub async fn new_workspace(
         conn: &mut PgConnection,
         workspace: Uuid,
-        general: Uuid,
+        template: Template,
+        channels: &[(Uuid, Posters)],
         by: Uuid,
     ) -> Result<Vec<Change>, Error> {
         let ws = workspace.to_string();
         let mut changes = Vec::new();
-        let mut base = None;
+        // In position order: Member (the base role), Moderator, Admin.
+        let mut ids = Vec::with_capacity(3);
         for DefaultRole {
             name,
             color,
@@ -810,7 +892,7 @@ impl Store {
             hoist,
             mentionable,
             caps,
-        } in DEFAULT_ROLES
+        } in default_roles(template)
         {
             let id = Uuid::now_v7();
             let is_base = position == 0;
@@ -830,7 +912,6 @@ impl Store {
             .await?;
             let r = id.to_string();
             if is_base {
-                base = Some(id);
                 changes.push(Change::touch(tuple::base_role(&r, &ws)));
             }
             let subject = tuple::Subject::Role(r);
@@ -849,30 +930,175 @@ impl Store {
                 .await?;
                 changes.push(Change::touch(tuple::grant(&ws, *cap, &subject)));
             }
+            ids.push(Who::Role(id));
         }
-        let base = base.ok_or(Error::NotFound("base role"))?;
-        let everyone = Who::Role(base);
-        for rule in [Rule::Viewer, Rule::Poster] {
-            sqlx::query!(
-                "INSERT INTO access.channel_access
-                   (channel_id, workspace_id, rule, subject_kind, subject_id, granted_by)
-                 VALUES ($1, $2, $3, $4, $5, $6)",
-                general,
-                workspace,
-                rule.name(),
-                everyone.kind(),
-                everyone.id(),
-                by
-            )
-            .execute(&mut *conn)
-            .await?;
-            changes.push(Change::touch(tuple::access(
-                &general.to_string(),
-                rule,
-                &everyone.subject(),
-            )));
+        let [everyone, moderators, admins] = ids[..] else {
+            return Err(Error::NotFound("default roles"));
+        };
+        for &(channel, posters) in channels {
+            let posting: &[Who] = match posters {
+                Posters::Everyone => &[everyone],
+                Posters::Moderators => &[moderators, admins],
+                Posters::Admins => &[admins],
+            };
+            changes
+                .push(insert_access(conn, workspace, channel, Rule::Viewer, everyone, by).await?);
+            for who in posting {
+                changes
+                    .push(insert_access(conn, workspace, channel, Rule::Poster, *who, by).await?);
+            }
         }
         Ok(changes)
+    }
+
+    /// A new public channel's access (slice 5.1), in the caller's
+    /// transaction: everyone (the base role) sees it and posts in it, and
+    /// its creator manages it (its settings and access). Returns the
+    /// relationship changes for the caller's [`outbox::record`].
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] when the workspace has no base role; the
+    /// database failed.
+    pub async fn new_channel(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        channel: Uuid,
+        creator: Uuid,
+    ) -> Result<Vec<Change>, Error> {
+        let base = sqlx::query_scalar!(
+            "SELECT id FROM access.roles WHERE workspace_id = $1 AND is_base",
+            workspace
+        )
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(Error::NotFound("base role"))?;
+        let everyone = Who::Role(base);
+        let mut changes = Vec::with_capacity(3);
+        for rule in [Rule::Viewer, Rule::Poster] {
+            changes.push(insert_access(conn, workspace, channel, rule, everyone, creator).await?);
+        }
+        changes.push(
+            insert_access(
+                conn,
+                workspace,
+                channel,
+                Rule::Manager,
+                Who::Person(creator),
+                creator,
+            )
+            .await?,
+        );
+        Ok(changes)
+    }
+
+    /// Which of `workspace`'s channels are public: the base role is a
+    /// viewer (for good, or not yet ended). The rest are private; that is
+    /// derived here, never stored (docs/03 §5.4).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn public_channels(&self, workspace: Uuid) -> Result<HashSet<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT a.channel_id FROM access.channel_access a
+             JOIN access.roles r ON r.id = a.subject_id AND r.is_base
+             WHERE a.workspace_id = $1 AND a.rule = 'viewer' AND a.subject_kind = 0
+               AND (a.until IS NULL OR a.until > now())",
+            workspace
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .collect())
+    }
+
+    /// Slice 5.1's backfill for a workspace made before it, from its
+    /// `template` (its kind): `create_channels` for every role that may
+    /// manage every channel (Admin), and in a team the base role's
+    /// `create_channels`, `pin_messages` and `mention_everyone` (what a
+    /// team's Member has from 5.1). Grants already there are kept as they
+    /// are; each one written goes through the outbox to SpiceDB.
+    ///
+    /// Runs once per workspace (`access.backfills`): again, it changes
+    /// nothing, even if an owner has since taken a grant away. Returns the
+    /// grants written.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn backfill_channel_creation(
+        pool: &PgPool,
+        workspace: Uuid,
+        template: Template,
+    ) -> Result<usize, Error> {
+        let mut tx = pool.begin().await?;
+        let first = sqlx::query!(
+            "INSERT INTO access.backfills (name, workspace_id) VALUES ($1, $2)
+             ON CONFLICT (name, workspace_id) DO NOTHING",
+            BACKFILL_5_1,
+            workspace
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if first == 0 {
+            tx.commit().await?;
+            return Ok(0);
+        }
+        let mut wanted: Vec<(Uuid, Capability)> = sqlx::query_scalar!(
+            "SELECT subject_id FROM access.workspace_grants
+             WHERE workspace_id = $1 AND capability = $2 AND subject_kind = 0",
+            workspace,
+            Capability::ManageChannels.name()
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .map(|role| (role, Capability::CreateChannels))
+        .collect();
+        if template == Template::Team
+            && let Some(base) = sqlx::query_scalar!(
+                "SELECT id FROM access.roles WHERE workspace_id = $1 AND is_base",
+                workspace
+            )
+            .fetch_optional(&mut *tx)
+            .await?
+        {
+            wanted.extend(
+                TEAM_MEMBER
+                    .iter()
+                    .filter(|c| **c != Capability::ManageInvites)
+                    .map(|c| (base, *c)),
+            );
+        }
+        let ws = workspace.to_string();
+        let mut changes = Vec::new();
+        for (role, cap) in wanted {
+            let written = sqlx::query!(
+                "INSERT INTO access.workspace_grants
+                   (workspace_id, capability, subject_kind, subject_id)
+                 VALUES ($1, $2, 0, $3)
+                 ON CONFLICT (workspace_id, capability, subject_kind, subject_id) DO NOTHING",
+                workspace,
+                cap.name(),
+                role
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            if written > 0 {
+                changes.push(Change::touch(tuple::grant(
+                    &ws,
+                    cap,
+                    &Who::Role(role).subject(),
+                )));
+            }
+        }
+        if !changes.is_empty() {
+            // Only grants, nothing to revoke here at commit; the server's
+            // relay picks the rows up (it polls), so nobody is woken.
+            let _additions_only = outbox::record(&mut tx, workspace, &changes).await?;
+        }
+        tx.commit().await?;
+        Ok(changes.len())
     }
 
     /// Whether `principal` is banned from `workspace` now (joining is

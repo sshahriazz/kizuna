@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-module-conversation"
-description = "Conversation: channels (slice 4.1 makes #general; categories, the channel list and the rest from 5.1; docs/03 §5.4)."
+description = "Conversation: channels and categories (templates by kind, creating channels and categories from slice 5.1; docs/03 §5.4)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 kizuna-contract-authz.workspace = true
+kizuna-contract-conversation.workspace = true
+kizuna-contract-directory.workspace = true
 sqlx.workspace = true
 uuid.workspace = true
 

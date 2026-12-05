@@ -126,14 +126,17 @@ impl Workspaces {
     pub(crate) fn pushed(&mut self, push: &Push) -> bool {
         match push {
             Push::WorkspaceCreated(w) | Push::WorkspaceJoined(w) => self.add(w),
-            Push::SessionOpened(_) | Push::SessionRevoked { .. } => false,
+            Push::SessionOpened(_)
+            | Push::SessionRevoked { .. }
+            | Push::ChannelCreated(_)
+            | Push::CategoryCreated(_) => false,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use kizuna_client_core::backend::{ChannelRef, WorkspaceKind};
+    use kizuna_client_core::backend::{ChannelRef, WorkspaceKind, WorkspaceVisibility};
 
     use super::*;
 
@@ -151,6 +154,7 @@ mod tests {
             member_count: 1,
             created_at_ms: 1,
             joined_at_ms: 1,
+            visibility: WorkspaceVisibility::Private,
         }
     }
 

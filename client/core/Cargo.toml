@@ -11,6 +11,8 @@ base64.workspace = true
 getrandom.workspace = true
 # Signing in (slice 3.1): the server's identity API, PKCE, the keychain.
 kizuna-contract-directory.workspace = true
+# Channels and categories (slice 5.1).
+kizuna-contract-conversation.workspace = true
 kizuna-contract-identity.workspace = true
 keyring.workspace = true
 ring.workspace = true

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.channel_id FROM access.channel_access a\n             JOIN access.roles r ON r.id = a.subject_id AND r.is_base\n             WHERE a.workspace_id = $1 AND a.rule = 'viewer' AND a.subject_kind = 0\n               AND (a.until IS NULL OR a.until > now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.channel_access",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c5a22e24cbc275128fd17f8f17631b1e735b997c680741ea4917f931a40706f5"
+}

@@ -19,13 +19,17 @@
 //! carries on). So far: `gateway.ping`, and for a signed-in person
 //! `identity.fetch_sessions` and `identity.revoke_session` (slice 3.3),
 //! `directory.fetch_my_workspaces` and `directory.create_workspace` (slice
-//! 4.1); the rest are answered `UNAVAILABLE` until their slices land. Events pushed
+//! 4.1), the invites (4.2), and `conversation.fetch_channels`,
+//! `conversation.create_channel` and `conversation.create_category` (5.1,
+//! whose events go to the workspace's members); the rest are answered
+//! `UNAVAILABLE` until their slices land. Events pushed
 //! to the session ([`super::registry::Push`]) go out in order, numbered by
 //! `session_seq` from 1.
 
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, close_code};
+use kizuna_contract_conversation as conversation;
 use kizuna_contract_directory as directory;
 use kizuna_contract_envelope::v1::{control, reply};
 use kizuna_contract_envelope::{
@@ -222,6 +226,9 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::FETCH_INVITES => "ws.directory.fetch_invites",
         directory::REVOKE_INVITE => "ws.directory.revoke_invite",
         directory::ACCEPT_INVITE => "ws.directory.accept_invite",
+        conversation::FETCH_CHANNELS => "ws.conversation.fetch_channels",
+        conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
+        conversation::CREATE_CATEGORY => "ws.conversation.create_category",
         _ => "ws.unknown",
     }
 }
@@ -240,6 +247,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         directory::FETCH_INVITES => fetch_invites(command, commands).await,
         directory::REVOKE_INVITE => revoke_invite(command, commands).await,
         directory::ACCEPT_INVITE => accept_invite(command, commands).await,
+        conversation::FETCH_CHANNELS => fetch_channels(command, commands).await,
+        conversation::CREATE_CHANNEL => create_channel(command, commands).await,
+        conversation::CREATE_CATEGORY => create_category(command, commands).await,
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
             tracing::info!(
@@ -519,6 +529,98 @@ async fn accept_invite(command: &Command, commands: &Commands) -> reply::Result 
                 );
             }
             ok(directory::WORKSPACE_TYPE, workspace.encode_to_vec())
+        }
+        Err(err) => refused(&err),
+    }
+}
+
+/// `conversation.fetch_channels`: a workspace's categories and the
+/// channels the caller can see (members only).
+async fn fetch_channels(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = conversation::FetchChannels::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    match commands
+        .workspaces
+        .fetch_channels(caller.principal, &asked.workspace_id)
+        .await
+    {
+        Ok(list) => ok(conversation::CHANNELS_TYPE, list.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `conversation.create_channel` (create_channels): the members who can
+/// see it hear `conversation.channel_created`, on every connection but the
+/// creator's own.
+async fn create_channel(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = conversation::CreateChannel::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    match commands
+        .workspaces
+        .create_channel(caller.principal, &asked)
+        .await
+    {
+        Ok(made) => {
+            let payload: Arc<[u8]> = conversation::ChannelCreated {
+                channel: Some(made.value.clone()),
+            }
+            .encode_to_vec()
+            .into();
+            commands.sessions.push_to_each(
+                &made.audience,
+                caller.session,
+                &super::registry::Push {
+                    kind: conversation::CHANNEL_CREATED,
+                    payload,
+                },
+            );
+            ok(conversation::CHANNEL_TYPE, made.value.encode_to_vec())
+        }
+        Err(err) => refused(&err),
+    }
+}
+
+/// `conversation.create_category` (manage_channels): every member hears
+/// `conversation.category_created`, on every connection but the creator's
+/// own.
+async fn create_category(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = conversation::CreateCategory::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    match commands
+        .workspaces
+        .create_category(caller.principal, &asked)
+        .await
+    {
+        Ok(made) => {
+            let payload: Arc<[u8]> = conversation::CategoryCreated {
+                category: Some(made.value.clone()),
+            }
+            .encode_to_vec()
+            .into();
+            commands.sessions.push_to_each(
+                &made.audience,
+                caller.session,
+                &super::registry::Push {
+                    kind: conversation::CATEGORY_CREATED,
+                    payload,
+                },
+            );
+            ok(conversation::CATEGORY_TYPE, made.value.encode_to_vec())
         }
         Err(err) => refused(&err),
     }

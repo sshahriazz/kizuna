@@ -10,6 +10,9 @@ use std::fmt;
 pub enum Capability {
     ManageWorkspace,
     ManageRoles,
+    /// Create channels (slice 5.1); the creator manages what they make.
+    CreateChannels,
+    /// Manage every channel (settings, access, categories).
     ManageChannels,
     ManageMessages,
     PinMessages,
@@ -24,9 +27,10 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::ManageWorkspace,
         Self::ManageRoles,
+        Self::CreateChannels,
         Self::ManageChannels,
         Self::ManageMessages,
         Self::PinMessages,
@@ -46,6 +50,7 @@ impl Capability {
         match self {
             Self::ManageWorkspace => "manage_workspace",
             Self::ManageRoles => "manage_roles",
+            Self::CreateChannels => "create_channels",
             Self::ManageChannels => "manage_channels",
             Self::ManageMessages => "manage_messages",
             Self::PinMessages => "pin_messages",

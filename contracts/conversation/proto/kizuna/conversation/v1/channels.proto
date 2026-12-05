@@ -1,0 +1,121 @@
+// Channels and categories (slice 5.1; docs/03-DATABASE-DESIGN.md §5.4,
+// docs/design/workspace-kinds.md): the payloads of the conversation
+// commands, replies and events that travel in the envelope
+// (contracts/envelope). A reply's `ok` is an Any of the message named.
+//
+// | Command.type                     | Payload         | Reply ok  | Needs                         |
+// |----------------------------------|-----------------|-----------|-------------------------------|
+// | conversation.fetch_channels      | FetchChannels   | Channels  | a member of the workspace     |
+// | conversation.create_channel      | CreateChannel   | Channel   | create_channels in it         |
+// | conversation.create_category     | CreateCategory  | Category  | manage_channels in it         |
+//
+// | Event.type                       | Payload          | Sent to                                          |
+// |----------------------------------|------------------|--------------------------------------------------|
+// | conversation.channel_created     | ChannelCreated   | every member who can see it, but the creator's   |
+// |                                  |                  | own connection                                   |
+// | conversation.category_created    | CategoryCreated  | every member, but the creator's own connection   |
+//
+// Ids are UUIDs as 16 bytes (empty: none); times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+// What a channel is for. 5.1 offers text only; the others are refused
+// until their slices (announcement 10.4, forum 9.5).
+enum ChannelKind {
+  CHANNEL_KIND_UNSPECIFIED = 0;
+  CHANNEL_KIND_TEXT = 1;
+  CHANNEL_KIND_ANNOUNCEMENT = 2;
+  CHANNEL_KIND_FORUM = 3;
+}
+
+// How a workspace's sidebar lists channels (a workspace setting whose
+// starting value follows its kind).
+enum ChannelList {
+  CHANNEL_LIST_UNSPECIFIED = 0;
+  // Team: the channels the person joined (joining arrives with 5.2; until
+  // then every channel they can see, as ALL).
+  CHANNEL_LIST_JOINED = 1;
+  // Community: every channel the person can see, in categories.
+  CHANNEL_LIST_ALL = 2;
+}
+
+// A shared, ordered group of channels, made by Admins. Carries no
+// permissions; collapsing is personal.
+message Category {
+  bytes id = 1;
+  bytes workspace_id = 2;
+  // 1 to 50 characters, unique in the workspace (case-insensitive).
+  string name = 3;
+  // Ascending; ties by id.
+  int32 position = 4;
+}
+
+message Channel {
+  bytes id = 1;
+  bytes workspace_id = 2;
+  ChannelKind kind = 3;
+  // Empty: not in a category (listed before the categories).
+  bytes category_id = 4;
+  // Lowercase letters, digits and hyphens, 1 to 80; unique in the workspace.
+  string name = 5;
+  string topic = 6;
+  // Ascending within its category; ties by id.
+  int32 position = 7;
+  // How many members can see it (the server counts; the client never does).
+  uint32 member_count = 8;
+  // Derived from its access list: the base role can't see it.
+  bool is_private = 9;
+  bytes created_by = 10;
+  int64 created_at_ms = 11;
+  // Whether the caller may post in it (#rules: Admins; #announcements:
+  // Moderators and Admins). In a ChannelCreated event it is the answer for
+  // someone holding only the base role (the event is encoded once for
+  // everyone); a fetch gives the caller's own.
+  bool can_post = 12;
+}
+
+// The channels of a workspace the caller can see, and its categories.
+message FetchChannels {
+  bytes workspace_id = 1;
+}
+
+message Channels {
+  bytes workspace_id = 1;
+  // In order.
+  repeated Category categories = 2;
+  // In order: uncategorised first, then by category, then position.
+  repeated Channel channels = 3;
+  ChannelList channel_list = 4;
+  // What the caller may do here (the create dialog's denied states).
+  bool may_create_channels = 5;
+  bool may_create_categories = 6;
+}
+
+message CreateChannel {
+  bytes workspace_id = 1;
+  // Checked as `channel_name` checks it (lowercase, digits, hyphens, ≤ 80).
+  string name = 2;
+  // Unspecified means text.
+  ChannelKind kind = 3;
+  // Empty: no category.
+  bytes category_id = 4;
+  // Refused until private channels arrive (5.2).
+  bool private = 5;
+  // ≤ 1024 characters.
+  string topic = 6;
+}
+
+message CreateCategory {
+  bytes workspace_id = 1;
+  // Trimmed, 1 to 50 characters.
+  string name = 2;
+}
+
+message ChannelCreated {
+  Channel channel = 1;
+}
+
+message CategoryCreated {
+  Category category = 1;
+}

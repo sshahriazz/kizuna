@@ -31,20 +31,29 @@
 //!   [`Session::sign_out`] forgets it here and ends it at the server. A
 //!   session the server no longer takes brings [`SessionEvent::SignedOut`]
 //!   (the app asks to sign in again).
+//! - **Workspaces and channels** (live, signed in; slices 4.1 and 5.1):
+//!   the person's workspaces ([`Session::workspaces`]) and each opened
+//!   workspace's channels and categories ([`Session::channels`]), fetched
+//!   again whenever a signed-in connection opens and kept up to date by the
+//!   replies and the server's pushes ([`SessionEvent::Workspaces`],
+//!   [`SessionEvent::Channels`]).
 
+mod channel_store;
 mod workspaces;
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+pub use channel_store::Channels;
 pub use workspaces::Workspaces;
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
-    Backend, BackendError, ChannelRef, Command, CommandId, DeviceSession, Event, HybridBackend,
-    Invite, LiveBackend, MockBackend, Network, Platform, Push, Reply, RevokeTarget, ServerInfo,
-    SignedOutReason, Simulation, Status, Workspace, WorkspaceKind, WorkspacePolicy,
+    Backend, BackendError, Category, Channel, ChannelKind, ChannelList, ChannelRef, Command,
+    CommandId, DeviceSession, Event, HybridBackend, Invite, LiveBackend, MockBackend, Network,
+    Platform, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason, Simulation, Status,
+    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
     invite_defaults, invites,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
@@ -76,6 +85,9 @@ pub enum SessionEvent {
     Pushed(Push),
     /// The person's workspaces (or the policy) changed: [`Session::workspaces`].
     Workspaces,
+    /// `workspace`'s channels or categories changed (loaded, failed, one
+    /// made or pushed, or forgotten): [`Session::channels`].
+    Channels { workspace: String },
 }
 
 /// Something screen readers should hear now.
@@ -126,6 +138,8 @@ pub struct Session {
     identity_host: Option<String>,
     /// The person's workspaces (live and signed in).
     workspaces: Workspaces,
+    /// Each opened workspace's channels and categories.
+    channels: Channels,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -307,6 +321,7 @@ impl Session {
             account: None,
             identity_host: None,
             workspaces: Workspaces::default(),
+            channels: Channels::default(),
         }
     }
 
@@ -315,6 +330,82 @@ impl Session {
     #[must_use]
     pub fn workspaces(&self) -> &Workspaces {
         &self.workspaces
+    }
+
+    /// Each workspace's channels and categories, as the server last said:
+    /// `channels().get(workspace)`, with `loaded`, `fetching` and `error`
+    /// per workspace. Empty until [`Session::fetch_channels`] asks.
+    #[must_use]
+    pub fn channels(&self) -> &Channels {
+        &self.channels
+    }
+
+    /// Asks the server for `workspace`'s channels and categories (opening
+    /// it, or Retry). A fetch still on its way is superseded. The store
+    /// has them when [`SessionEvent::Channels`] names the workspace; it is
+    /// fetched again whenever a signed-in connection opens.
+    pub fn fetch_channels(&mut self, workspace: impl Into<String>, cx: &mut Context<Self>) {
+        self.ask_channels(&workspace.into(), cx.background_executor().now());
+        self.pump(cx);
+    }
+
+    /// Asks the server to make a text channel `name` in `workspace`
+    /// (`category`: a category's id, `None` uncategorised; `topic` may be
+    /// empty). Check `name` with [`channels::channel_name`] first. Its
+    /// [`SessionEvent::Reply`] carries the id returned
+    /// ([`Reply::ChannelCreated`], or the server's refusal in words, such
+    /// as [`channels::channel_taken`]); the store has the channel then.
+    pub fn create_channel(
+        &mut self,
+        workspace: impl Into<String>,
+        name: impl Into<String>,
+        category: Option<String>,
+        topic: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> CommandId {
+        self.send(
+            Command::CreateChannel {
+                workspace: workspace.into(),
+                name: name.into(),
+                kind: ChannelKind::Text,
+                category,
+                private: false,
+                topic: topic.into(),
+            },
+            cx,
+        )
+    }
+
+    /// Asks the server to make a category `name` in `workspace` (Admins;
+    /// check `name` with [`channels::category_name`] first). Its
+    /// [`SessionEvent::Reply`] is [`Reply::CategoryCreated`] or the
+    /// refusal; the store has it then.
+    pub fn create_category(
+        &mut self,
+        workspace: impl Into<String>,
+        name: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> CommandId {
+        self.send(
+            Command::CreateCategory {
+                workspace: workspace.into(),
+                name: name.into(),
+            },
+            cx,
+        )
+    }
+
+    /// Sends `conversation.fetch_channels` for `workspace`; the caller
+    /// pumps.
+    fn ask_channels(&mut self, workspace: &str, now: Instant) {
+        let id = self.backend.send(
+            Command::FetchChannels {
+                workspace: workspace.to_owned(),
+            },
+            now,
+        );
+        self.pending.insert(id);
+        self.channels.asked(workspace, id);
     }
 
     /// Asks the server for the person's workspaces again (Retry).
@@ -440,11 +531,15 @@ impl Session {
         self.workspaces.asked(id);
     }
 
-    /// Forgets the workspaces (someone else, or nobody, is signed in).
+    /// Forgets the workspaces and their channels (someone else, or
+    /// nobody, is signed in).
     fn forget_workspaces(&mut self, cx: &mut Context<Self>) {
         if self.workspaces != Workspaces::default() {
             self.workspaces.clear();
             cx.emit(SessionEvent::Workspaces);
+        }
+        for workspace in self.channels.clear() {
+            cx.emit(SessionEvent::Channels { workspace });
         }
     }
 
@@ -673,17 +768,29 @@ impl Session {
                 if self.workspaces.replied(*id, result) {
                     cx.emit(SessionEvent::Workspaces);
                 }
+                if let Some(workspace) = self.channels.replied(*id, result) {
+                    cx.emit(SessionEvent::Channels { workspace });
+                }
             }
             Event::Welcome(info) => {
                 self.server = Some(info.clone());
                 // Every signed-in connection starts from the server's list.
                 if info.principal_id.is_some() {
-                    self.fetch_workspaces(cx.background_executor().now());
+                    let now = cx.background_executor().now();
+                    self.fetch_workspaces(now);
+                    let asked: Vec<String> =
+                        self.channels.workspaces().map(str::to_owned).collect();
+                    for workspace in asked {
+                        self.ask_channels(&workspace, now);
+                    }
                 }
             }
             Event::Pushed(push) => {
                 if self.workspaces.pushed(push) {
                     cx.emit(SessionEvent::Workspaces);
+                }
+                if let Some(workspace) = self.channels.pushed(push) {
+                    cx.emit(SessionEvent::Channels { workspace });
                 }
             }
             Event::UpdateRequired { .. } => {}

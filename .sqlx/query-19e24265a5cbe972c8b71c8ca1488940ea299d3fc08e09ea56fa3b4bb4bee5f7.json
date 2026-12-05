@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM conversation.channels\n                WHERE workspace_id = $1 AND name = $2\n                  AND archived_at IS NULL AND kind <> 'thread') AS \"taken!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "19e24265a5cbe972c8b71c8ca1488940ea299d3fc08e09ea56fa3b4bb4bee5f7"
+}

@@ -7,6 +7,10 @@ Window "Kizuna"
     Heading "Create a workspace" · level 2
     TextInput "Workspace name" · focusable
       TextRun ""
+    Label "Kind"
+    RadioGroup "Kind"
+      RadioButton "Team" · toggled true · 1 of 2 · focusable
+      RadioButton "Community" · toggled false · 2 of 2 · focusable
     Button "Create workspace" · focusable
     Heading "Join with an invite" · level 2
     TextInput "Invite link or code" · focusable

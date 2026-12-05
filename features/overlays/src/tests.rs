@@ -706,3 +706,366 @@ fn a_refused_link_says_why(cx: &mut TestAppContext) {
     assert_eq!(heard(&session, cx), why);
     assert_eq!(focused(cx), "button:Create link");
 }
+
+/// Lets the session's mock server answer.
+fn answer(cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+}
+
+/// A session standing in for a signed-in server where the person is a
+/// member (the base role, not an Admin) of someone else's "Allotment" of
+/// `kind`, joined by invite.
+fn a_member_of(
+    cx: &mut TestAppContext,
+    kind: kizuna_session::WorkspaceKind,
+) -> (Entity<kizuna_session::Session>, kizuna_session::Workspace) {
+    setup(cx);
+    let theirs = kizuna_session::Workspace {
+        id: "0192e0a0-0000-7000-8000-0000000000aa".into(),
+        slug: "allotment".into(),
+        name: "Allotment".into(),
+        kind,
+        owner_id: "0192e0a0-0000-7000-8000-0000000000bb".into(),
+        default_channel: None,
+        member_count: 3,
+        created_at_ms: 1,
+        joined_at_ms: 1,
+        visibility: kizuna_session::WorkspaceVisibility::default(),
+    };
+    let mut backend = kizuna_session::MockBackend::connected();
+    backend.add_invite_to(
+        theirs.clone(),
+        kizuna_session::Invite {
+            code: "8XK2PQ7M4D9R".into(),
+            workspace_id: theirs.id.clone(),
+            created_by: theirs.owner_id.clone(),
+            created_by_name: "Grace".into(),
+            uses: 0,
+            max_uses: None,
+            expires_at_ms: None,
+            created_at_ms: 1,
+            revoked: false,
+        },
+    );
+    let session = cx.update(|cx| kizuna_session::init_as_server(Box::new(backend), cx));
+    session.update(cx, |s, cx| {
+        s.accept_invite("8XK2PQ7M4D9R", cx);
+    });
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    let joined = session.read_with(cx, |s, _| {
+        s.workspaces()
+            .get(&theirs.id)
+            .cloned()
+            .expect("joined the workspace")
+    });
+    (session, joined)
+}
+
+/// The names of `workspace`'s channels, as the session has them.
+fn channel_names(
+    session: &Entity<kizuna_session::Session>,
+    workspace: &str,
+    cx: &mut VisualTestContext,
+) -> Vec<String> {
+    session.read_with(cx, |s, _| {
+        s.channels()
+            .get(workspace)
+            .map(|l| l.channels.iter().map(|c| c.name.clone()).collect())
+            .unwrap_or_default()
+    })
+}
+
+/// A team member (not an Admin) creates a channel: the name is checked
+/// against the workspace's real channels before sending; Create says
+/// "Creating…", then the server's channel arrives and the form is done.
+#[gpui::test]
+fn a_team_member_creates_a_channel_on_the_server(cx: &mut TestAppContext) {
+    let (session, team) = a_member_of(cx, kizuna_session::WorkspaceKind::Team);
+    let id = team.id.clone();
+    let (view, cx) = show(cx, move |w, cx| {
+        CreateChannel::for_workspace(&team, CreateKind::Channel, None, w, cx)
+    });
+    let (seen, _sub) = events::<_, CreateEvent>(&view, cx);
+    answer(cx);
+    assert!(view.read_with(cx, |v, _| v.is_live()));
+    assert!(view.read_with(cx, |v, cx| v.denied(cx).is_none()));
+    assert!(
+        cx.debug_bounds("overlays.create-channel:populated")
+            .is_some()
+    );
+    assert_eq!(focused(cx), "field:Channel name");
+    assert_eq!(channel_names(&session, &id, cx), ["general", "random"]);
+    let error =
+        |cx: &mut VisualTestContext| view.read_with(cx, |v, cx| v.error(cx).map(|e| e.to_string()));
+
+    // Taken: refused here, nothing sent.
+    type_in(cx, "random");
+    assert_eq!(
+        error(cx).as_deref(),
+        Some("#random already exists. Choose another name.")
+    );
+    assert!(!view.read_with(cx, |v, cx| v.can_create(cx)));
+    let action = view.read_with(cx, |v, cx| v.create_action(cx));
+    assert!(action.disabled && !action.available(), "Create unavailable");
+    key(cx, "enter");
+    assert!(!view.read_with(cx, |v, _| v.creating()));
+    erase(cx, 6);
+    type_in(cx, "Plan 2027");
+    assert_eq!(
+        error(cx).as_deref(),
+        Some("Use lowercase letters, digits and hyphens only (no spaces).")
+    );
+    erase(cx, 9);
+    type_in(cx, "plan-2027");
+    assert_eq!(error(cx), None);
+    assert!(view.read_with(cx, |v, cx| v.can_create(cx)));
+
+    // Text only: Forum and Announcement are coming soon, as the contract says.
+    tab(cx);
+    assert_eq!(focused(cx), "radio:Text");
+    for kind in [ChannelKind::Forum, ChannelKind::Announcement] {
+        assert!(!create_channel::offered(kind));
+    }
+    assert!(create_channel::offered(ChannelKind::Text));
+    // No categories in a team: "No category".
+    tab(cx);
+    assert_eq!(focused(cx), "button:Category: No category");
+    // A topic; the Private switch (coming soon) is passed over.
+    tab(cx);
+    assert_eq!(focused(cx), "field:Topic");
+    type_in(cx, "Next year");
+    tab(cx);
+    assert_ne!(focused(cx), "switch:Private channel");
+
+    // The dialog's Create: ready, and it keeps the dialog open.
+    let action = view.read_with(cx, |v, cx| v.create_action(cx));
+    assert_eq!(
+        (action.id.as_ref(), action.label.as_ref()),
+        (CREATE, "Create")
+    );
+    assert!(action.available() && action.keeps_open);
+
+    // Pressed: busy (no second create), then made.
+    view.update(cx, |v, cx| v.create(cx));
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |v, _| v.creating()));
+    assert_eq!(heard(&session, cx), "Creating #plan-2027…");
+    let action = view.read_with(cx, |v, cx| v.create_action(cx));
+    assert_eq!(action.label.as_ref(), "Creating…");
+    assert!(action.loading && !action.disabled && !action.available());
+    view.update(cx, |v, cx| v.create(cx));
+    answer(cx);
+    assert!(!view.read_with(cx, |v, _| v.creating()));
+    assert_eq!(*seen.borrow(), [CreateEvent::Done]);
+    assert_eq!(heard(&session, cx), "Created #plan-2027.");
+    assert_eq!(
+        channel_names(&session, &id, cx),
+        ["general", "random", "plan-2027"],
+        "made once"
+    );
+    let topic = session.read_with(cx, |s, _| {
+        s.channels()
+            .get(&id)
+            .and_then(|l| l.channel_named("plan-2027"))
+            .map(|c| c.topic.clone())
+    });
+    assert_eq!(topic.as_deref(), Some("Next year"));
+}
+
+/// In someone else's community the person may create neither: each tab
+/// says why instead of a form; Create can't go.
+#[gpui::test]
+fn a_community_member_is_told_why_not(cx: &mut TestAppContext) {
+    let (_, community) = a_member_of(cx, kizuna_session::WorkspaceKind::Community);
+    let (view, cx) = show(cx, move |w, cx| {
+        CreateChannel::for_workspace(&community, CreateKind::Channel, None, w, cx)
+    });
+    answer(cx);
+    assert_eq!(
+        view.read_with(cx, |v, cx| v.denied(cx)),
+        Some(kizuna_session::channels::NO_CHANNELS)
+    );
+    assert_eq!(
+        kizuna_session::channels::NO_CHANNELS,
+        "You can't create channels in this workspace."
+    );
+    // The name field went once the server said: focus is on the tab.
+    assert_eq!(focused(cx), "tab:Channel");
+    assert!(!view.read_with(cx, |v, cx| v.can_create(cx)));
+    key(cx, "right");
+    assert_eq!(focused(cx), "tab:Category");
+    assert_eq!(
+        view.read_with(cx, |v, cx| v.denied(cx)),
+        Some("Only admins can create categories in this workspace.")
+    );
+    view.update(cx, |v, cx| v.create(cx));
+    assert!(!view.read_with(cx, |v, _| v.creating()));
+    assert!(view.read_with(cx, |v, cx| v.create_action(cx).disabled));
+}
+
+/// An Admin makes a category (its name checked against the real ones); a
+/// team member sees why they can't.
+#[gpui::test]
+fn admins_create_categories(cx: &mut TestAppContext) {
+    let (session, garden) = on_a_server(cx, kizuna_session::WorkspaceKind::Community);
+    let id = garden.id.clone();
+    let (view, cx) = show(cx, move |w, cx| {
+        CreateChannel::for_workspace(&garden, CreateKind::Category, None, w, cx)
+    });
+    let (seen, _sub) = events::<_, CreateEvent>(&view, cx);
+    answer(cx);
+    assert_eq!(view.read_with(cx, |v, cx| v.denied(cx)), None);
+    assert_eq!(focused(cx), "field:Category name");
+    type_in(cx, "information");
+    assert_eq!(
+        view.read_with(cx, |v, cx| v.error(cx).map(|e| e.to_string())),
+        Some("There is already a Information category.".to_owned())
+    );
+    erase(cx, 11);
+    type_in(cx, "Projects");
+    key(cx, "enter");
+    assert!(view.read_with(cx, |v, _| v.creating()));
+    answer(cx);
+    assert_eq!(*seen.borrow(), [CreateEvent::Done]);
+    assert_eq!(heard(&session, cx), "Created the Projects category.");
+    let categories: Vec<String> = session.read_with(cx, |s, _| {
+        s.channels()
+            .get(&id)
+            .map(|l| l.categories.iter().map(|c| c.name.clone()).collect())
+            .unwrap_or_default()
+    });
+    assert_eq!(categories, ["Information", "Text channels", "Projects"]);
+}
+
+#[gpui::test]
+fn a_team_member_may_not_create_categories(cx: &mut TestAppContext) {
+    let (_, team) = a_member_of(cx, kizuna_session::WorkspaceKind::Team);
+    let (view, cx) = show(cx, move |w, cx| {
+        CreateChannel::for_workspace(&team, CreateKind::Category, None, w, cx)
+    });
+    answer(cx);
+    assert_eq!(
+        view.read_with(cx, |v, cx| v.denied(cx)),
+        Some(kizuna_session::channels::NO_CATEGORIES)
+    );
+    assert_eq!(focused(cx), "tab:Category");
+    // Channels are theirs to create in a team.
+    key(cx, "left");
+    assert_eq!(view.read_with(cx, |v, cx| v.denied(cx)), None);
+}
+
+/// A category's "+": that category is chosen, and the channel goes in it.
+#[gpui::test]
+fn a_category_s_plus_chooses_it(cx: &mut TestAppContext) {
+    let (session, garden) = on_a_server(cx, kizuna_session::WorkspaceKind::Community);
+    let id = garden.id.clone();
+    session.update(cx, |s, cx| s.fetch_channels(id.clone(), cx));
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    let text_channels = session
+        .read_with(cx, |s, _| {
+            s.channels()
+                .get(&id)?
+                .categories
+                .iter()
+                .find(|c| c.name == "Text channels")
+                .map(|c| c.id.clone())
+        })
+        .expect("the template's category");
+    let chosen = text_channels.clone();
+    let (view, cx) = show(cx, move |w, cx| {
+        CreateChannel::for_workspace(&garden, CreateKind::Channel, Some(chosen), w, cx)
+    });
+    assert_eq!(
+        view.read_with(cx, |v, _| v.category_id().map(str::to_owned)),
+        Some(text_channels.clone())
+    );
+    type_in(cx, "plans");
+    tab(cx);
+    tab(cx);
+    assert_eq!(focused(cx), "button:Category: Text channels");
+    // The menu lists the real categories; "No category" first.
+    press(cx, "enter");
+    assert!(view.read_with(cx, |v, _| v.menu_open()));
+    key(cx, "escape");
+    let field = view.read_with(cx, |v, cx| v.focus_handle(cx));
+    cx.update(|window, cx| window.focus(&field, cx));
+    key(cx, "enter");
+    answer(cx);
+    let category = session.read_with(cx, |s, _| {
+        s.channels()
+            .get(&id)
+            .and_then(|l| l.channel_named("plans"))
+            .and_then(|c| c.category_id.clone())
+    });
+    assert_eq!(category, Some(text_channels));
+    // A category the workspace doesn't have isn't kept.
+    view.update(cx, |v, cx| v.set_category_id(Some("nope"), cx));
+    assert!(view.read_with(cx, |v, _| v.category_id().is_none()));
+}
+
+/// The server refuses (someone took the name first): it shows under the
+/// form, is read out at once, and the dialog stays.
+#[gpui::test]
+fn a_refused_channel_says_why(cx: &mut TestAppContext) {
+    let (session, garden) = on_a_server(cx, kizuna_session::WorkspaceKind::Team);
+    let id = garden.id.clone();
+    let (view, cx) = show(cx, move |w, cx| {
+        CreateChannel::for_workspace(&garden, CreateKind::Channel, None, w, cx)
+    });
+    let (seen, _sub) = events::<_, CreateEvent>(&view, cx);
+    answer(cx);
+    type_in(cx, "plans");
+    // Someone else's create gets there first.
+    session.update(cx, |s, cx| {
+        s.create_channel(id.clone(), "plans", None, "", cx);
+    });
+    key(cx, "enter");
+    assert!(view.read_with(cx, |v, _| v.creating()));
+    answer(cx);
+    let why = view
+        .read_with(cx, |v, _| v.server_error().map(ToString::to_string))
+        .expect("the server's words");
+    assert_eq!(why, "#plans already exists. Choose another name.");
+    assert!(session.read_with(cx, |s, _| s.announcement().is_some_and(|a| a.urgent)));
+    assert_eq!(heard(&session, cx), why);
+    assert!(seen.borrow().is_empty(), "still open");
+    assert!(!view.read_with(cx, |v, _| v.creating()));
+}
+
+/// Offline: the create waits, and the form says so.
+#[gpui::test]
+fn an_offline_create_waits(cx: &mut TestAppContext) {
+    let (session, garden) = on_a_server(cx, kizuna_session::WorkspaceKind::Team);
+    let (view, cx) = show(cx, move |w, cx| {
+        CreateChannel::for_workspace(&garden, CreateKind::Channel, None, w, cx)
+    });
+    let (seen, _sub) = events::<_, CreateEvent>(&view, cx);
+    answer(cx);
+    session.update(cx, |s, cx| {
+        s.simulate(
+            kizuna_session::Simulation::Network(kizuna_session::Network::Offline),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    type_in(cx, "later");
+    key(cx, "enter");
+    assert!(view.read_with(cx, |v, _| v.creating()));
+    assert_eq!(
+        heard(&session, cx),
+        "You're offline. It's created when you're back online."
+    );
+    session.update(cx, |s, cx| {
+        s.simulate(
+            kizuna_session::Simulation::Network(kizuna_session::Network::Normal),
+            cx,
+        );
+    });
+    for _ in 0..30 {
+        answer(cx);
+    }
+    assert_eq!(*seen.borrow(), [CreateEvent::Done]);
+}

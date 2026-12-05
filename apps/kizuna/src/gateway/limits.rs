@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 7] = [
+pub const CLASSES: [(&str, Class); 9] = [
     (
         "gateway.ping",
         Class {
@@ -85,6 +85,26 @@ pub const CLASSES: [(&str, Class); 7] = [
             name: "directory",
             per_second: 1,
             burst: 5,
+        },
+    ),
+    // Making channels and categories (slice 5.1): every one is fanned out
+    // to the workspace's members, so tighter than reading.
+    (
+        "conversation.create_",
+        Class {
+            name: "conversation_create",
+            per_second: 1,
+            burst: 3,
+        },
+    ),
+    // The rest of conversation: the channel list (fetched on every
+    // workspace switch and reconnect).
+    (
+        "conversation.",
+        Class {
+            name: "conversation",
+            per_second: 2,
+            burst: 10,
         },
     ),
     (
@@ -224,6 +244,20 @@ mod tests {
         assert_eq!(class_of("gateway.ping").name, "ping");
         assert_eq!(class_of("messaging.send").name, "send");
         assert_eq!(class_of("search.messages").name, "search");
+        assert_eq!(
+            class_of("conversation.create_channel").name,
+            "conversation_create"
+        );
+        assert_eq!(
+            class_of("conversation.create_category").name,
+            "conversation_create"
+        );
+        assert_eq!(class_of("conversation.fetch_channels").name, "conversation");
+        let (create, fetch) = (
+            class_of("conversation.create_channel"),
+            class_of("conversation.fetch_channels"),
+        );
+        assert!(create.per_second <= fetch.per_second && create.burst < fetch.burst);
         assert_eq!(class_of("whatever").name, "other");
         assert_eq!(class_of("").name, "other");
     }

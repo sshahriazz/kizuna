@@ -2044,6 +2044,40 @@ mod tests {
         assert_eq!(key(&view, cx, "escape"), "overlay:target");
     }
 
+    /// The sheet's Leave keeps it open while busy ("Leaving…", focus
+    /// kept, a second press does nothing), then closes it.
+    #[gpui::test]
+    fn a_busy_action_keeps_the_sheet_open_until_done(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx, 1200.0);
+        view.update_in(cx, |g, window, cx| g.open_sheet(window, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("shift-tab");
+        cx.run_until_parked();
+        assert_eq!(focused(&view, cx), "side:leave");
+        activate(cx, "enter");
+        assert!(
+            view.read_with(cx, |g, _| g.demo.sheet.is_open()),
+            "stays open"
+        );
+        assert_eq!(focused(&view, cx), "side:leave", "focus kept while busy");
+        let busy = view.read_with(cx, |g, cx| {
+            g.demo
+                .sheet
+                .view()
+                .and_then(|d| d.read(cx).action_state("leave").cloned())
+        });
+        let busy = busy.expect("the action");
+        assert!(busy.loading);
+        assert_eq!(busy.label.as_ref(), "Leaving…");
+        activate(cx, "enter");
+        assert_eq!(status(&view, cx), "", "not yet");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert!(!view.read_with(cx, |g, _| g.demo.sheet.is_open()));
+        assert_eq!(status(&view, cx), "Left #design");
+    }
+
     #[gpui::test]
     fn an_open_modal_blocks_the_page_and_toasts_stay_on_top(cx: &mut TestAppContext) {
         let (view, cx) = open(cx, 1200.0);

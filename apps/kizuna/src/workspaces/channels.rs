@@ -1,0 +1,318 @@
+//! Channels and categories in the running server (slice 5.1; docs/03 §5.4,
+//! docs/design/workspace-kinds.md): the app joins directory (who is in
+//! the workspace, its settings), conversation (channels, categories) and
+//! access (who may do what, the channel's access list, the authz outbox).
+//!
+//! - Fetching needs an active member. It lists the categories in order and
+//!   the channels the caller can **see**, each checked through the decision
+//!   cache (fail closed: SpiceDB down and nothing cached means not listed).
+//! - Creating needs an active member first (`NOT_A_MEMBER`), then:
+//!   refusals come in the order the apps check them (membership,
+//!   permission, kind, private, name, topic, category, taken).
+//! - Creating a channel needs `create_channels` (a team's members; a
+//!   community's Admins); the channel, its access (everyone sees and posts,
+//!   the creator manages) and its relationships commit in one transaction.
+//! - Creating a category needs `manage_channels` (Admins).
+//! - Who hears of it: every member who can see it (a channel), or every
+//!   member (a category). The session sends it, but not to the creator's
+//!   own connection, which has the reply.
+//!
+//! Every channel is public in 5.1 (private ones come with 5.2), so a
+//! channel's member count is the workspace's and everyone hears of it.
+
+use futures_util::future::join_all;
+use kizuna_contract_authz::{Capability, ChannelPermission};
+use kizuna_contract_conversation::{self as conv, ChannelKind, OFFERED_KINDS, TOPIC_MAX};
+use kizuna_module_access::{Change, Resource, Store, outbox};
+use kizuna_module_conversation::{self as conversation, Conversation, NewChannel};
+use uuid::Uuid;
+
+use super::invites::workspace_id;
+use super::{Error, Workspaces, channel_list, unavailable};
+
+/// A refusal for an id that isn't one.
+const MALFORMED: &str = "The request was malformed.";
+
+/// Something made, and who else should hear of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Made<T> {
+    pub value: T,
+    /// The workspace members who should hear of it (the creator included:
+    /// their other devices hear it too).
+    pub audience: Vec<Uuid>,
+}
+
+fn to_contract_category(c: conversation::Category) -> conv::Category {
+    conv::Category {
+        id: c.id.as_bytes().to_vec(),
+        workspace_id: c.workspace_id.as_bytes().to_vec(),
+        name: c.name,
+        position: c.position,
+    }
+}
+
+/// A channel as the contract carries it; what the person may do there and
+/// how many see it are the caller's to say.
+fn to_contract_channel(
+    c: conversation::Channel,
+    member_count: u32,
+    is_private: bool,
+    can_post: bool,
+) -> conv::Channel {
+    conv::Channel {
+        id: c.id.as_bytes().to_vec(),
+        workspace_id: c.workspace_id.as_bytes().to_vec(),
+        kind: c.kind.into(),
+        category_id: c
+            .category_id
+            .map(|id| id.as_bytes().to_vec())
+            .unwrap_or_default(),
+        name: c.name,
+        topic: c.topic,
+        position: c.position,
+        member_count,
+        is_private,
+        created_by: c.created_by.as_bytes().to_vec(),
+        created_at_ms: c.created_at_ms,
+        can_post,
+    }
+}
+
+impl Workspaces {
+    /// `workspace` as `principal` sees it; refused unless they are an
+    /// active member.
+    async fn member(
+        &self,
+        principal: Uuid,
+        workspace: Uuid,
+    ) -> Result<kizuna_module_directory::Workspace, Error> {
+        self.directory
+            .membership(workspace, principal)
+            .await
+            .map_err(unavailable)?
+            .ok_or(Error::Forbidden(conv::NOT_A_MEMBER))
+    }
+
+    /// Whether `principal` may use `capability` in `workspace` (through the
+    /// decision cache; fail closed).
+    async fn may(&self, principal: Uuid, workspace: Uuid, capability: Capability) -> bool {
+        self.access
+            .authorizer()
+            .check(
+                principal,
+                kizuna_module_access::Question::Workspace {
+                    workspace,
+                    capability,
+                },
+            )
+            .await
+    }
+
+    /// Who should hear of a new channel: the members who can see it. In
+    /// 5.1 every channel is public, so every member; a private channel
+    /// (5.2) is heard of only by those whose check says they can see it.
+    async fn audience(&self, workspace: Uuid, channel: Uuid, is_private: bool) -> Vec<Uuid> {
+        let members = match self.directory.members(workspace).await {
+            Ok(m) => m,
+            Err(e) => {
+                // The channel is made; members find it on their next fetch.
+                tracing::warn!(error = %e, %workspace, "members not readable: nobody told");
+                return Vec::new();
+            }
+        };
+        if !is_private {
+            return members;
+        }
+        let a = self.access.authorizer();
+        let resource = Resource::Channel {
+            workspace: Some(workspace),
+            channel,
+        };
+        let decisions = join_all(members.iter().map(|m| a.decide(*m, resource))).await;
+        members
+            .into_iter()
+            .zip(decisions)
+            .filter(|(_, d)| d.allows(ChannelPermission::View))
+            .map(|(m, _)| m)
+            .collect()
+    }
+
+    /// The categories of `workspace` and the channels `principal` can see
+    /// there, in order, with what they may do.
+    ///
+    /// # Errors
+    /// `Forbidden` for someone who isn't a member; `Unavailable` when a
+    /// module fails.
+    pub async fn fetch_channels(
+        &self,
+        principal: Uuid,
+        workspace: &[u8],
+    ) -> Result<conv::Channels, Error> {
+        let ws = workspace_id(workspace)?;
+        let w = self.member(principal, ws).await?;
+        let categories = self
+            .conversation
+            .categories(ws)
+            .await
+            .map_err(unavailable)?;
+        let channels = self.conversation.channels(ws).await.map_err(unavailable)?;
+        let public = self
+            .access
+            .store()
+            .public_channels(ws)
+            .await
+            .map_err(unavailable)?;
+        let a = self.access.authorizer();
+        let here = a.decide(principal, Resource::Workspace(ws)).await;
+        let decisions = join_all(channels.iter().map(|c| {
+            a.decide(
+                principal,
+                Resource::Channel {
+                    workspace: Some(ws),
+                    channel: c.id,
+                },
+            )
+        }))
+        .await;
+        let everyone = u32::try_from(w.member_count).unwrap_or(0);
+        let channels = channels
+            .into_iter()
+            .zip(decisions)
+            .filter(|(_, d)| d.allows(ChannelPermission::View))
+            .map(|(c, d)| {
+                let is_private = !public.contains(&c.id);
+                // 5.2 counts a private channel's viewers; until then every
+                // channel is public and seen by every member.
+                let count = if is_private { 0 } else { everyone };
+                to_contract_channel(c, count, is_private, d.allows(ChannelPermission::Post))
+            })
+            .collect();
+        Ok(conv::Channels {
+            workspace_id: ws.as_bytes().to_vec(),
+            categories: categories.into_iter().map(to_contract_category).collect(),
+            channels,
+            channel_list: channel_list(w.kind, w.channel_list.as_deref()).into(),
+            may_create_channels: here.can(Capability::CreateChannels),
+            may_create_categories: here.can(Capability::ManageChannels),
+        })
+    }
+
+    /// A new channel made by `principal`, who manages it; everyone in the
+    /// workspace sees it and may post in it.
+    ///
+    /// # Errors
+    /// `Forbidden` without create_channels; `Invalid` for a bad or taken
+    /// name, a kind not offered yet, a private channel (5.2) or a long
+    /// topic; `NotFound` for a category of another workspace;
+    /// `Unavailable` when a module fails.
+    pub async fn create_channel(
+        &self,
+        principal: Uuid,
+        asked: &conv::CreateChannel,
+    ) -> Result<Made<conv::Channel>, Error> {
+        // Refusals in the order the apps check them: membership,
+        // permission, kind, private, name, topic, category, taken.
+        let ws = workspace_id(&asked.workspace_id)?;
+        self.member(principal, ws).await?;
+        if !self.may(principal, ws, Capability::CreateChannels).await {
+            return Err(Error::Forbidden(conv::NO_CHANNELS));
+        }
+        let kind = match ChannelKind::try_from(asked.kind) {
+            Ok(ChannelKind::Unspecified) => ChannelKind::Text,
+            Ok(kind) if OFFERED_KINDS.contains(&kind) => kind,
+            _ => return Err(Error::Invalid(conv::KIND_NOT_YET.into())),
+        };
+        if asked.private {
+            return Err(Error::Invalid(conv::NO_PRIVATE_YET.into()));
+        }
+        let name = conv::channel_name(&asked.name).map_err(|why| Error::Invalid(why.into()))?;
+        let topic = asked.topic.trim();
+        if topic.chars().count() > TOPIC_MAX {
+            return Err(Error::Invalid(conv::TOPIC_TOO_LONG.into()));
+        }
+        let category = if asked.category_id.is_empty() {
+            None
+        } else {
+            Some(
+                Uuid::from_slice(&asked.category_id)
+                    .map_err(|_| Error::Invalid(MALFORMED.into()))?,
+            )
+        };
+
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let (channel, fact) = Conversation::create_channel(
+            &mut tx,
+            &NewChannel {
+                workspace: ws,
+                name: &name,
+                kind,
+                category,
+                topic,
+                by: principal,
+            },
+        )
+        .await
+        .map_err(|e| match e {
+            conversation::Error::NameTaken => Error::Invalid(conv::channel_taken(&name)),
+            conversation::Error::NoSuchCategory => Error::NotFound(conv::NO_SUCH_CATEGORY.into()),
+            conversation::Error::Database(e) => Error::Unavailable(e),
+        })?;
+        let mut changes = vec![Change::touch(fact)];
+        changes.extend(
+            Store::new_channel(&mut tx, ws, channel.id, principal)
+                .await
+                .map_err(unavailable)?,
+        );
+        let pending = outbox::record(&mut tx, ws, &changes)
+            .await
+            .map_err(unavailable)?;
+        tx.commit().await.map_err(unavailable)?;
+        self.access.committed(&pending);
+        tracing::info!(workspace = %ws, channel = %channel.id, by = %principal, "channel created");
+
+        let audience = self.audience(ws, channel.id, false).await;
+        let count = u32::try_from(audience.len()).unwrap_or(u32::MAX);
+        // Its creator manages it, and the base role posts in it: the
+        // answer is the same for the creator (the reply) and for everyone
+        // else (the event).
+        Ok(Made {
+            value: to_contract_channel(channel, count, false, true),
+            audience,
+        })
+    }
+
+    /// A new category at the end of `workspace`'s.
+    ///
+    /// # Errors
+    /// `Forbidden` without manage_channels; `Invalid` for a bad or taken
+    /// name; `Unavailable` when a module fails.
+    pub async fn create_category(
+        &self,
+        principal: Uuid,
+        asked: &conv::CreateCategory,
+    ) -> Result<Made<conv::Category>, Error> {
+        let ws = workspace_id(&asked.workspace_id)?;
+        self.member(principal, ws).await?;
+        if !self.may(principal, ws, Capability::ManageChannels).await {
+            return Err(Error::Forbidden(conv::NO_CATEGORIES));
+        }
+        let name = conv::category_name(&asked.name).map_err(|why| Error::Invalid(why.into()))?;
+        let made = self
+            .conversation
+            .create_category(ws, &name)
+            .await
+            .map_err(|e| match e {
+                conversation::Error::NameTaken => Error::Invalid(conv::category_taken(&name)),
+                other => Error::Unavailable(other.to_string()),
+            })?;
+        tracing::info!(workspace = %ws, category = %made.id, by = %principal, "category created");
+        let audience = self.directory.members(ws).await.unwrap_or_else(|e| {
+            tracing::warn!(error = %e, workspace = %ws, "members not readable: nobody told");
+            Vec::new()
+        });
+        Ok(Made {
+            value: to_contract_category(made),
+            audience,
+        })
+    }
+}

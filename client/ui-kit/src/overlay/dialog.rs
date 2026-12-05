@@ -7,6 +7,14 @@
 //! too, except for alerts), and focus goes back to what opened them.
 //! Screen readers get a modal dialog (an alert dialog for destructive
 //! questions) named by the title and described by the text.
+//!
+//! An action can wait for something: [`DialogAction::disabled`] (dimmed,
+//! skipped by Tab, still listed and announced unavailable, as other
+//! disabled buttons), [`DialogAction::loading`] (a spinner over its label,
+//! announced busy by that label, not clickable) and
+//! [`DialogAction::keeps_open`] (it tells the owner without closing, so
+//! the owner can show progress or an error and close it later). The owner
+//! changes them while the dialog is open with [`Dialog::update_action`].
 
 use gpui::{
     AnimationExt, AnyElement, AnyView, App, Context, DismissEvent, EventEmitter, FocusHandle,
@@ -48,13 +56,20 @@ impl Shape {
 }
 
 /// One button in a dialog's footer.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DialogAction {
     pub id: SharedString,
     pub label: SharedString,
     pub style: ButtonStyle,
     /// Gets focus when the dialog opens (the safe choice).
     pub initial: bool,
+    /// Unavailable: dimmed, skipped by Tab, announced unavailable.
+    pub disabled: bool,
+    /// Busy: a spinner over the label (which screen readers say, as busy);
+    /// not clickable, keeps focus.
+    pub loading: bool,
+    /// Pressing it tells the owner without closing the dialog.
+    pub keeps_open: bool,
 }
 
 impl DialogAction {
@@ -69,7 +84,45 @@ impl DialogAction {
             label: label.into(),
             style,
             initial: false,
+            disabled: false,
+            loading: false,
+            keeps_open: false,
         }
+    }
+
+    /// Unavailable (or available again).
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Busy (or done): give it a label that says so ("Creating…").
+    #[must_use]
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// Pressing it emits [`DialogEvent::Action`] and leaves the dialog open
+    /// (the owner closes it when it is done).
+    #[must_use]
+    pub fn keeps_open(mut self) -> Self {
+        self.keeps_open = true;
+        self
+    }
+
+    /// Says `label` instead ("Create" → "Creating…").
+    #[must_use]
+    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// Whether pressing it does anything now.
+    #[must_use]
+    pub fn available(&self) -> bool {
+        !self.disabled && !self.loading
     }
 
     /// Focus this action when the dialog opens.
@@ -81,7 +134,7 @@ impl DialogAction {
 }
 
 /// What a dialog tells its owner. After an action it also closes
-/// ([`DismissEvent`]).
+/// ([`DismissEvent`]), unless the action [`DialogAction::keeps_open`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DialogEvent {
     Action(SharedString),
@@ -162,15 +215,46 @@ impl Dialog {
     }
 
     /// Moves focus in: the initial action, else the first action, else the
-    /// close button. Call when it opens.
+    /// close button (disabled actions can't take it). Call when it opens.
     pub fn focus_initial(&self, window: &mut Window, cx: &mut App) {
-        let target = self
-            .actions
-            .iter()
+        let mut enabled = self.actions.iter().filter(|(a, _)| !a.disabled);
+        let target = enabled
+            .clone()
             .find(|(a, _)| a.initial)
-            .or(self.actions.first())
+            .or(enabled.next())
             .map_or(&self.close, |(_, h)| h);
         window.focus(target, cx);
+    }
+
+    /// Action `id`, as it is now.
+    #[must_use]
+    pub fn action_state(&self, id: &str) -> Option<&DialogAction> {
+        self.actions
+            .iter()
+            .find(|(a, _)| a.id == id)
+            .map(|(a, _)| a)
+    }
+
+    /// Changes action `id` while the dialog is open (disabled, loading, its
+    /// label): `change` gets it and returns it as it should be (its id
+    /// stays). False if there is no such action.
+    pub fn update_action(
+        &mut self,
+        id: &str,
+        change: impl FnOnce(DialogAction) -> DialogAction,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((action, _)) = self.actions.iter_mut().find(|(a, _)| a.id == id) else {
+            return false;
+        };
+        let id = action.id.clone();
+        let mut changed = change(action.clone());
+        changed.id = id;
+        if changed != *action {
+            *action = changed;
+            cx.notify();
+        }
+        true
     }
 
     #[must_use]
@@ -190,9 +274,19 @@ impl Dialog {
             .map(|(a, _)| a.id.to_string())
     }
 
+    /// Presses action `id` (nothing while it is disabled or loading).
     fn run(&mut self, id: SharedString, cx: &mut Context<Self>) {
+        let Some(action) = self.action_state(&id) else {
+            return;
+        };
+        if !action.available() {
+            return;
+        }
+        let keeps_open = action.keeps_open;
         cx.emit(DialogEvent::Action(id));
-        cx.emit(DismissEvent);
+        if !keeps_open {
+            cx.emit(DismissEvent);
+        }
     }
 
     fn footer(&self, more_below: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -212,6 +306,8 @@ impl Dialog {
                     &self.exit.handle(handle),
                     &theme,
                 )
+                .disabled(a.disabled)
+                .loading(a.loading)
                 .on_click(cx.listener(move |d, _, _, cx| d.run(id.clone(), cx)))
             })
             .collect();
@@ -429,5 +525,146 @@ impl Render for Dialog {
             leaving,
         )
         .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::{DismissEvent, Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
+
+    use super::*;
+
+    /// "Cancel", then "Save" built by `save`, open in a window, focus moved
+    /// in; what it emits is logged.
+    fn open(
+        cx: &mut TestAppContext,
+        save: DialogAction,
+    ) -> (
+        Entity<Dialog>,
+        Rc<RefCell<Vec<String>>>,
+        &mut VisualTestContext,
+    ) {
+        cx.update(crate::init);
+        let (dialog, cx) = cx.add_window_view(move |_, cx| {
+            Dialog::new("Rename", Shape::Centre, cx)
+                .action(
+                    DialogAction::new("cancel", "Cancel", ButtonStyle::Secondary),
+                    cx,
+                )
+                .action(save, cx)
+        });
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let (acted, dismissed) = (log.clone(), log.clone());
+        cx.update(|_, cx| {
+            cx.subscribe(&dialog, move |_, e: &DialogEvent, _| {
+                let DialogEvent::Action(id) = e;
+                acted.borrow_mut().push(id.to_string());
+            })
+            .detach();
+            cx.subscribe(&dialog, move |_, _: &DismissEvent, _| {
+                dismissed.borrow_mut().push("dismissed".to_owned());
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        dialog.update_in(cx, |d, window, cx| d.focus_initial(window, cx));
+        cx.run_until_parked();
+        (dialog, log, cx)
+    }
+
+    fn focused(cx: &mut VisualTestContext) -> String {
+        cx.update(|window, cx| focus::focused_name(window, cx))
+            .map_or_else(|| "nothing".into(), |n| n.to_string())
+    }
+
+    /// Enter clicks on key-up: both halves.
+    fn press_enter(cx: &mut VisualTestContext) {
+        cx.simulate_keystrokes("enter");
+        cx.simulate_event(KeyUpEvent {
+            keystroke: Keystroke::parse("enter").expect("a key"),
+        });
+        cx.run_until_parked();
+    }
+
+    fn save() -> DialogAction {
+        DialogAction::new("save", "Save", ButtonStyle::Primary)
+    }
+
+    #[gpui::test]
+    fn an_action_closes_the_dialog_by_default(cx: &mut TestAppContext) {
+        let (_, log, cx) = open(cx, save().initial());
+        assert_eq!(focused(cx), "button:Save");
+        press_enter(cx);
+        assert_eq!(*log.borrow(), ["save", "dismissed"]);
+    }
+
+    /// A disabled action can't be focused (Tab passes it, the dialog's
+    /// first focus too) or pressed.
+    #[gpui::test]
+    fn a_disabled_action_is_skipped_and_does_nothing(cx: &mut TestAppContext) {
+        let (dialog, log, cx) = open(cx, save().initial().disabled(true));
+        assert_eq!(focused(cx), "button:Cancel", "the first enabled action");
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.run_until_parked();
+        assert_eq!(focused(cx), "button:Cancel", "Tab passes over Save");
+        dialog.update(cx, |d, cx| d.run("save".into(), cx));
+        assert!(log.borrow().is_empty());
+        // Available again: it can be reached and pressed.
+        dialog.update(cx, |d, cx| {
+            assert!(d.update_action("save", |a| a.disabled(false), cx));
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.run_until_parked();
+        assert_eq!(focused(cx), "button:Save");
+        press_enter(cx);
+        assert_eq!(*log.borrow(), ["save", "dismissed"]);
+    }
+
+    /// A busy action keeps focus and says its (busy) label, but pressing it
+    /// does nothing.
+    #[gpui::test]
+    fn a_loading_action_keeps_focus_and_does_nothing(cx: &mut TestAppContext) {
+        let (dialog, log, cx) = open(cx, save().initial());
+        dialog.update(cx, |d, cx| {
+            d.update_action("save", |a| a.loading(true).with_label("Saving…"), cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(focused(cx), "button:Saving…", "focus stays, named busy");
+        press_enter(cx);
+        assert!(log.borrow().is_empty());
+        let state = dialog.read_with(cx, |d, _| d.action_state("save").cloned());
+        let state = state.expect("the action");
+        assert!(state.loading && !state.available());
+        assert_eq!(state.label.as_ref(), "Saving…");
+    }
+
+    /// `keeps_open`: the owner hears it and the dialog stays.
+    #[gpui::test]
+    fn an_action_can_keep_the_dialog_open(cx: &mut TestAppContext) {
+        let (_, log, cx) = open(cx, save().initial().keeps_open());
+        press_enter(cx);
+        press_enter(cx);
+        assert_eq!(*log.borrow(), ["save", "save"], "no dismiss");
+    }
+
+    /// Updating keeps the id; an unknown id changes nothing.
+    #[gpui::test]
+    fn updating_an_action(cx: &mut TestAppContext) {
+        let (dialog, _, cx) = open(cx, save());
+        dialog.update(cx, |d, cx| {
+            assert!(!d.update_action("nope", |a| a.disabled(true), cx));
+            assert!(d.update_action(
+                "save",
+                |a| DialogAction::new("other", "Save now", a.style),
+                cx
+            ));
+            let a = d.action_state("save").expect("kept its id");
+            assert_eq!(a.label.as_ref(), "Save now");
+            assert!(d.action_state("other").is_none());
+        });
     }
 }

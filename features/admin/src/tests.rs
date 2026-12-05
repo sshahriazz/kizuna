@@ -653,6 +653,7 @@ fn open_server(
             member_count: 3,
             created_at_ms: 1,
             joined_at_ms: 1,
+            visibility: kizuna_session::WorkspaceVisibility::Private,
         },
     };
     let (view, cx) = cx.add_window_view(|window, cx| {

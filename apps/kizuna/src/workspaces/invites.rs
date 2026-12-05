@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use super::{Error, Workspaces, to_contract, unavailable};
 
-fn workspace_id(bytes: &[u8]) -> Result<Uuid, Error> {
+pub(super) fn workspace_id(bytes: &[u8]) -> Result<Uuid, Error> {
     Uuid::from_slice(bytes).map_err(|_| Error::Invalid("The request was malformed.".into()))
 }
 

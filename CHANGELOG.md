@@ -67,6 +67,16 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   in it before you join. No account yet? Create one in your browser, and
   you join as soon as you're back. Expired, used-up or revoked links say
   so, and whom to ask for a new one.
+- Channels in your real workspaces. A team starts like Slack, with
+  #general and #random, and every member may create channels. A community
+  starts like Discord, with an Information category (#rules and
+  #announcements, where only admins or moderators post) and Text channels
+  (#general), and only admins create channels. Categories fold away, a
+  category's + creates a channel right in it, and the channel header shows
+  the topic and how many members can see it. New channels appear for
+  everyone at once.
+- Anyone who signs up can now create their own workspace and owns it;
+  servers can still limit this to admins.
 
 ### Changed
 

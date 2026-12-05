@@ -1,0 +1,17 @@
+[package]
+name = "kizuna-contract-conversation"
+description = "Contract: channels and categories (protobuf payloads of the conversation commands and events)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+prost.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
+
+[lints]
+workspace = true

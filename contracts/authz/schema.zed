@@ -38,6 +38,7 @@ definition workspace {
     /** Who can do what (access.workspace_grants): roles or people. */
     relation manage_workspace_grant: user | user with expiration | role#member | role#member with expiration
     relation manage_roles_grant: user | user with expiration | role#member | role#member with expiration
+    relation create_channels_grant: user | user with expiration | role#member | role#member with expiration
     relation manage_channels_grant: user | user with expiration | role#member | role#member with expiration
     relation manage_messages_grant: user | user with expiration | role#member | role#member with expiration
     relation pin_messages_grant: user | user with expiration | role#member | role#member with expiration
@@ -55,6 +56,9 @@ definition workspace {
     /** The owner can do everything; others what they're granted, unless timed out. */
     permission manage_workspace = owner + ((manage_workspace_grant & active_member) - timed_out)
     permission manage_roles = owner + ((manage_roles_grant & active_member) - timed_out)
+    /** Create channels (5.1); the creator becomes the channel's manager. */
+    permission create_channels = owner + ((create_channels_grant & active_member) - timed_out)
+    /** Manage every channel, and the categories. */
     permission manage_channels = owner + ((manage_channels_grant & active_member) - timed_out)
     permission manage_messages = owner + ((manage_messages_grant & active_member) - timed_out)
     permission pin_messages = owner + ((pin_messages_grant & active_member) - timed_out)

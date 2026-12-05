@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.channels\n                 (id, workspace_id, kind, category_id, name, topic, position, created_by)\n               SELECT $1, $2, $3, $4, $5, $6,\n                      coalesce(max(position) + 1, 0), $7\n               FROM conversation.channels\n               WHERE workspace_id = $2 AND category_id IS NOT DISTINCT FROM $4\n                 AND archived_at IS NULL AND kind <> 'thread'\n               RETURNING position,\n                         (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "bd7adad86f3152dc33c9518b5ae4955fe468676e30af779ce661c6d7aaa0141f"
+}

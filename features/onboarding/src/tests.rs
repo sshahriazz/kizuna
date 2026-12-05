@@ -721,6 +721,7 @@ fn on_a_server(cx: &mut TestAppContext, base: &str) -> Entity<kizuna_session::Se
         member_count: 3,
         created_at_ms: 1,
         joined_at_ms: 1,
+        visibility: kizuna_session::WorkspaceVisibility::Private,
     };
     let base = base.to_owned();
     cx.update(move |cx| {

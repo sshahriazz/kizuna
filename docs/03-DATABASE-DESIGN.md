@@ -307,7 +307,7 @@ CREATE TABLE directory.workspaces (
   data_region    text NOT NULL,                -- residency: pins workspace to a cell
   sensitivity    text NOT NULL DEFAULT 'standard'
                    CHECK (sensitivity IN ('standard','confidential','regulated_phi')),
-  settings       jsonb NOT NULL DEFAULT '{}'::jsonb, -- description, icon_colour, default_channel_id
+  settings       jsonb NOT NULL DEFAULT '{}'::jsonb, -- description, icon_colour, default_channel_id; visibility ('private' | 'public', 5.1; joining by it from 4.8), channel_list ('joined' | 'all', 5.1), default_channel_ids (5.2): starting values by kind (design/workspace-kinds.md)
   member_count   integer NOT NULL DEFAULT 0 CHECK (member_count >= 0),
                                                -- active members, kept in step with directory.members in
                                                -- the same transaction (never counted on read)
@@ -501,17 +501,28 @@ CREATE TABLE access.authz_sync_state (
   rebuild_finished_at  timestamptz,
   updated_at           timestamptz NOT NULL DEFAULT now()
 );
+
+-- 5.1: one-off backfills per workspace. A slice that introduces a capability
+-- fills it in for older workspaces from their kind (`kizuna migrate`, after
+-- the module migrations, through the authz outbox); the row makes it run once,
+-- so a grant an owner later removes is never put back. Written only by migrate.
+CREATE TABLE access.backfills (
+  name          text NOT NULL,                 -- e.g. '5.1-create-channels'
+  workspace_id  uuid NOT NULL,
+  done_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (name, workspace_id)
+);
 ```
 
 **The rules** (`contracts/authz/schema.zed`, written by hand; the same rules in plain Rust in `contracts/authz/src/model.rs`, and CI checks that SpiceDB answers every check the way they do on generated workspaces):
 
 - **The owner can do everything.** Anyone else can use a capability if they're granted it (directly or through a role they hold), are an active member (not banned), and aren't timed out.
-- **Capabilities** (Settings → Roles, "who can do what"): `manage_workspace`, `manage_roles`, `manage_channels`, `manage_messages`, `pin_messages`, `mention_everyone`, `kick_members`, `ban_members`, `timeout_members`, `manage_invites`, `view_audit_log`, `manage_integrations`, `manage_compliance`.
+- **Capabilities** (Settings → Roles, "who can do what"): `manage_workspace`, `manage_roles`, `create_channels` (5.1), `manage_channels`, `manage_messages`, `pin_messages`, `mention_everyone`, `kick_members`, `ban_members`, `timeout_members`, `manage_invites`, `view_audit_log`, `manage_integrations`, `manage_compliance`.
 - **A channel** lists **viewers**, **posters** and **managers** (roles or people). Managers and holders of `manage_channels` manage it (its settings and these lists) and so can see and post. Viewers see it and read its history. Posters who can see it post (and reply in threads, start threads, attach files). Everyone who sees it can react. A public channel lists the base role as viewer; posting restricted to some ("announcements") lists them as posters.
 - **In a channel:** `view`, `post`, `react`, `pin` (manage-messages holders, or posters with `pin_messages`), `manage_messages` (managers, or viewers with the capability), `mention_everyone` (managers, or posters with the capability), `mute` (managers, or viewers with `timeout_members`), `manage`.
 - **Bans** take everything in the workspace. **Timeouts** (workspace) and **mutes** (channel) leave seeing and reading; both end on their own.
 - **Threads** have their parent's permissions; **DMs and group DMs** have only their participants, who can do everything a poster can there.
-- **Defaults** (written when a workspace is created, slice 4.1): the creator is owner; roles "Admin" (every capability), "Moderator" (`manage_messages`, `pin_messages`, `kick_members`, `ban_members`, `timeout_members`, `view_audit_log`) and the base role "Member" (`manage_invites`). New public channels list the base role as viewer and poster; a new private channel lists its creator as viewer, poster and manager.
+- **Defaults** (written when a workspace is created, slice 4.1): the creator is owner; roles "Admin" (every capability), "Moderator" (`manage_messages`, `pin_messages`, `kick_members`, `ban_members`, `timeout_members`, `view_audit_log`) and the base role "Member" (`manage_invites`). From 5.1 the grants follow the kind ([workspace kinds](design/workspace-kinds.md)): a team's Member also has `create_channels`, `pin_messages` and `mention_everyone`; in a community only Admin creates channels. New public channels list the base role as viewer and poster, and their creator as manager; a new private channel lists its creator as viewer, poster and manager.
 - **Who can act on whom stays in application code:** a member can only create, edit or assign roles below their own highest role, and kick, ban, time out or mute only members whose highest role is below theirs (checked against `access.roles.position` in Postgres). It's an order, not a relationship.
 
 **How permission changes reach SpiceDB.** Postgres is the authority for roles, member roles, grants, channel access, bans, timeouts and mutes (and directory's members and owners, conversation's channels, threads and DM participants, through the same outbox); SpiceDB is a projection that can be rebuilt (ADR 028).
@@ -539,11 +550,12 @@ CREATE SCHEMA conversation;
 CREATE TABLE conversation.categories (
   id            uuid   PRIMARY KEY,
   workspace_id  uuid   NOT NULL,
-  name          text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  name          text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 50),
   position      integer NOT NULL DEFAULT 0,
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX categories_by_ws ON conversation.categories (workspace_id, position);
+CREATE UNIQUE INDEX categories_unique_name ON conversation.categories (workspace_id, lower(name));
 
 CREATE TABLE conversation.channels (
   id                  uuid   PRIMARY KEY,
@@ -571,8 +583,10 @@ CREATE INDEX channels_sidebar ON conversation.channels (workspace_id, category_i
 CREATE INDEX channels_threads ON conversation.channels (parent_id, id DESC) WHERE kind = 'thread';
 CREATE UNIQUE INDEX channels_one_thread_per_root ON conversation.channels (parent_id, root_message_id)
   WHERE kind = 'thread' AND root_message_id IS NOT NULL;
+CREATE UNIQUE INDEX channels_unique_name ON conversation.channels (workspace_id, name)  -- "#plan-2027 already exists" (5.1)
+  WHERE archived_at IS NULL AND kind <> 'thread' AND workspace_id IS NOT NULL;
 
-CREATE TABLE conversation.channel_members (        -- DM and group DM participants, followed threads
+CREATE TABLE conversation.channel_members (        -- DM and group DM participants, followed threads; a team member's joined public channels (5.2)
   channel_id    uuid   NOT NULL REFERENCES conversation.channels(id) ON DELETE CASCADE,
   principal_id  uuid   NOT NULL,
   following     boolean NOT NULL DEFAULT true,
@@ -603,7 +617,9 @@ CREATE TABLE conversation.thread_tags (
 );
 ```
 
-**Who can see a channel is not stored here** (slice 2.9, Zanzibar-native): it is the channel's access list (`access.channel_access`, §5.3). A channel is **public** when the base role "Member" is a viewer and **private** otherwise; the `is_private` the client gets is derived from that by the server, never stored, so there is one answer to "who can see this". Adding someone to a private channel adds them as a viewer and poster; "leave" removes your own entries (access through a role stays: hide the channel instead). `channel_members` keeps only what SpiceDB doesn't: DM and group DM participants (the source of the `participant` relationships) and thread followers.
+**Who can see a channel is not stored here** (slice 2.9, Zanzibar-native): it is the channel's access list (`access.channel_access`, §5.3). A channel is **public** when the base role "Member" is a viewer and **private** otherwise; the `is_private` the client gets is derived from that by the server, never stored, so there is one answer to "who can see this". Adding someone to a private channel adds them as a viewer and poster; "leave" removes your own entries (access through a role stays: hide the channel instead). `channel_members` keeps only what SpiceDB doesn't: DM and group DM participants (the source of the `participant` relationships), thread followers, and (5.2) the public channels a member of a workspace whose `channel_list` is `joined` (a team) has in their sidebar. That last is a sidebar subscription, not access: leaving a public channel doesn't change who may see it.
+
+**Templates by kind** (5.1; [workspace kinds](design/workspace-kinds.md)): creating a workspace makes a team's #general and #random with no categories, or a community's categories **Information** (#rules: everyone sees, Admins post; #announcements: everyone sees, Moderators and Admins post) and **Text channels** (#general). `create_channels` is a capability separate from `manage_channels`: a team's base role has it, a community's Admin; a channel's creator is its `manager`.
 
 ### 5.5 Messaging (the hot path)
 

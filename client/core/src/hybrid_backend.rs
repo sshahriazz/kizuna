@@ -5,7 +5,8 @@
 //! - **The connection is real:** status, round trip, reconnects, update
 //!   required, `Welcome` and pushed events come from the [`LiveBackend`];
 //!   so does every command the server has (`Ping`; the sessions list and
-//!   revoking, slice 3.3).
+//!   revoking, slice 3.3; workspaces and invites, 4.1 and 4.2; channels and
+//!   categories, 5.1).
 //! - **The rest is the mock's** (`Post`, until messaging lands, 6.x), but
 //!   only while the real connection is up: sent while it isn't, a post is
 //!   `Queued` and goes to the mock once it is. The mock's posting limit
@@ -69,7 +70,10 @@ impl HybridBackend {
             | Command::CreateInvite { .. }
             | Command::FetchInvites { .. }
             | Command::RevokeInvite { .. }
-            | Command::AcceptInvite { .. } => Side::Live,
+            | Command::AcceptInvite { .. }
+            | Command::FetchChannels { .. }
+            | Command::CreateChannel { .. }
+            | Command::CreateCategory { .. } => Side::Live,
             Command::Post { .. } => Side::Mock,
         }
     }
@@ -206,6 +210,19 @@ mod tests {
         assert_eq!(HybridBackend::routes(&Command::FetchSessions), Side::Live);
         assert_eq!(
             HybridBackend::routes(&Command::RevokeSessions(RevokeTarget::AllOthers)),
+            Side::Live
+        );
+        assert_eq!(
+            HybridBackend::routes(&Command::FetchChannels {
+                workspace: "w".to_owned()
+            }),
+            Side::Live
+        );
+        assert_eq!(
+            HybridBackend::routes(&Command::CreateCategory {
+                workspace: "w".to_owned(),
+                name: "Projects".to_owned()
+            }),
             Side::Live
         );
         assert_eq!(HybridBackend::routes(&post()), Side::Mock);

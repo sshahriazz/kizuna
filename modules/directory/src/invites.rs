@@ -317,7 +317,7 @@ impl Directory {
 
 /// `workspace` as active member `principal` sees it; `None` if they aren't
 /// one.
-async fn member_view(
+pub(crate) async fn member_view(
     conn: &mut PgConnection,
     workspace: Uuid,
     principal: Uuid,
@@ -325,6 +325,8 @@ async fn member_view(
     let row = sqlx::query!(
         r#"SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,
                   (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,
+                  w.settings ->> 'visibility' AS visibility,
+                  w.settings ->> 'channel_list' AS channel_list,
                   (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                   (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
            FROM directory.members m
@@ -336,15 +338,20 @@ async fn member_view(
     )
     .fetch_optional(&mut *conn)
     .await?;
-    Ok(row.map(|r| Workspace {
-        id: r.id,
-        slug: r.slug,
-        name: r.name,
-        kind: Kind::from_db(&r.kind),
-        owner_id: r.owner_id,
-        default_channel_id: r.default_channel_id,
-        member_count: r.member_count,
-        created_at_ms: r.created_ms,
-        joined_at_ms: r.joined_ms,
+    Ok(row.map(|r| {
+        let kind = Kind::from_db(&r.kind);
+        Workspace {
+            id: r.id,
+            slug: r.slug,
+            name: r.name,
+            kind,
+            owner_id: r.owner_id,
+            default_channel_id: r.default_channel_id,
+            member_count: r.member_count,
+            created_at_ms: r.created_ms,
+            joined_at_ms: r.joined_ms,
+            visibility: crate::visibility(r.visibility.as_deref(), kind),
+            channel_list: r.channel_list,
+        }
     }))
 }

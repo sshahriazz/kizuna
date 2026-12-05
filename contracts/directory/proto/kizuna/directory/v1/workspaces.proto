@@ -19,7 +19,10 @@ syntax = "proto3";
 
 package kizuna.directory.v1;
 
-// What a workspace is for. Nothing behaves differently by kind yet.
+// What a workspace is for: a team (Slack-shaped: private, joined channels)
+// or a community (Discord-shaped: public or private, categories). It picks
+// the template, the settings' starting values and the presentation
+// (docs/design/workspace-kinds.md).
 enum Kind {
   KIND_UNSPECIFIED = 0;
   KIND_TEAM = 1;
@@ -30,9 +33,21 @@ enum Kind {
 // workspace_creation` in the server's config).
 enum WorkspaceCreation {
   WORKSPACE_CREATION_UNSPECIFIED = 0;
-  // Server admins only (the default).
+  // Server admins only (a server option).
   WORKSPACE_CREATION_ADMINS = 1;
+  // Every signed-in person (the default).
   WORKSPACE_CREATION_EVERYONE = 2;
+}
+
+// Who may get in (a workspace setting; docs/design/workspace-kinds.md).
+// A team is always private; a community starts public. Until slice 4.8
+// both join by invite only, whatever this says.
+enum Visibility {
+  VISIBILITY_UNSPECIFIED = 0;
+  // Invite only, never listed.
+  VISIBILITY_PRIVATE = 1;
+  // Listed on Discover; anyone signed in may join (4.8).
+  VISIBILITY_PUBLIC = 2;
 }
 
 // Makes a workspace owned by the caller, with the default roles and #general.
@@ -73,6 +88,7 @@ message Workspace {
   // The caller's membership.
   Membership me = 8;
   int64 created_at_ms = 9;
+  Visibility visibility = 10;
 }
 
 // The little of a channel the rail and the empty workspace need; the

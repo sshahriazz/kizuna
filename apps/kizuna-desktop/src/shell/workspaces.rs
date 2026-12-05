@@ -7,29 +7,22 @@
 //! none is marked. Each group keeps its own order; a workspace can't be
 //! dragged between them.
 //!
-//! A real workspace opens on #general: nothing of the samples' (their
-//! channels, people, roles) shows there. Until messaging lands (6.x) it
-//! says "No messages yet" and the composer says sending arrives soon.
-//! Under that, **Invite people** opens the invite dialog, which makes the
-//! workspace's link on the server (slice 4.2). Its name opens the
-//! workspace menu, as a sample's does: Invite people, Workspace settings
-//! (its live Invites page) and Notification settings work; what the
-//! server can't do yet (channels, leaving) is listed as coming soon.
+//! A real workspace shows its own channels, from the server (slice 5.1,
+//! [`super::server_channels`]): nothing of the samples' (their channels,
+//! people, roles) shows there. It opens on #general; until messaging lands
+//! (6.x) a channel says "No messages yet", and under that **Invite people**
+//! opens the invite dialog, which makes the workspace's link on the server
+//! (slice 4.2). Its name opens the workspace menu, as a sample's does:
+//! Invite people, Create channel and Create category (when the person may),
+//! Workspace settings (its live Invites page) and Notification settings
+//! work; leaving is listed as coming soon.
 
-use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
+use gpui::{Context, SharedString, Window};
 use kizuna_client_core::prefs::Prefs;
-use kizuna_session::{SessionEvent, Workspace};
-use kizuna_ui_kit::button::{ButtonStyle, button};
-use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
-use kizuna_ui_kit::status::empty_state;
-use kizuna_ui_kit::tokens::{layout, radius, space};
-use kizuna_ui_kit::{Theme, avatar, focus, text};
+use kizuna_session::{Reply, SessionEvent, Workspace};
+use kizuna_ui_kit::avatar;
 
-use super::{MESSAGES, RailOrder, ShellView, WorkspaceRow, rail};
+use super::{RailOrder, ShellView, WorkspaceRow, rail};
 
 /// Where a rail workspace comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +106,12 @@ pub(super) fn follow(cx: &mut Context<ShellView>) -> Option<gpui::Subscription> 
     Some(
         cx.subscribe(&session, |view, _, event: &SessionEvent, cx| match event {
             SessionEvent::Workspaces | SessionEvent::SignedOut(_) => view.sync_workspaces(cx),
+            // The open workspace's list may have changed: draw it again.
+            SessionEvent::Channels { .. } => cx.notify(),
+            // Made here (the create dialog): it opens.
+            SessionEvent::Reply(_, Ok(Reply::ChannelCreated(channel))) => {
+                view.channel_made(channel, cx);
+            }
             _ => {}
         }),
     )
@@ -214,200 +213,29 @@ impl ShellView {
         let session = kizuna_session::session(cx)?;
         session.read(cx).workspaces().get(row.id.as_ref()).cloned()
     }
-
-    /// A real workspace in place of the sidebar, main pane and right panel
-    /// (the Messages region, so F6 reaches it): its channels (#general)
-    /// and the open channel.
-    pub(super) fn render_server_workspace(
-        &mut self,
-        workspace: &Workspace,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        self.regions.set_entry(MESSAGES, &self.general_row);
-        let c = theme.colors;
-        let channel: SharedString = workspace
-            .default_channel
-            .as_ref()
-            .map_or_else(|| "general".into(), |ch| ch.name.clone().into());
-        focus::name_with(&self.general_row, || format!("channel:{channel}"), cx);
-        let channels = div()
-            .id("server-channels")
-            .role(Role::List)
-            .aria_label("Channels")
-            .flex()
-            .flex_col()
-            .px(px(space::S2))
-            .child(
-                list_item(
-                    "server-channel-0",
-                    Role::ListItem,
-                    format!("{channel}, channel, open"),
-                )
-                .density(Density::Nav)
-                .selected(true)
-                .track_focus(&self.general_row)
-                .child(format!("# {channel}")),
-            );
-        let sidebar = div()
-            .id("server-sidebar")
-            .role(Role::Navigation)
-            .aria_label(format!("{}: channels", workspace.name))
-            .flex_none()
-            .w(px(layout::SIDEBAR))
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(c.bg_sidebar)
-            .border_r_1()
-            .border_color(c.border_subtle)
-            .child(
-                // The workspace menu, as in a sample's sidebar: Invite
-                // people, Workspace settings…
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(space::S2))
-                    .h(px(layout::HEADER))
-                    .px(px(space::S2))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
-                    .child(
-                        button(
-                            "workspace-menu",
-                            workspace.name.clone(),
-                            ButtonStyle::Ghost,
-                            &self.header_button,
-                            theme,
-                        )
-                        .trailing_icon(Icon::ChevronDown)
-                        .aria_label(format!("{}: workspace menu", workspace.name))
-                        .aria_expanded(self.header_menu.is_open())
-                        .flex_1()
-                        .min_w_0()
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.open_header_menu(window, cx);
-                        }))
-                        .child(self.header_at.track()),
-                    )
-                    .child(text::readable(
-                        "server-workspace-kind",
-                        workspace.kind.label(),
-                        text::muted,
-                        theme,
-                    )),
-            )
-            .child(row_heading(
-                "server-channels-heading",
-                "Channels",
-                2,
-                Density::Nav,
-                theme,
-            ))
-            .child(channels);
-        let main = div()
-            .id("server-channel")
-            .role(Role::Main)
-            .aria_label(format!("#{channel}"))
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(c.bg_app)
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(px(layout::HEADER))
-                    .px(px(space::S4))
-                    .border_b_1()
-                    .border_color(c.border_subtle)
-                    .child(
-                        div()
-                            .id("server-channel-title")
-                            .role(Role::Heading)
-                            .aria_level(2)
-                            .aria_label(format!("#{channel}"))
-                            .child(text::strong(format!("# {channel}"), theme)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        empty_state(
-                            "server-channel-empty",
-                            Icon::Hash,
-                            "No messages yet",
-                            format!("This is the start of #{channel}. Invite people to talk here."),
-                            theme,
-                        )
-                        .child(
-                            button(
-                                "server-invite",
-                                "Invite people",
-                                ButtonStyle::Primary,
-                                &self.server_invite,
-                                theme,
-                            )
-                            .leading_icon(Icon::Users)
-                            .on_click(cx.listener(
-                                |view, _, window, cx| {
-                                    view.open_invite(window, cx);
-                                },
-                            )),
-                        ),
-                    ),
-            )
-            .child(
-                div().flex_none().p(px(space::S4)).child(
-                    div()
-                        .px(px(space::S3))
-                        .py(px(space::S2))
-                        .rounded(px(radius::MD))
-                        .border_1()
-                        .border_color(c.border_subtle)
-                        .bg(c.bg_sunken)
-                        .child(text::readable(
-                            "server-composer-soon",
-                            "Sending messages arrives soon.",
-                            text::muted,
-                            theme,
-                        )),
-                ),
-            );
-        div()
-            .id("server-workspace")
-            .debug_selector(|| "server-workspace".into())
-            .track_focus(self.regions.container(MESSAGES))
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .child(sidebar)
-            .child(main)
-    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::time::Duration;
 
-    use gpui::{Entity, TestAppContext, VisualTestContext, size};
+    use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
     use kizuna_session::{MockBackend, Session, WorkspaceKind, WorkspacePolicy};
 
     use super::*;
 
     /// The shell signed in to a server (the mock standing in) where this
     /// person may create workspaces.
-    fn on_a_server(
+    pub(in crate::shell) fn on_a_server(
+        cx: &mut TestAppContext,
+    ) -> (Entity<ShellView>, Entity<Session>, &mut VisualTestContext) {
+        on_a_server_with(|b| Box::new(b), cx)
+    }
+
+    /// [`on_a_server`] with the mock as `backend` makes it (set up for the
+    /// test, or wrapped).
+    pub(in crate::shell) fn on_a_server_with(
+        backend: impl FnOnce(MockBackend) -> Box<dyn kizuna_session::Backend>,
         cx: &mut TestAppContext,
     ) -> (Entity<ShellView>, Entity<Session>, &mut VisualTestContext) {
         cx.update(|cx| {
@@ -415,12 +243,12 @@ mod tests {
             cx.set_reduce_motion(true);
         });
         let session = cx.update(|cx| {
-            let mut backend = MockBackend::connected();
-            backend.set_workspace_policy(WorkspacePolicy {
+            let mut mock = MockBackend::connected();
+            mock.set_workspace_policy(WorkspacePolicy {
                 admins_only: true,
                 may_create: true,
             });
-            kizuna_session::init_as_server(Box::new(backend), cx)
+            kizuna_session::init_as_server(backend(mock), cx)
         });
         let (view, cx) = cx.add_window_view(|window, cx| ShellView::new(None, window, cx));
         cx.simulate_resize(size(px(1440.0), px(900.0)));
@@ -428,12 +256,30 @@ mod tests {
         (view, session, cx)
     }
 
+    /// Lets the server answer what was asked, and what that asked in turn
+    /// (a workspace made, then its channels fetched).
+    pub(in crate::shell) fn settle(cx: &mut VisualTestContext) {
+        for _ in 0..3 {
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+        }
+    }
+
     fn make(session: &Entity<Session>, cx: &mut VisualTestContext, name: &str) {
+        make_kind(session, cx, name, WorkspaceKind::Team);
+    }
+
+    /// Makes a `kind` workspace, which opens, with its channels loaded.
+    pub(in crate::shell) fn make_kind(
+        session: &Entity<Session>,
+        cx: &mut VisualTestContext,
+        name: &str,
+        kind: WorkspaceKind,
+    ) {
         session.update(cx, |s, cx| {
-            s.create_workspace(name, WorkspaceKind::Team, cx);
+            s.create_workspace(name, kind, cx);
         });
-        cx.executor().advance_clock(Duration::from_secs(1));
-        cx.run_until_parked();
+        settle(cx);
     }
 
     fn rail(view: &Entity<ShellView>, cx: &mut VisualTestContext) -> Vec<String> {
@@ -570,9 +416,9 @@ mod tests {
         );
     }
 
-    /// A real workspace's name opens the workspace menu: Invite people and
-    /// Workspace settings (its live Invites page) work; channels and
-    /// leaving are listed, coming soon.
+    /// A real workspace's name opens the workspace menu: Invite people,
+    /// creating (by permission) and Workspace settings (its live Invites
+    /// page) work; leaving is listed, coming soon.
     #[gpui::test]
     fn a_real_workspace_has_the_workspace_menu(cx: &mut TestAppContext) {
         use super::super::pages::PageKind;
@@ -596,12 +442,13 @@ mod tests {
                 .collect::<Vec<_>>()
         });
         let ids: Vec<(&str, bool)> = items.iter().map(|(i, d)| (i.as_str(), *d)).collect();
+        // Their own team: they may create channels and categories.
         assert_eq!(
             ids,
             [
                 ("invite", false),
-                ("create-channel", true),
-                ("create-category", true),
+                ("create-channel", false),
+                ("create-category", false),
                 ("workspace-settings", false),
                 ("notification-settings", false),
                 ("leave", true),
@@ -611,7 +458,7 @@ mod tests {
 
         // What isn't real yet does nothing here.
         view.update_in(cx, |v, window, cx| {
-            v.workspace_action(&"create-channel".into(), window, cx);
+            v.workspace_action(&"leave".into(), window, cx);
         });
         cx.run_until_parked();
         assert!(view.read_with(cx, |v, _| v.overlay().is_none()));

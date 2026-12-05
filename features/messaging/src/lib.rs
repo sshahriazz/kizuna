@@ -1272,7 +1272,8 @@ impl MessagePane {
             | SessionEvent::UpdateRequired { .. }
             | SessionEvent::SignedOut(_)
             | SessionEvent::Pushed(_)
-            | SessionEvent::Workspaces => {}
+            | SessionEvent::Workspaces
+            | SessionEvent::Channels { .. } => {}
         }
     }
 

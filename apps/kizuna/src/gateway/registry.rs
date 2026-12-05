@@ -229,6 +229,25 @@ impl Sessions {
         }
     }
 
+    /// Sends `push` to the connections here of every one of `principals`
+    /// (a workspace's members, say), except those of kizuna session
+    /// `except` (the one that caused it already has the reply). One node
+    /// for now; across nodes this goes through NATS later.
+    pub fn push_to_each(&self, principals: &[Uuid], except: Uuid, push: &Push) {
+        if principals.is_empty() {
+            return;
+        }
+        let who: HashSet<Uuid> = principals.iter().copied().collect();
+        for entry in self.table().sessions.values_mut() {
+            if entry
+                .caller
+                .is_some_and(|c| c.session != except && who.contains(&c.principal))
+            {
+                entry.push(push);
+            }
+        }
+    }
+
     /// Every open session, oldest first.
     #[must_use]
     pub fn list(&self) -> Vec<SessionInfo> {
@@ -437,6 +456,31 @@ mod tests {
             "Phone"
         );
         assert!(phone_rx.events.try_recv().is_err(), "not to itself");
+    }
+
+    #[test]
+    fn a_push_to_members_reaches_each_of_their_connections_but_the_senders() {
+        let sessions = Sessions::default();
+        let ip: IpAddr = "127.0.0.1".parse().unwrap();
+        let (ana, bo, cy) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let (ana_mac, ana_pc) = (Uuid::now_v7(), Uuid::now_v7());
+        let (_a1, mut mac) = sessions.register(ip, "0.1.0", "macos", caller(ana, ana_mac));
+        let (_a2, mut pc) = sessions.register(ip, "0.1.0", "windows", caller(ana, ana_pc));
+        let (_b, mut bo_rx) = sessions.register(ip, "0.1.0", "macos", caller(bo, Uuid::now_v7()));
+        let (_c, mut cy_rx) = sessions.register(ip, "0.1.0", "linux", caller(cy, Uuid::now_v7()));
+        let (_n, mut nobody) = sessions.register(ip, "0.1.0", "linux", None);
+        let push = Push {
+            kind: "conversation.channel_created",
+            payload: Arc::from(&b"x"[..]),
+        };
+        sessions.push_to_each(&[ana, bo], ana_mac, &push);
+        assert!(mac.events.try_recv().is_err(), "the sender has the reply");
+        assert_eq!(pc.events.try_recv().unwrap(), push, "Ana's other device");
+        assert_eq!(bo_rx.events.try_recv().unwrap(), push);
+        assert!(cy_rx.events.try_recv().is_err(), "not a member");
+        assert!(nobody.events.try_recv().is_err());
+        sessions.push_to_each(&[], ana_mac, &push);
+        assert!(pc.events.try_recv().is_err());
     }
 
     #[test]

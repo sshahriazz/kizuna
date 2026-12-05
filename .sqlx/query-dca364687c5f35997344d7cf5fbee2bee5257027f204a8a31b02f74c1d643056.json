@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.categories (id, workspace_id, name, position)\n               SELECT $1, $2, $3, coalesce(max(position) + 1, 0)\n               FROM conversation.categories WHERE workspace_id = $2\n               RETURNING position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "conversation.categories",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dca364687c5f35997344d7cf5fbee2bee5257027f204a8a31b02f74c1d643056"
+}

@@ -97,6 +97,11 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
         .await
         .context("conversation migrations")?;
     tracing::info!(applied = ?pending, "conversation schema up to date");
+    let granted = crate::workspaces::backfill(&pool)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))
+        .context("the 5.1 backfill (create_channels)")?;
+    tracing::info!(granted, "backfills done");
     pool.close().await;
     Ok(())
 }

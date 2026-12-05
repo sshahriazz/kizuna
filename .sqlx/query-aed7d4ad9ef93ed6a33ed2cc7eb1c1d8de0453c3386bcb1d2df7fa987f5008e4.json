@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.backfills (name, workspace_id) VALUES ($1, $2)\n             ON CONFLICT (name, workspace_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aed7d4ad9ef93ed6a33ed2cc7eb1c1d8de0453c3386bcb1d2df7fa987f5008e4"
+}

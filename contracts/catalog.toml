@@ -185,8 +185,8 @@ name = "Workspace"
 context = "directory"
 store = "WorkspaceStore"
 slice = "4.1"
-fields = ["id", "slug", "name", "kind", "description", "icon_asset_id", "icon_colour", "default_channel_id", "owner_id", "member_count", "sensitivity"]
-notes = "description, icon_colour and default_channel_id are shown by the Overview mock; they live in directory.workspaces.settings. member_count is server-maintained."
+fields = ["id", "slug", "name", "kind", "description", "icon_asset_id", "icon_colour", "default_channel_id", "owner_id", "member_count", "sensitivity", "visibility", "channel_list"]
+notes = "description, icon_colour and default_channel_id are shown by the Overview mock; they live in directory.workspaces.settings. member_count is server-maintained. visibility (private | public) and channel_list (joined | all) are settings since 5.1 whose starting and allowed values follow kind (docs/design/workspace-kinds.md): a team is private and lists joined channels, a community starts public and lists all; visibility takes effect with 4.8."
 
 [[entity]]
 name = "Member"
@@ -297,6 +297,7 @@ context = "conversation"
 store = "ChannelStore"
 slice = "5.1"
 fields = ["id", "workspace_id", "name", "position"]
+notes = "A shared, ordered group of channels made by Admins (manage_channels); no permissions of its own; collapsing is personal (LayoutState, 3.6). A community starts with Information and Text channels, a team with none (5.1 templates)."
 
 [[entity]]
 name = "Channel"
@@ -304,7 +305,7 @@ context = "conversation"
 store = "ChannelStore"
 slice = "5.1"
 fields = ["id", "workspace_id", "kind", "category_id", "parent_id", "root_message_id", "name", "topic", "position", "is_private", "slowmode_seconds", "member_count", "tag_ids", "created_by", "created_at", "archived_at"]
-notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; the client sees channels from 5.1. member_count is server-maintained (see channel_member_count). is_private is derived by the server from the channel's access (private when the base role isn't a viewer, docs/03 §5.4), never stored."
+notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; from 5.1 the kind's template makes the starting channels (team: #general, #random; community: #rules and #announcements under Information, #general under Text channels) and the client sees channels. member_count is server-maintained (see channel_member_count). is_private is derived by the server from the channel's access (private when the base role isn't a viewer, docs/03 §5.4), never stored."
 
 [[entity]]
 name = "ChannelMember"
@@ -559,7 +560,7 @@ name = "workspace_channels"
 store = "ChannelStore"
 inputs = ["Category", "Channel"]
 slice = "5.1"
-definition = "a workspace's non-archived, non-thread channels the session can see, under their categories in position order (uncategorised first); every channel list and channel picker uses this order"
+definition = "a workspace's non-archived, non-thread channels the session can see, under their categories in position order (uncategorised first); every channel list and channel picker uses this order. A team's sidebar (channel_list joined) shows the joined ones from 5.2; until then, all"
 
 [[derived]]
 name = "channel_member_count"
@@ -984,7 +985,7 @@ slice = "5.1"
 changes = ["Channel"]
 emits = ["conversation.channel_created"]
 idempotent = true
-notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2); kinds the server doesn't offer yet (ServerInfo.features) are refused. The mock has no topic field."
+notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2); kinds the server doesn't offer yet are refused (5.1: the contract's OFFERED_KINDS; ServerInfo.features once apps and servers may differ). Needs create_channels (a team's members, a community's Admins; workspace kinds §5); the creator manages the new channel. Reaches every member who can see it (conversation.channel_created)."
 
 [[command]]
 name = "conversation.create_category"
@@ -993,6 +994,7 @@ slice = "5.1"
 changes = ["Category"]
 emits = ["conversation.category_created"]
 idempotent = true
+notes = "Needs manage_channels (Admins in both kinds); members of a team group their own sidebar with personal sections instead (5.5)."
 
 [[command]]
 name = "conversation.update_channel"
@@ -1507,6 +1509,7 @@ name = "conversation.channel_created"
 context = "conversation"
 slice = "5.1"
 updates = "Channel"
+notes = "The first event fanned out to a workspace's members (5.1): every member who can see the channel, except the creator's own connection."
 
 [[event]]
 name = "conversation.channel_updated"

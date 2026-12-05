@@ -7,10 +7,12 @@
 //!   message's quick reactions; the pick goes into the composer or onto the
 //!   message.
 //! - **Invite**, **Create channel / category**: the workspace menu, in a
-//!   dialog. Creating confirms with a toast (the sidebar's channels come
-//!   from the server, later). In a real workspace (also its own "Invite
-//!   people" button) the invite dialog makes the server's link, closed with
-//!   Done; made-up workspaces keep the sample form and "Send invites".
+//!   dialog. In a real workspace (also its own "Invite people" button) the
+//!   invite dialog makes the server's link, closed with Done; made-up
+//!   workspaces keep the sample form and "Send invites". A real
+//!   workspace's Create asks the server and closes once made (slice 5.1;
+//!   a category's "+" chooses that category); a made-up one's confirms
+//!   with a toast.
 //! - **Confirmations**: leaving the workspace, signing out.
 //!
 //! One dialog at a time: they share the shell's `dialog` slot.
@@ -22,8 +24,9 @@ use kizuna_client_core::mock;
 use kizuna_feature_messaging::{EmojiFor, MessagePane};
 use kizuna_feature_notifications::InboxTarget;
 use kizuna_feature_overlays::{
-    CANCEL, Confirm, CreateChannel, CreateEvent, CreateKind, EmojiEvent, EmojiPicker, InviteForm,
-    QuickSwitcher, QuickSwitcherEvent, SearchEvent, SearchOverlay, Target, confirm_dialog,
+    CANCEL, CREATE, Confirm, CreateChannel, CreateEvent, CreateKind, EmojiEvent, EmojiPicker,
+    InviteForm, QuickSwitcher, QuickSwitcherEvent, SearchEvent, SearchOverlay, Target,
+    confirm_dialog,
 };
 use kizuna_ui_kit::button::ButtonStyle;
 use kizuna_ui_kit::overlay::{
@@ -54,7 +57,7 @@ impl ShellView {
 
     /// Opens `dialog` in the shell's dialog slot (closing any other) for
     /// `what`; `act` gets its actions. Focus goes to `focus`, or the
-    /// dialog's first action.
+    /// dialog's first action. Returns the dialog (to change its actions).
     fn open_dialog(
         &mut self,
         what: Overlay,
@@ -63,7 +66,7 @@ impl ShellView {
         act: impl Fn(&mut Self, &str, &mut Window, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Entity<Dialog> {
         let dialog = self.dialog.open(
             Kind::Dialog,
             |v: &mut Self| &mut v.dialog,
@@ -88,6 +91,7 @@ impl ShellView {
         );
         self.dialog.keep(acted);
         self.dialog_for = Some(what);
+        dialog
     }
 
     fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -228,8 +232,36 @@ impl ShellView {
         );
     }
 
+    /// A category's "+" (slice 5.1): Create channel with `category`
+    /// (its id) chosen. A real workspace's form asks the server (and
+    /// honours `category`); a made-up one's is the sample.
+    pub fn open_create_in(
+        &mut self,
+        kind: CreateKind,
+        category: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(workspace) = self.server_workspace(cx) {
+            let category = category.map(|c| c.to_string());
+            self.open_server_create(&workspace, kind, category, window, cx);
+            return;
+        }
+        self.open_sample_create(kind, window, cx);
+    }
+
     /// Workspace menu → Create channel / Create category.
     pub fn open_create(&mut self, kind: CreateKind, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_create_in(kind, None, window, cx);
+    }
+
+    /// A made-up workspace's form: Create confirms with a toast.
+    fn open_sample_create(
+        &mut self,
+        kind: CreateKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let form = cx.new(|cx| CreateChannel::new(kind, window, cx));
         let content = form.clone();
         let first = form.read(cx).focus_handle(cx);
@@ -259,13 +291,68 @@ impl ShellView {
         );
         // Enter in the name field creates too (when the name is valid).
         let submitted =
-            cx.subscribe_in(&form, window, |view, form, _: &CreateEvent, window, cx| {
-                if form.read(cx).valid(cx) {
+            cx.subscribe_in(&form, window, |view, form, e: &CreateEvent, window, cx| {
+                if *e == CreateEvent::Submit && form.read(cx).valid(cx) {
                     view.created(form, window, cx);
                     view.close_dialog(window, cx);
                 }
             });
         self.dialog.keep(submitted);
+    }
+
+    /// A real workspace's form. The server makes it, so Create keeps the
+    /// dialog open while it does (and while the form says why it refused);
+    /// Create follows the form (unavailable until the name is right,
+    /// "Creating…" meanwhile). Made, the dialog closes; the sidebar opens
+    /// the new channel.
+    fn open_server_create(
+        &mut self,
+        workspace: &kizuna_session::Workspace,
+        kind: CreateKind,
+        category: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let form = cx.new(|cx| CreateChannel::for_workspace(workspace, kind, category, window, cx));
+        let content = form.clone();
+        let first = form.read(cx).focus_handle(cx);
+        let create = form.read(cx).create_action(cx);
+        let pressed = form.clone();
+        let dialog = self.open_dialog(
+            Overlay::Create(form.clone()),
+            move |_, cx| {
+                Dialog::new(kind_title(kind), Shape::Centre, cx)
+                    .content(content)
+                    .action(
+                        DialogAction::new(CANCEL, "Cancel", ButtonStyle::Secondary),
+                        cx,
+                    )
+                    .action(create, cx)
+            },
+            Some(first),
+            move |_, action, _, cx| {
+                if action == CREATE {
+                    pressed.update(cx, |f, cx| f.create(cx));
+                }
+            },
+            window,
+            cx,
+        );
+        // Create follows the form: the name, who may, busy.
+        let dialog = dialog.downgrade();
+        let synced = cx.observe(&form, move |_, form, cx| {
+            let create = form.read(cx).create_action(cx);
+            dialog
+                .update(cx, |d, cx| d.update_action(CREATE, |_| create, cx))
+                .ok();
+        });
+        self.dialog.keep(synced);
+        let closed = cx.subscribe_in(&form, window, |view, _, e: &CreateEvent, window, cx| {
+            if *e == CreateEvent::Done {
+                view.close_dialog(window, cx);
+            }
+        });
+        self.dialog.keep(closed);
     }
 
     fn created(
@@ -552,6 +639,142 @@ mod tests {
             view.read_with(cx, |v, _| v.workspace_names().len()),
             names - 1
         );
+    }
+
+    /// A real workspace's Create channel: the live form, which asks the
+    /// server and closes once made (no toast); a sample keeps the sample.
+    #[gpui::test]
+    fn a_real_workspace_creates_on_the_server(cx: &mut TestAppContext) {
+        use std::time::Duration;
+
+        cx.update(|cx| {
+            crate::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let session = cx.update(|cx| {
+            let mut backend = kizuna_session::MockBackend::connected();
+            backend.set_workspace_policy(kizuna_session::WorkspacePolicy {
+                admins_only: true,
+                may_create: true,
+            });
+            kizuna_session::init_as_server(Box::new(backend), cx)
+        });
+        let (view, cx) = cx.add_window_view(|window, cx| ShellView::new(None, window, cx));
+        cx.simulate_resize(gpui::size(gpui::px(1440.0), gpui::px(900.0)));
+        session.update(cx, |s, cx| {
+            s.create_workspace("Book club", kizuna_session::WorkspaceKind::Team, cx);
+        });
+        let answer = |cx: &mut gpui::VisualTestContext| {
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+        };
+        answer(cx);
+        let workspace = view
+            .read_with(cx, |v, cx| v.server_workspace(cx))
+            .expect("the real workspace is open");
+        let create_form = |view: &Entity<ShellView>, cx: &mut gpui::VisualTestContext| match view
+            .read_with(cx, |v, _| v.overlay().cloned())
+        {
+            Some(Overlay::Create(form)) => form,
+            _ => panic!("the create dialog"),
+        };
+
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"create-channel".into(), window, cx);
+        });
+        answer(cx);
+        let form = create_form(&view, cx);
+        assert!(form.read_with(cx, |f, _| f.is_live()));
+        assert!(
+            cx.debug_bounds("overlays.create-channel:populated")
+                .is_some()
+        );
+        assert_eq!(focused(&view, cx), "field:Channel name");
+        let create = |view: &Entity<ShellView>, cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |v, cx| {
+                v.dialog
+                    .view()
+                    .and_then(|d| d.read(cx).action_state(CREATE).cloned())
+            })
+            .expect("the dialog's Create")
+        };
+        // The dialog's Create follows the form.
+        assert!(create(&view, cx).disabled, "no name yet");
+        cx.simulate_input("general");
+        cx.run_until_parked();
+        assert!(create(&view, cx).disabled, "taken");
+        for _ in 0..7 {
+            cx.simulate_keystrokes("backspace");
+        }
+        cx.simulate_input("plan-2027");
+        cx.run_until_parked();
+        assert!(create(&view, cx).available() && create(&view, cx).keeps_open);
+        // Pressed (from the footer): busy, still open.
+        view.update_in(cx, |v, window, cx| {
+            let dialog = v.dialog.view().expect("open");
+            dialog.update(cx, |d, cx| d.focus_initial(window, cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(focused(&view, cx), "button:Cancel");
+        cx.update(|window, cx| window.focus_next(cx));
+        press(&view, cx, "enter");
+        assert!(form.read_with(cx, |f, _| f.creating()), "busy, still open");
+        assert!(view.read_with(cx, |v, _| v.overlay().is_some()));
+        let busy = create(&view, cx);
+        assert!(busy.loading && busy.label.as_ref() == "Creating…");
+        answer(cx);
+        assert!(view.read_with(cx, |v, _| v.overlay().is_none()), "closed");
+        assert!(
+            view.read_with(cx, |v, cx| v.toasts(cx)).is_empty(),
+            "no toast"
+        );
+        let made = session.read_with(cx, |s, _| {
+            s.channels()
+                .get(&workspace.id)
+                .is_some_and(|l| l.channel_named("plan-2027").is_some())
+        });
+        assert!(made);
+
+        // Enter in the name field creates too; Cancel closes.
+        view.update_in(cx, |v, window, cx| {
+            v.open_create_in(CreateKind::Channel, None, window, cx);
+        });
+        answer(cx);
+        let form = create_form(&view, cx);
+        cx.simulate_input("plans");
+        key(&view, cx, "enter");
+        assert!(form.read_with(cx, |f, _| f.creating()));
+        answer(cx);
+        assert!(view.read_with(cx, |v, _| v.overlay().is_none()));
+        view.update_in(cx, |v, window, cx| {
+            v.open_create_in(CreateKind::Category, None, window, cx);
+        });
+        answer(cx);
+        view.update_in(cx, |v, window, cx| {
+            let dialog = v.dialog.view().expect("open");
+            dialog.update(cx, |d, cx| d.focus_initial(window, cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(focused(&view, cx), "button:Cancel");
+        press(&view, cx, "enter");
+        assert!(view.read_with(cx, |v, _| v.overlay().is_none()));
+
+        // A sample: the sample form.
+        let sample = view.read_with(cx, |v, _| {
+            v.workspaces
+                .iter()
+                .find(|w| w.source != super::super::workspaces::Source::Server)
+                .map(|w| w.id.clone())
+                .expect("a sample")
+        });
+        view.update(cx, |v, cx| v.choose_workspace(sample, cx));
+        cx.run_until_parked();
+        view.update_in(cx, |v, window, cx| {
+            v.open_create_in(CreateKind::Channel, Some("social".into()), window, cx);
+        });
+        cx.run_until_parked();
+        let form = create_form(&view, cx);
+        assert!(!form.read_with(cx, |f, _| f.is_live()));
     }
 
     /// The composer's Emoji button: the full picker; a pick goes in the

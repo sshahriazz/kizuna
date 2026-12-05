@@ -41,6 +41,7 @@ mod parts;
 pub use pages::PageKind;
 mod people;
 mod rail;
+mod server_channels;
 mod sidebar;
 mod status_bar;
 mod views;
@@ -337,8 +338,9 @@ pub struct ShellView {
     workspaces: Vec<WorkspaceRow>,
     /// The person picked a workspace (so a list arriving doesn't move them).
     chose_workspace: bool,
-    /// #general's row in a real workspace.
-    general_row: FocusHandle,
+    /// A real workspace's channel list: the open channel, collapsed
+    /// categories, the rows' focus.
+    server: server_channels::ServerChannels,
     /// A real workspace's "Invite people" (under its empty channel).
     server_invite: FocusHandle,
     rail: RovingList,
@@ -521,7 +523,7 @@ impl ShellView {
             enter: None,
             workspaces,
             chose_workspace: false,
-            general_row: cx.focus_handle(),
+            server: server_channels::ServerChannels::default(),
             server_invite: stop(cx),
             rail,
             workspace,
@@ -1223,6 +1225,7 @@ impl Render for ShellView {
         }
         self.rail.sync(window);
         self.sync_rows(window);
+        self.sync_server_rows(window);
         let theme = cx.theme().clone();
         let c = theme.colors;
         let arrangement = self.arrangement(window);

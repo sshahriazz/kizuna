@@ -26,6 +26,7 @@ use kizuna_ui_kit::{
     SelectFirst, SelectLast, SelectNext, SelectPrev, Theme, form, shortcuts, text,
 };
 
+use super::server_channels::Rights;
 use super::{Route, ShellView};
 
 /// The views above the channels.
@@ -160,29 +161,41 @@ pub(super) fn row_of(route: Route) -> Option<Row> {
     })
 }
 
-/// What the workspace menu offers. In a real workspace (`server`), what
-/// the server can't do yet stays listed, unavailable and "Coming soon".
-fn workspace_menu(server: bool) -> Vec<MenuItem> {
+/// What the workspace menu offers. In a real workspace (`server`: what
+/// the person may create there), creating is offered by permission (listed
+/// but unavailable otherwise, saying why), and what the server can't do yet
+/// stays listed, unavailable and "Coming soon".
+fn workspace_menu(server: Option<Rights>) -> Vec<MenuItem> {
     let soon = |item: MenuItem| {
-        if server {
+        if server.is_some() {
             item.disabled(true)
                 .detail(kizuna_feature_overlays::COMING_SOON)
         } else {
             item
         }
     };
+    let allowed = |item: MenuItem, may: fn(Rights) -> bool| match server {
+        Some(rights) if !may(rights) => item.disabled(true).detail(rights.why_not()),
+        _ => item,
+    };
     vec![
         MenuItem::new("invite", "Invite people").glyph("+"),
-        soon(MenuItem::new("create-channel", "Create channel").group("Make")),
-        soon(MenuItem::new("create-category", "Create category").group("Make")),
+        allowed(
+            MenuItem::new("create-channel", "Create channel").group("Make"),
+            Rights::channels,
+        ),
+        allowed(
+            MenuItem::new("create-category", "Create category").group("Make"),
+            Rights::categories,
+        ),
         MenuItem::new("workspace-settings", "Workspace settings").group("Settings"),
         MenuItem::new("notification-settings", "Notification settings").group("Settings"),
         soon(MenuItem::new("leave", "Leave workspace").danger()),
     ]
 }
 
-/// What a real workspace can't do from its menu yet.
-const NOT_YET: [&str; 3] = ["create-channel", "create-category", "leave"];
+/// What a real workspace can't do from its menu yet (leaving is 4.5).
+const NOT_YET: [&str; 1] = ["leave"];
 
 impl ShellView {
     /// The rows shown (collapsed groups hide their children).
@@ -568,7 +581,7 @@ impl ShellView {
     /// real workspace's).
     pub fn open_header_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let trigger = self.header_at.get();
-        let server = self.server_workspace(cx).is_some();
+        let server = self.server_rights(cx);
         let menu = self.header_menu.open(
             Kind::Menu,
             |v: &mut Self| &mut v.header_menu,
@@ -593,8 +606,15 @@ impl ShellView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if NOT_YET.contains(&id.as_ref()) && self.server_workspace(cx).is_some() {
-            return;
+        if let Some(rights) = self.server_rights(cx) {
+            let allowed = match id.as_ref() {
+                "create-channel" => rights.channels(),
+                "create-category" => rights.categories(),
+                other => !NOT_YET.contains(&other),
+            };
+            if !allowed {
+                return;
+            }
         }
         match id.as_ref() {
             "invite" => self.open_invite(window, cx),
@@ -629,7 +649,7 @@ impl ShellView {
 
 /// A row's leading icon or face, in a slot as wide as a DM's avatar, so
 /// every name in the sidebar starts at the same place.
-fn lead(el: impl IntoElement) -> gpui::Div {
+pub(super) fn lead(el: impl IntoElement) -> gpui::Div {
     div()
         .flex_none()
         .w(px(LEAD))
@@ -643,7 +663,7 @@ fn lead(el: impl IntoElement) -> gpui::Div {
 const LEAD: f32 = 20.0;
 
 #[derive(Clone, Copy)]
-enum Step {
+pub(super) enum Step {
     By(isize),
     First,
     Last,

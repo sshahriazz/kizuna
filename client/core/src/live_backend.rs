@@ -40,13 +40,15 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{self, Message};
 
+use kizuna_contract_conversation as conversation;
 use kizuna_contract_directory as directory;
 use kizuna_contract_identity::sessions::{self, Message as _};
 
 use crate::backend::{
-    Backend, BackendError, ChannelRef, Command, CommandId, DeviceSession, Event, Invite, Push,
-    Reply, RevokeTarget, ServerInfo, SignedOutReason, Status, Workspace, WorkspaceKind,
-    WorkspacePolicy,
+    Backend, BackendError, Category, Channel, ChannelKind, ChannelList, ChannelRef, Command,
+    CommandId, DeviceSession, Event, Invite, Push, Reply, RevokeTarget, ServerInfo,
+    SignedOutReason, Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy,
+    WorkspaceVisibility,
 };
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
@@ -633,6 +635,40 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             directory::ACCEPT_INVITE,
             directory::AcceptInvite { code: code.clone() }.encode_to_vec(),
         ),
+        Command::FetchChannels { workspace } => (
+            conversation::FETCH_CHANNELS,
+            conversation::FetchChannels {
+                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+            }
+            .encode_to_vec(),
+        ),
+        Command::CreateChannel {
+            workspace,
+            name,
+            kind,
+            category,
+            private,
+            topic,
+        } => (
+            conversation::CREATE_CHANNEL,
+            conversation::CreateChannel {
+                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                name: name.clone(),
+                kind: kind.to_wire().into(),
+                category_id: category.as_deref().and_then(uuid_bytes).unwrap_or_default(),
+                private: *private,
+                topic: topic.clone(),
+            }
+            .encode_to_vec(),
+        ),
+        Command::CreateCategory { workspace, name } => (
+            conversation::CREATE_CATEGORY,
+            conversation::CreateCategory {
+                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                name: name.clone(),
+            }
+            .encode_to_vec(),
+        ),
     };
     frame(Body::Command(kizuna_contract_envelope::Command {
         req_id,
@@ -677,7 +713,14 @@ fn invite(i: directory::Invite) -> Option<Invite> {
 
 /// A workspace as the app keeps it.
 fn workspace(w: directory::Workspace) -> Option<Workspace> {
+    let visibility = match w.visibility() {
+        directory::Visibility::Public => WorkspaceVisibility::Public,
+        directory::Visibility::Private | directory::Visibility::Unspecified => {
+            WorkspaceVisibility::Private
+        }
+    };
     Some(Workspace {
+        visibility,
         id: uuid_text(&w.id)?,
         kind: match w.kind() {
             directory::Kind::Community => WorkspaceKind::Community,
@@ -696,6 +739,55 @@ fn workspace(w: directory::Workspace) -> Option<Workspace> {
         created_at_ms: w.created_at_ms,
         joined_at_ms: w.me.map_or(0, |m| m.joined_at_ms),
     })
+}
+
+/// A category as the app keeps it.
+fn category(c: conversation::Category) -> Option<Category> {
+    Some(Category {
+        id: uuid_text(&c.id)?,
+        workspace_id: uuid_text(&c.workspace_id)?,
+        name: c.name,
+        position: c.position,
+    })
+}
+
+/// A channel as the app keeps it (no category, or one not given as a
+/// UUID: uncategorised).
+fn channel(c: conversation::Channel) -> Option<Channel> {
+    Some(Channel {
+        id: uuid_text(&c.id)?,
+        workspace_id: uuid_text(&c.workspace_id)?,
+        kind: ChannelKind::from_wire(c.kind()),
+        category_id: uuid_text(&c.category_id),
+        created_by: uuid_text(&c.created_by),
+        name: c.name,
+        topic: c.topic,
+        position: c.position,
+        member_count: c.member_count,
+        is_private: c.is_private,
+        created_at_ms: c.created_at_ms,
+        can_post: c.can_post,
+    })
+}
+
+/// A workspace's channels as the app keeps them, in the sidebar's order
+/// (sorted again here, whatever order they came in).
+fn workspace_channels(list: conversation::Channels) -> Option<WorkspaceChannels> {
+    let mut out = WorkspaceChannels {
+        workspace_id: uuid_text(&list.workspace_id)?,
+        channel_list: match list.channel_list() {
+            conversation::ChannelList::All => ChannelList::All,
+            conversation::ChannelList::Joined | conversation::ChannelList::Unspecified => {
+                ChannelList::Joined
+            }
+        },
+        categories: list.categories.into_iter().filter_map(category).collect(),
+        channels: list.channels.into_iter().filter_map(channel).collect(),
+        may_create_channels: list.may_create_channels,
+        may_create_categories: list.may_create_categories,
+    };
+    out.sort();
+    Some(out)
 }
 
 /// The app's answer to `command` from the server's.
@@ -774,6 +866,30 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .ok_or_else(not_understood)?;
                 Ok(Reply::Joined(joined))
             }
+            Command::FetchChannels { .. } => {
+                let list = (any.type_url == conversation::CHANNELS_TYPE)
+                    .then(|| conversation::Channels::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .and_then(workspace_channels)
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::Channels(list))
+            }
+            Command::CreateChannel { .. } => {
+                let made = (any.type_url == conversation::CHANNEL_TYPE)
+                    .then(|| conversation::Channel::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .and_then(channel)
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::ChannelCreated(made))
+            }
+            Command::CreateCategory { .. } => {
+                let made = (any.type_url == conversation::CATEGORY_TYPE)
+                    .then(|| conversation::Category::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .and_then(category)
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::CategoryCreated(made))
+            }
         },
         Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {
             Err(BackendError::RateLimited {
@@ -811,6 +927,16 @@ fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
             .workspace
             .and_then(workspace)
             .map(Push::WorkspaceJoined),
+        conversation::CHANNEL_CREATED => conversation::ChannelCreated::decode(payload)
+            .ok()?
+            .channel
+            .and_then(channel)
+            .map(Push::ChannelCreated),
+        conversation::CATEGORY_CREATED => conversation::CategoryCreated::decode(payload)
+            .ok()?
+            .category
+            .and_then(category)
+            .map(Push::CategoryCreated),
         _ => None,
     }
 }

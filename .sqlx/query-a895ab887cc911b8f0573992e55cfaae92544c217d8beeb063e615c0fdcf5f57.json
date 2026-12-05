@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM conversation.channels WHERE workspace_id = $1 AND kind <> 'thread'",
+  "query": "SELECT id FROM conversation.channels WHERE workspace_id = $1 AND kind <> 'thread'\n             ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "9883817b395dfab97b5fc71d71cac971bb09f0f9b1220f52b198e082d7001242"
+  "hash": "a895ab887cc911b8f0573992e55cfaae92544c217d8beeb063e615c0fdcf5f57"
 }

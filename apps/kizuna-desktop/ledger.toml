@@ -265,8 +265,8 @@ reads = ["Workspace", "workspace_channels"]
 sends = []
 queries = ["conversation.fetch_channels"]
 endpoints = []
-status = "mock"
-notes = ""
+status = "live"
+notes = "Live since 5.1 for real workspaces (shell/server_channels.rs), from conversation.fetch_channels: a team's flat 'Channels' list A–Z (its channel_list is 'joined'; joining arrives with 5.2, until then every channel the person can see), a community's categories in order with uncategorised channels first (workspace kinds §4). One tab stop (a tree): arrows, Home/End, type to jump; loading and error (Retry) states; read-only channels say so. New channels appear live (conversation.channel_created); one made here opens. Sample workspaces keep the mock sidebar."
 
 [[item]]
 key = "Sidebar › workspace header menu"
@@ -305,8 +305,8 @@ reads = ["Category", "workspace_channels"]
 sends = []
 queries = []
 endpoints = []
-status = "mock"
-notes = "Collapse works within a run; it is kept and synced from 3.6 (LayoutState.collapsed_category_ids, extras). Not kept between runs today."
+status = "live"
+notes = "Live since 5.1 for communities: category headers collapse with Enter/Space, ← →, or the mouse, announced expanded or collapsed; a '+' creates a channel in that category when allowed. Collapse is kept within a run; kept and synced from 3.6 (LayoutState.collapsed_category_ids, extras). Teams show no categories (personal sections come with 5.5)."
 
 [[item]]
 key = "Sidebar › channels with unread/muted/private states"
@@ -467,8 +467,8 @@ reads = ["Channel"]
 sends = []
 queries = []
 endpoints = []
-status = "mock"
-notes = ""
+status = "live"
+notes = "Live since 5.1 for real workspaces: '# name', the topic as subtitle. The composer line says sending arrives with 6.1, or that the person can't post here (from Channel.can_post: #rules and #announcements in communities)."
 
 [[item]]
 key = "Channel header › name"
@@ -497,8 +497,8 @@ reads = ["channel_member_count"]
 sends = []
 queries = []
 endpoints = []
-status = "mock"
-notes = "Mock: Channel.members stored per channel. Opens the member list."
+status = "live"
+notes = "Live since 5.1: 'N members' from Channel.member_count, counted by the server (5.1: a public channel's count is the workspace's). Opens the member list (4.3)."
 
 [[item]]
 key = "Channel header › pins"
@@ -1013,8 +1013,8 @@ reads = ["workspace_channels", "Category", "ServerInfo"]
 sends = ["conversation.create_channel", "conversation.create_category"]
 queries = []
 endpoints = []
-status = "mock"
-notes = "Channel: name rules (lowercase, digits, hyphens, ≤ 80, unique), Text / Forum / Announcement, category, Private. Category: name ≤ 50, unique. Private needs 5.2, Forum 9.5, Announcement 10.4: until the server offers them (ServerInfo.features) they show 'Coming soon', dimmed, skipped by arrows and Tab and announced unavailable (owner decision 2026-12-04; done in the mock). Mock only toasts; the sidebar doesn't change."
+status = "live"
+notes = "Live since 5.1 for real workspaces: name rules checked as typed (the contract's channel_name / category_name, taken against the workspace's real channels and categories), the real categories (a category's '+' preselects it), an optional topic; Create sends conversation.create_channel / create_category, 'Creating…' while busy, the server's refusal shown and read out. Who may: a team's members create channels, a community's Admins; categories Admins only (workspace kinds §5); otherwise the tab says why. Private (5.2), Forum (9.5) and Announcement (10.4) show 'Coming soon', dimmed, skipped by arrows and Tab and announced unavailable (owner decision 2026-12-04). Sample workspaces keep the mock dialog."
 
 [[item]]
 key = "Confirmations"

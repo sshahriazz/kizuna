@@ -53,10 +53,10 @@ The user's requested stages map to the docs like this:
 
 A **Workspace** is the tenant and compliance boundary. When it is created it gets a `kind`:
 
-- `team`: Slack defaults. Private by default, threads in a side panel, the member directory is visible, and default retention policies are on.
-- `community`: Discord defaults. Join by invite, roles shown in the member list, forum channels, the member list loads lazily for very large memberships.
+- `team`: shaped like Slack. Private and invite only, never listed. Your sidebar shows the channels you joined (browse and join the rest; everyone is in #general), each person groups it into their own sections, and every member may create channels. Starts with #general and #random. The member directory shows names and titles.
+- `community`: shaped like Discord. Public (listed on the server's Discover page, anyone signed in may join after agreeing to the rules) or private (invite only; perhaps paid later). Your sidebar shows every channel you can see, in shared categories ordered by Admins; only Admins create channels. Starts with Information (#rules, #announcements) and Text channels (#general). Roles shown in the member list, nicknames, moderation up front.
 
-Both kinds share **one data model and one protocol**. The flavour only changes defaults and UI emphasis. This keeps us to a single product.
+Both kinds share **one data model, one protocol and one permission system**. The kind decides three things: the **template** written at creation (channels, categories, roles, grants), **settings** stored per workspace whose starting values and allowed values come from the kind (visibility, how the channel list works), and **presentation**. Kind is never an access fact. The full definition: [workspace kinds](design/workspace-kinds.md) (approved 2026-12-05).
 
 ### 1.4 Measurable goals (targets that load tests must prove)
 

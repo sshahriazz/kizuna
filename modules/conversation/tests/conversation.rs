@@ -3,8 +3,11 @@
 //! running (CI has one).
 
 use kizuna_contract_authz::tuple;
+use kizuna_contract_conversation::{ChannelKind, Posters};
+use kizuna_contract_directory::Kind;
 use kizuna_module_conversation::{
-    ChannelFacts, Conversation, GENERAL, migrate, pending_migrations,
+    Channel, ChannelFacts, Conversation, Defaults, Error, GENERAL, NewChannel, migrate,
+    pending_migrations,
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{ConnectOptions as _, Executor as _, PgPool};
@@ -65,48 +68,111 @@ async fn migrations_apply_once_and_report_pending() {
     db.drop().await;
 }
 
+async fn defaults(db: &TestDb, ws: Uuid, kind: Kind, by: Uuid) -> Defaults {
+    let mut tx = db.pool.begin().await.expect("begin");
+    let made = Conversation::create_defaults(&mut tx, ws, kind, by)
+        .await
+        .expect("the template");
+    tx.commit().await.expect("commit");
+    made
+}
+
+fn names(channels: &[Channel]) -> Vec<&str> {
+    channels.iter().map(|c| c.name.as_str()).collect()
+}
+
+/// A team starts with #general and #random, no categories (Slack); a
+/// community with Information (#rules, #announcements) and Text channels
+/// (#general) (Discord), in order.
 #[tokio::test]
-async fn general_is_made_named_and_reconciled() {
+async fn templates_follow_the_kind() {
     let Some(db) = TestDb::new().await else {
         return;
     };
     migrate(&db.pool).await.unwrap();
     let conversation = Conversation::new(db.pool.clone());
-    let (ws, other, ada) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let (team, club, ada) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
 
-    let mut tx = db.pool.begin().await.unwrap();
-    let (general, fact) = Conversation::create_general(&mut tx, ws, ada)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let t = defaults(&db, team, Kind::Team, ada).await;
+    assert!(conversation.categories(team).await.unwrap().is_empty());
+    let listed = conversation.channels(team).await.unwrap();
+    assert_eq!(names(&listed), ["general", "random"]);
     assert_eq!(
-        fact,
-        tuple::channel_workspace(&general.to_string(), &ws.to_string())
+        listed.iter().map(|c| c.position).collect::<Vec<_>>(),
+        [0, 1]
     );
-
-    let names = conversation
-        .names(&[general, Uuid::now_v7()])
-        .await
-        .unwrap();
-    assert_eq!(names.len(), 1, "unknown ids are left out");
-    assert_eq!(names[&general], GENERAL);
-    assert!(conversation.names(&[]).await.unwrap().is_empty());
-
+    assert!(listed.iter().all(|c| c.category_id.is_none()
+        && c.kind == ChannelKind::Text
+        && c.workspace_id == team
+        && c.created_by == ada
+        && c.topic.is_empty()));
+    assert_eq!(t.general, listed[0].id);
     assert_eq!(
-        conversation.facts(ws).await.unwrap(),
-        ChannelFacts {
-            tuples: vec![fact],
-            channels: vec![general],
-        }
+        t.channels,
+        vec![
+            (listed[0].id, Posters::Everyone),
+            (listed[1].id, Posters::Everyone)
+        ]
     );
     assert_eq!(
-        conversation.facts(other).await.unwrap(),
+        t.tuples,
+        listed
+            .iter()
+            .map(|c| tuple::channel_workspace(&c.id.to_string(), &team.to_string()))
+            .collect::<Vec<_>>()
+    );
+
+    let c = defaults(&db, club, Kind::Community, ada).await;
+    let cats = conversation.categories(club).await.unwrap();
+    assert_eq!(
+        cats.iter()
+            .map(|c| (c.name.as_str(), c.position))
+            .collect::<Vec<_>>(),
+        [("Information", 0), ("Text channels", 1)]
+    );
+    let listed = conversation.channels(club).await.unwrap();
+    assert_eq!(names(&listed), ["rules", "announcements", "general"]);
+    assert_eq!(
+        listed
+            .iter()
+            .map(|c| (c.category_id, c.position))
+            .collect::<Vec<_>>(),
+        [
+            (Some(cats[0].id), 0),
+            (Some(cats[0].id), 1),
+            (Some(cats[1].id), 0)
+        ]
+    );
+    assert_eq!(c.general, listed[2].id);
+    assert_eq!(
+        c.channels,
+        vec![
+            (listed[0].id, Posters::Admins),
+            (listed[1].id, Posters::Moderators),
+            (listed[2].id, Posters::Everyone)
+        ]
+    );
+
+    // The reconcile sees each workspace's own channels.
+    let facts = conversation.facts(club).await.unwrap();
+    assert_eq!(facts.channels.len(), 3);
+    assert_eq!(facts.tuples.len(), 3);
+    assert_eq!(
+        conversation.facts(Uuid::now_v7()).await.unwrap(),
         ChannelFacts::default()
     );
+    let named = conversation
+        .names(&[c.general, Uuid::now_v7()])
+        .await
+        .unwrap();
+    assert_eq!(named.len(), 1, "unknown ids are left out");
+    assert_eq!(named[&c.general], GENERAL);
+    assert!(conversation.names(&[]).await.unwrap().is_empty());
 
     // Rolled back: nothing made.
+    let other = Uuid::now_v7();
     let mut tx = db.pool.begin().await.unwrap();
-    Conversation::create_general(&mut tx, other, ada)
+    Conversation::create_defaults(&mut tx, other, Kind::Community, ada)
         .await
         .unwrap();
     tx.rollback().await.unwrap();
@@ -114,5 +180,167 @@ async fn general_is_made_named_and_reconciled() {
         conversation.facts(other).await.unwrap(),
         ChannelFacts::default()
     );
+    assert!(conversation.categories(other).await.unwrap().is_empty());
+    db.drop().await;
+}
+
+async fn create(db: &TestDb, new: &NewChannel<'_>) -> Result<Channel, Error> {
+    let mut tx = db.pool.begin().await.expect("begin");
+    let made = Conversation::create_channel(&mut tx, new).await;
+    match made {
+        Ok((channel, fact)) => {
+            tx.commit().await.expect("commit");
+            assert_eq!(
+                fact,
+                tuple::channel_workspace(&channel.id.to_string(), &new.workspace.to_string())
+            );
+            Ok(channel)
+        }
+        Err(e) => {
+            tx.rollback().await.expect("roll back");
+            Err(e)
+        }
+    }
+}
+
+/// New channels go at the end of their category; names are unique per
+/// workspace; categories are unique whatever their case and must be the
+/// workspace's own.
+#[tokio::test]
+async fn channels_and_categories_are_made_in_order_with_unique_names() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let conversation = Conversation::new(db.pool.clone());
+    let (club, team, ada) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    defaults(&db, club, Kind::Community, ada).await;
+    defaults(&db, team, Kind::Team, ada).await;
+    let cats = conversation.categories(club).await.unwrap();
+    let text = cats[1].id;
+    let new = |name: &'static str, category: Option<Uuid>| NewChannel {
+        workspace: club,
+        name,
+        kind: ChannelKind::Text,
+        category,
+        topic: "",
+        by: ada,
+    };
+
+    let design = create(
+        &db,
+        &NewChannel {
+            topic: "Pixels",
+            ..new("design", Some(text))
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (design.position, design.category_id, design.topic.as_str()),
+        (1, Some(text), "Pixels")
+    );
+    assert!(design.created_at_ms > 0);
+    let loose = create(&db, &new("lobby", None)).await.unwrap();
+    assert_eq!((loose.position, loose.category_id), (0, None));
+
+    // Uncategorised first, then by category.
+    let listed = conversation.channels(club).await.unwrap();
+    assert_eq!(
+        names(&listed),
+        ["lobby", "rules", "announcements", "general", "design"]
+    );
+    assert_eq!(listed[4], design);
+
+    // Taken in this workspace (a template's name too), free in another.
+    assert_eq!(
+        create(&db, &new("design", None)).await,
+        Err(Error::NameTaken)
+    );
+    assert_eq!(
+        create(&db, &new("rules", Some(text))).await,
+        Err(Error::NameTaken)
+    );
+    let elsewhere = create(
+        &db,
+        &NewChannel {
+            workspace: team,
+            ..new("design", None)
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(elsewhere.position, 2, "after #general and #random");
+    // Another workspace's category, or none at all.
+    assert_eq!(
+        create(
+            &db,
+            &NewChannel {
+                workspace: team,
+                ..new("art", Some(text))
+            }
+        )
+        .await,
+        Err(Error::NoSuchCategory)
+    );
+    assert_eq!(
+        create(&db, &new("art", Some(Uuid::now_v7()))).await,
+        Err(Error::NoSuchCategory)
+    );
+    // An archived channel's name is free again.
+    sqlx::query("UPDATE conversation.channels SET archived_at = now() WHERE id = $1")
+        .bind(design.id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    create(&db, &new("design", None)).await.unwrap();
+    assert!(
+        conversation
+            .facts(club)
+            .await
+            .unwrap()
+            .channels
+            .contains(&design.id),
+        "archived channels keep their relationships"
+    );
+
+    // Categories: at the end, unique whatever the case.
+    let projects = conversation
+        .create_category(club, "Projects")
+        .await
+        .unwrap();
+    assert_eq!((projects.position, projects.workspace_id), (2, club));
+    assert_eq!(
+        conversation.create_category(club, "PROJECTS").await,
+        Err(Error::NameTaken)
+    );
+    assert_eq!(
+        conversation.create_category(club, "information").await,
+        Err(Error::NameTaken)
+    );
+    let first = conversation
+        .create_category(team, "Projects")
+        .await
+        .unwrap();
+    assert_eq!(first.position, 0, "a team starts with none");
+    assert_eq!(
+        conversation.categories(club).await.unwrap().last(),
+        Some(&projects)
+    );
+
+    // Deleting a category leaves its channels uncategorised.
+    sqlx::query("DELETE FROM conversation.categories WHERE id = $1")
+        .bind(text)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let general = conversation
+        .channels(club)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|c| c.name == "general")
+        .unwrap();
+    assert_eq!(general.category_id, None);
     db.drop().await;
 }

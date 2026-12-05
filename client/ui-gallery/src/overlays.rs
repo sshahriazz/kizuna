@@ -244,8 +244,11 @@ impl Gallery {
                     .body("#design · 12 members · created by Mei Chen")
                     .body("Topic: design reviews, critiques and the component library.")
                     .body("Notifications: mentions only. Messages are kept for 1 year.")
+                    // Leaving takes a moment: the sheet stays open, the
+                    // action busy, until it is done.
                     .action(
-                        DialogAction::new("leave", "Leave channel", ButtonStyle::Danger),
+                        DialogAction::new("leave", "Leave channel", ButtonStyle::Danger)
+                            .keeps_open(),
                         cx,
                     )
                     .action(
@@ -258,11 +261,25 @@ impl Gallery {
             window,
             cx,
         );
-        let acted = cx.subscribe(&sheet, |g, _, e: &DialogEvent, cx| {
+        let acted = cx.subscribe_in(&sheet, window, |_, sheet, e: &DialogEvent, window, cx| {
             let DialogEvent::Action(id) = e;
-            if id == "leave" {
-                g.said("Left #design", cx);
+            if id != "leave" {
+                return;
             }
+            sheet.update(cx, |d, cx| {
+                d.update_action("leave", |a| a.loading(true).with_label("Leaving…"), cx);
+            });
+            cx.spawn_in(window, async move |g, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(800))
+                    .await;
+                g.update_in(cx, |g, window, cx| {
+                    g.demo.sheet.close(window, cx);
+                    g.said("Left #design", cx);
+                })
+                .ok();
+            })
+            .detach();
         });
         self.demo.sheet.keep(acted);
     }

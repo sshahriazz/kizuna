@@ -7,7 +7,9 @@
 //! - [`InviteForm`]: the invite link and invites by username (a dialog's
 //!   content); [`InviteForm::for_workspace`] makes a real workspace's link
 //!   on the server (slice 4.2).
-//! - [`CreateChannel`]: a new channel or category (a dialog's content).
+//! - [`CreateChannel`]: a new channel or category (a dialog's content);
+//!   [`CreateChannel::for_workspace`] makes it in a real workspace on the
+//!   server (slice 5.1).
 //! - [`confirm_dialog`]: the standard confirmations (leave, sign out, delete,
 //!   revoke), built as a kit `Dialog`.
 //!
@@ -27,9 +29,9 @@ mod search;
 
 pub use confirm::{CANCEL, Confirm, ConfirmView, confirm_dialog};
 pub use create_channel::{
-    CATEGORY_MAX, COMING_SOON, CreateChannel, CreateEvent, CreateKind, Created, NAME_MAX,
+    CATEGORY_MAX, COMING_SOON, CREATE, CreateChannel, CreateEvent, CreateKind, Created, NAME_MAX,
     PRIVATE_AVAILABLE, TYPES, category_error, category_rules, channel_error, channel_rules,
-    type_available,
+    offered, type_available,
 };
 pub use emoji::{COLUMNS, EmojiEvent, EmojiPicker, EmojiRowDown, EmojiRowUp, GRID, recent};
 pub use invite::{BY_USERNAME_SOON, Expiry, InviteEvent, InviteForm, MaxUses};

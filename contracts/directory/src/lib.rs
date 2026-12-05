@@ -4,9 +4,9 @@
 //! `invites.proto` (the op tables are there), and the invite preview's
 //! JSON ([`invites`]).
 //!
-//! A workspace is created with the default roles (the base role "Member",
-//! Admin, Moderator) and #general, owned by the person who made it. Who may
-//! create one is the server's [`Policy`].
+//! A workspace is created from its kind's template (roles, grants,
+//! channels; docs/design/workspace-kinds.md), owned by the person who made
+//! it. Who may create one is the server's [`Policy`].
 
 /// Generated from `proto/kizuna/directory/v1/workspaces.proto`.
 #[allow(clippy::all, missing_docs)]
@@ -16,8 +16,8 @@ mod generated {
 
 pub use generated::{
     AcceptInvite, Channel, CreateInvite, CreateWorkspace, FetchInvites, FetchMyWorkspaces, Invite,
-    Invites, Kind, MemberJoined, Membership, MyWorkspaces, Policy, RevokeInvite, Workspace,
-    WorkspaceCreated, WorkspaceCreation,
+    Invites, Kind, MemberJoined, Membership, MyWorkspaces, Policy, RevokeInvite, Visibility,
+    Workspace, WorkspaceCreated, WorkspaceCreation,
 };
 pub use prost::Message;
 
@@ -58,6 +58,36 @@ pub const MAX_NAME_CHARS: usize = 64;
 
 /// The answer when the server's policy doesn't let this person create one.
 pub const ADMINS_ONLY: &str = "Only admins can create workspaces on this server.";
+
+impl Visibility {
+    /// As stored (`directory.workspaces.settings.visibility`).
+    #[must_use]
+    pub fn as_db(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Private | Self::Unspecified => "private",
+        }
+    }
+
+    /// From the stored setting; missing or unknown is private.
+    #[must_use]
+    pub fn from_db(value: Option<&str>) -> Self {
+        match value {
+            Some("public") => Self::Public,
+            _ => Self::Private,
+        }
+    }
+
+    /// Where a new workspace of `kind` starts: a team private, a
+    /// community public.
+    #[must_use]
+    pub fn default_for(kind: Kind) -> Self {
+        match kind {
+            Kind::Community => Self::Public,
+            Kind::Team | Kind::Unspecified => Self::Private,
+        }
+    }
+}
 
 impl Kind {
     /// As stored (`directory.workspaces.kind`); unspecified is a team.
@@ -171,6 +201,7 @@ mod tests {
             member_count: 1,
             me: Some(Membership { joined_at_ms: 1 }),
             created_at_ms: 1,
+            visibility: Visibility::Public as i32,
         };
         let list = MyWorkspaces {
             workspaces: vec![ws.clone()],
@@ -184,5 +215,13 @@ mod tests {
         assert_eq!(back.workspaces[0].kind(), Kind::Community);
         assert_eq!(Kind::from_db(Kind::Community.as_db()), Kind::Community);
         assert_eq!(Kind::Unspecified.as_db(), "team");
+        assert_eq!(back.workspaces[0].visibility(), Visibility::Public);
+        assert_eq!(Visibility::default_for(Kind::Community), Visibility::Public);
+        assert_eq!(Visibility::default_for(Kind::Team), Visibility::Private);
+        assert_eq!(Visibility::from_db(None), Visibility::Private);
+        assert_eq!(
+            Visibility::from_db(Some(Visibility::Public.as_db())),
+            Visibility::Public
+        );
     }
 }

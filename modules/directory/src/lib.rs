@@ -7,6 +7,14 @@
 //!   returns the owner and member facts for the authz outbox).
 //! - [`Directory::my_workspaces`] lists a person's workspaces.
 //! - [`Directory::facts`] reads owners and members back for the reconcile.
+//! - [`Directory::membership`] and [`Directory::members`] answer who is in
+//!   a workspace (slice 5.1: who may fetch its channels, and who hears a
+//!   new one).
+//!
+//! A workspace's settings (`directory.workspaces.settings`, JSONB) hold
+//! `default_channel_id`, and from slice 5.1 `visibility` and
+//! `channel_list` (docs/design/workspace-kinds.md). Workspaces made before
+//! 5.1 have neither; they read as their kind's starting values.
 //! - Invites (slice 4.2): see [`invites`](crate::Invite).
 //!
 //! The owner is a person, not a role. Queries are checked against the
@@ -16,7 +24,7 @@ mod invites;
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 
 use kizuna_contract_authz::tuple::{self, Tuple};
-use kizuna_contract_directory::{Kind, slug_base};
+use kizuna_contract_directory::{Kind, Visibility, slug_base};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -60,6 +68,19 @@ pub struct Workspace {
     pub created_at_ms: i64,
     /// When the member asking joined.
     pub joined_at_ms: i64,
+    /// Who may get in: the stored setting, else the kind's default.
+    pub visibility: Visibility,
+    /// How the sidebar lists channels (`joined`, `all`) as stored; `None`
+    /// for a workspace made before slice 5.1 (the kind's default applies).
+    pub channel_list: Option<String>,
+}
+
+/// The stored visibility, else where `kind` starts.
+fn visibility(stored: Option<&str>, kind: Kind) -> Visibility {
+    stored.map_or_else(
+        || Visibility::default_for(kind),
+        |v| Visibility::from_db(Some(v)),
+    )
 }
 
 /// What [`Directory::create`] is asked to make.
@@ -72,6 +93,11 @@ pub struct NewWorkspace<'a> {
     pub owner: Uuid,
     pub default_channel: Uuid,
     pub data_region: &'a str,
+    /// Stored in the settings (`visibility`).
+    pub visibility: Visibility,
+    /// Stored in the settings (`channel_list`: `joined` or `all`); the
+    /// conversation contract's to name.
+    pub channel_list: &'a str,
 }
 
 /// How many "-2", "-3"… a slug tries before a random ending.
@@ -99,7 +125,6 @@ impl Directory {
         new: &NewWorkspace<'_>,
     ) -> Result<(Workspace, Vec<Tuple>), Error> {
         let base = slug_base(new.name).unwrap_or_else(|| "workspace".to_owned());
-        let settings = format!(r#"{{"default_channel_id":"{}"}}"#, new.default_channel);
         let mut made = None;
         for n in 1..=SLUG_TRIES + 1 {
             let slug = match n {
@@ -110,7 +135,11 @@ impl Directory {
             made = sqlx::query!(
                 r#"INSERT INTO directory.workspaces
                      (id, slug, name, kind, owner_id, data_region, settings, member_count)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb, 1)
+                   VALUES ($1, $2, $3, $4, $5, $6,
+                           jsonb_build_object('default_channel_id', $7::uuid,
+                                              'visibility', $8::text,
+                                              'channel_list', $9::text),
+                           1)
                    ON CONFLICT (slug) DO NOTHING
                    RETURNING slug, (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!""#,
                 new.id,
@@ -119,7 +148,9 @@ impl Directory {
                 new.kind.as_db(),
                 new.owner,
                 new.data_region,
-                settings
+                new.default_channel,
+                new.visibility.as_db(),
+                new.channel_list
             )
             .fetch_optional(&mut *conn)
             .await?;
@@ -150,6 +181,8 @@ impl Directory {
                 member_count: 1,
                 created_at_ms: made.created_ms,
                 joined_at_ms: joined,
+                visibility: new.visibility,
+                channel_list: Some(new.channel_list.to_owned()),
             },
             facts,
         ))
@@ -164,6 +197,8 @@ impl Directory {
         let rows = sqlx::query!(
             r#"SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,
                       (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,
+                      w.settings ->> 'visibility' AS visibility,
+                      w.settings ->> 'channel_list' AS channel_list,
                       (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                       (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
                FROM directory.members m
@@ -176,16 +211,21 @@ impl Directory {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|r| Workspace {
-                id: r.id,
-                slug: r.slug,
-                name: r.name,
-                kind: Kind::from_db(&r.kind),
-                owner_id: r.owner_id,
-                default_channel_id: r.default_channel_id,
-                member_count: r.member_count,
-                created_at_ms: r.created_ms,
-                joined_at_ms: r.joined_ms,
+            .map(|r| {
+                let kind = Kind::from_db(&r.kind);
+                Workspace {
+                    id: r.id,
+                    slug: r.slug,
+                    name: r.name,
+                    kind,
+                    owner_id: r.owner_id,
+                    default_channel_id: r.default_channel_id,
+                    member_count: r.member_count,
+                    created_at_ms: r.created_ms,
+                    joined_at_ms: r.joined_ms,
+                    visibility: visibility(r.visibility.as_deref(), kind),
+                    channel_list: r.channel_list,
+                }
             })
             .collect())
     }
@@ -202,6 +242,52 @@ impl Directory {
         )
         .fetch_one(&self.pool)
         .await?)
+    }
+
+    /// `workspace` as `principal` sees it, when they are an active member
+    /// of it (and it isn't deleted); `None` otherwise.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn membership(
+        &self,
+        workspace: Uuid,
+        principal: Uuid,
+    ) -> Result<Option<Workspace>, Error> {
+        let mut conn = self.pool.acquire().await?;
+        Ok(invites::member_view(&mut conn, workspace, principal).await?)
+    }
+
+    /// The active members of `workspace` (who hears what happens there).
+    /// One query; a workspace's members fit in memory at this size.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn members(&self, workspace: Uuid) -> Result<Vec<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT principal_id FROM directory.members
+             WHERE workspace_id = $1 AND status = 'active'
+             ORDER BY principal_id",
+            workspace
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// Every workspace (not deleted) and its kind, oldest first: for
+    /// one-off steps over all of them (`kizuna migrate`'s backfills).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn kinds(&self) -> Result<Vec<(Uuid, Kind)>, Error> {
+        Ok(sqlx::query!(
+            "SELECT id, kind FROM directory.workspaces WHERE deleted_at IS NULL ORDER BY id"
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|r| (r.id, Kind::from_db(&r.kind)))
+        .collect())
     }
 
     /// The directory's relationships in `workspace` (its owner and active

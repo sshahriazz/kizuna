@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                      (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                      (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n               FROM directory.members m\n               JOIN directory.workspaces w ON w.id = m.workspace_id\n               WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL\n               ORDER BY m.joined_at, w.id",
+  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                      (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                      w.settings ->> 'visibility' AS visibility,\n                      w.settings ->> 'channel_list' AS channel_list,\n                      (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n               FROM directory.members m\n               JOIN directory.workspaces w ON w.id = m.workspace_id\n               WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL\n               ORDER BY m.joined_at, w.id",
   "describe": {
     "columns": [
       {
@@ -77,12 +77,24 @@
       },
       {
         "ordinal": 7,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "channel_list",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "joined_ms!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -102,8 +114,10 @@
       false,
       null,
       null,
+      null,
+      null,
       null
     ]
   },
-  "hash": "c9425dcdd90b01f4e2ffd495fe5a8b6b0a3393738750700824b702a661b16f2f"
+  "hash": "243fcbcc824c78e4fbef7b7867156657ac5f0807bad3e13df3bbda043654fcf5"
 }
