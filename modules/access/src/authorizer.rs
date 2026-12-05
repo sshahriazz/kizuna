@@ -3,19 +3,32 @@
 //! (principal, workspace or channel), so sending, typing and reading never
 //! call SpiceDB.
 //!
+//! - **Watch keeps decisions** (docs/02 §12.6, owner decision 2026-12-06).
+//!   Every change moves an epoch in the decision's key (`Live`): a commit
+//!   here, the relay applying it, a Watch event (from any node, the
+//!   reconcile, the rebuild), and a relationship's end (SpiceDB stops
+//!   counting it without an event; `Live::ends_at`). So a cached decision
+//!   whose key still matches is right as of the last time Watch reached a
+//!   checkpoint, and it is used without asking SpiceDB again while Watch
+//!   keeps reaching them, up to [`CacheConfig::settled`] (10 min) as a
+//!   safety net. Re-asking every decision every 30 s instead sent SpiceDB
+//!   ~370 checks a second at 5,000 connections (6.1's CI load test), more
+//!   than it could answer there, and far more than the 0.3 CPU it has on
+//!   the Dokploy server.
+//! - When Watch goes quiet (the stream dropped or stalled; or SpiceDB's
+//!   in-memory datastore, which sends no checkpoints while idle), a
+//!   decision is fresh for [`CacheConfig::fresh`] (30 s) after it was last
+//!   known right, as before.
+//! - Freshness is shortened by up to a fifth, spread by key, so decisions
+//!   filled together don't expire together; and one used in the last
+//!   quarter of its freshness is refreshed in the background while the
+//!   cached answer still serves, so a busy decision never expires in the
+//!   request path (6.1: expiries in step sent SpiceDB bursts that took p99
+//!   to ~500 ms).
 //! - A revocation committed here but not yet in SpiceDB denies at once
-//!   ([`crate::live`]).
-//! - A cached decision is used while fresh; after that SpiceDB is asked
-//!   again (at least as fresh as the last change applied there). Each
-//!   decision's freshness is shortened by up to a fifth, spread by its key,
-//!   so decisions filled together (a burst of subscribes) don't all expire
-//!   together; and one used in the last quarter of its freshness is
-//!   refreshed in the background while the cached answer still serves, so a
-//!   busy decision never expires in the request path (6.1: at 5,000
-//!   connections, expiries in step sent SpiceDB bursts that took p99 to
-//!   ~500 ms).
-//! - **Fail closed:** if SpiceDB can't answer, a cached decision younger
-//!   than the maximum age still serves; anything else is denied. While
+//!   (`live`).
+//! - **Fail closed:** if SpiceDB can't answer, a cached decision last known
+//!   right within the maximum age still serves; anything else is denied. While
 //!   SpiceDB is failing (a call failed in the last [`DEGRADED_FOR`] and none
 //!   has answered since), such a decision serves at once, refreshed in the
 //!   background, instead of each request waiting for the call to fail
@@ -30,9 +43,6 @@
 //!   The failures are logged at most once per [`LOG_EVERY`], with a count
 //!   (that test logged 800,000 lines, one per check, on the server's one
 //!   CPU); the decisions' sources are counted in the metrics.
-//! - Any change in the workspace (a commit here, the relay applying it, a
-//!   Watch event, the reconcile) moves its epoch, part of the cache key, so
-//!   no decision from before a change is used after it.
 
 use std::collections::HashSet;
 use std::hash::{Hash as _, Hasher as _};
@@ -57,10 +67,15 @@ pub const LOG_EVERY: Duration = Duration::from_secs(10);
 /// How long decisions are kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CacheConfig {
-    /// Used without asking SpiceDB for this long. It also bounds how long a
-    /// share or role with an end outlives it here (SpiceDB ends it on time).
+    /// Used without asking SpiceDB for this long after Watch last caught up
+    /// (or after it was asked, if later): so while Watch keeps up a decision
+    /// lasts, and once it goes quiet this is how long it's trusted.
     pub fresh: Duration,
-    /// Served while SpiceDB can't answer, up to this age; then denied.
+    /// Asked again after this long however well Watch keeps up: a safety
+    /// net, not how changes arrive (owner decision 2026-12-06).
+    pub settled: Duration,
+    /// Served while SpiceDB can't answer, up to this long after it was last
+    /// known right; then denied.
     pub max_age: Duration,
     /// Decisions kept (least recently used go first).
     pub capacity: u64,
@@ -70,6 +85,7 @@ impl Default for CacheConfig {
     fn default() -> Self {
         Self {
             fresh: Duration::from_secs(30),
+            settled: Duration::from_secs(600),
             max_age: Duration::from_secs(300),
             capacity: 100_000,
         }
@@ -160,16 +176,17 @@ struct Key {
 #[derive(Debug, Clone, Copy)]
 struct Entry {
     allowed: u16,
+    /// When SpiceDB was asked.
     at: Instant,
-    /// This decision's freshness: [`CacheConfig::fresh`] less its spread.
-    fresh_for: Duration,
 }
 
-impl Entry {
-    /// Used without asking, and old enough to be refreshed ahead of time.
-    fn refresh_due(&self) -> bool {
-        self.at.elapsed() >= self.fresh_for.mul_f64(0.75)
-    }
+/// How a cached decision stands now.
+#[derive(Debug, Clone, Copy)]
+struct Standing {
+    /// Since it was last known right: asked, or Watch caught up since.
+    age: Duration,
+    /// Since SpiceDB was asked.
+    asked: Duration,
 }
 
 /// Answers permission questions; cheap to clone.
@@ -218,7 +235,9 @@ impl Authorizer {
             live,
             cache: Cache::builder()
                 .max_capacity(config.capacity)
-                .time_to_live(config.max_age)
+                // Kept while it may still serve: fresh up to `settled` since
+                // asked, then stale up to `max_age` since last known right.
+                .time_to_live(config.settled.max(config.fresh) + config.max_age)
                 .build(),
             refresh_failed: Cache::builder()
                 .max_capacity(config.capacity)
@@ -280,15 +299,50 @@ impl Authorizer {
                 .contains(key)
     }
 
-    /// `key`'s freshness: [`CacheConfig::fresh`] shortened by 0–20 %,
-    /// always the same for the same key.
-    fn fresh_for(&self, key: &Key) -> Duration {
+    /// `key`'s spread: 0–20 %, always the same for the same key, so
+    /// decisions filled together don't expire together.
+    fn spread(key: &Key) -> f64 {
         // A fixed-seed hasher: the same key always gets the same spread.
         let mut h = std::hash::DefaultHasher::new();
         key.principal.hash(&mut h);
         key.resource.hash(&mut h);
-        let spread = (h.finish() % 1000) as f64 / 1000.0 * 0.2;
-        self.config.fresh.mul_f64(1.0 - spread)
+        (h.finish() % 1000) as f64 / 1000.0 * 0.2
+    }
+
+    /// `key`'s freshness: [`CacheConfig::fresh`] less its spread.
+    fn fresh_for(&self, key: &Key) -> Duration {
+        self.config.fresh.mul_f64(1.0 - Self::spread(key))
+    }
+
+    /// `key`'s safety net: [`CacheConfig::settled`] less its spread.
+    fn settled_for(&self, key: &Key) -> Duration {
+        self.config.settled.mul_f64(1.0 - Self::spread(key))
+    }
+
+    /// How `e` stands now. A decision is still right when Watch reaches a
+    /// checkpoint after it was asked: any change since would have moved its
+    /// epochs, and so its key (and an end moves them too, `Live`).
+    fn standing(&self, e: &Entry) -> Standing {
+        let known_right = self
+            .live
+            .caught_up_at()
+            .filter(|at| *at > e.at)
+            .unwrap_or(e.at);
+        Standing {
+            age: known_right.elapsed(),
+            asked: e.at.elapsed(),
+        }
+    }
+
+    /// Used without asking SpiceDB.
+    fn is_fresh(&self, key: &Key, st: Standing) -> bool {
+        st.age < self.fresh_for(key) && st.asked < self.settled_for(key)
+    }
+
+    /// Fresh, and late enough in it to be refreshed ahead of time.
+    fn refresh_due(&self, key: &Key, st: Standing) -> bool {
+        st.age >= self.fresh_for(key).mul_f64(0.75)
+            || st.asked >= self.settled_for(key).mul_f64(0.75)
     }
 
     /// Asks SpiceDB again for `key` in the background, unless that is
@@ -330,15 +384,7 @@ impl Authorizer {
                 && !this.live.revoked(aggregate, key.principal)
                 && this.live.epochs(aggregate) == (key.everything, key.epoch)
             {
-                let fresh_for = this.fresh_for(&key);
-                this.cache.insert(
-                    key,
-                    Entry {
-                        allowed,
-                        at: asked,
-                        fresh_for,
-                    },
-                );
+                this.cache.insert(key, Entry { allowed, at: asked });
             }
             this.refreshing
                 .lock()
@@ -380,10 +426,12 @@ impl Authorizer {
             epoch,
         };
         let cached = self.cache.get(&key);
+        let standing = cached.as_ref().map(|e| self.standing(e));
         if let Some(e) = cached
-            && e.at.elapsed() < e.fresh_for
+            && let Some(st) = standing
+            && self.is_fresh(&key, st)
         {
-            if e.refresh_due() {
+            if self.refresh_due(&key, st) {
                 self.refresh_later(key);
             }
             return Decision {
@@ -395,7 +443,7 @@ impl Authorizer {
         // or just failed: a decision under the maximum age serves now (as it
         // would once a call failed), and one refresh tries again.
         if let Some(e) = cached
-            && e.at.elapsed() < self.config.max_age
+            && standing.is_some_and(|st| st.age < self.config.max_age)
             && (self.degraded() || self.refresh_pending(&key))
         {
             self.refresh_later(key);
@@ -419,15 +467,7 @@ impl Authorizer {
                 if self.live.revoked(aggregate, principal) {
                     return revoked;
                 }
-                let fresh_for = self.fresh_for(&key);
-                self.cache.insert(
-                    key,
-                    Entry {
-                        allowed,
-                        at: asked,
-                        fresh_for,
-                    },
-                );
+                self.cache.insert(key, Entry { allowed, at: asked });
                 Decision {
                     allowed,
                     source: Source::SpiceDb,
@@ -436,7 +476,7 @@ impl Authorizer {
             Err(e) => {
                 self.failed(&e);
                 match cached {
-                    Some(e) if e.at.elapsed() < self.config.max_age => Decision {
+                    Some(e) if self.standing(&e).age < self.config.max_age => Decision {
                         allowed: e.allowed,
                         source: Source::Stale,
                     },
@@ -721,6 +761,107 @@ mod tests {
 
         tokio::time::sleep(Duration::from_millis(450)).await;
         assert_eq!(a.decide(who, mine).await.source, Source::Cache, "refreshed");
+    }
+
+    fn with(config: CacheConfig) -> (Authorizer, Arc<Counting>) {
+        let checker = Arc::new(Counting::default());
+        let live = Arc::new(Live::default());
+        live.seed(&[]);
+        (Authorizer::new(checker.clone(), live, config), checker)
+    }
+
+    #[tokio::test]
+    async fn while_watch_keeps_up_a_decision_lasts_until_the_safety_net() {
+        let (a, checker) = with(CacheConfig {
+            fresh: Duration::from_millis(100),
+            settled: Duration::from_millis(600),
+            ..CacheConfig::default()
+        });
+        let (who, ws) = (Uuid::now_v7(), Resource::Workspace(Uuid::now_v7()));
+        assert_eq!(a.decide(who, ws).await.source, Source::SpiceDb);
+        // Watch reaches a checkpoint every 50 ms; three times the freshness
+        // later the decision is still used without asking.
+        for _ in 0..6 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            a.live.caught_up();
+            assert_eq!(a.decide(who, ws).await.source, Source::Cache);
+        }
+        assert_eq!(checker.0.load(Ordering::SeqCst), 1, "not asked again");
+        // Near the safety net it's asked again ahead of time, never in the way.
+        for _ in 0..8 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            a.live.caught_up();
+            assert_eq!(a.decide(who, ws).await.source, Source::Cache);
+        }
+        assert!(
+            checker.0.load(Ordering::SeqCst) >= 2,
+            "refreshed by the safety net"
+        );
+    }
+
+    #[tokio::test]
+    async fn once_watch_goes_quiet_freshness_counts_from_its_last_checkpoint() {
+        let (a, checker) = with(CacheConfig {
+            fresh: Duration::from_millis(200),
+            ..CacheConfig::default()
+        });
+        let (who, ws) = (Uuid::now_v7(), Resource::Workspace(Uuid::now_v7()));
+        assert_eq!(a.decide(who, ws).await.source, Source::SpiceDb);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        a.live.caught_up(); // the last word from Watch
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        // Past freshness since asked, not since Watch's last checkpoint.
+        assert_eq!(a.decide(who, ws).await.source, Source::Cache);
+        tokio::time::sleep(Duration::from_millis(220)).await;
+        assert_eq!(
+            a.decide(who, ws).await.source,
+            Source::SpiceDb,
+            "asked again"
+        );
+        assert_eq!(checker.0.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_checkpoint_from_before_a_decision_doesn_t_extend_it() {
+        let (a, _) = with(CacheConfig {
+            fresh: Duration::from_millis(100),
+            ..CacheConfig::default()
+        });
+        a.live.caught_up();
+        let (who, ws) = (Uuid::now_v7(), Resource::Workspace(Uuid::now_v7()));
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(a.decide(who, ws).await.source, Source::SpiceDb);
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        assert_eq!(a.decide(who, ws).await.source, Source::SpiceDb);
+    }
+
+    #[tokio::test]
+    async fn an_end_drops_the_decisions_of_its_workspace_only() {
+        let (a, checker) = with(CacheConfig::default());
+        let (who, ws, other) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let (ws, other) = (Resource::Workspace(ws), Resource::Workspace(other));
+        for r in [ws, other] {
+            assert_eq!(a.decide(who, r).await.source, Source::SpiceDb);
+            assert_eq!(a.decide(who, r).await.source, Source::Cache);
+        }
+        // A relationship in `ws` ended just over END_MARGIN ago.
+        let margin = i64::try_from(crate::live::END_MARGIN.as_millis()).unwrap();
+        a.live
+            .ends_at(Some(ws.aggregate()), crate::live::now_ms() - margin - 10);
+        assert_eq!(
+            a.decide(who, ws).await.source,
+            Source::SpiceDb,
+            "asked again"
+        );
+        assert_eq!(
+            a.decide(who, other).await.source,
+            Source::Cache,
+            "untouched"
+        );
+        assert_eq!(checker.0.load(Ordering::SeqCst), 3);
+        // One that can't be placed ends: everything is asked again.
+        a.live.ends_at(None, crate::live::now_ms() - margin - 10);
+        assert_eq!(a.decide(who, other).await.source, Source::SpiceDb);
     }
 
     #[tokio::test]

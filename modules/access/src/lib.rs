@@ -39,7 +39,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub use authorizer::{Authorizer, CacheConfig, Decision, Source};
-pub use live::{Pending, Scope};
+pub use live::{END_MARGIN, Pending, SETTLE, Scope};
 pub use metrics::METRICS;
 pub use outbox::{Change, Op};
 pub use reconcile::{FactSource, Facts, NoFacts, Reconciler, Report};

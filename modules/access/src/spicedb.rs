@@ -54,6 +54,22 @@ fn minimize_latency() -> spicedb::Consistency {
     }
 }
 
+/// SpiceDB unreachable, overloaded or failing, rather than answering.
+fn is_outage(s: &tonic::Status) -> bool {
+    use tonic::Code;
+    matches!(
+        s.code(),
+        Code::Unavailable
+            | Code::DeadlineExceeded
+            | Code::Unknown
+            | Code::Internal
+            | Code::ResourceExhausted
+            | Code::Aborted
+            | Code::Cancelled
+            | Code::DataLoss
+    )
+}
+
 fn status(s: &tonic::Status) -> String {
     format!("{:?}: {}", s.code(), s.message())
 }
@@ -91,6 +107,11 @@ impl SpiceDb {
         &self.clients
     }
 
+    /// One call through the breaker. Only SpiceDB being unreachable or
+    /// failing counts against it; a refusal (no schema yet, an invalid
+    /// request, a wrong key) is an answer. Counting refusals once kept the
+    /// breaker open on a SpiceDB without its schema, so the rebuild's own
+    /// `write_schema` was refused too (2026-12-06 restore drill).
     async fn call<T, F>(&self, name: &'static str, call: F) -> Result<T, String>
     where
         F: Future<Output = Result<T, tonic::Status>>,
@@ -98,9 +119,16 @@ impl SpiceDb {
         let started = Instant::now();
         let answer = self
             .breaker
-            .call(async { call.await.map_err(|s| status(&s)) })
+            .call(async {
+                match call.await {
+                    Ok(v) => Ok(Ok(v)),
+                    Err(s) if is_outage(&s) => Err(status(&s)),
+                    Err(s) => Ok(Err(status(&s))),
+                }
+            })
             .await
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string())
+            .and_then(|answered| answered);
         metrics::spicedb_call(name, started.elapsed());
         answer
     }

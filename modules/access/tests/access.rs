@@ -586,6 +586,7 @@ async fn spicedb_down_cached_decisions_serve_and_the_rest_is_denied() {
     // Always ask SpiceDB; serve the cache only when it can't answer.
     let cache = CacheConfig {
         fresh: Duration::ZERO,
+        settled: Duration::ZERO,
         max_age: Duration::from_secs(60),
         capacity: 1_000,
     };
@@ -866,5 +867,228 @@ async fn only_other_modules_facts_go_through_write_facts() {
         access.store().write_facts(ws, &[Change::touch(own)]).await,
         Err(kizuna_module_access::Error::Invalid(_))
     ));
+    world.finish().await;
+}
+
+/// Steps `watcher` until `done`, up to 10 s.
+async fn watch_until(
+    watcher: &mut kizuna_module_access::Watcher,
+    what: &str,
+    mut done: impl AsyncFnMut() -> bool,
+) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let _ = tokio::time::timeout(Duration::from_millis(300), watcher.step()).await;
+        if done().await {
+            return;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "never: {what}");
+    }
+}
+
+#[tokio::test]
+async fn a_change_drops_the_decisions_of_its_workspace_only() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let cache = CacheConfig {
+        fresh: Duration::from_secs(600),
+        ..CacheConfig::default()
+    };
+    let here = world.access("places", cache).await;
+    let there = world.access("places", cache).await;
+    let (w1, w2) = (workspace(&there).await, workspace(&there).await);
+    relay_all(&there).await;
+    let mut watcher = here.watcher();
+    let _ = tokio::time::timeout(Duration::from_secs(2), watcher.step()).await; // opens
+    let a = here.authorizer();
+    let elsewhere = [Resource::Workspace(w2.id), channel(&w2, w2.general)];
+    for r in elsewhere {
+        a.decide(w2.omar, r).await;
+        assert_eq!(a.decide(w2.omar, r).await.source, Source::Cache);
+    }
+    assert!(
+        !a.decide(w1.omar, Resource::Workspace(w1.id))
+            .await
+            .can(Capability::BanMembers)
+    );
+
+    // A role's change (Omar becomes a moderator in w1): only w1's decisions go.
+    there
+        .store()
+        .assign_role(w1.id, w1.omar, w1.moderator, None, Some(w1.olu))
+        .await
+        .unwrap();
+    relay_all(&there).await;
+    watch_until(
+        &mut watcher,
+        "the role change reached this node",
+        async || {
+            a.decide(w1.omar, Resource::Workspace(w1.id))
+                .await
+                .can(Capability::BanMembers)
+        },
+    )
+    .await;
+    for r in elsewhere {
+        assert_eq!(
+            a.decide(w2.omar, r).await.source,
+            Source::Cache,
+            "w2 untouched"
+        );
+    }
+
+    // A channel's change (Omar may see w1's private channel): the same.
+    assert!(
+        !a.decide(w1.omar, channel(&w1, w1.private))
+            .await
+            .allows(ChannelPermission::View)
+    );
+    there
+        .store()
+        .set_access(
+            w1.id,
+            w1.private,
+            Rule::Viewer,
+            Who::Person(w1.omar),
+            None,
+            Some(w1.olu),
+        )
+        .await
+        .unwrap();
+    relay_all(&there).await;
+    watch_until(
+        &mut watcher,
+        "the channel change reached this node",
+        async || {
+            a.decide(w1.omar, channel(&w1, w1.private))
+                .await
+                .allows(ChannelPermission::View)
+        },
+    )
+    .await;
+    for r in elsewhere {
+        assert_eq!(
+            a.decide(w2.omar, r).await.source,
+            Source::Cache,
+            "w2 untouched"
+        );
+    }
+    world.finish().await;
+}
+
+/// SpiceDB stops counting a relationship at its end without telling Watch:
+/// the decisions there are asked again then, whether the end was stored
+/// before Watch opened (loaded) or arrived through it.
+#[tokio::test]
+async fn an_end_drops_the_decisions_there_without_any_watch_event() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let cache = CacheConfig {
+        fresh: Duration::from_secs(600),
+        ..CacheConfig::default()
+    };
+    // Changes are made on one node; this one hears of them only through Watch.
+    let there = world.access("ends", cache).await;
+    let here = world.access("ends", cache).await;
+    let w = workspace(&there).await;
+    let store = there.store();
+    let a = here.authorizer();
+    let ws = Resource::Workspace(w.id);
+    // Omar moderates until shortly, stored before Watch opens.
+    let omar_until = now_ms() + 4_000;
+    store
+        .assign_role(w.id, w.omar, w.moderator, Some(omar_until), Some(w.olu))
+        .await
+        .unwrap();
+    relay_all(&there).await;
+    let mut watcher = here.watcher();
+    let _ = tokio::time::timeout(Duration::from_secs(2), watcher.step()).await; // saves where to start
+
+    // Waits until Watch has passed on a change in `w`: Olu's cached decision
+    // there is dropped (so Watch is open, and the stored ends are loaded).
+    let olu_dropped = async |watcher: &mut kizuna_module_access::Watcher, what: &str| {
+        assert_eq!(a.decide(w.olu, ws).await.source, Source::Cache);
+        watch_until(watcher, what, async || {
+            a.decide(w.olu, ws).await.source == Source::SpiceDb
+        })
+        .await;
+    };
+    a.decide(w.olu, ws).await;
+    // In-memory SpiceDB answers a Watch only with a change: make one in `w`.
+    store
+        .set_access(
+            w.id,
+            w.private,
+            Rule::Viewer,
+            Who::Person(w.ana),
+            None,
+            Some(w.olu),
+        )
+        .await
+        .unwrap();
+    relay_all(&there).await;
+    olu_dropped(&mut watcher, "Watch passed on the first change").await;
+
+    // Ana moderates until shortly, through Watch.
+    let ana_until = now_ms() + 2_000;
+    store
+        .assign_role(w.id, w.ana, w.moderator, Some(ana_until), Some(w.olu))
+        .await
+        .unwrap();
+    relay_all(&there).await;
+    olu_dropped(&mut watcher, "Watch passed on Ana's role").await;
+
+    // Both are moderators, cached; nothing changes from here on.
+    for who in [w.ana, w.omar] {
+        assert!(a.decide(who, ws).await.can(Capability::BanMembers));
+        assert_eq!(a.decide(who, ws).await.source, Source::Cache);
+    }
+    // Past both ends (and END_MARGIN) both are asked again, and they're
+    // no longer moderators; without the ends they'd be cached for 10 min.
+    let margin = i64::try_from(kizuna_module_access::END_MARGIN.as_millis()).unwrap();
+    while now_ms() < omar_until.max(ana_until) + margin + 100 {
+        let _ = tokio::time::timeout(Duration::from_millis(300), watcher.step()).await;
+    }
+    for who in [w.ana, w.omar] {
+        let d = a.decide(who, ws).await;
+        assert_eq!(d.source, Source::SpiceDb, "asked again at the end");
+        assert!(!d.can(Capability::BanMembers), "no longer a moderator");
+    }
+    world.finish().await;
+}
+
+/// The 2026-12-06 restore drill: on a SpiceDB without its schema every
+/// call is refused ("object definition not found"). Those refusals mustn't
+/// open the breaker, or the rebuild's own schema load is refused too.
+#[tokio::test]
+async fn refusals_don_t_open_the_breaker_so_a_rebuild_can_load_the_schema() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let clients = kizuna_contract_authz::Clients::new(
+        world.endpoint.clone(),
+        kizuna_contract_authz::Bearer::new("no-schema").unwrap(),
+    );
+    // As the server's (apps/kizuna/src/authz.rs).
+    let breaker = world.kernel.breaker(
+        "spicedb",
+        BreakerConfig {
+            failures_to_open: 3,
+            open_for: Duration::from_secs(1),
+            call_timeout: Duration::from_millis(500),
+        },
+    );
+    let spicedb = SpiceDb::new(clients, breaker);
+    for _ in 0..10 {
+        let refused = spicedb.revision().await.expect_err("no schema yet");
+        assert!(
+            !refused.contains("breaker"),
+            "refused by SpiceDB, not the breaker: {refused}"
+        );
+    }
+    spicedb.write_schema().await.expect("the schema loads");
+    spicedb.revision().await.expect("answers now");
     world.finish().await;
 }

@@ -63,6 +63,7 @@ jobs:
       RATE: ${{ inputs.rate || 200 }}
       DURATION: ${{ inputs.duration || 60 }}
       SPICEDB_IMAGE: authzed/spicedb:v1.57.1 # as deploy/dokploy/kizuna-authz.compose.yml
+      SPICEDB_POSTGRES_IMAGE: postgres:18.7-alpine # its own Postgres, as there
       OPENBAO_IMAGE: openbao/openbao:2.7.3 # as deploy/dokploy/kizuna-vault.compose.yml
       LOADGEN_DATABASE_URL: postgres://postgres@127.0.0.1:5432/kizuna_loadgen
       # config/kizuna.loadgen.toml; the services it names but doesn't use
@@ -85,10 +86,32 @@ jobs:
           echo "::add-mask::$key"; echo "::add-mask::$root"
           echo "LOADGEN_SPICEDB_KEY=$key" >>"$GITHUB_ENV"
           echo "BAO_TOKEN=$root" >>"$GITHUB_ENV"
-      - name: SpiceDB (in memory)
+      # SpiceDB on its own Postgres, configured as deploy/dokploy/kizuna-authz.compose.yml
+      # (pools, caches; not its CPU limits: the budget is kizuna's). Not the
+      # in-memory datastore: it sends no Watch checkpoints while nothing
+      # changes, and the server keeps permission decisions on those
+      # (modules/access/src/authorizer.rs), as it does on the real node.
+      - name: SpiceDB on its own Postgres
         run: |
-          docker run -d --name spicedb --network host "$SPICEDB_IMAGE" serve \
-            --grpc-preshared-key "$LOADGEN_SPICEDB_KEY" --datastore-engine memory \
+          docker run -d --name spicedb-postgres --network host \
+            -e POSTGRES_USER=spicedb -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=spicedb \
+            "$SPICEDB_POSTGRES_IMAGE" -p 5433 -c listen_addresses=127.0.0.1 \
+            -c track_commit_timestamp=on -c shared_buffers=32MB -c max_connections=16
+          for _ in $(seq 60); do
+            docker exec spicedb-postgres pg_isready -h 127.0.0.1 -p 5433 -U spicedb -d spicedb && break
+            sleep 1
+          done
+          uri="postgres://spicedb@127.0.0.1:5433/spicedb?sslmode=disable"
+          docker run --rm --network host "$SPICEDB_IMAGE" datastore migrate head \
+            --datastore-engine postgres --datastore-conn-uri "$uri"
+          docker run -d --name spicedb --network host \
+            -e SPICEDB_DISPATCH_CACHE_MAX_COST=32MiB -e SPICEDB_NS_CACHE_MAX_COST=16MiB \
+            -e SPICEDB_DATASTORE_CONN_POOL_READ_MAX_OPEN=4 -e SPICEDB_DATASTORE_CONN_POOL_READ_MIN_OPEN=1 \
+            -e SPICEDB_DATASTORE_CONN_POOL_WRITE_MAX_OPEN=2 -e SPICEDB_DATASTORE_CONN_POOL_WRITE_MIN_OPEN=1 \
+            -e GOMEMLIMIT=200MiB \
+            "$SPICEDB_IMAGE" serve \
+            --grpc-preshared-key "$LOADGEN_SPICEDB_KEY" --datastore-engine postgres \
+            --datastore-conn-uri "$uri" --dispatch-cluster-enabled=false --http-enabled=false \
             --grpc-addr 127.0.0.1:50061 --metrics-enabled=false --telemetry-endpoint=
       # The image's entrypoint (v2.7.3, .release/docker/docker-entrypoint.sh)
       # turns `server` into `bao server -dev-root-token-id="$BAO_DEV_ROOT_TOKEN_ID"
@@ -165,7 +188,7 @@ jobs:
         if: always()
         run: |
           mkdir -p target/loadgen
-          for c in kizuna spicedb openbao; do docker logs "$c" >"target/loadgen/$c.log" 2>&1 || true; done
+          for c in kizuna spicedb spicedb-postgres openbao; do docker logs "$c" >"target/loadgen/$c.log" 2>&1 || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

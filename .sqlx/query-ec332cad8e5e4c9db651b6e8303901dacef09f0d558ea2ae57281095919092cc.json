@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT workspace_id AS \"aggregate!\", (extract(epoch FROM until) * 1000)::bigint AS \"end_ms!\"\n                 FROM access.member_roles WHERE until > now() - interval '20 seconds'\n               UNION ALL\n               SELECT workspace_id, (extract(epoch FROM until) * 1000)::bigint\n                 FROM access.workspace_grants WHERE until > now() - interval '20 seconds'\n               UNION ALL\n               SELECT workspace_id, (extract(epoch FROM until) * 1000)::bigint\n                 FROM access.channel_access WHERE until > now() - interval '20 seconds'\n               UNION ALL\n               SELECT workspace_id, (extract(epoch FROM upper(during)) * 1000)::bigint\n                 FROM access.timeouts WHERE upper(during) > now() - interval '20 seconds'\n               UNION ALL\n               SELECT workspace_id, (extract(epoch FROM upper(during)) * 1000)::bigint\n                 FROM access.channel_mutes WHERE upper(during) > now() - interval '20 seconds'\n               UNION ALL\n               SELECT workspace_id, (extract(epoch FROM upper(during)) * 1000)::bigint\n                 FROM access.bans WHERE upper(during) > now() - interval '20 seconds'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "aggregate!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "end_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "ec332cad8e5e4c9db651b6e8303901dacef09f0d558ea2ae57281095919092cc"
+}

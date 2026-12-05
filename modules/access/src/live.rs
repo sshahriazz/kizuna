@@ -9,16 +9,42 @@
 //!   unreachable, so a check that was answered before a change can never be
 //!   cached after it;
 //! - the **ZedToken** of each aggregate's last applied change, for
-//!   `at_least_as_fresh` reads (step 4).
+//!   `at_least_as_fresh` reads (step 4);
+//! - when **Watch last said it had passed on every change** (a checkpoint):
+//!   a cached decision whose epochs haven't moved is still right as of
+//!   then, so while Watch keeps up decisions are kept without asking again
+//!   ([`crate::Authorizer`]);
+//! - **when relationships end**: SpiceDB stops counting a relationship at
+//!   its end without any Watch event, so each end moves its aggregate's
+//!   epoch here, [`END_MARGIN`] after it and once more [`SETTLE`] after it
+//!   (2026-12-06, `contracts/authz/tests/spicedb.rs`: SpiceDB stopped
+//!   counting one 16–37 ms after its end, in memory and on Postgres).
 //!
 //! Plain data under a mutex that is never held across an `.await`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::Notify;
 use uuid::Uuid;
+
+/// How long after a relationship's end its aggregate's decisions are
+/// dropped (clocks: this node's and SpiceDB's may differ a little).
+pub const END_MARGIN: Duration = Duration::from_secs(1);
+
+/// They are dropped once more this long after the end, in case SpiceDB
+/// still answered from before it (its revisions are quantized, 5 s by
+/// default).
+pub const SETTLE: Duration = Duration::from_secs(15);
+
+/// Milliseconds since the Unix epoch, now.
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
 
 /// Who a revocation affects in its aggregate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +73,31 @@ struct Inner {
     /// The newest revision Watch reported, for aggregates with no token of
     /// their own since.
     newest: Option<String>,
+    /// When Watch last reached a checkpoint (every change up to then seen).
+    caught_up: Option<Instant>,
+    /// When (ms since the epoch) the decisions of an aggregate are dropped
+    /// because a relationship there ends; `None`: everywhere.
+    ends: HashMap<Option<Uuid>, BTreeSet<i64>>,
+}
+
+impl Inner {
+    /// Moves the epochs whose ends have come by `now_ms`.
+    fn pass_ends(&mut self, scope: Option<Uuid>, now_ms: i64) {
+        let Some(marks) = self.ends.get_mut(&scope) else {
+            return;
+        };
+        if marks.first().is_none_or(|first| *first > now_ms) {
+            return;
+        }
+        *marks = marks.split_off(&(now_ms + 1));
+        if marks.is_empty() {
+            self.ends.remove(&scope);
+        }
+        match scope {
+            Some(aggregate) => *self.epochs.entry(aggregate).or_default() += 1,
+            None => self.everything += 1,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -143,10 +194,49 @@ impl Live {
         })
     }
 
-    /// The epochs a decision about `aggregate` is cached under now.
+    /// The epochs a decision about `aggregate` is cached under now (moved
+    /// first by any end that has come).
     pub(crate) fn epochs(&self, aggregate: Uuid) -> (u64, u64) {
-        let s = self.lock();
+        let mut s = self.lock();
+        if !s.ends.is_empty() {
+            let now = now_ms();
+            s.pass_ends(None, now);
+            s.pass_ends(Some(aggregate), now);
+        }
         (s.everything, s.epochs.get(&aggregate).copied().unwrap_or(0))
+    }
+
+    /// A relationship in `aggregate` (`None`: one whose aggregate isn't
+    /// known) ends at `end_ms`: its decisions are dropped then. Marks
+    /// already past count at the next check (or sweep), then go.
+    pub(crate) fn ends_at(&self, aggregate: Option<Uuid>, end_ms: i64) {
+        let margin = |d: Duration| i64::try_from(d.as_millis()).unwrap_or(i64::MAX);
+        let mut s = self.lock();
+        let marks = s.ends.entry(aggregate).or_default();
+        marks.insert(end_ms.saturating_add(margin(END_MARGIN)));
+        marks.insert(end_ms.saturating_add(margin(SETTLE)));
+    }
+
+    /// Moves every epoch whose end has come, so marks don't wait for a
+    /// check there (the Watch loop calls it).
+    pub(crate) fn pass_all_ends(&self) {
+        let now = now_ms();
+        let mut s = self.lock();
+        let scopes: Vec<Option<Uuid>> = s.ends.keys().copied().collect();
+        for scope in scopes {
+            s.pass_ends(scope, now);
+        }
+    }
+
+    /// Watch reached a checkpoint now: nothing changed up to here that it
+    /// hasn't passed on.
+    pub(crate) fn caught_up(&self) {
+        self.lock().caught_up = Some(Instant::now());
+    }
+
+    /// When Watch last reached a checkpoint.
+    pub(crate) fn caught_up_at(&self) -> Option<Instant> {
+        self.lock().caught_up
     }
 
     /// SpiceDB's revision after `aggregate`'s last applied change.
@@ -159,6 +249,47 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_end_moves_its_aggregate_s_epoch_at_each_mark_then_is_forgotten() {
+        let live = Live::default();
+        let (ws, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let margin = i64::try_from(END_MARGIN.as_millis()).unwrap();
+        let settle = i64::try_from(SETTLE.as_millis()).unwrap();
+        let (before, other_before) = (live.epochs(ws), live.epochs(other));
+        // Its first mark has passed; its second hasn't.
+        live.ends_at(Some(ws), now_ms() - margin - 10);
+        let after = live.epochs(ws);
+        assert_ne!(after, before, "moved at the first mark");
+        assert_eq!(live.epochs(ws), after, "once");
+        assert_eq!(live.epochs(other), other_before, "only there");
+        assert_eq!(
+            live.lock().ends[&Some(ws)].len(),
+            1,
+            "the second mark waits"
+        );
+        // Both marks passed: moved once, then nothing is kept.
+        live.ends_at(Some(other), now_ms() - settle - 10);
+        assert_ne!(live.epochs(other), other_before, "moved");
+        assert!(
+            !live.lock().ends.contains_key(&Some(other)),
+            "nothing to wait for"
+        );
+        live.lock().ends.insert(Some(ws), [now_ms() - 1].into());
+        live.pass_all_ends();
+        assert_ne!(live.epochs(ws), after, "moved by the sweep");
+        assert!(live.lock().ends.is_empty());
+    }
+
+    #[test]
+    fn an_end_that_can_t_be_placed_moves_everything() {
+        let live = Live::default();
+        let ws = Uuid::now_v7();
+        let before = live.epochs(ws);
+        let margin = i64::try_from(END_MARGIN.as_millis()).unwrap();
+        live.ends_at(None, now_ms() - margin - 10);
+        assert_ne!(live.epochs(ws), before);
+    }
 
     #[test]
     fn a_revocation_denies_until_applied() {

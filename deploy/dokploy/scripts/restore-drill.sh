@@ -112,6 +112,9 @@ created = api("POST", "compose.create", {"name": "kizuna-drill", "appName": app,
 cid = (created.get("compose") or created).get("composeId") if isinstance(created, dict) else None
 if not cid:
     sys.exit("error: compose.create returned no composeId")
+# Dokploy appends a random suffix to the appName it is given; the containers
+# carry the suffixed name, and the lookup by appType matches it exactly.
+app = api("GET", "compose.one", query={"composeId": cid}).get("appName") or app
 result, ok = None, False
 try:
     api("POST", "compose.update", {"composeId": cid, "sourceType": "raw", "composeFile": open(compose_file).read()})
@@ -122,9 +125,24 @@ try:
     check_id = None
     while time.time() < deadline and result is None:
         time.sleep(20)
+        cs = api("GET", "docker.getContainersByAppNameMatch", query={"appName": app, "appType": "docker-compose"})
+        cs = cs if isinstance(cs, list) else []
+        # A service that exited with an error ends the drill now (drill-check
+        # would otherwise wait, never started, until the deadline).
+        dead = [c for c in cs if "drill-check" not in c.get("name", "")
+                and re.match(r"Exited \((?!0\))\d+\)", c.get("status", ""))]
+        if dead:
+            c = dead[0]
+            say(f"{c.get('name')} failed: {c.get('status')}; its last log lines:")
+            logs = api("GET", "compose.readLogs", query={"composeId": cid, "containerId": c.get("containerId"), "tail": 25})
+            text = logs if isinstance(logs, str) else json.dumps(logs)
+            for line in text.replace("\\n", "\n").splitlines():
+                if not re.search(r"secret|password|token|key|cipher", line, re.I):
+                    say("  " + line[:240])
+            result = {"ok": False, "error": f"{c.get('name')} {c.get('status')}"}
+            break
         if not check_id:
-            cs = api("GET", "docker.getContainersByAppNameMatch", query={"appName": app, "appType": "docker-compose"})
-            for c in cs if isinstance(cs, list) else []:
+            for c in cs:
                 if "drill-check" in c.get("name", ""):
                     check_id = c.get("containerId")
             if not check_id:

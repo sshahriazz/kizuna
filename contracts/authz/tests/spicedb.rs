@@ -362,3 +362,152 @@ async fn shares_and_sanctions_end_on_time() {
     assert!(asks.iter().all(|a| a.expected), "both ended");
     assert!(disagreements(&mut c, &asks).await.is_empty());
 }
+
+/// Measures how often Watch says it's caught up while nothing changes
+/// (checkpoints), which `kizuna-module-access` counts on to keep decisions.
+/// A measurement, not a check (it depends on the datastore; 25 s): run it by
+/// hand with `--run-ignored only`. 2026-12-06, v1.57.1: Postgres datastore
+/// every 5.0 s; in memory none (only one right after each change).
+#[tokio::test]
+#[ignore = "a measurement: run by hand"]
+async fn watch_checkpoints_while_nothing_changes() {
+    use kizuna_contract_authz::spicedb::{WatchKind, WatchRequest};
+    let Some(db) = TestSpiceDb::start().await else {
+        return;
+    };
+    let mut c = with_schema(&db, "quiet-watch").await;
+    let started = std::time::Instant::now();
+    // SpiceDB answers the call itself with its first message.
+    let opened = tokio::time::timeout(
+        Duration::from_secs(20),
+        c.watch.watch(WatchRequest {
+            optional_object_types: vec![tuple::WORKSPACE.to_owned()],
+            optional_update_kinds: vec![
+                WatchKind::IncludeRelationshipUpdates as i32,
+                WatchKind::IncludeCheckpoints as i32,
+            ],
+            ..Default::default()
+        }),
+    )
+    .await;
+    let Ok(opened) = opened else {
+        eprintln!("WATCH: no first message within 20 s");
+        return;
+    };
+    eprintln!("WATCH: opened after {} ms", started.elapsed().as_millis());
+    let mut stream = opened.expect("watch opens").into_inner();
+    let mut last = std::time::Instant::now();
+    let mut gaps = Vec::new();
+    while started.elapsed() < Duration::from_secs(25) {
+        match tokio::time::timeout(Duration::from_secs(20), stream.message()).await {
+            Ok(Ok(Some(_))) => {
+                gaps.push(last.elapsed().as_millis());
+                last = std::time::Instant::now();
+            }
+            Ok(other) => panic!("stream ended: {other:?}"),
+            Err(_) => {
+                eprintln!("WATCH: nothing for 20 s");
+                break;
+            }
+        }
+    }
+    eprintln!("WATCH: gaps between messages (ms): {gaps:?}");
+}
+
+/// How long after its end SpiceDB may still count a relationship, read the
+/// way kizuna reads (at least as fresh as the write), with a cached answer
+/// from before the end: `kizuna-module-access` asks again 1 s after an end
+/// (`END_MARGIN`), and once more 15 s after (`SETTLE`). Measured 2026-12-06:
+/// 16 ms in memory, 37 ms on Postgres.
+#[tokio::test]
+async fn an_ended_share_stops_counting_well_within_the_settle_time() {
+    use kizuna_contract_authz::spicedb::{CheckPermissionRequest, Consistency, consistency};
+    let Some(db) = TestSpiceDb::start().await else {
+        return;
+    };
+    let mut c = with_schema(&db, "settle").await;
+    let end = now_ms() + 3_000;
+    let model = Model {
+        workspaces: vec![Workspace {
+            id: "w".into(),
+            owner: "olu".into(),
+            members: ["olu", "lina"].map(String::from).into(),
+            banned: BTreeSet::new(),
+            timed_out: BTreeMap::new(),
+            roles: vec![],
+            grants: vec![],
+        }],
+        channels: vec![Channel {
+            id: "secret".into(),
+            workspace: Some("w".into()),
+            access: vec![(
+                Rule::Viewer,
+                Entry {
+                    subject: Subject::User("lina".into()),
+                    until_ms: Some(end),
+                },
+            )],
+            ..Channel::default()
+        }],
+    };
+    // As kizuna reads: at least as fresh as the write it knows of.
+    let token = c
+        .permissions
+        .write_relationships(WriteRelationshipsRequest {
+            updates: model.tuples().iter().map(tuple::Tuple::touch).collect(),
+            ..Default::default()
+        })
+        .await
+        .expect("writing relationships")
+        .into_inner()
+        .written_at
+        .expect("a token")
+        .token;
+    let views = || {
+        let mut p = c.permissions.clone();
+        let token = token.clone();
+        async move {
+            let r = p
+                .check_permission(CheckPermissionRequest {
+                    consistency: Some(Consistency {
+                        requirement: Some(consistency::Requirement::AtLeastAsFresh(
+                            kizuna_contract_authz::spicedb::ZedToken { token },
+                        )),
+                    }),
+                    resource: Some(object(tuple::CHANNEL, "secret")),
+                    permission: ChannelPermission::View.name().to_owned(),
+                    subject: Some(subject(tuple::USER, "lina", "")),
+                    ..Default::default()
+                })
+                .await
+                .expect("check");
+            r.into_inner().permissionship == Permissionship::HasPermission as i32
+        }
+    };
+    // The latest cached revision may be from before the write: wait until
+    // it counts (so an answer from before the end is cached), then keep
+    // asking past the end.
+    let mut seen = None;
+    while now_ms() < end - 1_000 {
+        if views().await {
+            seen = Some(now_ms());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    seen.expect("the share counts before its end");
+    let mut stopped = None;
+    while now_ms() < end + 15_000 {
+        let allowed = views().await;
+        if !allowed {
+            stopped = Some(now_ms() - end);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let after = stopped.expect("it stops counting within 15 s of its end");
+    assert!(
+        after < 1_000,
+        "within END_MARGIN (1 s) of its end: {after} ms"
+    );
+}
