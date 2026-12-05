@@ -432,6 +432,24 @@ pub fn divider(theme: &Theme) -> Div {
         .bg(theme.colors.border_subtle)
 }
 
+/// A day divider's words, from how many days ago the day was and its
+/// names: "Today", "Yesterday", the weekday within the week ("Monday"),
+/// then the date ("Wednesday, November 18"), with the year when it isn't
+/// this year's ("Friday, March 7, 2025"). A day ahead (a clock running
+/// fast) is today.
+#[must_use]
+pub fn day_label(days_ago: i64, weekday: &str, month: &str, day: u32, year: Option<i32>) -> String {
+    match days_ago {
+        ..=0 => "Today".to_owned(),
+        1 => "Yesterday".to_owned(),
+        2..=6 => weekday.to_owned(),
+        _ => match year {
+            Some(year) => format!("{weekday}, {month} {day}, {year}"),
+            None => format!("{weekday}, {month} {day}"),
+        },
+    }
+}
+
 /// A rule with a Caption label in the middle ("Today", "New messages").
 #[must_use]
 pub fn labelled_divider(

@@ -4,7 +4,8 @@
 #![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
 
 use kizuna_module_messaging::{
-    BODY_FORMAT_PROTO, Kind, Messaging, NewMessage, migrate, pending_migrations,
+    Anchor, BODY_FORMAT_PROTO, Kind, Messaging, NewMessage, PAGE_MAX, Page, migrate,
+    pending_migrations,
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{ConnectOptions as _, Executor as _, PgPool};
@@ -134,7 +135,12 @@ async fn concurrent_posts_to_one_channel_get_dense_ordered_seqs() {
         ),
         (50, 50, 50, Some(ws))
     );
-    let stored = m.since(channel, 0, 100).await.unwrap();
+    let stored = m
+        .page(channel, Anchor::After(0), 100)
+        .await
+        .unwrap()
+        .unwrap()
+        .messages;
     assert_eq!(stored.len(), 50);
     assert!(stored.windows(2).all(|w| w[0].seq + 1 == w[1].seq));
     assert_eq!(head.last_message_id, Some(stored[49].id));
@@ -154,17 +160,188 @@ async fn concurrent_posts_to_one_channel_get_dense_ordered_seqs() {
         (now_ms - stored[0].created_at_ms).abs() < 60_000,
         "from the UUIDv7"
     );
-    assert_eq!(m.since(channel, 48, 100).await.unwrap().len(), 2);
+    db.drop().await;
+}
+
+/// The seqs of a page, and its flags.
+fn shape(p: &Page) -> (Vec<i64>, bool, bool, i64) {
+    (
+        p.messages.iter().map(|m| m.seq).collect(),
+        p.more_before,
+        p.more_after,
+        p.last_seq,
+    )
+}
+
+fn seqs(r: std::ops::RangeInclusive<i64>) -> Vec<i64> {
+    r.collect()
+}
+
+/// Every anchor and edge: an empty channel, exactly one page, one more
+/// than a page, around both ends and the middle, anchors past either end,
+/// an id; the flags say what lies beyond.
+#[tokio::test]
+async fn pages_cover_every_anchor_and_edge() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let m = Messaging::new(db.pool.clone());
+    let ws = Uuid::now_v7();
+    let page = |channel: Uuid, anchor: Anchor, n: usize| {
+        let m = m.clone();
+        async move { m.page(channel, anchor, n).await.unwrap().unwrap() }
+    };
+
+    // Empty: nothing either side, from any anchor.
+    let empty = Uuid::now_v7();
+    for anchor in [
+        Anchor::Latest,
+        Anchor::Before(5),
+        Anchor::After(0),
+        Anchor::Around(3),
+    ] {
+        assert_eq!(
+            shape(&page(empty, anchor, 10).await),
+            (vec![], false, false, 0)
+        );
+    }
     assert_eq!(
-        m.since(channel, 0, 0).await.unwrap().len(),
-        1,
-        "at least one"
+        m.page(empty, Anchor::AroundId(Uuid::now_v7()), 10)
+            .await
+            .unwrap(),
+        None
+    );
+
+    // Exactly one page (10), then one more than a page (11).
+    let ten = Uuid::now_v7();
+    for i in 0..10 {
+        post(&db.pool, ten, ws, format!("{i}").as_bytes()).await;
+    }
+    assert_eq!(
+        shape(&page(ten, Anchor::Latest, 10).await),
+        (seqs(1..=10), false, false, 10)
     );
     assert_eq!(
-        m.since(channel, 0, i64::MAX).await.unwrap().len(),
-        50,
-        "clamped, not refused"
+        shape(&page(ten, Anchor::After(0), 10).await),
+        (seqs(1..=10), false, false, 10)
     );
+    assert_eq!(
+        shape(&page(ten, Anchor::Before(11), 10).await),
+        (seqs(1..=10), false, false, 10)
+    );
+    post(&db.pool, ten, ws, b"10").await;
+    assert_eq!(
+        shape(&page(ten, Anchor::Latest, 10).await),
+        (seqs(2..=11), true, false, 11)
+    );
+    assert_eq!(
+        shape(&page(ten, Anchor::After(0), 10).await),
+        (seqs(1..=10), false, true, 11)
+    );
+    assert_eq!(
+        shape(&page(ten, Anchor::Before(11), 10).await),
+        (seqs(1..=10), false, true, 11)
+    );
+
+    // A longer channel: 100.
+    let ch = Uuid::now_v7();
+    let mut ids = Vec::new();
+    for i in 0..100 {
+        ids.push(post(&db.pool, ch, ws, format!("{i}").as_bytes()).await.0);
+    }
+    assert_eq!(
+        shape(&page(ch, Anchor::Latest, 20).await),
+        (seqs(81..=100), true, false, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Before(81), 20).await),
+        (seqs(61..=80), true, true, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Before(15), 20).await),
+        (seqs(1..=14), false, true, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::After(20), 20).await),
+        (seqs(21..=40), true, true, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::After(90), 20).await),
+        (seqs(91..=100), true, false, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::After(100), 20).await),
+        (vec![], true, false, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Before(1), 20).await),
+        (vec![], false, true, 100)
+    );
+    // Past either end: clamped.
+    assert_eq!(
+        shape(&page(ch, Anchor::Before(i64::MAX), 5).await),
+        (seqs(96..=100), true, false, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::After(-3), 5).await),
+        (seqs(1..=5), false, true, 100)
+    );
+    // Around: half before, the anchor and the rest after; an end gives its
+    // room to the other side.
+    assert_eq!(
+        shape(&page(ch, Anchor::Around(50), 10).await),
+        (seqs(45..=54), true, true, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Around(2), 10).await),
+        (seqs(1..=10), false, true, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Around(1), 10).await),
+        (seqs(1..=10), false, true, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Around(100), 10).await),
+        (seqs(91..=100), true, false, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Around(99), 10).await),
+        (seqs(91..=100), true, false, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Around(500), 10).await),
+        (seqs(91..=100), true, false, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::Around(50), 1).await),
+        (vec![50], true, true, 100)
+    );
+    assert_eq!(
+        shape(&page(ch, Anchor::AroundId(ids[49]), 10).await),
+        (seqs(45..=54), true, true, 100),
+        "the 50th message"
+    );
+    assert_eq!(
+        m.page(ch, Anchor::AroundId(ids[0]), 10)
+            .await
+            .unwrap()
+            .map(|p| p.messages.len()),
+        Some(10)
+    );
+    assert_eq!(
+        m.page(ten, Anchor::AroundId(ids[0]), 10).await.unwrap(),
+        None,
+        "another channel's message"
+    );
+    // Limits are clamped, not refused.
+    assert_eq!(page(ch, Anchor::Latest, 0).await.messages.len(), 1);
+    assert_eq!(
+        page(ch, Anchor::After(0), usize::MAX).await.messages.len(),
+        100
+    );
+    // Room for the app's page (HISTORY_PAGE_MAX, 120).
+    const { assert!(PAGE_MAX >= 120) };
     db.drop().await;
 }
 

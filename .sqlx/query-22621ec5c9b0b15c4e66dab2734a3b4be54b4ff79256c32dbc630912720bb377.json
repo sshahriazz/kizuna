@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE infra.idempotency SET result = $3\n         WHERE principal_id = $1 AND key = $2 AND command = $4 AND result IS NULL\n           AND message_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22621ec5c9b0b15c4e66dab2734a3b4be54b4ff79256c32dbc630912720bb377"
+}

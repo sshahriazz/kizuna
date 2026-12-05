@@ -106,6 +106,19 @@ impl Directory {
     /// # Errors
     /// The database failed (or the workspace doesn't exist).
     pub async fn create_invite(&self, new: &NewInvite<'_>) -> Result<Option<Invite>, Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::create_invite_in(&mut conn, new).await
+    }
+
+    /// The same, in the caller's transaction (`conn`). A taken code
+    /// doesn't abort it.
+    ///
+    /// # Errors
+    /// The database failed (or the workspace doesn't exist).
+    pub async fn create_invite_in(
+        conn: &mut PgConnection,
+        new: &NewInvite<'_>,
+    ) -> Result<Option<Invite>, Error> {
         let row = sqlx::query!(
             r#"INSERT INTO directory.invites (code, workspace_id, created_by, max_uses, expires_at)
                VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5::integer::double precision))
@@ -119,7 +132,7 @@ impl Directory {
             new.expires_in_s
                 .map(|s| i32::try_from(s).unwrap_or(i32::MAX)),
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *conn)
         .await?;
         Ok(row.map(|r| Invite {
             code: new.code.to_owned(),
@@ -178,6 +191,19 @@ impl Directory {
         workspace: Uuid,
         code: &str,
     ) -> Result<Option<Invite>, Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::revoke_invite_in(&mut conn, workspace, code).await
+    }
+
+    /// The same, in the caller's transaction (`conn`).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn revoke_invite_in(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        code: &str,
+    ) -> Result<Option<Invite>, Error> {
         let row = sqlx::query!(
             r#"UPDATE directory.invites SET revoked_at = coalesce(revoked_at, now())
                WHERE code = $1 AND workspace_id = $2
@@ -188,7 +214,7 @@ impl Directory {
             code,
             workspace
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *conn)
         .await?;
         Ok(row.map(|r| Invite {
             code: code.to_owned(),

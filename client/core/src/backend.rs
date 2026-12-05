@@ -91,6 +91,42 @@ pub enum Command {
     /// [`profiles::PROFILES_MAX`] ids). Ids the person may not see are left
     /// out of the answer, like unknown ones.
     FetchProfiles { ids: Vec<String> },
+    /// A page of `channel`'s messages from `anchor`
+    /// (`messaging.fetch_history`, slice 6.2; needs see). `limit` 0 means
+    /// [`messages::HISTORY_PAGE_MAX`], the most a page holds.
+    FetchHistory {
+        channel: String,
+        anchor: HistoryAnchor,
+        limit: u32,
+    },
+}
+
+/// Where a page of history starts ([`Command::FetchHistory`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HistoryAnchor {
+    /// The newest messages.
+    Latest,
+    /// Messages with a smaller seq (scrolling up).
+    Before(u64),
+    /// Messages with a larger seq (scrolling down; catching up).
+    After(u64),
+    /// That seq and the messages either side of it.
+    AroundSeq(u64),
+    /// That message (a UUID) and the messages either side of it.
+    AroundId(String),
+}
+
+/// A page of a channel's messages ([`Reply::History`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct History {
+    /// Oldest first.
+    pub messages: Vec<ChatMessage>,
+    /// Older messages exist before the first one here.
+    pub more_before: bool,
+    /// Newer messages exist after the last one here.
+    pub more_after: bool,
+    /// The channel's head when the page was read (0: no messages yet).
+    pub last_seq: u64,
 }
 
 /// An invite link, as people who manage invites see it.
@@ -234,7 +270,8 @@ pub mod channels {
 /// show the same words the server would.
 pub mod messages {
     pub use kizuna_contract_messaging::{
-        BODY_MAX, BODY_TOO_LONG, CANNOT_POST, EMPTY_BODY, SUBSCRIBE_MAX, TOO_MANY_CHANNELS, body,
+        BODY_MAX, BODY_TOO_LONG, CANNOT_POST, CANNOT_READ, EMPTY_BODY, HISTORY_PAGE_MAX,
+        NO_SUCH_MESSAGE, SUBSCRIBE_MAX, TOO_MANY_CHANNELS, body,
     };
 }
 
@@ -252,6 +289,9 @@ pub enum MessageKind {
     /// A system message: the author joined the workspace by invite
     /// ("Ada joined #general.").
     Joined,
+    /// Its key was destroyed, so nobody can read it any more (slice 6.2):
+    /// shown as a muted "This message can't be shown."
+    Unreadable,
 }
 
 /// A message in a channel (the catalog's `Message`; 6.1's fields).
@@ -276,7 +316,7 @@ impl ChatMessage {
     pub fn text(&self) -> Option<&str> {
         match &self.kind {
             MessageKind::Text(t) => Some(t),
-            MessageKind::Joined => None,
+            MessageKind::Joined | MessageKind::Unreadable => None,
         }
     }
 }
@@ -673,6 +713,8 @@ pub enum Reply {
     },
     /// The profiles asked for that the person may see.
     Profiles(Vec<Profile>),
+    /// A page of a channel's messages ([`Command::FetchHistory`]).
+    History(History),
 }
 
 /// Why a command didn't work, in words for people.

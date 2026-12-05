@@ -37,11 +37,15 @@
 //!   again whenever a signed-in connection opens and kept up to date by the
 //!   replies and the server's pushes ([`SessionEvent::Workspaces`],
 //!   [`SessionEvent::Channels`]).
-//! - **Messages and people** (live, signed in; slice 6.1): the open
+//! - **Messages and people** (live, signed in; slices 6.1, 6.2): the open
 //!   channel and the recently opened ones are subscribed to
-//!   ([`Session::open_channel`]), again on every signed-in connection;
-//!   their messages arrive live into [`Session::messages`]
-//!   ([`SessionEvent::Messages`]); [`Session::send_message`] posts. The
+//!   ([`Session::open_channel`]), again on every signed-in connection.
+//!   Each keeps a window of its history, from its newest page, in
+//!   [`Session::messages`]: older pages load as the reader scrolls up
+//!   ([`Session::load_older`]), newer ones below a window that left the
+//!   newest ([`Session::load_newer`], [`Session::jump_to_present`]); live
+//!   messages append, and gaps and reconnects catch up
+//!   ([`SessionEvent::Messages`]). [`Session::send_message`] posts. The
 //!   authors are fetched in batches as they first appear
 //!   ([`Session::people`], [`SessionEvent::People`]).
 
@@ -54,7 +58,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 pub use channel_store::Channels;
-pub use message_store::{Messages, RECENT};
+pub use message_store::{KEEP, Messages, Page, RECENT, Window};
 pub use people_store::People;
 pub use workspaces::Workspaces;
 
@@ -62,10 +66,11 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
-    ChatMessage, Command, CommandId, DeviceSession, Event, HybridBackend, Invite, LiveBackend,
-    MessageKind, MockBackend, Network, Platform, Profile, Push, Reply, RevokeTarget, SOMEONE,
-    ServerInfo, SignedOutReason, Simulation, Status, Workspace, WorkspaceChannels, WorkspaceKind,
-    WorkspacePolicy, WorkspaceVisibility, channels, invite_defaults, invites, messages, profiles,
+    ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, HybridBackend,
+    Invite, LiveBackend, MessageKind, MockBackend, Network, Platform, Profile, Push, Reply,
+    RevokeTarget, SOMEONE, ServerInfo, SignedOutReason, Simulation, Status, Workspace,
+    WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
+    invite_defaults, invites, messages, profiles,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
@@ -99,9 +104,9 @@ pub enum SessionEvent {
     /// `workspace`'s channels or categories changed (loaded, failed, one
     /// made or pushed, or forgotten): [`Session::channels`].
     Channels { workspace: String },
-    /// Messages arrived in `channel` (`added`: their ids, in the order
-    /// they came), or it was forgotten (`added` empty):
-    /// [`Session::messages`].
+    /// `channel`'s window changed: messages arrived live (`added`: their
+    /// ids, in the order they came), or a page arrived, was dropped or
+    /// failed, or it was forgotten (`added` empty): [`Session::messages`].
     Messages { channel: String, added: Vec<String> },
     /// `channel`'s head moved: [`Messages::head`].
     ChannelHead { channel: String },
@@ -367,13 +372,45 @@ impl Session {
     }
 
     /// `channel` is open: it (and the [`RECENT`] most recently opened) is
-    /// subscribed to, so its messages arrive live. Call it whenever a
-    /// channel shows; nothing is sent unless the set changes.
+    /// subscribed to, so its messages arrive live, and its newest page
+    /// loads (once: the window is kept while it stays recent). Call it
+    /// whenever a channel shows; nothing is sent unless something changes.
     pub fn open_channel(&mut self, channel: impl Into<String>, cx: &mut Context<Self>) {
         if self.messages.opened(&channel.into()) && self.status.is_connected() {
             self.subscribe(cx.background_executor().now());
+        }
+        self.pump(cx);
+    }
+
+    /// Loads the page above `channel`'s window (scrolling up); false if
+    /// there is nothing older or a page is already on its way.
+    pub fn load_older(&mut self, channel: &str, cx: &mut Context<Self>) -> bool {
+        let wanted = self.messages.want_older(channel);
+        if wanted {
             self.pump(cx);
         }
+        wanted
+    }
+
+    /// Loads the page below `channel`'s window, when it doesn't reach the
+    /// newest (scrolling down after scrolling far up).
+    pub fn load_newer(&mut self, channel: &str, cx: &mut Context<Self>) -> bool {
+        let wanted = self.messages.want_newer(channel);
+        if wanted {
+            self.pump(cx);
+        }
+        wanted
+    }
+
+    /// Back to `channel`'s newest messages: loads its newest page again
+    /// when the window doesn't reach it (or its first page failed); false
+    /// if it already does.
+    pub fn jump_to_present(&mut self, channel: &str, cx: &mut Context<Self>) -> bool {
+        let wanted = self.messages.want_present(channel);
+        if wanted {
+            self.pump(cx);
+        }
+        wanted
     }
 
     /// Posts `text` in `channel` of `workspace`; the answer is the message
@@ -468,12 +505,26 @@ impl Session {
     /// After applying what arrived: tells views which channels have new
     /// messages (once per channel), and asks for the authors not known.
     fn settle_stores(&mut self, now: Instant, cx: &mut Context<Self>) {
-        for (channel, added) in self.messages.take_added() {
-            for id in &added {
-                if let Some(m) = self.messages.get(&channel).iter().find(|m| m.id == *id) {
-                    self.people.want(&m.author_id);
-                }
+        let pages = self.messages.take_pages();
+        if self.live && self.account.is_some() {
+            for (channel, page, anchor) in pages {
+                let id = self.backend.send(
+                    Command::FetchHistory {
+                        channel: channel.clone(),
+                        anchor,
+                        limit: 0,
+                    },
+                    now,
+                );
+                self.pending.insert(id);
+                self.messages.asked_page(id, &channel, page);
+                self.messages.mark_changed(&channel);
             }
+        }
+        for author in self.messages.take_authors() {
+            self.people.want(&author);
+        }
+        for (channel, added) in self.messages.take_changed() {
             cx.emit(SessionEvent::Messages { channel, added });
         }
         for channel in self.messages.take_heads() {
@@ -962,9 +1013,11 @@ impl Session {
                     for workspace in asked {
                         self.ask_channels(&workspace, now);
                     }
-                    // Live again for what was open, and those not known
-                    // are asked for again.
+                    // Live again for what was open (catching up on what
+                    // came meanwhile), and those not known are asked for
+                    // again.
                     self.subscribe(now);
+                    self.messages.reconnected();
                     self.people.forget_unknown();
                     let authors: Vec<String> = self
                         .messages

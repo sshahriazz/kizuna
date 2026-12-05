@@ -7,6 +7,7 @@
 // |-------------------------------|-------------------|--------------|--------------------------------|
 // | messaging.subscribe_channels  | SubscribeChannels | Subscribed   | signed in; see on each channel |
 // | messaging.send_message        | SendMessage       | MessageSent  | post in the channel            |
+// | messaging.fetch_history       | FetchHistory      | History      | see the channel (6.2)          |
 //
 // | Event.type                        | Payload             | Sent to                                     |
 // |-----------------------------------|---------------------|---------------------------------------------|
@@ -65,6 +66,9 @@ message Message {
   // Set for MESSAGE_KIND_SYSTEM.
   SystemEvent system = 7;
   int64 created_at_ms = 8;
+  // The body's key is gone (erased, docs/03 §11.4): the message is kept
+  // in its place, without body or system event.
+  bool unreadable = 9;
 }
 
 // Live delivery of these channels' messages to this session, replacing the
@@ -106,4 +110,39 @@ message ChannelHeadAdvanced {
   uint64 last_message_seq = 4;
   bytes last_message_id = 5;
   int64 last_message_at_ms = 6;
+}
+
+// A page of a channel's messages in seq order (6.2), around a point:
+// the newest, before or after a seq, or around a seq or message (jump to
+// a message from search, a reply quote or a notification).
+message FetchHistory {
+  bytes channel_id = 1;
+  oneof anchor {
+    // The newest messages.
+    Latest latest = 2;
+    // Messages with a smaller seq (scrolling up).
+    uint64 before_seq = 3;
+    // Messages with a larger seq (scrolling down; catching up after a
+    // reconnect).
+    uint64 after_seq = 4;
+    // That seq and the messages either side of it.
+    uint64 around_seq = 5;
+    // That message and the messages either side of it.
+    bytes around_id = 6;
+  }
+  // 1 to HISTORY_PAGE_MAX; 0 means HISTORY_PAGE_MAX.
+  uint32 limit = 7;
+}
+
+message Latest {}
+
+message History {
+  // Ascending seq, no gaps but deleted or missing seqs.
+  repeated Message messages = 1;
+  // Older messages exist before the first one returned.
+  bool more_before = 2;
+  // Newer messages exist after the last one returned.
+  bool more_after = 3;
+  // The channel's newest seq when the page was read (0: no messages yet).
+  uint64 last_seq = 4;
 }

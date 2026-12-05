@@ -33,6 +33,7 @@ kizuna-module-conversation = { path = "modules/conversation" }
 kizuna-module-directory = { path = "modules/directory" }
 kizuna-module-crypto = { path = "modules/crypto" }
 kizuna-module-messaging = { path = "modules/messaging" }
+kizuna-module-infra = { path = "modules/infra" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 # Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).

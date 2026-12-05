@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-wal-archive-lag",
+  "description": "A finished WAL segment has waited over 5 minutes to be archived to every repository that is on (repo1 SeaweedFS; repo2 R2 once off-site is on). WAL piles up in pg_wal on the server's disk (past 2 GiB pgBackRest drops it: a gap in point-in-time recovery), and the point-in-time copy falls behind (RPO > 60 s). One repository unreachable (SeaweedFS down; R2 down or its token revoked) is enough. Read the Postgres log of kizuna-db: pgBackRest names the repository.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_backup_wal_archive_lag_seconds",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "min_over_time(kizuna_backup_wal_archive_lag_seconds[5m])",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 300
+    }
+  },
+  "trigger_condition": {
+    "period": 5,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 30
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 1,
+  "tags": [
+    "kizuna",
+    "backups"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/deploy/RUNBOOK-recovery.md#3-alerts",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

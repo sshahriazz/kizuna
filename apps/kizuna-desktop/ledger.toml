@@ -537,8 +537,8 @@ reads = ["Message", "display_name", "Profile"]
 sends = ["messaging.subscribe_channels"]
 queries = ["messaging.fetch_history", "identity.fetch_profiles"]
 endpoints = []
-status = "mock"
-notes = "VirtualList, 120 rows per page, older pages on scroll up; author avatar and name; time. 6.1: in server workspaces the list already shows messages received live since the app opened (system 'joined #general' rows muted); history, day dividers and jump to present come with 6.2."
+status = "live"
+notes = "VirtualList, 120 rows per page, older pages on scroll up; author avatar and name; time. Live since 6.2 for real workspaces (shell/server_messages.rs, kizuna_session::MessageStore): the channel's history from messaging.fetch_history, a window of 360 rows at a time; older pages load on scroll up with what shows kept in place, newer ones on the way down after the newest end was let go; 'This is the start of #name.' at the first message; placeholders until the first page, its failure with Try again; caught up after a reconnect. Live messages since 6.1 (system rows muted, unreadable ones say so). Avatars wait for 3.4's profile pictures; sample workspaces stay mock."
 
 [[item]]
 key = "Message list › day dividers"
@@ -547,8 +547,8 @@ reads = ["day_label"]
 sends = []
 queries = []
 endpoints = []
-status = "mock"
-notes = ""
+status = "live"
+notes = "Live since 6.2 for real workspaces: 'Today', 'Yesterday', the weekday within the week, then the date, in local time (kizuna_ui_kit::status::day_label, shared with the mock)."
 
 [[item]]
 key = "Message list › \"New messages\" divider"
@@ -687,8 +687,8 @@ reads = ["ChannelHead"]
 sends = []
 queries = ["messaging.fetch_history"]
 endpoints = []
-status = "mock"
-notes = ""
+status = "live"
+notes = "Live since 6.2 for real workspaces: shown when scrolled away from the newest or the newest isn't loaded (a tab stop); counts messages that arrive meanwhile, heard politely ('3 new messages in #general'); loads the latest page when it isn't in the window."
 
 [[item]]
 key = "Typing indicator"

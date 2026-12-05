@@ -4316,6 +4316,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-module-infra"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "kizuna-module-messaging"
 version = "0.1.0"
 dependencies = [
@@ -4349,6 +4358,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-nats",
+ "aws-lc-rs",
  "axum",
  "clap",
  "futures-util",
@@ -4369,6 +4379,7 @@ dependencies = [
  "kizuna-module-crypto",
  "kizuna-module-directory",
  "kizuna-module-identity",
+ "kizuna-module-infra",
  "kizuna-module-messaging",
  "kizuna-notices",
  "kizuna-telemetry",

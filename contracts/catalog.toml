@@ -71,7 +71,7 @@ owns = "webhooks and bots, agents, agent grants, approvals, the agent kill switc
 [[context]]
 name = "infra"
 owns = "the realtime gateway endpoint and its protocol facts (versions, limits), readiness and diagnostics"
-notes = "The infra schema holds the outbox and idempotency rows; on the client contract it owns only what the connection itself needs."
+notes = "The infra schema holds the outbox and idempotency rows; on the client contract it owns only what the connection itself needs. Idempotency (slice 6.3): a command's envelope key is kept per principal for 24 h with a hash of the request; the same key answers the first result again, and the same key with a different request is refused (ERROR_CODE_INVALID, 'That request was already used for something else.'). Built for messaging.send_message, directory.create_workspace, directory.create_invite, directory.revoke_invite, directory.accept_invite, conversation.create_channel, conversation.create_category and identity.revoke_session; the rest follow as their slices land."
 
 # ── Stores ────────────────────────────────────────────────────────────────
 
@@ -1855,7 +1855,7 @@ context = "messaging"
 slice = "6.2"
 returns = ["Message"]
 paging = "by seq: before / after / around"
-notes = "Message list and thread panel (scroll up), jump to latest, jump to a message (search, inbox, OS notification, reply quote)."
+notes = "Message list and thread panel (scroll up), jump to latest, jump to a message (search, inbox, OS notification, reply quote). Anchors: latest, before / after / around a seq, around a message id; up to 120 per page (HISTORY_PAGE_MAX); needs see. A page's keys load in one query and unwrap in one Transit batch call; a destroyed key leaves the message in place as unreadable. Until resync (2.4) the client also uses after_seq to catch up after a reconnect."
 
 [[query]]
 name = "messaging.fetch_reactions"

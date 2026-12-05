@@ -4,7 +4,9 @@
 # `sys/init`. Revoke it afterwards (see docs/DEV-SETUP.md §4).
 #
 # Creates: transit/ + key kizuna-<env>-kek (non-exportable), kv-v2 at kizuna/,
-#          policies kizuna-<env>-app / kizuna-<env>-operator, AppRole kizuna-<env>-app,
+#          policies kizuna-<env>-app / kizuna-<env>-operator / kizuna-<env>-snapshot,
+#          AppRoles kizuna-<env>-app and kizuna-<env>-snapshot (the backup job's
+#          raft snapshots, slice 2.11; its secret-id: scripts/backup-credentials.sh),
 #          a 30-day periodic operator token, and stores storage/infra/authz/db credentials in KV.
 # The declarative audit device comes from the compose config (OpenBao 2.7 forbids API-enabled audit).
 #
@@ -57,10 +59,18 @@ path "sys/decode-token"                   { capabilities = ["update"] }
 EOF
 )")" "policy kizuna-$E-operator"
 
+# The off-site copy job (compose kizuna-backup, slice 2.11): raft snapshots only.
+ok "$(bao PUT "sys/policies/acl/kizuna-$E-snapshot" "$(policy_json <<EOF
+path "sys/storage/raft/snapshot" { capabilities = ["read"] }
+EOF
+)")" "policy kizuna-$E-snapshot"
+
 bao GET sys/auth >/dev/null; grep -q '"approle/"' "$OUT" || ok "$(bao POST sys/auth/approle '{"type":"approle"}')" "auth approle/"
 # JSON bodies are built first: macOS's bash 3.2 mangles \" inside "$( … )".
 ROLE_BODY=$(printf '{"token_policies":["kizuna-%s-app"],"token_ttl":"1h","token_max_ttl":"4h","secret_id_ttl":"0","token_type":"service"}' "$E")
 ok "$(bao POST "auth/approle/role/kizuna-$E-app" "$ROLE_BODY")" "approle role kizuna-$E-app"
+SNAP_BODY=$(printf '{"token_policies":["kizuna-%s-snapshot"],"token_ttl":"10m","token_max_ttl":"30m","secret_id_ttl":"0","token_type":"service"}' "$E")
+ok "$(bao POST "auth/approle/role/kizuna-$E-snapshot" "$SNAP_BODY")" "approle role kizuna-$E-snapshot"
 
 if [[ ! -s "$SECRETS_DIR/openbao-operator.json" ]]; then
   OP_BODY=$(printf '{"policies":["kizuna-%s-operator"],"period":"720h","display_name":"kizuna-%s-operator","no_parent":true}' "$E" "$E")

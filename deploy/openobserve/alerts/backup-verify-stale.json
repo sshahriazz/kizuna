@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-backup-verify-stale",
+  "description": "`pgbackrest verify` hasn't passed for over 8 days in one repository (it runs weekly): a repository may hold damaged or missing files. Read the logs of kizuna-db's pgbackrest service around Saturday 04:30 UTC.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_backup_verify_age_seconds",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "max by (repo) (kizuna_backup_verify_age_seconds)",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 691200
+    }
+  },
+  "trigger_condition": {
+    "period": 60,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 1440
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 3,
+  "tags": [
+    "kizuna",
+    "backups"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/deploy/RUNBOOK-recovery.md#3-alerts",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

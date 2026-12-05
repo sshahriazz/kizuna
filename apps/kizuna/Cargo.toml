@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 async-nats.workspace = true
+aws-lc-rs.workspace = true
 axum.workspace = true
 clap = { workspace = true, features = ["env"] }
 futures-util.workspace = true
@@ -33,6 +34,7 @@ kizuna-module-conversation.workspace = true
 kizuna-module-crypto.workspace = true
 kizuna-module-directory.workspace = true
 kizuna-module-identity.workspace = true
+kizuna-module-infra.workspace = true
 kizuna-module-messaging.workspace = true
 kizuna-notices.workspace = true
 kizuna-telemetry.workspace = true

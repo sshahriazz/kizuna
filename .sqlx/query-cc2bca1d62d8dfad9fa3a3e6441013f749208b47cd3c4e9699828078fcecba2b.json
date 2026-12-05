@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM infra.idempotency i\n             USING (SELECT principal_id, key FROM infra.idempotency\n                    WHERE created_at < now() - make_interval(hours => $1)\n                    ORDER BY created_at\n                    LIMIT $2\n                    FOR UPDATE SKIP LOCKED) old\n             WHERE (i.principal_id, i.key) = (old.principal_id, old.key)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc2bca1d62d8dfad9fa3a3e6441013f749208b47cd3c4e9699828078fcecba2b"
+}

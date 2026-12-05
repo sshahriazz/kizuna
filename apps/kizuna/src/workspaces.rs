@@ -19,7 +19,9 @@
 //! the last two; they read as their kind's defaults.
 //!
 //! Channels and categories (slice 5.1): [`channels`]. Messages and who
-//! wrote them (slice 6.1): [`messages`], [`profiles`].
+//! wrote them (slice 6.1): [`messages`], [`profiles`]. Reading history
+//! (slice 6.2): [`history`]. Idempotency keys, so a retried command runs
+//! once (slice 6.3): [`once`].
 //!
 //! Who may create one is the server's `[directory] workspace_creation`:
 //! everyone signed in (the default; the creator owns it) or server admins
@@ -38,16 +40,24 @@ use kizuna_module_conversation::Conversation;
 use kizuna_module_crypto::Keys;
 use kizuna_module_directory::{Directory, NewWorkspace};
 use kizuna_module_identity::Identity;
+use kizuna_module_infra::Idempotency;
+use kizuna_module_messaging::Messaging;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 mod channels;
+mod history;
 mod invites;
 mod messages;
+mod once;
 mod profiles;
+mod sessions;
 
 pub use invites::Joined;
-pub use messages::Posted;
+pub use messages::{Posted, Sent};
+#[cfg(test)]
+pub use once::KEY_REUSED;
+pub use once::{Done, Key, key};
 
 /// The answer to a request that doesn't decode, or whose ids aren't ids
 /// (every module's commands; the client sent something it shouldn't).
@@ -137,6 +147,10 @@ pub struct Workspaces {
     /// The data keys messages are sealed with; `None`: no Transit key
     /// configured, so nothing is sent ([`Workspaces::with_keys`]).
     keys: Option<Keys>,
+    /// History pages ([`history`]); sends write through [`messages`].
+    messaging: Messaging,
+    /// Commands' idempotency keys ([`once`]).
+    idempotency: Idempotency,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
     config: DirectoryConfig,
@@ -148,6 +162,8 @@ impl Workspaces {
         Self {
             directory: Directory::new(pool.clone()),
             conversation: Conversation::new(pool.clone()),
+            messaging: Messaging::new(pool.clone()),
+            idempotency: Idempotency::new(pool.clone()),
             keys: None,
             places: messages::Places::default(),
             pool,
@@ -193,18 +209,36 @@ impl Workspaces {
         })
     }
 
-    /// Makes a workspace owned by `principal` from `kind`'s template (roles,
-    /// grants, channels and their access, settings), in one transaction.
-    ///
-    /// # Errors
-    /// `Forbidden` by the server's policy; `Invalid` for a bad name or past
-    /// [`MAX_OWNED`]; `Unavailable` when the database fails.
+    /// [`Workspaces::create_once`] without a key.
+    #[cfg(test)]
     pub async fn create(
         &self,
         principal: Uuid,
         name: &str,
         kind: contract::Kind,
     ) -> Result<contract::Workspace, Error> {
+        Ok(self.create_once(principal, name, kind, None).await?.value)
+    }
+
+    /// Makes a workspace owned by `principal` from `kind`'s template (roles,
+    /// grants, channels and their access, settings), in one transaction;
+    /// once for `key` ([`once`]).
+    ///
+    /// # Errors
+    /// `Forbidden` by the server's policy; `Invalid` for a bad name, past
+    /// [`MAX_OWNED`] or a key used for another command; `Unavailable` when
+    /// the database fails.
+    pub async fn create_once(
+        &self,
+        principal: Uuid,
+        name: &str,
+        kind: contract::Kind,
+        key: Option<Key>,
+    ) -> Result<Done<contract::Workspace>, Error> {
+        const COMMAND: &str = contract::CREATE_WORKSPACE;
+        if let Some(made) = self.replay(principal, key, COMMAND).await? {
+            return Ok(Done::again(made));
+        }
         let name = contract::workspace_name(name).map_err(|why| Error::Invalid(why.to_owned()))?;
         if !self.policy(principal).await?.may_create_workspaces {
             return Err(Error::Forbidden(contract::ADMINS_ONLY));
@@ -216,6 +250,9 @@ impl Workspaces {
         }
         let id = Uuid::now_v7();
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        if let Some(made) = once::claimed(&mut tx, principal, key, COMMAND).await? {
+            return Ok(Done::again(made));
+        }
         let made_channels = Conversation::create_defaults(&mut tx, id, kind, principal)
             .await
             .map_err(unavailable)?;
@@ -252,13 +289,12 @@ impl Workspaces {
         let pending = outbox::record(&mut tx, id, &changes)
             .await
             .map_err(unavailable)?;
+        let made = to_contract(made, Some(kizuna_module_conversation::GENERAL.to_owned()));
+        once::recorded(&mut tx, principal, key, COMMAND, &made).await?;
         tx.commit().await.map_err(unavailable)?;
         self.access.committed(&pending);
         tracing::info!(workspace = %id, owner = %principal, kind = kind.as_db(), "workspace created");
-        Ok(to_contract(
-            made,
-            Some(kizuna_module_conversation::GENERAL.to_owned()),
-        ))
+        Ok(Done::new(made))
     }
 
     /// Every workspace `principal` is in, and whether they may create one.
@@ -434,6 +470,7 @@ mod tests {
             kizuna_module_conversation::migrate(&pool).await.unwrap();
             kizuna_module_crypto::migrate(&pool).await.unwrap();
             kizuna_module_messaging::migrate(&pool).await.unwrap();
+            kizuna_module_infra::migrate(&pool).await.unwrap();
             Some(Self {
                 admin,
                 name,
@@ -568,6 +605,7 @@ mod tests {
             workspace: joined,
             joined: fresh,
             posted,
+            ..
         } = workspaces.accept_invite(bo, &shown).await.unwrap();
         assert!(fresh);
         assert_eq!(posted, None, "no data keys here: joined without a message");

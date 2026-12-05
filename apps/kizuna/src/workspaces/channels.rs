@@ -28,6 +28,7 @@ use kizuna_module_conversation::{self as conversation, Conversation, NewChannel}
 use uuid::Uuid;
 
 use super::invites::workspace_id;
+use super::once::{self, Key};
 use super::{Error, MALFORMED, Workspaces, channel_list, unavailable};
 
 /// Something made, and who else should hear of it.
@@ -35,8 +36,21 @@ use super::{Error, MALFORMED, Workspaces, channel_list, unavailable};
 pub struct Made<T> {
     pub value: T,
     /// The workspace members who should hear of it (the creator included:
-    /// their other devices hear it too).
+    /// their other devices hear it too). Nobody when replayed.
     pub audience: Vec<Uuid>,
+    /// Answered from its idempotency key ([`super::once`]): made before,
+    /// and nobody is told again.
+    pub replayed: bool,
+}
+
+impl<T> Made<T> {
+    fn again(value: T) -> Self {
+        Self {
+            value,
+            audience: Vec::new(),
+            replayed: true,
+        }
+    }
 }
 
 fn to_contract_category(c: conversation::Category) -> conv::Category {
@@ -106,9 +120,10 @@ impl Workspaces {
     }
 
     /// Who should hear of a new channel: the members who can see it. In
-    /// 5.1 every channel is public, so every member; a private channel
-    /// (5.2) is heard of only by those whose check says they can see it.
-    async fn audience(&self, workspace: Uuid, channel: Uuid, is_private: bool) -> Vec<Uuid> {
+    /// 5.1 every channel is public (`private` is `None`), so every member;
+    /// a private channel (5.2) is heard of only by those whose check says
+    /// they can see it.
+    async fn audience(&self, workspace: Uuid, private: Option<Uuid>) -> Vec<Uuid> {
         let members = match self.directory.members(workspace).await {
             Ok(m) => m,
             Err(e) => {
@@ -117,7 +132,10 @@ impl Workspaces {
                 return Vec::new();
             }
         };
-        self.who_see(members, workspace, channel, is_private).await
+        match private {
+            None => members,
+            Some(channel) => self.who_see(members, workspace, channel, true).await,
+        }
     }
 
     /// Those of `members` who can see `channel`: all of them for a public
@@ -206,19 +224,35 @@ impl Workspaces {
         })
     }
 
-    /// A new channel made by `principal`, who manages it; everyone in the
-    /// workspace sees it and may post in it.
-    ///
-    /// # Errors
-    /// `Forbidden` without create_channels; `Invalid` for a bad or taken
-    /// name, a kind not offered yet, a private channel (5.2) or a long
-    /// topic; `NotFound` for a category of another workspace;
-    /// `Unavailable` when a module fails.
+    /// [`Workspaces::create_channel_once`] without a key.
+    #[cfg(test)]
     pub async fn create_channel(
         &self,
         principal: Uuid,
         asked: &conv::CreateChannel,
     ) -> Result<Made<conv::Channel>, Error> {
+        self.create_channel_once(principal, asked, None).await
+    }
+
+    /// A new channel made by `principal`, who manages it; everyone in the
+    /// workspace sees it and may post in it. Once for `key`
+    /// ([`super::once`]): a retry answers the channel made, not "taken".
+    ///
+    /// # Errors
+    /// `Forbidden` without create_channels; `Invalid` for a bad or taken
+    /// name, a kind not offered yet, a private channel (5.2), a long topic
+    /// or a key used for another command; `NotFound` for a category of
+    /// another workspace; `Unavailable` when a module fails.
+    pub async fn create_channel_once(
+        &self,
+        principal: Uuid,
+        asked: &conv::CreateChannel,
+        key: Option<Key>,
+    ) -> Result<Made<conv::Channel>, Error> {
+        const COMMAND: &str = conv::CREATE_CHANNEL;
+        if let Some(made) = self.replay(principal, key, COMMAND).await? {
+            return Ok(Made::again(made));
+        }
         // Refusals in the order the apps check them: membership,
         // permission, kind, private, name, topic, category, taken.
         let ws = workspace_id(&asked.workspace_id)?;
@@ -248,7 +282,15 @@ impl Workspaces {
             )
         };
 
+        // Who hears of it, read first: every member (it's public), and how
+        // many see it is part of the answer stored with the key.
+        let audience = self.audience(ws, None).await;
+        let count = u32::try_from(audience.len()).unwrap_or(u32::MAX);
+
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        if let Some(made) = once::claimed(&mut tx, principal, key, COMMAND).await? {
+            return Ok(Made::again(made));
+        }
         let (channel, fact) = Conversation::create_channel(
             &mut tx,
             &NewChannel {
@@ -275,53 +317,77 @@ impl Workspaces {
         let pending = outbox::record(&mut tx, ws, &changes)
             .await
             .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
-        tracing::info!(workspace = %ws, channel = %channel.id, by = %principal, "channel created");
-
-        let audience = self.audience(ws, channel.id, false).await;
-        let count = u32::try_from(audience.len()).unwrap_or(u32::MAX);
+        let id = channel.id;
         // Its creator manages it, and the base role posts in it: the
         // answer is the same for the creator (the reply) and for everyone
         // else (the event).
+        let value = to_contract_channel(channel, count, false, true);
+        once::recorded(&mut tx, principal, key, COMMAND, &value).await?;
+        tx.commit().await.map_err(unavailable)?;
+        self.access.committed(&pending);
+        tracing::info!(workspace = %ws, channel = %id, by = %principal, "channel created");
         Ok(Made {
-            value: to_contract_channel(channel, count, false, true),
+            value,
             audience,
+            replayed: false,
         })
     }
 
-    /// A new category at the end of `workspace`'s.
-    ///
-    /// # Errors
-    /// `Forbidden` without manage_channels; `Invalid` for a bad or taken
-    /// name; `Unavailable` when a module fails.
+    /// [`Workspaces::create_category_once`] without a key.
+    #[cfg(test)]
     pub async fn create_category(
         &self,
         principal: Uuid,
         asked: &conv::CreateCategory,
     ) -> Result<Made<conv::Category>, Error> {
+        self.create_category_once(principal, asked, None).await
+    }
+
+    /// A new category at the end of `workspace`'s; once for `key`
+    /// ([`super::once`]).
+    ///
+    /// # Errors
+    /// `Forbidden` without manage_channels; `Invalid` for a bad or taken
+    /// name or a key used for another command; `Unavailable` when a module
+    /// fails.
+    pub async fn create_category_once(
+        &self,
+        principal: Uuid,
+        asked: &conv::CreateCategory,
+        key: Option<Key>,
+    ) -> Result<Made<conv::Category>, Error> {
+        const COMMAND: &str = conv::CREATE_CATEGORY;
+        if let Some(made) = self.replay(principal, key, COMMAND).await? {
+            return Ok(Made::again(made));
+        }
         let ws = workspace_id(&asked.workspace_id)?;
         self.member(principal, ws).await?;
         if !self.may(principal, ws, Capability::ManageChannels).await {
             return Err(Error::Forbidden(conv::NO_CATEGORIES));
         }
         let name = conv::category_name(&asked.name).map_err(|why| Error::Invalid(why.into()))?;
-        let made = self
-            .conversation
-            .create_category(ws, &name)
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        if let Some(made) = once::claimed(&mut tx, principal, key, COMMAND).await? {
+            return Ok(Made::again(made));
+        }
+        let made = Conversation::create_category_in(&mut tx, ws, &name)
             .await
             .map_err(|e| match e {
                 conversation::Error::NameTaken => Error::Invalid(conv::category_taken(&name)),
                 other => Error::Unavailable(other.to_string()),
             })?;
-        tracing::info!(workspace = %ws, category = %made.id, by = %principal, "category created");
+        let value = to_contract_category(made);
+        once::recorded(&mut tx, principal, key, COMMAND, &value).await?;
+        tx.commit().await.map_err(unavailable)?;
+        tracing::info!(workspace = %ws, name = %value.name, by = %principal, "category created");
         let audience = self.directory.members(ws).await.unwrap_or_else(|e| {
             tracing::warn!(error = %e, workspace = %ws, "members not readable: nobody told");
             Vec::new()
         });
         Ok(Made {
-            value: to_contract_category(made),
+            value,
             audience,
+            replayed: false,
         })
     }
 }

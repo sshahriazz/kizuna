@@ -1,0 +1,198 @@
+# Restore drill (slice 2.11; docs/03 §11.2; deploy/RUNBOOK-recovery.md §4).
+# A THROWAWAY Dokploy compose ("kizuna-<env>-drill"), created, deployed, read
+# and deleted (volumes too) by deploy/dokploy/scripts/restore-drill.sh through
+# the Dokploy API. Never leave it running.
+#
+# Isolation: every service has a drill-* name and is on its own network
+# (drill). Only the two fetchers, drill-restore-bao and drill-postgres, also
+# join kizuna-<env>, to reach SeaweedFS (http://seaweedfs:8333), with the
+# READ-ONLY identity kizuna-<env>-reader; drill-kizuna, drill-openbao,
+# drill-spicedb and drill-check are on drill only, so no live service name
+# resolves for them. The restored Postgres doesn't archive, and the R2 token
+# (offsite) is read-only too, so the drill cannot write to any backup. Egress
+# to the internet: Alpine packages (drill-check), R2 (offsite).
+#
+# From ONE backup copy alone, DRILL_SOURCE:
+#   local    (default; works now) SeaweedFS on this server: pgBackRest repo1 and
+#            kizuna-<env>-backups/openbao/ snapshots
+#   offsite  (once off-site is on) Cloudflare R2: pgBackRest repo2 and the
+#            encrypted kizuna-<env>-offsite/openbao/ snapshots. The "Dokploy
+#            server lost" case; the SeaweedFS identity isn't even passed.
+#
+#   drill-restore-bao  newest OpenBao snapshot → drill-openbao (same static
+#                      seal key: the offline kit) → the live KEK, policies, AppRoles
+#   drill-postgres     pgBackRest restore from that repository alone to
+#                      DRILL_TARGET, WAL replay, promote
+#   drill-spicedb      empty, in memory
+#   drill-kizuna       the kizuna server on the restored Postgres + OpenBao; every
+#                      other dependency points at drill-absent (it degrades)
+#   drill-check        SpiceDB rebuilt and reconciled from Postgres, encrypted
+#                      messages read back; prints "DRILL RESULT {...}"
+#
+# Environment (written by restore-drill.sh from ~/.kizuna/secrets/<env>/, never
+# printed): KIZUNA_ENV, DRILL_SOURCE, DRILL_TARGET, DRILL_STARTED_AT,
+# OPENBAO_SEAL_KEY(_ID), OPENBAO_ROLE_ID/SECRET_ID (the server container's
+# AppRole), SPICEDB_PRESHARED_KEY, KIZUNA_DB_APP_PASSWORD; local: S3_READER_*,
+# PGBACKREST_REPO1_CIPHER_PASS; offsite: R2_ACCOUNT_ID, R2_READONLY_*,
+# PGBACKREST_REPO2_CIPHER_PASS, OFFSITE_CRYPT_*.
+
+services:
+  drill-openbao:
+    image: openbao/openbao:2.7.3
+    command: ["server"]
+    environment:
+      - BAO_SEAL_KEY=${OPENBAO_SEAL_KEY}
+    configs:
+      - source: drill_openbao_hcl
+        target: /openbao/config/openbao.hcl
+    volumes:
+      - drill-bao:/openbao/file
+    mem_limit: 192m
+    cpus: 0.2
+    networks: [drill]
+
+  drill-restore-bao:
+    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r1
+    entrypoint: ["/usr/local/lib/kizuna-backup/drill-openbao.sh"]
+    restart: "no"
+    depends_on: [drill-openbao]
+    environment:
+      - KIZUNA_ENV=${KIZUNA_ENV}
+      - DRILL_SOURCE=${DRILL_SOURCE:-local}
+      - S3_READER_ACCESS_KEY=${S3_READER_ACCESS_KEY:-}
+      - S3_READER_SECRET_KEY=${S3_READER_SECRET_KEY:-}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_READONLY_ACCESS_KEY_ID=${R2_READONLY_ACCESS_KEY_ID:-}
+      - R2_READONLY_SECRET_ACCESS_KEY=${R2_READONLY_SECRET_ACCESS_KEY:-}
+      - OFFSITE_CRYPT_PASSWORD=${OFFSITE_CRYPT_PASSWORD:-}
+      - OFFSITE_CRYPT_SALT=${OFFSITE_CRYPT_SALT:-}
+      - DRILL_OPENBAO_ADDR=http://drill-openbao:8200
+    tmpfs: [/tmp]
+    mem_limit: 128m
+    cpus: 0.2
+    networks: [drill, live]
+
+  drill-postgres:
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r1
+    entrypoint: ["/usr/local/lib/kizuna-backup/drill-postgres.sh"]
+    environment:
+      # drill-postgres.sh writes pgbackrest.conf for the one repository it may use.
+      - KIZUNA_ENV=${KIZUNA_ENV}
+      - DRILL_SOURCE=${DRILL_SOURCE:-local}
+      - DRILL_TARGET=${DRILL_TARGET}
+      - S3_READER_ACCESS_KEY=${S3_READER_ACCESS_KEY:-}
+      - S3_READER_SECRET_KEY=${S3_READER_SECRET_KEY:-}
+      - DRILL_REPO1_CIPHER_PASS=${PGBACKREST_REPO1_CIPHER_PASS:-}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_READONLY_ACCESS_KEY_ID=${R2_READONLY_ACCESS_KEY_ID:-}
+      - R2_READONLY_SECRET_ACCESS_KEY=${R2_READONLY_SECRET_ACCESS_KEY:-}
+      - DRILL_REPO2_CIPHER_PASS=${PGBACKREST_REPO2_CIPHER_PASS:-}
+    volumes:
+      - drill-pg:/var/lib/postgresql
+    healthcheck:
+      # healthy = recovered to the target and promoted
+      test: ["CMD-SHELL", "su-exec postgres psql -XAtq -c 'select not pg_is_in_recovery()' 2>/dev/null | grep -q t"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30m
+    mem_limit: 512m
+    cpus: 0.5
+    networks: [drill, live]
+
+  drill-spicedb:
+    image: authzed/spicedb:v1.57.1
+    command: ["serve", "--datastore-engine", "memory", "--telemetry-endpoint", ""]
+    environment:
+      - SPICEDB_GRPC_PRESHARED_KEY=${SPICEDB_PRESHARED_KEY}
+    mem_limit: 256m
+    cpus: 0.3
+    networks: [drill]
+
+  drill-kizuna:
+    image: ghcr.io/sshahriazz/kizuna-server:dev
+    command: ["serve"]
+    depends_on:
+      drill-postgres:
+        condition: service_healthy
+      drill-restore-bao:
+        condition: service_completed_successfully
+      drill-spicedb:
+        condition: service_started
+    environment:
+      KIZUNA_CONFIG: /etc/kizuna/kizuna.dev-server.toml
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      SPICEDB_PRESHARED_KEY: ${SPICEDB_PRESHARED_KEY}
+      KIZUNA__POSTGRES__URL: postgres://kizuna_app@drill-postgres:5432/kizuna_${KIZUNA_ENV}?sslmode=disable
+      KIZUNA__OPENBAO__URL: http://drill-openbao:8200
+      KIZUNA__SPICEDB__ENDPOINT: http://drill-spicedb:50051
+      # Everything else is absent on purpose: nothing here may reach a live service.
+      KIZUNA__NATS__URL: nats://drill-absent:4222
+      KIZUNA__VALKEY__URL: redis://drill-absent:6379
+      KIZUNA__OPENSEARCH__URL: http://drill-absent:9200
+      KIZUNA__OPENOBSERVE__URL: http://drill-absent:5080
+      KIZUNA__S3__ENDPOINT: http://drill-absent:8333
+      KIZUNA__ZITADEL__ISSUER: https://drill-absent.invalid
+      KIZUNA__TELEMETRY__EXPORT: "false"
+      TZ: UTC
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 384m
+    cpus: 0.5
+    networks: [drill]
+
+  drill-check:
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r1
+    entrypoint: ["/usr/local/lib/kizuna-backup/drill-check.sh"]
+    restart: "no"
+    user: root          # installs python3 + py3-cryptography (Alpine) in this throwaway container
+    network_mode: "service:drill-kizuna"   # the node's admin listener is on its loopback
+    depends_on:
+      drill-kizuna:
+        condition: service_started
+    environment:
+      - KIZUNA_ENV=${KIZUNA_ENV}
+      - DRILL_SOURCE=${DRILL_SOURCE:-local}
+      - DRILL_TARGET=${DRILL_TARGET}
+      - DRILL_STARTED_AT=${DRILL_STARTED_AT:-}
+      - DRILL_PG_HOST=drill-postgres
+      - DRILL_OPENBAO_ADDR=http://drill-openbao:8200
+      - PGPASSWORD=${KIZUNA_DB_APP_PASSWORD}
+      - OPENBAO_ROLE_ID=${OPENBAO_ROLE_ID}
+      - OPENBAO_SECRET_ID=${OPENBAO_SECRET_ID}
+    mem_limit: 256m
+    cpus: 0.3
+
+configs:
+  drill_openbao_hcl:
+    content: |
+      disable_mlock = true
+      api_addr      = "http://drill-openbao:8200"
+      cluster_addr  = "http://drill-openbao:8201"
+      storage "raft" {
+        path    = "/openbao/file"
+        node_id = "kizuna-${KIZUNA_ENV}-bao-1"
+      }
+      listener "tcp" {
+        address     = "0.0.0.0:8200"
+        tls_disable = true
+      }
+      seal "static" {
+        current_key_id = "${OPENBAO_SEAL_KEY_ID}"
+        current_key    = "env://BAO_SEAL_KEY"
+      }
+
+volumes:
+  drill-pg:
+  drill-bao:
+
+networks:
+  drill:
+    name: kizuna-${KIZUNA_ENV}-drill
+  live:
+    name: kizuna-${KIZUNA_ENV}      # SeaweedFS only, for the two fetchers (read-only identity)
+    external: true

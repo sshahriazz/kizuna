@@ -77,7 +77,8 @@ impl HybridBackend {
             | Command::CreateCategory { .. }
             | Command::SubscribeChannels { .. }
             | Command::SendMessage { .. }
-            | Command::FetchProfiles { .. } => Side::Live,
+            | Command::FetchProfiles { .. }
+            | Command::FetchHistory { .. } => Side::Live,
             Command::Post { .. } => Side::Mock,
         }
     }
@@ -240,6 +241,11 @@ mod tests {
             },
             Command::FetchProfiles {
                 ids: vec!["p".to_owned()],
+            },
+            Command::FetchHistory {
+                channel: "c".to_owned(),
+                anchor: crate::backend::HistoryAnchor::Latest,
+                limit: 0,
             },
         ] {
             assert_eq!(

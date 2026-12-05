@@ -9,7 +9,7 @@ use kizuna_contract_identity::sessions::{Platform, Session};
 use kizuna_contract_identity::{
     DeviceInfo, Principal, check_username, propose_username, with_suffix,
 };
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::Error;
@@ -503,6 +503,22 @@ impl Store {
         current: Uuid,
         target: RevokeTarget,
     ) -> Result<Vec<Uuid>, Error> {
+        let mut conn = self.pool.acquire().await.map_err(db)?;
+        Self::revoke_in(&mut conn, principal, current, target).await
+    }
+
+    /// The same, in the caller's transaction (`conn`; slice 6.3: with the
+    /// command's idempotency key). Tell [`crate::Identity::revoked`] once
+    /// it commits.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn revoke_in(
+        conn: &mut PgConnection,
+        principal: Uuid,
+        current: Uuid,
+        target: RevokeTarget,
+    ) -> Result<Vec<Uuid>, Error> {
         let ids = match target {
             RevokeTarget::One(id) => {
                 sqlx::query_scalar!(
@@ -512,7 +528,7 @@ impl Store {
                     id,
                     principal,
                 )
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *conn)
                 .await
             }
             RevokeTarget::AllOthers => {
@@ -523,7 +539,7 @@ impl Store {
                     principal,
                     current,
                 )
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *conn)
                 .await
             }
         };

@@ -78,8 +78,15 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
 - Send and receive messages in your real workspaces. Type in the channel
   and press Enter (Shift-Enter for a new line); everyone in the channel
   sees it at once, in the same order, with your name. When someone joins
-  by invite, #general says so. Messages are stored encrypted. Earlier
-  messages (history) come next.
+  by invite, #general says so. Messages are stored encrypted.
+- A channel's history: scroll up for earlier messages, all the way to the
+  channel's first ("This is the start of #general."), with what you're
+  reading kept in place as they load. Days are divided (Today, Yesterday,
+  the weekday, then the date). Scrolled away from the newest, **Jump to
+  present** takes you back and counts what arrived meanwhile. After a
+  reconnect the channel catches up on what you missed.
+- A message sent just as the connection drops is never posted twice: when
+  the app sends it again, the server recognises it.
 - Anyone who signs up can now create their own workspace and owns it;
   servers can still limit this to admins.
 
@@ -97,11 +104,13 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
 
 ### Known limitations
 
-- Only the connection, signing in and your sessions are real so far. Conversations and
-  people are still sample data, answered on your device: nothing you write
-  is sent anywhere yet. Joining a workspace by invite and creating one are
-  still samples too. Live messaging arrives with the server phases (see the
-  roadmap).
+- In your real workspaces, plain-text messages, channels, invites and
+  history are real; replies, threads, reactions, editing, files, search,
+  direct messages, unread marks and the "New messages" line come later (see
+  the roadmap). The workspaces marked "Sample" are still made up, answered
+  on your device: nothing you write there is sent anywhere.
+- A message that fails to send doesn't show it yet, and has no Retry (coming
+  next).
 - Sessions don't show a place (city, country) yet.
 - The app connects to the one server it was built for; servers you add in
   the server picker are listed and checked but can't be used yet.

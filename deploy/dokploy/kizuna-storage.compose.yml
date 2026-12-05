@@ -10,6 +10,9 @@
 #   app       → kizuna-<env>-files + kizuna-<env>-quarantine
 #   backups   → kizuna-<env>-backups (pgBackRest, OpenSearch snapshots)
 #   ledger    → kizuna-<env>-ledger (erasure ledger copies)
+#   reader    → read-only on files, ledger and backups (slice 2.11): the backup
+#               job (compose kizuna-backup) reads what it copies off-site, and the
+#               restore drill reads repo1 and the OpenBao snapshots with it
 
 services:
   seaweedfs:
@@ -73,6 +76,15 @@ configs:
             "name": "kizuna-${KIZUNA_ENV}-ledger",
             "credentials": [{ "accessKey": "${S3_LEDGER_ACCESS_KEY}", "secretKey": "${S3_LEDGER_SECRET_KEY}" }],
             "actions": ["Read:kizuna-${KIZUNA_ENV}-ledger", "Write:kizuna-${KIZUNA_ENV}-ledger", "List:kizuna-${KIZUNA_ENV}-ledger"]
+          },
+          {
+            "name": "kizuna-${KIZUNA_ENV}-reader",
+            "credentials": [{ "accessKey": "${S3_READER_ACCESS_KEY}", "secretKey": "${S3_READER_SECRET_KEY}" }],
+            "actions": [
+              "Read:kizuna-${KIZUNA_ENV}-files", "List:kizuna-${KIZUNA_ENV}-files",
+              "Read:kizuna-${KIZUNA_ENV}-ledger", "List:kizuna-${KIZUNA_ENV}-ledger",
+              "Read:kizuna-${KIZUNA_ENV}-backups", "List:kizuna-${KIZUNA_ENV}-backups"
+            ]
           }
         ]
       }

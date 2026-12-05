@@ -8,3 +8,11 @@ default-filter = "not binary(a11y_tree)"
 [profile.ci]
 slow-timeout = { period = "30s", terminate-after = 4 }
 fail-fast = false
+
+# Timing tests measure the code, not the machine: they run with no other
+# test beside them (alone they take ~1 ms against a 5 ms limit; next to 800
+# tests sharing one Postgres the same query can take longer than the limit).
+# Profiles inherit this from default.
+[[profile.default.overrides]]
+filter = 'test(=workspaces::history::tests::a_long_channel_pages_in_milliseconds)'
+threads-required = "num-test-threads"

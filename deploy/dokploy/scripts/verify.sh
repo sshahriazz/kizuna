@@ -219,6 +219,10 @@ check "app can write own bucket"        "$(s3 APP PUT "$B-files/.verify" ok)" 20
 check "app cannot write backups"        "$(s3 APP PUT "$B-backups/.verify" no)" 403
 check "backup cannot read files"        "$(s3 BACKUP GET "$B-files/.verify")" 403
 s3 APP DELETE "$B-files/.verify" >/dev/null
+if grep -q '^S3_READER_ACCESS_KEY=' "$S"; then   # the read-only identity of the backup job and the drill (slice 2.11)
+  check "reader can list the ledger"      "$(s3 READER GET "$B-ledger?list-type=2&max-keys=1")" 200
+  check "reader cannot write files"       "$(s3 READER PUT "$B-files/.verify" no)" 403
+fi
 
 if [[ -s "$SECRETS_DIR/openbao-approle.json" ]]; then
   echo "OpenBao app identity:"

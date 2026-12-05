@@ -1,0 +1,597 @@
+{
+  "version": 8,
+  "title": "Kizuna · Backups",
+  "description": "Backups (slice 2.11; docs/03 §11; deploy/backup/README.md): last backup per repository and the OpenBao snapshot, WAL archiving, and, once switched on, the off-site copy to Cloudflare R2 and its free-tier budget (the off-site panels stay empty while \"Off-site enabled\" shows 0 = not configured). Metrics come from the backup jobs (kizuna-db's pgbackrest service and kizuna-backup), not from kizuna. Defined in deploy/openobserve/dashboards/backups.json and applied by `kizuna doctor --apply-observability`; edits made in the UI are overwritten.",
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "7d",
+    "startTime": 0,
+    "endTime": 0
+  },
+  "defaultRefreshInterval": 300,
+  "tabs": [
+    {
+      "tabId": "default",
+      "name": "Backups",
+      "panels": [
+        {
+          "id": "offsite_enabled",
+          "type": "line",
+          "title": "Off-site enabled (1 = on, 0 = not configured)",
+          "description": "Whether the off-site slot is switched on, per part: pgbackrest = pgBackRest repo2 on R2 (kizuna-db), copies = the rclone copies to R2 (kizuna-backup). 0 = not configured: backups stay on this server only (repo1 + snapshots on SeaweedFS), and losing the Dokploy server loses them too. Switch on with credentials only: deploy/backup/README.md \"Off-site\". No alert watches this.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (part) (kizuna_backup_offsite_enabled)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_offsite_enabled",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{part}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 0,
+            "y_axis_min": 0,
+            "y_axis_max": 1
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 96,
+            "h": 8,
+            "i": 11
+          }
+        },
+        {
+          "id": "backup_age",
+          "type": "line",
+          "title": "Last backup (hours ago)",
+          "description": "Hours since the last finished backup, per repository and kind: repo 1 = SeaweedFS on this server, repo 2 = R2 off-site (only once on), openbao-snapshot = the daily OpenBao snapshot. Alert above 26 h.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (repo, kind) (kizuna_backup_age_seconds) / 3600",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_age_seconds",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "repo{repo} {kind}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 1,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 8,
+            "w": 48,
+            "h": 16,
+            "i": 1
+          }
+        },
+        {
+          "id": "wal_lag",
+          "type": "line",
+          "title": "WAL archiving: oldest segment waiting (s)",
+          "description": "How long the oldest finished WAL segment has waited for `archive-push` to reach every repository that is on (0 = nothing waits). Above 300 s pages: WAL piles up in pg_wal on the server's disk, and the point-in-time copy falls behind. Also shows the age of the last archived segment (it grows while the database is idle; that alone is fine).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max(kizuna_backup_wal_archive_lag_seconds)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_wal_archive_lag_seconds",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "oldest waiting"
+              }
+            },
+            {
+              "query": "max(kizuna_backup_wal_archive_age_seconds)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_wal_archive_age_seconds",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "since last archived"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 8,
+            "w": 48,
+            "h": 16,
+            "i": 2
+          }
+        },
+        {
+          "id": "wal_failures",
+          "type": "line",
+          "title": "WAL archive failures (pg_stat_archiver)",
+          "description": "failing = 1 while the last archive attempt failed and none succeeded since; failures/h from pg_stat_archiver.failed_count. Check the Postgres log of kizuna-db (pgBackRest says which repository).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max(kizuna_backup_wal_archive_failing)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_wal_archive_failing",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "failing now"
+              }
+            },
+            {
+              "query": "max(increase(kizuna_backup_wal_archive_failed_total[1h]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_wal_archive_failed_total",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "failures/h"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 24,
+            "w": 48,
+            "h": 16,
+            "i": 3
+          }
+        },
+        {
+          "id": "offsite_copy_age",
+          "type": "line",
+          "title": "Off-site copy age (hours)",
+          "description": "Hours since the daily rclone copy to R2 last succeeded, per set: openbao (snapshots of the KEK), ledger (erasure ledger), files (attachments). Alert above 26 h. Postgres goes off-site on its own (repo 2, panel \"Last backup\"). Empty while off-site is not configured.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (set) (kizuna_backup_offsite_copy_age_seconds) / 3600",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_offsite_copy_age_seconds",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{set}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 1,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 24,
+            "w": 48,
+            "h": 16,
+            "i": 4
+          }
+        },
+        {
+          "id": "offsite_bytes",
+          "type": "line",
+          "title": "Off-site footprint vs free tier (GB)",
+          "description": "Bytes stored in R2 by this environment (exact, one listing a day), per bucket, against this environment's budget (OFFSITE_BUDGET_BYTES: half of the 7 GB alert line, itself 70 % of R2's free 10 GB-month, when dev and prod both run). Standard storage only. Empty while off-site is not configured.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (bucket) (kizuna_backup_offsite_bytes) / 1e9",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_offsite_bytes",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{bucket}"
+              }
+            },
+            {
+              "query": "max(kizuna_backup_offsite_budget_bytes) / 1e9",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_offsite_budget_bytes",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "budget"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 2,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 40,
+            "w": 48,
+            "h": 16,
+            "i": 5
+          }
+        },
+        {
+          "id": "offsite_ops",
+          "type": "line",
+          "title": "R2 calls projected per month (off-site)",
+          "description": "Class A (writes, lists; free tier 1,000,000/month for the account) and Class B (reads; 10,000,000) this environment is on track for, estimated daily from the local repo1 (what reached repo1 reached R2) and rclone's own counts, so no listing of R2 is spent on it. Empty while off-site is not configured.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (source) (kizuna_backup_offsite_class_a_month)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_offsite_class_a_month",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "class A {source}"
+              }
+            },
+            {
+              "query": "max(kizuna_backup_offsite_class_b_month)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_offsite_class_b_month",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "class B"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 40,
+            "w": 48,
+            "h": 16,
+            "i": 6
+          }
+        },
+        {
+          "id": "budget_used",
+          "type": "line",
+          "title": "Share of this environment's R2 budget used (off-site)",
+          "description": "Storage and projected Class A / B calls as a fraction of this environment's budget. The alert fires above 1.0. Empty while off-site is not configured.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (kind) (kizuna_backup_offsite_budget_used)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_offsite_budget_used",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{kind}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 2,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 56,
+            "w": 48,
+            "h": 16,
+            "i": 7
+          }
+        },
+        {
+          "id": "wal_rate",
+          "type": "line",
+          "title": "WAL written per day",
+          "description": "WAL generated per day (MB, from pg_current_wal_lsn) and segments archived per day (at most 1,440 with archive_timeout = 60 s). The largest driver of the backup footprint and, once off-site is on, of R2 Class A calls (about two per segment).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max(kizuna_backup_wal_bytes_per_day) / 1e6",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_wal_bytes_per_day",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "MB/day"
+              }
+            },
+            {
+              "query": "max(kizuna_backup_wal_segments_per_day)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_wal_segments_per_day",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "segments/day"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 56,
+            "w": 48,
+            "h": 16,
+            "i": 8
+          }
+        },
+        {
+          "id": "verify_age",
+          "type": "line",
+          "title": "Last verify (days ago)",
+          "description": "Days since `pgbackrest verify` last passed, per repository (weekly, Saturdays 04:30 UTC). Alert above 8 days.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (repo) (kizuna_backup_verify_age_seconds) / 86400",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_verify_age_seconds",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "repo{repo}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 1,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 72,
+            "w": 48,
+            "h": 16,
+            "i": 9
+          }
+        },
+        {
+          "id": "repo_status",
+          "type": "line",
+          "title": "Repository status and backup size",
+          "description": "pgBackRest's status code per repository (0 = ok) and the size of its backups without WAL (GB, sum of deltas). openbao-snapshot: the size of the last snapshot.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (repo) (kizuna_backup_repo_status)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_repo_status",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "status repo{repo}"
+              }
+            },
+            {
+              "query": "max by (repo) (kizuna_backup_repo_backup_bytes) / 1e9",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_backup_repo_backup_bytes",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "GB repo{repo}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": true,
+            "decimals": 2,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 72,
+            "w": 48,
+            "h": 16,
+            "i": 10
+          }
+        }
+      ]
+    }
+  ]
+}

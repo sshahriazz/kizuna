@@ -49,6 +49,7 @@ use kizuna_ui_kit::text::{self, Emphasis};
 use kizuna_ui_kit::tokens::{layout, radius, space};
 use kizuna_ui_kit::{SelectFirst, SelectLast, SelectNext, SelectPrev, Theme};
 
+use super::server_messages::Shown;
 use super::sidebar::{Step, lead};
 use super::{COMPOSER, MESSAGES, SIDEBAR, ShellView};
 
@@ -826,16 +827,20 @@ impl ShellView {
             .leading_icon(Icon::Users)
             .on_click(cx.listener(|view, _, window, cx| view.open_invite(window, cx)))
         };
-        let messages = open.and_then(|ch| self.server_message_list(ch, cx));
+        let shown = open.map(|ch| self.server_messages_shown(ch, theme, cx));
         let mut entry = None;
-        let body: Option<AnyElement> = match (open, messages) {
-            (Some(_), Some((list, focus))) => {
+        let body: Option<AnyElement> = match (open, shown) {
+            (Some(_), Some(Shown::List(list, focus))) => {
                 entry = Some(focus);
                 Some(list)
             }
-            (Some(ch), None) => {
-                // Only what arrived since the app opened is here (history
-                // is slice 6.2): nothing claims this is the channel's start.
+            (Some(_), Some(Shown::Loading(placeholders))) => Some(placeholders),
+            (Some(_), Some(Shown::Failed(why, retry))) => {
+                entry = Some(retry);
+                Some(why)
+            }
+            (Some(ch), _) => {
+                // The channel has no messages at all.
                 let start = if ch.can_post {
                     "Send a message, or invite people to talk here."
                 } else {

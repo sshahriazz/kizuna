@@ -1,0 +1,71 @@
+# The backup images (slice 2.11; deploy/backup/README.md), built on a native
+# arm64 runner (the Dokploy server is aarch64), context deploy/backup:
+#   ghcr.io/<owner>/kizuna-postgres:<postgres version>-r<VERSION>
+#       official postgres alpine image + pgBackRest (deploy/backup/postgres/Dockerfile)
+#   ghcr.io/<owner>/kizuna-offsite:<rclone version>-r<VERSION>
+#       official rclone image + the backup job (deploy/backup/offsite/Dockerfile)
+# both also as sha-<commit>. Base images and the pgBackRest tarball are pinned
+# by digest / SHA-256 in the Dockerfiles. A release tag is never overwritten:
+# change anything under deploy/backup and bump deploy/backup/VERSION (and the
+# tags in deploy/dokploy/kizuna-{db,backup,drill}.compose.yml) in the same commit.
+name: Backup images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/backup/**
+      - .github/workflows/backup-images.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: backup-images
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: kizuna-postgres
+            dockerfile: deploy/backup/postgres/Dockerfile
+            base: postgres
+          - name: kizuna-offsite
+            dockerfile: deploy/backup/offsite/Dockerfile
+            base: rclone/rclone
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag from the base image version and deploy/backup/VERSION
+        id: tag
+        run: |
+          set -eu
+          upstream=$(sed -n 's|^FROM ${{ matrix.base }}:\([0-9][0-9.]*\)[-@].*|\1|p' "${{ matrix.dockerfile }}" | head -n 1)
+          [ -n "$upstream" ] || { echo "no FROM ${{ matrix.base }}:<version> in ${{ matrix.dockerfile }}"; exit 1; }
+          echo "tag=${upstream}-r$(tr -d '[:space:]' < deploy/backup/VERSION)" >>"$GITHUB_OUTPUT"
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eu
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if docker manifest inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
+            echo "::error::$IMAGE:$TAG already exists: bump deploy/backup/VERSION (and the compose tags) to publish a change"
+            exit 1
+          fi
+          docker build -f "${{ matrix.dockerfile }}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t "$IMAGE:$TAG" -t "$IMAGE:sha-${{ github.sha }}" deploy/backup
+          docker push "$IMAGE:sha-${{ github.sha }}"
+          docker push "$IMAGE:$TAG"
+          docker image ls "$IMAGE" >>"$GITHUB_STEP_SUMMARY"

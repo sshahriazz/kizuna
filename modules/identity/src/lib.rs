@@ -276,6 +276,13 @@ impl Identity {
         target: RevokeTarget,
     ) -> Result<u32, Error> {
         let ids = self.0.store.revoke(principal, current, target).await?;
+        Ok(self.revoked(principal, ids))
+    }
+
+    /// `principal`'s sessions `ids` were revoked by their owner (and that
+    /// committed: [`Store::revoke_in`]): their connections are closed at
+    /// once. How many.
+    pub fn revoked(&self, principal: Uuid, ids: Vec<Uuid>) -> u32 {
         let ended: Vec<Ended> = ids
             .into_iter()
             .map(|session_id| Ended {
@@ -287,7 +294,7 @@ impl Identity {
         if !ended.is_empty() {
             tracing::info!(%principal, sessions = ended.len(), "sessions revoked by their owner");
         }
-        Ok(u32::try_from(ended.len()).unwrap_or(u32::MAX))
+        u32::try_from(ended.len()).unwrap_or(u32::MAX)
     }
 
     /// One pass of the account re-check: accounts not checked for

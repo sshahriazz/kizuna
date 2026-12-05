@@ -10,6 +10,15 @@
 //!   comes within [`LOAD_AHEAD`] rows of the oldest one, the list emits
 //!   [`VirtualListEvent::NeedOlder`]; the owner loads a page and calls
 //!   [`VirtualList::prepend`]. What is on screen does not move.
+//! - **A window on long history** (slice 6.2): an owner that keeps only
+//!   part of the history may also leave the newest rows unloaded. It
+//!   replaces loaded rows with [`VirtualList::splice`] (rows on screen stay
+//!   put) and says how many are unloaded either side with
+//!   [`VirtualList::set_unloaded`]. Near the newest loaded row the list
+//!   then emits [`VirtualListEvent::NeedNewer`]; rows that arrive count on
+//!   the pill without loading; and "Jump to present" emits
+//!   [`VirtualListEvent::NeedLatest`] for the owner to load the newest
+//!   rows and [`VirtualList::reset`] to them.
 //! - **Screen readers** get each row's position in the *whole* set ("message
 //!   3,412 of 100,000") although only the rows on screen exist in the tree.
 //! - **Keyboard.** The list is one tab stop. ↑ ↓ move between rows, Page
@@ -64,6 +73,13 @@ pub enum VirtualListEvent {
     /// The reader is near the oldest loaded row and there is older history:
     /// load some and [`VirtualList::prepend`] it. Sent once until then.
     NeedOlder,
+    /// The reader is near the newest loaded row and newer rows aren't
+    /// loaded: load some and [`VirtualList::splice`] them in. Sent once
+    /// until [`VirtualList::set_unloaded`].
+    NeedNewer,
+    /// "Jump to present" with the newest rows not loaded: load them and
+    /// [`VirtualList::reset`].
+    NeedLatest,
 }
 
 pub struct VirtualList {
@@ -75,12 +91,16 @@ pub struct VirtualList {
     first: usize,
     /// Rows in the whole set, loaded or not.
     total: usize,
+    /// Rows in the whole set after the newest loaded one.
+    after: usize,
     /// The keyboard's place (a loaded index).
     active: Option<usize>,
     /// Rows that arrived while the reader was scrolled up.
     unseen: usize,
     /// `NeedOlder` went out and nothing has been prepended since.
     waiting: bool,
+    /// `NeedNewer` went out and nothing has been loaded since.
+    waiting_newer: bool,
     /// Where each row was drawn in the last frame (loaded index → bounds).
     drawn: Rc<RefCell<BTreeMap<usize, Bounds<Pixels>>>>,
     /// Rows that came in at the bottom, by position: when (they fade in).
@@ -115,9 +135,11 @@ impl VirtualList {
             jump: cx.focus_handle().tab_stop(true),
             first: total - loaded,
             total,
+            after: 0,
             active: None,
             unseen: 0,
             waiting: false,
+            waiting_newer: false,
             drawn: Rc::default(),
             arriving: BTreeMap::new(),
             render_row: Rc::new(render_row),
@@ -160,10 +182,85 @@ impl VirtualList {
         self.unseen
     }
 
+    /// Rows in the whole set after the newest loaded one.
+    #[must_use]
+    pub fn unloaded_after(&self) -> usize {
+        self.after
+    }
+
     /// Whether the newest row is in view and new ones will stay in view.
     #[must_use]
     pub fn is_at_bottom(&self) -> bool {
-        self.state.logical_scroll_top().item_ix >= self.state.item_count()
+        self.after == 0 && self.state.logical_scroll_top().item_ix >= self.state.item_count()
+    }
+
+    /// Replaces the loaded rows at `range` (loaded indices) with `count`
+    /// rows: older or newer rows loaded, the far end dropped, rows in
+    /// between added or changed. Not arrivals: nothing fades in or counts
+    /// as unseen. The rows on screen stay where they are, unless they were
+    /// replaced. The whole set grows or shrinks by the difference; say how
+    /// many are unloaded either side with [`Self::set_unloaded`].
+    pub fn splice(&mut self, range: std::ops::Range<usize>, count: usize, cx: &mut Context<Self>) {
+        let len = self.state.item_count();
+        let range = range.start.min(len)..range.end.min(len);
+        if range.is_empty() && count == 0 {
+            return;
+        }
+        let (start, removed) = (range.start, range.len());
+        self.state.splice(range.clone(), count);
+        self.total = self.total + count - removed;
+        let shift = |ix: usize| {
+            if ix < start {
+                Some(ix)
+            } else if ix >= start + removed {
+                Some(ix + count - removed)
+            } else {
+                None
+            }
+        };
+        self.active = self.active.and_then(shift);
+        let mut drawn = self.drawn.borrow_mut();
+        *drawn = std::mem::take(&mut *drawn)
+            .into_iter()
+            .filter_map(|(ix, bounds)| shift(ix).map(|ix| (ix, bounds)))
+            .collect();
+        drop(drawn);
+        self.arriving.clear();
+        cx.notify();
+    }
+
+    /// How many rows of the whole set are not loaded before the oldest
+    /// loaded row and after the newest (the owner's count, or its
+    /// estimate). Asks for more again on either side
+    /// ([`VirtualListEvent::NeedOlder`], [`VirtualListEvent::NeedNewer`]).
+    pub fn set_unloaded(&mut self, before: usize, after: usize, cx: &mut Context<Self>) {
+        let loaded = self.state.item_count();
+        self.first = before;
+        self.after = after;
+        self.total = before + loaded + after;
+        self.waiting = false;
+        self.waiting_newer = false;
+        if after == 0 && self.is_at_bottom() {
+            self.unseen = 0;
+        }
+        cx.notify();
+    }
+
+    /// Replaces every row with the `loaded` newest, `before` more unloaded
+    /// above them, and shows the newest (jumping to the present).
+    pub fn reset(&mut self, before: usize, loaded: usize, cx: &mut Context<Self>) {
+        self.state.reset(loaded);
+        self.state.scroll_to_end();
+        self.first = before;
+        self.after = 0;
+        self.total = before + loaded;
+        self.active = None;
+        self.unseen = 0;
+        self.waiting = false;
+        self.waiting_newer = false;
+        self.drawn.borrow_mut().clear();
+        self.arriving.clear();
+        cx.notify();
     }
 
     /// Loads `count` older rows above the oldest one. The rows on screen stay
@@ -190,8 +287,18 @@ impl VirtualList {
 
     /// Adds `count` new rows at the bottom. At the bottom they come into
     /// view; scrolled up they are counted as unseen.
+    ///
+    /// With the newest rows not loaded ([`Self::set_unloaded`]), they stay
+    /// unloaded and are counted on the pill.
     pub fn push(&mut self, count: usize, cx: &mut Context<Self>) {
         if count == 0 {
+            return;
+        }
+        if self.after > 0 {
+            self.after += count;
+            self.total += count;
+            self.unseen += count;
+            cx.notify();
             return;
         }
         let at_bottom = self.is_at_bottom();
@@ -218,8 +325,12 @@ impl VirtualList {
         self.push(count, cx);
     }
 
-    /// Back to the newest row (the pill).
+    /// Back to the newest row (the pill). With the newest rows not loaded,
+    /// asks the owner for them ([`VirtualListEvent::NeedLatest`]).
     pub fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
+        if self.after > 0 {
+            cx.emit(VirtualListEvent::NeedLatest);
+        }
         self.state.scroll_to_end();
         self.unseen = 0;
         cx.notify();
@@ -257,7 +368,8 @@ impl VirtualList {
     #[must_use]
     pub fn is_away(&self) -> bool {
         let len = self.state.item_count();
-        len > 0 && !self.is_at_bottom() && !self.drawn.borrow().contains_key(&(len - 1))
+        self.after > 0
+            || (len > 0 && !self.is_at_bottom() && !self.drawn.borrow().contains_key(&(len - 1)))
     }
 
     /// Positions (in the whole set) of the rows on screen in the last frame,
@@ -390,6 +502,20 @@ impl VirtualList {
             cx.emit(VirtualListEvent::NeedOlder);
         }
     }
+
+    /// Asks for newer rows when the newest loaded ones come near and newer
+    /// ones aren't loaded.
+    fn check_newer(&mut self, cx: &mut Context<Self>) {
+        if self.after == 0 || self.waiting_newer {
+            return;
+        }
+        let len = self.state.item_count();
+        let newest_shown = self.drawn.borrow().keys().next_back().copied();
+        if newest_shown.is_none_or(|ix| ix + LOAD_AHEAD >= len) {
+            self.waiting_newer = true;
+            cx.emit(VirtualListEvent::NeedNewer);
+        }
+    }
 }
 
 impl Render for VirtualList {
@@ -400,6 +526,7 @@ impl Render for VirtualList {
             self.unseen = 0;
         }
         self.check_older(cx);
+        self.check_newer(cx);
         let label = self.label.clone();
         crate::focus::name_with(&self.focus, || format!("list:{label}"), cx);
         let focused = self.focus.is_focused(window);
@@ -420,6 +547,8 @@ impl Render for VirtualList {
         // history once the frame is done (keys and the bar move the view
         // after render).
         let wants_older = self.first > 0 && !self.waiting;
+        let wants_newer = self.after > 0 && !self.waiting_newer;
+        let len = self.state.item_count();
         let render_row = self.render_row.clone();
         let drawn = self.drawn.clone();
         let this = cx.entity().downgrade();
@@ -450,7 +579,7 @@ impl Render for VirtualList {
             let arrive = arriving.get(&position).copied();
             let is_active = active == Some(ix);
             let drawn = drawn.clone();
-            let near_top = this.clone();
+            let near_end = this.clone();
             let this = this.clone();
             let ring = ring.clone();
             let row = div()
@@ -490,9 +619,16 @@ impl Render for VirtualList {
                     canvas(
                         move |bounds, _, cx| {
                             drawn.borrow_mut().insert(ix, bounds);
-                            if wants_older && ix < LOAD_AHEAD {
+                            if (wants_older && ix < LOAD_AHEAD)
+                                || (wants_newer && ix + LOAD_AHEAD >= len)
+                            {
                                 cx.defer(move |cx| {
-                                    near_top.update(cx, |list, cx| list.check_older(cx)).ok();
+                                    near_end
+                                        .update(cx, |list, cx| {
+                                            list.check_older(cx);
+                                            list.check_newer(cx);
+                                        })
+                                        .ok();
                                 });
                             }
                         },
@@ -555,12 +691,14 @@ impl Render for VirtualList {
             let state = self.state.clone();
             let drawn = self.drawn.clone();
             let this = cx.entity().downgrade();
+            let after = self.after;
             canvas(
                 move |_, _, cx| {
                     let len = state.item_count();
-                    let now = len > 0
-                        && state.logical_scroll_top().item_ix < len
-                        && !drawn.borrow().contains_key(&(len - 1));
+                    let now = after > 0
+                        || (len > 0
+                            && state.logical_scroll_top().item_ix < len
+                            && !drawn.borrow().contains_key(&(len - 1)));
                     if now != away {
                         cx.defer(move |cx| {
                             this.update(cx, |_, cx| cx.notify()).ok();

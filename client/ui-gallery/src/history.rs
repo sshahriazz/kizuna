@@ -170,6 +170,8 @@ pub fn channel<V: 'static>(cx: &mut Context<V>) -> (Entity<VirtualList>, Subscri
     });
     let older = cx.subscribe(&list, |_, list, event: &VirtualListEvent, cx| match event {
         VirtualListEvent::NeedOlder => list.update(cx, |l, cx| l.prepend(PAGE, cx)),
+        // Its whole history is loaded below the oldest row.
+        VirtualListEvent::NeedNewer | VirtualListEvent::NeedLatest => {}
     });
     (list, older)
 }

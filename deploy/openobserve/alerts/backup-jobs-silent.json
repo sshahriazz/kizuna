@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-backup-jobs-silent",
+  "description": "The backup jobs stopped reporting: no WAL archiving metrics for 30 minutes (kizuna-db's pgbackrest service is down) or no OpenBao snapshot metrics for 2 hours (kizuna-backup is down). Backups may not be running at all. Check both composes in Dokploy. Doesn't depend on off-site being on.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_backup_wal_archive_lag_seconds",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "absent_over_time(kizuna_backup_wal_archive_lag_seconds[30m]) or absent_over_time(kizuna_backup_age_seconds{repo=\"openbao-snapshot\"}[2h])",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 0
+    }
+  },
+  "trigger_condition": {
+    "period": 30,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 120
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 2,
+  "tags": [
+    "kizuna",
+    "backups"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/deploy/RUNBOOK-recovery.md#3-alerts",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

@@ -1,42 +1,62 @@
-//! A real channel's messages and composer (slice 6.1), from the session's
-//! message and people stores ([`kizuna_session::Session::messages`],
+//! A real channel's messages and composer (slices 6.1, 6.2), from the
+//! session's message and people stores
+//! ([`kizuna_session::Session::messages`],
 //! [`kizuna_session::Session::people`]); nothing here is made up.
 //!
 //! - **The list** (the kit's virtual list, "Messages in #general"): the
-//!   messages that arrived since the app opened, in the channel's order.
-//!   Each row shows the author (display name, else @username, else
-//!   "Someone" until their name arrives), the local time and the text, and
-//!   is read "Mei Chen, 10:42: Hello". A system message reads muted:
-//!   "Ada joined #general.". Without messages, the channel's empty state
-//!   (with **Invite people**) shows instead. Your own messages appear at
-//!   once; others' rise in, and screen readers hear them politely: one
-//!   ("Mei Chen: Hello"), or how many arrived together, never each of a
-//!   burst. They are heard once their author's name is known.
-//! - **The composer** (plain text in 6.1), for channels the person can
-//!   post in; otherwise the read-only notice. "Message #general"; Enter
-//!   sends and Shift-Enter starts a new line. While a message is on its
-//!   way, sending again waits (Enter and Send do nothing; the text stays
-//!   editable, so focus never jumps away). Sent: cleared. Refused: the
-//!   text stays, with the reason under it (the server's words), until the
-//!   next edit.
+//!   channel's history, in its order, a window of it at a time
+//!   ([`kizuna_session::Window`]). Each row shows the author (display
+//!   name, else @username, else "Someone" until their name arrives), the
+//!   local time and the text, and is read "Mei Chen, 10:42: Hello". A
+//!   system message reads muted ("Ada joined #general."), and so does one
+//!   that can't be read any more ("This message can't be shown."). Days
+//!   are divided: "Today", "Yesterday", the weekday within the week, then
+//!   the date.
+//! - **History:** scrolling up loads older pages; what shows stays put as
+//!   they arrive above it. While there is more, the top row says older
+//!   messages are loading (or, failed, why, with **Try again** above the
+//!   list); at the channel's first message it says "This is the start of
+//!   #general." Far up, the newest end is let go and loads again on the
+//!   way down. Until the first page arrives the list shows placeholders;
+//!   if it fails, why, with **Try again**. "No messages yet" (with
+//!   **Invite people**) only for a channel that has none.
+//! - **Jump to present:** scrolled away from the newest (or the newest not
+//!   loaded), the list's pill goes back (a tab stop); messages that arrive
+//!   meanwhile are counted on it and heard politely ("3 new messages in
+//!   #general").
+//! - **Arrivals:** your own messages appear at once; others' rise in, and
+//!   screen readers hear them politely: one ("Mei Chen: Hello"), or how
+//!   many arrived together, never each of a burst. They are heard once
+//!   their author's name is known.
+//! - **The composer** (plain text), for channels the person can post in;
+//!   otherwise the read-only notice. "Message #general"; Enter sends and
+//!   Shift-Enter starts a new line. While a message is on its way, sending
+//!   again waits (Enter and Send do nothing; the text stays editable, so
+//!   focus never jumps away). Sent: cleared, and the list goes to the
+//!   newest. Refused: the text stays, with the reason under it (the
+//!   server's words), until the next edit.
 //! - Each channel keeps its own list and composer while the app runs, so
 //!   text written in one channel stays there.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
+use chrono::{Datelike as _, NaiveDate};
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, SharedString, Styled, Subscription, Task, Window, div,
     prelude::FluentBuilder, px,
 };
-use kizuna_session::{BackendError, Channel, MessageKind, SessionEvent};
+use kizuna_session::{BackendError, Channel, ChatMessage, MessageKind, Page, SessionEvent};
 use kizuna_ui_kit::avatar::avatar;
-use kizuna_ui_kit::button::icon_button;
+use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
 use kizuna_ui_kit::form::field_frame;
 use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::status::{labelled_divider, loading, skeleton, spinner};
 use kizuna_ui_kit::text;
 use kizuna_ui_kit::tokens::{layout, space};
-use kizuna_ui_kit::virtual_list::{Row, VirtualList};
+use kizuna_ui_kit::virtual_list::{Row, VirtualList, VirtualListEvent};
 use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, Theme, a11y};
 
 use super::ShellView;
@@ -46,17 +66,60 @@ const AVATAR: f32 = 36.0;
 const AVATAR_GAP: f32 = space::S3;
 /// The most of a message read out when it arrives (characters).
 const SPOKEN_MAX: usize = 200;
+/// What shows for a message whose key is gone.
+pub(super) const UNREADABLE: &str = "This message can't be shown.";
+
+/// One row of a channel's list.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Entry {
+    /// Above the first loaded message: the channel's start, or older
+    /// messages loading. Keyed by that message, so a page loaded above
+    /// replaces it (and what shows below stays put).
+    Top { start: bool, first: Option<String> },
+    /// A day's first message (by id) follows.
+    Day { date: NaiveDate, first: String },
+    /// A message, by id.
+    Message(String),
+}
+
+/// A list's rows, shared with the function that draws them.
+#[derive(Default)]
+struct Rows {
+    entries: Vec<Entry>,
+    /// Each loaded message's place in the window, by id.
+    index: HashMap<String, usize>,
+    /// Rows of the channel above the loaded ones (an estimate: messages).
+    before: usize,
+}
 
 /// One channel's list and composer.
 pub(super) struct ChannelPane {
     list: Entity<VirtualList>,
-    /// How many of the channel's messages the list has rows for.
-    shown: usize,
+    rows: Rc<RefCell<Rows>>,
+    /// Messages pushed while away from the newest, as last counted.
+    unseen: usize,
+    /// Going back to the newest: the list starts again from it once it's
+    /// loaded.
+    jumping: bool,
     composer: Entity<TextEditor>,
     send_button: FocusHandle,
+    /// Try again (a page that failed).
+    retry: FocusHandle,
     /// The send on its way, if any.
     sending: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// What shows in a channel's message area.
+pub(super) enum Shown {
+    /// The first page is on its way.
+    Loading(AnyElement),
+    /// The first page failed: why, with Try again (its focus).
+    Failed(AnyElement, FocusHandle),
+    /// The channel has no messages.
+    Empty,
+    /// The list, and its focus (F6's Messages region).
+    List(AnyElement, FocusHandle),
 }
 
 /// What the shell keeps about real channels' messages (in memory).
@@ -81,6 +144,28 @@ pub(super) fn clock(ms: i64) -> String {
         .unwrap_or_default()
 }
 
+/// The local day of `ms`.
+fn local_date(ms: i64) -> NaiveDate {
+    use chrono::TimeZone as _;
+    chrono::Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map_or(NaiveDate::MIN, |t| t.date_naive())
+}
+
+/// A day divider's words for `date` seen on `today`: "Today",
+/// "Yesterday", "Monday", "Wednesday, November 18", "Friday, March 7,
+/// 2025".
+pub(super) fn day_label(date: NaiveDate, today: NaiveDate) -> String {
+    kizuna_ui_kit::status::day_label(
+        (today - date).num_days(),
+        &date.format("%A").to_string(),
+        &date.format("%B").to_string(),
+        date.day(),
+        (date.year() != today.year()).then_some(date.year()),
+    )
+}
+
 /// "Ada joined #general."
 fn joined(name: &str, channel: &str) -> String {
     format!("{name} joined #{channel}.")
@@ -92,6 +177,7 @@ fn row_label(name: &str, time: &str, kind: &MessageKind, channel: &str) -> Strin
     match kind {
         MessageKind::Text(text) => format!("{name}, {time}: {text}"),
         MessageKind::Joined => format!("{}, {time}", joined(name, channel)),
+        MessageKind::Unreadable => format!("{name}, {time}: {UNREADABLE}"),
     }
 }
 
@@ -118,30 +204,186 @@ fn spoken(text: &str) -> String {
     }
 }
 
-/// How many messages the store has for `channel`.
-fn stored(channel: &str, cx: &App) -> usize {
-    kizuna_session::session(cx).map_or(0, |s| s.read(cx).messages().get(channel).len())
+/// "1 new message in #general", "3 new messages in #general".
+fn new_messages(n: usize, channel: &str) -> String {
+    if n == 1 {
+        format!("1 new message in #{channel}")
+    } else {
+        format!("{n} new messages in #{channel}")
+    }
+}
+
+/// The rows for a window's messages: the top row, then each message, a
+/// day's first after its divider.
+fn entries(messages: &[ChatMessage], more_before: bool) -> Vec<Entry> {
+    let mut out = Vec::with_capacity(messages.len() + 8);
+    out.push(Entry::Top {
+        start: !more_before,
+        first: messages.first().map(|m| m.id.clone()),
+    });
+    let mut day = None;
+    for m in messages {
+        let date = local_date(m.created_at_ms);
+        if day != Some(date) {
+            day = Some(date);
+            out.push(Entry::Day {
+                date,
+                first: m.id.clone(),
+            });
+        }
+        out.push(Entry::Message(m.id.clone()));
+    }
+    out
+}
+
+/// How the list's rows become `new`: runs of `(at, removed, added)`, left
+/// to right, `at` counted in the list as it is when the run applies
+/// (earlier runs done). `None`: nothing in common, or out of order (start
+/// again).
+fn diff(old: &[Entry], new: &[Entry]) -> Option<Vec<(usize, usize, usize)>> {
+    let old_keys: HashSet<&Entry> = old.iter().collect();
+    let new_keys: HashSet<&Entry> = new.iter().collect();
+    if !old.is_empty() && !new.is_empty() && !old.iter().any(|e| new_keys.contains(e)) {
+        return None;
+    }
+    let (mut i, mut j) = (0, 0);
+    let mut runs = Vec::new();
+    while i < old.len() || j < new.len() {
+        if i < old.len() && j < new.len() && old[i] == new[j] {
+            i += 1;
+            j += 1;
+            continue;
+        }
+        let at = j;
+        let (mut removed, mut added) = (0, 0);
+        loop {
+            if i < old.len() && !new_keys.contains(&old[i]) {
+                i += 1;
+                removed += 1;
+            } else if j < new.len() && !old_keys.contains(&new[j]) {
+                j += 1;
+                added += 1;
+            } else {
+                break;
+            }
+        }
+        if removed == 0 && added == 0 {
+            return None;
+        }
+        runs.push((at, removed, added));
+    }
+    Some(runs)
 }
 
 /// Row `position` of `channel`'s list, drawn from the stores.
-fn message_row(channel: &str, channel_name: &str, position: usize, cx: &App) -> Row {
+fn draw_row(rows: &Rows, channel: &str, channel_name: &str, position: usize, cx: &App) -> Row {
     let empty = || Row {
         label: SharedString::default(),
         element: div().into_any_element(),
         space_before: 0.0,
     };
+    let Some(entry) = position
+        .checked_sub(rows.before)
+        .and_then(|ix| rows.entries.get(ix))
+    else {
+        return empty();
+    };
     let Some(session) = kizuna_session::session(cx) else {
         return empty();
     };
     let session = session.read(cx);
-    let Some(m) = session.messages().get(channel).get(position) else {
-        return empty();
-    };
     let theme = cx.theme();
+    match entry {
+        Entry::Top { start: true, .. } => {
+            let words = format!("This is the start of #{channel_name}.");
+            Row {
+                label: words.clone().into(),
+                element: div()
+                    .debug_selector(|| "server-channel-start".into())
+                    .flex()
+                    .items_center()
+                    .gap(px(space::S2))
+                    .px(px(space::S4))
+                    .pt(px(space::S6))
+                    .pb(px(space::S2))
+                    .child(icon::icon(Icon::Hash, theme.colors.text_muted))
+                    .child(text::strong(words, theme))
+                    .into_any_element(),
+                space_before: 0.0,
+            }
+        }
+        Entry::Top { start: false, .. } => {
+            let failed = session
+                .messages()
+                .window(channel)
+                .and_then(|w| w.error())
+                .is_some_and(|(page, _)| page == Page::Older);
+            let words = if failed {
+                "Older messages couldn't load."
+            } else {
+                "Loading older messages…"
+            };
+            Row {
+                label: words.into(),
+                element: div()
+                    .debug_selector(|| "server-older".into())
+                    .flex()
+                    .justify_center()
+                    .items_center()
+                    .gap(px(space::S2))
+                    .py(px(space::S4))
+                    .when(!failed, |d| d.child(spinner(16.0)))
+                    .child(text::caption(words, theme))
+                    .into_any_element(),
+                space_before: 0.0,
+            }
+        }
+        Entry::Day { date, .. } => {
+            let today = chrono::Local::now().date_naive();
+            let label = day_label(*date, today);
+            Row {
+                label: label.clone().into(),
+                element: div()
+                    .px(px(space::S4))
+                    .pt(px(space::S4))
+                    .pb(px(space::S1))
+                    .child(labelled_divider(("server-day", position), label, theme))
+                    .into_any_element(),
+                space_before: 0.0,
+            }
+        }
+        Entry::Message(id) => {
+            let all = session.messages().get(channel);
+            let Some(m) = rows
+                .index
+                .get(id)
+                .and_then(|ix| all.get(*ix))
+                .filter(|m| m.id == *id)
+            else {
+                return empty();
+            };
+            message_row(
+                m,
+                &session.people().name(&m.author_id),
+                channel_name,
+                position,
+                theme,
+            )
+        }
+    }
+}
+
+/// A message's row.
+fn message_row(
+    m: &ChatMessage,
+    name: &str,
+    channel_name: &str,
+    position: usize,
+    theme: &Theme,
+) -> Row {
     let c = theme.colors;
-    let name = session.people().name(&m.author_id);
     let time = clock(m.created_at_ms);
-    let label = row_label(&name, &time, &m.kind, channel_name);
+    let label = row_label(name, &time, &m.kind, channel_name);
     let seq = m.seq;
     let line = div()
         .debug_selector(move || format!("server-message-{seq}"))
@@ -149,6 +391,28 @@ fn message_row(channel: &str, channel_name: &str, position: usize, cx: &App) -> 
         .gap(px(AVATAR_GAP))
         .px(px(space::S4))
         .py(px(space::S1));
+    // A system message, or one that can't be read: muted, on one line.
+    let muted = |line: gpui::Div, words: String| {
+        line.child(
+            div()
+                .flex_none()
+                .w(px(AVATAR))
+                .flex()
+                .justify_center()
+                .child(icon::icon(Icon::Info, c.text_muted)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_wrap()
+                .items_baseline()
+                .gap(px(space::S1))
+                .child(text::secondary(words, theme))
+                .child(text::caption(time.clone(), theme)),
+        )
+    };
     let element = match &m.kind {
         MessageKind::Text(body) => line
             .child(
@@ -156,7 +420,7 @@ fn message_row(channel: &str, channel_name: &str, position: usize, cx: &App) -> 
                     avatar(
                         ("server-avatar", position),
                         m.author_id.clone(),
-                        name.clone(),
+                        name.to_owned(),
                         AVATAR,
                     )
                     .decorative(),
@@ -175,38 +439,82 @@ fn message_row(channel: &str, channel_name: &str, position: usize, cx: &App) -> 
                             .items_baseline()
                             .gap(px(space::S2))
                             .child(
-                                text::strong(name, theme)
+                                text::strong(name.to_owned(), theme)
                                     .debug_selector(move || format!("server-author-{seq}")),
                             )
-                            .child(text::caption(time, theme)),
+                            .child(text::caption(time.clone(), theme)),
                     )
                     .child(div().min_w_0().child(body.clone())),
             ),
-        MessageKind::Joined => line
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(AVATAR))
-                    .flex()
-                    .justify_center()
-                    .child(icon::icon(Icon::Info, c.text_muted)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_wrap()
-                    .items_baseline()
-                    .gap(px(space::S1))
-                    .child(text::secondary(joined(&name, channel_name), theme))
-                    .child(text::caption(time, theme)),
-            ),
+        MessageKind::Joined => muted(line, joined(name, channel_name)),
+        MessageKind::Unreadable => muted(line, format!("{name}: {UNREADABLE}"))
+            .debug_selector(move || format!("server-unreadable-{seq}")),
     };
     Row {
         label: label.into(),
         element: element.into_any_element(),
         space_before: space::S2,
+    }
+}
+
+/// A channel's window, as the list counts it: its rows and how many
+/// messages are unloaded either side.
+struct Snapshot {
+    entries: Vec<Entry>,
+    index: HashMap<String, usize>,
+    before: usize,
+    after: usize,
+    loaded: bool,
+    at_latest: bool,
+    unseen: usize,
+}
+
+fn snapshot(channel: &str, cx: &App) -> Snapshot {
+    let empty = Snapshot {
+        entries: Vec::new(),
+        index: HashMap::new(),
+        before: 0,
+        after: 0,
+        loaded: false,
+        at_latest: true,
+        unseen: 0,
+    };
+    let Some(session) = kizuna_session::session(cx) else {
+        return empty;
+    };
+    let Some(w) = session.read(cx).messages().window(channel) else {
+        return empty;
+    };
+    if !w.is_loaded() {
+        return Snapshot {
+            at_latest: w.at_latest(),
+            ..empty
+        };
+    }
+    let all = w.messages();
+    let first = all.first().map_or(0, |m| m.seq);
+    let last = all.last().map_or(0, |m| m.seq);
+    let to_usize = |n: u64| usize::try_from(n).unwrap_or(usize::MAX);
+    Snapshot {
+        entries: entries(all, w.more_before()),
+        index: all
+            .iter()
+            .enumerate()
+            .map(|(ix, m)| (m.id.clone(), ix))
+            .collect(),
+        before: if w.more_before() {
+            to_usize(first.saturating_sub(1)).max(1)
+        } else {
+            0
+        },
+        after: if w.at_latest() {
+            0
+        } else {
+            to_usize(w.last_seq().saturating_sub(last)).max(1)
+        },
+        loaded: true,
+        at_latest: w.at_latest(),
+        unseen: w.unseen(),
     }
 }
 
@@ -224,16 +532,31 @@ impl ShellView {
     }
 
     fn new_channel_pane(channel: &Channel, cx: &mut Context<Self>) -> ChannelPane {
-        let total = stored(&channel.id, cx);
+        let now = snapshot(&channel.id, cx);
+        let rows = Rc::new(RefCell::new(Rows {
+            entries: now.entries,
+            index: now.index,
+            before: now.before,
+        }));
+        let loaded = rows.borrow().entries.len();
         let (id, name) = (channel.id.clone(), channel.name.clone());
+        let drawn = rows.clone();
         let list = cx.new(|cx| {
-            VirtualList::new(
+            let mut list = VirtualList::new(
                 format!("Messages in #{name}"),
-                total,
-                total,
-                move |position, _, cx: &mut App| message_row(&id, &name, position, cx),
+                now.before + loaded,
+                loaded,
+                move |position, _, cx: &mut App| {
+                    draw_row(&drawn.borrow(), &id, &name, position, cx)
+                },
                 cx,
-            )
+            );
+            list.set_unloaded(now.before, now.after, cx);
+            list
+        });
+        let id = channel.id.clone();
+        let wants = cx.subscribe(&list, move |view, _, e: &VirtualListEvent, cx| {
+            view.list_wants(&id, *e, cx);
         });
         let named = format!("Message #{}", channel.name);
         let composer = cx.new(|cx| {
@@ -254,12 +577,77 @@ impl ShellView {
         });
         ChannelPane {
             list,
-            shown: total,
+            rows,
+            unseen: now.unseen,
+            jumping: false,
             composer,
             send_button: cx.focus_handle().tab_stop(true),
+            retry: cx.focus_handle().tab_stop(true),
             sending: None,
-            _subscriptions: vec![typed],
+            _subscriptions: vec![wants, typed],
         }
+    }
+
+    /// The list near its oldest or newest loaded row, or Jump to present
+    /// with the newest not loaded.
+    fn list_wants(&mut self, channel: &str, e: VirtualListEvent, cx: &mut Context<Self>) {
+        let Some(session) = kizuna_session::session(cx) else {
+            return;
+        };
+        match e {
+            VirtualListEvent::NeedOlder => {
+                // Failed: only Try again asks again.
+                let failed = session
+                    .read(cx)
+                    .messages()
+                    .window(channel)
+                    .and_then(|w| w.error())
+                    .is_some_and(|(page, _)| page == Page::Older);
+                if !failed {
+                    session.update(cx, |s, cx| s.load_older(channel, cx));
+                }
+            }
+            VirtualListEvent::NeedNewer => {
+                session.update(cx, |s, cx| s.load_newer(channel, cx));
+            }
+            VirtualListEvent::NeedLatest => self.jump_to_present(channel, cx),
+        }
+    }
+
+    /// Back to `channel`'s newest messages: loaded again if need be, then
+    /// the list starts from them.
+    fn jump_to_present(&mut self, channel: &str, cx: &mut Context<Self>) {
+        let Some(session) = kizuna_session::session(cx) else {
+            return;
+        };
+        if session.update(cx, |s, cx| s.jump_to_present(channel, cx))
+            && let Some(pane) = self.server_messages.panes.get_mut(channel)
+        {
+            pane.jumping = true;
+        }
+    }
+
+    /// Try again: the page that failed.
+    fn retry_history(&mut self, channel: &str, cx: &mut Context<Self>) {
+        let Some(session) = kizuna_session::session(cx) else {
+            return;
+        };
+        let failed = session
+            .read(cx)
+            .messages()
+            .window(channel)
+            .and_then(|w| w.error())
+            .map(|(page, _)| page);
+        match failed {
+            Some(Page::Older) => {
+                session.update(cx, |s, cx| s.load_older(channel, cx));
+            }
+            Some(Page::Newer) => {
+                session.update(cx, |s, cx| s.load_newer(channel, cx));
+            }
+            Some(Page::Latest) | None => self.jump_to_present(channel, cx),
+        }
+        cx.notify();
     }
 
     /// The composer's focus in `channel` (made if need be), to open the
@@ -298,6 +686,10 @@ impl ShellView {
                 if let Some(pane) = view.server_messages.panes.get_mut(&key) {
                     pane.sending = None;
                 }
+                // Sent far up: back to the newest, where it is.
+                if result.is_ok() {
+                    view.jump_to_present(&key, cx);
+                }
                 composer.update(cx, |t, cx| match &result {
                     // Cleared, unless more was written meanwhile.
                     Ok(_) if t.editor().plain_text() == text => {
@@ -316,18 +708,10 @@ impl ShellView {
     }
 
     /// The session's news about messages and people: the lists follow, and
-    /// others' messages in the open channel are announced.
+    /// what arrives in the open channel is announced.
     pub(super) fn server_session_event(&mut self, event: &SessionEvent, cx: &mut Context<Self>) {
         match event {
-            SessionEvent::Messages { channel, added } if added.is_empty() => {
-                // Forgotten (signed out): made again when it next shows.
-                if self.server_messages.panes.remove(channel).is_some() {
-                    cx.notify();
-                }
-            }
-            SessionEvent::Messages { channel, added } => {
-                self.messages_arrived(channel, added, cx);
-            }
+            SessionEvent::Messages { channel, added } => self.window_changed(channel, added, cx),
             SessionEvent::People => {
                 for pane in self.server_messages.panes.values() {
                     pane.list.update(cx, |_, cx| cx.notify());
@@ -338,58 +722,123 @@ impl ShellView {
         }
     }
 
-    fn messages_arrived(&mut self, channel: &str, added: &[String], cx: &mut Context<Self>) {
+    /// `channel`'s window changed (`added`: messages that arrived live):
+    /// its list follows, keeping what shows in place.
+    fn window_changed(&mut self, channel: &str, added: &[String], cx: &mut Context<Self>) {
         let Some(session) = kizuna_session::session(cx) else {
             return;
         };
-        let (len, first, theirs) = {
+        let (gone, signed_out) = {
             let s = session.read(cx);
-            let all = s.messages().get(channel);
-            let me = s.people().me().map(|p| p.id.clone());
-            let positions: Vec<(usize, bool)> = added
-                .iter()
-                .filter_map(|id| {
-                    let at = all.iter().position(|m| m.id == *id)?;
-                    Some((at, me.as_deref() == Some(all[at].author_id.as_str())))
-                })
-                .collect();
-            let first = positions.iter().map(|(at, _)| *at).min();
-            let theirs: Vec<String> = positions
-                .iter()
-                .filter(|(_, mine)| !mine)
-                .map(|(at, _)| all[*at].id.clone())
-                .collect();
-            (all.len(), first, theirs)
+            (
+                s.messages().window(channel).is_none(),
+                s.people().me().is_none(),
+            )
         };
-        if let Some(pane) = self.server_messages.panes.get_mut(channel) {
-            let new = len.saturating_sub(pane.shown);
-            let shown = pane.shown;
-            pane.shown = len;
-            if new > 0 {
-                pane.list.update(cx, |list, cx| match first {
-                    // Older than what shows (a reply overtaken by a push):
-                    // in its place, the rows after it laid out again.
-                    Some(at) if at < shown => {
-                        list.push(new, cx);
-                        for position in at..len {
-                            list.remeasure(position, cx);
-                        }
-                    }
-                    // Your own: at once, and the list goes to them.
-                    _ if theirs.is_empty() => {
-                        list.push(new, cx);
-                        list.jump_to_latest(cx);
-                    }
-                    _ => list.arrive(new, cx),
-                });
+        if gone && signed_out {
+            // Signed out: made again when it next shows.
+            if self.server_messages.panes.remove(channel).is_some() {
+                cx.notify();
             }
+            return;
         }
-        if !theirs.is_empty() && self.open_server_channel_id(cx).as_deref() == Some(channel) {
+        let now = snapshot(channel, cx);
+        let theirs: Vec<String> = {
+            let s = session.read(cx);
+            let me = s.people().me().map(|p| p.id.clone());
+            let all = s.messages().get(channel);
+            added
+                .iter()
+                .filter(|id| {
+                    now.index
+                        .get(*id)
+                        .and_then(|ix| all.get(*ix))
+                        .is_some_and(|m| me.as_deref() != Some(m.author_id.as_str()))
+                })
+                .cloned()
+                .collect()
+        };
+        let open = self.open_server_channel_id(cx).as_deref() == Some(channel);
+        let channel_name = self.open_server_channel_name(cx).unwrap_or_default();
+        let Some(pane) = self.server_messages.panes.get_mut(channel) else {
+            return;
+        };
+        let old = std::mem::take(&mut pane.rows.borrow_mut().entries);
+        let runs = if pane.jumping && now.loaded && now.at_latest {
+            None
+        } else {
+            diff(&old, &now.entries)
+        };
+        let len = now.entries.len();
+        {
+            let mut rows = pane.rows.borrow_mut();
+            rows.entries = now.entries;
+            rows.index = now.index;
+            rows.before = now.before;
+        }
+        let unseen = now.unseen.saturating_sub(pane.unseen);
+        pane.unseen = now.unseen;
+        let live = !added.is_empty();
+        let mine = live && theirs.is_empty();
+        pane.list.update(cx, |list, cx| {
+            let Some(runs) = runs else {
+                list.reset(now.before, len, cx);
+                return;
+            };
+            let last = runs.len().saturating_sub(1);
+            for (n, (at, removed, added)) in runs.into_iter().enumerate() {
+                if n == last && live && removed == 0 && at == list.loaded() && now.after == 0 {
+                    // Arrived at the bottom: yours at once (and the list
+                    // goes to them), others' rising in.
+                    if mine {
+                        list.push(added, cx);
+                        list.jump_to_latest(cx);
+                    } else {
+                        list.arrive(added, cx);
+                    }
+                } else if removed > 0 && added > 0 {
+                    // New rows first, then the old ones go: what shows
+                    // stays in place.
+                    list.splice(at..at, added, cx);
+                    list.splice(at + added..at + added + removed, 0, cx);
+                } else {
+                    list.splice(at..at + removed, added, cx);
+                }
+            }
+            list.set_unloaded(
+                now.before,
+                now.after
+                    .saturating_sub(unseen)
+                    .max(usize::from(now.after > 0)),
+                cx,
+            );
+            if unseen > 0 && now.after > 0 {
+                list.push(unseen, cx);
+            }
+        });
+        if pane.jumping && now.loaded && now.at_latest {
+            pane.jumping = false;
+        }
+        if open && !theirs.is_empty() {
             self.server_messages
                 .waiting
                 .extend(theirs.into_iter().map(|id| (channel.to_owned(), id)));
             self.announce_arrivals(cx);
         }
+        if open && unseen > 0 {
+            self.hear(new_messages(unseen, &channel_name), cx);
+        }
+        cx.notify();
+    }
+
+    /// Screen readers hear `words` (politely).
+    fn hear(&mut self, words: String, cx: &mut Context<Self>) {
+        let count = self
+            .server_messages
+            .heard
+            .as_ref()
+            .map_or(1, |(_, n)| n + 1);
+        self.server_messages.heard = Some((words.into(), count));
         cx.notify();
     }
 
@@ -401,37 +850,34 @@ impl ShellView {
         let Some(session) = kizuna_session::session(cx) else {
             return;
         };
-        let s = session.read(cx);
-        let found: Vec<_> = self
-            .server_messages
-            .waiting
-            .iter()
-            .filter_map(|(channel, id)| s.messages().get(channel).iter().find(|m| m.id == *id))
-            .collect();
-        if found.iter().any(|m| s.people().pending(&m.author_id)) {
-            return;
-        }
         let channel_name = self.open_server_channel_name(cx).unwrap_or_default();
-        let words = match found.as_slice() {
-            [] => None,
-            [m] => {
-                let name = s.people().name(&m.author_id);
-                Some(match &m.kind {
-                    MessageKind::Text(body) => format!("{name}: {}", spoken(body)),
-                    MessageKind::Joined => joined(&name, &channel_name),
-                })
+        let words = {
+            let s = session.read(cx);
+            let found: Vec<_> = self
+                .server_messages
+                .waiting
+                .iter()
+                .filter_map(|(channel, id)| s.messages().get(channel).iter().find(|m| m.id == *id))
+                .collect();
+            if found.iter().any(|m| s.people().pending(&m.author_id)) {
+                return;
             }
-            many => Some(format!("{} new messages in #{channel_name}", many.len())),
+            match found.as_slice() {
+                [] => None,
+                [m] => {
+                    let name = s.people().name(&m.author_id);
+                    Some(match &m.kind {
+                        MessageKind::Text(body) => format!("{name}: {}", spoken(body)),
+                        MessageKind::Joined => joined(&name, &channel_name),
+                        MessageKind::Unreadable => format!("{name}: {UNREADABLE}"),
+                    })
+                }
+                many => Some(new_messages(many.len(), &channel_name)),
+            }
         };
         self.server_messages.waiting.clear();
         if let Some(words) = words {
-            let count = self
-                .server_messages
-                .heard
-                .as_ref()
-                .map_or(1, |(_, n)| n + 1);
-            self.server_messages.heard = Some((words.into(), count));
-            cx.notify();
+            self.hear(words, cx);
         }
     }
 
@@ -461,27 +907,83 @@ impl ShellView {
         self.open_server(cx).map(|(_, name)| name)
     }
 
-    /// `channel`'s messages, or `None` while it has none (the empty state
-    /// shows). F6's Messages region lands on the list.
-    pub(super) fn server_message_list(
+    /// What `channel`'s message area shows: placeholders while its first
+    /// page loads, why it failed, nothing (no messages yet), or the list.
+    pub(super) fn server_messages_shown(
         &mut self,
         channel: &Channel,
+        theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> Option<(AnyElement, FocusHandle)> {
+    ) -> Shown {
+        let window = kizuna_session::session(cx).and_then(|s| {
+            s.read(cx).messages().window(&channel.id).map(|w| {
+                (
+                    w.is_loaded(),
+                    w.last_seq() == 0 && w.messages().is_empty(),
+                    w.error().map(|(page, why)| (page, why.to_owned())),
+                )
+            })
+        });
+        let id = channel.id.clone();
         let pane = self.channel_pane(channel, cx);
-        if pane.shown == 0 {
-            return None;
-        }
-        let list = pane.list.clone();
-        let entry = list.focus_handle(cx);
-        Some((
-            div()
-                .size_full()
-                .max_w(px(layout::READING_MAX))
-                .child(list)
+        let (list, retry) = (pane.list.clone(), pane.retry.clone());
+        let try_again = |id: String, cx: &mut Context<Self>| {
+            button(
+                "server-messages-retry",
+                "Try again",
+                ButtonStyle::Secondary,
+                &retry,
+                theme,
+            )
+            .on_click(cx.listener(move |view, _, _, cx| view.retry_history(&id, cx)))
+        };
+        match window {
+            Some((false, _, Some((Page::Latest, why)))) => Shown::Failed(
+                kizuna_ui_kit::status::empty_state(
+                    "server-messages-failed",
+                    Icon::Hash,
+                    "Messages couldn't load",
+                    why,
+                    theme,
+                )
+                .debug_selector(|| "server-messages-failed".into())
+                .child(try_again(id, cx))
                 .into_any_element(),
-            entry,
-        ))
+                retry.clone(),
+            ),
+            None | Some((false, _, _)) => Shown::Loading(placeholders()),
+            Some((true, true, _)) => Shown::Empty,
+            Some((true, false, error)) => {
+                let entry = list.focus_handle(cx);
+                // Older or newer pages that failed: why, with Try again,
+                // above the list.
+                let failed = error
+                    .filter(|(page, _)| *page != Page::Latest)
+                    .map(|(_, why)| {
+                        div()
+                            .debug_selector(|| "server-page-failed".into())
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(space::S3))
+                            .px(px(space::S4))
+                            .py(px(space::S2))
+                            .child(text::secondary(why, theme).flex_1())
+                            .child(try_again(id, cx).compact())
+                    });
+                Shown::List(
+                    div()
+                        .size_full()
+                        .max_w(px(layout::READING_MAX))
+                        .flex()
+                        .flex_col()
+                        .children(failed)
+                        .child(div().flex_1().min_h_0().child(list))
+                        .into_any_element(),
+                    entry,
+                )
+            }
+        }
     }
 
     /// The composer for `channel` (the person may post there) and its
@@ -558,6 +1060,40 @@ impl ShellView {
     }
 }
 
+/// Message-shaped placeholders while the first page loads (read as
+/// "Loading messages", busy).
+fn placeholders() -> AnyElement {
+    let message = |i: usize, width: f32| {
+        div()
+            .flex()
+            .gap(px(AVATAR_GAP))
+            .child(skeleton().size(px(AVATAR)).rounded_full())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(space::S2))
+                    .pt(px(space::S1))
+                    .child(skeleton().w(px(96.0 + 24.0 * i as f32)))
+                    .child(skeleton().w(px(width))),
+            )
+    };
+    loading("server-messages-loading", "Loading messages")
+        .debug_selector(|| "server-messages-loading".into())
+        .size_full()
+        .max_w(px(layout::READING_MAX))
+        .flex()
+        .flex_col()
+        .justify_end()
+        .gap(px(space::S4))
+        .px(px(space::S4))
+        .pb(px(space::S4))
+        .child(message(0, 280.0))
+        .child(message(1, 220.0))
+        .child(message(2, 300.0))
+        .into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,6 +1129,92 @@ mod tests {
         let t = clock(1_700_000_000_000);
         assert_eq!(t.len(), 5);
         assert_eq!(t.as_bytes()[2], b':');
+        assert_eq!(
+            row_label("Mei Chen", "10:42", &MessageKind::Unreadable, "general"),
+            "Mei Chen, 10:42: This message can't be shown."
+        );
+        assert_eq!(new_messages(1, "general"), "1 new message in #general");
+        assert_eq!(new_messages(3, "general"), "3 new messages in #general");
+    }
+
+    #[test]
+    fn days_are_named_from_today() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 5).unwrap();
+        let ago = |days: i64| day_label(today - chrono::Days::new(days.unsigned_abs()), today);
+        assert_eq!(ago(0), "Today");
+        assert_eq!(ago(1), "Yesterday");
+        assert_eq!(ago(2), "Thursday");
+        assert_eq!(ago(6), "Sunday");
+        assert_eq!(ago(7), "Saturday, November 28");
+        assert_eq!(ago(300), "Sunday, February 8");
+        assert_eq!(ago(400), "Friday, October 31, 2025");
+        let tomorrow = today + chrono::Days::new(1);
+        assert_eq!(day_label(tomorrow, today), "Today", "a clock running fast");
+    }
+
+    fn said(id: &str, seq: u64, at_ms: i64) -> ChatMessage {
+        ChatMessage {
+            channel_id: "general".into(),
+            id: id.into(),
+            seq,
+            author_id: "mei".into(),
+            kind: MessageKind::Text("hi".into()),
+            created_at_ms: at_ms,
+        }
+    }
+
+    #[test]
+    fn rows_divide_days_and_change_in_runs() {
+        use chrono::TimeZone as _;
+        let noon = |day: u32| {
+            chrono::Local
+                .with_ymd_and_hms(2026, 12, day, 12, 0, 0)
+                .unwrap()
+                .timestamp_millis()
+        };
+        let day = |d: u32| NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
+        let m = |id: &str| Entry::Message(id.into());
+        let messages = [
+            said("a", 1, noon(3)),
+            said("b", 2, noon(3) + 60_000),
+            said("c", 3, noon(4)),
+        ];
+        let rows = entries(&messages, false);
+        assert_eq!(
+            rows,
+            [
+                Entry::Top {
+                    start: true,
+                    first: Some("a".into())
+                },
+                Entry::Day {
+                    date: day(3),
+                    first: "a".into()
+                },
+                m("a"),
+                m("b"),
+                Entry::Day {
+                    date: day(4),
+                    first: "c".into()
+                },
+                m("c"),
+            ]
+        );
+        // One arrives: added at the end.
+        let more = [messages.to_vec(), vec![said("d", 4, noon(4) + 1)]].concat();
+        assert_eq!(diff(&rows, &entries(&more, false)), Some(vec![(6, 0, 1)]));
+        // An older page above: the top row and the day it joins are
+        // replaced (new rows, then the old ones go).
+        let older = [vec![said("z", 0, noon(3) - 1)], messages.to_vec()].concat();
+        assert_eq!(diff(&rows, &entries(&older, true)), Some(vec![(0, 2, 3)]));
+        // The oldest dropped (far below, the newest loaded).
+        assert_eq!(
+            diff(&rows, &entries(&messages[2..], true)),
+            Some(vec![(0, 4, 1)])
+        );
+        // Nothing in common: start again.
+        assert_eq!(diff(&rows, &entries(&[said("q", 9, noon(5))], false)), None);
+        assert_eq!(diff(&[], &rows), Some(vec![(0, 0, 6)]));
     }
 }
 
@@ -620,12 +1242,18 @@ mod shell_tests {
         inner: MockBackend,
         pushes: Rc<RefCell<Vec<Event>>>,
         fail_sends: Rc<RefCell<bool>>,
+        fail_history: Rc<RefCell<bool>>,
         failing: HashSet<CommandId>,
     }
 
     impl Backend for Wired {
         fn send(&mut self, command: Command, now: Instant) -> CommandId {
-            if matches!(command, Command::SendMessage { .. }) && *self.fail_sends.borrow() {
+            let fails = match command {
+                Command::SendMessage { .. } => *self.fail_sends.borrow(),
+                Command::FetchHistory { .. } => *self.fail_history.borrow(),
+                _ => false,
+            };
+            if fails {
                 // It never reaches the server: a ping's round trip, then
                 // the refusal.
                 let id = self.inner.send(Command::Ping, now);
@@ -663,7 +1291,12 @@ mod shell_tests {
         }
     }
 
-    type Levers = (Rc<RefCell<Vec<Event>>>, Rc<RefCell<bool>>);
+    /// What a test pushes; sends fail; history pages fail.
+    type Levers = (
+        Rc<RefCell<Vec<Event>>>,
+        Rc<RefCell<bool>>,
+        Rc<RefCell<bool>>,
+    );
 
     fn wired(
         cx: &mut TestAppContext,
@@ -675,7 +1308,7 @@ mod shell_tests {
         &mut VisualTestContext,
     ) {
         let levers: Levers = Default::default();
-        let (pushes, fail) = levers.clone();
+        let (pushes, fail, fail_history) = levers.clone();
         let (view, session, cx) = on_a_server_with(
             move |mut inner| {
                 set_up(&mut inner);
@@ -683,6 +1316,7 @@ mod shell_tests {
                     inner,
                     pushes,
                     fail_sends: fail,
+                    fail_history,
                     failing: HashSet::new(),
                 })
             },
@@ -802,7 +1436,7 @@ mod shell_tests {
 
     #[gpui::test]
     fn someone_else_s_message_appears_with_their_name_and_is_heard(cx: &mut TestAppContext) {
-        let (view, session, (pushes, _), cx) = wired(cx, |_| {});
+        let (view, session, (pushes, _, _), cx) = wired(cx, |_| {});
         make_kind(&session, cx, "Book club", WorkspaceKind::Team);
         let general = open_id(&view, cx);
         let message = |id: &str, seq: u64, text: &str| {
@@ -852,12 +1486,12 @@ mod shell_tests {
         let shown = view.read_with(cx, |v, cx| {
             v.server_messages.panes[&general].list.read(cx).total()
         });
-        assert_eq!(shown, 4, "a row each");
+        assert_eq!(shown, 6, "a row each, after the start and the day");
     }
 
     #[gpui::test]
     fn a_failed_send_keeps_the_text_and_says_why(cx: &mut TestAppContext) {
-        let (view, session, (_, fail), cx) = wired(cx, |_| {});
+        let (view, session, (_, fail, _), cx) = wired(cx, |_| {});
         make_kind(&session, cx, "Book club", WorkspaceKind::Team);
         let general = open_id(&view, cx);
         *fail.borrow_mut() = true;
@@ -933,5 +1567,248 @@ mod shell_tests {
             session.read_with(cx, |s, _| s.messages().subscribed().len()),
             2
         );
+    }
+
+    /// A channel's list (test reads).
+    fn list(
+        view: &Entity<ShellView>,
+        channel: &str,
+        cx: &mut VisualTestContext,
+    ) -> Entity<VirtualList> {
+        view.read_with(cx, |v, _| v.server_messages.panes[channel].list.clone())
+    }
+
+    /// The seqs of the messages loaded in `channel`, first and last.
+    fn loaded(session: &Entity<Session>, channel: &str, cx: &mut VisualTestContext) -> (u64, u64) {
+        session.read_with(cx, |s, _| {
+            let all = s.messages().get(channel);
+            (all[0].seq, all[all.len() - 1].seq)
+        })
+    }
+
+    /// Where message `seq` was drawn (its top), if it shows.
+    fn drawn_at(cx: &mut VisualTestContext, seq: u64) -> Option<gpui::Pixels> {
+        let selector: &'static str = Box::leak(format!("server-message-{seq}").into_boxed_str());
+        cx.debug_bounds(selector).map(|b| b.top())
+    }
+
+    /// Makes the row `rows_down` below the oldest loaded one the top of
+    /// the view (as scrolling up does), and lets the pages load; the seq
+    /// of the message there.
+    fn scroll_up(
+        view: &Entity<ShellView>,
+        session: &Entity<Session>,
+        channel: &str,
+        rows_down: usize,
+        cx: &mut VisualTestContext,
+    ) -> u64 {
+        let (list, rows) = view.read_with(cx, |v, _| {
+            let pane = &v.server_messages.panes[channel];
+            (pane.list.clone(), pane.rows.clone())
+        });
+        let mut ix = rows_down;
+        let id = loop {
+            if let Entry::Message(id) = &rows.borrow().entries[ix] {
+                break id.clone();
+            }
+            ix += 1;
+        };
+        list.update(cx, |l, cx| {
+            let first = l.first_loaded();
+            l.select(first + ix, cx);
+        });
+        cx.run_until_parked();
+        session.read_with(cx, |s, _| {
+            s.messages()
+                .get(channel)
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.seq)
+                .expect("loaded")
+        })
+    }
+
+    fn heard(view: &Entity<ShellView>, cx: &mut VisualTestContext) -> Option<String> {
+        view.read_with(cx, |v, _| v.heard_arrivals().map(str::to_owned))
+    }
+
+    /// Slice 6.2: a long channel opens at its newest page, with day
+    /// dividers; scrolling up loads older pages above what shows, which
+    /// stays where it is; far up, the newest end is let go.
+    #[gpui::test]
+    fn scrolling_up_loads_older_pages_and_what_shows_stays_put(cx: &mut TestAppContext) {
+        let (view, session, _, cx) = wired(cx, |mock| mock.set_history(1_000));
+        make_kind(&session, cx, "Book club", WorkspaceKind::Team);
+        let general = open_id(&view, cx);
+        assert_eq!(loaded(&session, &general, cx), (881, 1_000));
+        assert!(shows(cx, "server-message-1000"), "the newest shows");
+        assert!(!shows(cx, "server-channel-empty") && !shows(cx, "server-channel-start"));
+        // The newest messages are today's (the mock's end a minute ago).
+        let days: Vec<NaiveDate> = view.read_with(cx, |v, _| {
+            v.server_messages.panes[&general]
+                .rows
+                .borrow()
+                .entries
+                .iter()
+                .filter_map(|e| match e {
+                    Entry::Day { date, .. } => Some(*date),
+                    _ => None,
+                })
+                .collect()
+        });
+        let today = chrono::Local::now().date_naive();
+        assert!(!days.is_empty());
+        assert!(days.windows(2).all(|d| d[0] < d[1]), "a divider per day");
+        assert!(today - *days.last().unwrap() <= chrono::TimeDelta::days(1));
+
+        // Up near the oldest loaded: the page above loads, and the row at
+        // the top doesn't move.
+        let seq = scroll_up(&view, &session, &general, 5, cx);
+        let before = drawn_at(cx, seq).expect("in view");
+        settle(cx);
+        assert_eq!(loaded(&session, &general, cx), (761, 1_000));
+        assert_eq!(drawn_at(cx, seq), Some(before), "stays put");
+        let l = list(&view, &general, cx);
+        assert_eq!(
+            l.read_with(cx, |l, _| l.first_loaded()),
+            760,
+            "older rows above"
+        );
+
+        // Two pages more: the newest end is let go; Jump to present shows.
+        for _ in 0..2 {
+            let seq = scroll_up(&view, &session, &general, 5, cx);
+            let before = drawn_at(cx, seq);
+            settle(cx);
+            assert_eq!(drawn_at(cx, seq), before, "stays put");
+        }
+        assert_eq!(loaded(&session, &general, cx), (521, 880));
+        assert!(l.read_with(cx, |l, _| l.unloaded_after() > 0));
+        assert!(shows(cx, "jump-to-latest"));
+    }
+
+    /// Slice 6.2: away from the newest, new messages are counted and heard
+    /// politely; Jump to present (a tab stop) comes back to them.
+    #[gpui::test]
+    fn jump_to_present_comes_back_and_counts_what_arrived(cx: &mut TestAppContext) {
+        let (view, session, (pushes, _, _), cx) = wired(cx, |mock| mock.set_history(1_000));
+        make_kind(&session, cx, "Book club", WorkspaceKind::Team);
+        let general = open_id(&view, cx);
+        for _ in 0..3 {
+            scroll_up(&view, &session, &general, 5, cx);
+            settle(cx);
+        }
+        assert!(session.read_with(cx, |s, _| {
+            !s.messages().window(&general).unwrap().at_latest()
+        }));
+
+        // Someone writes meanwhile: counted, not loaded; heard.
+        pushes
+            .borrow_mut()
+            .push(Event::Pushed(Push::MessagePosted(ChatMessage {
+                channel_id: general.clone(),
+                id: "late".into(),
+                seq: 1_001,
+                author_id: "mei".into(),
+                kind: MessageKind::Text("Anyone?".into()),
+                created_at_ms: 1_700_000_000_000,
+            })));
+        session.update(cx, |s, cx| s.retry_now(cx));
+        cx.run_until_parked();
+        assert_eq!(
+            heard(&view, cx).as_deref(),
+            Some("1 new message in #general")
+        );
+        let l = list(&view, &general, cx);
+        assert_eq!(l.read_with(cx, |l, _| l.unseen()), 1);
+        assert_eq!(loaded(&session, &general, cx), (521, 880));
+
+        // The pill, from the keyboard: the newest page again, at the bottom.
+        view.update_in(cx, |v, window, cx| v.regions.focus(MESSAGES, window, cx));
+        cx.run_until_parked();
+        super::super::views::tests::tab_to(&view, cx, "button:1 new message");
+        press(&view, cx, "enter");
+        settle(cx);
+        assert_eq!(loaded(&session, &general, cx).1, 1_000);
+        assert!(session.read_with(cx, |s, _| {
+            s.messages().window(&general).unwrap().at_latest()
+        }));
+        assert!(shows(cx, "server-message-1000"));
+        assert!(!shows(cx, "jump-to-latest"));
+        assert_eq!(l.read_with(cx, |l, _| l.unloaded_after()), 0);
+    }
+
+    /// Slice 6.2: a short channel shows its start; a message whose key is
+    /// gone reads muted.
+    #[gpui::test]
+    fn a_short_channel_shows_its_start_and_unreadable_messages_muted(cx: &mut TestAppContext) {
+        let (view, session, (pushes, _, _), cx) = wired(cx, |mock| mock.set_history(3));
+        make_kind(&session, cx, "Book club", WorkspaceKind::Team);
+        let general = open_id(&view, cx);
+        assert!(
+            shows(cx, "server-channel-start"),
+            "This is the start of #general."
+        );
+        assert!(!shows(cx, "server-older"));
+        pushes
+            .borrow_mut()
+            .push(Event::Pushed(Push::MessagePosted(ChatMessage {
+                channel_id: general.clone(),
+                id: "gone".into(),
+                seq: 4,
+                author_id: "mei".into(),
+                kind: MessageKind::Unreadable,
+                created_at_ms: 1_700_000_000_000,
+            })));
+        session.update(cx, |s, cx| s.retry_now(cx));
+        settle(cx);
+        assert!(shows(cx, "server-unreadable-4"));
+        assert_eq!(
+            rows(&session, &general, cx).last().map(String::as_str),
+            Some(
+                format!(
+                    "Mei Chen, {}: This message can't be shown.",
+                    clock(1_700_000_000_000)
+                )
+                .as_str()
+            )
+        );
+        assert_eq!(
+            heard(&view, cx).as_deref(),
+            Some("Mei Chen: This message can't be shown.")
+        );
+    }
+
+    /// Slice 6.2: placeholders while the first page loads; failing, why,
+    /// and Try again.
+    #[gpui::test]
+    fn the_first_page_failing_says_why_and_tries_again(cx: &mut TestAppContext) {
+        let (view, session, (_, _, fail), cx) = wired(cx, |mock| mock.set_history(10));
+        *fail.borrow_mut() = true;
+        session.update(cx, |s, cx| {
+            s.create_workspace("Book club", WorkspaceKind::Team, cx);
+        });
+        // Made and opened: its first page is on its way.
+        for _ in 0..40 {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(1));
+            cx.run_until_parked();
+            if shows(cx, "server-messages-loading") {
+                break;
+            }
+        }
+        assert!(shows(cx, "server-messages-loading"));
+        settle(cx);
+        assert!(shows(cx, "server-messages-failed"));
+        assert!(!shows(cx, "server-channel-empty"), "not empty: unknown");
+        let general = open_id(&view, cx);
+        *fail.borrow_mut() = false;
+        view.update_in(cx, |v, window, cx| v.regions.focus(MESSAGES, window, cx));
+        cx.run_until_parked();
+        assert_eq!(focused(&view, cx), "button:Try again");
+        press(&view, cx, "enter");
+        settle(cx);
+        assert_eq!(loaded(&session, &general, cx), (1, 10));
+        assert!(shows(cx, "server-message-10") && shows(cx, "server-channel-start"));
     }
 }

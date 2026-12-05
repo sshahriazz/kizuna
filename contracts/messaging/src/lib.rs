@@ -14,8 +14,9 @@ mod generated {
 }
 
 pub use generated::{
-    Body, ChannelHeadAdvanced, Joined, Message as ChatMessage, MessageKind, MessagePosted,
-    MessageSent, SendMessage, SubscribeChannels, Subscribed, SystemEvent, system_event,
+    Body, ChannelHeadAdvanced, FetchHistory, History, Joined, Latest, Message as ChatMessage,
+    MessageKind, MessagePosted, MessageSent, SendMessage, SubscribeChannels, Subscribed,
+    SystemEvent, fetch_history, system_event,
 };
 pub use prost::Message;
 
@@ -23,6 +24,8 @@ pub use prost::Message;
 pub const SUBSCRIBE_CHANNELS: &str = "messaging.subscribe_channels";
 /// `Command.type`: [`SendMessage`] → [`MessageSent`] (needs post).
 pub const SEND_MESSAGE: &str = "messaging.send_message";
+/// `Command.type`: [`FetchHistory`] → [`History`] (needs see; 6.2).
+pub const FETCH_HISTORY: &str = "messaging.fetch_history";
 /// `Event.type`: [`MessagePosted`], to the channel's subscribers.
 pub const MESSAGE_POSTED: &str = "messaging.message_posted";
 /// `Event.type`: [`ChannelHeadAdvanced`], to members who can see the channel.
@@ -31,6 +34,15 @@ pub const CHANNEL_HEAD_ADVANCED: &str = "messaging.channel_head_advanced";
 pub const SUBSCRIBED_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.Subscribed";
 /// The `Any` type of a [`MessageSent`] reply.
 pub const MESSAGE_SENT_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.MessageSent";
+/// The `Any` type of a [`History`] reply.
+pub const HISTORY_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.History";
+
+/// The most messages one [`FetchHistory`] returns (the message list's page).
+pub const HISTORY_PAGE_MAX: u32 = 120;
+/// The answer without see in the channel (or it doesn't exist for them).
+pub const CANNOT_READ: &str = "You can't read this channel.";
+/// `around_id` names no message in the channel.
+pub const NO_SUCH_MESSAGE: &str = "That message isn't here any more.";
 
 /// The longest body, in characters (docs/01 §2.3).
 pub const BODY_MAX: usize = 8_000;

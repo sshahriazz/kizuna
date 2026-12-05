@@ -23,10 +23,12 @@ use kizuna_contract_directory::invites::{
     self as codes, EXPIRY_CHOICES, InvitePreview, MAX_USES_CHOICES,
 };
 use kizuna_module_access::{Change, Question, Store, outbox};
+use kizuna_module_conversation::Conversation;
 use kizuna_module_directory::{AcceptError, Directory, NewInvite};
 use uuid::Uuid;
 
 use super::messages::{Posted, published};
+use super::once::{self, Done, Key};
 use super::{Error, MALFORMED, Workspaces, to_contract, unavailable};
 
 /// An accepted invite.
@@ -38,6 +40,9 @@ pub struct Joined {
     /// The "joined" message in #general, committed; the caller fans it
     /// out. `None` when they were in already, or it couldn't be sealed.
     pub posted: Option<Posted>,
+    /// Answered from its idempotency key: it was accepted before, and
+    /// nothing happened again (`joined` is false, nothing is posted).
+    pub replayed: bool,
 }
 
 pub(super) fn workspace_id(bytes: &[u8]) -> Result<Uuid, Error> {
@@ -111,11 +116,8 @@ impl Workspaces {
         Ok(names)
     }
 
-    /// A new invite link to `workspace`, made by `principal`.
-    ///
-    /// # Errors
-    /// `Forbidden` without manage_invites; `Invalid` for a choice the menus
-    /// don't offer; `Unavailable` when a module fails.
+    /// [`Workspaces::create_invite_once`] without a key.
+    #[cfg(test)]
     pub async fn create_invite(
         &self,
         principal: Uuid,
@@ -123,6 +125,31 @@ impl Workspaces {
         expires_in_s: u32,
         max_uses: u32,
     ) -> Result<contract::Invite, Error> {
+        Ok(self
+            .create_invite_once(principal, workspace, expires_in_s, max_uses, None)
+            .await?
+            .value)
+    }
+
+    /// A new invite link to `workspace`, made by `principal`; one for
+    /// `key` however often it is sent ([`super::once`]).
+    ///
+    /// # Errors
+    /// `Forbidden` without manage_invites; `Invalid` for a choice the menus
+    /// don't offer or a key used for another command; `Unavailable` when a
+    /// module fails.
+    pub async fn create_invite_once(
+        &self,
+        principal: Uuid,
+        workspace: &[u8],
+        expires_in_s: u32,
+        max_uses: u32,
+        key: Option<Key>,
+    ) -> Result<Done<contract::Invite>, Error> {
+        const COMMAND: &str = contract::CREATE_INVITE;
+        if let Some(made) = self.replay(principal, key, COMMAND).await? {
+            return Ok(Done::again(made));
+        }
         let workspace = workspace_id(workspace)?;
         if !EXPIRY_CHOICES.contains(&expires_in_s) || !MAX_USES_CHOICES.contains(&max_uses) {
             return Err(Error::Invalid(
@@ -130,26 +157,34 @@ impl Workspaces {
             ));
         }
         self.manages_invites(principal, workspace).await?;
+        let names = self.names(&[principal]).await?;
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        if let Some(made) = once::claimed(&mut tx, principal, key, COMMAND).await? {
+            return Ok(Done::again(made));
+        }
         for _ in 0..3 {
             let random = Uuid::new_v4();
             let mut bytes = [0u8; 8];
             bytes.copy_from_slice(&random.as_bytes()[..8]);
             let code = codes::code_from(bytes);
-            let made = self
-                .directory
-                .create_invite(&NewInvite {
+            let made = Directory::create_invite_in(
+                &mut tx,
+                &NewInvite {
                     code: &code,
                     workspace,
                     by: principal,
                     expires_in_s: (expires_in_s > 0).then_some(expires_in_s),
                     max_uses: (max_uses > 0).then_some(max_uses),
-                })
-                .await
-                .map_err(unavailable)?;
+                },
+            )
+            .await
+            .map_err(unavailable)?;
             if let Some(made) = made {
+                let made = to_contract_invite(made, &names);
+                once::recorded(&mut tx, principal, key, COMMAND, &made).await?;
+                tx.commit().await.map_err(unavailable)?;
                 tracing::info!(%workspace, by = %principal, "invite created");
-                let names = self.names(&[principal]).await?;
-                return Ok(to_contract_invite(made, &names));
+                return Ok(Done::new(made));
             }
         }
         Err(Error::Unavailable(
@@ -183,39 +218,90 @@ impl Workspaces {
         })
     }
 
-    /// Stops invite `code` of `workspace`.
-    ///
-    /// # Errors
-    /// `Forbidden` without manage_invites; `NotFound` for another
-    /// workspace's or no invite; `Unavailable` when a module fails.
+    /// [`Workspaces::revoke_invite_once`] without a key.
+    #[cfg(test)]
     pub async fn revoke_invite(
         &self,
         principal: Uuid,
         workspace: &[u8],
         code: &str,
     ) -> Result<contract::Invite, Error> {
+        Ok(self
+            .revoke_invite_once(principal, workspace, code, None)
+            .await?
+            .value)
+    }
+
+    /// Stops invite `code` of `workspace`; for `key`, once
+    /// ([`super::once`]).
+    ///
+    /// # Errors
+    /// `Forbidden` without manage_invites; `NotFound` for another
+    /// workspace's or no invite; `Invalid` for a key used for another
+    /// command; `Unavailable` when a module fails.
+    pub async fn revoke_invite_once(
+        &self,
+        principal: Uuid,
+        workspace: &[u8],
+        code: &str,
+        key: Option<Key>,
+    ) -> Result<Done<contract::Invite>, Error> {
+        const COMMAND: &str = contract::REVOKE_INVITE;
+        if let Some(revoked) = self.replay(principal, key, COMMAND).await? {
+            return Ok(Done::again(revoked));
+        }
         let workspace = workspace_id(workspace)?;
         let code = canonical(code)?;
         self.manages_invites(principal, workspace).await?;
-        let revoked = self
-            .directory
-            .revoke_invite(workspace, &code)
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        if let Some(revoked) = once::claimed(&mut tx, principal, key, COMMAND).await? {
+            return Ok(Done::again(revoked));
+        }
+        let revoked = Directory::revoke_invite_in(&mut tx, workspace, &code)
             .await
             .map_err(unavailable)?
             .ok_or_else(|| Error::NotFound(codes::UNKNOWN.into()))?;
-        tracing::info!(%workspace, by = %principal, "invite revoked");
+        // The creator's name (part of the stored reply): a second
+        // connection, briefly, as an accept's refusal reads the inviter's.
         let names = self.names(&[revoked.created_by]).await?;
-        Ok(to_contract_invite(revoked, &names))
+        let revoked = to_contract_invite(revoked, &names);
+        once::recorded(&mut tx, principal, key, COMMAND, &revoked).await?;
+        tx.commit().await.map_err(unavailable)?;
+        tracing::info!(%workspace, by = %principal, "invite revoked");
+        Ok(Done::new(revoked))
+    }
+
+    /// [`Workspaces::accept_invite_once`] without a key.
+    #[cfg(test)]
+    pub async fn accept_invite(&self, principal: Uuid, code: &str) -> Result<Joined, Error> {
+        self.accept_invite_once(principal, code, None).await
     }
 
     /// Joins `principal` to the workspace of invite `code`, with "joined"
-    /// in its #general when they weren't in already.
+    /// in its #general when they weren't in already; once for `key`
+    /// ([`super::once`]): a retry answers the workspace again, and counts
+    /// no second use.
     ///
     /// # Errors
     /// `NotFound` for no such invite; `Invalid` when it can't be used (why,
-    /// and who to ask); `Forbidden` when banned there; `Unavailable` when a
-    /// module fails.
-    pub async fn accept_invite(&self, principal: Uuid, code: &str) -> Result<Joined, Error> {
+    /// and who to ask) or for a key used for another command; `Forbidden`
+    /// when banned there; `Unavailable` when a module fails.
+    pub async fn accept_invite_once(
+        &self,
+        principal: Uuid,
+        code: &str,
+        idem: Option<Key>,
+    ) -> Result<Joined, Error> {
+        const COMMAND: &str = contract::ACCEPT_INVITE;
+        let again = |workspace| Joined {
+            workspace,
+            joined: false,
+            posted: None,
+            replayed: true,
+        };
+        if let Some(workspace) = self.replay(principal, idem, COMMAND).await? {
+            return Ok(again(workspace));
+        }
         let code = canonical(code)?;
         // The key "joined" is sealed with, got before the transaction (so
         // OpenBao is never waited on with a connection held), and only for
@@ -239,6 +325,9 @@ impl Workspaces {
             _ => None,
         };
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        if let Some(workspace) = once::claimed(&mut tx, principal, idem, COMMAND).await? {
+            return Ok(again(workspace));
+        }
         let accepted = match Directory::accept(&mut tx, &code, principal).await {
             Ok(a) => a,
             Err(AcceptError::Unknown) => return Err(Error::NotFound(codes::UNKNOWN.into())),
@@ -253,6 +342,7 @@ impl Workspaces {
         };
         let workspace = accepted.workspace.id;
         let mut written = None;
+        let mut pending = None;
         if accepted.joined {
             if Store::banned(&mut tx, workspace, principal)
                 .await
@@ -262,9 +352,11 @@ impl Workspaces {
                 return Err(Error::Forbidden(contract::BANNED));
             }
             let changes: Vec<Change> = accepted.facts.into_iter().map(Change::touch).collect();
-            let pending = outbox::record(&mut tx, workspace, &changes)
-                .await
-                .map_err(unavailable)?;
+            pending = Some(
+                outbox::record(&mut tx, workspace, &changes)
+                    .await
+                    .map_err(unavailable)?,
+            );
             if let (Some(general), Some((ws, key))) = (accepted.workspace.default_channel_id, key)
                 && ws == workspace
             {
@@ -272,24 +364,30 @@ impl Workspaces {
                     .write_joined(&mut tx, key, (workspace, general), principal)
                     .await?;
             }
-            tx.commit().await.map_err(unavailable)?;
-            self.access.committed(&pending);
-            tracing::info!(%workspace, member = %principal, "joined with an invite");
         }
-        let posted = written.map(published);
         let channel = match accepted.workspace.default_channel_id {
-            Some(id) => self
-                .conversation
-                .names(&[id])
+            Some(id) => Conversation::names_in(&mut tx, &[id])
                 .await
                 .map_err(unavailable)?
                 .remove(&id),
             None => None,
         };
+        let answer = to_contract(accepted.workspace, channel);
+        // Committed when they joined, or to keep the key's answer; one who
+        // was in already, sent without a key, changed nothing.
+        if accepted.joined || idem.is_some() {
+            once::recorded(&mut tx, principal, idem, COMMAND, &answer).await?;
+            tx.commit().await.map_err(unavailable)?;
+        }
+        if let Some(pending) = &pending {
+            self.access.committed(pending);
+            tracing::info!(%workspace, member = %principal, "joined with an invite");
+        }
         Ok(Joined {
-            workspace: to_contract(accepted.workspace, channel),
+            workspace: answer,
             joined: accepted.joined,
-            posted,
+            posted: written.map(published),
+            replayed: false,
         })
     }
 

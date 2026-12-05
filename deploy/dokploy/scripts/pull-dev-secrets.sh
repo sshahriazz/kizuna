@@ -5,7 +5,8 @@
 # operator token from your password manager (asked for once, input hidden).
 #
 # Produces (all chmod 600) in ~/.kizuna/secrets/<env>/:
-#   vault.env, storage.env, infra.env, identity.env, authz.env, db.env, mail.env ← pulled from the Dokploy compose environments
+#   vault.env, storage.env, infra.env, identity.env, authz.env, db.env, mail.env,
+#   backup.env (once kizuna-backup exists, slice 2.11) ← pulled from the Dokploy compose environments
 #   openbao-operator.json               ← the operator token you paste (renewed on every run)
 #   openbao-approle.json                ← a NEW AppRole secret-id issued for this device
 #
@@ -20,9 +21,13 @@ echo "secrets dir: $SECRETS_DIR"
 # 1. env files from Dokploy (the compose environment is the source of truth)
 SERVICES="vault storage infra identity authz db"
 [[ $KIZUNA_ENV == dev ]] && SERVICES="$SERVICES mail"   # Mailpit is dev only
+SERVICES="$SERVICES backup"                              # backup job (slice 2.11), if deployed
 for svc in $SERVICES; do
   f="$SECRETS_DIR/$svc.env"
   if [[ -s "$f" && $FORCE -eq 0 ]]; then echo "  keep  $svc.env (exists; use --force to refresh)"; continue; fi
+  if [[ $svc == backup ]] && ! compose_ids | awk '{print $1}' | grep -qx kizuna-backup; then
+    echo "  skip  backup.env (no kizuna-backup compose yet)"; continue
+  fi
   id=$(compose_id "kizuna-$svc")
   dk GET compose.one "composeId=$id" | python3 -c '
 import sys, json, os

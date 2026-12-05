@@ -649,6 +649,8 @@ impl MessagePane {
         });
         let older = cx.subscribe(&list, |_, list, event: &VirtualListEvent, cx| match event {
             VirtualListEvent::NeedOlder => list.update(cx, |l, cx| l.prepend(PAGE, cx)),
+            // Its whole history is loaded below the oldest row.
+            VirtualListEvent::NeedNewer | VirtualListEvent::NeedLatest => {}
         });
         self.open.insert(
             conversation,

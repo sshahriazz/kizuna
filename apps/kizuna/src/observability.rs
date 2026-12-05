@@ -25,6 +25,10 @@ pub const DASHBOARDS: &[(&str, &str)] = &[
         "authz.json",
         include_str!("../../../deploy/openobserve/dashboards/authz.json"),
     ),
+    (
+        "backups.json",
+        include_str!("../../../deploy/openobserve/dashboards/backups.json"),
+    ),
 ];
 
 /// `(file, JSON)` of every alert destination; `{alert_email}` is filled in.
@@ -42,6 +46,30 @@ pub const ALERTS: &[(&str, &str)] = &[
     (
         "authz-relay-stuck.json",
         include_str!("../../../deploy/openobserve/alerts/authz-relay-stuck.json"),
+    ),
+    (
+        "backup-stale.json",
+        include_str!("../../../deploy/openobserve/alerts/backup-stale.json"),
+    ),
+    (
+        "backup-verify-stale.json",
+        include_str!("../../../deploy/openobserve/alerts/backup-verify-stale.json"),
+    ),
+    (
+        "backup-jobs-silent.json",
+        include_str!("../../../deploy/openobserve/alerts/backup-jobs-silent.json"),
+    ),
+    (
+        "wal-archive-lag.json",
+        include_str!("../../../deploy/openobserve/alerts/wal-archive-lag.json"),
+    ),
+    (
+        "offsite-copy-stale.json",
+        include_str!("../../../deploy/openobserve/alerts/offsite-copy-stale.json"),
+    ),
+    (
+        "offsite-budget.json",
+        include_str!("../../../deploy/openobserve/alerts/offsite-budget.json"),
     ),
 ];
 
@@ -356,14 +384,21 @@ mod tests {
     use super::*;
 
     /// The metric streams the kernel, the gateway, access and crypto
-    /// export (OpenObserve turns `.` into `_`).
+    /// export (OpenObserve turns `.` into `_`), and those the backup jobs
+    /// push (deploy/backup/metrics.txt, already in OpenObserve's form).
     fn kernel_streams() -> Vec<String> {
+        let backups = include_str!("../../../deploy/backup/metrics.txt")
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(str::to_owned);
         kizuna_kernel::METRICS
             .iter()
             .chain(crate::gateway::metrics::METRICS.iter())
             .chain(kizuna_module_access::METRICS.iter())
             .chain(kizuna_module_crypto::METRICS.iter())
             .map(|m| m.replace('.', "_"))
+            .chain(backups)
             .collect()
     }
 

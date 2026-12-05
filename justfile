@@ -163,6 +163,11 @@ loadgen-two-clients rate="4" duration="30":
 tunnel:
     deploy/dokploy/scripts/tunnel.sh
 
+# Restore drill in a throwaway Dokploy compose (slice 2.11; deploy/RUNBOOK-recovery.md §4):
+# KIZUNA_ENV=dev just restore-drill [local|offsite] ["2026-12-05 10:00:00+00"]
+restore-drill source="local" target="":
+    deploy/dokploy/scripts/restore-drill.sh --source {{source}} {{ if target != "" { "--target '" + target + "'" } else { "" } }}
+
 # End-to-end: build, run `doctor`, start `serve`, assert /livez and /readyz over HTTP.
 e2e:
     #!/usr/bin/env bash

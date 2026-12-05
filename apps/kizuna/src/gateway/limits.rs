@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 11] = [
+pub const CLASSES: [(&str, Class); 12] = [
     (
         "gateway.ping",
         Class {
@@ -67,6 +67,23 @@ pub const CLASSES: [(&str, Class); 11] = [
             name: "subscribe",
             per_second: 4,
             burst: 10,
+        },
+    ),
+    // Reading history (slice 6.2). Opening a channel reads one page;
+    // scrolling back reads one per HISTORY_PAGE_MAX (120) messages, a few a
+    // second at a fast fling; a reconnect catches up each subscribed
+    // channel with one `after_seq` page, up to SUBSCRIBE_MAX (24) at once,
+    // which the burst of 30 lets through together. Each page costs at most
+    // two primary-key range scans of 121 rows and the head's row, one
+    // batch unwrap for keys not cached (usually none) and opening up to
+    // 120 bodies (microseconds each); 5 a second keeps a session that
+    // scrolls nonstop well under a millisecond of database time a second.
+    (
+        "messaging.fetch_history",
+        Class {
+            name: "history",
+            per_second: 5,
+            burst: 30,
         },
     ),
     (
@@ -273,6 +290,11 @@ mod tests {
         assert_eq!(class_of("messaging.send").name, "send");
         assert_eq!(class_of("messaging.send_message").name, "send");
         assert_eq!(class_of("messaging.subscribe_channels").name, "subscribe");
+        assert_eq!(class_of("messaging.fetch_history").name, "history");
+        assert!(
+            class_of("messaging.fetch_history").burst
+                > u32::try_from(kizuna_contract_messaging::SUBSCRIBE_MAX).unwrap()
+        );
         assert_eq!(class_of("identity.fetch_profiles").name, "profiles");
         assert_eq!(class_of("identity.fetch_sessions").name, "other");
         assert_eq!(class_of("search.messages").name, "search");

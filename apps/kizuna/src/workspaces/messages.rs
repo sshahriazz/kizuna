@@ -11,7 +11,9 @@
 //!   fail closed; no channel and no permission get the same answer). The
 //!   author's data key is got ready first, with no transaction open
 //!   (OpenBao slow or down never holds a connection); then one
-//!   transaction: the key if new, the head bump and the message, its body
+//!   transaction: the idempotency key first (6.3, [`super::once`]: a
+//!   retry gets the first message's id and seq, and nothing is written or
+//!   delivered again), the data key if new, the head bump and the message, its body
 //!   (the contract's `Body`) sealed with AAD tag ‖ channel ‖ message ‖
 //!   author ‖ kind ‖ key (`kizuna_module_messaging::body_aad`). After the
 //!   commit the caller replies and delivers it ([`Posted`],
@@ -36,12 +38,16 @@ use moka::sync::Cache;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use super::once::{self, Key};
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
 /// The server has no Transit key (or no AppRole to use it).
 pub const NOT_SET_UP: &str = "This server can't send messages yet.";
 /// OpenBao is down and the key isn't cached.
 pub const CANT_SEND_NOW: &str = "Messages can't be sent right now. Try again shortly.";
+/// Reading history with OpenBao down and a key not cached (or no Transit
+/// key configured).
+pub const CANT_READ_NOW: &str = "Messages can't be loaded right now. Try again shortly.";
 
 /// Each channel's workspace, cached: it never changes. Bounded, and kept
 /// 10 minutes. Who may post is checked on every send regardless.
@@ -85,6 +91,16 @@ impl Posted {
     }
 }
 
+/// What a send did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sent {
+    /// Committed now; the caller delivers it.
+    New(Box<Posted>),
+    /// Sent before with this idempotency key: its answer again, and
+    /// nothing to deliver.
+    Again(contract::MessageSent),
+}
+
 /// What a message says, before it is sealed.
 enum Content {
     Body(contract::Body),
@@ -112,7 +128,7 @@ fn created_ms(id: Uuid) -> i64 {
     })
 }
 
-fn bytes(id: Uuid) -> Vec<u8> {
+pub(super) fn bytes(id: Uuid) -> Vec<u8> {
     id.as_bytes().to_vec()
 }
 
@@ -125,18 +141,17 @@ fn key_error(e: kizuna_module_crypto::Error) -> Error {
 }
 
 /// Seals `content` with `key` (got ready before the transaction) and
-/// writes it as `channel`'s next message, in the caller's transaction
+/// writes it as `channel`'s next message `id`, in the caller's transaction
 /// (`conn`): the key first if new, then the head and the message.
 async fn write(
     keys: &Keys,
     conn: &mut PgConnection,
     key: Prepared,
-    (workspace, channel): (Uuid, Uuid),
+    (workspace, channel, id): (Uuid, Uuid, Uuid),
     author: Uuid,
     content: Content,
 ) -> Result<Written, Error> {
     let key = keys.settle(&mut *conn, key).await.map_err(key_error)?;
-    let id = Uuid::now_v7();
     let (kind, plain) = match &content {
         Content::Body(b) => (Kind::Default, b.encode_to_vec()),
         Content::System(e) => (Kind::System, e.encode_to_vec()),
@@ -172,7 +187,7 @@ async fn write(
 impl Workspaces {
     /// The workspace of each of `channels` that exists (and isn't
     /// archived).
-    async fn places(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Uuid>, Error> {
+    pub(super) async fn places(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Uuid>, Error> {
         let mut out = HashMap::with_capacity(channels.len());
         let mut ask = Vec::new();
         for &c in channels {
@@ -256,20 +271,43 @@ impl Workspaces {
         Ok((allowed, reply))
     }
 
-    /// Sends `asked` as `principal`: checked, sealed with their data key
-    /// and committed as the channel's next message. Delivering it is the
-    /// caller's, after this returns.
-    ///
-    /// # Errors
-    /// `Invalid` for a bad body or id; `Forbidden` (`CANNOT_POST`) without
-    /// post or for no such channel; `Down` when messages can't be sealed
-    /// (not set up, or OpenBao down and the key not cached);
-    /// `Unavailable` when a module fails.
+    /// [`Workspaces::send_message_once`] without a key.
+    #[cfg(test)]
     pub async fn send_message(
         &self,
         principal: Uuid,
         asked: &contract::SendMessage,
     ) -> Result<Posted, Error> {
+        match self.send_message_once(principal, asked, None).await? {
+            Sent::New(posted) => Ok(*posted),
+            Sent::Again(_) => Err(Error::Unavailable("replayed without a key".into())),
+        }
+    }
+
+    /// Sends `asked` as `principal`: checked, sealed with their data key
+    /// and committed as the channel's next message. Delivering it is the
+    /// caller's, after this returns.
+    ///
+    /// Once for `key` (docs/03 §5.5): its row goes first in the
+    /// transaction, and the message only for a new key; a retry gets the
+    /// first message's id and seq ([`Sent::Again`]) and nothing is written
+    /// or delivered again.
+    ///
+    /// # Errors
+    /// `Invalid` for a bad body or id, or a key used for another command;
+    /// `Forbidden` (`CANNOT_POST`) without post or for no such channel;
+    /// `Down` when messages can't be sealed (not set up, or OpenBao down
+    /// and the key not cached); `Unavailable` when a module fails.
+    pub async fn send_message_once(
+        &self,
+        principal: Uuid,
+        asked: &contract::SendMessage,
+        idem: Option<Key>,
+    ) -> Result<Sent, Error> {
+        const COMMAND: &str = contract::SEND_MESSAGE;
+        if let Some(sent) = self.replay_send(principal, idem, COMMAND).await? {
+            return self.sent_before(sent).await;
+        }
         let channel =
             Uuid::from_slice(&asked.channel_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
         let text = contract::body(asked.body.as_ref().map_or("", |b| b.text.as_str()))
@@ -305,22 +343,42 @@ impl Workspaces {
             })
             .await
             .map_err(key_error)?;
+        let id = Uuid::now_v7();
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
-        // Slice 6.3 plugs in here: the command's idempotency row goes first
-        // in this transaction (`infra.idempotency … ON CONFLICT DO NOTHING
-        // RETURNING`), and a key seen before answers with the stored
-        // result. Until then a retry sends again.
+        // The key first: the message only for a new one (docs/03 §5.5).
+        if let Some(sent) =
+            once::claimed_send(&mut tx, principal, idem, COMMAND, channel, id).await?
+        {
+            drop(tx);
+            return self.sent_before(sent).await;
+        }
         let written = write(
             keys,
             &mut tx,
             key,
-            (ws, channel),
+            (ws, channel, id),
             principal,
             Content::Body(contract::Body { text }),
         )
         .await?;
         tx.commit().await.map_err(unavailable)?;
-        Ok(published(written))
+        Ok(Sent::New(Box::new(published(written))))
+    }
+
+    /// The answer to a send that ran before with its key: message
+    /// `(channel, id)`, read again.
+    async fn sent_before(&self, (channel, id): (Uuid, Uuid)) -> Result<Sent, Error> {
+        let seq = self
+            .messaging
+            .seq_of(channel, id)
+            .await
+            .map_err(unavailable)?
+            .ok_or_else(|| Error::NotFound(contract::NO_SUCH_MESSAGE.into()))?;
+        Ok(Sent::Again(contract::MessageSent {
+            id: bytes(id),
+            seq: u64::try_from(seq).unwrap_or(0),
+            created_at_ms: created_ms(id),
+        }))
     }
 
     /// Before a join's transaction: the key "joined" would be sealed with
@@ -364,7 +422,7 @@ impl Workspaces {
             keys,
             conn,
             key,
-            (workspace, channel),
+            (workspace, channel, Uuid::now_v7()),
             joiner,
             Content::System(joined),
         )
@@ -415,6 +473,7 @@ pub(super) fn published(w: Written) -> Posted {
         body,
         system,
         created_at_ms,
+        unreadable: false,
     };
     let head = contract::ChannelHeadAdvanced {
         workspace_id: bytes(w.workspace),
@@ -494,9 +553,11 @@ mod tests {
 
     async fn stored(world: &World, channel: Uuid) -> Vec<Stored> {
         Messaging::new(world.pool.clone())
-            .since(channel, 0, 1_000)
+            .page(channel, kizuna_module_messaging::Anchor::After(0), 500)
             .await
             .unwrap()
+            .unwrap()
+            .messages
     }
 
     async fn count(world: &World, sql: &str, bind: Uuid) -> i64 {

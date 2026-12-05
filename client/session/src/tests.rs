@@ -561,13 +561,21 @@ type Shared<T> = std::rc::Rc<std::cell::RefCell<Vec<T>>>;
 /// A session standing in for one signed in to a server (the mock as the
 /// server, with events a test slips in), and the commands it sent.
 fn signed_in(cx: &mut TestAppContext) -> (Entity<Session>, Shared<Event>, Shared<Command>) {
+    signed_in_with(MockBackend::connected(), cx)
+}
+
+/// As [`signed_in`], on `mock`.
+fn signed_in_with(
+    mock: MockBackend,
+    cx: &mut TestAppContext,
+) -> (Entity<Session>, Shared<Event>, Shared<Command>) {
     let inject = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let session = cx.update(|cx| {
         kizuna_ui_kit::init(cx);
         init(
             Box::new(Injecting {
-                mock: MockBackend::connected(),
+                mock,
                 inject: inject.clone(),
                 sent: sent.clone(),
             }),
@@ -863,4 +871,93 @@ fn subscriptions_follow_what_is_opened_and_come_back_on_welcome(cx: &mut TestApp
         ),
         "asked for again"
     );
+}
+
+fn history_asked(sent: &Shared<Command>) -> Vec<HistoryAnchor> {
+    sent.borrow()
+        .iter()
+        .filter_map(|c| match c {
+            Command::FetchHistory { anchor, .. } => Some(anchor.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn loaded(session: &Entity<Session>, channel: &str, cx: &mut TestAppContext) -> (u64, u64, usize) {
+    session.read_with(cx, |s, _| {
+        let all = s.messages().get(channel);
+        (
+            all.first().map_or(0, |m| m.seq),
+            all.last().map_or(0, |m| m.seq),
+            all.len(),
+        )
+    })
+}
+
+/// Slice 6.2: opening a channel loads its newest page (once) and its
+/// authors; scrolling up loads older pages; a reconnect catches up.
+#[gpui::test]
+fn history_loads_through_the_session(cx: &mut TestAppContext) {
+    let (session, inject, sent) = signed_in_with(MockBackend::connected().with_history(500), cx);
+    let (_, general, random) = team_with_channels(&session, cx);
+    let (events, _sub) = listen(&session, cx);
+    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    assert!(session.read_with(cx, |s, _| {
+        let w = s.messages().window(&general).unwrap();
+        !w.is_loaded() && w.loading_newer()
+    }));
+    wait(cx, 20);
+    assert_eq!(loaded(&session, &general, cx), (381, 500, 120));
+    assert_eq!(history_asked(&sent), [HistoryAnchor::Latest]);
+    assert!(events.borrow().iter().any(
+        |e| matches!(e, SessionEvent::Messages { channel, added } if *channel == general && added.is_empty())
+    ));
+    // The authors are asked for, and named.
+    wait(cx, 20);
+    assert!(
+        sent.borrow()
+            .iter()
+            .any(|c| matches!(c, Command::FetchProfiles { .. }))
+    );
+    let author = session.read_with(cx, |s, _| s.messages().get(&general)[0].author_id.clone());
+    assert_ne!(
+        session.read_with(cx, |s, _| s.people().name(&author)),
+        SOMEONE
+    );
+
+    // Scrolling up: one page at a time.
+    let asked = session.update(cx, |s, cx| {
+        (s.load_older(&general, cx), s.load_older(&general, cx))
+    });
+    assert_eq!(asked, (true, false));
+    wait(cx, 20);
+    assert_eq!(loaded(&session, &general, cx), (261, 500, 240));
+    // Another channel and back: kept, nothing asked again.
+    session.update(cx, |s, cx| {
+        s.open_channel(random.clone(), cx);
+        s.open_channel(general.clone(), cx);
+    });
+    wait(cx, 20);
+    assert_eq!(history_asked(&sent).len(), 3, "#random's newest only");
+    assert_eq!(loaded(&session, &general, cx).2, 240);
+
+    // A reconnect: what came after, for each window at the newest.
+    inject.borrow_mut().push(Event::Welcome(ServerInfo {
+        server_version: "1".into(),
+        protocol: 1,
+        min_client_version: "0".into(),
+        heartbeat_interval: Duration::from_secs(25),
+        session_id: "s".into(),
+        principal_id: Some("me".into()),
+    }));
+    session.update(cx, |s, cx| s.retry_now(cx));
+    wait(cx, 20);
+    let asked = history_asked(&sent);
+    assert!(asked[3..].contains(&HistoryAnchor::After(500)), "{asked:?}");
+    assert_eq!(loaded(&session, &general, cx), (261, 500, 240));
+    assert!(session.read_with(cx, |s, _| {
+        s.messages().window(&general).unwrap().at_latest()
+    }));
+    // Nothing more to jump to.
+    assert!(!session.update(cx, |s, cx| s.jump_to_present(&general, cx)));
 }

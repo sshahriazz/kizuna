@@ -48,9 +48,9 @@ use kizuna_contract_messaging as messaging;
 
 use crate::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
-    ChatMessage, Command, CommandId, DeviceSession, Event, Invite, MessageKind, Profile, Push,
-    Reply, RevokeTarget, ServerInfo, SignedOutReason, Status, Workspace, WorkspaceChannels,
-    WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
+    ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Invite,
+    MessageKind, Profile, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason, Status,
+    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
@@ -696,6 +696,31 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             }
             .encode_to_vec(),
         ),
+        Command::FetchHistory {
+            channel,
+            anchor,
+            limit,
+        } => (
+            messaging::FETCH_HISTORY,
+            messaging::FetchHistory {
+                channel_id: uuid_bytes(channel).unwrap_or_default(),
+                anchor: Some(match anchor {
+                    HistoryAnchor::Latest => {
+                        messaging::fetch_history::Anchor::Latest(messaging::Latest {})
+                    }
+                    HistoryAnchor::Before(seq) => messaging::fetch_history::Anchor::BeforeSeq(*seq),
+                    HistoryAnchor::After(seq) => messaging::fetch_history::Anchor::AfterSeq(*seq),
+                    HistoryAnchor::AroundSeq(seq) => {
+                        messaging::fetch_history::Anchor::AroundSeq(*seq)
+                    }
+                    HistoryAnchor::AroundId(id) => messaging::fetch_history::Anchor::AroundId(
+                        uuid_bytes(id).unwrap_or_default(),
+                    ),
+                }),
+                limit: *limit,
+            }
+            .encode_to_vec(),
+        ),
     };
     frame(Body::Command(kizuna_contract_envelope::Command {
         req_id,
@@ -822,6 +847,7 @@ fn workspace_channels(list: conversation::Channels) -> Option<WorkspaceChannels>
 /// its ids.
 fn chat_message(m: messaging::ChatMessage) -> Option<ChatMessage> {
     let kind = match m.kind() {
+        _ if m.unreadable => MessageKind::Unreadable,
         messaging::MessageKind::Default => MessageKind::Text(m.body?.text),
         messaging::MessageKind::System => match m.system?.event? {
             messaging::system_event::Event::Joined(_) => MessageKind::Joined,
@@ -989,6 +1015,18 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                 Ok(Reply::Profiles(
                     list.profiles.into_iter().filter_map(profile).collect(),
                 ))
+            }
+            Command::FetchHistory { .. } => {
+                let page = (any.type_url == messaging::HISTORY_TYPE)
+                    .then(|| messaging::History::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::History(History {
+                    messages: page.messages.into_iter().filter_map(chat_message).collect(),
+                    more_before: page.more_before,
+                    more_after: page.more_after,
+                    last_seq: page.last_seq,
+                }))
             }
         },
         Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {

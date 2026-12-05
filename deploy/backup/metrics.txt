@@ -1,0 +1,29 @@
+# Metric streams the backup jobs push to OpenObserve (slice 2.11), one per
+# line: gauges, through POST /api/<org>/ingest/metrics/_json. Not exported by
+# kizuna itself, so apps/kizuna/src/observability.rs's stream test must accept
+# these too once backups.json and the backup alerts are applied (it can
+# include_str! this file; lines starting with '#' are comments).
+#
+# kizuna-db, service pgbackrest (deploy/backup/bin/pgbackrest-sidecar.sh)
+kizuna_backup_age_seconds
+kizuna_backup_repo_backup_bytes
+kizuna_backup_repo_status
+kizuna_backup_verify_age_seconds
+kizuna_backup_wal_archive_age_seconds
+kizuna_backup_wal_archive_failed_total
+kizuna_backup_wal_archive_failing
+kizuna_backup_wal_archive_lag_seconds
+kizuna_backup_wal_ready_segments
+kizuna_backup_wal_bytes_per_day
+kizuna_backup_wal_segments_per_day
+kizuna_backup_offsite_enabled
+# kizuna-backup (deploy/backup/bin/offsite.sh): kizuna_backup_age_seconds and
+# kizuna_backup_repo_backup_bytes with repo="openbao-snapshot", and
+# kizuna_backup_offsite_enabled{part="copies"}; the rest only once off-site is on
+kizuna_backup_offsite_copy_age_seconds
+kizuna_backup_offsite_bytes
+kizuna_backup_offsite_objects
+kizuna_backup_offsite_class_a_month
+kizuna_backup_offsite_class_b_month
+kizuna_backup_offsite_budget_bytes
+kizuna_backup_offsite_budget_used

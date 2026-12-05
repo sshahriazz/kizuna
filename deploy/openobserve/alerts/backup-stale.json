@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-backup-stale",
+  "description": "A backup is over 26 hours old (label repo): 1 = pgBackRest repo1 on SeaweedFS (this server), 2 = repo2 on R2 (only once off-site is on), openbao-snapshot = the daily OpenBao snapshot (the KEK; kizuna-backup). For Postgres, point-in-time recovery still works from the last backup plus WAL, but the restore gets longer and a broken backup goes unnoticed. Read the logs of kizuna-db's pgbackrest service or of kizuna-backup, then the runbook.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_backup_age_seconds",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "max by (repo) (kizuna_backup_age_seconds{kind=\"any\"})",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 93600
+    }
+  },
+  "trigger_condition": {
+    "period": 30,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 360
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 2,
+  "tags": [
+    "kizuna",
+    "backups"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/deploy/RUNBOOK-recovery.md#3-alerts",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

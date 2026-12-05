@@ -1293,6 +1293,7 @@ fn messages_are_read_from_the_wire() {
         body: Some(messaging::Body { text: "hi".into() }),
         system: None,
         created_at_ms: 1_700,
+        unreadable: false,
     };
     assert_eq!(
         posted(wire_message.clone()),
@@ -1364,6 +1365,109 @@ fn messages_are_read_from_the_wire() {
             last_message_at_ms: 1_700,
         }))
     );
+}
+
+#[test]
+fn history_is_asked_for_and_read_from_the_wire() {
+    use kizuna_contract_messaging as messaging;
+    use messaging::fetch_history::Anchor;
+
+    let (general, message, ada) = ([1u8; 16], [3u8; 16], [9u8; 16]);
+    let id = |b: &[u8; 16]| uuid_text(b).unwrap();
+    // Every anchor, as the server reads it.
+    for (anchor, wire_anchor) in [
+        (HistoryAnchor::Latest, Anchor::Latest(messaging::Latest {})),
+        (HistoryAnchor::Before(40), Anchor::BeforeSeq(40)),
+        (HistoryAnchor::After(41), Anchor::AfterSeq(41)),
+        (HistoryAnchor::AroundSeq(42), Anchor::AroundSeq(42)),
+        (
+            HistoryAnchor::AroundId(id(&message)),
+            Anchor::AroundId(message.to_vec()),
+        ),
+    ] {
+        let fetch = Command::FetchHistory {
+            channel: id(&general),
+            anchor,
+            limit: 50,
+        };
+        let Some(Body::Command(cmd)) = wire(4, None, &fetch).body else {
+            panic!("a command")
+        };
+        assert_eq!(cmd.r#type, messaging::FETCH_HISTORY);
+        assert_eq!(
+            messaging::FetchHistory::decode(cmd.payload.as_slice()).unwrap(),
+            messaging::FetchHistory {
+                channel_id: general.to_vec(),
+                anchor: Some(wire_anchor),
+                limit: 50,
+            }
+        );
+    }
+
+    // A page: a message, one whose key is gone, and one this build can't
+    // show (skipped).
+    let fetch = Command::FetchHistory {
+        channel: id(&general),
+        anchor: HistoryAnchor::Latest,
+        limit: 0,
+    };
+    let said = messaging::ChatMessage {
+        channel_id: general.to_vec(),
+        id: message.to_vec(),
+        seq: 7,
+        author_id: ada.to_vec(),
+        kind: messaging::MessageKind::Default.into(),
+        body: Some(messaging::Body { text: "hi".into() }),
+        system: None,
+        created_at_ms: 1_700,
+        unreadable: false,
+    };
+    let page = messaging::History {
+        messages: vec![
+            said.clone(),
+            messaging::ChatMessage {
+                seq: 8,
+                body: None,
+                unreadable: true,
+                ..said.clone()
+            },
+            messaging::ChatMessage {
+                seq: 9,
+                kind: messaging::MessageKind::Unspecified.into(),
+                ..said
+            },
+        ],
+        more_before: true,
+        more_after: false,
+        last_seq: 9,
+    };
+    let ok = |type_url: &str, value: Vec<u8>| {
+        Some(reply::Result::Ok(Any {
+            type_url: type_url.into(),
+            value,
+        }))
+    };
+    let message_at = |seq: u64, kind: MessageKind| ChatMessage {
+        channel_id: id(&general),
+        id: id(&message),
+        seq,
+        author_id: id(&ada),
+        kind,
+        created_at_ms: 1_700,
+    };
+    assert_eq!(
+        result(&fetch, ok(messaging::HISTORY_TYPE, page.encode_to_vec())),
+        Ok(Reply::History(History {
+            messages: vec![
+                message_at(7, MessageKind::Text("hi".into())),
+                message_at(8, MessageKind::Unreadable),
+            ],
+            more_before: true,
+            more_after: false,
+            last_seq: 9,
+        }))
+    );
+    assert!(result(&fetch, ok(messaging::SUBSCRIBED_TYPE, Vec::new())).is_err());
 }
 
 #[test]

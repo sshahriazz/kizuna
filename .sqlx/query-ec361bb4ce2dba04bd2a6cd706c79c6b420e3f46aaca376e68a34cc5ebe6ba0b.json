@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT channel_id, id, seq, author_id, kind, key_id, body_ct, body_nonce,\n                      body_format,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\"\n               FROM messaging.messages\n               WHERE channel_id = $1 AND seq > $2\n               ORDER BY seq\n               LIMIT $3",
+  "query": "SELECT channel_id, id, seq, author_id, kind, key_id, body_ct, body_nonce,\n                      body_format,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\"\n               FROM messaging.messages\n               WHERE channel_id = $1 AND seq > $2 AND seq <= $3\n               ORDER BY seq\n               LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -113,6 +113,7 @@
       "Left": [
         "Uuid",
         "Int8",
+        "Int8",
         "Int8"
       ]
     },
@@ -129,5 +130,5 @@
       null
     ]
   },
-  "hash": "2f586b98d1de22468205ad3904d9df20e33944653123e6ab65554042da68a84c"
+  "hash": "ec361bb4ce2dba04bd2a6cd706c79c6b420e3f46aaca376e68a34cc5ebe6ba0b"
 }

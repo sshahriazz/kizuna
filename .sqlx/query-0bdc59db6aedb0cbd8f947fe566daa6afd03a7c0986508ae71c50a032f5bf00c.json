@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO infra.idempotency\n               (principal_id, key, command, request_hash, channel_id, message_id)\n             VALUES ($1, $2, $3, $4, $5, $6)\n             ON CONFLICT (principal_id, key) DO NOTHING\n             RETURNING key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "infra.idempotency",
+            "name": "key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0bdc59db6aedb0cbd8f947fe566daa6afd03a7c0986508ae71c50a032f5bf00c"
+}

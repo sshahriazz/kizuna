@@ -679,12 +679,7 @@ pub fn day_label(days_ago: u32) -> String {
         }
     }
     let weekday = WEEKDAYS[(TODAY.2 + 7 * 53 - days_ago as usize % (7 * 53)) % 7];
-    match days_ago {
-        0 => "Today".to_owned(),
-        1 => "Yesterday".to_owned(),
-        2..=6 => weekday.to_owned(),
-        _ => format!("{weekday}, {} {day}", MONTHS[month].0),
-    }
+    kizuna_ui_kit::status::day_label(days_ago.into(), weekday, MONTHS[month].0, day, None)
 }
 
 // ── made-up history ─────────────────────────────────────────────────────────

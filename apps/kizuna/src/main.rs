@@ -271,7 +271,9 @@ async fn doctor(config: &Config) -> Result<bool> {
         println!("warning: {warning}");
     }
     let monitor = Monitor::new(probes::all(config)?, PROBE_TIMEOUT);
-    Ok(doctor::run(&monitor).await)
+    let ok = doctor::run(&monitor).await;
+    doctor::backups::report(&config.openobserve).await;
+    Ok(ok)
 }
 
 /// Human-readable summary of the effective configuration. Never prints secret values.
@@ -519,6 +521,36 @@ impl LongLived for RecheckLoop {
     }
 }
 
+/// How often idempotency keys past their 24 hours are pruned.
+const PRUNE_INTERVAL: Duration = Duration::from_secs(10 * 60);
+/// Keys deleted per statement (each its own short transaction, so a send
+/// never waits long behind it).
+const PRUNE_BATCH: i64 = 5_000;
+
+/// The idempotency-key prune (slice 6.3; docs/03 §5.12): keys older than
+/// a day go, a batch at a time, until none are left; then it waits.
+struct PruneLoop(kizuna_module_infra::Idempotency);
+
+impl LongLived for PruneLoop {
+    async fn step(&mut self) -> Pace {
+        match self.0.prune(PRUNE_BATCH).await {
+            Ok(n) if n >= PRUNE_BATCH.unsigned_abs() => {
+                tracing::debug!(keys = n, "idempotency keys pruned; more to go");
+                Pace::Now
+            }
+            Ok(0) => Pace::After(PRUNE_INTERVAL),
+            Ok(n) => {
+                tracing::info!(keys = n, "idempotency keys older than a day pruned");
+                Pace::After(PRUNE_INTERVAL)
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "idempotency prune failed");
+                Pace::After(PRUNE_INTERVAL)
+            }
+        }
+    }
+}
+
 /// The data keys of stored content (ADR 034), wrapped by OpenBao Transit
 /// with the server's AppRole. Without a Transit key or the AppRole this
 /// server refuses to send messages (said here, at startup): stored content
@@ -599,6 +631,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         config.directory.clone(),
     )
     .with_keys(keys(&config, pool.clone()));
+    let pruning = kizuna_module_infra::Idempotency::new(pool.clone());
+    kernel
+        .supervise(TaskSpec::new("infra.idempotency_prune"), move || {
+            PruneLoop(pruning.clone())
+        })
+        .await;
     let facts: std::sync::Arc<dyn kizuna_module_access::FactSource> =
         std::sync::Arc::new(workspaces.facts());
     let reconciling = access.clone();

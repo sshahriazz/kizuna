@@ -1,0 +1,75 @@
+# Kizuna backup jobs besides Postgres (Dokploy Docker Compose service
+# "kizuna-backup"), slice 2.11; docs/03-DATABASE-DESIGN.md §11.1;
+# deploy/backup/README.md.
+#
+# One small container (ghcr.io/sshahriazz/kizuna-offsite = the official rclone
+# image + deploy/backup/bin/offsite.sh), daily at OFFSITE_AT (UTC):
+#   always   an OpenBao raft snapshot (the Transit KEK) → SeaweedFS
+#            kizuna-<env>-backups/openbao/, kept 35 days there
+#   off-site (OFF until R2_ACCOUNT_ID and R2_OFFSITE_* are set; switching on is
+#            config + credentials + redeploy, no code change):
+#            rclone, encrypted (crypt remote), into the R2 bucket kizuna-<env>-offsite:
+#            openbao/ (sync), ledger/ (copy, never deleted), files/ (sync); what a
+#            sync deletes waits in _deleted/<date>/ for 5 days, so deletions reach
+#            the off-site copy within 7 days; plus the off-site footprint and the
+#            month's R2 calls against the free tier (needs R2_READONLY_*)
+# Postgres goes off-site on its own (pgBackRest repo2, kizuna-db.compose.yml).
+#
+# Credentials (backup.env, never here):
+#   S3_BACKUP_*            SeaweedFS identity kizuna-<env>-backups (writes snapshots)
+#   S3_READER_*            SeaweedFS identity kizuna-<env>-reader (reads what it copies)
+#   OPENBAO_SNAPSHOT_*     AppRole kizuna-<env>-snapshot (read sys/storage/raft/snapshot only)
+#   OFFSITE_CRYPT_PASSWORD, OFFSITE_CRYPT_SALT   rclone crypt (made now, used once
+#                          off-site is on); ALSO in the offline kit
+#   OPENOBSERVE_USER/PASSWORD                    metrics ingestion
+#   later, off-site:
+#   R2_ACCOUNT_ID, R2_OFFSITE_*   R2 token: Object Read & Write on kizuna-<env>-offsite only
+#   R2_READONLY_*          R2 token: Object Read only on both buckets (footprint listing)
+# Budget (this environment's share of the account's free tier; with dev and
+# prod both on, give each half): OFFSITE_BUDGET_BYTES, OFFSITE_CLASS_A_BUDGET.
+
+services:
+  offsite:
+    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r1
+    restart: unless-stopped
+    environment:
+      - KIZUNA_ENV=${KIZUNA_ENV}
+      - S3_BACKUP_ACCESS_KEY=${S3_BACKUP_ACCESS_KEY}
+      - S3_BACKUP_SECRET_KEY=${S3_BACKUP_SECRET_KEY}
+      - S3_READER_ACCESS_KEY=${S3_READER_ACCESS_KEY}
+      - S3_READER_SECRET_KEY=${S3_READER_SECRET_KEY}
+      - OPENBAO_SNAPSHOT_ROLE_ID=${OPENBAO_SNAPSHOT_ROLE_ID}
+      - OPENBAO_SNAPSHOT_SECRET_ID=${OPENBAO_SNAPSHOT_SECRET_ID}
+      # Off-site (empty = off):
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_OFFSITE_ACCESS_KEY_ID=${R2_OFFSITE_ACCESS_KEY_ID:-}
+      - R2_OFFSITE_SECRET_ACCESS_KEY=${R2_OFFSITE_SECRET_ACCESS_KEY:-}
+      - R2_READONLY_ACCESS_KEY_ID=${R2_READONLY_ACCESS_KEY_ID:-}
+      - R2_READONLY_SECRET_ACCESS_KEY=${R2_READONLY_SECRET_ACCESS_KEY:-}
+      - OFFSITE_CRYPT_PASSWORD=${OFFSITE_CRYPT_PASSWORD:-}
+      - OFFSITE_CRYPT_SALT=${OFFSITE_CRYPT_SALT:-}
+      - OPENOBSERVE_USER=${OPENOBSERVE_USER:-}
+      - OPENOBSERVE_PASSWORD=${OPENOBSERVE_PASSWORD:-}
+      - OFFSITE_AT=${OFFSITE_AT:-03:30}
+      - OFFSITE_BUDGET_BYTES=${OFFSITE_BUDGET_BYTES:-7000000000}
+      - OFFSITE_CLASS_A_BUDGET=${OFFSITE_CLASS_A_BUDGET:-700000}
+      - TZ=UTC
+    volumes:
+      - offsite-state:/var/lib/kizuna-offsite
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 192m
+    cpus: 0.25
+    networks:
+      kizuna: {}
+
+volumes:
+  offsite-state:
+
+networks:
+  kizuna:
+    name: kizuna-${KIZUNA_ENV}      # private network shared by the kizuna-* services
+    external: true

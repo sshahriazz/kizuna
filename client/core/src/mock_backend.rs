@@ -42,6 +42,12 @@
 //!   same and posts nothing more. Joining by invite moves #general on (its
 //!   "joined" message). Profiles are the mock people's
 //!   ([`crate::mock::PEOPLE`]).
+//! - **History** (slice 6.2): each channel keeps its messages; pages are
+//!   read from the newest, before or after a seq, or around a seq or a
+//!   message, at most [`messages::HISTORY_PAGE_MAX`] at once, as the
+//!   server reads them. A channel the mock person can't see is refused.
+//!   [`MockBackend::with_history`] starts every channel with that many
+//!   messages by the mock people (tests and the frame bench).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -50,9 +56,9 @@ use kizuna_contract_conversation::{self as conversation, Posters};
 
 use crate::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
-    ChatMessage, Command, CommandId, Event, Invite, MessageKind, Profile, Push, Reply,
-    RevokeTarget, Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy,
-    WorkspaceVisibility, messages, profiles,
+    ChatMessage, Command, CommandId, Event, History, HistoryAnchor, Invite, MessageKind, Profile,
+    Push, Reply, RevokeTarget, Status, Workspace, WorkspaceChannels, WorkspaceKind,
+    WorkspacePolicy, WorkspaceVisibility, messages, profiles,
 };
 
 /// Opening a connection takes this long.
@@ -200,8 +206,11 @@ pub struct MockBackend {
     channels: HashMap<String, Structure>,
     /// The channels this connection receives (slice 6.1).
     subscribed: Vec<String>,
-    /// Each channel's last sequence number (by channel id).
-    heads: HashMap<String, u64>,
+    /// Each channel's messages, oldest first (by channel id): a message's
+    /// seq is its place here, counting from 1.
+    log: HashMap<String, Vec<ChatMessage>>,
+    /// Messages each channel starts with ([`Self::with_history`]).
+    history: u64,
     /// Each message sent, by its command id (the idempotency key): sent
     /// again, the same answer.
     sent: HashMap<CommandId, Reply>,
@@ -246,7 +255,8 @@ impl MockBackend {
             },
             channels: HashMap::new(),
             subscribed: Vec::new(),
-            heads: HashMap::new(),
+            log: HashMap::new(),
+            history: 0,
             sent: HashMap::new(),
             fresh: Vec::new(),
             pushes: Vec::new(),
@@ -257,6 +267,20 @@ impl MockBackend {
     /// says no).
     pub fn set_workspace_policy(&mut self, policy: WorkspacePolicy) {
         self.policy = policy;
+    }
+
+    /// Every channel starts with `n` messages by the mock people, a few
+    /// minutes apart and ending just now (tests and the frame bench: a
+    /// 100,000-message channel).
+    #[must_use]
+    pub fn with_history(mut self, n: u64) -> Self {
+        self.set_history(n);
+        self
+    }
+
+    /// As [`Self::with_history`], for channels not read yet.
+    pub fn set_history(&mut self, n: u64) {
+        self.history = n;
     }
 
     /// A backend already connected (tests that don't care about start-up).
@@ -307,7 +331,8 @@ impl MockBackend {
             | Command::CreateChannel { .. }
             | Command::CreateCategory { .. }
             | Command::SubscribeChannels { .. }
-            | Command::FetchProfiles { .. } => None,
+            | Command::FetchProfiles { .. }
+            | Command::FetchHistory { .. } => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(BackendError::RateLimited { retry_after })
@@ -386,6 +411,11 @@ impl MockBackend {
                     ref text,
                 } => self.send_message(id, channel, text),
                 Command::FetchProfiles { ref ids } => fetch_profiles(ids),
+                Command::FetchHistory {
+                    ref channel,
+                    ref anchor,
+                    limit,
+                } => self.fetch_history(channel, anchor, limit),
             }
         };
         let due = now + self.network.rtt();
@@ -464,16 +494,7 @@ impl MockBackend {
     /// the next in the channel, pushed to the subscribers (if this
     /// connection is one) and the head to the members.
     fn post(&mut self, workspace: &str, channel: &str, kind: MessageKind) -> ChatMessage {
-        let seq = self.heads.entry(channel.to_owned()).or_insert(0);
-        *seq += 1;
-        let message = ChatMessage {
-            channel_id: channel.to_owned(),
-            id: mock_uuid(),
-            seq: *seq,
-            author_id: crate::mock::ME.to_owned(),
-            kind,
-            created_at_ms: now_ms(),
-        };
+        let message = self.write(channel, crate::mock::ME, kind);
         if self.subscribed.iter().any(|c| c == channel) {
             self.fresh.push(Push::MessagePosted(message.clone()));
         }
@@ -486,6 +507,79 @@ impl MockBackend {
             last_message_at_ms: message.created_at_ms,
         }));
         message
+    }
+
+    /// `channel`'s messages, oldest first (made with its starting history
+    /// the first time they're needed).
+    fn log(&mut self, channel: &str) -> &mut Vec<ChatMessage> {
+        let n = self.history;
+        self.log
+            .entry(channel.to_owned())
+            .or_insert_with(|| seeded(channel, n, now_ms()))
+    }
+
+    /// Adds a message by `author` to `channel`'s, the next in order.
+    fn write(&mut self, channel: &str, author: &str, kind: MessageKind) -> ChatMessage {
+        let log = self.log(channel);
+        let message = ChatMessage {
+            channel_id: channel.to_owned(),
+            id: mock_uuid(),
+            seq: log.len() as u64 + 1,
+            author_id: author.to_owned(),
+            kind,
+            created_at_ms: now_ms(),
+        };
+        log.push(message.clone());
+        message
+    }
+
+    /// A page of `channel`'s messages, as the server reads them.
+    fn fetch_history(
+        &mut self,
+        channel: &str,
+        anchor: &HistoryAnchor,
+        limit: u32,
+    ) -> Result<Reply, BackendError> {
+        if self.visible(channel).is_none() {
+            return Err(BackendError::Server(messages::CANNOT_READ.to_owned()));
+        }
+        let max = messages::HISTORY_PAGE_MAX;
+        let limit = if limit == 0 { max } else { limit.min(max) } as usize;
+        let log = self.log(channel);
+        let len = log.len();
+        let index = |seq: u64| usize::try_from(seq).unwrap_or(usize::MAX).min(len);
+        let around = |at: usize| {
+            let end = (at.saturating_sub(limit / 2) + limit).min(len);
+            (end.saturating_sub(limit), end)
+        };
+        let gone = || BackendError::Server(messages::NO_SUCH_MESSAGE.to_owned());
+        // Indexes: seq n is at n - 1.
+        let (lo, hi) = match anchor {
+            HistoryAnchor::Latest => (len.saturating_sub(limit), len),
+            HistoryAnchor::Before(seq) => {
+                let end = index(seq.saturating_sub(1));
+                (end.saturating_sub(limit), end)
+            }
+            HistoryAnchor::After(seq) => {
+                let start = index(*seq);
+                (start, (start + limit).min(len))
+            }
+            HistoryAnchor::AroundSeq(seq) => {
+                if *seq == 0 || index(*seq) < usize::try_from(*seq).unwrap_or(usize::MAX) {
+                    return Err(gone());
+                }
+                around(index(*seq) - 1)
+            }
+            HistoryAnchor::AroundId(id) => {
+                around(log.iter().position(|m| m.id == *id).ok_or_else(gone)?)
+            }
+        };
+        Ok(Reply::History(History {
+            messages: log[lo..hi].to_vec(),
+            more_before: lo > 0,
+            more_after: hi < len,
+            last_seq: len as u64,
+        }))
     }
 
     /// A workspace made as the server would: the name checked the same
@@ -745,7 +839,7 @@ impl MockBackend {
         // joiner subscribes to it only once it shows, so hears nothing.
         let general = self.structure(&joined).general();
         if let Some(general) = general {
-            *self.heads.entry(general.id).or_insert(0) += 1;
+            self.write(&general.id, crate::mock::ME, MessageKind::Joined);
         }
         Ok(Reply::Joined(joined))
     }
@@ -1028,6 +1122,39 @@ impl Structure {
                 name: c.name.clone(),
             })
     }
+}
+
+/// What the mock people say in a channel's starting history.
+const SAID: [&str; 8] = [
+    "Morning! Picking up the release notes today.",
+    "The build is green again; it was the cache.",
+    "Can someone look at the new invite screen before lunch?",
+    "Looks right to me. Ship it.",
+    "I moved the standup to 10:30 so the late folks can join.",
+    "Reminder: the dev server restarts at six.",
+    "Thanks, that fixed it.",
+    "Does anyone have the notes from Tuesday's call?",
+];
+
+/// `n` messages in `channel` by the mock people, seven minutes apart, the
+/// last a minute before `now_ms`.
+fn seeded(channel: &str, n: u64, now_ms: i64) -> Vec<ChatMessage> {
+    const STEP: i64 = 7 * 60_000;
+    let people = &crate::mock::PEOPLE[..6];
+    (1..=n)
+        .map(|seq| {
+            let i = usize::try_from(seq).unwrap_or(0);
+            let back = i64::try_from(n - seq).unwrap_or(i64::MAX / STEP);
+            ChatMessage {
+                channel_id: channel.to_owned(),
+                id: mock_uuid(),
+                seq,
+                author_id: people[i % people.len()].id.to_owned(),
+                kind: MessageKind::Text(SAID[(i * 5) % SAID.len()].to_owned()),
+                created_at_ms: now_ms - 60_000 - back * STEP,
+            }
+        })
+        .collect()
 }
 
 /// A random UUID-shaped id (the mock's own things).
@@ -1967,5 +2094,153 @@ mod tests {
             b.poll(t + BASE_RTT).as_slice(),
             [Event::Reply(got, Err(BackendError::RateLimited { .. }))] if *got == id
         ));
+    }
+
+    /// Slice 6.2: history pages, read as the server reads them.
+    #[test]
+    fn history_is_read_in_pages_from_any_anchor() {
+        let mut b = MockBackend::connected().with_history(300);
+        let w = make(&mut b, "Acme", WorkspaceKind::Team);
+        let general = fetch(&mut b, &w.id)
+            .channel_named("general")
+            .unwrap()
+            .id
+            .clone();
+        let page = |b: &mut MockBackend, anchor: HistoryAnchor, limit: u32| {
+            let Ok(Reply::History(h)) = answer(
+                b,
+                Command::FetchHistory {
+                    channel: general.clone(),
+                    anchor,
+                    limit,
+                },
+            ) else {
+                panic!("a page")
+            };
+            let seqs: Vec<u64> = h.messages.iter().map(|m| m.seq).collect();
+            (
+                seqs.first().copied(),
+                seqs.last().copied(),
+                seqs.len(),
+                h.more_before,
+                h.more_after,
+                h.last_seq,
+            )
+        };
+        let max = messages::HISTORY_PAGE_MAX as usize;
+        // The newest page; 0 (and too many) mean a full page.
+        assert_eq!(
+            page(&mut b, HistoryAnchor::Latest, 0),
+            (Some(181), Some(300), max, true, false, 300)
+        );
+        assert_eq!(page(&mut b, HistoryAnchor::Latest, 10_000).2, max);
+        assert_eq!(
+            page(&mut b, HistoryAnchor::Before(181), 100),
+            (Some(81), Some(180), 100, true, true, 300)
+        );
+        assert_eq!(
+            page(&mut b, HistoryAnchor::Before(30), 100),
+            (Some(1), Some(29), 29, false, true, 300)
+        );
+        assert_eq!(
+            page(&mut b, HistoryAnchor::After(250), 100),
+            (Some(251), Some(300), 50, true, false, 300)
+        );
+        assert_eq!(
+            page(&mut b, HistoryAnchor::After(300), 100),
+            (None, None, 0, true, false, 300)
+        );
+        assert_eq!(
+            page(&mut b, HistoryAnchor::AroundSeq(100), 10),
+            (Some(95), Some(104), 10, true, true, 300)
+        );
+        assert_eq!(
+            page(&mut b, HistoryAnchor::AroundSeq(2), 10),
+            (Some(1), Some(10), 10, false, true, 300)
+        );
+        // Around a message by its id; a message that isn't there.
+        let Ok(Reply::History(h)) = answer(
+            &mut b,
+            Command::FetchHistory {
+                channel: general.clone(),
+                anchor: HistoryAnchor::AroundSeq(299),
+                limit: 1,
+            },
+        ) else {
+            panic!("a page")
+        };
+        assert_eq!(
+            page(&mut b, HistoryAnchor::AroundId(h.messages[0].id.clone()), 3),
+            (Some(298), Some(300), 3, true, false, 300)
+        );
+        for gone in [
+            HistoryAnchor::AroundSeq(0),
+            HistoryAnchor::AroundSeq(301),
+            HistoryAnchor::AroundId("nope".into()),
+        ] {
+            assert_eq!(
+                answer(
+                    &mut b,
+                    Command::FetchHistory {
+                        channel: general.clone(),
+                        anchor: gone,
+                        limit: 0,
+                    }
+                ),
+                refused(messages::NO_SUCH_MESSAGE)
+            );
+        }
+
+        // What's sent joins the history, after what was there.
+        let (_, events) = exchange(&mut b, say(&general, "newest"));
+        assert!(matches!(
+            events.first(),
+            Some(Event::Reply(_, Ok(Reply::MessageSent { seq: 301, .. })))
+        ));
+        let Ok(Reply::History(h)) = answer(
+            &mut b,
+            Command::FetchHistory {
+                channel: general.clone(),
+                anchor: HistoryAnchor::Latest,
+                limit: 2,
+            },
+        ) else {
+            panic!("a page")
+        };
+        assert_eq!(h.messages[1].text(), Some("newest"));
+        assert!(h.messages[0].created_at_ms <= h.messages[1].created_at_ms);
+        assert!(h.messages[0].text().is_some(), "seeded");
+
+        // A channel that isn't there (or not visible) can't be read; an
+        // empty one has no messages yet.
+        assert_eq!(
+            answer(
+                &mut b,
+                Command::FetchHistory {
+                    channel: "nowhere".into(),
+                    anchor: HistoryAnchor::Latest,
+                    limit: 0,
+                }
+            ),
+            refused(messages::CANNOT_READ)
+        );
+        let mut empty = MockBackend::connected();
+        let w = make(&mut empty, "Quiet", WorkspaceKind::Team);
+        let general = fetch(&mut empty, &w.id)
+            .channel_named("general")
+            .unwrap()
+            .id
+            .clone();
+        assert_eq!(
+            answer(
+                &mut empty,
+                Command::FetchHistory {
+                    channel: general,
+                    anchor: HistoryAnchor::Latest,
+                    limit: 0,
+                }
+            ),
+            Ok(Reply::History(History::default()))
+        );
     }
 }

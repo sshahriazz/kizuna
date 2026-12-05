@@ -23,10 +23,17 @@
 //! `conversation.create_channel` and `conversation.create_category` (5.1,
 //! whose events go to the workspace's members), and
 //! `messaging.subscribe_channels`, `messaging.send_message` and
-//! `identity.fetch_profiles` (6.1; [`super::channels`]); the rest are answered
+//! `identity.fetch_profiles` (6.1; [`super::channels`]), and
+//! `messaging.fetch_history` (6.2); the rest are answered
 //! `UNAVAILABLE` until their slices land. Events pushed
 //! to the session ([`super::registry::Push`]) go out in order, numbered by
 //! `session_seq` from 1.
+//!
+//! Idempotency (slice 6.3): the mutating commands (`revoke_session`,
+//! `create_workspace`, the invites, `create_channel`, `create_category`,
+//! `send_message`) run once per `idempotency_key`; sent again with it they
+//! get the first answer, and nobody hears of it again
+//! (`crate::workspaces::Done`, `kizuna.gateway.replays`).
 
 use std::time::Duration;
 
@@ -238,6 +245,7 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
         messaging::SEND_MESSAGE => "ws.messaging.send_message",
+        messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
         profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
         _ => "ws.unknown",
     }
@@ -262,6 +270,7 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::CREATE_CATEGORY => create_category(command, commands).await,
         messaging::SUBSCRIBE_CHANNELS => subscribe_channels(command, commands).await,
         messaging::SEND_MESSAGE => send_message(command, commands).await,
+        messaging::FETCH_HISTORY => fetch_history(command, commands).await,
         profiles::FETCH_PROFILES => fetch_profiles(command, commands).await,
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
@@ -284,6 +293,19 @@ fn signed_in(commands: &Commands) -> Result<Caller, reply::Result> {
 
 fn invalid(why: &str) -> reply::Result {
     reply::Result::Error(new_error(ErrorCode::Invalid, why, 0))
+}
+
+/// The command's idempotency key (slice 6.3): none, or 16 bytes.
+fn key_of(command: &Command) -> Result<Option<workspaces::Key>, reply::Result> {
+    workspaces::key(&command.idempotency_key, &command.r#type, &command.payload)
+        .map_err(|err| refused(&err))
+}
+
+/// Counts a command answered from its idempotency key.
+fn replayed(command: &Command, again: bool) {
+    if again {
+        metrics::replayed(handler_name(&command.r#type));
+    }
 }
 
 /// A module's error as the client sees it (details only in the log).
@@ -352,16 +374,32 @@ async fn revoke_session(command: &Command, commands: &Commands) -> reply::Result
             return invalid("Say which sessions to sign out.");
         }
     };
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => return refused,
+    };
     match commands
-        .identity
-        .revoke(caller.principal, caller.session, target)
+        .workspaces
+        .revoke_sessions_once(caller.principal, caller.session, target, key)
         .await
     {
-        Ok(revoked) => reply::Result::Ok(Any {
-            type_url: sessions::SESSIONS_REVOKED_TYPE.to_owned(),
-            value: sessions::SessionsRevoked { revoked }.encode_to_vec(),
-        }),
-        Err(err) => failed(&err),
+        Ok(done) => {
+            replayed(command, done.replayed);
+            reply::Result::Ok(Any {
+                type_url: sessions::SESSIONS_REVOKED_TYPE.to_owned(),
+                value: done.value.encode_to_vec(),
+            })
+        }
+        Err(workspaces::Error::Unavailable(why)) => {
+            let e = new_error(
+                ErrorCode::Unavailable,
+                "Sessions can't be reached right now. Try again shortly.",
+                0,
+            );
+            tracing::error!(error = %why, error_id = %e.error_id, "revoking sessions failed");
+            reply::Result::Error(e)
+        }
+        Err(err) => refused(&err),
     }
 }
 
@@ -420,12 +458,20 @@ async fn create_workspace(command: &Command, commands: &Commands) -> reply::Resu
         return invalid(workspaces::MALFORMED);
     };
     let kind = directory::Kind::try_from(asked.kind).unwrap_or(directory::Kind::Team);
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => return refused,
+    };
     match commands
         .workspaces
-        .create(caller.principal, &asked.name, kind)
+        .create_once(caller.principal, &asked.name, kind, key)
         .await
     {
-        Ok(made) => {
+        Ok(done) if done.replayed => {
+            replayed(command, true);
+            ok(directory::WORKSPACE_TYPE, done.value.encode_to_vec())
+        }
+        Ok(workspaces::Done { value: made, .. }) => {
             let payload: Arc<[u8]> = directory::WorkspaceCreated {
                 workspace: Some(made.clone()),
             }
@@ -464,17 +510,25 @@ async fn create_invite(command: &Command, commands: &Commands) -> reply::Result 
     let Ok(asked) = directory::CreateInvite::decode(command.payload.as_slice()) else {
         return invalid(workspaces::MALFORMED);
     };
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => return refused,
+    };
     match commands
         .workspaces
-        .create_invite(
+        .create_invite_once(
             caller.principal,
             &asked.workspace_id,
             asked.expires_in_s,
             asked.max_uses,
+            key,
         )
         .await
     {
-        Ok(made) => ok(directory::INVITE_TYPE, made.encode_to_vec()),
+        Ok(done) => {
+            replayed(command, done.replayed);
+            ok(directory::INVITE_TYPE, done.value.encode_to_vec())
+        }
         Err(err) => refused(&err),
     }
 }
@@ -507,12 +561,19 @@ async fn revoke_invite(command: &Command, commands: &Commands) -> reply::Result 
     let Ok(asked) = directory::RevokeInvite::decode(command.payload.as_slice()) else {
         return invalid(workspaces::MALFORMED);
     };
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => return refused,
+    };
     match commands
         .workspaces
-        .revoke_invite(caller.principal, &asked.workspace_id, &asked.code)
+        .revoke_invite_once(caller.principal, &asked.workspace_id, &asked.code, key)
         .await
     {
-        Ok(revoked) => ok(directory::INVITE_TYPE, revoked.encode_to_vec()),
+        Ok(done) => {
+            replayed(command, done.replayed);
+            ok(directory::INVITE_TYPE, done.value.encode_to_vec())
+        }
         Err(err) => refused(&err),
     }
 }
@@ -528,16 +589,22 @@ async fn accept_invite(command: &Command, commands: &Commands) -> reply::Result 
     let Ok(asked) = directory::AcceptInvite::decode(command.payload.as_slice()) else {
         return invalid(workspaces::MALFORMED);
     };
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => return refused,
+    };
     match commands
         .workspaces
-        .accept_invite(caller.principal, &asked.code)
+        .accept_invite_once(caller.principal, &asked.code, key)
         .await
     {
         Ok(workspaces::Joined {
             workspace,
             joined,
             posted,
+            replayed: again,
         }) => {
+            replayed(command, again);
             if joined {
                 let payload: Arc<[u8]> = directory::MemberJoined {
                     workspace: Some(workspace.clone()),
@@ -595,12 +662,17 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
     let Ok(asked) = conversation::CreateChannel::decode(command.payload.as_slice()) else {
         return invalid(workspaces::MALFORMED);
     };
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => return refused,
+    };
     match commands
         .workspaces
-        .create_channel(caller.principal, &asked)
+        .create_channel_once(caller.principal, &asked, key)
         .await
     {
         Ok(made) => {
+            replayed(command, made.replayed);
             let payload: Arc<[u8]> = conversation::ChannelCreated {
                 channel: Some(made.value.clone()),
             }
@@ -631,12 +703,17 @@ async fn create_category(command: &Command, commands: &Commands) -> reply::Resul
     let Ok(asked) = conversation::CreateCategory::decode(command.payload.as_slice()) else {
         return invalid(workspaces::MALFORMED);
     };
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => return refused,
+    };
     match commands
         .workspaces
-        .create_category(caller.principal, &asked)
+        .create_category_once(caller.principal, &asked, key)
         .await
     {
         Ok(made) => {
+            replayed(command, made.replayed);
             let payload: Arc<[u8]> = conversation::CategoryCreated {
                 category: Some(made.value.clone()),
             }
@@ -685,8 +762,8 @@ async fn subscribe_channels(command: &Command, commands: &Commands) -> reply::Re
 /// hear `messaging.message_posted` after the reply, and the members who
 /// can see it `messaging.channel_head_advanced`.
 ///
-/// The command's `idempotency_key` isn't honoured yet (slice 6.3): a
-/// retry sends again.
+/// With an `idempotency_key` (slice 6.3) a retry gets the first answer and
+/// nothing is sent or delivered again.
 async fn send_message(command: &Command, commands: &Commands) -> reply::Result {
     let started = std::time::Instant::now();
     let caller = match signed_in(commands) {
@@ -697,15 +774,28 @@ async fn send_message(command: &Command, commands: &Commands) -> reply::Result {
         metrics::sent("invalid", started.elapsed());
         return invalid(workspaces::MALFORMED);
     };
+    let key = match key_of(command) {
+        Ok(key) => key,
+        Err(refused) => {
+            metrics::sent("invalid", started.elapsed());
+            return refused;
+        }
+    };
     match commands
         .workspaces
-        .send_message(caller.principal, &asked)
+        .send_message_once(caller.principal, &asked, key)
         .await
     {
-        Ok(posted) => {
+        Ok(workspaces::Sent::New(posted)) => {
             metrics::sent("sent", started.elapsed());
             channels::deliver(&commands.sessions, &commands.workspaces, &posted).await;
             ok(messaging::MESSAGE_SENT_TYPE, posted.sent().encode_to_vec())
+        }
+        Ok(workspaces::Sent::Again(sent)) => {
+            // Sent before with this key: the same answer, nothing again.
+            metrics::sent("replayed", started.elapsed());
+            replayed(command, true);
+            ok(messaging::MESSAGE_SENT_TYPE, sent.encode_to_vec())
         }
         Err(err) => {
             let outcome = match err {
@@ -715,6 +805,43 @@ async fn send_message(command: &Command, commands: &Commands) -> reply::Result {
                 workspaces::Error::Unavailable(_) => "failed",
             };
             metrics::sent(outcome, started.elapsed());
+            refused(&err)
+        }
+    }
+}
+
+/// `messaging.fetch_history` (see): a page of the channel, oldest first,
+/// opened; a message whose key is destroyed comes back `unreadable`.
+async fn fetch_history(command: &Command, commands: &Commands) -> reply::Result {
+    let started = std::time::Instant::now();
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = messaging::FetchHistory::decode(command.payload.as_slice()) else {
+        metrics::history("invalid", started.elapsed(), 0);
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .fetch_history(caller.principal, &asked)
+        .await
+    {
+        Ok(page) => {
+            let unreadable = page.messages.iter().filter(|m| m.unreadable).count();
+            let reply = ok(messaging::HISTORY_TYPE, page.encode_to_vec());
+            metrics::history("read", started.elapsed(), unreadable);
+            reply
+        }
+        Err(err) => {
+            let outcome = match err {
+                workspaces::Error::Invalid(_) => "invalid",
+                workspaces::Error::Forbidden(_) => "refused",
+                workspaces::Error::NotFound(_) => "not_found",
+                workspaces::Error::Down(..) => "down",
+                workspaces::Error::Unavailable(_) => "failed",
+            };
+            metrics::history(outcome, started.elapsed(), 0);
             refused(&err)
         }
     }

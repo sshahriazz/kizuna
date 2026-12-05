@@ -126,3 +126,35 @@ images = ["gcr.io/distroless/cc-debian13"]
 licence = "Apache-2.0"
 source = "https://github.com/GoogleContainerTools/distroless"
 notes = "The project is Apache-2.0; the Debian packages inside keep their own licences (glibc LGPL-2.1-or-later and libgcc GPL-3.0 with the GCC runtime library exception, both dynamically linked system libraries; ca-certificates MPL-2.0) and their copyright files ship in the image under /usr/share/doc. Checked 2026-12-04."
+
+[[service]]
+name = "pgBackRest"
+role = "Postgres backups: WAL archive, full and differential backups, PITR; repo1 on SeaweedFS, repo2 on R2 once off-site is on (slice 2.11)"
+images = []
+licence = "MIT"
+source = "https://github.com/pgbackrest/pgbackrest"
+notes = "Built unmodified from its release tarball (2.60.1, SHA-256 pinned) into the kizuna-postgres image (deploy/backup/postgres/Dockerfile). Checked 2026-12-05."
+
+[[service]]
+name = "Kizuna Postgres (PostgreSQL + pgBackRest)"
+role = "kizuna-db's Postgres and its backup side, and the restore drill's Postgres (slice 2.11)"
+images = ["ghcr.io/sshahriazz/kizuna-postgres"]
+licence = "PostgreSQL"
+source = "https://github.com/sshahriazz/kizuna/tree/main/deploy/backup/postgres"
+notes = "Our image: the official postgres:18.7-alpine3.24 image (digest-pinned, unmodified; PostgreSQL licence) plus the pgBackRest binary (MIT, entry above), jq (MIT) and Alpine runtime libraries from apk, and our backup scripts. Every component is OSI-licensed and redistributed unmodified."
+
+[[service]]
+name = "rclone"
+role = "the daily OpenBao snapshot to SeaweedFS and, once off-site is on, copies to Cloudflare R2 (snapshots, erasure ledger, attachments), slice 2.11"
+images = ["rclone/rclone"]
+licence = "MIT"
+source = "https://github.com/rclone/rclone"
+notes = "Base image of kizuna-offsite (deploy/backup/offsite/Dockerfile), digest-pinned, unmodified. Checked 2026-12-05."
+
+[[service]]
+name = "Kizuna backup job (rclone)"
+role = "the compose kizuna-backup (OpenBao snapshots; off-site copies when on) and the restore drill's OpenBao restore (slice 2.11)"
+images = ["ghcr.io/sshahriazz/kizuna-offsite"]
+licence = "MIT"
+source = "https://github.com/sshahriazz/kizuna/tree/main/deploy/backup/offsite"
+notes = "Our image: the official rclone image (MIT, Alpine base) plus jq (MIT) and curl (curl licence, MIT-style) from apk, and our scripts. Unmodified components only."

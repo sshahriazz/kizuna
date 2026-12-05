@@ -9,7 +9,12 @@
 //!   (hover states);
 //! - **switching:** opening channels in turn;
 //! - **panels:** the sidebar, then the right panel, closing and opening
-//!   (each frame of the animation).
+//!   (each frame of the animation);
+//! - **history** (slice 6.2): a real channel (the simulated server as the
+//!   server) with 100,000 messages, scrolled up with the wheel through
+//!   several pages of history as they load. Each frame is the wheel, the
+//!   layout and paint, and the page work (the session taking a page, the
+//!   list's rows following it), all judged.
 //!
 //! **Checked:** after each phase, the frame with cached views reused is
 //! pixel for pixel the frame drawn from scratch.
@@ -25,16 +30,24 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyWindowHandle, AppContext as _, Entity, HeadlessAppContext, Keystroke, Modifiers,
-    MouseMoveEvent, PlatformInput, point, px, size,
+    MouseMoveEvent, PlatformInput, ScrollDelta, ScrollEvent, point, px, size,
 };
 use kizuna_desktop::app_view::AppView;
-use kizuna_desktop::shell::Route;
+use kizuna_desktop::shell::{Route, ShellView};
+use kizuna_session::{MockBackend, WorkspaceKind};
 
 const BUDGET: Duration = Duration::from_millis(16);
 const WARM_UP: usize = 5;
 const WIDTH: f32 = 1200.0;
 const HEIGHT: f32 = 760.0;
 const CHANNELS: [&str; 4] = ["general", "design", "dev-ops", "random"];
+/// Messages in the real channel scrolled through.
+const HISTORY: u64 = 100_000;
+/// Wheel steps up, and how far each goes.
+const WHEEL_STEPS: usize = 600;
+const WHEEL_PX: f32 = 120.0;
+/// Pages loaded above the newest by the end, at the least.
+const PAGES_UP: u64 = 4;
 
 #[derive(Clone, Copy)]
 enum Input {
@@ -156,6 +169,7 @@ fn main() -> ExitCode {
         );
     }
     println!("ok: cached views match a full redraw");
+    over += history();
     if over == 0 {
         println!("ok: no frame over 16 ms");
         ExitCode::SUCCESS
@@ -256,4 +270,102 @@ fn frame(
         .expect("window");
     cx.run_until_parked();
     work
+}
+
+/// The history phase, in an app of its own: a real channel of [`HISTORY`]
+/// messages scrolled up; frames over budget.
+fn history() -> usize {
+    let text_system = gpui_platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(
+        text_system,
+        Arc::new(()),
+        gpui_platform::current_headless_renderer,
+    );
+    let session = cx.update(|cx| {
+        kizuna_desktop::init(cx);
+        kizuna_session::init_as_server(Box::new(MockBackend::connected().with_history(HISTORY)), cx)
+    });
+    let view: gpui::WindowHandle<ShellView> = cx
+        .open_window(size(px(WIDTH), px(HEIGHT)), |window, cx| {
+            cx.new(|cx| ShellView::new(None, window, cx))
+        })
+        .expect("headless window");
+    let window: AnyWindowHandle = view.into();
+    // A workspace made on the server opens at #general, whose newest page
+    // loads (the 100,000 messages are made then: not judged).
+    session.update(&mut cx, |s, cx| {
+        s.create_workspace("Bench", WorkspaceKind::Team, cx);
+    });
+    for _ in 0..10 {
+        cx.advance_clock(Duration::from_millis(200));
+        cx.run_until_parked();
+        let _ = cx.update_window(window, |_, window, cx| {
+            window.draw(cx).clear(cx);
+        });
+    }
+    let newest = |cx: &mut HeadlessAppContext| {
+        cx.update(|cx| {
+            let s = session.read(cx);
+            let channel = s.messages().open()?.to_owned();
+            let all = s.messages().get(&channel);
+            Some((all.first()?.seq, all.last()?.seq, all.len()))
+        })
+    };
+    let (_, last, _) = newest(&mut cx).expect("the newest page loaded");
+    assert_eq!(last, HISTORY, "the channel's newest");
+
+    let wheel = || {
+        PlatformInput::Scroll(ScrollEvent {
+            position: point(px(WIDTH * 0.6), px(HEIGHT * 0.5)),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(WHEEL_PX))),
+            ..ScrollEvent::default()
+        })
+    };
+    let mut work = Vec::with_capacity(WHEEL_STEPS);
+    for step in 0..WHEEL_STEPS + WARM_UP {
+        let start = Instant::now();
+        let _ = cx.update_window(window, |_, window, cx| {
+            window.dispatch_event(wheel(), cx);
+            window.draw(cx).clear(cx);
+        });
+        let drawn = start.elapsed();
+        let _ = cx.update_window(window, |_, window, _| {
+            window.render_to_image().expect("GPU frame");
+        });
+        // A frame's time passes: a page asked for arrives (the simulated
+        // server answers after its round trip) and the list follows.
+        cx.advance_clock(Duration::from_millis(16));
+        let start = Instant::now();
+        cx.run_until_parked();
+        let settled = start.elapsed();
+        if step >= WARM_UP {
+            work.push(drawn + settled);
+        }
+    }
+    let (first, last, loaded) = newest(&mut cx).expect("loaded");
+    assert!(
+        first <= HISTORY - PAGES_UP * 120,
+        "scrolled up only to {first}: the pages didn't load"
+    );
+    let over = work.iter().filter(|w| **w > BUDGET).count();
+    let stale = stale_pixels(&mut cx, window);
+    assert_eq!(
+        stale, 0,
+        "after history: {stale} pixels differ from a full redraw"
+    );
+    work.sort();
+    let pct = |p: f64| ms(work[((work.len() - 1) as f64 * p) as usize]);
+    println!(
+        "{:<10} {:>4} frames · median {:.2} ms · p90 {:.2} ms · p99 {:.2} ms · max {:.2} ms",
+        "history",
+        work.len(),
+        pct(0.5),
+        pct(0.9),
+        pct(0.99),
+        pct(1.0)
+    );
+    println!(
+        "history    {HISTORY} messages; scrolled up to #{first} ({loaded} loaded, #{first} to #{last})"
+    );
+    over
 }

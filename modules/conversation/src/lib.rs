@@ -329,6 +329,19 @@ impl Conversation {
     /// # Errors
     /// [`Error::NameTaken`] (whatever its case); the database failed.
     pub async fn create_category(&self, workspace: Uuid, name: &str) -> Result<Category, Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::create_category_in(&mut conn, workspace, name).await
+    }
+
+    /// The same, in the caller's transaction (`conn`).
+    ///
+    /// # Errors
+    /// [`Error::NameTaken`] (whatever its case); the database failed.
+    pub async fn create_category_in(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        name: &str,
+    ) -> Result<Category, Error> {
         let id = Uuid::now_v7();
         let position = sqlx::query_scalar!(
             r#"INSERT INTO conversation.categories (id, workspace_id, name, position)
@@ -339,7 +352,7 @@ impl Conversation {
             workspace,
             name
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *conn)
         .await?;
         Ok(Category {
             id,
@@ -413,6 +426,18 @@ impl Conversation {
     /// # Errors
     /// The database failed.
     pub async fn names(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::names_in(&mut conn, ids).await
+    }
+
+    /// The same, in the caller's transaction (`conn`).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn names_in(
+        conn: &mut PgConnection,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, String>, Error> {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -421,7 +446,7 @@ impl Conversation {
                WHERE id = ANY($1) AND archived_at IS NULL AND name IS NOT NULL"#,
             ids
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *conn)
         .await?;
         Ok(rows.into_iter().map(|r| (r.id, r.name)).collect())
     }

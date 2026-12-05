@@ -19,14 +19,47 @@
 #   kizuna_app       the one runtime role (ADR 033); grants come from migrations
 #   postgres         superuser; NEVER over the network (pg_hba rejects it), only
 #                    `docker exec … psql` on the server
-# Backups: pgBackRest arrives with slice 2.11 (ADR 034); dev has none until then.
+# Backups (slice 2.11, ADR 034; docs/03 §11.1; deploy/backup/README.md):
+#   image    ghcr.io/sshahriazz/kizuna-postgres = the official postgres:18.7-alpine
+#            + pgBackRest (deploy/backup/postgres/Dockerfile), for both services
+#   postgres archives every WAL segment (archive_timeout = 60 s) with
+#            `pgbackrest archive-push`, asynchronously, to:
+#              repo1  SeaweedFS kizuna-<env>-backups/pgbackrest (this server); always
+#              repo2  Cloudflare R2 kizuna-<env>-pgbackrest (off-site); OFF until
+#                     R2_ACCOUNT_ID, R2_PGBACKREST_* and PGBACKREST_REPO2_CIPHER_PASS
+#                     are in the environment (deploy/backup/README.md "Off-site");
+#                     then on after a redeploy, with no other change
+#            zstd-compressed and encrypted (aes-256-cbc, one passphrase per repo)
+#   pgbackrest  the backup side: data volume read-only, socket shared; daily
+#            backups (full on Sundays, else differential) into each repo that is on,
+#            35 days of PITR (time-based retention, no monthly fulls), expire
+#            after each backup, weekly `verify`, metrics to OpenObserve
+#            (deploy/backup/bin/pgbackrest-sidecar.sh).
+# Secrets (db.env, never here): S3_BACKUP_*, PGBACKREST_REPO{1,2}_CIPHER_PASS,
+# OPENOBSERVE_USER/PASSWORD; later, for off-site: R2_ACCOUNT_ID, R2_PGBACKREST_*.
 
 services:
   postgres:
-    image: postgres:18.7-alpine
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r1
     restart: unless-stopped
+    # Sets up the off-site repo2 if configured, then the official entrypoint.
+    entrypoint: ["/usr/local/lib/kizuna-backup/postgres-entrypoint.sh"]
     command:
       - postgres
+      # WAL archiving (slice 2.11): a segment at least every 60 s while anything
+      # is written (RPO ≤ 60 s), pushed to each repository that is on by pgBackRest.
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=kizuna archive-push %p
+      - -c
+      - archive_timeout=60
+      # Less WAL, so smaller backups (and, later, R2 free tier: deploy/RUNBOOK-recovery.md §6):
+      # compressed full-page images, and fewer of them.
+      - -c
+      - wal_compression=zstd
+      - -c
+      - checkpoint_timeout=15min
       - -c
       - hba_file=/etc/postgresql/pg_hba.conf
       - -c
@@ -46,13 +79,33 @@ services:
       - POSTGRES_DB=kizuna_${KIZUNA_ENV}
       - KIZUNA_DB_MIGRATOR_PASSWORD=${KIZUNA_DB_MIGRATOR_PASSWORD}
       - KIZUNA_DB_APP_PASSWORD=${KIZUNA_DB_APP_PASSWORD}
+      # archive-push only (write + list; SeaweedFS's Write also allows deletes,
+      # R2 object tokens too: see deploy/backup/README.md "Who may delete")
+      - PGBACKREST_REPO1_S3_KEY=${S3_BACKUP_ACCESS_KEY}
+      - PGBACKREST_REPO1_S3_KEY_SECRET=${S3_BACKUP_SECRET_KEY}
+      - PGBACKREST_REPO1_CIPHER_PASS=${PGBACKREST_REPO1_CIPHER_PASS}
+      # Off-site repo2 (R2): empty = off. Not PGBACKREST_* names on purpose: the
+      # entrypoint exports those only when all four are set (bin/lib.sh repo2_setup).
+      - KIZUNA_ENV=${KIZUNA_ENV}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_PGBACKREST_ACCESS_KEY_ID=${R2_PGBACKREST_ACCESS_KEY_ID:-}
+      - R2_PGBACKREST_SECRET_ACCESS_KEY=${R2_PGBACKREST_SECRET_ACCESS_KEY:-}
+      - R2_PGBACKREST_CIPHER_PASS=${PGBACKREST_REPO2_CIPHER_PASS:-}
+      # Restore into an EMPTY volume only (deploy/RUNBOOK-recovery.md §2); unset normally.
+      - KIZUNA_RESTORE_REPO=${KIZUNA_RESTORE_REPO:-}
+      - KIZUNA_RESTORE_TARGET=${KIZUNA_RESTORE_TARGET:-latest}
     configs:
       - source: pg_hba
         target: /etc/postgresql/pg_hba.conf
       - source: initdb_roles
         target: /docker-entrypoint-initdb.d/10-kizuna-roles.sh
+      - source: pgbackrest_conf
+        target: /etc/pgbackrest/pgbackrest.conf
     volumes:
+      # A restore goes into a NEW volume: rename postgres-data here and in the
+      # pgbackrest service and volumes: below (runbook §2); the old one stays.
       - postgres-data:/var/lib/postgresql
+      - postgres-socket:/var/run/postgresql      # shared with the backup side
     ports:
       - "127.0.0.1:${POSTGRES_LOCAL_PORT:-15432}:5432"   # loopback only: SSH tunnel
     mem_limit: 512m
@@ -77,7 +130,89 @@ services:
       - traefik.tcp.routers.kizuna-${KIZUNA_ENV}-db.service=kizuna-${KIZUNA_ENV}-db
       - traefik.tcp.services.kizuna-${KIZUNA_ENV}-db.loadbalancer.server.port=5432
 
+  # The backup side (slice 2.11): same image, same user and paths as Postgres;
+  # it reads the data directory (read-only) and talks to Postgres over the
+  # shared socket. deploy/backup/bin/pgbackrest-sidecar.sh.
+  pgbackrest:
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r1
+    restart: unless-stopped
+    user: postgres
+    entrypoint: ["/usr/local/lib/kizuna-backup/pgbackrest-sidecar.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - PGBACKREST_REPO1_S3_KEY=${S3_BACKUP_ACCESS_KEY}
+      - PGBACKREST_REPO1_S3_KEY_SECRET=${S3_BACKUP_SECRET_KEY}
+      - PGBACKREST_REPO1_CIPHER_PASS=${PGBACKREST_REPO1_CIPHER_PASS}
+      # Off-site repo2 (R2): empty = off. Not PGBACKREST_* names on purpose: the
+      # entrypoint exports those only when all four are set (bin/lib.sh repo2_setup).
+      - KIZUNA_ENV=${KIZUNA_ENV}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_PGBACKREST_ACCESS_KEY_ID=${R2_PGBACKREST_ACCESS_KEY_ID:-}
+      - R2_PGBACKREST_SECRET_ACCESS_KEY=${R2_PGBACKREST_SECRET_ACCESS_KEY:-}
+      - R2_PGBACKREST_CIPHER_PASS=${PGBACKREST_REPO2_CIPHER_PASS:-}
+      - OPENOBSERVE_USER=${OPENOBSERVE_USER:-}
+      - OPENOBSERVE_PASSWORD=${OPENOBSERVE_PASSWORD:-}
+      - BACKUP_AT=${BACKUP_AT:-02:30}              # UTC
+      - BACKUP_FULL_DAY=${BACKUP_FULL_DAY:-7}      # ISO weekday: 7 = Sunday
+      - VERIFY_DAY=${VERIFY_DAY:-6}
+      - VERIFY_AT=${VERIFY_AT:-04:30}
+      - TZ=UTC
+    configs:
+      - source: pgbackrest_conf
+        target: /etc/pgbackrest/pgbackrest.conf
+    volumes:
+      - postgres-data:/var/lib/postgresql:ro
+      - postgres-socket:/var/run/postgresql
+      - pgbackrest-state:/var/lib/pgbackrest-state
+    mem_limit: 192m
+    cpus: 0.3
+    networks:
+      kizuna: {}
+
 configs:
+  # pgBackRest (both services). Secrets come from PGBACKREST_* in the environment.
+  pgbackrest_conf:
+    content: |
+      [global]
+      # repo1: SeaweedFS on the Dokploy server (identity kizuna-<env>-backups)
+      repo1-type=s3
+      repo1-path=/pgbackrest
+      repo1-s3-bucket=kizuna-${KIZUNA_ENV}-backups
+      repo1-s3-endpoint=http://seaweedfs:8333
+      repo1-s3-region=us-east-1
+      repo1-s3-uri-style=path
+      repo1-cipher-type=aes-256-cbc
+      repo1-bundle=y
+      repo1-block=y
+      repo1-retention-full-type=time
+      repo1-retention-full=35
+      # repo2 (Cloudflare R2, off-site) is not here: when configured, each
+      # container's entrypoint writes it to /etc/pgbackrest/conf.d/repo2.conf
+      # (deploy/backup/bin/lib.sh repo2_setup).
+      compress-type=zst
+      compress-level=6
+      process-max=1
+      start-fast=y
+      # WAL goes to each repository on its own: one being unreachable doesn't hold
+      # another back. Past 2 GiB of waiting WAL (~2 h at one segment a minute)
+      # it is dropped rather than filling the disk (PITR gap; the lag alert pages first).
+      archive-async=y
+      archive-push-queue-max=2GiB
+      spool-path=/var/lib/postgresql/pgbackrest-spool
+      log-level-console=warn
+      log-level-file=off
+
+      [global:backup]
+      log-level-console=info
+
+      [global:verify]
+      log-level-console=info
+
+      [kizuna]
+      pg1-path=/var/lib/postgresql/18/docker
+      pg1-socket-path=/var/run/postgresql
   pg_hba:
     content: |
       # TYPE  DATABASE  USER      ADDRESS  METHOD
@@ -104,6 +239,8 @@ configs:
 
 volumes:
   postgres-data:
+  postgres-socket:      # /var/run/postgresql, shared by postgres and pgbackrest
+  pgbackrest-state:     # the backup side's schedule and metrics state
 
 networks:
   kizuna:
