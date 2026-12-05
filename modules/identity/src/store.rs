@@ -1,0 +1,395 @@
+//! The identity tables (docs/03 §5.2): people, their sign-in identities,
+//! devices and sessions. Every query is parameterised; times come from the
+//! database's clock.
+
+use kizuna_contract_identity::{
+    DeviceInfo, Principal, check_username, propose_username, with_suffix,
+};
+use sqlx::{PgPool, Row as _};
+use uuid::Uuid;
+
+use crate::Error;
+use crate::token;
+use crate::verifier::Verified;
+
+/// A session lasts this long after it was last used…
+pub const IDLE_DAYS: i32 = 90;
+/// …and never longer than this from sign-in (owner decision 2026-12-05).
+pub const ABSOLUTE_DAYS: i32 = 365;
+/// `last_seen_at` is written at most this often per session.
+const SEEN_EVERY_MINUTES: i32 = 60;
+/// Numbered usernames tried before giving up (polash2 … polash99).
+const MAX_SUFFIX: u32 = 99;
+const MAX_DISPLAY_NAME: usize = 64;
+const MAX_DEVICE_NAME: usize = 64;
+const MAX_APP_VERSION: usize = 64;
+
+/// Why a session token no longer works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEnd {
+    /// Not ours, or deleted.
+    Unknown,
+    Expired,
+    Revoked,
+    /// The person is suspended or being erased.
+    AccountDisabled,
+}
+
+/// A live session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resolved {
+    pub session_id: Uuid,
+    pub principal_id: Uuid,
+    pub device_id: Uuid,
+}
+
+/// A new session for someone who just signed in.
+#[derive(Debug, Clone)]
+pub struct NewSession {
+    /// Secret: goes to the app once, never stored or logged.
+    pub token: String,
+    pub session_id: Uuid,
+    pub device_id: Uuid,
+    pub principal: Principal,
+    pub created: bool,
+}
+
+#[derive(Clone)]
+pub struct Store {
+    pool: PgPool,
+}
+
+fn db(err: sqlx::Error) -> Error {
+    Error::Unavailable(format!("database: {err}"))
+}
+
+fn clip(text: &str, max: usize) -> String {
+    text.trim()
+        .chars()
+        .take(max)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+impl Store {
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    #[must_use]
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// Signs `who` in from `device`: finds or creates the person, the device
+    /// and a new session.
+    ///
+    /// # Errors
+    /// `AccountDisabled`, or `Unavailable` when the database fails.
+    pub async fn sign_in(&self, who: &Verified, device: &DeviceInfo) -> Result<NewSession, Error> {
+        let (principal_id, created) = self.find_or_create(who).await?;
+        let principal = self.principal(principal_id).await?.ok_or_else(|| {
+            Error::Unavailable("the principal vanished during sign-in".to_owned())
+        })?;
+        let device_id = self.device(principal_id, device).await?;
+        let (token, hash) = token::issue()
+            .map_err(|_| Error::Unavailable("no randomness for a session token".to_owned()))?;
+        let session_id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO identity.sessions
+               (id, principal_id, device_id, token_hash, idle_expires_at, absolute_expires_at,
+                idp_issuer, idp_subject)
+             VALUES ($1, $2, $3, $4, now() + make_interval(days => $5),
+                     now() + make_interval(days => $6), $7, $8)",
+        )
+        .bind(session_id)
+        .bind(principal_id)
+        .bind(device_id)
+        .bind(&hash[..])
+        .bind(IDLE_DAYS)
+        .bind(ABSOLUTE_DAYS)
+        .bind(&who.issuer)
+        .bind(&who.subject)
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(NewSession {
+            token,
+            session_id,
+            device_id,
+            principal,
+            created,
+        })
+    }
+
+    /// The person behind `(issuer, subject)`, created on their first sign-in
+    /// in one transaction (docs/03 §5.2). Two first sign-ins at once make one
+    /// person: the second finds the first's identity row, rolls back and
+    /// uses it. Errs `AccountDisabled` for anyone not active.
+    async fn find_or_create(&self, who: &Verified) -> Result<(Uuid, bool), Error> {
+        if let Some(id) = self.known(who).await? {
+            return Ok((id, false));
+        }
+        let mut tx = self.pool.begin().await.map_err(db)?;
+        let id = Uuid::now_v7();
+        let base = propose_username(
+            who.preferred_username
+                .as_deref()
+                .or(who.name.as_deref())
+                .unwrap_or("member"),
+        );
+        let mut username = None;
+        let candidates = std::iter::once(base.clone())
+            .chain((2..=MAX_SUFFIX).map(|n| with_suffix(&base, n)))
+            .filter(|c| check_username(c).is_ok());
+        for candidate in candidates {
+            // ON CONFLICT: a taken name is skipped without aborting the transaction.
+            let inserted = sqlx::query(
+                "INSERT INTO identity.principals (id, kind, username) VALUES ($1, 'human', $2)
+                 ON CONFLICT (username) DO NOTHING",
+            )
+            .bind(id)
+            .bind(&candidate)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            if inserted.rows_affected() == 1 {
+                username = Some(candidate);
+                break;
+            }
+        }
+        let Some(username) = username else {
+            return Err(Error::Unavailable(format!("no free username near {base}")));
+        };
+        let display = who
+            .name
+            .as_deref()
+            .map(|n| clip(n, MAX_DISPLAY_NAME))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| username.clone());
+        sqlx::query("INSERT INTO identity.profiles (principal_id, display_name) VALUES ($1, $2)")
+            .bind(id)
+            .bind(&display)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        let linked = sqlx::query(
+            "INSERT INTO identity.external_identities (issuer, subject, principal_id)
+             VALUES ($1, $2, $3) ON CONFLICT (issuer, subject) DO NOTHING",
+        )
+        .bind(&who.issuer)
+        .bind(&who.subject)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        if linked.rows_affected() == 1 {
+            tx.commit().await.map_err(db)?;
+            tracing::info!(principal = %id, "first sign-in: person created");
+            return Ok((id, true));
+        }
+        // Another first sign-in of the same person won.
+        tx.rollback().await.map_err(db)?;
+        let id = self.known(who).await?.ok_or_else(|| {
+            Error::Unavailable("identity row neither inserted nor found".to_owned())
+        })?;
+        Ok((id, false))
+    }
+
+    /// The person already linked to `(issuer, subject)`, noting this sign-in.
+    async fn known(&self, who: &Verified) -> Result<Option<Uuid>, Error> {
+        let row = sqlx::query(
+            "UPDATE identity.external_identities e SET last_login_at = now()
+             FROM identity.principals p
+             WHERE e.issuer = $1 AND e.subject = $2 AND p.id = e.principal_id
+             RETURNING e.principal_id, p.status",
+        )
+        .bind(&who.issuer)
+        .bind(&who.subject)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+        let Some(row) = row else { return Ok(None) };
+        let status: String = row.try_get("status").map_err(db)?;
+        if status != "active" {
+            return Err(Error::AccountDisabled);
+        }
+        Ok(Some(row.try_get("principal_id").map_err(db)?))
+    }
+
+    /// The device signing in: the one it names when it is this person's,
+    /// else a new one.
+    async fn device(&self, principal_id: Uuid, device: &DeviceInfo) -> Result<Uuid, Error> {
+        let name = Some(clip(&device.name, MAX_DEVICE_NAME))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "Unknown device".to_owned());
+        let version = clip(&device.app_version, MAX_APP_VERSION);
+        let platform = device.platform.as_str();
+        if let Some(id) = device
+            .device_id
+            .as_deref()
+            .and_then(|d| Uuid::parse_str(d).ok())
+        {
+            let updated = sqlx::query(
+                "UPDATE identity.devices SET name = $3, platform = $4, app_version = $5,
+                        last_seen_at = now()
+                 WHERE id = $1 AND principal_id = $2",
+            )
+            .bind(id)
+            .bind(principal_id)
+            .bind(&name)
+            .bind(platform)
+            .bind(&version)
+            .execute(&self.pool)
+            .await
+            .map_err(db)?;
+            if updated.rows_affected() == 1 {
+                return Ok(id);
+            }
+        }
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO identity.devices (id, principal_id, name, platform, app_version)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(id)
+        .bind(principal_id)
+        .bind(&name)
+        .bind(platform)
+        .bind(&version)
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(id)
+    }
+
+    /// The live session for `token`, extending its idle expiry (at most
+    /// hourly). `Ok(Err(end))`: why it no longer works.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn resolve(&self, token: &str) -> Result<Result<Resolved, SessionEnd>, Error> {
+        if !token::well_formed(token) {
+            return Ok(Err(SessionEnd::Unknown));
+        }
+        let hash = token::hash(token);
+        let row = sqlx::query(
+            "SELECT s.id, s.principal_id, s.device_id, p.status,
+                    s.revoked_at IS NOT NULL AS revoked,
+                    (s.idle_expires_at <= now() OR s.absolute_expires_at <= now()) AS expired,
+                    s.last_seen_at < now() - make_interval(mins => $2) AS seen_long_ago
+             FROM identity.sessions s JOIN identity.principals p ON p.id = s.principal_id
+             WHERE s.token_hash = $1",
+        )
+        .bind(&hash[..])
+        .bind(SEEN_EVERY_MINUTES)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+        let Some(row) = row else {
+            return Ok(Err(SessionEnd::Unknown));
+        };
+        let get_bool = |name: &str| row.try_get::<bool, _>(name).map_err(db);
+        if get_bool("revoked")? {
+            return Ok(Err(SessionEnd::Revoked));
+        }
+        if get_bool("expired")? {
+            return Ok(Err(SessionEnd::Expired));
+        }
+        if row.try_get::<String, _>("status").map_err(db)? != "active" {
+            return Ok(Err(SessionEnd::AccountDisabled));
+        }
+        let resolved = Resolved {
+            session_id: row.try_get("id").map_err(db)?,
+            principal_id: row.try_get("principal_id").map_err(db)?,
+            device_id: row.try_get("device_id").map_err(db)?,
+        };
+        if get_bool("seen_long_ago")? {
+            sqlx::query(
+                "WITH s AS (
+                   UPDATE identity.sessions SET last_seen_at = now(),
+                     idle_expires_at = LEAST(now() + make_interval(days => $2), absolute_expires_at)
+                   WHERE id = $1 RETURNING device_id)
+                 UPDATE identity.devices SET last_seen_at = now() WHERE id IN (SELECT device_id FROM s)",
+            )
+            .bind(resolved.session_id)
+            .bind(IDLE_DAYS)
+            .execute(&self.pool)
+            .await
+            .map_err(db)?;
+        }
+        Ok(Ok(resolved))
+    }
+
+    /// The person as they see themselves.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn principal(&self, id: Uuid) -> Result<Option<Principal>, Error> {
+        let row = sqlx::query(
+            "SELECT p.username, p.username_confirmed_at IS NOT NULL AS confirmed, f.display_name
+             FROM identity.principals p JOIN identity.profiles f ON f.principal_id = p.id
+             WHERE p.id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+        row.map(|row| {
+            Ok(Principal {
+                id: id.to_string(),
+                username: row.try_get("username").map_err(db)?,
+                username_confirmed: row.try_get("confirmed").map_err(db)?,
+                display_name: row.try_get("display_name").map_err(db)?,
+            })
+        })
+        .transpose()
+    }
+
+    /// Keeps `username` for good (once, right after the first sign-in).
+    ///
+    /// # Errors
+    /// `UsernameInvalid`, `UsernameTaken`, `UsernameFixed` (already
+    /// confirmed), `Unavailable`.
+    pub async fn confirm_username(&self, id: Uuid, username: &str) -> Result<Principal, Error> {
+        check_username(username).map_err(Error::UsernameInvalid)?;
+        let updated = sqlx::query(
+            "UPDATE identity.principals
+             SET username = $2, username_confirmed_at = now(), updated_at = now()
+             WHERE id = $1 AND username_confirmed_at IS NULL",
+        )
+        .bind(id)
+        .bind(username)
+        .execute(&self.pool)
+        .await;
+        match updated {
+            Ok(done) if done.rows_affected() == 1 => {}
+            Ok(_) => return Err(Error::UsernameFixed),
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+                return Err(Error::UsernameTaken);
+            }
+            Err(e) => return Err(db(e)),
+        }
+        self.principal(id)
+            .await?
+            .ok_or_else(|| Error::Unavailable("the principal vanished".to_owned()))
+    }
+
+    /// Ends one session (signing out).
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn sign_out(&self, session_id: Uuid) -> Result<(), Error> {
+        sqlx::query(
+            "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'logout'
+             WHERE id = $1 AND revoked_at IS NULL",
+        )
+        .bind(session_id)
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(())
+    }
+}

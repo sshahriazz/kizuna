@@ -20,6 +20,10 @@
 //!   again, with the same idempotency key.
 //! - **Too old:** `Control.UpdateRequired` brings
 //!   [`Event::UpdateRequired`] and it stops trying until Retry.
+//! - **Signed in:** `Hello` carries the session token ([`Backend::set_session`],
+//!   which reconnects at once); `Welcome` names the person. A token the
+//!   server no longer takes (`Control.SignedOut`) brings
+//!   [`Event::SignedOut`], and it connects again signed out (ping only).
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, mpsc as std_mpsc};
@@ -36,7 +40,9 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{self, Message};
 
-use crate::backend::{Backend, BackendError, Command, CommandId, Event, Reply, ServerInfo, Status};
+use crate::backend::{
+    Backend, BackendError, Command, CommandId, Event, Reply, ServerInfo, SignedOutReason, Status,
+};
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
 /// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
@@ -60,6 +66,8 @@ type Ws = WebSocketStream<Box<dyn Io>>;
 enum ToConn {
     Send(CommandId, Command),
     RetryNow,
+    /// Connect as this session from now on (`None`: signed out).
+    Session(Option<String>),
 }
 
 /// A connection to the server's gateway. Dropping it closes the socket
@@ -89,6 +97,19 @@ impl LiveBackend {
     /// # Errors
     /// As [`LiveBackend::start`].
     pub fn start_as(base_url: &str, client_version: &str) -> Result<Self, String> {
+        Self::start_with(base_url, client_version, None)
+    }
+
+    /// [`LiveBackend::start_as`], signed in as `session_token` from the
+    /// first `Hello`.
+    ///
+    /// # Errors
+    /// As [`LiveBackend::start`].
+    pub fn start_with(
+        base_url: &str,
+        client_version: &str,
+        session_token: Option<String>,
+    ) -> Result<Self, String> {
         let url = ws_url(base_url)?;
         endpoint(&url)?;
         let (to_conn, rx) = mpsc::unbounded_channel();
@@ -97,6 +118,7 @@ impl LiveBackend {
         let conn = Conn {
             url,
             client_version: client_version.to_owned(),
+            session_token,
             rx,
             out: Out {
                 tx,
@@ -161,6 +183,10 @@ impl Backend for LiveBackend {
         let _ = self.to_conn.send(ToConn::RetryNow);
     }
 
+    fn set_session(&mut self, token: Option<String>) {
+        let _ = self.to_conn.send(ToConn::Session(token));
+    }
+
     fn news(&self) -> Option<Arc<Notify>> {
         Some(self.news.clone())
     }
@@ -188,6 +214,10 @@ enum End {
         min_client_version: String,
         release_url: String,
     },
+    /// The server no longer takes the session: go on signed out.
+    SignedOut(SignedOutReason),
+    /// Connect again now (the session changed).
+    Restart,
     /// The app dropped the backend.
     Stop,
 }
@@ -196,6 +226,8 @@ enum End {
 struct Conn {
     url: String,
     client_version: String,
+    /// Secret: only ever in `Hello`.
+    session_token: Option<String>,
     rx: mpsc::UnboundedReceiver<ToConn>,
     out: Out,
     /// Not sent yet, oldest first.
@@ -220,6 +252,16 @@ impl Conn {
             };
             match end {
                 End::Stop => return,
+                End::Restart => {
+                    attempt = 0;
+                    self.out.emit(Event::Status(Status::Connecting));
+                }
+                End::SignedOut(reason) => {
+                    self.session_token = None;
+                    self.out.emit(Event::SignedOut(reason));
+                    attempt = 0;
+                    self.out.emit(Event::Status(Status::Connecting));
+                }
                 End::UpdateRequired {
                     min_client_version,
                     release_url,
@@ -260,6 +302,10 @@ impl Conn {
                 message = self.rx.recv() => match message {
                     None => return false,
                     Some(ToConn::RetryNow) => return true,
+                    Some(ToConn::Session(token)) => {
+                        self.session_token = token;
+                        return true;
+                    }
                     Some(ToConn::Send(id, command)) => self.queue(id, command),
                 },
             }
@@ -274,7 +320,8 @@ impl Conn {
     /// One attempt, queueing what the app sends meanwhile.
     async fn connect(&mut self) -> Result<(Ws, ServerInfo, Duration), End> {
         let (url, client_version) = (self.url.clone(), self.client_version.clone());
-        let opening = open(&url, &client_version);
+        let token = self.session_token.clone();
+        let opening = open(&url, &client_version, token.as_deref());
         tokio::pin!(opening);
         loop {
             tokio::select! {
@@ -282,6 +329,10 @@ impl Conn {
                 message = self.rx.recv() => match message {
                     None => return Err(End::Stop),
                     Some(ToConn::RetryNow) => {}
+                    Some(ToConn::Session(token)) => {
+                        self.session_token = token;
+                        return Err(End::Restart);
+                    }
                     Some(ToConn::Send(id, command)) => self.queue(id, command),
                 },
             }
@@ -324,6 +375,11 @@ impl Conn {
                         return End::Stop;
                     }
                     Some(ToConn::RetryNow) => {}
+                    Some(ToConn::Session(token)) => {
+                        self.session_token = token;
+                        let _ = ws.close(None).await;
+                        return End::Restart;
+                    }
                     Some(ToConn::Send(id, command)) => {
                         self.in_flight.insert(id, command.clone());
                         if self.send_command(&mut ws, id, &command).await.is_err() {
@@ -380,6 +436,10 @@ impl Conn {
                                     release_url: u.release_url,
                                 };
                             }
+                            Some(control::Action::SignedOut(s)) => {
+                                let _ = ws.close(None).await;
+                                return End::SignedOut(signed_out_reason(s.reason()));
+                            }
                             // Resync and live events arrive with their slices.
                             _ => {}
                         },
@@ -404,14 +464,22 @@ impl Conn {
 
 /// Opens a connection and says hello: the socket, who the server is, and
 /// the round trip.
-async fn open(url: &str, client_version: &str) -> Result<(Ws, ServerInfo, Duration), End> {
-    match tokio::time::timeout(CONNECT_TIMEOUT, try_open(url, client_version)).await {
+async fn open(
+    url: &str,
+    client_version: &str,
+    token: Option<&str>,
+) -> Result<(Ws, ServerInfo, Duration), End> {
+    match tokio::time::timeout(CONNECT_TIMEOUT, try_open(url, client_version, token)).await {
         Ok(opened) => opened,
         Err(_) => Err(End::Lost(None)),
     }
 }
 
-async fn try_open(url: &str, client_version: &str) -> Result<(Ws, ServerInfo, Duration), End> {
+async fn try_open(
+    url: &str,
+    client_version: &str,
+    token: Option<&str>,
+) -> Result<(Ws, ServerInfo, Duration), End> {
     let lost = |_| End::Lost(None);
     let (host, port, secure) = endpoint(url).map_err(lost)?;
     let tcp = tokio::net::TcpStream::connect((host.as_str(), port))
@@ -440,7 +508,7 @@ async fn try_open(url: &str, client_version: &str) -> Result<(Ws, ServerInfo, Du
         })?;
 
     let started = Instant::now();
-    send(&mut ws, &hello(client_version))
+    send(&mut ws, &hello(client_version, token))
         .await
         .map_err(|_| End::Lost(None))?;
     loop {
@@ -462,6 +530,7 @@ async fn try_open(url: &str, client_version: &str) -> Result<(Ws, ServerInfo, Du
                         ms => Duration::from_millis(ms.into()),
                     },
                     session_id: hex(&w.session_id),
+                    principal_id: uuid_text(&w.principal_id),
                 };
                 Ok((ws, info, rtt))
             }
@@ -471,6 +540,9 @@ async fn try_open(url: &str, client_version: &str) -> Result<(Ws, ServerInfo, Du
                     release_url: u.release_url,
                 },
                 Some(control::Action::Reconnect(r)) => End::Lost(Some(spread(r.after_ms))),
+                Some(control::Action::SignedOut(s)) => {
+                    End::SignedOut(signed_out_reason(s.reason()))
+                }
                 _ => End::Lost(None),
             }),
             _ => Err(End::Lost(None)),
@@ -546,6 +618,31 @@ fn retry_after(headers: &tungstenite::http::HeaderMap) -> Duration {
 
 fn millis(d: Duration) -> u64 {
     u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn signed_out_reason(reason: kizuna_contract_envelope::SignedOutReason) -> SignedOutReason {
+    use kizuna_contract_envelope::SignedOutReason as Wire;
+    match reason {
+        Wire::Expired => SignedOutReason::Expired,
+        Wire::Revoked => SignedOutReason::Revoked,
+        Wire::AccountDisabled => SignedOutReason::AccountDisabled,
+        Wire::Unknown | Wire::Unspecified => SignedOutReason::Unknown,
+    }
+}
+
+/// 16 bytes as a UUID's text; `None` for anything else (signed out).
+fn uuid_text(bytes: &[u8]) -> Option<String> {
+    (bytes.len() == 16).then(|| {
+        let h = hex(bytes);
+        format!(
+            "{}-{}-{}-{}-{}",
+            &h[..8],
+            &h[8..12],
+            &h[12..16],
+            &h[16..20],
+            &h[20..]
+        )
+    })
 }
 
 fn hex(bytes: &[u8]) -> String {

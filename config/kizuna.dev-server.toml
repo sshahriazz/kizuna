@@ -24,6 +24,9 @@ dir = "/run/kizuna/secrets"
 url = "postgres://kizuna_app@postgres:5432/kizuna_dev?sslmode=disable"
 password_secret = "KIZUNA_DB_APP_PASSWORD"
 min_major_version = 18
+# `kizuna migrate` logs in as the schema owner (same host and database).
+migrator_user = "kizuna_migrator"
+migrator_password_secret = "KIZUNA_DB_MIGRATOR_PASSWORD"
 
 [nats]
 url = "nats://nats:4222"

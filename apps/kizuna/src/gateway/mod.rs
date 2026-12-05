@@ -14,13 +14,16 @@
 //! | sends no `Hello` within 5 s, text, or bytes that don't decode | close 1002/1003/1008 |
 //! | the node is draining | `Control.Reconnect`, close 1001 |
 //! | the node is full (`[gateway] max_sessions`) | `Control.Reconnect`, close 1013 |
-//! | otherwise | `Welcome` (session id, protocol, server version, minimum version, heartbeat), and the session starts |
+//! | its `session_token` doesn't work (unknown, expired, revoked, account off) | `Control.SignedOut` with the reason, close 1008 (the app asks to sign in again) |
+//! | its `session_token` can't be checked now (database down) | `Control.Reconnect`, close 1013 |
+//! | otherwise | `Welcome` (session id, protocol, server version, minimum version, heartbeat, and the person when signed in), and the session starts |
 //!
 //! The session (slice 2.3) is one task per connection ([`session`]):
 //! heartbeats both ways, commands with per-class rate limits, and a clean
 //! end on idle, flood, protocol errors, an operator's close or the node
-//! stopping. Sessions are anonymous until sign-in (3.1): `Hello`'s tokens
-//! are ignored and never logged. [`registry`] holds the open ones.
+//! stopping. A `Hello` with no session token is a signed-out app: it may
+//! connect and ping, nothing else (owner decision 2026-12-05). Tokens are
+//! never logged. [`registry`] holds the open ones.
 //!
 //! Metrics: [`metrics`].
 
@@ -40,9 +43,10 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use kizuna_contract_envelope::v1::control;
 use kizuna_contract_envelope::{
-    Body, Control, Frame, Hello, MAX_FRAME_BYTES, PROTOCOL, Reconnect, UpdateRequired, Welcome,
-    decode, encode, frame,
+    Body, Control, Frame, Hello, MAX_FRAME_BYTES, PROTOCOL, Reconnect, SignedOut, SignedOutReason,
+    UpdateRequired, Welcome, decode, encode, frame,
 };
+use kizuna_module_identity::{Identity, SessionEnd};
 
 use crate::http::AppState;
 use limits::IpLimits;
@@ -56,6 +60,10 @@ pub const HEARTBEAT_INTERVAL_MS: u32 = 25_000;
 pub const DRAINING_RETRY_MS: u32 = 2_000;
 /// How long a client waits before trying a full node again.
 pub const FULL_RETRY_MS: u32 = 15_000;
+/// How long a client waits when its session can't be checked.
+pub const UNAVAILABLE_RETRY_MS: u32 = 5_000;
+/// How long checking a session token may take.
+const SESSION_CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long an address over its open-session cap waits.
 const IP_SESSIONS_RETRY: Duration = Duration::from_secs(30);
 /// The longest client-supplied string kept for logs.
@@ -131,6 +139,57 @@ impl Gateway {
     pub fn sessions(&self) -> &Sessions {
         &self.0.sessions
     }
+
+    /// The client's address (the configured proxy header, else the peer).
+    #[must_use]
+    pub fn client_ip(&self, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
+        limits::client_ip(peer, headers, self.0.client_ip_header.as_deref())
+    }
+}
+
+/// Who the `Hello` says is signed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignIn {
+    /// No session token: a signed-out app.
+    SignedOut,
+    /// The person behind a live session.
+    Person(uuid::Uuid),
+    /// The token no longer works: tell the app to sign in again.
+    Ended(SignedOutReason),
+    /// Can't check it now: try again shortly.
+    Unavailable,
+}
+
+/// Checks `token` (empty: signed out).
+pub async fn sign_in(identity: &Identity, token: &[u8]) -> SignIn {
+    if token.is_empty() {
+        return SignIn::SignedOut;
+    }
+    // Tokens are ASCII; anything else can't be one of ours.
+    let Ok(token) = std::str::from_utf8(token) else {
+        return SignIn::Ended(SignedOutReason::Unknown);
+    };
+    let checked = tokio::time::timeout(SESSION_CHECK_TIMEOUT, identity.resolve(token)).await;
+    match checked {
+        Ok(Ok(resolved)) => SignIn::Person(resolved.principal_id),
+        Ok(Err(kizuna_module_identity::Error::Unauthenticated(end))) => SignIn::Ended(match end {
+            SessionEnd::Expired => SignedOutReason::Expired,
+            SessionEnd::Revoked => SignedOutReason::Revoked,
+            SessionEnd::Unknown => SignedOutReason::Unknown,
+            SessionEnd::AccountDisabled => SignedOutReason::AccountDisabled,
+        }),
+        Ok(Err(kizuna_module_identity::Error::AccountDisabled)) => {
+            SignIn::Ended(SignedOutReason::AccountDisabled)
+        }
+        Ok(Err(err)) => {
+            tracing::error!(error = %err, "session check failed");
+            SignIn::Unavailable
+        }
+        Err(_) => {
+            tracing::error!("session check timed out");
+            SignIn::Unavailable
+        }
+    }
 }
 
 /// The answer to one `Hello`.
@@ -186,6 +245,7 @@ pub fn admit(policy: &Policy, protocol: u32, hello: &Hello) -> Admission {
         session_id: Vec::new(),
         // Nothing to resume from yet (replay buffers come with events).
         resync: true,
+        principal_id: Vec::new(),
     })
 }
 
@@ -197,7 +257,7 @@ pub async fn upgrade(
     ws: WebSocketUpgrade,
 ) -> Response {
     let gw = state.gateway.clone();
-    let ip = limits::client_ip(peer, &headers, gw.0.client_ip_header.as_deref());
+    let ip = gw.client_ip(peer, &headers);
     if let Err(wait) = gw.0.ip.connect(ip) {
         metrics::rate_limited("ip_connects");
         return too_many(
@@ -303,14 +363,43 @@ async fn handshake(mut socket: WebSocket, state: AppState, ip: IpAddr) {
         channel = %truncated(&device.channel),
         "ws handshake"
     );
-    metrics::handshake(admission.outcome());
+    if !matches!(admission, Admission::Welcome(_)) {
+        metrics::handshake(admission.outcome());
+    }
     match admission {
         Admission::Welcome(mut welcome) => {
-            let (registered, closed) = gw.sessions().register(ip, version, platform);
+            let principal = match sign_in(&state.identity, &hello.session_token).await {
+                SignIn::SignedOut => None,
+                SignIn::Person(principal) => Some(principal),
+                SignIn::Ended(reason) => {
+                    let control = Control {
+                        action: Some(control::Action::SignedOut(SignedOut {
+                            reason: reason.into(),
+                        })),
+                    };
+                    reply(&mut socket, frame(Body::Control(control))).await;
+                    close(socket, close_code::POLICY, "signed out").await;
+                    tracing::info!(reason = reason.as_str_name(), "ws handshake: signed out");
+                    metrics::handshake("signed_out");
+                    return;
+                }
+                SignIn::Unavailable => {
+                    reply(&mut socket, reconnect(UNAVAILABLE_RETRY_MS)).await;
+                    close(socket, close_code::AGAIN, "try again").await;
+                    metrics::handshake("unavailable");
+                    return;
+                }
+            };
+            metrics::handshake("welcome");
+            let (registered, closed) = gw.sessions().register(ip, version, platform, principal);
             let id = registered.id();
             welcome.session_id = id.as_bytes().to_vec();
+            welcome.principal_id = principal.map(|p| p.as_bytes().to_vec()).unwrap_or_default();
             reply(&mut socket, frame(Body::Welcome(welcome))).await;
-            tracing::info!(session = %id, "session opened");
+            match principal {
+                Some(principal) => tracing::info!(session = %id, %principal, "session opened"),
+                None => tracing::info!(session = %id, "session opened (signed out)"),
+            }
             let started = tokio::time::Instant::now();
             let reason = session::run(
                 socket,
@@ -523,7 +612,12 @@ mod tests {
             ws.send(WsMessage::Binary(encode(f).into())).await.unwrap();
         }
 
+        /// A signed-out app's hello.
         async fn send_hello(ws: &mut Client, v: u32, version: &str) {
+            send_hello_as(ws, v, version, b"").await;
+        }
+
+        async fn send_hello_as(ws: &mut Client, v: u32, version: &str, token: &[u8]) {
             let mut f = frame(Body::Hello(Hello {
                 client_version: version.to_owned(),
                 device: Some(Device {
@@ -531,11 +625,150 @@ mod tests {
                     os_version: "26.2".into(),
                     channel: "dev".into(),
                 }),
-                session_token: b"never-logged".to_vec(),
+                session_token: token.to_vec(),
                 ..Hello::default()
             }));
             f.v = v;
             send(ws, &f).await;
+        }
+
+        fn signed_out(bodies: &[Body]) -> Option<SignedOutReason> {
+            bodies.iter().find_map(|b| match b {
+                Body::Control(Control {
+                    action: Some(control::Action::SignedOut(s)),
+                }) => Some(s.reason()),
+                _ => None,
+            })
+        }
+
+        #[tokio::test]
+        async fn a_signed_out_app_may_connect_and_ping() {
+            let node = serve("0.1.0").await;
+            let (mut ws, w) = open(&node.url).await;
+            assert!(w.principal_id.is_empty(), "nobody signed in");
+            assert_eq!(node.gateway.sessions().list()[0].principal, None);
+            send(&mut ws, &command(1, "gateway.ping")).await;
+            assert!(matches!(
+                next_reply(&mut ws).await.result,
+                Some(reply::Result::Ok(_))
+            ));
+        }
+
+        #[tokio::test]
+        async fn a_token_that_isnt_ours_is_told_to_sign_in_again() {
+            let node = serve("0.1.0").await;
+            let mut ws = connect(&node.url).await;
+            send_hello_as(&mut ws, PROTOCOL, "0.1.0", b"never-logged").await;
+            let (bodies, code) = rest(&mut ws).await;
+            assert_eq!(signed_out(&bodies), Some(SignedOutReason::Unknown));
+            assert_eq!(code, Some(CloseCode::Policy));
+            assert_eq!(node.gateway.sessions().len(), 0);
+        }
+
+        #[tokio::test]
+        async fn a_session_that_cant_be_checked_is_asked_to_come_back() {
+            // Well-formed, so it needs the database, which isn't there.
+            let node = serve("0.1.0").await;
+            let mut ws = connect(&node.url).await;
+            let token = format!("kzs_{}", "A".repeat(43));
+            send_hello_as(&mut ws, PROTOCOL, "0.1.0", token.as_bytes()).await;
+            let (bodies, code) = rest(&mut ws).await;
+            assert!(
+                matches!(
+                    bodies.as_slice(),
+                    [Body::Control(Control {
+                        action: Some(control::Action::Reconnect(Reconnect {
+                            after_ms: UNAVAILABLE_RETRY_MS
+                        }))
+                    })]
+                ),
+                "{bodies:?}"
+            );
+            assert_eq!(code, Some(CloseCode::Again));
+        }
+
+        /// End to end with a real database (`KIZUNA_TEST_DATABASE_URL`, as
+        /// the identity module's tests): sign in over HTTP, connect with
+        /// the session, sign out, and be told so on the next connect.
+        #[tokio::test]
+        async fn a_signed_in_app_is_welcomed_as_its_person_until_it_signs_out() {
+            use sqlx::{ConnectOptions as _, Executor as _};
+            let Ok(url) = std::env::var("KIZUNA_TEST_DATABASE_URL") else {
+                eprintln!("KIZUNA_TEST_DATABASE_URL not set: skipping");
+                return;
+            };
+            let admin: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
+            let name = format!("kizuna_test_{}", uuid::Uuid::now_v7().simple());
+            let mut conn = admin.connect().await.unwrap();
+            conn.execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+                .await
+                .unwrap();
+            let pool = sqlx::postgres::PgPoolOptions::new()
+                .connect_with(admin.clone().database(&name))
+                .await
+                .unwrap();
+            kizuna_module_identity::migrate(&pool).await.unwrap();
+            let identity = kizuna_module_identity::Identity::new(
+                pool.clone(),
+                std::sync::Arc::new(kizuna_module_identity::FakeVerifier),
+                kizuna_module_identity::Settings {
+                    issuer: kizuna_module_identity::FakeVerifier::ISSUER.into(),
+                    client_id: "test".into(),
+                },
+            );
+            let device = kizuna_contract_identity_device();
+            let session = identity
+                .exchange("fake:gw:gina@example.com", &device)
+                .await
+                .unwrap();
+
+            let mut state = AppState::basic(Monitor::new(Vec::new(), Duration::from_secs(1)));
+            state.identity = identity.clone();
+            let gateway = state.gateway.clone();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("ws://{}{WS_PATH}", listener.local_addr().unwrap());
+            let app =
+                crate::http::router(state).into_make_service_with_connect_info::<SocketAddr>();
+            tokio::spawn(axum::serve(listener, app).into_future());
+
+            let mut ws = connect(&url).await;
+            send_hello_as(&mut ws, PROTOCOL, "0.1.0", session.token.as_bytes()).await;
+            let Some(Body::Welcome(w)) = next(&mut ws).await else {
+                panic!("welcome")
+            };
+            assert_eq!(
+                w.principal_id,
+                uuid::Uuid::parse_str(&session.principal.id)
+                    .unwrap()
+                    .as_bytes()
+            );
+            assert_eq!(
+                gateway.sessions().list()[0].principal.as_deref(),
+                Some(session.principal.id.as_str())
+            );
+            ws.close(None).await.unwrap();
+
+            identity.store().sign_out(session.session_id).await.unwrap();
+            let mut ws = connect(&url).await;
+            send_hello_as(&mut ws, PROTOCOL, "0.1.0", session.token.as_bytes()).await;
+            let (bodies, _) = rest(&mut ws).await;
+            assert_eq!(signed_out(&bodies), Some(SignedOutReason::Revoked));
+
+            pool.close().await;
+            conn.execute(sqlx::AssertSqlSafe(format!(
+                "DROP DATABASE {name} WITH (FORCE)"
+            )))
+            .await
+            .unwrap();
+        }
+
+        fn kizuna_contract_identity_device() -> kizuna_contract_identity::DeviceInfo {
+            kizuna_contract_identity::DeviceInfo {
+                name: "Test Mac".into(),
+                platform: kizuna_contract_identity::Platform::Macos,
+                app_version: "0.1.0".into(),
+                device_id: None,
+            }
         }
 
         /// Hello, and the `Welcome`.

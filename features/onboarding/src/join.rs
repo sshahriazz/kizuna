@@ -6,7 +6,7 @@
 //! - **Preview:** the workspace (icon, name), who invited you, how many
 //!   members, when the invite expires; **Accept invite** or **Not now**.
 //! - **Account** (after accepting): joining needs an account, made or used
-//!   at the identity server (ZITADEL, open sign-up) in the browser: **Create
+//!   at the identity server (open sign-up) in the browser: **Create
 //!   an account** or **Sign in**, the same browser flow as the sign-in
 //!   screen ([`crate::sign_in`]). Once the browser comes back signed in, the
 //!   invite is accepted and its workspace opens.
@@ -375,7 +375,7 @@ impl Onboarding {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let identity = self.current_server().identity.clone();
+        let identity = self.identity_name();
         body.child(Self::invite_card(invite, theme))
             .child(text::readable(
                 "account-about",

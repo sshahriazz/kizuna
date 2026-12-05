@@ -13,12 +13,39 @@
 #
 # Stopping drains: clients are told to come back within 10 s, each at a
 # random moment, and the sockets close (docs/02-ARCHITECTURE.md §9.2).
+#
+# Every deploy first runs `kizuna migrate` (service migrate: the same image
+# and secrets, as the schema owner kizuna_migrator) and starts kizuna only
+# when it succeeds; a failed migration leaves the running server as it was.
 
 services:
+  migrate:
+    image: ghcr.io/sshahriazz/kizuna-server:dev
+    pull_policy: always
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      KIZUNA_CONFIG: /etc/kizuna/kizuna.${KIZUNA_ENV}-server.toml
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      TZ: UTC
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 128m
+    cpus: 1.0
+    networks:
+      kizuna: {}
+
   kizuna:
     image: ghcr.io/sshahriazz/kizuna-server:dev
     pull_policy: always
     restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     environment:
       KIZUNA_CONFIG: /etc/kizuna/kizuna.${KIZUNA_ENV}-server.toml
       OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}

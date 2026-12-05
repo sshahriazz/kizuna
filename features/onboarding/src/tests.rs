@@ -185,7 +185,12 @@ fn sign_in_can_be_cancelled_here_or_in_the_browser(cx: &mut TestAppContext) {
 #[gpui::test]
 fn failed_sign_ins_say_why_and_try_again(cx: &mut TestAppContext) {
     let (view, cx) = open(cx, Step::SignIn);
-    for failure in [Failure::Unreachable, Failure::Expired, Failure::Disabled] {
+    for failure in [
+        Failure::Unreachable,
+        Failure::Expired,
+        Failure::Disabled,
+        Failure::Refused,
+    ] {
         outcome(cx, SignInOutcome::Fail(failure));
         cx.update(|window, cx| {
             let first = view.read(cx).sign_in_first_control();
@@ -202,7 +207,7 @@ fn failed_sign_ins_say_why_and_try_again(cx: &mut TestAppContext) {
     tab_to(cx, "button:Copy details");
     press(cx, "enter");
     let clip = cx.update(|_, cx| cx.read_from_clipboard()).expect("copied");
-    assert!(clip.text().unwrap_or_default().contains("account_disabled"));
+    assert!(clip.text().unwrap_or_default().contains("sign_in_refused"));
     outcome(cx, SignInOutcome::Succeed);
     cx.simulate_keystrokes("shift-tab");
     press(cx, "enter");
@@ -240,8 +245,79 @@ fn a_new_person_creates_an_account_in_the_browser(cx: &mut TestAppContext) {
     tab_to(cx, "button:Create an account");
     press(cx, "enter");
     wait(cx, BROWSER_ROUND_TRIP);
+
+    // A new account chooses its username first, starting from a proposal.
+    assert_eq!(step(&view, cx), Step::Username);
+    assert_eq!(
+        heard(&view, cx),
+        "Account created. Signed in. Choose your username."
+    );
+    assert_eq!(focused(cx), "field:Username");
+    assert_eq!(username(&view, cx), "ada");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(
+        step(&view, cx),
+        Step::Username,
+        "signed in: Esc doesn't leave it"
+    );
+
+    // Checked as it's typed (but not for length until Continue).
+    set_username(&view, cx, "Ada");
+    assert_eq!(
+        username_error(&view, cx).as_deref(),
+        Some("Use lowercase letters, digits, _ and . only.")
+    );
+    set_username(&view, cx, "ad");
+    assert_eq!(username_error(&view, cx), None, "not finished is fine");
+    press(cx, "enter");
+    assert_eq!(
+        username_error(&view, cx).as_deref(),
+        Some("Use 3 to 32 characters.")
+    );
+    assert_eq!(step(&view, cx), Step::Username);
+    set_username(&view, cx, "admin");
+    press(cx, "enter");
+    assert_eq!(
+        username_error(&view, cx).as_deref(),
+        Some("That name is reserved.")
+    );
+    set_username(&view, cx, "mei.chen");
+    press(cx, "enter");
+    assert_eq!(
+        username_error(&view, cx).as_deref(),
+        Some("That username is taken.")
+    );
+    assert_eq!(heard(&view, cx), "That username is taken.");
+
+    // A leading @ is fine; then on to the first run.
+    set_username(&view, cx, "@ada.o");
+    tab_to(cx, "button:Continue");
+    press(cx, "enter");
     assert_eq!(step(&view, cx), Step::FirstRun);
-    assert_eq!(heard(&view, cx), "Account created. Signed in.");
+    assert_eq!(heard(&view, cx), "You're @ada.o.");
+}
+
+fn username(view: &Entity<Onboarding>, cx: &mut VisualTestContext) -> String {
+    view.read_with(cx, |v, cx| text(&v.username, cx))
+}
+
+fn username_error(view: &Entity<Onboarding>, cx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(cx, |v, cx| {
+        v.username.read(cx).error().map(ToString::to_string)
+    })
+}
+
+/// Replaces the username field's text, as typed, with focus in it.
+fn set_username(view: &Entity<Onboarding>, cx: &mut VisualTestContext, name: &str) {
+    cx.update(|window, cx| {
+        let field = view.read(cx).username.clone();
+        field.update(cx, |f, cx| f.update_editor(cx, |e| e.clear()));
+        let handle = field.read(cx).focus_handle().clone();
+        window.focus(&handle, cx);
+    });
+    cx.run_until_parked();
+    type_in(cx, name);
 }
 
 #[gpui::test]
@@ -306,16 +382,19 @@ fn a_new_person_joins_by_invite(cx: &mut TestAppContext) {
         .detach();
     });
     wait(cx, BROWSER_ROUND_TRIP);
+    assert_eq!(step(&view, cx), Step::Username);
+    assert_eq!(*done.borrow(), None, "the username comes first");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(step(&view, cx), Step::Username, "Esc doesn't leave it");
+    press(cx, "enter");
     assert_eq!(
         *done.borrow(),
         Some(OnboardingEvent::Done {
             workspace: "Design guild".into()
         })
     );
-    assert_eq!(
-        heard(&view, cx),
-        "Account created. Signed in. Joined Design guild."
-    );
+    assert_eq!(heard(&view, cx), "You're @ada. Joined Design guild.");
 }
 
 #[gpui::test]

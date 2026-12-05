@@ -69,6 +69,9 @@ message Welcome {
   bytes session_id = 5;
   // The resume buffer did not cover the client: resync (slice 2.3).
   bool resync = 6;
+  // Who the session token belongs to (UUIDv7, 16 bytes); empty when the
+  // Hello had none: signed out, the connection can only ping (slice 3.1).
+  bytes principal_id = 7;
 }
 
 // A request from the client.
@@ -135,6 +138,7 @@ message Control {
     Resync resync = 2;
     RateLimited rate_limited = 3;
     UpdateRequired update_required = 4;
+    SignedOut signed_out = 5;
   }
 }
 
@@ -163,6 +167,25 @@ message UpdateRequired {
   string release_url = 2;
   // The protocol major version the server speaks.
   uint32 protocol = 3;
+}
+
+// The Hello's session token is no longer good: sign in again (slice 3.1).
+// The server closes the connection after sending this; reconnecting with
+// the same token gets the same answer.
+message SignedOut {
+  SignedOutReason reason = 1;
+}
+
+enum SignedOutReason {
+  SIGNED_OUT_REASON_UNSPECIFIED = 0;
+  // Unused for 90 days, or a year old.
+  SIGNED_OUT_REASON_EXPIRED = 1;
+  // Signed out on this device or another, or by an admin (3.3).
+  SIGNED_OUT_REASON_REVOKED = 2;
+  // The server doesn't know the token.
+  SIGNED_OUT_REASON_UNKNOWN = 3;
+  // The person's account is turned off.
+  SIGNED_OUT_REASON_ACCOUNT_DISABLED = 4;
 }
 
 // Why a command failed. Users never see internals.

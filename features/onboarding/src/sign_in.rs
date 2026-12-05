@@ -1,5 +1,5 @@
-//! Sign in (slice 3.1, mock): "Sign in" opens the server's identity server
-//! (ZITADEL, ADR 027) in the system browser, where people use their passkey
+//! Sign in (slice 3.1): "Sign in" opens the server's identity server
+//! (ADR 027) in the system browser, where people use their passkey
 //! or password; "Create an account" opens the same flow at its sign-up page
 //! (open sign-up: OIDC `prompt=create`), where they make the account and its
 //! passkey or password. Either way the app waits, then the browser comes back
@@ -14,12 +14,17 @@
 //! - **Cancelled:** says so, and both ways in again.
 //! - **Failed:** the reason in plain words, **Try again** and **Copy
 //!   details** for whoever helps.
-//! - **Signed in:** on to the first run, or, when it started from an invite
-//!   ([`crate::join`]), straight into that workspace.
+//! - **Signed in:** a new account chooses its username first
+//!   ([`crate::Step::Username`]); then on to the first run, or, when it
+//!   started from an invite ([`crate::join`]), straight into that workspace.
 //!
-//! Mock: no browser opens. What it "does" is the Developer menu's pick
-//! ([`set_sign_in_outcome`]): it answers after [`BROWSER_ROUND_TRIP`].
+//! Live (the app has a server): the browser really opens, and the session
+//! comes back through [`kizuna_client_core::sign_in`] and is kept in the
+//! keychain. Mock: no browser opens. What it "does" is the Developer menu's
+//! pick ([`set_sign_in_outcome`]): it answers after [`BROWSER_ROUND_TRIP`].
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gpui::{
@@ -34,7 +39,10 @@ use kizuna_ui_kit::status::spinner;
 use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{Theme, card, form, media, text, toolbar};
 
-use crate::{Onboarding, OnboardingEvent, Step, link_row};
+use kizuna_client_core::sign_in::{self as client_sign_in, SignedIn};
+use kizuna_session::StoredSession;
+
+use crate::{Onboarding, OnboardingEvent, Step, link_row, live};
 
 /// How long the mock browser takes to answer.
 pub const BROWSER_ROUND_TRIP: Duration = Duration::from_millis(1500);
@@ -58,6 +66,8 @@ pub enum Failure {
     Expired,
     /// The account exists but is turned off.
     Disabled,
+    /// The identity server or this server didn't accept the sign-in.
+    Refused,
 }
 
 impl Failure {
@@ -68,6 +78,7 @@ impl Failure {
             Self::Unreachable => format!("Couldn't reach the identity server at {identity}."),
             Self::Expired => "The sign-in took too long and expired.".into(),
             Self::Disabled => format!("Your account at {identity} is turned off."),
+            Self::Refused => "The server didn't accept this sign-in.".into(),
         }
     }
 
@@ -82,6 +93,9 @@ impl Failure {
             Self::Disabled => {
                 "A workspace admin can turn it back on. Copy the details and send them to one."
             }
+            Self::Refused => {
+                "Try again. If it keeps happening, copy the details and send them to your admin."
+            }
         }
     }
 
@@ -90,6 +104,7 @@ impl Failure {
             Self::Unreachable => "identity_unreachable",
             Self::Expired => "authorization_expired",
             Self::Disabled => "account_disabled",
+            Self::Refused => "sign_in_refused",
         }
     }
 }
@@ -109,12 +124,13 @@ pub enum SignInOutcome {
 }
 
 impl SignInOutcome {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Succeed,
         Self::Cancel,
         Self::Fail(Failure::Unreachable),
         Self::Fail(Failure::Expired),
         Self::Fail(Failure::Disabled),
+        Self::Fail(Failure::Refused),
         Self::NeverReturns,
     ];
 
@@ -126,6 +142,7 @@ impl SignInOutcome {
             Self::Fail(Failure::Unreachable) => "Fails: can't reach the identity server",
             Self::Fail(Failure::Expired) => "Fails: the sign-in expired",
             Self::Fail(Failure::Disabled) => "Fails: the account is turned off",
+            Self::Fail(Failure::Refused) => "Fails: the server refuses it",
             Self::NeverReturns => "Never returns (keeps waiting)",
         }
     }
@@ -138,6 +155,7 @@ impl SignInOutcome {
             Self::Fail(Failure::Unreachable) => "fail-unreachable",
             Self::Fail(Failure::Expired) => "fail-expired",
             Self::Fail(Failure::Disabled) => "fail-disabled",
+            Self::Fail(Failure::Refused) => "fail-refused",
             Self::NeverReturns => "never-returns",
         }
     }
@@ -186,17 +204,20 @@ impl Onboarding {
         self.flow
     }
 
-    /// The link the browser opens (mock: the shape of an OIDC authorisation
-    /// URL with PKCE; nothing answers there).
-    fn sign_in_link(&self) -> String {
+    /// The link the browser opens (live: once it is known; mock: the shape
+    /// of an OIDC authorisation URL with PKCE; nothing answers there).
+    fn sign_in_link(&self) -> Option<String> {
+        if self.live.is_some() {
+            return self.link.clone();
+        }
         let create = match self.flow {
             BrowserFlow::SignIn => "",
             BrowserFlow::CreateAccount => "&prompt=create",
         };
-        format!(
+        Some(format!(
             "https://{}/oauth/v2/authorize?client_id=kizuna-desktop&response_type=code&scope=openid%20profile%20email&code_challenge_method=S256&redirect_uri=http%3A%2F%2F127.0.0.1%3A49152%2Fcallback{create}",
             self.current_server().identity
-        )
+        ))
     }
 
     pub(crate) fn sign_in_first_control(&self) -> FocusHandle {
@@ -225,8 +246,10 @@ impl Onboarding {
     }
 
     pub(crate) fn open_browser(&mut self, flow: BrowserFlow, cx: &mut Context<Self>) {
-        let identity = self.current_server().identity.clone();
+        let identity = self.identity_name();
+        self.stop_waiting();
         self.flow = flow;
+        self.failure_detail = None;
         self.set_phase(SignInPhase::Waiting, cx);
         self.announce(
             match flow {
@@ -239,6 +262,10 @@ impl Onboarding {
             },
             false,
         );
+        if let Some((session, base)) = self.live.clone() {
+            self.open_live(flow, &session, base, cx);
+            return;
+        }
         let outcome = sign_in_outcome(cx);
         self._waiting = (outcome != SignInOutcome::NeverReturns).then(|| {
             cx.spawn(async move |this, cx| {
@@ -249,31 +276,162 @@ impl Onboarding {
         });
     }
 
+    /// Live: asks the server where to sign in, opens the browser there, and
+    /// waits (on its own thread) for it to come back.
+    fn open_live(
+        &mut self,
+        flow: BrowserFlow,
+        session: &gpui::Entity<kizuna_session::Session>,
+        base: String,
+        cx: &mut Context<Self>,
+    ) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.cancel = Some(cancel.clone());
+        self.link = None;
+        let device_id = session.read(cx).device_id();
+        let flow = live::flow(flow);
+        self._waiting = Some(cx.spawn(async move |this, cx| {
+            let started = cx
+                .background_executor()
+                .spawn(async move { client_sign_in::start(&base, flow) })
+                .await;
+            let pending = match started {
+                Ok(pending) => pending,
+                Err(error) => {
+                    this.update(cx, |view, cx| view.live_answered(Err(error), cx))
+                        .ok();
+                    return;
+                }
+            };
+            let (url, host) = (pending.url().to_owned(), pending.identity_host().to_owned());
+            let opened = this.update(cx, |view, cx| {
+                view.link = Some(url.clone());
+                view.set_identity(host.into());
+                cx.open_url(&url);
+                cx.notify();
+            });
+            if opened.is_err() {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            let device = client_sign_in::this_device(device_id);
+            let answer = live::off_thread(cx, move || pending.finish(&cancel, device)).await;
+            let answer = answer.unwrap_or_else(|| {
+                Err(client_sign_in::SignInError::Refused(
+                    "the sign-in stopped unexpectedly".into(),
+                ))
+            });
+            this.update(cx, |view, cx| view.live_answered(answer, cx))
+                .ok();
+        }));
+    }
+
+    /// Live: the browser (or the server) answered.
+    fn live_answered(
+        &mut self,
+        answer: Result<SignedIn, client_sign_in::SignInError>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.step != Step::SignIn || self.sign_in != SignInPhase::Waiting {
+            return;
+        }
+        self._waiting = None;
+        self.cancel = None;
+        let signed_in = match answer {
+            Ok(signed_in) => signed_in,
+            Err(error) => {
+                let outcome = match live::failure(error) {
+                    None => SignInOutcome::Cancel,
+                    Some((failure, detail)) => {
+                        self.failure_detail = detail;
+                        SignInOutcome::Fail(failure)
+                    }
+                };
+                self.browser_answered(outcome, cx);
+                return;
+            }
+        };
+        let principal = signed_in.principal.clone();
+        let account = StoredSession {
+            token: signed_in.session_token,
+            session_id: signed_in.session_id,
+            device_id: signed_in.device_id,
+            principal: signed_in.principal,
+        };
+        let kept = self
+            .live
+            .as_ref()
+            .map(|(session, _)| session.update(cx, |s, cx| s.sign_in_as(account, cx)));
+        let username = (!principal.username_confirmed).then_some(principal.username);
+        self.signed_in(username, cx);
+        if let Some(Err(_)) = kept {
+            self.announce(
+                "Signed in. This device couldn't keep you signed in, so you'll sign in again next time.",
+                false,
+            );
+        }
+    }
+
+    /// Signed in: a new account chooses its username (`username` is the
+    /// proposal), then the invite's workspace or the first run.
+    fn signed_in(&mut self, username: Option<String>, cx: &mut Context<Self>) {
+        let done = match self.flow {
+            BrowserFlow::SignIn => "Signed in.",
+            BrowserFlow::CreateAccount => "Account created. Signed in.",
+        };
+        let invite = self.pending_invite.take();
+        if let Some(proposal) = username {
+            self.announce(format!("{done} Choose your username."), false);
+            self.set_step(Step::Username, cx);
+            self.then_join = invite;
+            self.propose_username(&proposal, cx);
+        } else {
+            self.finish_onboarding_sign_in(done, invite, cx);
+        }
+    }
+
+    /// Onward from signing in (and choosing a username): into the invite's
+    /// workspace, or the first run.
+    pub(crate) fn finish_onboarding_sign_in(
+        &mut self,
+        done: &str,
+        invite: Option<&'static crate::mock_invites::Invite>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(invite) = invite {
+            // Signed in: now the invite is accepted (live:
+            // directory.accept_invite, slice 3.2) and its workspace opens.
+            self.announce(format!("{done} Joined {}.", invite.workspace), false);
+            cx.emit(OnboardingEvent::Done {
+                workspace: invite.workspace.into(),
+            });
+        } else {
+            self.announce(done, false);
+            self.set_step(Step::FirstRun, cx);
+        }
+    }
+
+    /// Stops a live sign-in that is waiting for the browser.
+    pub(crate) fn stop_waiting(&mut self) {
+        if let Some(cancel) = self.cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self._waiting = None;
+    }
+
     /// The browser came back with `outcome`.
     fn browser_answered(&mut self, outcome: SignInOutcome, cx: &mut Context<Self>) {
         if self.step != Step::SignIn || self.sign_in != SignInPhase::Waiting {
             return;
         }
         self._waiting = None;
-        let identity = self.current_server().identity.clone();
+        let identity = self.identity_name();
         match outcome {
             SignInOutcome::NeverReturns => {}
             SignInOutcome::Succeed => {
-                let done = match self.flow {
-                    BrowserFlow::SignIn => "Signed in.",
-                    BrowserFlow::CreateAccount => "Account created. Signed in.",
-                };
-                if let Some(invite) = self.pending_invite.take() {
-                    // Signed in: now the invite is accepted (live:
-                    // directory.accept_invite) and its workspace opens.
-                    self.announce(format!("{done} Joined {}.", invite.workspace), false);
-                    cx.emit(OnboardingEvent::Done {
-                        workspace: invite.workspace.into(),
-                    });
-                } else {
-                    self.announce(done, false);
-                    self.set_step(Step::FirstRun, cx);
-                }
+                // Mock: a new account chooses its username; an old one has.
+                let username = (self.flow == BrowserFlow::CreateAccount)
+                    .then(|| crate::mock_invites::PROPOSED_USERNAME.to_owned());
+                self.signed_in(username, cx);
             }
             SignInOutcome::Cancel => {
                 self.announce(
@@ -298,7 +456,7 @@ impl Onboarding {
 
     /// "Cancel" (or Esc) while waiting.
     pub fn cancel_sign_in(&mut self, cx: &mut Context<Self>) {
-        self._waiting = None;
+        self.stop_waiting();
         self.announce(
             match self.flow {
                 BrowserFlow::SignIn => "Sign-in cancelled.",
@@ -310,14 +468,33 @@ impl Onboarding {
     }
 
     fn open_browser_again(&mut self, cx: &mut Context<Self>) {
-        let identity = self.current_server().identity.clone();
+        let Some(link) = self.sign_in_link() else {
+            self.announce(
+                "The sign-in page isn't ready yet. Try again in a moment.",
+                false,
+            );
+            cx.notify();
+            return;
+        };
+        if self.live.is_some() {
+            cx.open_url(&link);
+        }
+        let identity = self.identity_name();
         self.announce(format!("Opened {identity} in your browser again."), false);
         cx.notify();
     }
 
     fn copy_sign_in_link(&mut self, cx: &mut Context<Self>) {
+        let Some(link) = self.sign_in_link() else {
+            self.announce(
+                "The sign-in link isn't ready yet. Try again in a moment.",
+                false,
+            );
+            cx.notify();
+            return;
+        };
         self.announce("Link copied. Paste it into your browser.", false);
-        self.copy("copy-sign-in-link", self.sign_in_link(), cx);
+        self.copy("copy-sign-in-link", link, cx);
     }
 
     fn copy_failure_details(&mut self, failure: Failure, cx: &mut Context<Self>) {
@@ -326,19 +503,22 @@ impl Onboarding {
             BrowserFlow::SignIn => "sign in",
             BrowserFlow::CreateAccount => "create an account",
         };
-        let details = format!(
-            "Kizuna couldn't {what}.\nReason: {} ({})\nServer: {}\nIdentity server: {}",
-            failure.reason(&server.identity),
+        let identity = self.identity_name();
+        let mut details = format!(
+            "Kizuna couldn't {what}.\nReason: {} ({})\nServer: {}\nIdentity server: {identity}",
+            failure.reason(&identity),
             failure.code(),
             server.url,
-            server.identity
         );
+        if let Some(detail) = &self.failure_detail {
+            details.push_str(&format!("\nDetails: {detail}"));
+        }
         self.announce("Details copied.", false);
         self.copy("copy-details", details, cx);
     }
 
     pub(crate) fn sign_in_titles(&self) -> (SharedString, SharedString) {
-        let identity = &self.current_server().identity;
+        let identity = self.identity_name();
         let create = self.flow == BrowserFlow::CreateAccount;
         let (title, subtitle) = match self.sign_in {
             SignInPhase::Ready => (
@@ -379,7 +559,7 @@ impl Onboarding {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let server = self.current_server().clone();
-        let identity = server.identity.clone();
+        let identity = self.identity_name();
         let create = self.flow == BrowserFlow::CreateAccount;
         let body = div().flex().flex_col().gap(px(space::S4));
         // Both ways in: the same browser flow, at the sign-in or sign-up page.
@@ -420,8 +600,28 @@ impl Onboarding {
                 theme,
             )
         });
+        let notice = self.notice.clone().map(|why| {
+            div()
+                .flex()
+                .items_start()
+                .gap(px(space::S3))
+                .child(media::icon_tile(
+                    Icon::CircleAlert,
+                    32.0,
+                    Tone::Warning,
+                    true,
+                    theme,
+                ))
+                .child(div().flex_1().min_w_0().child(text::readable(
+                    "signed-out-notice",
+                    why,
+                    text::strong,
+                    theme,
+                )))
+        });
         let body = match self.sign_in {
             SignInPhase::Ready => body
+                .children(notice)
                 .child(
                     card::well(theme)
                         .flex_row()
@@ -446,14 +646,16 @@ impl Onboarding {
                     theme,
                 ))
                 .child(start_buttons(self, cx))
-                .child(form::hint(
-                    "mock-hint",
-                    format!(
-                        "Mock: no browser opens. Developer → Sign-in outcome picks what happens: {}.",
-                        sign_in_outcome(cx).label().to_lowercase()
-                    ),
-                    theme,
-                )),
+                .children(self.live.is_none().then(|| {
+                    form::hint(
+                        "mock-hint",
+                        format!(
+                            "Mock: no browser opens. Developer → Sign-in outcome picks what happens: {}.",
+                            sign_in_outcome(cx).label().to_lowercase()
+                        ),
+                        theme,
+                    )
+                })),
             SignInPhase::Waiting => body
                 .child(
                     div()

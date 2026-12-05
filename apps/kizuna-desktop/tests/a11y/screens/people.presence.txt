@@ -62,6 +62,7 @@ Window "Kizuna"
     MenuItem "Go to a screen…" · keys ⌥⌘O · focusable
     MenuItem "Network" · collapsed · focusable
     MenuItem "Restart server" · focusable
+    MenuItem "Hit the rate limit" · focusable
     MenuItem "Screen state" · collapsed · focusable
     MenuItem "Sign-in outcome" · collapsed · focusable
     MenuItem "Replay launch" · collapsed · focusable

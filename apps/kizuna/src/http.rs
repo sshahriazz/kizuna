@@ -1,11 +1,14 @@
 //! Operational HTTP endpoints: `/livez`, `/readyz` and `/diagz`
 //! (contract: kizuna-contract-health), the WebSocket gateway at `/ws`
-//! (contract: kizuna-contract-envelope; see `gateway`), and the per-request
-//! telemetry middleware.
+//! (contract: kizuna-contract-envelope; see `gateway`), signing in under
+//! `/v1/identity` (contract: kizuna-contract-identity; module
+//! kizuna-module-identity), and the per-request telemetry middleware.
 
 use std::time::Instant;
 
-use axum::extract::{MatchedPath, Request, State};
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse as _, Response};
@@ -36,6 +39,8 @@ pub struct AppState {
     pub shutdown: Shutdown,
     /// The WebSocket gateway: who may connect, and the open sessions.
     pub gateway: crate::gateway::Gateway,
+    /// Signing in, people and sessions.
+    pub identity: kizuna_module_identity::Identity,
 }
 
 #[cfg(test)]
@@ -71,11 +76,34 @@ impl AppState {
                     client_ip_header: None,
                 },
             ),
+            identity: test_identity(),
         }
     }
 }
 
+/// Identity with the fake verifier and a database that isn't there (tests
+/// that never reach it).
+#[cfg(test)]
+#[must_use]
+pub fn test_identity() -> kizuna_module_identity::Identity {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .acquire_timeout(std::time::Duration::from_millis(200))
+        .connect_lazy("postgres://127.0.0.1:9/none")
+        .unwrap_or_else(|e| panic!("lazy pool: {e}"));
+    kizuna_module_identity::Identity::new(
+        pool,
+        std::sync::Arc::new(kizuna_module_identity::FakeVerifier),
+        kizuna_module_identity::Settings {
+            issuer: kizuna_module_identity::FakeVerifier::ISSUER.to_owned(),
+            client_id: "test".to_owned(),
+        },
+    )
+}
+
 pub fn router(state: AppState) -> Router {
+    let identity = kizuna_module_identity::http::router(state.identity.clone()).layer(
+        middleware::from_fn_with_state(state.gateway.clone(), client_ip),
+    );
     Router::new()
         .route(LIVE_PATH, get(live))
         .route(READY_PATH, get(ready))
@@ -84,12 +112,33 @@ pub fn router(state: AppState) -> Router {
             kizuna_contract_envelope::WS_PATH,
             get(crate::gateway::upgrade),
         )
+        .with_state(state.clone())
+        .merge(identity)
         // route_layer: runs after routing, so the route template is known.
         .route_layer(middleware::from_fn_with_state(
             state.metrics.clone(),
             observe,
         ))
-        .with_state(state)
+}
+
+/// Tells the identity routes the client's address (for their rate limits),
+/// worked out as the gateway does.
+async fn client_ip(
+    State(gateway): State<crate::gateway::Gateway>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    if let Some(ConnectInfo(peer)) = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .copied()
+    {
+        let ip = gateway.client_ip(peer, request.headers());
+        request
+            .extensions_mut()
+            .insert(kizuna_module_identity::http::ClientIp(ip));
+    }
+    next.run(request).await
 }
 
 /// One span, one log line and one histogram sample per request, all tied to the

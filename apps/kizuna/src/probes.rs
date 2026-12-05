@@ -162,7 +162,20 @@ impl Probe for Postgres {
             .fetch_one(&self.pool)
             .await
             .map_err(reason)?;
-            check_pg_version(&num, &version, self.min_major)
+            let detail = check_pg_version(&num, &version, self.min_major)?;
+            // The schema is part of the database being ready: `kizuna
+            // migrate` applies it (the serving role can't).
+            let pending = kizuna_module_identity::pending_migrations(&self.pool)
+                .await
+                .map_err(reason)?;
+            if pending.is_empty() {
+                Ok(detail)
+            } else {
+                Err(format!(
+                    "{detail}: {} migration(s) pending (identity {pending:?}); run `kizuna migrate`",
+                    pending.len()
+                ))
+            }
         })
     }
 }
@@ -698,6 +711,7 @@ mod tests {
                 ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
                 ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
                 ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
+                ("KIZUNA_DB_MIGRATOR_PASSWORD", "placeholder"),
                 ("SPICEDB_PRESHARED_KEY", "placeholder"),
             ]),
         )

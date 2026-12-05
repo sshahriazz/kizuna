@@ -77,6 +77,21 @@ pub struct ServerInfo {
     pub heartbeat_interval: Duration,
     /// This connection's session (hex).
     pub session_id: String,
+    /// The person signed in on it (a UUID); `None` while signed out.
+    pub principal_id: Option<String>,
+}
+
+/// Why the server ended the sign-in (`Control.SignedOut`, slice 3.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignedOutReason {
+    /// Unused for 90 days, or a year old.
+    Expired,
+    /// Signed out on this device or another, or by an admin.
+    Revoked,
+    /// The server doesn't know the session.
+    Unknown,
+    /// The account is turned off.
+    AccountDisabled,
 }
 
 /// The connection to the server.
@@ -117,6 +132,9 @@ pub enum Event {
         min_client_version: String,
         release_url: String,
     },
+    /// The session no longer works: the connection goes on signed out
+    /// (ping only) and the app asks the person to sign in again.
+    SignedOut(SignedOutReason),
 }
 
 /// A server connection, real or simulated.
@@ -142,6 +160,10 @@ pub trait Backend {
 
     /// Reconnect now instead of waiting for the next attempt (Retry).
     fn retry_now(&mut self, _now: Instant) {}
+
+    /// Connects as this session from now on (`None`: signed out); a live
+    /// connection reconnects with it at once. The simulation ignores it.
+    fn set_session(&mut self, _token: Option<String>) {}
 
     /// Notified whenever [`Backend::poll`] has something that no
     /// [`Backend::next_wake`] foretold (a live connection's frames); `None`

@@ -1,0 +1,87 @@
+//! PostgreSQL for the modules: the request pool (as `kizuna_app`) and
+//! `kizuna migrate` (as `kizuna_migrator`, the schema owner; ADR 033,
+//! docs/03 §12).
+
+use std::time::{Duration, Instant};
+
+use anyhow::{Context as _, Result, bail};
+use kizuna_config::{DbLogin, PostgresConfig};
+use sqlx::PgPool;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+
+/// The request pool (docs/03 §12: 12 of the 40 connections).
+pub const REQUEST_POOL: u32 = 12;
+/// How long a request waits for a connection before failing.
+const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long `kizuna migrate` keeps trying to reach the database (it may
+/// start alongside it).
+const MIGRATE_CONNECT_FOR: Duration = Duration::from_secs(60);
+
+fn options(cfg: &PostgresConfig) -> Result<PgConnectOptions> {
+    let mut options: PgConnectOptions = cfg.url.parse().context("invalid [postgres] url")?;
+    if let Some(password) = &cfg.password {
+        options = options.password(password.expose());
+    }
+    Ok(options.application_name("kizuna"))
+}
+
+/// The modules' pool; connects on first use, never at startup.
+///
+/// # Errors
+/// The URL doesn't parse.
+pub fn request_pool(cfg: &PostgresConfig) -> Result<PgPool> {
+    Ok(PgPoolOptions::new()
+        .max_connections(REQUEST_POOL)
+        .min_connections(0)
+        .acquire_timeout(ACQUIRE_TIMEOUT)
+        .connect_lazy_with(options(cfg)?))
+}
+
+fn migrator_options(cfg: &PostgresConfig, login: &DbLogin) -> Result<PgConnectOptions> {
+    let mut options: PgConnectOptions = cfg.url.parse().context("invalid [postgres] url")?;
+    options = options
+        .username(&login.user)
+        .application_name("kizuna migrate");
+    if let Some(password) = &login.password {
+        options = options.password(password.expose());
+    }
+    Ok(options)
+}
+
+/// `kizuna migrate`: brings every module's schema up to date, as the
+/// migrator. Safe to run again, and on several nodes at once.
+///
+/// # Errors
+/// No migrator login configured, the database stays unreachable, or a
+/// migration fails.
+pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
+    let Some(login) = &cfg.migrator else {
+        bail!("[postgres] migrator_user is not set: migrations run as the schema owner");
+    };
+    let options = migrator_options(cfg, login)?;
+    let started = Instant::now();
+    let pool = loop {
+        match PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(Duration::from_secs(5))
+            .connect_with(options.clone())
+            .await
+        {
+            Ok(pool) => break pool,
+            Err(err) if started.elapsed() < MIGRATE_CONNECT_FOR => {
+                tracing::warn!(error = %err, "database not reachable yet; retrying");
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            Err(err) => {
+                return Err(err).context(format!("connecting as {}", login.user));
+            }
+        }
+    };
+    let pending = kizuna_module_identity::pending_migrations(&pool).await?;
+    kizuna_module_identity::migrate(&pool)
+        .await
+        .context("identity migrations")?;
+    tracing::info!(applied = ?pending, "identity schema up to date");
+    pool.close().await;
+    Ok(())
+}

@@ -20,7 +20,8 @@ pub use prost_types::Any;
 pub use v1::frame::Body;
 pub use v1::{
     ChannelHead, Command, Control, Device, Error, ErrorCode, Event, Frame, Heartbeat, Hello,
-    RateLimited, Reconnect, Reply, Resync, Scope, TraceContext, UpdateRequired, Welcome,
+    RateLimited, Reconnect, Reply, Resync, Scope, SignedOut, SignedOutReason, TraceContext,
+    UpdateRequired, Welcome,
 };
 
 /// The protocol major version this build speaks: 0 until the first tester

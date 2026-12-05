@@ -103,8 +103,8 @@ reads = ["KnownServers"]
 sends = []
 queries = []
 endpoints = ["infra.readiness", "identity.sign_in_config"]
-status = "mock"
-notes = "Mock: a list of known servers (name, address, 'Reachable · N ms' / 'Not reachable', identity host), Add server (must start with https://), Continue, 'Join with an invite'. Health is from mock::SERVERS today; /readyz is already live in Diagnostics (0.2)."
+status = "live"
+notes = "Slice 3.1: with a server configured, the picker shows it with its /readyz health and round trip ('Reachable · N ms') and the identity host from identity.sign_in_config; Add server lists and checks another address, but this build continues only with its own server for now (saying so). Without a server, the mock list (mock::SERVERS). Continue, 'Join with an invite'."
 
 [[item]]
 key = "Sign in"
@@ -113,8 +113,8 @@ reads = ["Session", "Profile"]
 sends = []
 queries = []
 endpoints = ["identity.sign_in_config", "identity.oidc_callback", "identity.exchange_token"]
-status = "mock"
-notes = "ZITADEL in the system browser (OIDC code + PKCE, loopback redirect, RFC 8252); kizuna session token to the keychain. Mock: the server, what happens, Sign in and Create an account; Developer → Sign-in outcome picks the browser's answer."
+status = "live"
+notes = "Slice 3.1: the identity server in the system browser (OIDC code + PKCE S256, state and nonce, loopback redirect on 127.0.0.1, RFC 8252); the ID token is exchanged for a kizuna session token, kept in the OS keychain. No identity-server branding in the app; its hosted pages carry Kizuna's. Without a server: the mock, where Developer → Sign-in outcome picks the browser's answer."
 
 [[item]]
 key = "Sign in › opens the identity server in the system browser; waiting"
@@ -123,8 +123,8 @@ reads = ["Session"]
 sends = []
 queries = []
 endpoints = ["identity.sign_in_config", "identity.oidc_callback"]
-status = "mock"
-notes = "Waiting state while the browser is open: Open browser again, Copy sign-in link, Cancel (Esc)."
+status = "live"
+notes = "Waiting state while the browser is open: Open browser again and Copy sign-in link use the real link (once the server said where), Cancel (Esc) stops listening. The browser gets a short Kizuna page when it comes back; 10 minutes to finish."
 
 [[item]]
 key = "Sign in › create an account (open sign-up, in the browser)"
@@ -133,8 +133,8 @@ reads = ["Session", "Profile"]
 sends = []
 queries = []
 endpoints = ["identity.sign_in_config", "identity.oidc_callback", "identity.exchange_token"]
-status = "mock"
-notes = "The same browser flow at ZITADEL's sign-up page (prompt=create): the person makes the account and its passkey or password there, comes back signed in, and the first exchange creates the principal. Same waiting, cancelled and failed states, worded for sign-up ('Copy sign-up link', 'Sign-up cancelled', 'Couldn't create your account')."
+status = "live"
+notes = "Live since 3.1 (open sign-up): the same browser flow at the identity server's sign-up page (prompt=create): the person makes the account and its passkey or password there, comes back signed in, and the first exchange creates the principal; then they choose their username. Same waiting, cancelled and failed states, worded for sign-up ('Copy sign-up link', 'Sign-up cancelled', 'Couldn't create your account')."
 
 [[item]]
 key = "Sign in › cancelled and failed states"
@@ -143,8 +143,18 @@ reads = ["Session"]
 sends = []
 queries = []
 endpoints = ["identity.oidc_callback", "identity.exchange_token"]
-status = "mock"
-notes = "Cancelled (here or in the browser), failed (identity server unreachable, expired, account turned off; live also state mismatch, server unreachable): reason, advice, Try again, Copy details with the error code. Cancelled offers Sign in and Create an account again."
+status = "live"
+notes = "Cancelled (here or in the browser), failed (identity server or server unreachable, expired, account turned off, refused: a token for another sign-in, or one the server won't accept): reason, advice, Try again, Copy details with the error code and, live, what went wrong. Cancelled offers Sign in and Create an account again."
+
+[[item]]
+key = "Sign in › choose your username (once, after the first sign-in)"
+slice = "3.1"
+reads = ["Profile"]
+sends = []
+queries = []
+endpoints = ["identity.confirm_username"]
+status = "live"
+notes = "Right after a new account's first sign-in: the field starts at the server's proposal (from the identity server's login name, made unique), checked as it is typed (3 to 32 of a-z 0-9 _ .; reserved names), then kept; taken says so. Fixed afterwards. Esc doesn't leave it (already signed in). Mock: proposes 'ada'; mei.chen, sam and kenji are taken."
 
 [[item]]
 key = "Join by invite"
@@ -1532,9 +1542,9 @@ slice = "3.1"
 reads = ["SessionToken", "Session"]
 sends = []
 queries = []
-endpoints = ["identity.exchange_token"]
-status = "mock"
-notes = "Mock: signed in unless --onboarding. Live: the session token from the OS keychain; expired or revoked goes to sign-in, never a stuck screen."
+endpoints = ["identity.exchange_token", "identity.me"]
+status = "live"
+notes = "Slice 3.1: the session token from the OS keychain (per build: 'Kizuna', 'Kizuna Dev') goes in the gateway Hello, and who it is is refreshed (identity.me); none kept opens at onboarding. Expired, revoked or a turned-off account: Control.SignedOut, the keychain entry is forgotten and the app opens at sign-in saying why, never a stuck screen. Mock: signed in unless --onboarding."
 
 [[extra]]
 key = "Launch: opens on the person's synced theme and layout (no flash of the wrong theme)"
@@ -1623,8 +1633,8 @@ reads = ["SessionToken", "Session"]
 sends = []
 queries = []
 endpoints = ["infra.gateway"]
-status = "mock"
-notes = ""
+status = "live"
+notes = "Slice 3.1: sessions last 90 days idle (extended as they're used) and a year at most; the device id is kept past signing out, so signing in again is the same device."
 
 [[extra]]
 key = "A revoked session is signed out at once and its cache wiped"

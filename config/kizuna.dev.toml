@@ -33,6 +33,9 @@ dir = "~/.kizuna/secrets/dev"
 url = "postgres://kizuna_app@db-dev.bitbound.app:443/kizuna_dev?sslmode=verify-full"
 password_secret = "KIZUNA_DB_APP_PASSWORD"
 min_major_version = 18
+# `kizuna migrate` logs in as the schema owner (same host and database).
+migrator_user = "kizuna_migrator"
+migrator_password_secret = "KIZUNA_DB_MIGRATOR_PASSWORD"
 
 # Local NATS with JetStream (`just nats`). To use the shared dev NATS instead:
 #   url = "wss://nats-dev.bitbound.app"

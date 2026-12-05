@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use kizuna_contract_envelope::v1::{control, reply};
 use kizuna_contract_envelope::{
-    Any, Body, Control, Error, ErrorCode, Heartbeat, Reconnect, Reply as WireReply, UpdateRequired,
-    Welcome, decode, encode, frame,
+    Any, Body, Control, Error, ErrorCode, Heartbeat, Reconnect, Reply as WireReply, SignedOut,
+    SignedOutReason as WireReason, UpdateRequired, Welcome, decode, encode, frame,
 };
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
@@ -84,6 +84,7 @@ fn welcome(heartbeat_ms: u32) -> Body {
         heartbeat_interval_ms: heartbeat_ms,
         session_id: vec![0xab, 0x01],
         resync: true,
+        principal_id: vec![],
     })
 }
 
@@ -144,8 +145,10 @@ async fn it_says_hello_then_answers_pings() {
         min_client_version: "0.1.0".to_owned(),
         heartbeat_interval: Duration::from_secs(25),
         session_id: "ab01".to_owned(),
+        principal_id: None,
     })));
     assert!(backend.status().is_connected());
+    assert!(hello.session_token.is_empty(), "signed out");
 
     let id = backend.send(Command::Ping, Instant::now());
     let command = read_command(&mut ws).await;
@@ -405,4 +408,91 @@ fn backoff_is_jittered_and_capped() {
     }
     let spread_out: std::collections::HashSet<_> = (0..20).map(|_| backoff(8)).collect();
     assert!(spread_out.len() > 1, "clients don't all come back at once");
+}
+
+async fn hello_token(ws: &mut Server) -> Vec<u8> {
+    let Body::Hello(hello) = read(ws).await else {
+        panic!("hello first")
+    };
+    hello.session_token
+}
+
+#[tokio::test]
+async fn a_session_goes_in_hello_and_signing_in_reconnects_with_it() {
+    let (base, mut conns) = gateway().await;
+    let mut backend =
+        LiveBackend::start_with(&base, "1.2.3", Some("kzs_first".to_owned())).unwrap();
+    let mut ws = accept(&mut conns).await;
+    assert_eq!(hello_token(&mut ws).await, b"kzs_first");
+    let mut signed_in = welcome(25_000);
+    if let Body::Welcome(w) = &mut signed_in {
+        w.principal_id = (1..=16).collect();
+    }
+    write(&mut ws, signed_in).await;
+    let seen = until(&mut backend, connected).await;
+    let Some(Event::Welcome(info)) = seen.iter().find(|e| matches!(e, Event::Welcome(_))) else {
+        panic!("welcome, saw {seen:?}")
+    };
+    assert_eq!(
+        info.principal_id.as_deref(),
+        Some("01020304-0506-0708-090a-0b0c0d0e0f10")
+    );
+
+    // A new session: the connection opens again with it.
+    backend.set_session(Some("kzs_second".to_owned()));
+    let mut ws = accept(&mut conns).await;
+    assert_eq!(hello_token(&mut ws).await, b"kzs_second");
+    write(&mut ws, welcome(25_000)).await;
+    until(&mut backend, connected).await;
+}
+
+#[tokio::test]
+async fn a_session_the_server_refuses_signs_out_and_reconnects_without_it() {
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start_with(&base, "1.2.3", Some("kzs_old".to_owned())).unwrap();
+    let mut ws = accept(&mut conns).await;
+    assert_eq!(hello_token(&mut ws).await, b"kzs_old");
+    write(
+        &mut ws,
+        Body::Control(Control {
+            action: Some(control::Action::SignedOut(SignedOut {
+                reason: WireReason::Expired.into(),
+            })),
+        }),
+    )
+    .await;
+    let seen = until(&mut backend, |e| matches!(e, Event::SignedOut(_))).await;
+    assert_eq!(
+        seen.last(),
+        Some(&Event::SignedOut(SignedOutReason::Expired))
+    );
+
+    // Straight back, signed out (ping only).
+    let mut ws = accept(&mut conns).await;
+    assert!(hello_token(&mut ws).await.is_empty());
+    write(&mut ws, welcome(25_000)).await;
+    until(&mut backend, connected).await;
+
+    // Revoked mid-session (3.3 pushes it): the same.
+    backend.set_session(Some("kzs_new".to_owned()));
+    let mut ws = accept(&mut conns).await;
+    assert_eq!(hello_token(&mut ws).await, b"kzs_new");
+    write(&mut ws, welcome(25_000)).await;
+    until(&mut backend, connected).await;
+    write(
+        &mut ws,
+        Body::Control(Control {
+            action: Some(control::Action::SignedOut(SignedOut {
+                reason: WireReason::Revoked.into(),
+            })),
+        }),
+    )
+    .await;
+    let seen = until(&mut backend, |e| matches!(e, Event::SignedOut(_))).await;
+    assert_eq!(
+        seen.last(),
+        Some(&Event::SignedOut(SignedOutReason::Revoked))
+    );
+    let mut ws = accept(&mut conns).await;
+    assert!(hello_token(&mut ws).await.is_empty());
 }

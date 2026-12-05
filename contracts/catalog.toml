@@ -680,7 +680,7 @@ slice = "3.1"
 changes = ["Session"]
 emits = ["identity.session_revoked"]
 idempotent = true
-notes = "Revokes this device's session; the local cache is wiped."
+notes = "Revokes this device's session (reason logout); its connections get Control.SignedOut; the local cache is wiped. 3.1: POST /v1/identity/sign-out (HTTP, with the session) until commands travel over the gateway."
 
 [[command]]
 name = "identity.revoke_session"
@@ -1937,19 +1937,32 @@ protocol = true
 name = "identity.sign_in_config"
 context = "identity"
 slice = "3.1"
-purpose = "unauthenticated: the server's ZITADEL issuer and OIDC public client id; the server picker shows the identity host from it, and the browser opens its sign-in or, with prompt=create, its sign-up page"
+purpose = "GET /v1/identity/sign-in-config, unauthenticated: the identity server's issuer, the OIDC public client id and scopes; the server picker shows the identity host from it, and the browser opens its sign-in or, with prompt=create, its sign-up page"
 
 [[endpoint]]
 name = "identity.oidc_callback"
 context = "identity"
 slice = "3.1"
-purpose = "loopback redirect target (http://localhost:<port>/callback): receives the authorization code and state from the browser"
+purpose = "the app's loopback redirect (http://127.0.0.1:<any port>/callback, RFC 8252): receives the authorization code and state from the browser, answers with a short Kizuna page"
 
 [[endpoint]]
 name = "identity.exchange_token"
 context = "identity"
 slice = "3.1"
-purpose = "trades the ZITADEL ID token (after the PKCE code exchange) and the device for a kizuna session token, kept in the OS keychain; a first sign-in (also right after sign-up) creates the principal from (issuer, subject)"
+purpose = "POST /v1/identity/exchange: trades the identity server's ID token (after the PKCE code exchange) and the device for a kizuna session token, kept in the OS keychain; a first sign-in (also right after sign-up) creates the principal from (issuer, subject) with a proposed username"
+
+[[endpoint]]
+name = "identity.confirm_username"
+context = "identity"
+slice = "3.1"
+purpose = "POST /v1/identity/username (session): keeps the @username, once, right after the first sign-in; then it's fixed (USERNAME_FIXED). Taken and reserved names say so"
+
+[[endpoint]]
+name = "identity.me"
+context = "identity"
+slice = "3.1"
+purpose = "GET /v1/identity/me (session): who the session is (principal id, username, whether it is confirmed, display name)"
+
 
 [[endpoint]]
 name = "directory.preview_invite"

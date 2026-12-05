@@ -1,0 +1,11 @@
+Window "Kizuna"
+  Label "Kizuna"
+  Label "Chat that respects your time"
+  Main "Choose your username"
+    Heading "Choose your username" · level 1
+    Label "It's how people find and mention you."
+    Label "Pick the name people use to mention you, like @sam. You can change your display name any time, but not this."
+    TextInput "Username" · focusable
+      TextRun "ada"
+    Label "3 to 32 characters: lowercase letters, digits, _ and ."
+    Button "Continue" · focusable

@@ -975,7 +975,15 @@ pub fn init(cx: &mut App) {
 /// (Developer → Network).
 pub fn init_with_server(server: Option<&str>, cx: &mut App) {
     kizuna_ui_kit::init(cx);
-    let live = server.and_then(|url| match kizuna_session::init_live(url, cx) {
+    // The session is kept in the OS keychain (slice 3.1); `KIZUNA_NO_KEYCHAIN`
+    // keeps it in memory instead (scripted runs that mustn't prompt).
+    let vault: std::sync::Arc<dyn kizuna_session::Vault> =
+        if std::env::var_os("KIZUNA_NO_KEYCHAIN").is_some() {
+            std::sync::Arc::new(kizuna_session::MemoryVault::default())
+        } else {
+            std::sync::Arc::new(kizuna_session::Keychain::for_this_build())
+        };
+    let live = server.and_then(|url| match kizuna_session::init_live(url, vault, cx) {
         Ok(session) => {
             log::info!("connecting to {url}");
             Some(session)
@@ -1141,11 +1149,17 @@ pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
     if prefs.is_none() {
         log::warn!("no home folder: pane sizes won't be saved");
     }
+    // Live (slice 3.1): signed in only if the keychain kept a session.
+    let session = kizuna_session::session(cx).filter(|s| s.read(cx).is_live());
+    let live = session.is_some();
+    let signed_in = signed_in
+        && session
+            .as_ref()
+            .is_none_or(|s| s.read(cx).account().is_some());
     let main = cx.open_window(options, move |window, cx| {
         cx.new(|cx| app_view::AppView::launching(prefs, signed_in, window, cx))
     })?;
     // A live connection says whether it accepts this build itself.
-    let live = kizuna_session::session(cx).is_some_and(|s| s.read(cx).is_live());
     if !live {
         check_version(main, cx);
     }

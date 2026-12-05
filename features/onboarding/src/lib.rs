@@ -1,27 +1,34 @@
-//! Onboarding (slices 1.10, 3.1, 3.2; mock): the screens before the shell.
+//! Onboarding (slices 1.10, 3.1, 3.2): the screens before the shell.
 //!
 //! 1. **Server picker:** the app's name, the servers it knows (with whether
 //!    each answers), and a field to add one.
 //! 2. **Sign in** ([`sign_in`]): "Sign in" opens the server's identity
-//!    server (ZITADEL, ADR 027) in the system browser, where people use their
+//!    server (ADR 027) in the system browser, where people use their
 //!    passkey or password; "Create an account" opens its sign-up page (open
 //!    sign-up). Kizuna never sees a password. While the browser is out the
 //!    screen waits (open it again, copy the link, cancel); it can come back
 //!    cancelled or failed, with what to do next.
-//! 3. **Join by invite** ([`join`]): an invite link or code, a preview of
+//! 3. **Choose your username** ([`username`]): once, right after a new
+//!    account's first sign-in; then it's fixed.
+//! 4. **Join by invite** ([`join`]): an invite link or code, a preview of
 //!    the workspace, then sign in or create an account (the same browser
 //!    flow), and the workspace opens.
-//! 4. **First run:** create a workspace or join one with an invite.
+//! 5. **First run:** create a workspace or join one with an invite.
 //!
 //! All keyboard: Tab between controls, Enter submits, Esc goes back a step
 //! (or cancels a sign-in that is waiting). Screen readers hear every change
 //! of state (a live region, like the status bar's connection news).
 //!
-//! Mock only: no browser opens and no account exists anywhere. What the
-//! browser "does" is picked under Developer → Sign-in outcome
-//! ([`set_sign_in_outcome`]); the join screen's hint lists the mock invite
-//! codes. Fake auth never touches real data.
+//! Live (the app has a server, [`kizuna_session::Session::is_live`]): the
+//! picker shows that server, signing in opens the real browser flow and the
+//! session is kept in the keychain. Otherwise it's the mock: no browser
+//! opens and no account exists anywhere. What the browser "does" is picked
+//! under Developer → Sign-in outcome ([`set_sign_in_outcome`]); the join
+//! screen's hint lists the mock invite codes. Fake auth never touches real
+//! data. Joining and the first run are mock until slice 3.2.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use gpui::{
@@ -44,8 +51,10 @@ use kizuna_ui_kit::{
 };
 
 pub mod join;
+mod live;
 mod mock_invites;
 pub mod sign_in;
+pub mod username;
 
 pub use join::JoinPhase;
 pub use sign_in::{
@@ -53,7 +62,7 @@ pub use sign_in::{
 };
 
 /// The onboarding screens, in the inventory's order.
-pub const SCREENS: [ScreenInfo; 4] = [
+pub const SCREENS: [ScreenInfo; 5] = [
     ScreenInfo {
         id: "onboarding.server-picker",
         name: "Server picker",
@@ -74,6 +83,14 @@ pub const SCREENS: [ScreenInfo; 4] = [
             "Sign in › cancelled and failed states",
         ],
         path: "Server picker → Continue (Developer → Sign-in outcome picks what the browser does)",
+    },
+    ScreenInfo {
+        id: "onboarding.username",
+        name: "Choose your username",
+        area: "Onboarding",
+        place: Place::Window,
+        covers: &["Sign in › choose your username (once, after the first sign-in)"],
+        path: "Sign in → Create an account (the browser comes back with a new account)",
     },
     ScreenInfo {
         id: "onboarding.join",
@@ -102,12 +119,20 @@ pub const SCREENS: [ScreenInfo; 4] = [
 pub enum Step {
     ServerPicker,
     SignIn,
+    /// Right after a new account's first sign-in.
+    Username,
     Join,
     FirstRun,
 }
 
 impl Step {
-    pub const ALL: [Self; 4] = [Self::ServerPicker, Self::SignIn, Self::Join, Self::FirstRun];
+    pub const ALL: [Self; 5] = [
+        Self::ServerPicker,
+        Self::SignIn,
+        Self::Username,
+        Self::Join,
+        Self::FirstRun,
+    ];
 
     /// This step's entry in [`SCREENS`].
     #[must_use]
@@ -115,6 +140,7 @@ impl Step {
         let id = match self {
             Self::ServerPicker => "onboarding.server-picker",
             Self::SignIn => "onboarding.sign-in",
+            Self::Username => "onboarding.username",
             Self::Join => "onboarding.join",
             Self::FirstRun => "onboarding.first-run",
         };
@@ -170,6 +196,10 @@ const COPIED_FOR: Duration = Duration::from_secs(2);
 
 pub struct Onboarding {
     step: Step,
+    /// The app's server and session, when it has one (else the mock).
+    live: Option<(Entity<kizuna_session::Session>, String)>,
+    /// Live server checks (health, where it signs in).
+    _checks: Vec<Task<()>>,
     /// Opened from the shell's rail to add a workspace (Esc cancels).
     adding: bool,
     /// Focus the step's first control once it is drawn.
@@ -204,6 +234,22 @@ pub struct Onboarding {
     copy_details: FocusHandle,
     /// The browser's answer, on its way (dropped: never comes).
     _waiting: Option<Task<()>>,
+    /// Live: stops the wait for the browser (set on cancel).
+    cancel: Option<Arc<AtomicBool>>,
+    /// Live: the sign-in link, once the server said where.
+    link: Option<String>,
+    /// What went wrong, for "Copy details" (live).
+    failure_detail: Option<String>,
+    /// Why the person is signing in again (the server ended their session).
+    notice: Option<SharedString>,
+    // username
+    username: Entity<TextEditor>,
+    confirm_username: FocusHandle,
+    /// Waiting for the server to keep the username.
+    saving_username: bool,
+    _saving: Option<Task<()>>,
+    /// The invite to join once the username is chosen.
+    then_join: Option<&'static mock_invites::Invite>,
     // join by invite
     join: JoinPhase,
     /// The invite being looked at or accepted.
@@ -285,15 +331,25 @@ impl Onboarding {
     /// Onboarding at `step` (the screen list and snapshots open each one).
     pub fn at(step: Step, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
-        let servers: Vec<ServerRow> = mock::SERVERS
-            .iter()
-            .map(|s| ServerRow {
-                name: s.name.into(),
-                url: s.url.into(),
-                identity: s.identity.into(),
-                health: Some(s.health),
-            })
-            .collect();
+        let live = live::session(cx);
+        let servers: Vec<ServerRow> = match &live {
+            // Live: the server this build connects to; checked below.
+            Some((_, base)) => vec![ServerRow {
+                name: host_of_url(base).into(),
+                url: base.clone().into(),
+                identity: SharedString::default(),
+                health: None,
+            }],
+            None => mock::SERVERS
+                .iter()
+                .map(|s| ServerRow {
+                    name: s.name.into(),
+                    url: s.url.into(),
+                    identity: s.identity.into(),
+                    health: Some(s.health),
+                })
+                .collect(),
+        };
         let mut server_list =
             RovingList::new(servers.iter().map(|s| s.name.clone()).collect(), false, cx);
         let server = 0;
@@ -312,6 +368,7 @@ impl Onboarding {
             TextEditor::single_line("Invite link or code", cx)
                 .placeholder("https://chat.example.org/invite/8XK2-PQ7M")
         });
+        let username = field(cx, |cx| TextEditor::single_line("Username", cx));
 
         let mut subscriptions = Vec::new();
         let mut on_submit =
@@ -328,6 +385,15 @@ impl Onboarding {
         on_submit(&add_server, Self::add_server);
         on_submit(&workspace_name, Self::create_workspace);
         on_submit(&invite, Self::join_workspace);
+        // The username is checked as it is typed.
+        subscriptions.push(cx.subscribe_in(
+            &username,
+            window,
+            |view, _, event: &TextEditorEvent, window, cx| match event {
+                TextEditorEvent::Submit => view.confirm_username(window, cx),
+                TextEditorEvent::Changed => view.check_username_as_typed(cx),
+            },
+        ));
         // The invite code is checked as it is typed.
         subscriptions.push(cx.subscribe_in(
             &invite_code,
@@ -340,8 +406,10 @@ impl Onboarding {
         subscriptions.push(kizuna_ui_kit::theme::follow_system_appearance(window, cx));
         subscriptions.push(a11y::follow(window, cx));
 
-        Self {
+        let mut view = Self {
             step,
+            live,
+            _checks: Vec::new(),
             adding: false,
             enter: true,
             root: cx.focus_handle(),
@@ -368,6 +436,15 @@ impl Onboarding {
             try_again: stop(cx),
             copy_details: stop(cx),
             _waiting: None,
+            cancel: None,
+            link: None,
+            failure_detail: None,
+            notice: None,
+            username,
+            confirm_username: stop(cx),
+            saving_username: false,
+            _saving: None,
+            then_join: None,
             join: JoinPhase::Enter,
             joining: None,
             join_from: Step::SignIn,
@@ -383,6 +460,58 @@ impl Onboarding {
             invite,
             join_button: stop(cx),
             _subscriptions: subscriptions,
+        };
+        if view.live.is_some() {
+            view.check_server(0, cx);
+        }
+        view.propose_mock_username(cx);
+        view
+    }
+
+    /// Mock: the username step opened directly (the screen list) starts at
+    /// the mock proposal, as it would after signing up.
+    fn propose_mock_username(&mut self, cx: &mut Context<Self>) {
+        if self.step == Step::Username && self.live.is_none() {
+            self.propose_username(mock_invites::PROPOSED_USERNAME, cx);
+        }
+    }
+
+    /// Live: whether server `i` answers, and where its people sign in.
+    fn check_server(&mut self, i: usize, cx: &mut Context<Self>) {
+        let base = self.servers[i].url.to_string();
+        self._checks.push(cx.spawn(async move |this, cx| {
+            let (rtt, identity) = cx
+                .background_executor()
+                .spawn(async move { (live::round_trip_ms(&base), live::identity_host(&base)) })
+                .await;
+            this.update(cx, |view, cx| {
+                if let Some(row) = view.servers.get_mut(i) {
+                    row.health = Some(
+                        rtt.map_or(Health::Unreachable, |rtt_ms| Health::Reachable { rtt_ms }),
+                    );
+                    if let Some(identity) = identity {
+                        row.identity = identity.into();
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// Where the current server's people sign in, as people read it.
+    fn identity_name(&self) -> String {
+        match self.current_server().identity.as_ref() {
+            "" => "your server's sign-in page".to_owned(),
+            host => host.to_owned(),
+        }
+    }
+
+    /// The current server signs in at `identity` (live: learned on the way).
+    fn set_identity(&mut self, identity: SharedString) {
+        let server = self.server;
+        if let Some(row) = self.servers.get_mut(server) {
+            row.identity = identity;
         }
     }
 
@@ -419,15 +548,39 @@ impl Onboarding {
             };
             self.reset_join(cx);
         }
+        self.stop_waiting();
+        if step != Step::Username {
+            self.then_join = None;
+            self.saving_username = false;
+            self._saving = None;
+        }
         self.step = step;
         self.enter = true;
         self.server_error = None;
         self.sign_in = SignInPhase::Ready;
         self.flow = BrowserFlow::SignIn;
         self.pending_invite = None;
-        self._waiting = None;
+        self.link = None;
+        self.failure_detail = None;
+        self.notice = None;
         self.copied = None;
+        self.propose_mock_username(cx);
         cx.notify();
+    }
+
+    /// The server ended the session (`why`, in plain words): shown on the
+    /// sign-in screen and said at once.
+    pub fn session_ended(&mut self, why: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let why = why.into();
+        self.announce(why.clone(), true);
+        self.notice = Some(why);
+        cx.notify();
+    }
+
+    /// Why signing in again, if the server ended the session.
+    #[must_use]
+    pub fn notice(&self) -> Option<SharedString> {
+        self.notice.clone()
     }
 
     /// Says `text` to screen readers (`urgent`: at once).
@@ -473,6 +626,7 @@ impl Onboarding {
         match self.step {
             Step::ServerPicker => self.server_list.handle(self.server_list.active()),
             Step::SignIn => self.sign_in_first_control(),
+            Step::Username => self.username.read(cx).focus_handle().clone(),
             Step::Join => self.join_first_control(cx),
             Step::FirstRun => self.workspace_name.read(cx).focus_handle().clone(),
         }
@@ -499,9 +653,16 @@ impl Onboarding {
         self.servers.push(ServerRow {
             name: host.to_owned().into(),
             url: url.clone().into(),
-            identity: format!("idm.{host}").into(),
+            identity: if self.live.is_some() {
+                SharedString::default()
+            } else {
+                format!("idm.{host}").into()
+            },
             health: None,
         });
+        if self.live.is_some() {
+            self.check_server(self.servers.len() - 1, cx);
+        }
         self.server_list = RovingList::new(
             self.servers.iter().map(|s| s.name.clone()).collect(),
             false,
@@ -517,6 +678,18 @@ impl Onboarding {
     /// Whether the chosen server answers; says why not if it doesn't.
     fn server_ok(&mut self, cx: &mut Context<Self>) -> bool {
         let row = &self.servers[self.server];
+        if let Some((_, base)) = &self.live
+            && row.url.as_ref() != base.as_str()
+        {
+            self.server_error = Some(
+                format!(
+                    "This version of Kizuna connects to {base} only, for now. Pick it to continue."
+                )
+                .into(),
+            );
+            cx.notify();
+            return false;
+        }
         if row.health == Some(Health::Unreachable) {
             self.server_error = Some(
                 format!(
@@ -593,6 +766,8 @@ impl Onboarding {
                 Some(invite) => self.back_to_invite(invite, cx),
                 None => self.go(Step::ServerPicker, window, cx),
             },
+            // Signed in already: the username is chosen before going on.
+            Step::Username => {}
             Step::Join => self.join_back(window, cx),
             Step::FirstRun => self.go(Step::SignIn, window, cx),
         }
@@ -775,6 +950,10 @@ impl Onboarding {
                 "Kizuna runs on your team's own server.".into(),
             ),
             Step::SignIn => return self.sign_in_titles(),
+            Step::Username => (
+                "Choose your username",
+                "It's how people find and mention you.".into(),
+            ),
             Step::Join => return self.join_titles(),
             Step::FirstRun if self.adding => (
                 "Add a workspace",
@@ -802,6 +981,7 @@ impl Render for Onboarding {
         let body = match self.step {
             Step::ServerPicker => self.server_picker(&theme, cx).into_any_element(),
             Step::SignIn => self.sign_in_screen(&theme, cx).into_any_element(),
+            Step::Username => self.username_screen(&theme, cx).into_any_element(),
             Step::Join => self.join_screen(&theme, cx).into_any_element(),
             Step::FirstRun => self.first_run(&theme, cx).into_any_element(),
         };
@@ -889,6 +1069,19 @@ impl Render for Onboarding {
             )
             .child(card)
     }
+}
+
+impl Drop for Onboarding {
+    fn drop(&mut self) {
+        // A live sign-in still waiting for the browser stops listening.
+        self.stop_waiting();
+    }
+}
+
+/// `https://chat.example.org:8443/x` → `chat.example.org`.
+fn host_of_url(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', ':']).next().unwrap_or(rest).to_owned()
 }
 
 /// Sets the state every screen shows (re-exported for the app's menus).

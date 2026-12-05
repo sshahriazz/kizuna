@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
 kizuna-ui-kit.workspace = true
 

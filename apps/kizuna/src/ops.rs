@@ -150,11 +150,12 @@ pub fn render_sessions(sessions: &[SessionInfo]) -> String {
     for s in sessions {
         let _ = writeln!(
             out,
-            "  {}  {:<15} {:<12} {:<8} open {}",
+            "  {}  {:<15} {:<12} {:<8} {:<36} open {}",
             s.id,
             s.ip,
             s.client_version,
             s.platform,
+            s.principal.as_deref().unwrap_or("signed out"),
             duration(s.age_ms)
         );
     }
@@ -428,7 +429,7 @@ breaker open (dependency failing; calls fail fast): nats
         let kernel = kizuna_kernel::Kernel::start();
         let sessions = Sessions::default();
         let (registered, mut closed) =
-            sessions.register("203.0.113.9".parse().unwrap(), "0.1.0", "macos");
+            sessions.register("203.0.113.9".parse().unwrap(), "0.1.0", "macos", None);
         let app = router(kernel.tree().clone(), sessions.clone());
         let peer = ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000)));
         let call = |method: &str, path: String| {

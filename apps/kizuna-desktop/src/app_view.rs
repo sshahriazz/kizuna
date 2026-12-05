@@ -13,6 +13,11 @@
 //! Adding a workspace from the rail shows onboarding's "create or join"
 //! screen in place of the shell (a page): done adds it, Esc goes back.
 //!
+//! Live (slice 3.1): the app starts signed in when the keychain kept a
+//! session for its server, else at onboarding. When the server ends the
+//! session (expired, signed out elsewhere, account turned off) the window
+//! goes back to sign-in and says why; Sign out ends it here and there.
+//!
 //! Mock: the app starts signed in (as the made-up Ada Okafor) so the shell
 //! is one keystroke away; `--onboarding` starts signed out.
 
@@ -22,7 +27,7 @@ use gpui::{
 };
 use kizuna_client_core::prefs::Prefs;
 use kizuna_feature_onboarding::{Onboarding, OnboardingEvent, Step};
-use kizuna_session::{Network, SessionEvent, Simulation, Status};
+use kizuna_session::{Network, SessionEvent, SignedOutReason, Simulation, Status};
 use kizuna_ui_kit::focus::FocusReturn;
 
 #[cfg(feature = "dev-tools")]
@@ -110,15 +115,16 @@ impl AppView {
             cx.subscribe_in(
                 &session,
                 window,
-                |app, _, event: &SessionEvent, window, cx| {
-                    if let SessionEvent::UpdateRequired {
+                |app, _, event: &SessionEvent, window, cx| match event {
+                    SessionEvent::UpdateRequired {
                         min_client_version,
                         release_url,
-                    } = event
-                    {
+                    } => {
                         let notice = UpdateNotice::required(min_client_version, release_url);
                         app.require_update(notice, window, cx);
                     }
+                    SessionEvent::SignedOut(reason) => app.session_ended(*reason, window, cx),
+                    _ => {}
                 },
             )
         });
@@ -431,7 +437,13 @@ impl AppView {
                 &shell,
                 window,
                 |view, _, event: &ShellEvent, window, cx| match event {
-                    ShellEvent::SignOut => view.show_onboarding(Step::ServerPicker, window, cx),
+                    ShellEvent::SignOut => {
+                        // Live: forgets the session here and ends it at the server.
+                        if let Some(session) = kizuna_session::session(cx) {
+                            session.update(cx, |s, cx| s.sign_out(cx));
+                        }
+                        view.show_onboarding(Step::ServerPicker, window, cx);
+                    }
                     ShellEvent::AddWorkspace => view.add_workspace(window, cx),
                     ShellEvent::GoToScreen => {
                         #[cfg(feature = "dev-tools")]
@@ -509,6 +521,29 @@ impl AppView {
         self.stage = stage;
         self._stage_events = Some(events);
         cx.notify();
+    }
+
+    /// The server ended the session: back to sign-in, saying why (also
+    /// while launching: it opens there instead of the shell).
+    pub fn session_ended(
+        &mut self,
+        reason: SignedOutReason,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.update.is_some() {
+            return;
+        }
+        if let Some(launch) = &mut self.launch {
+            launch.signed_in = false;
+            if !launch.view.read(cx).reached(LaunchStep::Workspaces) {
+                self.launch_workspaces(window, cx);
+            }
+        }
+        self.show_onboarding(Step::SignIn, window, cx);
+        if let Stage::Onboarding(view) = &self.stage {
+            view.update(cx, |v, cx| v.session_ended(signed_out_text(reason), cx));
+        }
     }
 
     /// The shell (signed in).
@@ -667,5 +702,20 @@ impl Render for AppView {
         root.child(content)
             .children(self.launch.as_ref().map(|l| l.view.clone()))
             .children(self.picker.render())
+    }
+}
+
+/// Why the person has to sign in again, in plain words.
+#[must_use]
+pub fn signed_out_text(reason: SignedOutReason) -> &'static str {
+    match reason {
+        SignedOutReason::Expired => {
+            "You were signed out because your session expired. Sign in again."
+        }
+        SignedOutReason::Revoked => "You were signed out from another device. Sign in again.",
+        SignedOutReason::AccountDisabled => {
+            "Your account is turned off. Ask a workspace admin to turn it back on."
+        }
+        SignedOutReason::Unknown => "Your session ended. Sign in again.",
     }
 }

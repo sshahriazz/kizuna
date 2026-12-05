@@ -120,7 +120,10 @@ impl Backend for HybridBackend {
                     }
                     out.push(Event::Status(status));
                 }
-                other @ (Event::Welcome(_) | Event::UpdateRequired { .. }) => out.push(other),
+                other
+                @ (Event::Welcome(_) | Event::UpdateRequired { .. } | Event::SignedOut(_)) => {
+                    out.push(other)
+                }
             }
         }
         for event in self.mock.poll(now) {
@@ -136,7 +139,10 @@ impl Backend for HybridBackend {
                     }
                 }
                 // The connection is the live one's.
-                Event::Status(_) | Event::Welcome(_) | Event::UpdateRequired { .. } => {}
+                Event::Status(_)
+                | Event::Welcome(_)
+                | Event::UpdateRequired { .. }
+                | Event::SignedOut(_) => {}
             }
         }
         out
@@ -155,6 +161,10 @@ impl Backend for HybridBackend {
             Simulation::RateLimit => self.mock.simulate(simulation, now),
             Simulation::Network(_) | Simulation::RestartServer => false,
         }
+    }
+
+    fn set_session(&mut self, token: Option<String>) {
+        self.live.set_session(token);
     }
 
     fn retry_now(&mut self, now: Instant) {

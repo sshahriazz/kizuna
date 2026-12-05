@@ -13,14 +13,16 @@ use uuid::Uuid;
 
 use super::metrics;
 
-/// What operators see of one session (no tokens; sessions are anonymous
-/// until sign-in, slice 3.1).
+/// What operators see of one session (never its token).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionInfo {
     pub id: String,
     pub ip: String,
     pub client_version: String,
     pub platform: String,
+    /// The person signed in on it; none for a signed-out app (ping only).
+    #[serde(default)]
+    pub principal: Option<String>,
     /// Unix time in milliseconds when it opened.
     pub opened_unix_ms: u64,
     pub age_ms: u64,
@@ -30,6 +32,7 @@ struct Entry {
     ip: IpAddr,
     client_version: String,
     platform: String,
+    principal: Option<Uuid>,
     opened_unix_ms: u64,
     opened: Instant,
     close: Option<oneshot::Sender<()>>,
@@ -97,6 +100,7 @@ impl Sessions {
         ip: IpAddr,
         client_version: &str,
         platform: &str,
+        principal: Option<Uuid>,
     ) -> (Registered, oneshot::Receiver<()>) {
         let id = Uuid::now_v7();
         let (close, closed) = oneshot::channel();
@@ -110,6 +114,7 @@ impl Sessions {
                 ip,
                 client_version: client_version.to_owned(),
                 platform: platform.to_owned(),
+                principal,
                 opened_unix_ms,
                 opened: Instant::now(),
                 close: Some(close),
@@ -139,6 +144,7 @@ impl Sessions {
                 ip: e.ip.to_string(),
                 client_version: e.client_version.clone(),
                 platform: e.platform.clone(),
+                principal: e.principal.map(|p| p.to_string()),
                 opened_unix_ms: e.opened_unix_ms,
                 age_ms: u64::try_from(e.opened.elapsed().as_millis()).unwrap_or(u64::MAX),
             })
@@ -168,9 +174,9 @@ mod tests {
         let sessions = Sessions::default();
         let a: IpAddr = "203.0.113.1".parse().unwrap();
         let b: IpAddr = "203.0.113.2".parse().unwrap();
-        let (one, _rx1) = sessions.register(a, "0.1.0", "macos");
-        let (two, _rx2) = sessions.register(a, "0.1.0", "linux");
-        let (three, _rx3) = sessions.register(b, "0.1.0", "windows");
+        let (one, _rx1) = sessions.register(a, "0.1.0", "macos", None);
+        let (two, _rx2) = sessions.register(a, "0.1.0", "linux", None);
+        let (three, _rx3) = sessions.register(b, "0.1.0", "windows", None);
         assert_eq!(
             (
                 sessions.len(),
@@ -199,7 +205,8 @@ mod tests {
     #[test]
     fn closing_signals_the_session_once() {
         let sessions = Sessions::default();
-        let (reg, mut closed) = sessions.register("127.0.0.1".parse().unwrap(), "0.1.0", "macos");
+        let (reg, mut closed) =
+            sessions.register("127.0.0.1".parse().unwrap(), "0.1.0", "macos", None);
         assert!(closed.try_recv().is_err());
         assert!(sessions.close(reg.id()));
         assert!(closed.try_recv().is_ok());

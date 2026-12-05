@@ -1,4 +1,11 @@
-//! Mock invites for the join screen (example data, never real).
+//! Mock invites for the join screen, and the mock username step's names
+//! (example data, never real).
+
+/// What the mock server proposes as a new account's username.
+pub const PROPOSED_USERNAME: &str = "ada";
+
+/// Usernames someone already has (mock): choosing one says it's taken.
+pub const TAKEN_USERNAMES: [&str; 3] = ["mei.chen", "sam", "kenji"];
 
 /// Why an invite can't be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

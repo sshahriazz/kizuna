@@ -116,7 +116,7 @@ fn try_handshake(
     let (mut ws, _) = tungstenite::client::client_with_config(url.as_str(), stream, Some(config))
         .map_err(|e| Handshake::Failed(handshake_error(&e)))?;
 
-    ws.send(Message::Binary(encode(&hello(client_version)).into()))
+    ws.send(Message::Binary(encode(&hello(client_version, None)).into()))
         .map_err(|e| Handshake::Failed(short(&e.to_string())))?;
 
     let answer = loop {
@@ -231,10 +231,14 @@ pub(crate) fn endpoint(url: &str) -> Result<(String, u16, bool), String> {
     Ok((host, port, secure))
 }
 
-/// What this build tells the server about itself.
-pub(crate) fn hello(client_version: &str) -> kizuna_contract_envelope::Frame {
+/// What this build tells the server about itself, and who is signed in.
+pub(crate) fn hello(
+    client_version: &str,
+    session_token: Option<&str>,
+) -> kizuna_contract_envelope::Frame {
     frame(Body::Hello(Hello {
         client_version: client_version.to_owned(),
+        session_token: session_token.unwrap_or_default().as_bytes().to_vec(),
         device: Some(Device {
             platform: std::env::consts::OS.to_owned(),
             os_version: String::new(),

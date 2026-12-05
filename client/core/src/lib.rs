@@ -7,7 +7,9 @@
 //! trait and the simulated server, `MockBackend`); slice 2.2 adds the
 //! [`gateway`] version handshake; slice 2.3 the [`live_backend`] (the real
 //! connection) and `HybridBackend` (it, with the mock answering what the
-//! server can't yet). Later phases add the sync engine and local store
+//! server can't yet); slice 3.1 [`sign_in`] (the browser sign-in with
+//! PKCE) and the [`vault`] (the session in the OS keychain). Later phases
+//! add the sync engine and local store
 //! (docs/02-ARCHITECTURE.md §15).
 
 pub mod backend;
@@ -19,3 +21,5 @@ pub mod mock;
 mod mock_backend;
 pub mod prefs;
 pub mod rules;
+pub mod sign_in;
+pub mod vault;

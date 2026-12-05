@@ -245,3 +245,48 @@ fn it_is_a_screen_and_can_be_replayed(cx: &mut TestAppContext) {
     assert!(screen(&view, cx).is_none());
     assert!(view.read_with(cx, |v, _| v.shell_view().is_some()));
 }
+
+/// The server ends the session while the app is still connecting (slice
+/// 3.1: the kept session was revoked): it opens at sign-in, saying why,
+/// instead of the shell.
+#[gpui::test]
+fn a_session_ended_while_launching_opens_at_sign_in(cx: &mut TestAppContext) {
+    let (view, cx) = launching(cx, true, Outcome::Stuck);
+    view.update_in(cx, |v, window, cx| {
+        v.session_ended(kizuna_session::SignedOutReason::Revoked, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |v, _| v.shell_view().is_none()));
+    let onboarding = view
+        .read_with(cx, |v, _| v.onboarding_view())
+        .expect("onboarding");
+    let (step, notice) = onboarding.read_with(cx, |o, _| (o.step(), o.notice()));
+    assert_eq!(step, kizuna_feature_onboarding::Step::SignIn);
+    assert_eq!(
+        notice.as_deref(),
+        Some("You were signed out from another device. Sign in again.")
+    );
+    wait(cx, INTRO + TAILS + EXIT);
+    assert!(screen(&view, cx).is_none(), "and it hands over");
+}
+
+/// From the shell: back to sign-in, saying why, at once.
+#[gpui::test]
+fn a_session_ended_in_the_shell_goes_back_to_sign_in(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (view, cx) = cx.add_window_view(|window, cx| AppView::new(None, true, window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |v, window, cx| {
+        v.session_ended(kizuna_session::SignedOutReason::Expired, window, cx);
+    });
+    cx.run_until_parked();
+    let onboarding = view
+        .read_with(cx, |v, _| v.onboarding_view())
+        .expect("onboarding");
+    let (notice, heard) = onboarding.read_with(cx, |o, _| (o.notice(), o.announcement()));
+    assert_eq!(notice, heard, "shown and said");
+    assert!(notice.is_some_and(|n| n.contains("expired")));
+}

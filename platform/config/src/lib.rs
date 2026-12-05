@@ -195,6 +195,17 @@ pub struct PostgresConfig {
     pub password: Option<Secret>,
     /// Minimum PostgreSQL major version the server accepts (docs/03-DATABASE-DESIGN.md §6.1).
     pub min_major_version: u32,
+    /// The schema owner `kizuna migrate` logs in as (`migrator_user`,
+    /// `migrator_password_secret`); same host and database as `url`. Never
+    /// used by `kizuna serve`.
+    pub migrator: Option<DbLogin>,
+}
+
+/// Another role on the same database.
+#[derive(Debug, Clone)]
+pub struct DbLogin {
+    pub user: String,
+    pub password: Option<Secret>,
 }
 
 #[derive(Debug, Clone)]
@@ -477,6 +488,8 @@ struct RawSecrets {
 struct RawPostgres {
     url: String,
     password_secret: Option<String>,
+    migrator_user: Option<String>,
+    migrator_password_secret: Option<String>,
     #[serde(default = "default_pg_major")]
     min_major_version: u32,
 }
@@ -808,6 +821,17 @@ impl Config {
             .as_deref()
             .map(|n| secrets.get(n))
             .transpose()?;
+        let migrator = match (
+            raw.postgres.migrator_user.as_deref().map(str::trim),
+            raw.postgres.migrator_password_secret.as_deref(),
+        ) {
+            (Some(user), secret) if !user.is_empty() => Some(DbLogin {
+                user: user.to_owned(),
+                password: secret.map(|n| secrets.get(n)).transpose()?,
+            }),
+            (None, None) => None,
+            _ => bail!("[postgres] migrator_password_secret needs migrator_user"),
+        };
         let nats_password = raw
             .nats
             .password_secret
@@ -910,6 +934,7 @@ impl Config {
                 url: raw.postgres.url,
                 password: postgres_password,
                 min_major_version: raw.postgres.min_major_version,
+                migrator,
             },
             nats: NatsConfig {
                 url: raw.nats.url,
@@ -1390,6 +1415,36 @@ mod tests {
         assert_eq!(c.postgres.password.as_ref().map(Secret::expose), Some("sk"));
         let inline = SAMPLE.replace("postgres://localhost/", "postgres://a:b@localhost/");
         assert!(Config::from_str_with(&inline, &secrets()).is_err());
+    }
+
+    #[test]
+    fn the_migrator_login_is_optional_and_needs_a_user() {
+        assert!(
+            Config::from_str_with(SAMPLE, &secrets())
+                .unwrap()
+                .postgres
+                .migrator
+                .is_none()
+        );
+        let url = "url = \"postgres://localhost/kizuna_test\"";
+        let with = SAMPLE.replace(
+            url,
+            &format!("{url}\nmigrator_user = \"kizuna_migrator\"\nmigrator_password_secret = \"TEST_S3_SK\""),
+        );
+        let m = Config::from_str_with(&with, &secrets())
+            .unwrap()
+            .postgres
+            .migrator
+            .unwrap();
+        assert_eq!(
+            (m.user.as_str(), m.password.as_ref().map(Secret::expose)),
+            ("kizuna_migrator", Some("sk"))
+        );
+        let orphan = SAMPLE.replace(
+            url,
+            &format!("{url}\nmigrator_password_secret = \"TEST_S3_SK\""),
+        );
+        assert!(Config::from_str_with(&orphan, &secrets()).is_err());
     }
 
     #[test]

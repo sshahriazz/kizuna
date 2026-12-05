@@ -25,6 +25,12 @@
 //!   the "Slow down" countdown ([`Session::slow_down`]).
 //! - **A build too old** for the server hears [`SessionEvent::UpdateRequired`]
 //!   (the app shows its update screen).
+//! - **Who is signed in** (live, slice 3.1): the session kept in the OS
+//!   keychain is restored before the connection opens ([`init_live`]);
+//!   [`Session::sign_in_as`] keeps a new one and reconnects with it;
+//!   [`Session::sign_out`] forgets it here and ends it at the server. A
+//!   session the server no longer takes brings [`SessionEvent::SignedOut`]
+//!   (the app asks to sign in again).
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
@@ -32,9 +38,11 @@ use std::time::{Duration, Instant};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::{
     Backend, BackendError, Command, CommandId, Event, HybridBackend, LiveBackend, MockBackend,
-    Network, Reply, ServerInfo, Simulation, Status,
+    Network, Reply, ServerInfo, SignedOutReason, Simulation, Status,
 };
+pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
 use kizuna_ui_kit::screen::{self, ScreenState};
+use std::sync::Arc;
 
 /// What views hear from the session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +61,9 @@ pub enum SessionEvent {
         min_client_version: String,
         release_url: String,
     },
+    /// The server no longer takes the session (expired, revoked, the
+    /// account turned off): it is forgotten; sign in again.
+    SignedOut(SignedOutReason),
 }
 
 /// Something screen readers should hear now.
@@ -92,6 +103,12 @@ pub struct Session {
     slow_until: Option<Instant>,
     /// Redraws the "Slow down" countdown each second.
     slow_ticker: Option<Task<()>>,
+    /// The server's address (live).
+    base_url: Option<String>,
+    /// Where the session is kept (live).
+    vault: Option<Arc<dyn Vault>>,
+    /// Who is signed in (live).
+    account: Option<StoredSession>,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -117,11 +134,61 @@ pub fn init(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
 ///
 /// # Errors
 /// `base_url` is not a server address, or the connection can't start.
-pub fn init_live(base_url: &str, cx: &mut App) -> Result<Entity<Session>, String> {
-    let live = LiveBackend::start(base_url)?;
+pub fn init_live(
+    base_url: &str,
+    vault: Arc<dyn Vault>,
+    cx: &mut App,
+) -> Result<Entity<Session>, String> {
+    let base_url = base_url.trim_end_matches('/').to_owned();
+    // Before connecting: the first Hello is already signed in.
+    let account = vault.load(&base_url).unwrap_or_else(|e| {
+        log_warn(&format!(
+            "the saved session can't be read ({e}); signed out"
+        ));
+        None
+    });
+    let live = LiveBackend::start_with(
+        &base_url,
+        kizuna_build_info::RELEASE,
+        account.as_ref().map(|a| a.token.clone()),
+    )?;
     let session = init(Box::new(HybridBackend::new(live)), cx);
-    session.update(cx, |s, _| s.live = true);
+    let token = account.as_ref().map(|a| a.token.clone());
+    session.update(cx, |s, _| {
+        s.live = true;
+        s.base_url = Some(base_url.clone());
+        s.vault = Some(vault);
+        s.account = account;
+    });
+    if let Some(token) = token {
+        refresh_principal(&session, base_url, token, cx);
+    }
     Ok(session)
+}
+
+/// Who the kept session is, fresh from the server (`GET /v1/identity/me`):
+/// the username may have been chosen on another device since. An ended
+/// session is the gateway's to report (`SignedOut`); this only updates.
+fn refresh_principal(session: &Entity<Session>, base_url: String, token: String, cx: &mut App) {
+    let session = session.downgrade();
+    cx.spawn(async move |cx| {
+        let asked = token.clone();
+        let answer = cx
+            .background_executor()
+            .spawn(async move { kizuna_client_core::sign_in::me(&base_url, &asked) })
+            .await;
+        let Ok(principal) = answer else { return };
+        let _ = session.update(cx, |s, cx| {
+            if s.account.as_ref().is_some_and(|a| a.token == token) {
+                s.update_principal(principal, cx);
+            }
+        });
+    })
+    .detach();
+}
+
+fn log_warn(message: &str) {
+    eprintln!("kizuna: {message}");
 }
 
 /// Starts the app's session on the simulated server, connecting now.
@@ -164,7 +231,85 @@ impl Session {
             live: false,
             slow_until: None,
             slow_ticker: None,
+            base_url: None,
+            vault: None,
+            account: None,
         }
+    }
+
+    /// The server's address (live).
+    #[must_use]
+    pub fn base_url(&self) -> Option<&str> {
+        self.base_url.as_deref()
+    }
+
+    /// Who is signed in (live; `None` signed out, or the simulation).
+    #[must_use]
+    pub fn account(&self) -> Option<&StoredSession> {
+        self.account.as_ref()
+    }
+
+    /// This device's id at the server, from an earlier sign-in.
+    #[must_use]
+    pub fn device_id(&self) -> Option<String> {
+        let (vault, base) = (self.vault.as_ref()?, self.base_url.as_deref()?);
+        vault.device(base)
+    }
+
+    /// Signed in: keeps `account` in the keychain and reconnects as it.
+    /// Err: it couldn't be kept (the app stays signed in until it quits).
+    pub fn sign_in_as(
+        &mut self,
+        account: StoredSession,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let kept = match (&self.vault, &self.base_url) {
+            (Some(vault), Some(base)) => {
+                vault.set_device(base, &account.device_id);
+                vault.save(base, &account)
+            }
+            _ => Ok(()),
+        };
+        self.backend.set_session(Some(account.token.clone()));
+        self.account = Some(account);
+        self.pump(cx);
+        cx.notify();
+        kept
+    }
+
+    /// The person changed (their username confirmed): kept too.
+    pub fn update_principal(
+        &mut self,
+        principal: kizuna_client_core::sign_in::Principal,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(account) = &mut self.account {
+            account.principal = principal;
+            if let (Some(vault), Some(base)) = (&self.vault, &self.base_url) {
+                let _ = vault.save(base, account);
+            }
+            cx.notify();
+        }
+    }
+
+    /// Signs out here (forgets the session and reconnects signed out) and
+    /// ends it at the server in the background.
+    pub fn sign_out(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.account.take() else {
+            return;
+        };
+        if let (Some(vault), Some(base)) = (&self.vault, &self.base_url) {
+            let _ = vault.delete(base);
+            let (base, token) = (base.clone(), account.token);
+            cx.background_executor()
+                .spawn(async move {
+                    let _ = kizuna_client_core::sign_in::sign_out(&base, &token);
+                })
+                .detach();
+        }
+        self.backend.set_session(None);
+        self.pump(cx);
+        cx.notify();
     }
 
     /// Talking to a real server (else the simulation).
@@ -308,6 +453,13 @@ impl Session {
             }
             Event::Welcome(info) => self.server = Some(info.clone()),
             Event::UpdateRequired { .. } => {}
+            Event::SignedOut(_) => {
+                // The connection already went on signed out.
+                self.account = None;
+                if let (Some(vault), Some(base)) = (&self.vault, &self.base_url) {
+                    let _ = vault.delete(base);
+                }
+            }
         }
         cx.emit(match event {
             Event::Status(s) => SessionEvent::Status(s),
@@ -321,6 +473,7 @@ impl Session {
                 min_client_version,
                 release_url,
             },
+            Event::SignedOut(reason) => SessionEvent::SignedOut(reason),
         });
         cx.notify();
     }

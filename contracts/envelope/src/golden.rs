@@ -58,6 +58,19 @@ pub(crate) fn samples() -> Vec<(&'static str, Frame)> {
                 heartbeat_interval_ms: 25_000,
                 session_id: id(1),
                 resync: true,
+                principal_id: vec![],
+            })),
+        ),
+        (
+            "welcome-signed-in",
+            frame(Body::Welcome(Welcome {
+                protocol: 0,
+                server_version: "0.1.0 (be7c22b)".into(),
+                min_client_version: "0.1.0".into(),
+                heartbeat_interval_ms: 25_000,
+                session_id: id(1),
+                resync: false,
+                principal_id: id(5),
             })),
         ),
         (
@@ -149,6 +162,12 @@ pub(crate) fn samples() -> Vec<(&'static str, Frame)> {
                 min_client_version: "0.2.0".into(),
                 release_url: "https://github.com/sshahriazz/kizuna/releases".into(),
                 protocol: 0,
+            })),
+        ),
+        (
+            "control-signed-out",
+            control(control::Action::SignedOut(SignedOut {
+                reason: SignedOutReason::Revoked.into(),
             })),
         ),
     ]

@@ -2,9 +2,10 @@
 //!
 //! `serve` (health and diagnostics endpoints, background dependency probes
 //! under the kernel's supervision, telemetry to OpenObserve, the loopback
-//! admin listener), `doctor` and `ops tree`. Bounded contexts are wired in
-//! here from Phase 2 onwards.
+//! admin listener, the gateway and the modules' routes), `migrate`,
+//! `doctor` and `ops`. Bounded contexts (`modules/*`) are wired in here.
 
+mod database;
 mod doctor;
 mod gateway;
 mod http;
@@ -50,6 +51,10 @@ struct Cli {
 enum Command {
     /// Run a server node: /livez, /readyz and background dependency probes.
     Serve(ConfigArg),
+    /// Bring the database schema up to date, as its owner
+    /// (`[postgres] migrator_user`). Run before `serve` after every upgrade;
+    /// safe to run again.
+    Migrate(ConfigArg),
     /// Check every dependency once and explain what is wrong. Exit 1 if not ready.
     Doctor(DoctorArgs),
     /// Load the configuration (file → env overrides → OpenBao/env/files secrets →
@@ -121,6 +126,7 @@ fn main() -> ExitCode {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let result = match cli.command {
         Some(Command::Serve(arg)) => serve_main(&arg).map(|()| true),
+        Some(Command::Migrate(arg)) => migrate_main(&arg).map(|()| true),
         Some(Command::Doctor(arg)) => Config::load(&arg.config.config).and_then(|config| {
             runtime()?.block_on(async {
                 let applied = if arg.apply_observability {
@@ -216,6 +222,19 @@ fn describe_config(config: &Config) -> String {
     );
     let _ = writeln!(
         out,
+        "migrator     {}",
+        config.postgres.migrator.as_ref().map_or(
+            "not set (kizuna migrate needs [postgres] migrator_user)",
+            |m| { m.user.as_str() }
+        )
+    );
+    let _ = writeln!(
+        out,
+        "sign-in      {} (client {})",
+        config.zitadel.issuer, config.zitadel.desktop_client_id
+    );
+    let _ = writeln!(
+        out,
         "fake auth    {}",
         if config.auth.fake_auth {
             "on (dev only)"
@@ -282,6 +301,46 @@ fn serve_main(arg: &ConfigArg) -> Result<()> {
     result
 }
 
+fn migrate_main(arg: &ConfigArg) -> Result<()> {
+    let config = Config::load(&arg.config)?;
+    let telemetry = Telemetry::init(&telemetry_settings(&config))?;
+    let result = runtime().and_then(|rt| rt.block_on(database::migrate(&config.postgres)));
+    match &result {
+        Ok(()) => tracing::info!("migrations done"),
+        Err(err) => tracing::error!(error = %format!("{err:#}"), "migrations failed"),
+    }
+    telemetry.shutdown();
+    result
+}
+
+/// Signing in: ZITADEL's ID tokens, or the fake verifier with
+/// `[auth] fake_auth` (dev only; the config refuses it in prod).
+fn identity(config: &Config, pool: sqlx::PgPool) -> Result<kizuna_module_identity::Identity> {
+    use kizuna_module_identity::{FakeVerifier, OidcVerifier, TokenVerifier};
+    let client_id = config.zitadel.desktop_client_id.clone();
+    let (verifier, issuer): (std::sync::Arc<dyn TokenVerifier>, String) = if config.auth.fake_auth {
+        tracing::warn!("[auth] fake_auth: sign-in accepts fake tokens (dev only)");
+        (
+            std::sync::Arc::new(FakeVerifier),
+            FakeVerifier::ISSUER.to_owned(),
+        )
+    } else {
+        let http = reqwest::Client::builder()
+            .user_agent(concat!("kizuna/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .context("building the identity HTTP client")?;
+        (
+            std::sync::Arc::new(OidcVerifier::new(&config.zitadel.issuer, &client_id, http)),
+            config.zitadel.issuer.clone(),
+        )
+    };
+    Ok(kizuna_module_identity::Identity::new(
+        pool,
+        verifier,
+        kizuna_module_identity::Settings { issuer, client_id },
+    ))
+}
+
 fn telemetry_settings(config: &Config) -> Settings {
     let t = &config.telemetry;
     let otlp = config
@@ -345,6 +404,15 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         .inspect_err(|e| tracing::warn!(error = %e, "process sampling unavailable"))
         .ok();
 
+    // Modules, on the request pool; it closes after the listeners stop.
+    let pool = database::request_pool(&config.postgres)?;
+    let identity = identity(&config, pool.clone())?;
+    kernel
+        .shutdown()
+        .on_stop("postgres", Duration::from_secs(2), move || async move {
+            pool.close().await;
+        });
+
     // Gateway: the admin listener, then the public one (which stops first).
     let gateway = gateway::Gateway::new(
         gateway::Policy::from_config(&config.clients),
@@ -386,6 +454,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         secrets: secrets_info(&config),
         shutdown: kernel.shutdown().clone(),
         gateway,
+        identity,
     };
     let listener = tokio::net::TcpListener::bind(&listen)
         .await
@@ -416,7 +485,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         telemetry_export = exporting,
         environment = %config.deployment.environment,
         mode = config.deployment.mode.as_str(),
-        "kizuna listening on http://{listen} (/livez, /readyz, /diagz); ops on http://{admin_listen}/opsz"
+        "kizuna listening on http://{listen} (/livez, /readyz, /diagz, /ws, /v1/identity); ops on http://{admin_listen}/opsz"
     );
 
     stop_signal().await;
@@ -508,6 +577,7 @@ mod tests {
             ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
             ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
             ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
+            ("KIZUNA_DB_MIGRATOR_PASSWORD", "placeholder"),
             ("SPICEDB_PRESHARED_KEY", "placeholder"),
         ]);
         let cfg = Config::from_str_with(&text, &secrets).unwrap();
@@ -558,6 +628,7 @@ mod tests {
             ("OPENOBSERVE_ROOT_EMAIL", "placeholder"),
             ("OPENOBSERVE_ROOT_PASSWORD", "placeholder"),
             ("KIZUNA_DB_APP_PASSWORD", "placeholder"),
+            ("KIZUNA_DB_MIGRATOR_PASSWORD", "placeholder"),
             ("NATS_PASSWORD", "placeholder"),
             ("VALKEY_PASSWORD", "placeholder"),
             ("SPICEDB_PRESHARED_KEY", "placeholder"),
