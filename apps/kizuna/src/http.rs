@@ -2,7 +2,8 @@
 //! (contract: kizuna-contract-health), the WebSocket gateway at `/ws`
 //! (contract: kizuna-contract-envelope; see `gateway`), signing in under
 //! `/v1/identity` (contract: kizuna-contract-identity; module
-//! kizuna-module-identity), and the per-request telemetry middleware.
+//! kizuna-module-identity), invite previews at `/v1/invites/{code}`
+//! (see `invite_preview`), and the per-request telemetry middleware.
 
 use std::time::Instant;
 
@@ -112,9 +113,12 @@ pub fn test_identity() -> kizuna_module_identity::Identity {
 }
 
 pub fn router(state: AppState) -> Router {
-    let identity = kizuna_module_identity::http::router(state.identity.clone()).layer(
-        middleware::from_fn_with_state(state.gateway.clone(), client_ip),
-    );
+    let identity = kizuna_module_identity::http::router(state.identity.clone())
+        .merge(crate::invite_preview::router(state.workspaces.clone()))
+        .layer(middleware::from_fn_with_state(
+            state.gateway.clone(),
+            client_ip,
+        ));
     Router::new()
         .route(LIVE_PATH, get(live))
         .route(READY_PATH, get(ready))

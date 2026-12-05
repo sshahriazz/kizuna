@@ -7,9 +7,13 @@
 //!   returns the owner and member facts for the authz outbox).
 //! - [`Directory::my_workspaces`] lists a person's workspaces.
 //! - [`Directory::facts`] reads owners and members back for the reconcile.
+//! - Invites (slice 4.2): see [`invites`](crate::Invite).
 //!
 //! The owner is a person, not a role. Queries are checked against the
 //! schema at compile time (`sqlx::query!`, metadata in `.sqlx/`).
+
+mod invites;
+pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 
 use kizuna_contract_authz::tuple::{self, Tuple};
 use kizuna_contract_directory::{Kind, slug_base};

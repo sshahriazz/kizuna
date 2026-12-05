@@ -3950,6 +3950,8 @@ dependencies = [
  "prost",
  "prost-build",
  "protox",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4022,6 +4024,7 @@ version = "0.1.0"
 dependencies = [
  "gpui-pre",
  "kizuna-client-core",
+ "kizuna-session",
  "kizuna-ui-kit",
 ]
 
@@ -4079,6 +4082,7 @@ version = "0.1.0"
 dependencies = [
  "gpui-pre",
  "kizuna-client-core",
+ "kizuna-session",
  "kizuna-ui-kit",
 ]
 

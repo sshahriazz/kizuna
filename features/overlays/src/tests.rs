@@ -72,6 +72,14 @@ fn open<V: Render + Focusable>(
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
 ) -> (Entity<V>, &mut VisualTestContext) {
     setup(cx);
+    show(cx, build)
+}
+
+/// [`open`], set up already.
+fn show<V: Render + Focusable>(
+    cx: &mut TestAppContext,
+    build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
+) -> (Entity<V>, &mut VisualTestContext) {
     let (view, cx) = cx.add_window_view(build);
     cx.update(|window, cx| {
         let h = view.read(cx).focus_handle(cx);
@@ -545,4 +553,156 @@ fn confirmations_start_on_cancel(cx: &mut TestAppContext) {
             DialogEvent::Action(kind.action_id().into())
         ]
     );
+}
+
+/// A session standing in for a signed-in server, where the person made
+/// "Garden" of `kind`.
+fn on_a_server(
+    cx: &mut TestAppContext,
+    kind: kizuna_session::WorkspaceKind,
+) -> (Entity<kizuna_session::Session>, kizuna_session::Workspace) {
+    setup(cx);
+    let session = cx.update(|cx| {
+        kizuna_session::init_as_server(Box::new(kizuna_session::MockBackend::connected()), cx)
+    });
+    session.update(cx, |s, cx| {
+        s.create_workspace("Garden", kind, cx);
+    });
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    let garden = session.read_with(cx, |s, _| s.workspaces().list()[0].clone());
+    (session, garden)
+}
+
+fn heard(session: &Entity<kizuna_session::Session>, cx: &mut VisualTestContext) -> String {
+    session.read_with(cx, |s, _| {
+        s.announcement()
+            .map(|a| a.text.to_string())
+            .unwrap_or_default()
+    })
+}
+
+/// A real workspace: a team's defaults; "Create link" asks the server,
+/// the link shows and copies; other choices make a new one.
+#[gpui::test]
+fn a_real_workspace_s_link_comes_from_the_server(cx: &mut TestAppContext) {
+    let (session, garden) = on_a_server(cx, kizuna_session::WorkspaceKind::Team);
+    let (view, cx) = show(cx, move |w, cx| InviteForm::for_workspace(&garden, w, cx));
+    assert!(cx.debug_bounds("overlays.invite:populated").is_some());
+    assert!(view.read_with(cx, |v, _| v.is_live()));
+    assert_eq!(
+        view.read_with(cx, |v, _| v.link_choices()),
+        Some((604_800, 25))
+    );
+    assert!(view.read_with(cx, |v, _| v.link().is_none()));
+    assert_eq!(focused(cx), "button:Create link");
+
+    // No made-up people: inviting by username is coming soon.
+    let first = mock::CANDIDATES[0].username;
+    let selector: &'static str = Box::leak(format!("candidate-{first}").into_boxed_str());
+    assert!(cx.debug_bounds(selector).is_none());
+    assert!(view.read_with(cx, |v, _| v.active().is_none()));
+
+    // The selects say the contract's labels.
+    tab(cx);
+    assert_eq!(focused(cx), "button:Expires after: 7 days");
+    tab(cx);
+    assert_eq!(focused(cx), "button:Max uses: 25 uses");
+    // The username field is unavailable: Tab passes over it.
+    tab(cx);
+    assert_ne!(focused(cx), "field:Invite by username");
+    back(cx);
+    back(cx);
+    back(cx);
+    assert_eq!(focused(cx), "button:Create link");
+
+    // Create: busy, then the server's link.
+    press(cx, "enter");
+    assert!(view.read_with(cx, |v, _| v.creating()));
+    assert_eq!(heard(&session, cx), "Creating the invite link…");
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!view.read_with(cx, |v, _| v.creating()));
+    let link = view
+        .read_with(cx, |v, _| v.link().map(str::to_owned))
+        .expect("a link");
+    assert!(link.starts_with("http://127.0.0.1:9/invite/"), "{link}");
+    assert_eq!(
+        heard(&session, cx),
+        "Invite link ready. It expires after 7 days or 25 uses, whichever comes first."
+    );
+    assert_eq!(focused(cx), "button:Copy link");
+
+    // Copy: on the clipboard, and read out.
+    press(cx, "enter");
+    let clip = cx
+        .update(|_, cx| cx.read_from_clipboard())
+        .and_then(|c| c.text());
+    assert_eq!(clip.as_deref(), Some(link.as_str()));
+    assert_eq!(heard(&session, cx), "Invite link copied.");
+    assert_eq!(focused(cx), "button:Copied");
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+
+    // Other choices: a new link to create; then a different one.
+    tab(cx);
+    press(cx, "enter");
+    key(cx, "home");
+    press(cx, "enter");
+    assert_eq!(
+        view.read_with(cx, |v, _| v.link_choices()),
+        Some((1_800, 25))
+    );
+    assert!(view.read_with(cx, |v, _| v.link().is_none()));
+    back(cx);
+    assert_eq!(focused(cx), "button:Create new link");
+    press(cx, "enter");
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    let again = view
+        .read_with(cx, |v, _| v.link().map(str::to_owned))
+        .expect("a new link");
+    assert_ne!(again, link);
+    // Choices not offered are not taken.
+    view.update(cx, |v, cx| v.set_link_choices(42, 25, cx));
+    assert_eq!(
+        view.read_with(cx, |v, _| v.link_choices()),
+        Some((1_800, 25))
+    );
+}
+
+/// A community starts with no use limit.
+#[gpui::test]
+fn a_community_s_link_starts_without_a_limit(cx: &mut TestAppContext) {
+    let (_, garden) = on_a_server(cx, kizuna_session::WorkspaceKind::Community);
+    let (view, cx) = show(cx, move |w, cx| InviteForm::for_workspace(&garden, w, cx));
+    assert_eq!(
+        view.read_with(cx, |v, _| v.link_choices()),
+        Some((604_800, 0))
+    );
+    tab(cx);
+    tab(cx);
+    assert_eq!(focused(cx), "button:Max uses: No limit");
+}
+
+/// The server's refusal shows under the form and is read out at once.
+#[gpui::test]
+fn a_refused_link_says_why(cx: &mut TestAppContext) {
+    let (session, mut elsewhere) = on_a_server(cx, kizuna_session::WorkspaceKind::Team);
+    // Someone else's workspace: this person may not invite to it.
+    elsewhere.id = "0192e0a0-0000-7000-8000-0000000000ff".into();
+    let (view, cx) = show(cx, move |w, cx| {
+        InviteForm::for_workspace(&elsewhere, w, cx)
+    });
+    press(cx, "enter");
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    let why = view
+        .read_with(cx, |v, _| v.error().map(ToString::to_string))
+        .expect("an error");
+    assert!(why.contains("invites"), "{why}");
+    assert!(view.read_with(cx, |v, _| v.link().is_none()));
+    assert!(session.read_with(cx, |s, _| s.announcement().is_some_and(|a| a.urgent)));
+    assert_eq!(heard(&session, cx), why);
+    assert_eq!(focused(cx), "button:Create link");
 }

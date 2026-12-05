@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.workspace_id, i.created_by, i.invitee_id,\n                      i.revoked_at IS NOT NULL AS \"revoked!\",\n                      (i.expires_at IS NOT NULL AND i.expires_at <= now()) AS \"expired!\",\n                      (i.max_uses IS NOT NULL AND i.uses >= i.max_uses) AS \"used_up!\"\n               FROM directory.invites i\n               JOIN directory.workspaces w ON w.id = i.workspace_id\n               WHERE i.code = $1 AND w.deleted_at IS NULL\n               FOR UPDATE OF i",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "invitee_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "invitee_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "revoked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "expired!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "used_up!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e8499e1b00e10e526a30e0eae2308ab7a4b583b0276b384e530cac67c056d438"
+}

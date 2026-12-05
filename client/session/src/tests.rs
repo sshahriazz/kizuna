@@ -189,3 +189,90 @@ fn countdowns_round_up() {
     assert_eq!(seconds(Duration::from_secs(4)), 4);
     assert_eq!(seconds(Duration::ZERO), 0);
 }
+
+/// Slice 4.2: an invite made, listed and accepted through the session; the
+/// workspace joined is in the list at once.
+#[gpui::test]
+fn invites_go_through_the_session(cx: &mut TestAppContext) {
+    let garden = Workspace {
+        id: "0192e0a0-0000-7000-8000-00000000000a".into(),
+        slug: "garden".into(),
+        name: "Garden".into(),
+        kind: WorkspaceKind::Team,
+        owner_id: "someone".into(),
+        default_channel: None,
+        member_count: 3,
+        created_at_ms: 1,
+        joined_at_ms: 1,
+    };
+    let session = cx.update(|cx| {
+        kizuna_ui_kit::init(cx);
+        let mut backend = MockBackend::connected();
+        backend.add_invite_to(
+            garden.clone(),
+            Invite {
+                code: "8XK2PQ7M4D9R".into(),
+                workspace_id: garden.id.clone(),
+                created_by: "someone".into(),
+                created_by_name: "Grace".into(),
+                uses: 0,
+                max_uses: None,
+                expires_at_ms: None,
+                created_at_ms: 1,
+                revoked: false,
+            },
+        );
+        init(Box::new(backend), cx)
+    });
+    let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = heard.clone();
+    let _sub = cx.update(|cx| {
+        cx.subscribe(&session, move |_, e: &SessionEvent, _| {
+            seen.borrow_mut().push(e.clone())
+        })
+    });
+    let id = session.update(cx, |s, cx| {
+        s.accept_invite("https://chat.example.org/invite/8XK2-PQ7M-4D9R", cx)
+    });
+    wait(cx, 300);
+    assert!(heard.borrow().iter().any(|e| matches!(
+        e,
+        SessionEvent::Reply(got, Ok(Reply::Joined(w))) if *got == id && w.name == "Garden"
+    )));
+    assert!(heard.borrow().contains(&SessionEvent::Workspaces));
+    let names: Vec<String> = session.read_with(cx, |s, _| {
+        s.workspaces()
+            .list()
+            .iter()
+            .map(|w| w.name.clone())
+            .collect()
+    });
+    assert_eq!(names, ["Garden"]);
+
+    // The defaults are offered choices; made, then listed.
+    let (expires, uses) = invite_defaults(WorkspaceKind::Team);
+    session.update(cx, |s, cx| {
+        s.create_workspace("Mine", WorkspaceKind::Team, cx)
+    });
+    wait(cx, 300);
+    let mine = session.read_with(cx, |s, _| s.workspaces().list()[1].id.clone());
+    let made = session.update(cx, |s, cx| s.create_invite(mine.clone(), expires, uses, cx));
+    wait(cx, 300);
+    let code = heard.borrow().iter().find_map(|e| match e {
+        SessionEvent::Reply(got, Ok(Reply::Invite(i))) if *got == made => Some(i.code.clone()),
+        _ => None,
+    });
+    let code = code.expect("an invite");
+    let listed = session.update(cx, |s, cx| s.fetch_invites(mine, cx));
+    wait(cx, 300);
+    assert!(heard.borrow().iter().any(|e| matches!(
+        e,
+        SessionEvent::Reply(got, Ok(Reply::Invites(list))) if *got == listed && list[0].code == code
+    )));
+
+    // The simulation has no server to preview at, nor links to share.
+    let preview = session.read_with(cx, |s, cx| s.preview_invite("8XK2-PQ7M-4D9R", cx));
+    let failed = cx.foreground_executor().block_on(preview).unwrap_err();
+    assert_eq!(failed.code, Some(InviteErrorCode::Unavailable));
+    assert_eq!(session.read_with(cx, |s, _| s.invite_link(&code)), None);
+}

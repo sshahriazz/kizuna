@@ -160,17 +160,29 @@ pub(super) fn row_of(route: Route) -> Option<Row> {
     })
 }
 
-/// What the workspace menu offers.
-fn workspace_menu() -> Vec<MenuItem> {
+/// What the workspace menu offers. In a real workspace (`server`), what
+/// the server can't do yet stays listed, unavailable and "Coming soon".
+fn workspace_menu(server: bool) -> Vec<MenuItem> {
+    let soon = |item: MenuItem| {
+        if server {
+            item.disabled(true)
+                .detail(kizuna_feature_overlays::COMING_SOON)
+        } else {
+            item
+        }
+    };
     vec![
         MenuItem::new("invite", "Invite people").glyph("+"),
-        MenuItem::new("create-channel", "Create channel").group("Make"),
-        MenuItem::new("create-category", "Create category").group("Make"),
+        soon(MenuItem::new("create-channel", "Create channel").group("Make")),
+        soon(MenuItem::new("create-category", "Create category").group("Make")),
         MenuItem::new("workspace-settings", "Workspace settings").group("Settings"),
         MenuItem::new("notification-settings", "Notification settings").group("Settings"),
-        MenuItem::new("leave", "Leave workspace").danger(),
+        soon(MenuItem::new("leave", "Leave workspace").danger()),
     ]
 }
+
+/// What a real workspace can't do from its menu yet.
+const NOT_YET: [&str; 3] = ["create-channel", "create-category", "leave"];
 
 impl ShellView {
     /// The rows shown (collapsed groups hide their children).
@@ -552,14 +564,16 @@ impl ShellView {
         }
     }
 
-    /// The workspace's menu, below its name.
+    /// The workspace's menu, below its name (the sidebar's header, or a
+    /// real workspace's).
     pub fn open_header_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let trigger = self.header_at.get();
+        let server = self.server_workspace(cx).is_some();
         let menu = self.header_menu.open(
             Kind::Menu,
             |v: &mut Self| &mut v.header_menu,
             move |window, cx| {
-                ContextMenu::below("Workspace", workspace_menu(), trigger, window, cx)
+                ContextMenu::below("Workspace", workspace_menu(server), trigger, window, cx)
             },
             window,
             cx,
@@ -579,6 +593,9 @@ impl ShellView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if NOT_YET.contains(&id.as_ref()) && self.server_workspace(cx).is_some() {
+            return;
+        }
         match id.as_ref() {
             "invite" => self.open_invite(window, cx),
             "create-channel" => {

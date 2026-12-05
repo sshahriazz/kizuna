@@ -24,9 +24,9 @@ Every screen shows the same seven states (loading · empty · populated · error
 | ✅ | › create an account (open sign-up, in the browser) | Sign in (`onboarding.sign-in`) | Server picker → Continue (Developer → Sign-in outcome picks what the browser does) |
 | ✅ | › cancelled and failed states | Sign in (`onboarding.sign-in`) | Server picker → Continue (Developer → Sign-in outcome picks what the browser does) |
 | ✅ | › choose your username (once, after the first sign-in) | Choose your username (`onboarding.username`) | Sign in → Create an account (the browser comes back with a new account) |
-| ✅ | **Join by invite** | Join by invite (`onboarding.join`) | Sign in → Join with an invite (try invite 8XK2-PQ7M) |
-| ✅ | › accept | Join by invite (`onboarding.join`) | Sign in → Join with an invite (try invite 8XK2-PQ7M) |
-| ✅ | › sign in or create an account; then join | Join by invite (`onboarding.join`) | Sign in → Join with an invite (try invite 8XK2-PQ7M) |
+| ✅ | **Join by invite** | Join by invite (`onboarding.join`) | Sign in → Join with an invite (on a server: the link or code someone sent; the simulation: try invite 8XK2-PQ7M) |
+| ✅ | › accept | Join by invite (`onboarding.join`) | Sign in → Join with an invite (on a server: the link or code someone sent; the simulation: try invite 8XK2-PQ7M) |
+| ✅ | › sign in or create an account; then join | Join by invite (`onboarding.join`) | Sign in → Join with an invite (on a server: the link or code someone sent; the simulation: try invite 8XK2-PQ7M) |
 | ✅ | **First-run "create or join workspace"** | Create or join a workspace (`onboarding.first-run`) | Sign in → Sign in (the browser comes back signed in) |
 
 ## Shell

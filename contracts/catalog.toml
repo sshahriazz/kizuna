@@ -202,7 +202,7 @@ context = "directory"
 store = "WorkspaceStore"
 slice = "4.1"
 fields = ["workspace_creation", "may_create_workspaces"]
-notes = "Server-level settings that shape the workspace screens. workspace_creation: admins (default) or everyone, from the server config; may_create_workspaces: whether this session may (server admins hold the kizuna_admin role in ZITADEL). Owner decision 2026-12-04."
+notes = "Server-level settings that shape the workspace screens. workspace_creation: everyone (default; owner decision 2026-12-05) or admins, from the server config; may_create_workspaces: whether this session may (server admins hold the kizuna_admin role in ZITADEL)."
 
 [[entity]]
 name = "WorkspaceStats"
@@ -1364,6 +1364,7 @@ name = "directory.member_joined"
 context = "directory"
 slice = "4.1"
 updates = "Member"
+notes = "Since 4.2, pushed to the joiner's other sessions (the workspace appears on every device); other members hear it once workspace events fan out to members."
 
 [[event]]
 name = "directory.member_updated"
@@ -1383,13 +1384,14 @@ name = "directory.invite_created"
 context = "directory"
 slice = "4.2"
 updates = "Invite"
+notes = "4.2 answers the creator; other managers see it when the Invites page fetches again (no fan-out yet)."
 
 [[event]]
 name = "directory.invite_updated"
 context = "directory"
 slice = "4.2"
 updates = "Invite"
-notes = "Uses counted, revoked."
+notes = "Uses counted, revoked. 4.2 answers the caller only; the Invites page fetches again on open (no fan-out yet)."
 
 [[event]]
 name = "access.role_created"

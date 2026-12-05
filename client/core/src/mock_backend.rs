@@ -26,8 +26,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::backend::{
-    Backend, BackendError, ChannelRef, Command, CommandId, Event, Reply, RevokeTarget, Status,
-    Workspace, WorkspaceKind, WorkspacePolicy,
+    Backend, BackendError, ChannelRef, Command, CommandId, Event, Invite, Reply, RevokeTarget,
+    Status, Workspace, WorkspaceKind, WorkspacePolicy,
 };
 
 /// Opening a connection takes this long.
@@ -166,6 +166,8 @@ pub struct MockBackend {
     revoked: HashSet<String>,
     /// Workspaces made so far.
     workspaces: Vec<Workspace>,
+    /// Invites made (and test ones), each with its workspace.
+    invites: Vec<(Invite, Workspace)>,
     /// Who may create them (the mock person is a server admin).
     policy: WorkspacePolicy,
 }
@@ -189,8 +191,10 @@ impl MockBackend {
             sends: Bucket::default(),
             revoked: HashSet::new(),
             workspaces: Vec::new(),
+            invites: Vec::new(),
+            // The server's default: everyone signed in may create one.
             policy: WorkspacePolicy {
-                admins_only: true,
+                admins_only: false,
                 may_create: true,
             },
         }
@@ -241,7 +245,11 @@ impl MockBackend {
             | Command::FetchSessions
             | Command::RevokeSessions(_)
             | Command::FetchMyWorkspaces
-            | Command::CreateWorkspace { .. } => None,
+            | Command::CreateWorkspace { .. }
+            | Command::CreateInvite { .. }
+            | Command::FetchInvites { .. }
+            | Command::RevokeInvite { .. }
+            | Command::AcceptInvite { .. } => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(BackendError::RateLimited { retry_after })
@@ -280,6 +288,25 @@ impl MockBackend {
                     policy: self.policy,
                 }),
                 Command::CreateWorkspace { ref name, kind } => self.create_workspace(name, kind),
+                Command::CreateInvite {
+                    ref workspace,
+                    expires_in_s,
+                    max_uses,
+                } => self.create_invite(workspace, expires_in_s, max_uses),
+                Command::FetchInvites { ref workspace } => Ok(Reply::Invites(
+                    self.invites
+                        .iter()
+                        .rev()
+                        .map(|(i, _)| i)
+                        .filter(|i| i.workspace_id == *workspace && usable(i).is_none())
+                        .cloned()
+                        .collect(),
+                )),
+                Command::RevokeInvite {
+                    ref workspace,
+                    ref code,
+                } => self.revoke_invite(workspace, code),
+                Command::AcceptInvite { ref code } => self.accept_invite(code),
             }
         };
         self.in_flight.push(InFlight {
@@ -332,6 +359,87 @@ impl MockBackend {
         };
         self.workspaces.push(made.clone());
         Ok(Reply::WorkspaceCreated(made))
+    }
+
+    /// An invite to one of the mock person's workspaces, as the server
+    /// makes one (only the offered choices).
+    fn create_invite(
+        &mut self,
+        workspace: &str,
+        expires_in_s: u32,
+        max_uses: u32,
+    ) -> Result<Reply, BackendError> {
+        use kizuna_contract_directory::invites::{EXPIRY_CHOICES, MAX_USES_CHOICES, code_from};
+        let Some(w) = self.workspaces.iter().find(|w| w.id == workspace).cloned() else {
+            return Err(BackendError::Server(
+                kizuna_contract_directory::NO_INVITES.to_owned(),
+            ));
+        };
+        if !EXPIRY_CHOICES.contains(&expires_in_s) || !MAX_USES_CHOICES.contains(&max_uses) {
+            return Err(BackendError::Server(
+                "Choose how long the invite lasts and how many can use it from the lists.".into(),
+            ));
+        }
+        let now = now_ms();
+        let made = Invite {
+            code: code_from(fastrand::u64(..).to_le_bytes()),
+            workspace_id: w.id.clone(),
+            created_by: crate::mock::ME.to_owned(),
+            created_by_name: crate::mock::person_by_id(crate::mock::ME).name.to_owned(),
+            uses: 0,
+            max_uses: (max_uses > 0).then_some(max_uses),
+            expires_at_ms: (expires_in_s > 0).then(|| now + i64::from(expires_in_s) * 1000),
+            created_at_ms: now,
+            revoked: false,
+        };
+        self.invites.push((made.clone(), w));
+        Ok(Reply::Invite(made))
+    }
+
+    fn revoke_invite(&mut self, workspace: &str, code: &str) -> Result<Reply, BackendError> {
+        let code = canonical(code)?;
+        let (i, _) = self
+            .invites
+            .iter_mut()
+            .find(|(i, _)| i.code == code && i.workspace_id == workspace)
+            .ok_or_else(|| {
+                BackendError::Server(kizuna_contract_directory::invites::UNKNOWN.to_owned())
+            })?;
+        i.revoked = true;
+        Ok(Reply::Invite(i.clone()))
+    }
+
+    /// Joins as the server does: in already is fine; otherwise the invite
+    /// must still work, and its use is counted.
+    fn accept_invite(&mut self, code: &str) -> Result<Reply, BackendError> {
+        let code = canonical(code)?;
+        let (invite, workspace) = self
+            .invites
+            .iter_mut()
+            .find(|(i, _)| i.code == code)
+            .ok_or_else(|| {
+                BackendError::Server(kizuna_contract_directory::invites::UNKNOWN.to_owned())
+            })?;
+        if let Some(w) = self.workspaces.iter().find(|w| w.id == workspace.id) {
+            return Ok(Reply::Joined(w.clone()));
+        }
+        if let Some(problem) = usable(invite) {
+            return Err(BackendError::Server(
+                problem.message(&invite.created_by_name),
+            ));
+        }
+        invite.uses += 1;
+        workspace.member_count += 1;
+        let mut joined = workspace.clone();
+        joined.joined_at_ms = now_ms();
+        self.workspaces.push(joined.clone());
+        Ok(Reply::Joined(joined))
+    }
+
+    /// Tests: an invite to someone else's `workspace` (one the mock person
+    /// isn't in), so joining can be tried.
+    pub fn add_invite_to(&mut self, workspace: Workspace, invite: Invite) {
+        self.invites.push((invite, workspace));
     }
 
     /// The mock person's sessions still signed in.
@@ -465,6 +573,34 @@ impl Backend for MockBackend {
             }
         }
         true
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+fn canonical(code: &str) -> Result<String, BackendError> {
+    use kizuna_contract_directory::invites::{Parsed, parse};
+    match parse(code) {
+        Parsed::Code(c) => Ok(c),
+        Parsed::Incomplete(why) | Parsed::Wrong(why) => Err(BackendError::Server(why.to_owned())),
+    }
+}
+
+/// Why `invite` can't be used now, if it can't.
+fn usable(invite: &Invite) -> Option<kizuna_contract_directory::invites::Problem> {
+    use kizuna_contract_directory::invites::Problem;
+    if invite.revoked {
+        Some(Problem::Revoked)
+    } else if invite.expires_at_ms.is_some_and(|e| e <= now_ms()) {
+        Some(Problem::Expired)
+    } else if invite.max_uses.is_some_and(|m| invite.uses >= m) {
+        Some(Problem::UsedUp)
+    } else {
+        None
     }
 }
 
@@ -673,6 +809,131 @@ mod tests {
     fn backoff_doubles_up_to_the_cap() {
         let waits: Vec<u64> = (1..=8).map(|a| MockBackend::backoff(a).as_secs()).collect();
         assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+    }
+
+    #[test]
+    fn invites_work_like_the_server_s() {
+        use crate::backend::invites::display_code;
+        let t = Instant::now();
+        let mut b = MockBackend::connected();
+        let answer = |b: &mut MockBackend, command: Command| {
+            let id = b.send(command, t);
+            match b.poll(t + BASE_RTT).pop() {
+                Some(Event::Reply(got, result)) if got == id => result,
+                other => panic!("an answer, got {other:?}"),
+            }
+        };
+        let Ok(Reply::WorkspaceCreated(mine)) = answer(
+            &mut b,
+            Command::CreateWorkspace {
+                name: "Book club".into(),
+                kind: WorkspaceKind::Community,
+            },
+        ) else {
+            panic!("made")
+        };
+        // Only the offered choices.
+        assert!(
+            answer(
+                &mut b,
+                Command::CreateInvite {
+                    workspace: mine.id.clone(),
+                    expires_in_s: 5,
+                    max_uses: 0
+                }
+            )
+            .is_err()
+        );
+        let Ok(Reply::Invite(made)) = answer(
+            &mut b,
+            Command::CreateInvite {
+                workspace: mine.id.clone(),
+                expires_in_s: 3_600,
+                max_uses: 1,
+            },
+        ) else {
+            panic!("an invite")
+        };
+        assert_eq!(made.uses_label(), "0 / 1");
+        let Ok(Reply::Invites(list)) = answer(
+            &mut b,
+            Command::FetchInvites {
+                workspace: mine.id.clone(),
+            },
+        ) else {
+            panic!("the list")
+        };
+        assert_eq!(list, vec![made.clone()]);
+
+        // Someone else's workspace: joined once; again is fine; used up.
+        let theirs = Workspace {
+            id: mock_uuid(),
+            name: "Garden".into(),
+            member_count: 4,
+            ..mine.clone()
+        };
+        b.add_invite_to(
+            theirs.clone(),
+            Invite {
+                code: "8XK2PQ7M4D9R".into(),
+                workspace_id: theirs.id.clone(),
+                max_uses: Some(1),
+                ..made.clone()
+            },
+        );
+        let Ok(Reply::Joined(joined)) = answer(
+            &mut b,
+            Command::AcceptInvite {
+                code: "https://x.example/invite/8xk2-pq7m-4d9r".into(),
+            },
+        ) else {
+            panic!("joined")
+        };
+        assert_eq!((joined.name.as_str(), joined.member_count), ("Garden", 5));
+        assert!(matches!(
+            answer(
+                &mut b,
+                Command::AcceptInvite {
+                    code: display_code("8XK2PQ7M4D9R")
+                }
+            ),
+            Ok(Reply::Joined(_))
+        ));
+        let Ok(Reply::Invite(revoked)) = answer(
+            &mut b,
+            Command::RevokeInvite {
+                workspace: mine.id.clone(),
+                code: made.code.clone(),
+            },
+        ) else {
+            panic!("revoked")
+        };
+        assert!(revoked.revoked);
+        // Someone else's revoked invite says why, and who to ask.
+        let elsewhere = Workspace {
+            id: mock_uuid(),
+            ..theirs
+        };
+        b.add_invite_to(
+            elsewhere.clone(),
+            Invite {
+                code: "3RTY0000EXPD".into(),
+                workspace_id: elsewhere.id,
+                revoked: true,
+                ..made
+            },
+        );
+        assert_eq!(
+            answer(
+                &mut b,
+                Command::AcceptInvite {
+                    code: "3RTY-0000-EXPD".into()
+                }
+            ),
+            Err(BackendError::Server(
+                "This invite no longer works. Ask Ada Okafor for a new one.".into()
+            ))
+        );
     }
 
     #[test]

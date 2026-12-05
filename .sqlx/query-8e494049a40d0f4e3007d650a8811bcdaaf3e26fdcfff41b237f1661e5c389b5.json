@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE directory.invites SET revoked_at = coalesce(revoked_at, now())\n               WHERE code = $1 AND workspace_id = $2\n               RETURNING created_by, uses, max_uses,\n                         (extract(epoch FROM expires_at) * 1000)::bigint AS expires_ms,\n                         (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\",\n                         (extract(epoch FROM revoked_at) * 1000)::bigint AS \"revoked_ms!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "uses",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "uses"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max_uses",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "max_uses"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "expires_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "revoked_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8e494049a40d0f4e3007d650a8811bcdaaf3e26fdcfff41b237f1661e5c389b5"
+}

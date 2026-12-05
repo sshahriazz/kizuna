@@ -1,13 +1,20 @@
 //! Workspace settings, by keyboard.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{Entity, Focusable, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
 use kizuna_client_core::mock;
+use kizuna_session::{
+    Backend, BackendError, Command, CommandId, Event, MockBackend, Reply, SessionEvent, Status,
+    Workspace, WorkspaceKind,
+};
 use kizuna_ui_kit::focus;
 
 use super::*;
+use crate::invites::expires_in;
 use crate::model::{CAPABILITIES, Level, Standing, timeout_until};
 
 fn focused(cx: &mut VisualTestContext) -> String {
@@ -542,6 +549,306 @@ fn invites_are_created_and_revoked(cx: &mut TestAppContext) {
         admin(&view, cx, |a| a.log[0].action.to_string()),
         "Revoked invite"
     );
+}
+
+// ── a real workspace's invites (slice 4.2) ──────────────────────────────────
+
+/// The mock server, refusing the first `fail` invite lists (a server that
+/// is down for a moment).
+struct Refusing {
+    inner: MockBackend,
+    fail: usize,
+    refused: HashSet<CommandId>,
+}
+
+const BUSY: &str = "The server is busy. Try again in a minute.";
+
+impl Backend for Refusing {
+    fn send(&mut self, command: Command, now: Instant) -> CommandId {
+        let fetch = matches!(command, Command::FetchInvites { .. });
+        let id = self.inner.send(command, now);
+        if fetch && self.fail > 0 {
+            self.fail -= 1;
+            self.refused.insert(id);
+        }
+        id
+    }
+
+    fn poll(&mut self, now: Instant) -> Vec<Event> {
+        self.inner
+            .poll(now)
+            .into_iter()
+            .map(|e| match e {
+                Event::Reply(id, _) if self.refused.remove(&id) => {
+                    Event::Reply(id, Err(BackendError::Server(BUSY.into())))
+                }
+                e => e,
+            })
+            .collect()
+    }
+
+    fn next_wake(&self) -> Option<Instant> {
+        self.inner.next_wake()
+    }
+
+    fn status(&self) -> Status {
+        self.inner.status()
+    }
+}
+
+/// Lets the server answer.
+fn wait(cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+}
+
+/// Signs in to `backend` (standing in for the server), makes a workspace
+/// of `kind` there with `invites` invites, and opens its settings at
+/// Invites. `None`: a workspace the server doesn't let you manage.
+fn open_server(
+    backend: Box<dyn Backend>,
+    kind: Option<WorkspaceKind>,
+    invites: usize,
+    cx: &mut TestAppContext,
+) -> (
+    Entity<WorkspaceSettings>,
+    Entity<Invites>,
+    &mut VisualTestContext,
+) {
+    let session = cx.update(|cx| {
+        kizuna_ui_kit::init(cx);
+        kizuna_ui_kit::shortcuts::register(cx, shortcuts());
+        kizuna_ui_kit::shortcuts::apply(cx);
+        kizuna_session::init_as_server(backend, cx)
+    });
+    let made = Rc::new(RefCell::new(None));
+    let seen = made.clone();
+    let _sub = cx.update(|cx| {
+        cx.subscribe(&session, move |_, e: &SessionEvent, _| {
+            if let SessionEvent::Reply(_, Ok(Reply::WorkspaceCreated(w))) = e {
+                *seen.borrow_mut() = Some(w.clone());
+            }
+        })
+    });
+    let workspace = match kind {
+        Some(kind) => {
+            session.update(cx, |s, cx| s.create_workspace("Garden", kind, cx));
+            cx.executor().advance_clock(Duration::from_millis(300));
+            cx.run_until_parked();
+            let w: Workspace = made.borrow().clone().expect("a workspace");
+            for _ in 0..invites {
+                session.update(cx, |s, cx| s.create_invite(w.id.clone(), 3_600, 5, cx));
+                cx.executor().advance_clock(Duration::from_millis(300));
+                cx.run_until_parked();
+            }
+            w
+        }
+        None => Workspace {
+            id: "0192e0a0-0000-7000-8000-00000000000b".into(),
+            slug: "elsewhere".into(),
+            name: "Elsewhere".into(),
+            kind: WorkspaceKind::Team,
+            owner_id: "someone".into(),
+            default_channel: None,
+            member_count: 3,
+            created_at_ms: 1,
+            joined_at_ms: 1,
+        },
+    };
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        WorkspaceSettings::for_server_workspace(&workspace, window, cx)
+    });
+    let shown = view.update_in(cx, |v, w, cx| v.select("admin.invites", w, cx));
+    assert!(shown);
+    cx.run_until_parked();
+    let page = cx.update(|_, cx| view.read(cx).pages.invites.clone());
+    (view, page, cx)
+}
+
+/// Into the Invites page (Enter on the navigation).
+fn enter_invites(view: &Entity<WorkspaceSettings>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        let h = view.read(cx).focus_handle(cx);
+        window.focus(&h, cx);
+    });
+    cx.run_until_parked();
+    press(cx, "enter");
+}
+
+#[gpui::test]
+fn a_real_workspace_s_invites_load(cx: &mut TestAppContext) {
+    let backend = Box::new(MockBackend::connected());
+    let (view, page, cx) = open_server(backend, Some(WorkspaceKind::Team), 2, cx);
+    assert!(page.read_with(cx, |p, _| p.loading()));
+    assert!(cx.debug_bounds("admin.invites:loading").is_some());
+    wait(cx);
+    assert!(!page.read_with(cx, |p, _| p.loading()));
+    assert!(cx.debug_bounds("admin.invites:populated").is_some());
+    let list = page.read_with(cx, |p, _| p.invites().to_vec());
+    assert_eq!(list.len(), 2);
+    let first = &list[0];
+    assert_eq!(first.code.len(), 12, "canonical");
+    assert_eq!(
+        first.shown.as_ref(),
+        kizuna_session::invites::display_code(&first.code)
+    );
+    assert_eq!(first.by.as_ref(), mock::person_by_id(mock::ME).name);
+    assert_eq!(first.uses_label(), "0 / 5");
+    assert_eq!(first.expires.as_ref(), "In 1 hour");
+    // The real name, not the sample's.
+    let title = cx.update(|_, cx| view.read(cx).name.clone());
+    assert_eq!(title.as_deref(), Some("Garden"));
+}
+
+#[gpui::test]
+fn a_new_invite_starts_from_the_kind_s_defaults_and_goes_on_top(cx: &mut TestAppContext) {
+    let backend = Box::new(MockBackend::connected());
+    let (view, page, cx) = open_server(backend, Some(WorkspaceKind::Team), 1, cx);
+    wait(cx);
+    let before = page.read_with(cx, |p, _| p.codes());
+    enter_invites(&view, cx);
+    assert_eq!(focused(cx), "button:Create invite");
+    press(cx, "enter");
+    // A team: 7 days, 25 people.
+    assert_eq!(focused(cx), "button:Expires after: 7 days");
+    tab(cx);
+    assert_eq!(focused(cx), "button:Max uses: 25 uses");
+    tab(cx);
+    tab(cx);
+    assert_eq!(focused(cx), "button:Create");
+    press(cx, "enter");
+    assert_eq!(page.read_with(cx, |p, _| p.codes()), before, "not yet");
+    wait(cx);
+    let list = page.read_with(cx, |p, _| p.invites().to_vec());
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[1].code, before[0].as_str());
+    let made = &list[0];
+    assert_eq!(made.uses_label(), "0 / 25");
+    assert_eq!(made.expires.as_ref(), "In 7 days");
+    assert_eq!(focused(cx), "button:Copy link");
+    press(cx, "enter");
+    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert_eq!(
+        copied.as_deref(),
+        Some(format!("http://127.0.0.1:9/invite/{}", made.shown).as_str())
+    );
+}
+
+#[gpui::test]
+fn a_community_s_invites_have_no_limit(cx: &mut TestAppContext) {
+    let backend = Box::new(MockBackend::connected());
+    let (_view, page, cx) = open_server(backend, Some(WorkspaceKind::Community), 0, cx);
+    wait(cx);
+    assert_eq!(page.read_with(cx, |p, _| p.choices()), (604_800, 0));
+    // Nothing yet: the empty state offers the first one.
+    assert!(cx.debug_bounds("admin.invites:empty").is_some());
+    let create = page.read_with(cx, |p, cx| p.focus_handle(cx));
+    cx.update(|window, cx| window.focus(&create, cx));
+    cx.run_until_parked();
+    assert_eq!(focused(cx), "button:Create invite");
+    press(cx, "enter");
+    assert_eq!(focused(cx), "button:Expires after: 7 days");
+    tab(cx);
+    assert_eq!(focused(cx), "button:Max uses: No limit");
+}
+
+#[gpui::test]
+fn a_real_invite_is_revoked_after_asking(cx: &mut TestAppContext) {
+    let backend = Box::new(MockBackend::connected());
+    let (view, page, cx) = open_server(backend, Some(WorkspaceKind::Team), 2, cx);
+    wait(cx);
+    let list = page.read_with(cx, |p, _| p.invites().to_vec());
+    enter_invites(&view, cx);
+    tab_to(cx, &format!("button:Revoke {}", list[0].shown));
+    press(cx, "enter");
+    assert_eq!(focused(cx), "button:Cancel");
+    tab(cx);
+    assert_eq!(focused(cx), "button:Revoke invite");
+    press(cx, "enter");
+    assert_eq!(page.read_with(cx, |p, _| p.invites().len()), 2, "not yet");
+    wait(cx);
+    assert_eq!(
+        page.read_with(cx, |p, _| p.codes()),
+        [list[1].code.to_string()]
+    );
+    assert_eq!(
+        page.read_with(cx, |p, _| p.notice().map(str::to_owned)),
+        Some(format!("Invite {} revoked.", list[0].shown))
+    );
+    assert!(cx.debug_bounds("invites-notice").is_some());
+    // The server agrees.
+    page.update(cx, |p, cx| p.refetch(cx));
+    wait(cx);
+    assert_eq!(page.read_with(cx, |p, _| p.invites().len()), 1);
+    // The sample audit log isn't written to.
+    assert!(!admin(&view, cx, |a| a.log[0].action.contains("invite")));
+}
+
+#[gpui::test]
+fn a_refused_invite_says_why(cx: &mut TestAppContext) {
+    // A workspace the server doesn't let you manage.
+    let backend = Box::new(MockBackend::connected());
+    let (view, page, cx) = open_server(backend, None, 0, cx);
+    wait(cx);
+    enter_invites(&view, cx);
+    assert_eq!(focused(cx), "button:Create invite");
+    press(cx, "enter");
+    tab_to(cx, "button:Create");
+    press(cx, "enter");
+    wait(cx);
+    assert!(page.read_with(cx, |p, _| p.invites().is_empty()));
+    assert_eq!(
+        page.read_with(cx, |p, _| p.notice().map(str::to_owned)),
+        Some("Couldn't create the invite: You can't manage invites in this workspace.".into())
+    );
+    assert!(cx.debug_bounds("invites-error").is_some());
+}
+
+#[gpui::test]
+fn invites_that_fail_to_load_can_be_retried(cx: &mut TestAppContext) {
+    let backend = Box::new(Refusing {
+        inner: MockBackend::connected(),
+        fail: 1,
+        refused: HashSet::new(),
+    });
+    let (view, page, cx) = open_server(backend, Some(WorkspaceKind::Team), 1, cx);
+    wait(cx);
+    assert!(cx.debug_bounds("admin.invites:error").is_some());
+    assert!(cx.debug_bounds("invites-error").is_some());
+    assert_eq!(
+        page.read_with(cx, |p, _| p.notice().map(str::to_owned)),
+        Some(format!("Couldn't load invites: {BUSY}"))
+    );
+    enter_invites(&view, cx);
+    tab_to(cx, "button:Retry");
+    press(cx, "enter");
+    wait(cx);
+    assert!(cx.debug_bounds("admin.invites:populated").is_some());
+    assert_eq!(page.read_with(cx, |p, _| p.invites().len()), 1);
+    assert!(page.read_with(cx, |p, _| p.notice().is_none()));
+}
+
+#[test]
+fn expiry_reads_in_words() {
+    const MINUTE: i64 = 60_000;
+    let now = 1_000_000_000;
+    assert_eq!(expires_in(None, now), "Never");
+    assert_eq!(
+        expires_in(Some(now + 30 * MINUTE - 5), now),
+        "In 30 minutes"
+    );
+    assert_eq!(expires_in(Some(now + 60 * MINUTE - 5), now), "In 1 hour");
+    assert_eq!(expires_in(Some(now + 23 * 60 * MINUTE), now), "In 23 hours");
+    assert_eq!(
+        expires_in(Some(now + 24 * 60 * MINUTE - 5), now),
+        "In 1 day"
+    );
+    assert_eq!(
+        expires_in(Some(now + 7 * 24 * 60 * MINUTE - 5), now),
+        "In 7 days"
+    );
+    assert_eq!(expires_in(Some(now + 10), now), "In 1 minute");
+    assert_eq!(expires_in(Some(now - 10), now), "Expired");
 }
 
 #[gpui::test]

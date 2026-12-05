@@ -149,16 +149,17 @@ pub struct GatewayConfig {
     pub client_ip_header: Option<String>,
 }
 
-/// Who may create workspaces on this server (slice 4.1; owner decision
-/// 2026-12-04).
+/// Who may create workspaces on this server (slice 4.1). Everyone by
+/// default: whoever signs up may start their own workspace and owns it
+/// (owner decision 2026-12-05, replacing admins-only of 2026-12-04).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkspaceCreation {
     /// Server admins only: people holding the `kizuna_admin` role at the
-    /// identity server.
-    #[default]
+    /// identity server (a server that wants it).
     Admins,
     /// Every signed-in person.
+    #[default]
     Everyone,
 }
 
@@ -391,7 +392,7 @@ struct RawDirectory {
 impl Default for RawDirectory {
     fn default() -> Self {
         Self {
-            workspace_creation: WorkspaceCreation::Admins,
+            workspace_creation: WorkspaceCreation::Everyone,
             data_region: "main".to_owned(),
         }
     }
@@ -1404,15 +1405,15 @@ mod tests {
     }
 
     #[test]
-    fn workspace_creation_defaults_to_admins_only() {
+    fn workspace_creation_defaults_to_everyone() {
         let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
-        assert_eq!(c.directory.workspace_creation, WorkspaceCreation::Admins);
+        assert_eq!(c.directory.workspace_creation, WorkspaceCreation::Everyone);
         assert_eq!(c.directory.data_region, "main");
         let with = |extra: &str| {
             Config::from_str_with(&format!("{SAMPLE}\n[directory]\n{extra}\n"), &secrets())
         };
-        let c = with("workspace_creation = \"everyone\"\ndata_region = \"eu-1\"").unwrap();
-        assert_eq!(c.directory.workspace_creation, WorkspaceCreation::Everyone);
+        let c = with("workspace_creation = \"admins\"\ndata_region = \"eu-1\"").unwrap();
+        assert_eq!(c.directory.workspace_creation, WorkspaceCreation::Admins);
         assert_eq!(c.directory.data_region, "eu-1");
         assert!(with("workspace_creation = \"owners\"").is_err());
         assert!(with("data_region = \"\"").is_err());

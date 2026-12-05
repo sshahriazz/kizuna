@@ -218,6 +218,10 @@ fn handler_name(command_type: &str) -> &'static str {
         sessions::REVOKE_SESSION => "ws.identity.revoke_session",
         directory::FETCH_MY_WORKSPACES => "ws.directory.fetch_my_workspaces",
         directory::CREATE_WORKSPACE => "ws.directory.create_workspace",
+        directory::CREATE_INVITE => "ws.directory.create_invite",
+        directory::FETCH_INVITES => "ws.directory.fetch_invites",
+        directory::REVOKE_INVITE => "ws.directory.revoke_invite",
+        directory::ACCEPT_INVITE => "ws.directory.accept_invite",
         _ => "ws.unknown",
     }
 }
@@ -232,6 +236,10 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         sessions::REVOKE_SESSION => revoke_session(command, commands).await,
         directory::FETCH_MY_WORKSPACES => fetch_my_workspaces(command, commands).await,
         directory::CREATE_WORKSPACE => create_workspace(command, commands).await,
+        directory::CREATE_INVITE => create_invite(command, commands).await,
+        directory::FETCH_INVITES => fetch_invites(command, commands).await,
+        directory::REVOKE_INVITE => revoke_invite(command, commands).await,
+        directory::ACCEPT_INVITE => accept_invite(command, commands).await,
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
             tracing::info!(
@@ -337,7 +345,8 @@ async fn revoke_session(command: &Command, commands: &Commands) -> reply::Result
 /// A workspace error as the client sees it (details only in the log).
 fn refused(err: &workspaces::Error) -> reply::Result {
     let e = match err {
-        workspaces::Error::Forbidden => new_error(ErrorCode::Forbidden, directory::ADMINS_ONLY, 0),
+        workspaces::Error::Forbidden(why) => new_error(ErrorCode::Forbidden, why, 0),
+        workspaces::Error::NotFound(why) => new_error(ErrorCode::NotFound, why, 0),
         workspaces::Error::Invalid(why) => new_error(ErrorCode::Invalid, why, 0),
         workspaces::Error::Unavailable(_) => new_error(
             ErrorCode::Unavailable,
@@ -404,6 +413,112 @@ async fn create_workspace(command: &Command, commands: &Commands) -> reply::Resu
                 type_url: directory::WORKSPACE_TYPE.to_owned(),
                 value: made.encode_to_vec(),
             })
+        }
+        Err(err) => refused(&err),
+    }
+}
+
+fn ok(type_url: &str, value: Vec<u8>) -> reply::Result {
+    reply::Result::Ok(Any {
+        type_url: type_url.to_owned(),
+        value,
+    })
+}
+
+/// `directory.create_invite`: a new invite link (manage_invites).
+async fn create_invite(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = directory::CreateInvite::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    match commands
+        .workspaces
+        .create_invite(
+            caller.principal,
+            &asked.workspace_id,
+            asked.expires_in_s,
+            asked.max_uses,
+        )
+        .await
+    {
+        Ok(made) => ok(directory::INVITE_TYPE, made.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `directory.fetch_invites`: a workspace's invites that still work.
+async fn fetch_invites(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = directory::FetchInvites::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    match commands
+        .workspaces
+        .invites(caller.principal, &asked.workspace_id)
+        .await
+    {
+        Ok(list) => ok(directory::INVITES_TYPE, list.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `directory.revoke_invite`: stops an invite at once.
+async fn revoke_invite(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = directory::RevokeInvite::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    match commands
+        .workspaces
+        .revoke_invite(caller.principal, &asked.workspace_id, &asked.code)
+        .await
+    {
+        Ok(revoked) => ok(directory::INVITE_TYPE, revoked.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `directory.accept_invite`: joins the invite's workspace; the joiner's
+/// other connections hear `directory.member_joined`.
+async fn accept_invite(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = directory::AcceptInvite::decode(command.payload.as_slice()) else {
+        return invalid("The request was malformed.");
+    };
+    match commands
+        .workspaces
+        .accept_invite(caller.principal, &asked.code)
+        .await
+    {
+        Ok((workspace, joined)) => {
+            if joined {
+                let payload: Arc<[u8]> = directory::MemberJoined {
+                    workspace: Some(workspace.clone()),
+                }
+                .encode_to_vec()
+                .into();
+                commands.sessions.push_to(
+                    caller.principal,
+                    caller.session,
+                    &super::registry::Push {
+                        kind: directory::MEMBER_JOINED,
+                        payload,
+                    },
+                );
+            }
+            ok(directory::WORKSPACE_TYPE, workspace.encode_to_vec())
         }
         Err(err) => refused(&err),
     }

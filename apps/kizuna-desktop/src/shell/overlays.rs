@@ -8,7 +8,9 @@
 //!   message.
 //! - **Invite**, **Create channel / category**: the workspace menu, in a
 //!   dialog. Creating confirms with a toast (the sidebar's channels come
-//!   from the server, later).
+//!   from the server, later). In a real workspace (also its own "Invite
+//!   people" button) the invite dialog makes the server's link, closed with
+//!   Done; made-up workspaces keep the sample form and "Send invites".
 //! - **Confirmations**: leaving the workspace, signing out.
 //!
 //! One dialog at a time: they share the shell's `dialog` slot.
@@ -156,8 +158,13 @@ impl ShellView {
         self.dialog.keep(jumped);
     }
 
-    /// Workspace menu → Invite people.
+    /// Workspace menu → Invite people: a real workspace's link comes from
+    /// the server; a made-up one's form is the sample.
     pub fn open_invite(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(workspace) = self.server_workspace(cx) {
+            self.open_server_invite(&workspace, window, cx);
+            return;
+        }
         let form = cx.new(|cx| InviteForm::new(window, cx));
         let content = form.clone();
         let first = form.read(cx).focus_handle(cx);
@@ -188,6 +195,34 @@ impl ShellView {
                     view.toast(Toast::success(message), window, cx);
                 }
             },
+            window,
+            cx,
+        );
+    }
+
+    /// A real workspace's invite link. There is nothing to send (inviting
+    /// by username comes later), so the dialog has only Done.
+    fn open_server_invite(
+        &mut self,
+        workspace: &kizuna_session::Workspace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let form = cx.new(|cx| InviteForm::for_workspace(workspace, window, cx));
+        let content = form.clone();
+        let first = form.read(cx).focus_handle(cx);
+        self.open_dialog(
+            Overlay::Invite(form),
+            move |_, cx| {
+                Dialog::new("Invite people", Shape::Centre, cx)
+                    .content(content)
+                    .action(
+                        DialogAction::new(CANCEL, "Done", ButtonStyle::Secondary),
+                        cx,
+                    )
+            },
+            Some(first),
+            |_, _, _, _| {},
             window,
             cx,
         );

@@ -1,0 +1,104 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.code, i.created_by, w.name, w.kind, w.member_count,\n                      (extract(epoch FROM i.expires_at) * 1000)::bigint AS expires_ms,\n                      i.revoked_at IS NOT NULL AS \"revoked!\",\n                      (i.expires_at IS NOT NULL AND i.expires_at <= now()) AS \"expired!\",\n                      (i.max_uses IS NOT NULL AND i.uses >= i.max_uses) AS \"used_up!\"\n               FROM directory.invites i\n               JOIN directory.workspaces w ON w.id = i.workspace_id\n               WHERE i.code = $1 AND i.invitee_id IS NULL AND w.deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "member_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "member_count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "revoked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "expired!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "used_up!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "071e1ccaf4c9a76c440411d754d4522d3fb8fb1266d8522d048d496e5cdb7c9b"
+}

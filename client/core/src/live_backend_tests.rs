@@ -759,3 +759,155 @@ fn workspaces_are_read_from_the_wire() {
         ("Book club", directory::Kind::Community)
     );
 }
+
+/// Slice 4.2: invites in and out of the wire.
+#[test]
+fn invites_are_read_from_the_wire() {
+    use kizuna_contract_directory as directory;
+
+    use crate::backend::Invite;
+    let space = [7u8; 16];
+    let ada = [9u8; 16];
+    let wire_invite = directory::Invite {
+        code: "8XK2PQ7M4D9R".into(),
+        workspace_id: space.to_vec(),
+        created_by: ada.to_vec(),
+        created_by_name: "Ada".into(),
+        uses: 2,
+        max_uses: 0,
+        expires_at_ms: 0,
+        created_at_ms: 40,
+        revoked_at_ms: 0,
+    };
+    let want = Invite {
+        code: "8XK2PQ7M4D9R".into(),
+        workspace_id: uuid_text(&space).unwrap(),
+        created_by: uuid_text(&ada).unwrap(),
+        created_by_name: "Ada".into(),
+        uses: 2,
+        max_uses: None,
+        expires_at_ms: None,
+        created_at_ms: 40,
+        revoked: false,
+    };
+    let ok = |type_url: &str, value: Vec<u8>| {
+        Some(reply::Result::Ok(Any {
+            type_url: type_url.into(),
+            value,
+        }))
+    };
+    let create = Command::CreateInvite {
+        workspace: want.workspace_id.clone(),
+        expires_in_s: 604_800,
+        max_uses: 25,
+    };
+    assert_eq!(
+        result(
+            &create,
+            ok(directory::INVITE_TYPE, wire_invite.encode_to_vec())
+        ),
+        Ok(Reply::Invite(want.clone()))
+    );
+    // Zero means "no limit" and "never"; a revoked time means revoked.
+    let revoked = directory::Invite {
+        max_uses: 5,
+        expires_at_ms: 99,
+        revoked_at_ms: 50,
+        ..wire_invite.clone()
+    };
+    let revoke = Command::RevokeInvite {
+        workspace: want.workspace_id.clone(),
+        code: want.code.clone(),
+    };
+    let Ok(Reply::Invite(r)) = result(&revoke, ok(directory::INVITE_TYPE, revoked.encode_to_vec()))
+    else {
+        panic!("the invite")
+    };
+    assert_eq!(
+        (r.max_uses, r.expires_at_ms, r.revoked),
+        (Some(5), Some(99), true)
+    );
+    assert_eq!(r.uses_label(), "2 / 5");
+
+    let list = directory::Invites {
+        invites: vec![
+            wire_invite,
+            // Not a UUID: skipped.
+            directory::Invite {
+                workspace_id: vec![1],
+                ..directory::Invite::default()
+            },
+        ],
+    };
+    let fetch = Command::FetchInvites {
+        workspace: want.workspace_id.clone(),
+    };
+    assert_eq!(
+        result(&fetch, ok(directory::INVITES_TYPE, list.encode_to_vec())),
+        Ok(Reply::Invites(vec![want.clone()]))
+    );
+    assert!(result(&fetch, ok(directory::INVITE_TYPE, Vec::new())).is_err());
+
+    // Accepting answers with the workspace; another device hears it.
+    let joined = directory::Workspace {
+        id: space.to_vec(),
+        slug: "garden".into(),
+        name: "Garden".into(),
+        kind: directory::Kind::Team.into(),
+        owner_id: ada.to_vec(),
+        member_count: 5,
+        me: Some(directory::Membership { joined_at_ms: 77 }),
+        ..directory::Workspace::default()
+    };
+    let accept = Command::AcceptInvite {
+        code: "8XK2-PQ7M-4D9R".into(),
+    };
+    let Ok(Reply::Joined(w)) = result(
+        &accept,
+        ok(directory::WORKSPACE_TYPE, joined.encode_to_vec()),
+    ) else {
+        panic!("joined")
+    };
+    assert_eq!(
+        (w.name.as_str(), w.member_count, w.joined_at_ms),
+        ("Garden", 5, 77)
+    );
+    let refused = Some(reply::Result::Error(Error {
+        code: ErrorCode::Forbidden.into(),
+        message: directory::BANNED.into(),
+        ..Error::default()
+    }));
+    assert_eq!(
+        result(&accept, refused),
+        Err(BackendError::Server(directory::BANNED.into()))
+    );
+    let push = directory::MemberJoined {
+        workspace: Some(joined),
+    }
+    .encode_to_vec();
+    assert_eq!(
+        pushed(directory::MEMBER_JOINED, &push),
+        Some(Push::WorkspaceJoined(w))
+    );
+
+    // On the wire, as the gateway expects.
+    let Some(Body::Command(c)) = wire(6, None, &create).body else {
+        panic!("a command")
+    };
+    assert_eq!(c.r#type, directory::CREATE_INVITE);
+    let asked = directory::CreateInvite::decode(c.payload.as_slice()).unwrap();
+    assert_eq!(
+        (asked.workspace_id, asked.expires_in_s, asked.max_uses),
+        (space.to_vec(), 604_800, 25)
+    );
+    let Some(Body::Command(c)) = wire(7, None, &accept).body else {
+        panic!("a command")
+    };
+    assert_eq!(c.r#type, directory::ACCEPT_INVITE);
+    assert_eq!(
+        directory::AcceptInvite::decode(c.payload.as_slice())
+            .unwrap()
+            .code,
+        "8XK2-PQ7M-4D9R"
+    );
+}

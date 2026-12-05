@@ -373,7 +373,7 @@ impl Onboarding {
 
     /// Signed in: a new account chooses its username (`username` is the
     /// proposal), then the invite's workspace or the first run.
-    fn signed_in(&mut self, username: Option<String>, cx: &mut Context<Self>) {
+    pub(crate) fn signed_in(&mut self, username: Option<String>, cx: &mut Context<Self>) {
         let done = match self.flow {
             BrowserFlow::SignIn => "Signed in.",
             BrowserFlow::CreateAccount => "Account created. Signed in.",
@@ -394,15 +394,19 @@ impl Onboarding {
     pub(crate) fn finish_onboarding_sign_in(
         &mut self,
         done: &str,
-        invite: Option<&'static crate::mock_invites::Invite>,
+        invite: Option<crate::join::Card>,
         cx: &mut Context<Self>,
     ) {
         if let Some(invite) = invite {
-            // Signed in: now the invite is accepted (live:
-            // directory.accept_invite, slice 3.2) and its workspace opens.
+            // Live: the server joins it, then its workspace opens.
+            if self.live.is_some() {
+                self.join_after_sign_in(invite, done, cx);
+                return;
+            }
+            // The simulation: joined on the spot.
             self.announce(format!("{done} Joined {}.", invite.workspace), false);
             cx.emit(OnboardingEvent::Done {
-                workspace: invite.workspace.into(),
+                workspace: invite.workspace,
                 id: None,
             });
         } else {
@@ -593,7 +597,7 @@ impl Onboarding {
                 )
         };
         // Started from an invite: where signing in leads.
-        let joining = self.pending_invite.map(|invite| {
+        let joining = self.pending_invite.as_ref().map(|invite| {
             text::readable(
                 "joining-after",
                 format!("Then you'll join {}.", invite.workspace),

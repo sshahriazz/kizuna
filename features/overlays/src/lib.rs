@@ -4,7 +4,9 @@
 //! - [`SearchOverlay`]: search messages with filters; each result shows the
 //!   messages around it (a dialog's content).
 //! - [`EmojiPicker`]: search, categories, skin tone (a popover's content).
-//! - [`InviteForm`]: the invite link and invites by username (a dialog's content).
+//! - [`InviteForm`]: the invite link and invites by username (a dialog's
+//!   content); [`InviteForm::for_workspace`] makes a real workspace's link
+//!   on the server (slice 4.2).
 //! - [`CreateChannel`]: a new channel or category (a dialog's content).
 //! - [`confirm_dialog`]: the standard confirmations (leave, sign out, delete,
 //!   revoke), built as a kit `Dialog`.
@@ -30,7 +32,7 @@ pub use create_channel::{
     type_available,
 };
 pub use emoji::{COLUMNS, EmojiEvent, EmojiPicker, EmojiRowDown, EmojiRowUp, GRID, recent};
-pub use invite::{Expiry, InviteEvent, InviteForm, MaxUses};
+pub use invite::{BY_USERNAME_SOON, Expiry, InviteEvent, InviteForm, MaxUses};
 pub use quick_switcher::{QuickSwitcher, QuickSwitcherEvent, RECENT, Target};
 pub use search::{DateRange, Filters, Has, SearchEvent, SearchOverlay, highlights, search};
 

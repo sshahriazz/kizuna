@@ -202,7 +202,9 @@ impl Page for WorkspaceSettings {
 }
 
 impl ShellView {
-    /// Workspace menu → Workspace settings, at `screen` if given.
+    /// Workspace menu → Workspace settings, at `screen` if given. A real
+    /// workspace's settings have its live pages (Invites, 4.2); a sample's
+    /// are the made-up ones.
     pub fn open_workspace_settings(
         &mut self,
         screen: Option<&str>,
@@ -210,7 +212,11 @@ impl ShellView {
         cx: &mut Context<Self>,
     ) {
         if self.page() != Some(PageKind::Workspace) {
-            let view = cx.new(|cx| WorkspaceSettings::new(window, cx));
+            let real = self.server_workspace(cx);
+            let view = cx.new(|cx| match &real {
+                Some(workspace) => WorkspaceSettings::for_server_workspace(workspace, window, cx),
+                None => WorkspaceSettings::new(window, cx),
+            });
             let events =
                 cx.subscribe_in(&view, window, |shell, _, event: &AdminEvent, window, cx| {
                     match event {

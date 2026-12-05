@@ -22,8 +22,12 @@
 //! Esc (when no menu, dialog or field takes it) closes the settings, as
 //! does the close button. Lists are one tab stop each, with arrows.
 //!
-//! All of it is mock: changes live in memory ([`model::Admin`]) and are
-//! written to the audit log as they happen.
+//! A sample workspace's settings ([`WorkspaceSettings::new`]) are all
+//! mock: changes live in memory ([`model::Admin`]) and are written to the
+//! audit log as they happen. A real workspace's
+//! ([`WorkspaceSettings::for_server_workspace`]) have its name in the
+//! header and a live **Invites** page (slice 4.2); the other pages still
+//! show the sample data.
 
 mod agents;
 mod audit;
@@ -56,9 +60,10 @@ pub use roles::Roles;
 
 use gpui::{
     AnyView, App, AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription,
-    Window, actions, div, prelude::*,
+    Focusable, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled,
+    Subscription, Window, actions, div, prelude::*,
 };
+use kizuna_session::Workspace;
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::choice::tab_panel;
 use kizuna_ui_kit::focus::{self, ROVING};
@@ -305,6 +310,8 @@ impl Pages {
 /// The workspace settings page.
 pub struct WorkspaceSettings {
     admin: Entity<Admin>,
+    /// A real workspace's name (the header's); `None`: the sample's.
+    name: Option<SharedString>,
     page: usize,
     nav: FocusHandle,
     close: FocusHandle,
@@ -321,16 +328,35 @@ impl Focusable for WorkspaceSettings {
 }
 
 impl WorkspaceSettings {
-    /// The settings of the first workspace, at Overview.
+    /// The settings of the sample workspace, at Overview.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::build(None, window, cx)
+    }
+
+    /// The settings of `workspace`, a real one on the server, at Overview:
+    /// its name in the header and its Invites live; the other pages show
+    /// sample data still.
+    pub fn for_server_workspace(
+        workspace: &Workspace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::build(Some(workspace), window, cx)
+    }
+
+    fn build(server: Option<&Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let admin = cx.new(|_| Admin::new());
         let a = admin.clone();
+        let invites = cx.new(|cx| match server {
+            Some(w) => Invites::for_server(w.id.clone(), w.kind, window, cx),
+            None => Invites::new(a.clone(), window, cx),
+        });
         let pages = Pages {
             overview: cx.new(|cx| Overview::new(a.clone(), window, cx)),
             roles: cx.new(|cx| Roles::new(a.clone(), window, cx)),
             channel_access: cx.new(|cx| ChannelAccess::new(a.clone(), window, cx)),
             members: cx.new(|cx| Members::new(a.clone(), window, cx)),
-            invites: cx.new(|cx| Invites::new(a.clone(), window, cx)),
+            invites,
             moderation: cx.new(|cx| Moderation::new(a.clone(), window, cx)),
             audit: cx.new(|cx| AuditLog::new(a.clone(), window, cx)),
             retention: cx.new(|cx| Retention::new(a.clone(), window, cx)),
@@ -351,6 +377,7 @@ impl WorkspaceSettings {
         let close = cx.focus_handle().tab_stop(true);
         Self {
             admin,
+            name: server.map(|w| w.name.clone().into()),
             page: 0,
             nav,
             close,
@@ -409,7 +436,11 @@ impl Render for WorkspaceSettings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let c = theme.colors;
-        let title = format!("{} settings", self.admin.read(cx).name);
+        let name = self
+            .name
+            .clone()
+            .unwrap_or_else(|| self.admin.read(cx).name.clone());
+        let title = format!("{name} settings");
         let header = screen::header("settings-heading", title, 1, &theme).child(
             icon_button(
                 "close-settings",

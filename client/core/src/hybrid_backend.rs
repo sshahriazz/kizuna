@@ -65,7 +65,11 @@ impl HybridBackend {
             | Command::FetchSessions
             | Command::RevokeSessions(_)
             | Command::FetchMyWorkspaces
-            | Command::CreateWorkspace { .. } => Side::Live,
+            | Command::CreateWorkspace { .. }
+            | Command::CreateInvite { .. }
+            | Command::FetchInvites { .. }
+            | Command::RevokeInvite { .. }
+            | Command::AcceptInvite { .. } => Side::Live,
             Command::Post { .. } => Side::Mock,
         }
     }

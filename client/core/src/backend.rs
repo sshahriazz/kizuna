@@ -46,6 +46,61 @@ pub enum Command {
     FetchMyWorkspaces,
     /// Make a workspace the person owns (`directory.create_workspace`).
     CreateWorkspace { name: String, kind: WorkspaceKind },
+    /// A new invite link to `workspace` (`directory.create_invite`, slice
+    /// 4.2): seconds it lasts (0 never), most uses (0 no limit), each one
+    /// of the offered choices.
+    CreateInvite {
+        workspace: String,
+        expires_in_s: u32,
+        max_uses: u32,
+    },
+    /// `workspace`'s invites that still work (`directory.fetch_invites`).
+    FetchInvites { workspace: String },
+    /// Stop an invite (`directory.revoke_invite`).
+    RevokeInvite { workspace: String, code: String },
+    /// Join with an invite (`directory.accept_invite`); a code or a link.
+    AcceptInvite { code: String },
+}
+
+/// An invite link, as people who manage invites see it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invite {
+    /// Canonical (12 characters); shown with [`invites::display_code`].
+    pub code: String,
+    pub workspace_id: String,
+    pub created_by: String,
+    pub created_by_name: String,
+    pub uses: u32,
+    /// `None`: no limit.
+    pub max_uses: Option<u32>,
+    /// `None`: never.
+    pub expires_at_ms: Option<i64>,
+    pub created_at_ms: i64,
+    pub revoked: bool,
+}
+
+impl Invite {
+    /// "4 / 25", "4 / ∞".
+    #[must_use]
+    pub fn uses_label(&self) -> String {
+        match self.max_uses {
+            Some(max) => format!("{} / {max}", self.uses),
+            None => format!("{} / ∞", self.uses),
+        }
+    }
+}
+
+/// Invite codes, links, choices and the preview (the contract's).
+pub use kizuna_contract_directory::invites;
+
+/// Where a new invite in a workspace of `kind` starts: (seconds it lasts,
+/// most uses), 0 meaning never and no limit (owner decision 2026-12-05).
+#[must_use]
+pub fn invite_defaults(kind: WorkspaceKind) -> (u32, u32) {
+    invites::defaults(match kind {
+        WorkspaceKind::Team => kizuna_contract_directory::Kind::Team,
+        WorkspaceKind::Community => kizuna_contract_directory::Kind::Community,
+    })
 }
 
 /// What a workspace is for (the catalog's `Workspace.kind`). Nothing
@@ -144,6 +199,8 @@ pub enum Push {
     SessionRevoked { id: String },
     /// The person made a workspace on another device.
     WorkspaceCreated(Workspace),
+    /// The person joined a workspace on another device.
+    WorkspaceJoined(Workspace),
 }
 
 /// The server's answer to a command that worked.
@@ -165,6 +222,12 @@ pub enum Reply {
     },
     /// The workspace just made.
     WorkspaceCreated(Workspace),
+    /// The invite just made, or just revoked.
+    Invite(Invite),
+    /// A workspace's invites that still work, newest first.
+    Invites(Vec<Invite>),
+    /// The workspace joined (or already in).
+    Joined(Workspace),
 }
 
 /// Why a command didn't work, in words for people.

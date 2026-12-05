@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE directory.invites SET uses = uses + 1 WHERE code = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b0bb0b48b6d2b0c89ef018a0ebf74bd6e6b3fda068bfc9f557a3c2d07ff7c5c"
+}

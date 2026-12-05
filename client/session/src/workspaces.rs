@@ -3,9 +3,10 @@
 //!
 //! - Fetched (`directory.fetch_my_workspaces`) every time a signed-in
 //!   connection opens, so it is fresh after a reconnect or a sign-in.
-//! - A workspace made here (the create reply) or on another device (the
-//!   `directory.workspace_created` push) joins it at once; each appears
-//!   once, however it arrives.
+//! - A workspace made or joined here (the create or accept reply) or on
+//!   another device (the `directory.workspace_created` and
+//!   `directory.member_joined` pushes) joins it at once; each appears once,
+//!   however it arrives.
 //! - The policy (may this person create one?) is `None` until the server
 //!   has said: screens wait for it rather than assume either answer. The
 //!   server checks again on every create anyway.
@@ -116,7 +117,7 @@ impl Workspaces {
             };
         }
         match result {
-            Ok(Reply::WorkspaceCreated(w)) => self.add(w),
+            Ok(Reply::WorkspaceCreated(w) | Reply::Joined(w)) => self.add(w),
             _ => false,
         }
     }
@@ -124,7 +125,7 @@ impl Workspaces {
     /// Something the server pushed; true if it changed the list.
     pub(crate) fn pushed(&mut self, push: &Push) -> bool {
         match push {
-            Push::WorkspaceCreated(w) => self.add(w),
+            Push::WorkspaceCreated(w) | Push::WorkspaceJoined(w) => self.add(w),
             Push::SessionOpened(_) | Push::SessionRevoked { .. } => false,
         }
     }
@@ -186,6 +187,27 @@ mod tests {
         let names: Vec<&str> = w.list().iter().map(|w| w.name.as_str()).collect();
         assert_eq!(names, ["Alpha", "Beta", "Gamma"]);
         assert_eq!(w.get("c").map(|w| w.name.as_str()), Some("Gamma"));
+    }
+
+    #[test]
+    fn a_workspace_joined_here_or_elsewhere_appears_once() {
+        let mut w = Workspaces::default();
+        w.asked(1);
+        assert!(w.replied(2, &Ok(Reply::Joined(ws("j", "Joined")))));
+        assert!(!w.pushed(&Push::WorkspaceJoined(ws("j", "Joined"))));
+        assert!(w.pushed(&Push::WorkspaceJoined(ws("k", "Elsewhere"))));
+        // The list was read before either join committed: both kept.
+        w.replied(
+            1,
+            &Ok(Reply::MyWorkspaces {
+                workspaces: vec![ws("old", "Old")],
+                policy: ADMIN,
+            }),
+        );
+        let ids: Vec<&str> = w.list().iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, ["old", "j", "k"]);
+        // Joining again answers with it: nothing changes.
+        assert!(!w.replied(3, &Ok(Reply::Joined(ws("j", "Joined")))));
     }
 
     #[test]

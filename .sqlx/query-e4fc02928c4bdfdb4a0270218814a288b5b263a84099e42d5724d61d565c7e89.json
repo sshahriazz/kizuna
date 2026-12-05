@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                 SELECT 1 FROM access.bans\n                 WHERE workspace_id = $1 AND principal_id = $2 AND upper_inf(during)\n               ) AS \"banned!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "banned!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e4fc02928c4bdfdb4a0270218814a288b5b263a84099e42d5724d61d565c7e89"
+}

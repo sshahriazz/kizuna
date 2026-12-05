@@ -339,6 +339,8 @@ pub struct ShellView {
     chose_workspace: bool,
     /// #general's row in a real workspace.
     general_row: FocusHandle,
+    /// A real workspace's "Invite people" (under its empty channel).
+    server_invite: FocusHandle,
     rail: RovingList,
     workspace: SharedString,
     add_workspace: FocusHandle,
@@ -520,6 +522,7 @@ impl ShellView {
             workspaces,
             chose_workspace: false,
             general_row: cx.focus_handle(),
+            server_invite: stop(cx),
             rail,
             workspace,
             add_workspace: stop(cx),

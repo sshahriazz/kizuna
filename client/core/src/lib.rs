@@ -16,6 +16,7 @@ pub mod backend;
 pub mod gateway;
 pub mod health;
 mod hybrid_backend;
+pub mod invite_preview;
 pub mod live_backend;
 pub mod mock;
 mod mock_backend;

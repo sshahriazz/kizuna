@@ -1,6 +1,8 @@
-//! Contract for workspaces (slice 4.1; docs/03 §5.2): the protobuf payloads
-//! of the directory commands and events on the WebSocket gateway, from
-//! `proto/kizuna/directory/v1/workspaces.proto` (the op table is there).
+//! Contract for workspaces (slice 4.1; docs/03 §5.2) and invites (4.2):
+//! the protobuf payloads of the directory commands and events on the
+//! WebSocket gateway, from `proto/kizuna/directory/v1/workspaces.proto` and
+//! `invites.proto` (the op tables are there), and the invite preview's
+//! JSON ([`invites`]).
 //!
 //! A workspace is created with the default roles (the base role "Member",
 //! Admin, Moderator) and #general, owned by the person who made it. Who may
@@ -13,10 +15,32 @@ mod generated {
 }
 
 pub use generated::{
-    Channel, CreateWorkspace, FetchMyWorkspaces, Kind, Membership, MyWorkspaces, Policy, Workspace,
+    AcceptInvite, Channel, CreateInvite, CreateWorkspace, FetchInvites, FetchMyWorkspaces, Invite,
+    Invites, Kind, MemberJoined, Membership, MyWorkspaces, Policy, RevokeInvite, Workspace,
     WorkspaceCreated, WorkspaceCreation,
 };
 pub use prost::Message;
+
+pub mod invites;
+
+/// `Command.type`: [`CreateInvite`] → [`Invite`] (needs manage_invites).
+pub const CREATE_INVITE: &str = "directory.create_invite";
+/// `Command.type`: [`FetchInvites`] → [`Invites`] (needs manage_invites).
+pub const FETCH_INVITES: &str = "directory.fetch_invites";
+/// `Command.type`: [`RevokeInvite`] → [`Invite`] (needs manage_invites).
+pub const REVOKE_INVITE: &str = "directory.revoke_invite";
+/// `Command.type`: [`AcceptInvite`] → [`Workspace`].
+pub const ACCEPT_INVITE: &str = "directory.accept_invite";
+/// `Event.type`: [`MemberJoined`], to the joiner's other connections.
+pub const MEMBER_JOINED: &str = "directory.member_joined";
+/// The `Any` type of an [`Invite`] reply.
+pub const INVITE_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.Invite";
+/// The `Any` type of an [`Invites`] reply.
+pub const INVITES_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.Invites";
+/// The answer without manage_invites.
+pub const NO_INVITES: &str = "You can't manage invites in this workspace.";
+/// The answer to someone banned from the workspace.
+pub const BANNED: &str = "You can't join this workspace.";
 
 /// `Command.type`: [`CreateWorkspace`] → [`Workspace`].
 pub const CREATE_WORKSPACE: &str = "directory.create_workspace";

@@ -898,6 +898,123 @@ mod tests {
         /// their other devices hear of it at once; with the default
         /// setting everyone else is refused; the list shows it.
         #[tokio::test]
+        async fn an_invite_is_previewed_signed_out_and_accepted_signed_in() {
+            use kizuna_contract_directory::invites::{InviteError, InviteErrorCode, InvitePreview};
+            use kizuna_contract_directory::{self as directory, Message as _};
+            let Some(node) = DbNode::start().await else {
+                return;
+            };
+            let ada = node.sign_in_admin("ada", "Ada's Mac").await;
+            let mac = node.sign_in("bo", "Bo's Mac").await;
+            let pc = node.sign_in("bo", "Bo's PC").await;
+            let (mut as_ada, _) = node.open_as(&ada.token).await;
+            let (mut on_mac, _) = node.open_as(&mac.token).await;
+            let (mut on_pc, _) = node.open_as(&pc.token).await;
+            send(
+                &mut as_ada,
+                &identity_command(
+                    1,
+                    directory::CREATE_WORKSPACE,
+                    directory::CreateWorkspace {
+                        name: "Book club".into(),
+                        kind: directory::Kind::Community.into(),
+                    }
+                    .encode_to_vec(),
+                ),
+            )
+            .await;
+            let Some(reply::Result::Ok(any)) = next_reply(&mut as_ada).await.result else {
+                panic!("the workspace")
+            };
+            let made = directory::Workspace::decode(any.value.as_slice()).unwrap();
+            let ws = uuid::Uuid::from_slice(&made.id).unwrap();
+            let ada_id = uuid::Uuid::parse_str(&ada.principal.id).unwrap();
+            // The invite (making one needs SpiceDB, covered in workspaces).
+            kizuna_module_directory::Directory::new(node.pool.clone())
+                .create_invite(&kizuna_module_directory::NewInvite {
+                    code: "8XK2PQ7M4D9R",
+                    workspace: ws,
+                    by: ada_id,
+                    expires_in_s: Some(3_600),
+                    max_uses: Some(5),
+                })
+                .await
+                .unwrap()
+                .expect("made");
+
+            // Signed out, over HTTP: where it leads.
+            let base = node.url.replace("ws://", "http://").replace(WS_PATH, "");
+            let http = reqwest::Client::new();
+            let got = http
+                .get(directory::invites::preview_url(&base, "8xk2-pq7m-4d9r"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(got.status(), 200);
+            let preview: InvitePreview = got.json().await.unwrap();
+            assert_eq!(preview.workspace_name, "Book club");
+            assert_eq!(preview.workspace_kind, "community");
+            assert_eq!(preview.member_count, 1);
+            assert!(!preview.inviter.is_empty());
+            assert!(preview.expires_at_ms.is_some() && preview.problem.is_none());
+            let unknown = http
+                .get(directory::invites::preview_url(&base, "ZZZZZZZZZZZZ"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(unknown.status(), 404);
+            let why: InviteError = unknown.json().await.unwrap();
+            assert_eq!(why.code, InviteErrorCode::Unknown);
+
+            let accept = |req_id: u64, code: &str| {
+                identity_command(
+                    req_id,
+                    directory::ACCEPT_INVITE,
+                    directory::AcceptInvite { code: code.into() }.encode_to_vec(),
+                )
+            };
+            // Joining needs a signed-in person.
+            let (mut nobody, _) = open(&node.url).await;
+            send(&mut nobody, &accept(1, "8XK2PQ7M4D9R")).await;
+            let Some(reply::Result::Error(e)) = next_reply(&mut nobody).await.result else {
+                panic!("refused")
+            };
+            assert_eq!(e.code(), ErrorCode::Unauthenticated);
+            send(&mut on_mac, &accept(2, "not a code")).await;
+            let Some(reply::Result::Error(e)) = next_reply(&mut on_mac).await.result else {
+                panic!("refused")
+            };
+            assert_eq!(e.code(), ErrorCode::Invalid);
+
+            // Bo joins on his Mac; his PC hears of it.
+            send(&mut on_mac, &accept(3, "8XK2-PQ7M-4D9R")).await;
+            let Some(reply::Result::Ok(any)) = next_reply(&mut on_mac).await.result else {
+                panic!("joined")
+            };
+            assert_eq!(any.type_url, directory::WORKSPACE_TYPE);
+            let joined = directory::Workspace::decode(any.value.as_slice()).unwrap();
+            assert_eq!(
+                (joined.name.as_str(), joined.member_count),
+                ("Book club", 2)
+            );
+            let heard = next_event(&mut on_pc).await;
+            assert_eq!(heard.r#type, directory::MEMBER_JOINED);
+            let heard = directory::MemberJoined::decode(heard.payload.as_slice()).unwrap();
+            assert_eq!(heard.workspace.as_ref(), Some(&joined));
+            send(
+                &mut on_pc,
+                &identity_command(4, directory::FETCH_MY_WORKSPACES, Vec::new()),
+            )
+            .await;
+            let Some(reply::Result::Ok(any)) = next_reply(&mut on_pc).await.result else {
+                panic!("Bo's list")
+            };
+            let mine = directory::MyWorkspaces::decode(any.value.as_slice()).unwrap();
+            assert_eq!(mine.workspaces, vec![joined]);
+            node.stop().await;
+        }
+
+        #[tokio::test]
         async fn admins_create_workspaces_and_everyone_else_is_refused() {
             use kizuna_contract_directory::{self as directory, Message as _};
             let Some(node) = DbNode::start().await else {

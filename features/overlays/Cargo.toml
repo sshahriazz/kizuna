@@ -9,10 +9,12 @@ publish.workspace = true
 [dependencies]
 gpui.workspace = true
 kizuna-client-core.workspace = true
+kizuna-session.workspace = true
 kizuna-ui-kit.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+kizuna-session = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

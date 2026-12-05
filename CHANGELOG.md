@@ -56,6 +56,17 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   up front instead of being shown a form.
 - Your real workspaces lead the rail; the made-up ones stay below them,
   marked "Sample", so you can keep looking around.
+- Invite people to a workspace: Invite people (in the workspace menu, or
+  under an empty channel) makes a link to share, lasting from 30 minutes
+  to forever and usable by 1 to 100 people or any number. A team's links
+  start at 7 days and 25 people, a community's at 7 days with no limit.
+  Workspace settings → Invites lists the links that still work, who made
+  them and how often they've been used; revoke one to stop it.
+- Join with an invite: paste the link or type its code (like
+  8XK2-PQ7M-4D9R) and see the workspace, who invited you and how many are
+  in it before you join. No account yet? Create one in your browser, and
+  you join as soon as you're back. Expired, used-up or revoked links say
+  so, and whom to ask for a new one.
 
 ### Changed
 

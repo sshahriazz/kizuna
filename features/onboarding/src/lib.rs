@@ -11,8 +11,8 @@
 //! 3. **Choose your username** ([`username`]): once, right after a new
 //!    account's first sign-in; then it's fixed.
 //! 4. **Join by invite** ([`join`]): an invite link or code, a preview of
-//!    the workspace, then sign in or create an account (the same browser
-//!    flow), and the workspace opens.
+//!    the workspace, then (signed out) sign in or create an account (the
+//!    same browser flow), and the workspace opens.
 //! 5. **First run:** create a workspace or join one with an invite.
 //!
 //! All keyboard: Tab between controls, Enter submits, Esc goes back a step
@@ -21,11 +21,12 @@
 //!
 //! Live (the app has a server, [`kizuna_session::Session::is_live`]): the
 //! picker shows that server, signing in opens the real browser flow and the
-//! session is kept in the keychain. Otherwise it's the mock: no browser
-//! opens and no account exists anywhere. What the browser "does" is picked
-//! under Developer → Sign-in outcome ([`set_sign_in_outcome`]); the join
-//! screen's hint lists the mock invite codes. Fake auth never touches real
-//! data. Joining and the first run are mock until slice 3.2.
+//! session is kept in the keychain, the username is kept by the server,
+//! invites are looked up and accepted there, and workspaces are created
+//! there. Otherwise it's the simulation: no browser opens and no account
+//! exists anywhere. What the browser "does" is picked under Developer →
+//! Sign-in outcome ([`set_sign_in_outcome`]); the join screen's hint lists
+//! the simulated invite codes. Fake auth never touches real data.
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -104,7 +105,7 @@ pub const SCREENS: [ScreenInfo; 5] = [
             "Join by invite › accept",
             "Join by invite › sign in or create an account; then join",
         ],
-        path: "Sign in → Join with an invite (try invite 8XK2-PQ7M)",
+        path: "Sign in → Join with an invite (on a server: the link or code someone sent; the simulation: try invite 8XK2-PQ7M)",
     },
     ScreenInfo {
         id: "onboarding.first-run",
@@ -229,7 +230,7 @@ pub struct Onboarding {
     /// What the browser is opened for.
     flow: BrowserFlow,
     /// Signing in to join this invite's workspace (from "Accept invite").
-    pending_invite: Option<&'static mock_invites::Invite>,
+    pending_invite: Option<join::Card>,
     sign_in_button: FocusHandle,
     create_account: FocusHandle,
     sign_in_join: FocusHandle,
@@ -255,11 +256,17 @@ pub struct Onboarding {
     saving_username: bool,
     _saving: Option<Task<()>>,
     /// The invite to join once the username is chosen.
-    then_join: Option<&'static mock_invites::Invite>,
+    then_join: Option<join::Card>,
     // join by invite
     join: JoinPhase,
     /// The invite being looked at or accepted.
-    joining: Option<&'static mock_invites::Invite>,
+    joining: Option<join::Card>,
+    /// Live: the server is looking up this code (canonical).
+    looking_up: Option<(String, Task<()>)>,
+    /// Live: joining, waiting for the server's answer.
+    accepting: Option<kizuna_session::CommandId>,
+    /// Live: why joining failed (shown under the invite).
+    join_error: Option<SharedString>,
     /// Where Esc and "Not now" go back to.
     join_from: Step,
     invite_code: Entity<TextEditor>,
@@ -367,16 +374,20 @@ impl Onboarding {
         let add_server = field(cx, |cx| {
             TextEditor::single_line("Server address", cx).placeholder("https://chat.example.org")
         });
+        // An example link in the shape this server's codes have.
+        let example_link = if live.is_some() {
+            "https://chat.example.org/invite/8XK2-PQ7M-4D9R"
+        } else {
+            "https://chat.example.org/invite/8XK2-PQ7M"
+        };
         let invite_code = field(cx, |cx| {
-            TextEditor::single_line("Invite link or code", cx)
-                .placeholder("https://chat.example.org/invite/8XK2-PQ7M")
+            TextEditor::single_line("Invite link or code", cx).placeholder(example_link)
         });
         let workspace_name = field(cx, |cx| {
             TextEditor::single_line("Workspace name", cx).placeholder("e.g. Design guild")
         });
         let invite = field(cx, |cx| {
-            TextEditor::single_line("Invite link or code", cx)
-                .placeholder("https://chat.example.org/invite/8XK2-PQ7M")
+            TextEditor::single_line("Invite link or code", cx).placeholder(example_link)
         });
         let username = field(cx, |cx| TextEditor::single_line("Username", cx));
 
@@ -461,6 +472,9 @@ impl Onboarding {
             then_join: None,
             join: JoinPhase::Enter,
             joining: None,
+            looking_up: None,
+            accepting: None,
+            join_error: None,
             join_from: Step::SignIn,
             invite_code,
             look_up: stop(cx),
@@ -561,6 +575,8 @@ impl Onboarding {
         if step == Step::Join && self.step != Step::Join {
             self.join_from = match self.step {
                 Step::ServerPicker => Step::ServerPicker,
+                // Live: the first run's invite field opens the join screen.
+                Step::FirstRun => Step::FirstRun,
                 _ => Step::SignIn,
             };
             self.reset_join(cx);
@@ -739,8 +755,33 @@ impl Onboarding {
 
     // ── first run ───────────────────────────────────────────────────────
 
-    fn join_workspace(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    /// The first run's "Join workspace". Live: the invite is looked up on
+    /// the join screen (a preview, then Accept). The simulation: any
+    /// well-formed link or code opens a made-up workspace.
+    fn join_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let invite = text(&self.invite, cx);
+        if self.live.is_some() {
+            match join::parse_live(&invite) {
+                join::Parsed::Code(code) => {
+                    set_error(&self.invite, None, cx);
+                    self.set_step(Step::Join, cx);
+                    let shown = kizuna_session::invites::display_code(&code);
+                    self.invite_code.update(cx, |f, cx| {
+                        f.update_editor(cx, |e| {
+                            e.clear();
+                            e.insert_text(&shown);
+                        });
+                    });
+                    self.look_up_invite(window, cx);
+                }
+                join::Parsed::Incomplete(why) | join::Parsed::Wrong(why) => {
+                    set_error(&self.invite, Some(why), cx);
+                    self.announce(why, true);
+                    cx.notify();
+                }
+            }
+            return;
+        }
         let code = invite.rsplit('/').next().unwrap_or_default();
         let ok = code.chars().filter(char::is_ascii_alphanumeric).count() >= 8
             && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
@@ -767,7 +808,7 @@ impl Onboarding {
             Step::SignIn if self.sign_in == SignInPhase::Waiting => {
                 self.cancel_sign_in(cx);
             }
-            Step::SignIn => match self.pending_invite {
+            Step::SignIn => match self.pending_invite.clone() {
                 Some(invite) => self.back_to_invite(invite, cx),
                 None => self.go(Step::ServerPicker, window, cx),
             },

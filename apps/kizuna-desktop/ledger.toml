@@ -163,8 +163,8 @@ reads = []
 sends = []
 queries = []
 endpoints = ["directory.preview_invite"]
-status = "mock"
-notes = "Invite link or code, checked as typed; expired, used-up and unknown invites say why. Needs invites and workspaces (4.1, 4.2). The first run's own 'Invite link or code' field joins the same way."
+status = "live"
+notes = "Live since 4.2 with a server: the link or code (12 characters, shown XXXX-XXXX-XXXX) is checked as typed with the contract's parser, then looked up signed out (GET /v1/invites/{code}, rate limited per address); expired, used-up, revoked and unknown invites say why and whom to ask. The first run's own 'Invite link or code' field opens the same lookup. Without a server, the mock invites (8XK2-PQ7M and friends)."
 
 [[item]]
 key = "Join by invite › accept"
@@ -173,8 +173,8 @@ reads = []
 sends = ["directory.accept_invite"]
 queries = []
 endpoints = ["directory.preview_invite"]
-status = "mock"
-notes = "Preview (workspace, inviter, members, expiry), Accept invite or Not now. Joining is directory.accept_invite by a signed-in person."
+status = "live"
+notes = "Live since 4.2: the preview shows the workspace, who invited you, its members and when the invite expires; Accept invite joins with directory.accept_invite (signed in), and the workspace opens. A refusal (banned, used up meanwhile) says why; joining twice is fine."
 
 [[item]]
 key = "Join by invite › sign in or create an account; then join"
@@ -183,8 +183,8 @@ reads = ["Session", "Workspace"]
 sends = ["directory.accept_invite"]
 queries = []
 endpoints = ["directory.preview_invite", "identity.oidc_callback", "identity.exchange_token"]
-status = "mock"
-notes = "After accepting: Create an account or Sign in (the sign-in screen's browser flow, 3.1 and 3.2); when the browser comes back signed in, the invite is accepted and its workspace opens. Esc goes back to the invite."
+status = "live"
+notes = "Live since 4.2: signed out, Accept (or 'Already have an account? Sign in' on the preview) goes to Create an account or Sign in (the browser flow, 3.1 and 3.2); once signed in (and the username chosen), the invite is accepted by itself and its workspace opens. Esc goes back to the invite."
 
 [[item]]
 key = "First-run \"create or join workspace\""
@@ -193,8 +193,8 @@ reads = ["Workspace", "InstancePolicy"]
 sends = ["directory.create_workspace", "directory.accept_invite"]
 queries = []
 endpoints = []
-status = "mock"
-notes = "Create is live since 4.1: with a server it waits for the server's policy (\"Checking whether you can create workspaces here…\"), then shows the form (name ≤ 64, kind Team or Community) or 'Only admins can create workspaces on this server. Join one with an invite instead.'; the server checks again on every create. Someone already in a workspace goes straight to it. Join with an invite is still the mock's until 4.2. Who may create workspaces is a server setting, admins only by default (InstancePolicy; owner decision 2026-12-04)."
+status = "live"
+notes = "Create is live since 4.1: with a server it waits for the server's policy (\"Checking whether you can create workspaces here…\"), then shows the form (name ≤ 64, kind Team or Community) or 'Only admins can create workspaces on this server. Join one with an invite instead.'; the server checks again on every create. Join with an invite is live since 4.2 (Join by invite). Someone already in a workspace goes straight to it. Who may create workspaces is a server setting: everyone by default, so whoever signs up may start their own (InstancePolicy; owner decision 2026-12-05), or admins only."
 
 # ── Shell ─────────────────────────────────────────────────────────────────
 
@@ -255,8 +255,8 @@ reads = ["InstancePolicy"]
 sends = ["directory.create_workspace", "directory.accept_invite"]
 queries = []
 endpoints = []
-status = "mock"
-notes = "Opens the first-run create-or-join screen; Create shows the denied state unless InstancePolicy.may_create_workspaces."
+status = "live"
+notes = "Opens the first-run create-or-join screen: Create shows the denied state unless InstancePolicy.may_create_workspaces; Join by invite is live (4.2)."
 
 [[item]]
 key = "Sidebar"
@@ -1003,8 +1003,8 @@ reads = ["Workspace", "invite_link"]
 sends = ["directory.create_invite"]
 queries = []
 endpoints = []
-status = "mock"
-notes = "Link with Copy, Expires after, Max uses (4.2); 'invite by username' with Send invites arrives at 4.7 (extras). Denied state: Invite permission."
+status = "live"
+notes = "Live since 4.2 for real workspaces: Expires after and Max uses (the contract's choices, starting from the workspace kind's defaults: Team 7 days / 25 uses, Community 7 days / no limit), Create link, the link with Copy; a refusal says why. Also reached from the real workspace's 'Invite people' button and its workspace menu. 'Invite by username' shows as coming soon there (4.7, extras); sample workspaces keep the mock form with Send invites."
 
 [[item]]
 key = "Create channel / category modal"
@@ -1379,8 +1379,8 @@ reads = ["Invite", "invite_link", "display_name"]
 sends = ["directory.create_invite", "directory.revoke_invite"]
 queries = ["directory.fetch_invites"]
 endpoints = []
-status = "mock"
-notes = "Code, creator, uses '4 / 25', expires; Create (expiry, max uses) and Copy link; Revoke (confirmed)."
+status = "live"
+notes = "Live since 4.2 for real workspaces (Workspace settings → Invites): fetched on open and on reconnect; code, creator, uses '4 / 25', expires in words; Create (the kind's defaults) and Copy link; Revoke (confirmed). Loading, empty and error (Retry) states. Sample workspaces keep the mock page."
 
 [[item]]
 key = "Moderation"

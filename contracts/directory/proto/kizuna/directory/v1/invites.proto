@@ -1,0 +1,79 @@
+// Invites (slice 4.2; docs/03-DATABASE-DESIGN.md §5.2): the way into a
+// workspace. Payloads of the directory commands, replies and events in the
+// envelope (contracts/envelope); a reply's `ok` is an Any of the message
+// below.
+//
+// | Command.type             | Payload       | Reply ok   | Needs                     |
+// |--------------------------|---------------|------------|---------------------------|
+// | directory.create_invite  | CreateInvite  | Invite     | manage_invites            |
+// | directory.fetch_invites  | FetchInvites  | Invites    | manage_invites            |
+// | directory.revoke_invite  | RevokeInvite  | Invite     | manage_invites            |
+// | directory.accept_invite  | AcceptInvite  | Workspace  | signed in, not banned     |
+//
+// | Event.type               | Payload       | Sent to                           |
+// |--------------------------|---------------|-----------------------------------|
+// | directory.member_joined  | MemberJoined  | the joiner's other connections    |
+//
+// Before signing in, `GET /v1/invites/{code}` (no session, limited per IP)
+// previews an invite as JSON (InvitePreview in the crate, not protobuf).
+//
+// Codes are 12 characters of Crockford base32 (60 bits), case-insensitive,
+// shown as XXXX-XXXX-XXXX; links are <server>/invite/<code>. Ids are UUIDs
+// as 16 bytes; times are Unix milliseconds, 0 for "never".
+syntax = "proto3";
+
+package kizuna.directory.v1;
+
+import "kizuna/directory/v1/workspaces.proto";
+
+// A new invite link to the workspace.
+message CreateInvite {
+  bytes workspace_id = 1;
+  // How long it works, in seconds: 1800, 3600, 86400, 604800, or 0 (never).
+  uint32 expires_in_s = 2;
+  // How many people may join with it: 1, 5, 10, 25, 100, or 0 (no limit).
+  uint32 max_uses = 3;
+}
+
+// The workspace's invites that still work (not revoked, expired or used up),
+// newest first.
+message FetchInvites {
+  bytes workspace_id = 1;
+}
+
+message Invites {
+  repeated Invite invites = 1;
+}
+
+// Stops an invite at once. Revoking one already revoked is fine.
+message RevokeInvite {
+  bytes workspace_id = 1;
+  string code = 2;
+}
+
+// Joins the workspace the invite is for. Already a member: the workspace,
+// and the invite isn't counted.
+message AcceptInvite {
+  string code = 1;
+}
+
+message Invite {
+  // Canonical: 12 characters, upper case, no dashes.
+  string code = 1;
+  bytes workspace_id = 2;
+  bytes created_by = 3;
+  // The creator's display name, for the list.
+  string created_by_name = 4;
+  uint32 uses = 5;
+  // 0: no limit.
+  uint32 max_uses = 6;
+  // 0: never.
+  int64 expires_at_ms = 7;
+  int64 created_at_ms = 8;
+  // Set when revoked (the revoke reply).
+  int64 revoked_at_ms = 9;
+}
+
+message MemberJoined {
+  Workspace workspace = 1;
+}

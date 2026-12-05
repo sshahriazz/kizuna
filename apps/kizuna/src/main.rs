@@ -10,6 +10,7 @@ mod database;
 mod doctor;
 mod gateway;
 mod http;
+mod invite_preview;
 mod observability;
 mod ops;
 mod probes;
@@ -650,7 +651,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         telemetry_export = exporting,
         environment = %config.deployment.environment,
         mode = config.deployment.mode.as_str(),
-        "kizuna listening on http://{listen} (/livez, /readyz, /diagz, /ws, /v1/identity); ops on http://{admin_listen}/opsz"
+        "kizuna listening on http://{listen} (/livez, /readyz, /diagz, /ws, /v1/identity, /v1/invites); ops on http://{admin_listen}/opsz"
     );
 
     stop_signal().await;

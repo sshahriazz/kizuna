@@ -40,11 +40,14 @@ use std::time::{Duration, Instant};
 pub use workspaces::Workspaces;
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
+pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
     Backend, BackendError, ChannelRef, Command, CommandId, DeviceSession, Event, HybridBackend,
-    LiveBackend, MockBackend, Network, Platform, Push, Reply, RevokeTarget, ServerInfo,
+    Invite, LiveBackend, MockBackend, Network, Platform, Push, Reply, RevokeTarget, ServerInfo,
     SignedOutReason, Simulation, Status, Workspace, WorkspaceKind, WorkspacePolicy,
+    invite_defaults, invites,
 };
+pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
 use kizuna_ui_kit::screen::{self, ScreenState};
 use std::sync::Arc;
@@ -228,11 +231,22 @@ fn log_warn(message: &str) {
 /// as a test person (tests of what live sessions do; never the app).
 #[cfg(feature = "test-support")]
 pub fn init_as_server(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
+    // A closed port: anything that would reach it fails at once.
+    init_as_server_at(backend, "http://127.0.0.1:9", cx)
+}
+
+/// [`init_as_server`], with HTTP calls (the invite preview) going to
+/// `base_url` (a test's own little server).
+#[cfg(feature = "test-support")]
+pub fn init_as_server_at(
+    backend: Box<dyn Backend>,
+    base_url: &str,
+    cx: &mut App,
+) -> Entity<Session> {
     let session = init(backend, cx);
     session.update(cx, |s, _| {
         s.live = true;
-        // A closed port: anything that would reach it fails at once.
-        s.base_url = Some("http://127.0.0.1:9".into());
+        s.base_url = Some(base_url.to_owned());
         s.account = Some(StoredSession {
             token: "test".into(),
             session_id: "test-session".into(),
@@ -326,6 +340,92 @@ impl Session {
             },
             cx,
         )
+    }
+
+    /// A new invite link to `workspace` (slice 4.2); its
+    /// [`SessionEvent::Reply`] is [`Reply::Invite`]. Pick `expires_in_s` and
+    /// `max_uses` from [`invites::EXPIRY_CHOICES`] and
+    /// [`invites::MAX_USES_CHOICES`], starting from [`invite_defaults`].
+    pub fn create_invite(
+        &mut self,
+        workspace: impl Into<String>,
+        expires_in_s: u32,
+        max_uses: u32,
+        cx: &mut Context<Self>,
+    ) -> CommandId {
+        self.send(
+            Command::CreateInvite {
+                workspace: workspace.into(),
+                expires_in_s,
+                max_uses,
+            },
+            cx,
+        )
+    }
+
+    /// The invites of `workspace` that still work, newest first
+    /// ([`Reply::Invites`]; managers only).
+    pub fn fetch_invites(
+        &mut self,
+        workspace: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> CommandId {
+        self.send(
+            Command::FetchInvites {
+                workspace: workspace.into(),
+            },
+            cx,
+        )
+    }
+
+    /// Stops invite `code` of `workspace` ([`Reply::Invite`], revoked).
+    pub fn revoke_invite(
+        &mut self,
+        workspace: impl Into<String>,
+        code: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> CommandId {
+        self.send(
+            Command::RevokeInvite {
+                workspace: workspace.into(),
+                code: code.into(),
+            },
+            cx,
+        )
+    }
+
+    /// Joins with invite `code` (a link or a code; signed in). Its
+    /// [`SessionEvent::Reply`] is [`Reply::Joined`], and the list has the
+    /// workspace then; in already answers the same way.
+    pub fn accept_invite(&mut self, code: impl Into<String>, cx: &mut Context<Self>) -> CommandId {
+        self.send(Command::AcceptInvite { code: code.into() }, cx)
+    }
+
+    /// What invite `input` (a link or a code) leads to, asked of the server
+    /// without a session, off the UI thread. Not live (the simulation): an
+    /// `Unavailable` failure; the mock screens have their own invites.
+    pub fn preview_invite(
+        &self,
+        input: impl Into<String>,
+        cx: &App,
+    ) -> Task<Result<InvitePreview, PreviewFailure>> {
+        let input = input.into();
+        match self.base_url.clone().filter(|_| self.live) {
+            Some(base) => cx.background_executor().spawn(async move {
+                kizuna_client_core::invite_preview::preview_invite(&base, &input)
+            }),
+            None => Task::ready(Err(PreviewFailure {
+                code: Some(InviteErrorCode::Unavailable),
+                message: "Invites work with a server. Connect to one first.".to_owned(),
+            })),
+        }
+    }
+
+    /// The link people share for invite `code` on this server (live).
+    #[must_use]
+    pub fn invite_link(&self, code: &str) -> Option<String> {
+        let base = self.base_url.as_deref().filter(|_| self.live)?;
+        Some(invites::invite_link(base, code))
     }
 
     /// Sends `directory.fetch_my_workspaces` when there is someone to ask

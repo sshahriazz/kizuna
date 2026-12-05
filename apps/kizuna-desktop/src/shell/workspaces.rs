@@ -10,6 +10,11 @@
 //! A real workspace opens on #general: nothing of the samples' (their
 //! channels, people, roles) shows there. Until messaging lands (6.x) it
 //! says "No messages yet" and the composer says sending arrives soon.
+//! Under that, **Invite people** opens the invite dialog, which makes the
+//! workspace's link on the server (slice 4.2). Its name opens the
+//! workspace menu, as a sample's does: Invite people, Workspace settings
+//! (its live Invites page) and Notification settings work; what the
+//! server can't do yet (channels, leaving) is listed as coming soon.
 
 use gpui::{
     Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
@@ -17,6 +22,7 @@ use gpui::{
 };
 use kizuna_client_core::prefs::Prefs;
 use kizuna_session::{SessionEvent, Workspace};
+use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{Density, list_item, row_heading};
 use kizuna_ui_kit::status::empty_state;
@@ -256,22 +262,34 @@ impl ShellView {
             .border_r_1()
             .border_color(c.border_subtle)
             .child(
+                // The workspace menu, as in a sample's sidebar: Invite
+                // people, Workspace settings…
                 div()
                     .flex_none()
                     .flex()
-                    .flex_col()
-                    .justify_center()
+                    .items_center()
+                    .gap(px(space::S2))
                     .h(px(layout::HEADER))
-                    .px(px(space::S4))
+                    .px(px(space::S2))
                     .border_b_1()
                     .border_color(c.border_subtle)
                     .child(
-                        div()
-                            .id("server-workspace-name")
-                            .role(Role::Heading)
-                            .aria_level(1)
-                            .aria_label(workspace.name.clone())
-                            .child(text::strong(workspace.name.clone(), theme)),
+                        button(
+                            "workspace-menu",
+                            workspace.name.clone(),
+                            ButtonStyle::Ghost,
+                            &self.header_button,
+                            theme,
+                        )
+                        .trailing_icon(Icon::ChevronDown)
+                        .aria_label(format!("{}: workspace menu", workspace.name))
+                        .aria_expanded(self.header_menu.is_open())
+                        .flex_1()
+                        .min_w_0()
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.open_header_menu(window, cx);
+                        }))
+                        .child(self.header_at.track()),
                     )
                     .child(text::readable(
                         "server-workspace-kind",
@@ -323,13 +341,30 @@ impl ShellView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(empty_state(
-                        "server-channel-empty",
-                        Icon::Hash,
-                        "No messages yet",
-                        format!("This is the start of #{channel}."),
-                        theme,
-                    )),
+                    .child(
+                        empty_state(
+                            "server-channel-empty",
+                            Icon::Hash,
+                            "No messages yet",
+                            format!("This is the start of #{channel}. Invite people to talk here."),
+                            theme,
+                        )
+                        .child(
+                            button(
+                                "server-invite",
+                                "Invite people",
+                                ButtonStyle::Primary,
+                                &self.server_invite,
+                                theme,
+                            )
+                            .leading_icon(Icon::Users)
+                            .on_click(cx.listener(
+                                |view, _, window, cx| {
+                                    view.open_invite(window, cx);
+                                },
+                            )),
+                        ),
+                    ),
             )
             .child(
                 div().flex_none().p(px(space::S4)).child(
@@ -462,6 +497,143 @@ mod tests {
             !rail(&view, cx)
                 .iter()
                 .any(|l| l == "Garden" || l == "Book club")
+        );
+    }
+
+    /// A real workspace's Invite people (its own button, or the workspace
+    /// menu's) makes the server's link; a sample keeps the sample form.
+    #[gpui::test]
+    fn a_real_workspace_invites_with_the_server_s_link(cx: &mut TestAppContext) {
+        use super::super::overlays::Overlay;
+        use super::super::views::tests::press;
+
+        let invite_form = |view: &Entity<ShellView>, cx: &mut VisualTestContext| match view
+            .read_with(cx, |v, _| v.overlay().cloned())
+        {
+            Some(Overlay::Invite(form)) => form,
+            _ => panic!("the invite dialog"),
+        };
+        let (view, session, cx) = on_a_server(cx);
+        make(&session, cx, "Book club");
+        assert!(cx.debug_bounds("server-workspace").is_some());
+
+        // The button under "No messages yet".
+        view.update_in(cx, |v, window, cx| window.focus(&v.server_invite, cx));
+        cx.run_until_parked();
+        assert_eq!(
+            super::super::views::tests::focused(&view, cx),
+            "button:Invite people"
+        );
+        assert_eq!(press(&view, cx, "enter"), "button:Create link");
+        let form = invite_form(&view, cx);
+        assert!(form.read_with(cx, |f, _| f.is_live()));
+        assert_eq!(
+            form.read_with(cx, |f, _| f.link_choices()),
+            Some(kizuna_session::invite_defaults(WorkspaceKind::Team))
+        );
+        assert!(
+            form.read_with(cx, |f, _| f.active().is_none()),
+            "no made-up people"
+        );
+
+        // Create link: the server's, on this server.
+        press(&view, cx, "enter");
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        let link = form.read_with(cx, |f, _| f.link().map(str::to_owned));
+        let link = link.expect("a link");
+        assert!(link.starts_with("http://127.0.0.1:9/invite/"), "{link}");
+        assert_eq!(
+            super::super::views::tests::focused(&view, cx),
+            "button:Copy link"
+        );
+
+        // The workspace menu's Invite people: the same live form.
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"invite".into(), window, cx);
+        });
+        cx.run_until_parked();
+        assert!(invite_form(&view, cx).read_with(cx, |f, _| f.is_live()));
+
+        // A sample keeps the sample form.
+        let sample = view.read_with(cx, |v, _| v.workspaces[1].id.clone());
+        view.update(cx, |v, cx| v.choose_workspace(sample, cx));
+        cx.run_until_parked();
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"invite".into(), window, cx);
+        });
+        cx.run_until_parked();
+        assert!(!invite_form(&view, cx).read_with(cx, |f, _| f.is_live()));
+        assert!(
+            invite_form(&view, cx).read_with(cx, |f, _| f.active().is_some()),
+            "the sample's people"
+        );
+    }
+
+    /// A real workspace's name opens the workspace menu: Invite people and
+    /// Workspace settings (its live Invites page) work; channels and
+    /// leaving are listed, coming soon.
+    #[gpui::test]
+    fn a_real_workspace_has_the_workspace_menu(cx: &mut TestAppContext) {
+        use super::super::pages::PageKind;
+        use super::super::views::tests::press;
+
+        let (view, session, cx) = on_a_server(cx);
+        make(&session, cx, "Book club");
+        view.update_in(cx, |v, window, cx| window.focus(&v.header_button, cx));
+        cx.run_until_parked();
+        assert_eq!(
+            super::super::views::tests::focused(&view, cx),
+            "button:Book club"
+        );
+        press(&view, cx, "enter");
+        let items = view.read_with(cx, |v, cx| {
+            let menu = v.header_menu.view().expect("the workspace menu");
+            menu.read(cx)
+                .items()
+                .iter()
+                .map(|i| (i.id.to_string(), i.disabled))
+                .collect::<Vec<_>>()
+        });
+        let ids: Vec<(&str, bool)> = items.iter().map(|(i, d)| (i.as_str(), *d)).collect();
+        assert_eq!(
+            ids,
+            [
+                ("invite", false),
+                ("create-channel", true),
+                ("create-category", true),
+                ("workspace-settings", false),
+                ("notification-settings", false),
+                ("leave", true),
+            ]
+        );
+        view.update_in(cx, |v, window, cx| v.header_menu.close(window, cx));
+
+        // What isn't real yet does nothing here.
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"create-channel".into(), window, cx);
+        });
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |v, _| v.overlay().is_none()));
+
+        // Workspace settings → Invites: the live page.
+        view.update_in(cx, |v, window, cx| {
+            v.workspace_action(&"workspace-settings".into(), window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            view.read_with(cx, |v, _| v.page()),
+            Some(PageKind::Workspace)
+        );
+        view.update_in(cx, |v, window, cx| {
+            v.open_workspace_settings(Some("admin.invites"), window, cx);
+        });
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        // None made yet: the server's (empty) list, not the sample's.
+        assert!(
+            cx.debug_bounds("admin.invites:empty").is_some(),
+            "the server's invites"
         );
     }
 

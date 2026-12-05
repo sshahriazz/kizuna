@@ -9,8 +9,8 @@
 //! made: it all commits, or nothing does.
 //!
 //! Who may create one is the server's `[directory] workspace_creation`:
-//! server admins (the identity server's `kizuna_admin` role; the default)
-//! or everyone signed in. One person owns at most [`MAX_OWNED`].
+//! everyone signed in (the default; the creator owns it) or server admins
+//! only (the identity server's `kizuna_admin` role). One person owns at most [`MAX_OWNED`].
 //!
 //! [`ModuleFacts`] gives the reconcile directory's and conversation's
 //! relationships, so drift there is repaired too.
@@ -26,14 +26,19 @@ use kizuna_module_identity::Identity;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+mod invites;
+
 /// The most workspaces one person may own.
 pub const MAX_OWNED: i64 = 100;
 
 /// Why a workspace request failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// The server's policy doesn't let this person create one.
-    Forbidden,
+    /// Not allowed (the server's policy, a missing capability, a ban);
+    /// the message is safe to show.
+    Forbidden(&'static str),
+    /// No such thing (an invite, a workspace); the message is safe to show.
+    NotFound(String),
     /// Not as asked; the message is safe to show.
     Invalid(String),
     /// A module or the database failed; details for the log.
@@ -43,8 +48,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Forbidden => f.write_str(contract::ADMINS_ONLY),
-            Self::Invalid(why) => f.write_str(why),
+            Self::Forbidden(why) => f.write_str(why),
+            Self::NotFound(why) | Self::Invalid(why) => f.write_str(why),
             Self::Unavailable(why) => write!(f, "unavailable: {why}"),
         }
     }
@@ -122,7 +127,7 @@ impl Workspaces {
     ) -> Result<contract::Workspace, Error> {
         let name = contract::workspace_name(name).map_err(|why| Error::Invalid(why.to_owned()))?;
         if !self.policy(principal).await?.may_create_workspaces {
-            return Err(Error::Forbidden);
+            return Err(Error::Forbidden(contract::ADMINS_ONLY));
         }
         if self.directory.owned(principal).await.map_err(unavailable)? >= MAX_OWNED {
             return Err(Error::Invalid(format!(
@@ -366,6 +371,152 @@ mod tests {
     /// can do everything, members see and post in #general, nobody else
     /// sees it; the reconcile finds nothing to repair.
     #[tokio::test]
+    async fn invites_bring_people_in_with_what_members_may_do() {
+        use kizuna_contract_directory::invites::{self as codes, Problem};
+        let Some(world) = World::new().await else {
+            return;
+        };
+        let access = world.access().await;
+        let identity = kizuna_module_identity::Identity::new(
+            world.pool.clone(),
+            std::sync::Arc::new(kizuna_module_identity::FakeVerifier),
+            kizuna_module_identity::Settings {
+                issuer: kizuna_module_identity::FakeVerifier::ISSUER.into(),
+                client_id: "test".into(),
+            },
+        );
+        let workspaces = Workspaces::new(
+            world.pool.clone(),
+            identity,
+            access.clone(),
+            DirectoryConfig {
+                workspace_creation: WorkspaceCreation::Everyone,
+                data_region: "main".into(),
+            },
+        );
+        let (ada, bo, cy, stranger) = (
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+        );
+        let made = workspaces
+            .create(ada, "Book club", contract::Kind::Community)
+            .await
+            .unwrap();
+        let ws = Uuid::from_slice(&made.id).unwrap();
+        let general = Uuid::from_slice(&made.default_channel.as_ref().unwrap().id).unwrap();
+        relay_all(&access).await;
+
+        // Only people who manage invites make them; only offered choices.
+        assert_eq!(
+            workspaces
+                .create_invite(stranger, &made.id, 604_800, 0)
+                .await,
+            Err(Error::Forbidden(contract::NO_INVITES))
+        );
+        assert!(matches!(
+            workspaces.create_invite(ada, &made.id, 123, 0).await,
+            Err(Error::Invalid(_))
+        ));
+        let (expiry, max) = codes::defaults(contract::Kind::Community);
+        let invite = workspaces
+            .create_invite(ada, &made.id, expiry, max)
+            .await
+            .unwrap();
+        assert_eq!(invite.code.len(), codes::CODE_LEN);
+        assert_eq!((invite.max_uses, invite.uses), (0, 0));
+
+        // Before signing in: where it leads. Typed with dashes, lower case.
+        let shown = codes::display_code(&invite.code).to_lowercase();
+        let preview = workspaces.preview_invite(&shown).await.unwrap();
+        assert_eq!(
+            (
+                preview.workspace_name.as_str(),
+                preview.member_count,
+                preview.problem
+            ),
+            ("Book club", 1, None)
+        );
+        assert!(matches!(
+            workspaces.preview_invite("ZZZZ-ZZZZ-ZZZZ").await,
+            Err(Error::NotFound(_))
+        ));
+
+        // Bo joins: #general is his to read and post in, and (like every
+        // member) he may invite others.
+        let (joined, fresh) = workspaces.accept_invite(bo, &shown).await.unwrap();
+        assert!(fresh);
+        assert_eq!(joined.member_count, 2);
+        assert_eq!(joined.default_channel.as_ref().unwrap().name, "general");
+        let (_, again) = workspaces.accept_invite(bo, &invite.code).await.unwrap();
+        assert!(!again, "in already: nothing changes");
+        relay_all(&access).await;
+        let a = access.authorizer();
+        let d = a
+            .decide(
+                bo,
+                Resource::Channel {
+                    workspace: Some(ws),
+                    channel: general,
+                },
+            )
+            .await;
+        assert!(d.allows(ChannelPermission::View) && d.allows(ChannelPermission::Post));
+        let bos = workspaces
+            .create_invite(bo, &made.id, 3_600, 1)
+            .await
+            .expect("members may invite");
+
+        // Banned: refused, nothing counted.
+        access.store().ban(ws, cy, None, ada).await.unwrap();
+        assert_eq!(
+            workspaces.accept_invite(cy, &invite.code).await,
+            Err(Error::Forbidden(contract::BANNED))
+        );
+        let count: i32 =
+            sqlx::query_scalar("SELECT member_count FROM directory.workspaces WHERE id = $1")
+                .bind(ws)
+                .fetch_one(&world.pool)
+                .await
+                .unwrap();
+        assert_eq!(count, 2);
+
+        // Both invites are listed, newest first; revoked, Bo's stops.
+        let listed = workspaces.invites(ada, &made.id).await.unwrap().invites;
+        let codes_listed: Vec<&str> = listed.iter().map(|i| i.code.as_str()).collect();
+        assert_eq!(codes_listed, [bos.code.as_str(), invite.code.as_str()]);
+        assert_eq!(listed[1].uses, 1);
+        let revoked = workspaces
+            .revoke_invite(ada, &made.id, &bos.code)
+            .await
+            .unwrap();
+        assert!(revoked.revoked_at_ms > 0);
+        assert_eq!(
+            workspaces
+                .invites(ada, &made.id)
+                .await
+                .unwrap()
+                .invites
+                .len(),
+            1
+        );
+        assert_eq!(
+            workspaces.accept_invite(stranger, &bos.code).await,
+            Err(Error::Invalid(
+                Problem::Revoked.message("the person who invited you")
+            ))
+        );
+        assert!(matches!(
+            workspaces
+                .revoke_invite(stranger, &made.id, &invite.code)
+                .await,
+            Err(Error::Forbidden(_))
+        ));
+        world.finish().await;
+    }
+
+    #[tokio::test]
     async fn a_new_workspace_is_complete_in_spicedb() {
         let Some(world) = World::new().await else {
             return;
@@ -501,7 +652,7 @@ mod tests {
         assert!(!workspaces.policy(bo).await.unwrap().may_create_workspaces);
         assert_eq!(
             workspaces.create(bo, "Mine", contract::Kind::Team).await,
-            Err(Error::Forbidden)
+            Err(Error::Forbidden(contract::ADMINS_ONLY))
         );
         assert!(workspaces.mine(bo).await.unwrap().workspaces.is_empty());
         workspaces

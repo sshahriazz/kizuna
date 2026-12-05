@@ -4,7 +4,10 @@
 
 use kizuna_contract_authz::tuple;
 use kizuna_contract_directory::Kind;
-use kizuna_module_directory::{Directory, NewWorkspace, migrate, pending_migrations};
+use kizuna_contract_directory::invites::Problem;
+use kizuna_module_directory::{
+    AcceptError, Accepted, Directory, NewInvite, NewWorkspace, migrate, pending_migrations,
+};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{ConnectOptions as _, Executor as _, PgPool};
 use uuid::Uuid;
@@ -171,5 +174,191 @@ async fn taken_and_unusable_names_still_get_a_slug() {
         slugs.iter().collect::<std::collections::HashSet<_>>().len(),
         slugs.len()
     );
+    db.drop().await;
+}
+
+fn invite(
+    code: &str,
+    workspace: Uuid,
+    by: Uuid,
+    expires: Option<u32>,
+    max: Option<u32>,
+) -> NewInvite<'_> {
+    NewInvite {
+        code,
+        workspace,
+        by,
+        expires_in_s: expires,
+        max_uses: max,
+    }
+}
+
+async fn accept(pool: &PgPool, code: &str, who: Uuid) -> Result<Accepted, AcceptError> {
+    let mut tx = pool.begin().await.expect("begin");
+    let got = Directory::accept(&mut tx, code, who).await;
+    if got.is_ok() {
+        tx.commit().await.expect("commit");
+    }
+    got
+}
+
+#[tokio::test]
+async fn invites_let_people_in_until_they_are_used_up_or_revoked() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let directory = Directory::new(db.pool.clone());
+    let (ada, bo, cy) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let ws = create(&db.pool, "Book club", Kind::Community, ada).await;
+
+    let made = directory
+        .create_invite(&invite("8XK2PQ7M4D9R", ws.id, ada, Some(3600), Some(1)))
+        .await
+        .unwrap()
+        .expect("made");
+    assert_eq!((made.uses, made.max_uses), (0, Some(1)));
+    assert!(made.expires_at_ms.is_some_and(|e| e > made.created_at_ms));
+    assert_eq!(
+        directory
+            .create_invite(&invite("8XK2PQ7M4D9R", ws.id, ada, None, None))
+            .await
+            .unwrap(),
+        None,
+        "a taken code is refused, not overwritten"
+    );
+    let preview = directory
+        .preview("8XK2PQ7M4D9R")
+        .await
+        .unwrap()
+        .expect("found");
+    assert_eq!(
+        (
+            preview.workspace_name.as_str(),
+            preview.member_count,
+            preview.problem
+        ),
+        ("Book club", 1, None)
+    );
+    assert_eq!(directory.preview("000000000000").await.unwrap(), None);
+
+    // Bo joins: a member, counted, with the member relationship.
+    let joined = accept(&db.pool, "8XK2PQ7M4D9R", bo).await.expect("joined");
+    assert!(joined.joined);
+    assert_eq!(joined.workspace.member_count, 2);
+    assert_eq!(
+        joined.facts,
+        vec![tuple::member(&ws.id.to_string(), &bo.to_string())]
+    );
+    // Again: already in; nothing counted.
+    let again = accept(&db.pool, "8XK2PQ7M4D9R", bo)
+        .await
+        .expect("in already");
+    assert!(!again.joined && again.facts.is_empty());
+    assert_eq!(again.workspace.member_count, 2);
+
+    // Its one use is gone: Cy can't, and the list no longer shows it.
+    assert_eq!(
+        accept(&db.pool, "8XK2PQ7M4D9R", cy).await,
+        Err(AcceptError::Problem {
+            problem: Problem::UsedUp,
+            inviter: ada
+        })
+    );
+    assert!(directory.live_invites(ws.id).await.unwrap().is_empty());
+    assert_eq!(
+        directory
+            .preview("8XK2PQ7M4D9R")
+            .await
+            .unwrap()
+            .and_then(|p| p.problem),
+        Some(Problem::UsedUp)
+    );
+
+    // Revoked: stops at once; revoking again is fine; another workspace's
+    // code isn't found.
+    directory
+        .create_invite(&invite("ABCDEFGHJKMN", ws.id, ada, None, None))
+        .await
+        .unwrap();
+    assert_eq!(directory.live_invites(ws.id).await.unwrap().len(), 1);
+    let revoked = directory
+        .revoke_invite(ws.id, "ABCDEFGHJKMN")
+        .await
+        .unwrap()
+        .expect("revoked");
+    assert!(revoked.revoked_at_ms.is_some());
+    assert!(
+        directory
+            .revoke_invite(ws.id, "ABCDEFGHJKMN")
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        directory
+            .revoke_invite(Uuid::now_v7(), "ABCDEFGHJKMN")
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        accept(&db.pool, "ABCDEFGHJKMN", cy).await,
+        Err(AcceptError::Problem {
+            problem: Problem::Revoked,
+            inviter: ada
+        })
+    );
+    assert_eq!(
+        accept(&db.pool, "ZZZZZZZZZZZZ", cy).await,
+        Err(AcceptError::Unknown)
+    );
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn expired_invites_say_so_and_people_who_left_come_back() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let directory = Directory::new(db.pool.clone());
+    let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+    let ws = create(&db.pool, "Garden", Kind::Team, ada).await;
+    directory
+        .create_invite(&invite("EXP1REDC0DE1", ws.id, ada, Some(1800), None))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE directory.invites SET expires_at = now() - interval '1 minute'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        accept(&db.pool, "EXP1REDC0DE1", bo).await,
+        Err(AcceptError::Problem {
+            problem: Problem::Expired,
+            inviter: ada
+        })
+    );
+
+    // Bo was in, then left: a new invite brings them back, counted again.
+    directory
+        .create_invite(&invite("C0MEBACK2222", ws.id, ada, None, None))
+        .await
+        .unwrap();
+    accept(&db.pool, "C0MEBACK2222", bo).await.expect("joined");
+    sqlx::query("UPDATE directory.members SET status = 'left' WHERE principal_id = $1")
+        .bind(bo)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE directory.workspaces SET member_count = 1")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let back = accept(&db.pool, "C0MEBACK2222", bo).await.expect("back");
+    assert!(back.joined);
+    assert_eq!(back.workspace.member_count, 2);
+    assert_eq!(directory.my_workspaces(bo).await.unwrap().len(), 1);
     db.drop().await;
 }

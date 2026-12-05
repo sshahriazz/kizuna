@@ -60,7 +60,8 @@ pub(crate) fn kind_list(cx: &mut Context<Onboarding>) -> RovingList {
     list
 }
 
-/// Hears the server's answers (a live session only).
+/// Hears the server's answers (a live session only): creating a workspace
+/// here, and joining one by invite ([`crate::join`]).
 pub(crate) fn follow(
     session: &Entity<Session>,
     window: &mut Window,
@@ -178,6 +179,9 @@ impl Onboarding {
                     }
                 }
                 cx.notify();
+            }
+            SessionEvent::Reply(id, result) if self.accepting == Some(*id) => {
+                self.invite_accepted(result, cx);
             }
             SessionEvent::Workspaces => {
                 // Signed in on a device for the first time: someone already

@@ -875,6 +875,28 @@ impl Store {
         Ok(changes)
     }
 
+    /// Whether `principal` is banned from `workspace` now (joining is
+    /// refused; slice 4.2). In the caller's transaction.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn banned(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        principal: Uuid,
+    ) -> Result<bool, Error> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                 SELECT 1 FROM access.bans
+                 WHERE workspace_id = $1 AND principal_id = $2 AND upper_inf(during)
+               ) AS "banned!""#,
+            workspace,
+            principal
+        )
+        .fetch_one(&mut *conn)
+        .await?)
+    }
+
     /// Relationships whose truth is another module's (see [`EXTERNAL`]):
     /// owners and members (directory), channels, threads and DM
     /// participants (conversation). Those modules call

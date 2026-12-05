@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 6] = [
+pub const CLASSES: [(&str, Class); 7] = [
     (
         "gateway.ping",
         Class {
@@ -74,6 +74,17 @@ pub const CLASSES: [(&str, Class); 6] = [
             name: "create_workspace",
             per_second: 1,
             burst: 2,
+        },
+    ),
+    // The rest of directory: invites (made, listed, revoked, accepted) and
+    // the workspace list. Accepting is also how codes would be guessed;
+    // 60-bit codes make that hopeless anyway.
+    (
+        "directory.",
+        Class {
+            name: "directory",
+            per_second: 1,
+            burst: 5,
         },
     ),
     (

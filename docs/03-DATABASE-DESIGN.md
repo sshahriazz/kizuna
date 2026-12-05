@@ -334,28 +334,28 @@ CREATE INDEX members_active_by_principal ON directory.members (principal_id) WHE
 CREATE INDEX members_active_by_ws ON directory.members (workspace_id, joined_at) WHERE status = 'active';
 
 CREATE TABLE directory.invites (
-  code          text PRIMARY KEY CHECK (char_length(code) >= 10),   -- base62, ≥ 59 bits entropy
+  code          text PRIMARY KEY CHECK (code ~ '^[0-9A-HJKMNP-TV-Z]{12}$'),  -- Crockford base32, 60 random bits; shown XXXX-XXXX-XXXX
   workspace_id  uuid   NOT NULL REFERENCES directory.workspaces(id),
   channel_id    uuid  ,                        -- optional landing channel
   created_by    uuid   NOT NULL,
-  max_uses      integer CHECK (max_uses > 0),
-  uses          integer NOT NULL DEFAULT 0,
-  expires_at    timestamptz,
+  max_uses      integer CHECK (max_uses > 0),  -- NULL: no limit
+  uses          integer NOT NULL DEFAULT 0 CHECK (uses >= 0),
+  expires_at    timestamptz,                   -- NULL: never
   revoked_at    timestamptz,
   invitee_id    uuid,                         -- invite by username (4.7): a personal invite only this principal can accept
   created_at    timestamptz NOT NULL DEFAULT now(),
   CHECK (max_uses IS NULL OR uses <= max_uses),
   CHECK (invitee_id IS NULL OR max_uses = 1)
 );
-CREATE INDEX invites_by_ws ON directory.invites (workspace_id) WHERE revoked_at IS NULL;
+CREATE INDEX invites_by_ws ON directory.invites (workspace_id, created_at DESC) WHERE revoked_at IS NULL;
 CREATE INDEX invites_by_invitee ON directory.invites (invitee_id) WHERE invitee_id IS NOT NULL AND revoked_at IS NULL;
 ```
 
-**Creating a workspace** (4.1) is one transaction across three modules, orchestrated by the app (modules never call each other): `conversation.channels` gets #general, `directory.workspaces` the workspace (slug from the name, `-2`… on a clash; `settings.default_channel_id` → #general; `member_count` 1) and `directory.members` the owner, `access` the default roles (Member, the base role every member holds; Moderator; Admin) with their grants and #general's access list (Member: can post), and `access.authz_outbox` every relationship that implies (owner, member, channel in workspace, the roles'). The outbox entry of the `directory.workspace_created` event commits with it; the relay then writes SpiceDB. Who may create one is the server's `[directory] workspace_creation` (admins, the default, or everyone), checked against `external_identities.server_admin` inside the request; one person owns at most 100.
+**Creating a workspace** (4.1) is one transaction across three modules, orchestrated by the app (modules never call each other): `conversation.channels` gets #general, `directory.workspaces` the workspace (slug from the name, `-2`… on a clash; `settings.default_channel_id` → #general; `member_count` 1) and `directory.members` the owner, `access` the default roles (Member, the base role every member holds; Moderator; Admin) with their grants and #general's access list (Member: can post), and `access.authz_outbox` every relationship that implies (owner, member, channel in workspace, the roles'). The outbox entry of the `directory.workspace_created` event commits with it; the relay then writes SpiceDB. Who may create one is the server's `[directory] workspace_creation` (everyone, the default, or admins only, checked against `external_identities.server_admin`) inside the request; one person owns at most 100.
 
 **`identity.user_preferences` is JSONB on purpose.** The keys are defined by the client (protobuf messages `Preferences` and `LayoutState` validate them), the rows are read and written whole by their one owner, and the server never queries inside them. A patch merges field by field (`value || $patch`), so two devices changing different settings don't overwrite each other.
 
-**Who may create workspaces** is a server setting, not a table: `[directory] workspace_creation = "admins"` (the default) or `"everyone"` in the server config; server admins hold the `kizuna_admin` role in ZITADEL (owner decision 2026-12-04).
+**Who may create workspaces** is a server setting, not a table: `[directory] workspace_creation = "everyone"` (the default: whoever signs up may start a workspace and owns it; owner decision 2026-12-05) or `"admins"` in the server config; server admins hold the `kizuna_admin` role in ZITADEL.
 
 **Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token (`kzs_` + 32 random bytes, base64url) and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A session lasts **90 days after its last use and a year at most** (owner decision 2026-12-05): using it moves `idle_expires_at` on (at most once an hour, so the row isn't rewritten on every connect), never past `absolute_expires_at`. A suspended or erased account ends every session at its next use. A user deactivated in ZITADEL does not notify us, so:
 

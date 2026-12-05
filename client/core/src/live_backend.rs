@@ -44,8 +44,9 @@ use kizuna_contract_directory as directory;
 use kizuna_contract_identity::sessions::{self, Message as _};
 
 use crate::backend::{
-    Backend, BackendError, ChannelRef, Command, CommandId, DeviceSession, Event, Push, Reply,
-    RevokeTarget, ServerInfo, SignedOutReason, Status, Workspace, WorkspaceKind, WorkspacePolicy,
+    Backend, BackendError, ChannelRef, Command, CommandId, DeviceSession, Event, Invite, Push,
+    Reply, RevokeTarget, ServerInfo, SignedOutReason, Status, Workspace, WorkspaceKind,
+    WorkspacePolicy,
 };
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
@@ -600,6 +601,38 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             }
             .encode_to_vec(),
         ),
+        Command::CreateInvite {
+            workspace,
+            expires_in_s,
+            max_uses,
+        } => (
+            directory::CREATE_INVITE,
+            directory::CreateInvite {
+                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                expires_in_s: *expires_in_s,
+                max_uses: *max_uses,
+            }
+            .encode_to_vec(),
+        ),
+        Command::FetchInvites { workspace } => (
+            directory::FETCH_INVITES,
+            directory::FetchInvites {
+                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+            }
+            .encode_to_vec(),
+        ),
+        Command::RevokeInvite { workspace, code } => (
+            directory::REVOKE_INVITE,
+            directory::RevokeInvite {
+                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                code: code.clone(),
+            }
+            .encode_to_vec(),
+        ),
+        Command::AcceptInvite { code } => (
+            directory::ACCEPT_INVITE,
+            directory::AcceptInvite { code: code.clone() }.encode_to_vec(),
+        ),
     };
     frame(Body::Command(kizuna_contract_envelope::Command {
         req_id,
@@ -624,6 +657,21 @@ fn device_session(s: sessions::Session) -> Option<DeviceSession> {
         place: s.place,
         last_seen_at_ms: s.last_seen_at_ms,
         is_current: s.is_current,
+    })
+}
+
+/// An invite as the app keeps it.
+fn invite(i: directory::Invite) -> Option<Invite> {
+    Some(Invite {
+        workspace_id: uuid_text(&i.workspace_id)?,
+        created_by: uuid_text(&i.created_by)?,
+        created_by_name: i.created_by_name,
+        uses: i.uses,
+        max_uses: (i.max_uses > 0).then_some(i.max_uses),
+        expires_at_ms: (i.expires_at_ms > 0).then_some(i.expires_at_ms),
+        created_at_ms: i.created_at_ms,
+        revoked: i.revoked_at_ms > 0,
+        code: i.code,
     })
 }
 
@@ -701,6 +749,31 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .ok_or_else(not_understood)?;
                 Ok(Reply::WorkspaceCreated(made))
             }
+            Command::CreateInvite { .. } | Command::RevokeInvite { .. } => {
+                let one = (any.type_url == directory::INVITE_TYPE)
+                    .then(|| directory::Invite::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .and_then(invite)
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::Invite(one))
+            }
+            Command::FetchInvites { .. } => {
+                let list = (any.type_url == directory::INVITES_TYPE)
+                    .then(|| directory::Invites::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::Invites(
+                    list.invites.into_iter().filter_map(invite).collect(),
+                ))
+            }
+            Command::AcceptInvite { .. } => {
+                let joined = (any.type_url == directory::WORKSPACE_TYPE)
+                    .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
+                    .flatten()
+                    .and_then(workspace)
+                    .ok_or_else(not_understood)?;
+                Ok(Reply::Joined(joined))
+            }
         },
         Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {
             Err(BackendError::RateLimited {
@@ -733,6 +806,11 @@ fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
             .workspace
             .and_then(workspace)
             .map(Push::WorkspaceCreated),
+        directory::MEMBER_JOINED => directory::MemberJoined::decode(payload)
+            .ok()?
+            .workspace
+            .and_then(workspace)
+            .map(Push::WorkspaceJoined),
         _ => None,
     }
 }
