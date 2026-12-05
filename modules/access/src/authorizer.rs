@@ -20,7 +20,13 @@
 //!   has answered since), such a decision serves at once, refreshed in the
 //!   background, instead of each request waiting for the call to fail
 //!   first (6.1's CI load test: with SpiceDB slow, every delivery past
-//!   freshness waited out the 500 ms timeout). Healthy, nothing changes.
+//!   freshness waited out the 500 ms timeout). The same holds for one
+//!   decision whose own refresh is under way, or failed in the last
+//!   [`DEGRADED_FOR`]: an overloaded SpiceDB answers some calls and fails
+//!   others, so "failing" can't be judged only as a whole (the CI test's
+//!   second run: a third of calls timed out, every answer ended the
+//!   degraded state, and deliveries past freshness still waited, p99 1.1 s).
+//!   Healthy, nothing changes.
 //!   The failures are logged at most once per [`LOG_EVERY`], with a count
 //!   (that test logged 800,000 lines, one per check, on the server's one
 //!   CPU); the decisions' sources are counted in the metrics.
@@ -177,6 +183,9 @@ pub struct Authorizer {
     refreshing: Arc<Mutex<HashSet<Key>>>,
     /// When the last SpiceDB call failed, until one answers again.
     failed_at: Arc<Mutex<Option<Instant>>>,
+    /// Keys whose last background refresh failed (forgotten after
+    /// [`DEGRADED_FOR`], or when one answers).
+    refresh_failed: Cache<Key, ()>,
     failures: Arc<Mutex<FailureLog>>,
 }
 
@@ -210,6 +219,10 @@ impl Authorizer {
             cache: Cache::builder()
                 .max_capacity(config.capacity)
                 .time_to_live(config.max_age)
+                .build(),
+            refresh_failed: Cache::builder()
+                .max_capacity(config.capacity)
+                .time_to_live(DEGRADED_FOR)
                 .build(),
             config,
             refreshing: Arc::default(),
@@ -256,6 +269,17 @@ impl Authorizer {
             .is_some_and(|at| at.elapsed() < DEGRADED_FOR)
     }
 
+    /// `key` is being refreshed in the background, or its last refresh
+    /// failed recently: asking SpiceDB for it again now would only wait.
+    fn refresh_pending(&self, key: &Key) -> bool {
+        self.refresh_failed.contains_key(key)
+            || self
+                .refreshing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains(key)
+    }
+
     /// `key`'s freshness: [`CacheConfig::fresh`] shortened by 0–20 %,
     /// always the same for the same key.
     fn fresh_for(&self, key: &Key) -> Duration {
@@ -291,8 +315,14 @@ impl Authorizer {
                 .permissions(key.principal, key.resource, this.live.token(aggregate))
                 .await;
             match &answer {
-                Ok(_) => this.answered(),
-                Err(e) => this.failed(e),
+                Ok(_) => {
+                    this.answered();
+                    this.refresh_failed.invalidate(&key);
+                }
+                Err(e) => {
+                    this.failed(e);
+                    this.refresh_failed.insert(key, ());
+                }
             }
             // Kept only if nothing changed meanwhile: a revocation or any
             // other change moves the epoch, and the key with it.
@@ -361,11 +391,12 @@ impl Authorizer {
                 source: Source::Cache,
             };
         }
-        // SpiceDB is failing: a decision under the maximum age serves now
-        // (as it would once the call failed), and one refresh tries again.
+        // SpiceDB is failing, or this decision's own refresh is under way
+        // or just failed: a decision under the maximum age serves now (as it
+        // would once a call failed), and one refresh tries again.
         if let Some(e) = cached
             && e.at.elapsed() < self.config.max_age
-            && self.degraded()
+            && (self.degraded() || self.refresh_pending(&key))
         {
             self.refresh_later(key);
             return Decision {
@@ -381,6 +412,7 @@ impl Authorizer {
         {
             Ok(allowed) => {
                 self.answered();
+                self.refresh_failed.invalidate(&key);
                 // A revocation may have committed while SpiceDB answered;
                 // the epoch moved with it, so this goes under a key no
                 // later check uses.
@@ -562,6 +594,133 @@ mod tests {
             Source::SpiceDb,
             "asked again past freshness"
         );
+    }
+
+    /// Answers after `delay_ms`; fails for the resources in `failing`.
+    #[derive(Default)]
+    struct Scripted {
+        calls: AtomicUsize,
+        delay_ms: std::sync::atomic::AtomicU64,
+        failing: Mutex<HashSet<Resource>>,
+    }
+
+    impl Checker for Scripted {
+        fn permissions(
+            &self,
+            _principal: Uuid,
+            resource: Resource,
+            _token: Option<String>,
+        ) -> BoxFuture<'_, Result<u16, String>> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let delay = Duration::from_millis(self.delay_ms.load(Ordering::SeqCst));
+            let fails = self
+                .failing
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains(&resource);
+            Box::pin(async move {
+                tokio::time::sleep(delay).await;
+                if fails {
+                    Err(format!("timed out after {} ms", delay.as_millis()))
+                } else {
+                    Ok(u16::MAX)
+                }
+            })
+        }
+    }
+
+    fn scripted() -> (Authorizer, Arc<Scripted>) {
+        let checker = Arc::new(Scripted::default());
+        let live = Arc::new(Live::default());
+        live.seed(&[]);
+        let config = CacheConfig {
+            fresh: Duration::from_secs(1),
+            ..CacheConfig::default()
+        };
+        (Authorizer::new(checker.clone(), live, config), checker)
+    }
+
+    #[tokio::test]
+    async fn a_decision_whose_refresh_failed_serves_at_once_while_spicedb_answers_others() {
+        let (a, checker) = scripted();
+        let who = Uuid::now_v7();
+        let mine = Resource::Workspace(Uuid::nil()); // = key(who)
+        let fresh = a.fresh_for(&key(who));
+        assert_eq!(a.decide(who, mine).await.source, Source::SpiceDb);
+
+        // Used late in its freshness: refreshed ahead, and that refresh fails.
+        tokio::time::sleep(fresh.mul_f64(0.8)).await;
+        checker.delay_ms.store(300, Ordering::SeqCst);
+        checker
+            .failing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(mine);
+        assert_eq!(a.decide(who, mine).await.source, Source::Cache);
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        assert!(a.degraded());
+        // Another decision is answered (as slowly): SpiceDB as a whole isn't
+        // failing any more.
+        let other = Resource::Workspace(Uuid::now_v7());
+        assert_eq!(a.decide(who, other).await.source, Source::SpiceDb);
+        assert!(!a.degraded(), "an answer ended the degraded state");
+
+        // Past freshness, mine still serves at once (asking would wait out
+        // the slow failure); one refresh retries.
+        assert!(
+            a.cache
+                .get(&key(who))
+                .is_some_and(|e| e.at.elapsed() >= fresh)
+        );
+        let calls = checker.calls.load(Ordering::SeqCst);
+        let at_once = Instant::now();
+        let d = a.decide(who, mine).await;
+        assert!(at_once.elapsed() < Duration::from_millis(100), "no waiting");
+        assert_eq!(d.source, Source::Stale);
+        assert!(d.allows(ChannelPermission::View));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(checker.calls.load(Ordering::SeqCst), calls + 1, "one retry");
+
+        // Once it answers, freshness rules again.
+        checker
+            .failing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        tokio::time::sleep(Duration::from_millis(320)).await;
+        assert_eq!(a.decide(who, mine).await.source, Source::Stale, "retrying");
+        tokio::time::sleep(Duration::from_millis(320)).await;
+        assert!(!a.refresh_pending(&key(who)));
+        assert_eq!(a.decide(who, mine).await.source, Source::Cache, "refreshed");
+    }
+
+    #[tokio::test]
+    async fn past_freshness_a_decision_being_refreshed_serves_without_a_second_call() {
+        let (a, checker) = scripted();
+        let who = Uuid::now_v7();
+        let mine = Resource::Workspace(Uuid::nil()); // = key(who)
+        let fresh = a.fresh_for(&key(who));
+        assert_eq!(a.decide(who, mine).await.source, Source::SpiceDb);
+
+        // Refreshed ahead by a slow SpiceDB that is still answering when
+        // the decision passes its freshness.
+        tokio::time::sleep(fresh.mul_f64(0.8)).await;
+        checker.delay_ms.store(400, Ordering::SeqCst);
+        assert_eq!(a.decide(who, mine).await.source, Source::Cache);
+        tokio::time::sleep(fresh.mul_f64(0.2) + Duration::from_millis(20)).await;
+        let calls = checker.calls.load(Ordering::SeqCst);
+        let at_once = Instant::now();
+        assert_eq!(a.decide(who, mine).await.source, Source::Stale);
+        assert!(at_once.elapsed() < Duration::from_millis(100), "no waiting");
+        assert_eq!(
+            checker.calls.load(Ordering::SeqCst),
+            calls,
+            "no second call"
+        );
+        assert!(!a.degraded());
+
+        tokio::time::sleep(Duration::from_millis(450)).await;
+        assert_eq!(a.decide(who, mine).await.source, Source::Cache, "refreshed");
     }
 
     #[tokio::test]
