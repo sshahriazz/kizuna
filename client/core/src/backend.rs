@@ -29,6 +29,10 @@ pub use tokio::sync::Notify;
 /// Names a command; its [`Event::Reply`] carries the same id.
 pub type CommandId = u64;
 
+/// Why a command can't be sent again ([`Backend::resend`] of an id the
+/// backend never sent).
+pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
+
 /// What the app asks the server to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -813,6 +817,15 @@ pub enum Event {
 pub trait Backend {
     /// Sends `command` (or queues it while not connected).
     fn send(&mut self, command: Command, now: Instant) -> CommandId;
+
+    /// Sends `command` again as command `id`, one the server answered with
+    /// an error (Retry, slice 6.3): the same id, so the same idempotency
+    /// key. A server that did the first one after all (only its answer was
+    /// lost) answers with that first result instead of doing it twice; one
+    /// whose failure undid it does it now. The [`Event::Reply`] carries
+    /// `id`. An `id` this backend never sent is answered with an error
+    /// ([`NOT_RESENT`]); one still on its way is left to its first answer.
+    fn resend(&mut self, id: CommandId, command: Command, now: Instant);
 
     /// What happened up to `now`, oldest first.
     fn poll(&mut self, now: Instant) -> Vec<Event>;

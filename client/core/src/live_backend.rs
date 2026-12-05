@@ -18,6 +18,10 @@
 //! - **Outbox:** commands sent while not connected are `Queued` and go out
 //!   once it is; commands without an answer when the connection dropped go
 //!   again, with the same idempotency key.
+//! - **Retry** ([`Backend::resend`], slice 6.3): a command the server
+//!   refused goes again under its own id, so with its own key (the key is
+//!   the run's prefix ‖ the id): a send that did commit (its answer lost)
+//!   is answered with its first result, never posted twice.
 //! - **Too old:** `Control.UpdateRequired` brings
 //!   [`Event::UpdateRequired`] and it stops trying until Retry.
 //! - **Signed in:** `Hello` carries the session token ([`Backend::set_session`],
@@ -49,8 +53,8 @@ use kizuna_contract_messaging as messaging;
 use crate::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
     ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Invite,
-    MessageKind, Profile, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason, Status,
-    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
+    MessageKind, NOT_RESENT, Profile, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason,
+    Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
@@ -167,6 +171,18 @@ impl Backend for LiveBackend {
             ));
         }
         id
+    }
+
+    fn resend(&mut self, id: CommandId, command: Command, _now: Instant) {
+        let why = if id == 0 || id >= self.next_id {
+            NOT_RESENT
+        } else if self.to_conn.send(ToConn::Send(id, command)).is_err() {
+            "The connection stopped."
+        } else {
+            return;
+        };
+        self.local
+            .push(Event::Reply(id, Err(BackendError::Server(why.to_owned()))));
     }
 
     fn poll(&mut self, _now: Instant) -> Vec<Event> {
@@ -321,9 +337,19 @@ impl Conn {
         }
     }
 
+    /// Waits for the connection. A command already waiting or on its way
+    /// (sent again under its id) is left to its first answer.
     fn queue(&mut self, id: CommandId, command: Command) {
+        if self.waiting(id) {
+            return;
+        }
         self.outbox.push_back((id, command));
         self.out.emit(Event::Queued(id));
+    }
+
+    /// Command `id` waits in the outbox or is unanswered.
+    fn waiting(&self, id: CommandId) -> bool {
+        self.in_flight.contains_key(&id) || self.outbox.iter().any(|(queued, _)| *queued == id)
     }
 
     /// One attempt, queueing what the app sends meanwhile.
@@ -389,6 +415,7 @@ impl Conn {
                         let _ = ws.close(None).await;
                         return End::Restart;
                     }
+                    Some(ToConn::Send(id, _)) if self.waiting(id) => {}
                     Some(ToConn::Send(id, command)) => {
                         self.in_flight.insert(id, command.clone());
                         if self.send_command(&mut ws, id, &command).await.is_err() {

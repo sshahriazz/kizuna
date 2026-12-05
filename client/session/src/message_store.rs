@@ -25,17 +25,26 @@
 //!   changes and again on every signed-in connection (a reconnect, a
 //!   sign-in). The server's answer is kept ([`Messages::subscribed`]); an
 //!   answer to an older request is ignored.
-//! - **Sending:** what was sent is kept until the reply, which makes it a
-//!   message (the author is the signed-in person) and settles the send.
+//! - **Sending, optimistic (slice 6.3):** what you send is kept here at
+//!   once ([`Messages::outgoing`], in the order written, by a local id),
+//!   [`Delivery::Sending`] (or [`Delivery::Queued`] while not connected).
+//!   The reply makes it the real message (by the signed-in person, with
+//!   the server's id and seq) and it leaves the outbox; the message's push
+//!   may come before or after the reply, and the message is kept once (by
+//!   id). A refusal keeps it as [`Delivery::Failed`], with the reason:
+//!   Retry ([`Messages::retry`]) sends it again under the same command id,
+//!   so with the same idempotency key (a send that did commit, its answer
+//!   lost, comes back as that same message), and a failed one can be
+//!   discarded ([`Messages::discard`]). In memory only: the offline outbox
+//!   that survives a restart is slice 6.7.
 //! - Signing out or in forgets it all.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelHead, ChatMessage, CommandId, History, HistoryAnchor, MessageKind, Push,
-    Reply, messages,
+    BackendError, ChannelHead, ChatMessage, Command, CommandId, History, HistoryAnchor,
+    MessageKind, Push, Reply, messages,
 };
-use tokio::sync::oneshot;
 
 /// How many recently opened channels stay subscribed besides the open one
 /// (the catalog's `messaging.subscribe_channels`: an LRU of 20).
@@ -44,15 +53,43 @@ pub const RECENT: usize = 20;
 /// The most messages a channel keeps loaded: three pages.
 pub const KEEP: usize = 3 * messages::HISTORY_PAGE_MAX as usize;
 
-/// A message on its way: what becomes of it once the server says.
-pub(crate) struct Outgoing {
-    pub(crate) channel: String,
-    /// As it is kept (checked with [`messages::body`]).
-    pub(crate) text: String,
-    /// The signed-in person.
-    pub(crate) author: String,
-    pub(crate) done: oneshot::Sender<Result<ChatMessage, BackendError>>,
+/// Where a message of yours is on its way to the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivery {
+    /// On its way: the server hasn't answered yet.
+    Sending,
+    /// Written while not connected: it goes out once the connection is
+    /// back.
+    Queued,
+    /// The server couldn't take it (why, in its words): Retry, or discard.
+    Failed(BackendError),
 }
+
+/// A message of yours not in the channel yet: on its way, or failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outgoing {
+    /// Its id here until the server gives it one ("local-3"); never a
+    /// server id.
+    pub local_id: String,
+    pub channel: String,
+    /// As it is sent (checked with [`messages::body`]).
+    pub text: String,
+    /// The signed-in person.
+    pub author: String,
+    /// When it was written (ms since the epoch).
+    pub written_at_ms: i64,
+    pub delivery: Delivery,
+    /// The command carrying it: its id is the idempotency key, so Retry
+    /// goes under it again.
+    command: CommandId,
+}
+
+/// The prefix of local ids ([`Outgoing::local_id`]).
+pub const LOCAL_PREFIX: &str = "local-";
+
+/// "Your message couldn't be sent. Retry from its actions." (heard once
+/// when sends fail; not for going too fast, which says "Slow down").
+pub const NOT_SENT: &str = "Your message couldn't be sent. Retry from its actions.";
 
 /// Which page of a channel's history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -203,7 +240,15 @@ pub struct Messages {
     refused: Vec<String>,
     /// The subscribe request on its way.
     subscribing: Option<CommandId>,
-    sending: HashMap<CommandId, Outgoing>,
+    /// Your messages on their way or failed, in the order written.
+    outbox: Vec<Outgoing>,
+    /// The last local id given.
+    last_local: u64,
+    /// Sends that reached the server since [`Messages::take_sent`]:
+    /// (channel, local id, message id).
+    sent: Vec<(String, String, String)>,
+    /// Why sends failed since [`Messages::take_failed`].
+    failed: Vec<BackendError>,
     /// Pages on their way.
     asked: HashMap<CommandId, Asked>,
     /// Pages to ask for (the session sends them).
@@ -263,10 +308,24 @@ impl Messages {
         &self.refused
     }
 
-    /// A message on its way to `channel`.
+    /// A message of yours on its way to `channel` (sending or queued).
     #[must_use]
     pub fn sending_to(&self, channel: &str) -> bool {
-        self.sending.values().any(|o| o.channel == channel)
+        self.outbox
+            .iter()
+            .any(|o| o.channel == channel && !matches!(o.delivery, Delivery::Failed(_)))
+    }
+
+    /// Your messages in `channel` the server doesn't have yet (on their
+    /// way, or failed), in the order written.
+    pub fn outgoing(&self, channel: &str) -> impl Iterator<Item = &Outgoing> {
+        self.outbox.iter().filter(move |o| o.channel == channel)
+    }
+
+    /// Your message `local_id` while the server doesn't have it.
+    #[must_use]
+    pub fn outgoing_message(&self, local_id: &str) -> Option<&Outgoing> {
+        self.outbox.iter().find(|o| o.local_id == local_id)
     }
 
     /// `channel` is open now; true if the channels to subscribe to changed
@@ -411,9 +470,100 @@ impl Messages {
         self.subscribing = Some(id);
     }
 
-    /// Send `id` is on its way.
-    pub(crate) fn asked_send(&mut self, id: CommandId, outgoing: Outgoing) {
-        self.sending.insert(id, outgoing);
+    /// You sent `text` (checked) to `channel` as command `command`; its
+    /// local id. It shows at once, as arrived live.
+    pub(crate) fn asked_send(
+        &mut self,
+        command: CommandId,
+        channel: &str,
+        text: String,
+        author: String,
+        written_at_ms: i64,
+    ) -> String {
+        self.last_local += 1;
+        let local_id = format!("{LOCAL_PREFIX}{}", self.last_local);
+        self.outbox.push(Outgoing {
+            local_id: local_id.clone(),
+            channel: channel.to_owned(),
+            text,
+            author,
+            written_at_ms,
+            delivery: Delivery::Sending,
+            command,
+        });
+        self.changed
+            .entry(channel.to_owned())
+            .or_default()
+            .push(local_id.clone());
+        local_id
+    }
+
+    /// Command `command` waits for the connection: a send of yours shows
+    /// queued.
+    pub(crate) fn queued(&mut self, command: CommandId) {
+        if let Some(o) = self
+            .outbox
+            .iter_mut()
+            .find(|o| o.command == command && o.delivery == Delivery::Sending)
+        {
+            o.delivery = Delivery::Queued;
+            self.changed.entry(o.channel.clone()).or_default();
+        }
+    }
+
+    /// Connected: what waited goes out now.
+    pub(crate) fn connected(&mut self) {
+        for o in &mut self.outbox {
+            if o.delivery == Delivery::Queued {
+                o.delivery = Delivery::Sending;
+                self.changed.entry(o.channel.clone()).or_default();
+            }
+        }
+    }
+
+    /// Retry: failed message `local_id` goes again, under its command (the
+    /// same idempotency key); the command to send again, or `None` if it
+    /// isn't a failed one.
+    pub(crate) fn retry(&mut self, local_id: &str) -> Option<(CommandId, Command)> {
+        let o = self
+            .outbox
+            .iter_mut()
+            .find(|o| o.local_id == local_id && matches!(o.delivery, Delivery::Failed(_)))?;
+        o.delivery = Delivery::Sending;
+        self.changed.entry(o.channel.clone()).or_default();
+        Some((
+            o.command,
+            Command::SendMessage {
+                channel: o.channel.clone(),
+                text: o.text.clone(),
+            },
+        ))
+    }
+
+    /// Discards failed message `local_id` (never sent); false if it isn't
+    /// a failed one.
+    pub(crate) fn discard(&mut self, local_id: &str) -> bool {
+        let Some(at) = self
+            .outbox
+            .iter()
+            .position(|o| o.local_id == local_id && matches!(o.delivery, Delivery::Failed(_)))
+        else {
+            return false;
+        };
+        let o = self.outbox.remove(at);
+        self.changed.entry(o.channel).or_default();
+        true
+    }
+
+    /// Sends that reached the server since last asked: (channel, local
+    /// id, the message's id).
+    pub(crate) fn take_sent(&mut self) -> Vec<(String, String, String)> {
+        std::mem::take(&mut self.sent)
+    }
+
+    /// Why sends failed since last asked.
+    pub(crate) fn take_failed(&mut self) -> Vec<BackendError> {
+        std::mem::take(&mut self.failed)
     }
 
     /// The server's answer to command `id`.
@@ -430,33 +580,42 @@ impl Messages {
             self.paged(id, &asked, result);
             return;
         }
-        let Some(out) = self.sending.remove(&id) else {
+        let Some(at) = self
+            .outbox
+            .iter()
+            .position(|o| o.command == id && !matches!(o.delivery, Delivery::Failed(_)))
+        else {
             return;
         };
-        let settled = match result {
+        let why = match result {
             Ok(Reply::MessageSent {
                 id,
                 seq,
                 created_at_ms,
             }) => {
-                let message = ChatMessage {
+                let out = self.outbox.remove(at);
+                self.sent
+                    .push((out.channel.clone(), out.local_id, id.clone()));
+                // Shown in its place now (its push, if it came first,
+                // already is: kept once).
+                self.changed.entry(out.channel.clone()).or_default();
+                self.live(ChatMessage {
                     channel_id: out.channel,
                     id: id.clone(),
                     seq: *seq,
                     author_id: out.author,
                     kind: MessageKind::Text(out.text),
                     created_at_ms: *created_at_ms,
-                };
-                self.live(message.clone());
-                Ok(message)
+                });
+                return;
             }
-            Ok(_) => Err(BackendError::Server(
-                "The server's answer wasn't understood.".to_owned(),
-            )),
-            Err(e) => Err(e.clone()),
+            Ok(_) => BackendError::Server("The server's answer wasn't understood.".to_owned()),
+            Err(e) => e.clone(),
         };
-        // Nobody waiting any more is fine.
-        let _ = out.done.send(settled);
+        let o = &mut self.outbox[at];
+        o.delivery = Delivery::Failed(why.clone());
+        self.changed.entry(o.channel.clone()).or_default();
+        self.failed.push(why);
     }
 
     /// A page arrived (or failed).
@@ -591,17 +750,19 @@ impl Messages {
         std::mem::take(&mut self.moved)
     }
 
-    /// Forgets everything but the sends on their way (signed out, or
-    /// someone else signed in); the channels that had windows.
+    /// Forgets everything, your messages on their way too (signed out, or
+    /// someone else signed in: their answers are ignored); the channels
+    /// that had windows or messages of yours.
     pub(crate) fn clear(&mut self) -> Vec<String> {
-        let mut had: Vec<String> = self.windows.keys().cloned().collect();
-        had.sort();
-        let sending = std::mem::take(&mut self.sending);
+        let mut had: BTreeSet<String> = self.windows.keys().cloned().collect();
+        had.extend(self.outbox.iter().map(|o| o.channel.clone()));
+        // Local ids stay unique for the run.
+        let last_local = self.last_local;
         *self = Self {
-            sending,
+            last_local,
             ..Self::default()
         };
-        had
+        had.into_iter().collect()
     }
 }
 

@@ -199,6 +199,102 @@ async fn a_dropped_connection_comes_back_and_sends_again() {
     until(&mut backend, |e| *e == Event::Reply(id, Ok(Reply::Pong))).await;
 }
 
+/// Slice 6.3: Retry sends a refused command again under its id, with the
+/// same idempotency key, so a send that did commit is answered with its
+/// first result; an id never sent can't be sent again.
+#[tokio::test]
+async fn a_refused_send_is_retried_with_its_own_key() {
+    use kizuna_contract_messaging as messaging;
+
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start(&base).unwrap();
+    let mut ws = accept(&mut conns).await;
+    admit(&mut ws, 25_000).await;
+    let send = Command::SendMessage {
+        channel: uuid_text(&[4u8; 16]).unwrap(),
+        text: "hello".to_owned(),
+    };
+    let id = backend.send(send.clone(), Instant::now());
+    let other = backend.send(Command::Ping, Instant::now());
+    let first = read_command(&mut ws).await;
+    assert_eq!(first.req_id, id);
+    assert_eq!(first.idempotency_key.len(), 16);
+    let ping = read_command(&mut ws).await;
+    assert_ne!(ping.idempotency_key, first.idempotency_key, "a key each");
+    let unavailable = Error {
+        code: ErrorCode::Unavailable.into(),
+        message: "The server couldn't take it just now.".to_owned(),
+        retry_after_ms: 0,
+        error_id: "e".to_owned(),
+    };
+    write(
+        &mut ws,
+        Body::Reply(WireReply {
+            req_id: id,
+            result: Some(reply::Result::Error(unavailable)),
+        }),
+    )
+    .await;
+    write(&mut ws, ok(other)).await;
+    until(&mut backend, |e| *e == Event::Reply(other, Ok(Reply::Pong))).await;
+
+    // Retry: the same id, the same key, the same request. Sent again
+    // while it is on its way, it is left to its first answer (the ping
+    // after it is the next thing out).
+    backend.resend(id, send.clone(), Instant::now());
+    backend.resend(id, send.clone(), Instant::now());
+    let after = backend.send(Command::Ping, Instant::now());
+    let again = read_command(&mut ws).await;
+    assert_eq!(again.req_id, id);
+    assert_eq!(again.idempotency_key, first.idempotency_key, "the same key");
+    assert_eq!(again.payload, first.payload);
+    assert_eq!(read_command(&mut ws).await.req_id, after, "once");
+    // The server's stored result (the first did commit).
+    let sent = messaging::MessageSent {
+        id: [3u8; 16].to_vec(),
+        seq: 7,
+        created_at_ms: 1_700,
+    };
+    write(
+        &mut ws,
+        Body::Reply(WireReply {
+            req_id: id,
+            result: Some(reply::Result::Ok(Any {
+                type_url: messaging::MESSAGE_SENT_TYPE.into(),
+                value: sent.encode_to_vec(),
+            })),
+        }),
+    )
+    .await;
+    let seen = until(
+        &mut backend,
+        |e| matches!(e, Event::Reply(r, _) if *r == id),
+    )
+    .await;
+    assert_eq!(
+        seen.last(),
+        Some(&Event::Reply(
+            id,
+            Ok(Reply::MessageSent {
+                id: uuid_text(&[3u8; 16]).unwrap(),
+                seq: 7,
+                created_at_ms: 1_700,
+            })
+        ))
+    );
+
+    // Never sent: refused here.
+    backend.resend(999, send, Instant::now());
+    let seen = until(&mut backend, |e| matches!(e, Event::Reply(999, _))).await;
+    assert_eq!(
+        seen.last(),
+        Some(&Event::Reply(
+            999,
+            Err(BackendError::Server(NOT_RESENT.to_owned()))
+        ))
+    );
+}
+
 #[tokio::test]
 async fn a_draining_server_is_left_and_come_back_to() {
     let (base, mut conns) = gateway().await;

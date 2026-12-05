@@ -87,6 +87,12 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   reconnect the channel catches up on what you missed.
 - A message sent just as the connection drops is never posted twice: when
   the app sends it again, the server recognises it.
+- Sending in your real workspaces no longer waits: your message shows at
+  once, faded, with "Sending…" under it, and you can keep writing and
+  sending. When the server has it, it turns solid. If it can't be sent, it
+  says "Couldn't send." and why, with **Retry** and **Delete** (also in its
+  actions: Enter on it in the list), and screen readers hear it once.
+  Retrying never posts it twice, even if it did get through.
 - Anyone who signs up can now create their own workspace and owns it;
   servers can still limit this to admins.
 
@@ -109,8 +115,8 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   direct messages, unread marks and the "New messages" line come later (see
   the roadmap). The workspaces marked "Sample" are still made up, answered
   on your device: nothing you write there is sent anywhere.
-- A message that fails to send doesn't show it yet, and has no Retry (coming
-  next).
+- Messages on their way, or that couldn't be sent, are kept only while the
+  app is open: quit, and they're gone (a lasting outbox comes later).
 - Sessions don't show a place (city, country) yet.
 - The app connects to the one server it was built for; servers you add in
   the server picker are listed and checked but can't be used yet.

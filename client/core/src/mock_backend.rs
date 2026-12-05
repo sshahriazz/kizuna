@@ -38,10 +38,11 @@
 //!   allowance, gives each channel's messages their own sequence, and
 //!   posts to the subscribers (this connection, when it subscribes: the
 //!   sender's own sessions hear their messages too) with the channel's new
-//!   head, after the reply. Sent again with the same id, it answers the
-//!   same and posts nothing more. Joining by invite moves #general on (its
-//!   "joined" message). Profiles are the mock people's
-//!   ([`crate::mock::PEOPLE`]).
+//!   head, after the reply. Sent again with the same id (on reconnect, or
+//!   Retry: [`Backend::resend`], slice 6.3), it answers the same and posts
+//!   nothing more; a refused send kept nothing, so sent again it posts.
+//!   Joining by invite moves #general on (its "joined" message). Profiles
+//!   are the mock people's ([`crate::mock::PEOPLE`]).
 //! - **History** (slice 6.2): each channel keeps its messages; pages are
 //!   read from the newest, before or after a seq, or around a seq or a
 //!   message, at most [`messages::HISTORY_PAGE_MAX`] at once, as the
@@ -56,9 +57,9 @@ use kizuna_contract_conversation::{self as conversation, Posters};
 
 use crate::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
-    ChatMessage, Command, CommandId, Event, History, HistoryAnchor, Invite, MessageKind, Profile,
-    Push, Reply, RevokeTarget, Status, Workspace, WorkspaceChannels, WorkspaceKind,
-    WorkspacePolicy, WorkspaceVisibility, messages, profiles,
+    ChatMessage, Command, CommandId, Event, History, HistoryAnchor, Invite, MessageKind,
+    NOT_RESENT, Profile, Push, Reply, RevokeTarget, Status, Workspace, WorkspaceChannels,
+    WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, messages, profiles,
 };
 
 /// Opening a connection takes this long.
@@ -876,6 +877,16 @@ impl MockBackend {
         }
     }
 
+    /// Command `id` goes now, or waits in the outbox while not connected.
+    fn go(&mut self, id: CommandId, command: Command, now: Instant) {
+        if self.status.is_connected() {
+            self.dispatch(id, command, now);
+        } else {
+            self.outbox.push_back((id, command));
+            self.events.push(Event::Queued(id));
+        }
+    }
+
     /// The connection dropped: what was in flight goes back to the outbox
     /// (in order), to be sent again.
     fn drop_in_flight(&mut self) {
@@ -897,13 +908,23 @@ impl Backend for MockBackend {
     fn send(&mut self, command: Command, now: Instant) -> CommandId {
         let id = self.next_id;
         self.next_id += 1;
-        if self.status.is_connected() {
-            self.dispatch(id, command, now);
-        } else {
-            self.outbox.push_back((id, command));
-            self.events.push(Event::Queued(id));
-        }
+        self.go(id, command, now);
         id
+    }
+
+    fn resend(&mut self, id: CommandId, command: Command, now: Instant) {
+        if id == 0 || id >= self.next_id {
+            self.events.push(Event::Reply(
+                id,
+                Err(BackendError::Server(NOT_RESENT.to_owned())),
+            ));
+            return;
+        }
+        let on_its_way = self.in_flight.iter().any(|f| f.id == id)
+            || self.outbox.iter().any(|(queued, _)| *queued == id);
+        if !on_its_way {
+            self.go(id, command, now);
+        }
     }
 
     fn poll(&mut self, now: Instant) -> Vec<Event> {
@@ -2094,6 +2115,55 @@ mod tests {
             b.poll(t + BASE_RTT).as_slice(),
             [Event::Reply(got, Err(BackendError::RateLimited { .. }))] if *got == id
         ));
+
+        // Slice 6.3: Retry once the limit is over sends it under its id
+        // (refused, it kept nothing): posted now, once.
+        let later = t + RATE_LIMIT_FOR + Duration::from_secs(1);
+        b.resend(id, say(&general, "hi"), later);
+        // On its way: left to its first answer.
+        b.resend(id, say(&general, "hi"), later);
+        let events = b.poll(later + BASE_RTT);
+        let replies: Vec<_> = events
+            .iter()
+            .filter(|e| matches!(e, Event::Reply(..)))
+            .collect();
+        assert!(
+            matches!(
+                replies.as_slice(),
+                [Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))] if *got == id
+            ),
+            "{events:?}"
+        );
+        // Again: the same answer, nothing more posted.
+        b.resend(id, say(&general, "hi"), later);
+        assert!(matches!(
+            b.poll(later + BASE_RTT * 2).as_slice(),
+            [Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))] if *got == id
+        ));
+        // Never sent: can't be sent again.
+        b.resend(9_999, say(&general, "hi"), later);
+        assert_eq!(
+            b.poll(later + BASE_RTT * 2),
+            [Event::Reply(
+                9_999,
+                Err(BackendError::Server(NOT_RESENT.to_owned()))
+            )]
+        );
+    }
+
+    /// Slice 6.3: offline, a command sent again waits in the outbox like a
+    /// new one.
+    #[test]
+    fn a_resend_waits_while_offline() {
+        let mut b = MockBackend::connected();
+        let t = Instant::now();
+        let id = b.send(Command::Ping, t);
+        b.poll(t + BASE_RTT);
+        b.simulate(Simulation::Network(Network::Offline), t + BASE_RTT);
+        b.poll(t + BASE_RTT);
+        b.resend(id, Command::Ping, t + BASE_RTT);
+        assert_eq!(b.poll(t + BASE_RTT), [Event::Queued(id)]);
+        assert_eq!(b.queued(), 1);
     }
 
     /// Slice 6.2: history pages, read as the server reads them.

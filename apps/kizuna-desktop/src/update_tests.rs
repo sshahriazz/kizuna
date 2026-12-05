@@ -80,6 +80,8 @@ impl kizuna_session::Backend for TooOld {
         1
     }
 
+    fn resend(&mut self, _: u64, _: kizuna_session::Command, _: std::time::Instant) {}
+
     fn poll(&mut self, now: std::time::Instant) -> Vec<kizuna_session::Event> {
         if self.said || now < self.at {
             return Vec::new();

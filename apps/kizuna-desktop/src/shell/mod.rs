@@ -1321,6 +1321,7 @@ impl Render for ShellView {
             .child(status_bar::status_bar(&theme, cx))
             .children(self.me_menu.render())
             .children(self.header_menu.render())
+            .children(self.server_message_menu())
             .children(self.pane.read(cx).overlays())
             .children(
                 self.thread()

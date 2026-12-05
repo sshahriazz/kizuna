@@ -346,55 +346,229 @@ fn messages_keep_the_channel_s_order_and_arrive_once() {
     assert!(s.take_changed().is_empty());
     s.take_pages();
 
-    // The reply to a send, then its push: once.
-    let (tx, mut rx) = oneshot::channel();
-    s.asked_send(
-        7,
-        Outgoing {
-            channel: "general".into(),
-            text: "mine".into(),
-            author: "me".into(),
-            done: tx,
-        },
-    );
+    // The reply to a send, then its push: once, by you.
+    let local = s.asked_send(7, "general", "mine".into(), "me".into(), 5);
     assert!(s.sending_to("general"));
-    s.replied(
-        7,
-        &Ok(Reply::MessageSent {
-            id: "d".into(),
-            seq: 4,
-            created_at_ms: 9,
-        }),
-    );
-    let sent = rx.try_recv().unwrap().unwrap();
-    assert_eq!((sent.author_id.as_str(), sent.text()), ("me", Some("mine")));
+    s.replied(7, &sent("d", 4));
     s.pushed(&Push::MessagePosted(message("general", "d", 4)));
     assert_eq!(seqs(&s, "general"), [1, 2, 3, 4]);
+    let d = &s.get("general")[3];
     assert_eq!(
-        s.get("general")[3].author_id,
-        "me",
+        (d.author_id.as_str(), d.text()),
+        ("me", Some("mine")),
         "the first to arrive stays"
     );
     assert!(!s.sending_to("general"));
-
-    // A refusal settles the send with the reason; nothing is added.
-    let (tx, mut rx) = oneshot::channel();
-    s.asked_send(
-        8,
-        Outgoing {
-            channel: "general".into(),
-            text: "no".into(),
-            author: "me".into(),
-            done: tx,
-        },
-    );
-    s.take_changed();
-    s.replied(8, &Err(BackendError::Server(messages::CANNOT_POST.into())));
+    assert_eq!(s.outgoing("general").count(), 0);
     assert_eq!(
-        rx.try_recv().unwrap(),
-        Err(BackendError::Server(messages::CANNOT_POST.into()))
+        s.take_sent(),
+        [("general".to_owned(), local, "d".to_owned())]
     );
+}
+
+/// The reply to send `id`: message `message`, `seq`.
+fn sent(message: &str, seq: u64) -> Result<Reply, BackendError> {
+    Ok(Reply::MessageSent {
+        id: message.into(),
+        seq,
+        created_at_ms: 9,
+    })
+}
+
+fn outgoing(s: &Messages, channel: &str) -> Vec<(String, Delivery)> {
+    s.outgoing(channel)
+        .map(|o| (o.text.clone(), o.delivery.clone()))
+        .collect()
+}
+
+/// Slice 6.3: a message shows at once, sending; the reply makes it the
+/// real message in its place, and it leaves the outbox.
+#[test]
+fn a_send_shows_at_once_then_becomes_the_message() {
+    let c = Channel {
+        name: "general",
+        last: 2,
+    };
+    let (mut s, _) = opened(&c);
+    s.take_changed();
+    let local = s.asked_send(7, "general", "hello".into(), "me".into(), 5);
+    assert!(local.starts_with(LOCAL_PREFIX));
+    let o = s.outgoing_message(&local).unwrap();
+    assert_eq!(
+        (o.channel.as_str(), o.author.as_str(), o.written_at_ms),
+        ("general", "me", 5)
+    );
+    assert_eq!(
+        outgoing(&s, "general"),
+        [("hello".to_owned(), Delivery::Sending)]
+    );
+    assert!(s.outgoing("random").next().is_none());
+    assert_eq!(
+        s.take_changed()["general"],
+        std::slice::from_ref(&local),
+        "shown as arrived live"
+    );
+
+    s.replied(7, &sent("m3", 3));
+    assert_eq!(seqs(&s, "general"), [1, 2, 3]);
+    assert_eq!(s.get("general")[2].author_id, "me");
+    assert!(s.outgoing_message(&local).is_none());
+    assert_eq!(s.take_changed()["general"], ["m3"]);
+    assert_eq!(
+        s.take_sent(),
+        [("general".to_owned(), local, "m3".to_owned())]
+    );
+    assert!(s.take_failed().is_empty());
+    // Its push, after: still once.
+    s.pushed(&Push::MessagePosted(message("general", "m3", 3)));
+    assert_eq!(seqs(&s, "general"), [1, 2, 3]);
     assert!(s.take_changed().is_empty());
+}
+
+/// Slice 6.3: the push of your message may come before the reply: the
+/// message shows once, and the reply only takes it out of the outbox.
+#[test]
+fn your_push_before_the_reply_is_kept_once() {
+    let c = Channel {
+        name: "general",
+        last: 0,
+    };
+    let (mut s, _) = opened(&c);
+    let local = s.asked_send(7, "general", "hi".into(), "me".into(), 5);
+    let mut mine = message("general", "m1", 1);
+    mine.author_id = "me".into();
+    mine.kind = MessageKind::Text("hi".into());
+    s.pushed(&Push::MessagePosted(mine));
+    s.take_changed();
+    s.replied(7, &sent("m1", 1));
+    assert_eq!(seqs(&s, "general"), [1]);
+    assert_eq!(s.outgoing("general").count(), 0);
+    assert_eq!(
+        s.take_changed()["general"],
+        Vec::<String>::new(),
+        "the outbox changed; nothing arrived twice"
+    );
+    assert_eq!(s.take_sent().len(), 1);
+    assert!(s.outgoing_message(&local).is_none());
+}
+
+/// Slice 6.3: refused, it stays failed with why; Retry goes again under
+/// the same command (the same idempotency key) and the answer makes it the
+/// message; a failed one can be discarded, never sent.
+#[test]
+fn a_failed_send_is_retried_under_its_command_or_discarded() {
+    let c = Channel {
+        name: "general",
+        last: 0,
+    };
+    let (mut s, _) = opened(&c);
+    let first = s.asked_send(7, "general", "one".into(), "me".into(), 5);
+    let second = s.asked_send(8, "general", "two".into(), "me".into(), 6);
+    let unavailable = BackendError::Server("The server couldn't take it just now.".into());
+    s.replied(7, &Err(unavailable.clone()));
+    s.replied(
+        8,
+        &Err(BackendError::RateLimited {
+            retry_after: std::time::Duration::from_secs(1),
+        }),
+    );
+    assert_eq!(
+        outgoing(&s, "general")[0],
+        ("one".to_owned(), Delivery::Failed(unavailable.clone()))
+    );
+    assert!(!s.sending_to("general"), "failed isn't on its way");
+    assert_eq!(s.take_failed().len(), 2);
+    assert!(s.get("general").is_empty());
+    // A second answer to the same command changes nothing.
+    s.replied(7, &sent("x", 1));
+    assert!(s.get("general").is_empty());
+
+    // Retry: the same command, the same request.
+    s.take_changed();
+    assert_eq!(
+        s.retry(&first),
+        Some((
+            7,
+            Command::SendMessage {
+                channel: "general".into(),
+                text: "one".into()
+            }
+        ))
+    );
+    assert_eq!(outgoing(&s, "general")[0].1, Delivery::Sending);
+    assert!(s.take_changed().contains_key("general"));
+    assert_eq!(s.retry(&first), None, "not failed now");
+    assert!(!s.discard(&first), "on its way: can't be deleted");
+    // Refused again, then sent.
+    s.replied(7, &Err(unavailable.clone()));
+    assert!(s.retry(&first).is_some());
+    s.replied(7, &sent("m1", 1));
+    assert_eq!(seqs(&s, "general"), [1]);
+    assert_eq!(s.take_sent()[0].1, first);
+
+    // Delete draft: gone, never sent.
+    s.take_changed();
+    assert!(s.discard(&second));
+    assert!(s.outgoing("general").next().is_none());
+    assert!(s.take_changed().contains_key("general"));
+    assert!(!s.discard(&second));
+    assert_eq!(s.retry(&second), None);
+    assert_eq!(s.retry("local-99"), None);
+}
+
+/// Slice 6.3: several sends show in the order written; answers out of
+/// order put each message in the channel's order, and the rest stay.
+#[test]
+fn several_sends_keep_their_order() {
+    let c = Channel {
+        name: "general",
+        last: 0,
+    };
+    let (mut s, _) = opened(&c);
+    let ids: Vec<String> = ["a", "b", "c"]
+        .iter()
+        .zip(10..)
+        .map(|(text, command)| s.asked_send(command, "general", (*text).into(), "me".into(), 1))
+        .collect();
+    let texts =
+        |s: &Messages| -> Vec<String> { outgoing(s, "general").into_iter().map(|o| o.0).collect() };
+    assert_eq!(texts(&s), ["a", "b", "c"]);
+    assert!(ids[0] < ids[1] && ids[1] < ids[2]);
+    s.replied(11, &sent("mb", 2));
+    assert_eq!(texts(&s), ["a", "c"]);
+    s.replied(10, &sent("ma", 1));
+    s.replied(12, &sent("mc", 3));
+    let shown: Vec<_> = s.get("general").iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(shown, ["ma", "mb", "mc"]);
+    assert!(texts(&s).is_empty());
+}
+
+/// Slice 6.3: written while not connected, a send shows queued, then
+/// sending once connected; signing out forgets your messages too (their
+/// answers are ignored).
+#[test]
+fn queued_sends_go_out_on_connecting_and_signing_out_forgets_them() {
+    let c = Channel {
+        name: "general",
+        last: 0,
+    };
+    let (mut s, _) = opened(&c);
+    let local = s.asked_send(7, "general", "later".into(), "me".into(), 1);
+    s.queued(99);
+    assert_eq!(outgoing(&s, "general")[0].1, Delivery::Sending);
+    s.queued(7);
+    assert_eq!(outgoing(&s, "general")[0].1, Delivery::Queued);
+    assert!(s.sending_to("general"));
+    s.connected();
+    assert_eq!(outgoing(&s, "general")[0].1, Delivery::Sending);
+
+    assert_eq!(s.clear(), ["general"]);
+    assert!(s.outgoing_message(&local).is_none());
+    s.replied(7, &sent("m1", 1));
+    assert!(s.take_sent().is_empty());
+    // Local ids stay unique.
+    let next = s.asked_send(8, "general", "again".into(), "me".into(), 1);
+    assert_ne!(next, local);
 }
 
 #[test]

@@ -1278,6 +1278,7 @@ impl MessagePane {
             | SessionEvent::Channels { .. }
             | SessionEvent::Messages { .. }
             | SessionEvent::ChannelHead { .. }
+            | SessionEvent::Sent { .. }
             | SessionEvent::People => {}
         }
     }

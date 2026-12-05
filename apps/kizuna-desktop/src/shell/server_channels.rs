@@ -1097,6 +1097,10 @@ mod shell_tests {
             id
         }
 
+        fn resend(&mut self, id: CommandId, command: Command, now: Instant) {
+            self.inner.resend(id, command, now);
+        }
+
         fn poll(&mut self, now: Instant) -> Vec<Event> {
             let mut events: Vec<Event> = self
                 .inner

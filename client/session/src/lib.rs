@@ -45,9 +45,16 @@
 //!   ([`Session::load_older`]), newer ones below a window that left the
 //!   newest ([`Session::load_newer`], [`Session::jump_to_present`]); live
 //!   messages append, and gaps and reconnects catch up
-//!   ([`SessionEvent::Messages`]). [`Session::send_message`] posts. The
-//!   authors are fetched in batches as they first appear
-//!   ([`Session::people`], [`SessionEvent::People`]).
+//!   ([`SessionEvent::Messages`]). The authors are fetched in batches as
+//!   they first appear ([`Session::people`], [`SessionEvent::People`]).
+//! - **Sending** (live, slices 6.1, 6.3): [`Session::send_message`] shows
+//!   your message at once, sending (queued while not connected); the
+//!   reply makes it the real message ([`SessionEvent::Sent`]). A send the
+//!   server refuses stays, failed, with why, and screen readers hear "Your
+//!   message couldn't be sent. Retry from its actions." once (politely;
+//!   going too fast says "Slow down" instead).
+//!   [`Session::retry_message`] sends it again with the same idempotency
+//!   key; [`Session::discard_message`] deletes it, never sent.
 
 mod channel_store;
 mod message_store;
@@ -58,7 +65,9 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 pub use channel_store::Channels;
-pub use message_store::{KEEP, Messages, Page, RECENT, Window};
+pub use message_store::{
+    Delivery, KEEP, LOCAL_PREFIX, Messages, NOT_SENT, Outgoing, Page, RECENT, Window,
+};
 pub use people_store::People;
 pub use workspaces::Workspaces;
 
@@ -110,6 +119,13 @@ pub enum SessionEvent {
     Messages { channel: String, added: Vec<String> },
     /// `channel`'s head moved: [`Messages::head`].
     ChannelHead { channel: String },
+    /// Your message `local` in `channel` reached the server: it is message
+    /// `id` now (sent after the [`SessionEvent::Messages`] that shows it).
+    Sent {
+        channel: String,
+        local: String,
+        id: String,
+    },
     /// Someone's name arrived, or stopped being on its way:
     /// [`Session::people`].
     People,
@@ -267,6 +283,13 @@ fn refresh_principal(session: &Entity<Session>, base_url: String, token: String,
     .detach();
 }
 
+/// Now, as ms since the epoch (when a message was written).
+fn wall_clock_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
 fn log_warn(message: &str) {
     eprintln!("kizuna: {message}");
 }
@@ -413,18 +436,23 @@ impl Session {
         wanted
     }
 
-    /// Posts `text` in `channel` of `workspace`; the answer is the message
-    /// (in [`Session::messages`] too), or why not, in words for people:
-    /// the body rule ([`messages::body`]) and posting rights (when the
-    /// channel is known) are checked here first, then by the server.
+    /// Sends `text` to `channel` of `workspace`: it shows at once among
+    /// your messages on their way ([`Messages::outgoing`]); its local id.
+    /// Or why not, in words for people, sending nothing: the body rule
+    /// ([`messages::body`]) and posting rights (when the channel is known)
+    /// are checked here first. What the server says comes later: the real
+    /// message ([`SessionEvent::Sent`]), or failed, with why.
+    ///
+    /// # Errors
+    /// The text breaks the body rule, or the person can't post there.
     pub fn send_message(
         &mut self,
         workspace: &str,
         channel: &str,
         text: &str,
         cx: &mut Context<Self>,
-    ) -> Task<Result<ChatMessage, BackendError>> {
-        let refuse = |why: &str| Task::ready(Err(BackendError::Server(why.to_owned())));
+    ) -> Result<String, BackendError> {
+        let refuse = |why: &str| Err(BackendError::Server(why.to_owned()));
         let text = match messages::body(text) {
             Ok(text) => text,
             Err(why) => return refuse(why),
@@ -437,7 +465,6 @@ impl Session {
             return refuse(messages::CANNOT_POST);
         }
         let author = self.me_id().unwrap_or_default();
-        let (done, answer) = tokio::sync::oneshot::channel();
         let now = cx.background_executor().now();
         let id = self.backend.send(
             Command::SendMessage {
@@ -447,24 +474,38 @@ impl Session {
             now,
         );
         self.pending.insert(id);
-        self.messages.asked_send(
-            id,
-            message_store::Outgoing {
-                channel: channel.to_owned(),
-                text,
-                author,
-                done,
-            },
-        );
+        let local = self
+            .messages
+            .asked_send(id, channel, text, author, wall_clock_ms());
         self.pump(cx);
         cx.notify();
-        cx.background_executor().spawn(async move {
-            answer.await.unwrap_or_else(|_| {
-                Err(BackendError::Server(
-                    "The message couldn't be sent.".to_owned(),
-                ))
-            })
-        })
+        Ok(local)
+    }
+
+    /// Retry: your failed message `local` goes again, with the same
+    /// idempotency key (a send that did reach the server comes back as
+    /// that message, never twice); false if it isn't a failed one.
+    pub fn retry_message(&mut self, local: &str, cx: &mut Context<Self>) -> bool {
+        let Some((id, command)) = self.messages.retry(local) else {
+            return false;
+        };
+        let now = cx.background_executor().now();
+        self.backend.resend(id, command, now);
+        self.pending.insert(id);
+        self.pump(cx);
+        cx.notify();
+        true
+    }
+
+    /// Deletes your failed message `local`, never sent; false if it isn't
+    /// a failed one.
+    pub fn discard_message(&mut self, local: &str, cx: &mut Context<Self>) -> bool {
+        let done = self.messages.discard(local);
+        if done {
+            self.pump(cx);
+            cx.notify();
+        }
+        done
     }
 
     /// The signed-in person's id (live).
@@ -526,6 +567,18 @@ impl Session {
         }
         for (channel, added) in self.messages.take_changed() {
             cx.emit(SessionEvent::Messages { channel, added });
+        }
+        for (channel, local, id) in self.messages.take_sent() {
+            cx.emit(SessionEvent::Sent { channel, local, id });
+        }
+        // Heard once however many failed together; going too fast says
+        // "Slow down" itself.
+        let failed = self.messages.take_failed();
+        if failed
+            .iter()
+            .any(|e| !matches!(e, BackendError::RateLimited { .. }))
+        {
+            self.announce(NOT_SENT, false, cx);
         }
         for channel in self.messages.take_heads() {
             cx.emit(SessionEvent::ChannelHead { channel });
@@ -984,6 +1037,7 @@ impl Session {
             Event::Status(status) => self.status_changed(*status, cx),
             Event::Queued(id) => {
                 self.queued.insert(*id);
+                self.messages.queued(*id);
             }
             Event::Reply(id, result) => {
                 self.pending.remove(id);
@@ -1149,6 +1203,7 @@ impl Session {
         // The outbox goes out on connecting: those commands are in flight.
         if status.is_connected() && !before.is_connected() {
             self.queued.clear();
+            self.messages.connected();
         }
         screen::set_connection_state(screen_state(status, self.was_down), cx);
     }

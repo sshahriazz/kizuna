@@ -578,7 +578,7 @@ sends = ["messaging.add_reaction", "messaging.remove_reaction", "conversation.cr
 queries = []
 endpoints = []
 status = "mock"
-notes = "Quick reactions (8) + More emoji…; Reply (7.2); Reply in thread (9.3); More: Retry sending (6.3), Edit (7.1), Pin / Unpin (7.5), Copy text (local), View profile (3.4), Delete message (7.1; others' with permission 10.4)."
+notes = "Quick reactions (8) + More emoji…; Reply (7.2); Reply in thread (9.3); More: Retry sending (6.3; live in real channels as a failed message's actions, Enter on it), Edit (7.1), Pin / Unpin (7.5), Copy text (local), View profile (3.4), Delete message (7.1; others' with permission 10.4)."
 
 [[item]]
 key = "Message list › edited marker"
@@ -708,7 +708,7 @@ sends = ["messaging.send_message"]
 queries = []
 endpoints = []
 status = "live"
-notes = "Placeholder 'Message #name'; Enter sends, Shift-Enter adds a line. 6.1: plain text in server channels (rich text 6.4); while a message is on its way Send is disabled and 'Sending…' shows, the text stays editable (focus never jumps); on failure the text stays with the server's words under it. Channels the person can't post in show a read-only notice instead."
+notes = "Placeholder 'Message #name'; Enter sends, Shift-Enter adds a line. 6.1: plain text in server channels (rich text 6.4). Since 6.3 sending is optimistic: the composer clears at once and the next message can go while earlier ones are on their way (their states show in the list); refused before it goes (empty, too long, not allowed to post) the text stays with why under it. Channels the person can't post in show a read-only notice instead."
 
 [[item]]
 key = "Composer › rich text"
@@ -1613,8 +1613,8 @@ reads = ["Outbox", "Message"]
 sends = ["messaging.send_message"]
 queries = []
 endpoints = []
-status = "mock"
-notes = "Retry resends with the same idempotency key; 'Your message couldn't be sent. Retry from its actions.' is announced."
+status = "live"
+notes = "Live since 6.3 for real workspaces (kizuna_session::Messages::outgoing, shell/server_messages.rs): your message shows at once, muted, 'Sending…' ('Queued: sends when you're back online' while offline); the reply makes it the real message in place, kept once whether its message_posted comes before or after the reply (by id), and it fades solid over duration-base (at once with reduced motion). Refused: solid, 'Couldn't send.' with why, Retry and Delete under it, and Enter on it in the list opens its actions (Retry sending, Delete draft); read '…, sending' / '…, couldn't send: why'. Retry resends under the same command id (Backend::resend), so with the same idempotency key: the server's infra.idempotency answers a send that did commit with its first result, never a second message. 'Your message couldn't be sent. Retry from its actions.' is heard once, politely (going too fast says 'Slow down'). In memory; the outbox that survives a restart is 6.7. Sample workspaces stay mock."
 
 [[extra]]
 key = "Offline outbox: queued messages go out once when the connection is back"

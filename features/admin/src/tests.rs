@@ -574,6 +574,10 @@ impl Backend for Refusing {
         id
     }
 
+    fn resend(&mut self, id: CommandId, command: Command, now: Instant) {
+        self.inner.resend(id, command, now);
+    }
+
     fn poll(&mut self, now: Instant) -> Vec<Event> {
         self.inner
             .poll(now)

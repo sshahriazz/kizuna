@@ -466,11 +466,16 @@ fn a_community_s_categories_come_in_order(cx: &mut TestAppContext) {
 }
 
 /// The mock, with events a test slips in (a `Welcome`, a sign-out) and the
-/// commands it was sent.
+/// commands it was sent; the answers (and pushes) of the commands in
+/// `lost` are lost on the way back, as if the connection dropped after the
+/// server committed them.
 struct Injecting {
     mock: MockBackend,
     inject: std::rc::Rc<std::cell::RefCell<Vec<Event>>>,
     sent: std::rc::Rc<std::cell::RefCell<Vec<Command>>>,
+    lost: Shared<CommandId>,
+    /// Commands sent again (Retry), by id.
+    resent: Shared<CommandId>,
 }
 
 impl Backend for Injecting {
@@ -479,9 +484,34 @@ impl Backend for Injecting {
         self.mock.send(command, now)
     }
 
+    fn resend(&mut self, id: CommandId, command: Command, now: std::time::Instant) {
+        self.resent.borrow_mut().push(id);
+        self.sent.borrow_mut().push(command.clone());
+        self.mock.resend(id, command, now);
+    }
+
     fn poll(&mut self, now: std::time::Instant) -> Vec<Event> {
         let mut events = std::mem::take(&mut *self.inject.borrow_mut());
-        events.extend(self.mock.poll(now));
+        let mut gone = Vec::new();
+        let mut lost = self.lost.borrow_mut();
+        for event in self.mock.poll(now) {
+            match event {
+                Event::Reply(id, Ok(Reply::MessageSent { id: message, .. }))
+                    if lost.contains(&id) =>
+                {
+                    lost.retain(|l| *l != id);
+                    gone.push(message);
+                    events.push(Event::Reply(
+                        id,
+                        Err(BackendError::Server(
+                            "The connection dropped before the answer came.".into(),
+                        )),
+                    ));
+                }
+                Event::Pushed(Push::MessagePosted(m)) if gone.contains(&m.id) => {}
+                other => events.push(other),
+            }
+        }
         events
     }
 
@@ -491,6 +521,10 @@ impl Backend for Injecting {
 
     fn status(&self) -> Status {
         self.mock.status()
+    }
+
+    fn simulate(&mut self, simulation: Simulation, now: std::time::Instant) -> bool {
+        self.mock.simulate(simulation, now)
     }
 }
 
@@ -507,6 +541,8 @@ fn channels_are_fetched_again_on_welcome_and_forgotten_on_sign_out(cx: &mut Test
                 mock: MockBackend::connected(),
                 inject: inject.clone(),
                 sent: sent.clone(),
+                lost: Shared::default(),
+                resent: Shared::default(),
             }),
             cx,
         )
@@ -578,10 +614,18 @@ fn signed_in_with(
                 mock,
                 inject: inject.clone(),
                 sent: sent.clone(),
+                lost: Shared::default(),
+                resent: Shared::default(),
             }),
             cx,
         )
     });
+    sign_in_as_me(&session, cx);
+    (session, inject, sent)
+}
+
+/// Live, signed in as "me" (Ada).
+fn sign_in_as_me(session: &Entity<Session>, cx: &mut TestAppContext) {
     session.update(cx, |s, cx| {
         s.live = true;
         s.account = Some(StoredSession {
@@ -597,7 +641,6 @@ fn signed_in_with(
         });
         s.sync_me(cx);
     });
-    (session, inject, sent)
 }
 
 /// A workspace made and its channels loaded: (workspace, #general, #random).
@@ -667,21 +710,40 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
     );
 
     let (heard, _sub) = listen(&session, cx);
-    let task = session.update(cx, |s, cx| {
-        s.send_message(&team, &general, "  hello \n", cx)
-    });
+    let local = session
+        .update(cx, |s, cx| {
+            s.send_message(&team, &general, "  hello \n", cx)
+        })
+        .expect("on its way");
     assert!(session.read_with(cx, |s, _| s.messages().sending_to(&general)));
+    // Shown at once, as written (trimmed), by you.
+    let shown = session.read_with(cx, |s, _| s.messages().outgoing_message(&local).cloned());
+    let shown = shown.expect("in the outbox");
+    assert_eq!(
+        (shown.text.as_str(), shown.author.as_str(), shown.delivery),
+        ("hello", "me", Delivery::Sending)
+    );
+    assert!(heard.borrow().contains(&SessionEvent::Messages {
+        channel: general.clone(),
+        added: vec![local.clone()],
+    }));
     wait(cx, 20);
-    let mine = cx.foreground_executor().block_on(task).expect("sent");
+    let mine = session.read_with(cx, |s, _| s.messages().get(&general)[0].clone());
     assert_eq!(
         (mine.seq, mine.text(), mine.author_id.as_str()),
         (1, Some("hello"), "me")
     );
+    assert!(session.read_with(cx, |s, _| s.messages().outgoing(&general).next().is_none()));
     // The mock pushed it to this (subscribed) connection too: still once.
     assert_eq!(texts(&session, &general, cx), [(1, "hello".to_owned())]);
     assert!(heard.borrow().contains(&SessionEvent::Messages {
         channel: general.clone(),
         added: vec![mine.id.clone()],
+    }));
+    assert!(heard.borrow().contains(&SessionEvent::Sent {
+        channel: general.clone(),
+        local,
+        id: mine.id.clone(),
     }));
     assert!(
         heard
@@ -777,7 +839,7 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
     let (team, general, _) = team_with_channels(&session, cx);
     let blank = session.update(cx, |s, cx| s.send_message(&team, &general, " \n\t", cx));
     assert_eq!(
-        cx.foreground_executor().block_on(blank),
+        blank,
         Err(BackendError::Server(messages::EMPTY_BODY.into()))
     );
     assert!(
@@ -800,16 +862,135 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
     });
     let read_only = session.update(cx, |s, cx| s.send_message(&team, &general, "hi", cx));
     assert_eq!(
-        cx.foreground_executor().block_on(read_only),
+        read_only,
         Err(BackendError::Server(messages::CANNOT_POST.into()))
     );
-    // Unknown to the store: the server's refusal.
-    let unknown = session.update(cx, |s, cx| s.send_message(&team, "nowhere", "hi", cx));
+    assert!(
+        session.read_with(cx, |s, _| s.messages().outgoing(&general).next().is_none()),
+        "refused here: nothing shows"
+    );
+    // Unknown to the store: the server's refusal, kept failed with why
+    // (Slice 6.3), and heard once.
+    let unknown = session
+        .update(cx, |s, cx| s.send_message(&team, "nowhere", "hi", cx))
+        .expect("on its way");
+    wait(cx, 20);
+    let failed = session.read_with(cx, |s, _| {
+        s.messages()
+            .outgoing_message(&unknown)
+            .map(|o| o.delivery.clone())
+    });
+    assert_eq!(
+        failed,
+        Some(Delivery::Failed(BackendError::Server(
+            messages::CANNOT_POST.into()
+        )))
+    );
+    let heard = session.read_with(cx, |s, _| s.announcement().cloned());
+    let heard = heard.expect("announced");
+    assert_eq!(heard.text.as_ref(), NOT_SENT);
+    assert!(!heard.urgent, "politely");
+    // Deleted: gone, never sent.
+    assert!(session.update(cx, |s, cx| s.discard_message(&unknown, cx)));
+    assert!(session.read_with(cx, |s, _| s.messages().outgoing("nowhere").next().is_none()));
+}
+
+/// Slice 6.3: Retry sends a failed message again under its command id, so
+/// with the same idempotency key: the server (here the mock, which keeps
+/// each send by id) answers a send that did commit, its answer lost, with
+/// that same message: shown once, never posted twice.
+#[gpui::test]
+fn retry_sends_again_with_the_same_key(cx: &mut TestAppContext) {
+    let lost: Shared<CommandId> = Shared::default();
+    let resent: Shared<CommandId> = Shared::default();
+    let session = cx.update(|cx| {
+        kizuna_ui_kit::init(cx);
+        init(
+            Box::new(Injecting {
+                mock: MockBackend::connected(),
+                inject: Shared::default(),
+                sent: Shared::default(),
+                lost: lost.clone(),
+                resent: resent.clone(),
+            }),
+            cx,
+        )
+    });
+    sign_in_as_me(&session, cx);
+    let (team, general, _) = team_with_channels(&session, cx);
+    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    wait(cx, 20);
+
+    let local = session
+        .update(cx, |s, cx| s.send_message(&team, &general, "once", cx))
+        .unwrap();
+    let command = session.read_with(cx, |s, _| *s.pending.iter().last().unwrap());
+    lost.borrow_mut().push(command);
+    wait(cx, 20);
+    let delivery = |cx: &mut TestAppContext| {
+        session.read_with(cx, |s, _| {
+            s.messages()
+                .outgoing_message(&local)
+                .map(|o| o.delivery.clone())
+        })
+    };
+    assert!(matches!(delivery(cx), Some(Delivery::Failed(_))));
+    assert!(
+        texts(&session, &general, cx).is_empty(),
+        "nothing heard back"
+    );
+    assert_eq!(said(&session, cx).as_deref(), Some(NOT_SENT));
+
+    // Retry: the same command id (the same key); the stored answer.
+    assert!(session.update(cx, |s, cx| s.retry_message(&local, cx)));
+    assert_eq!(delivery(cx), Some(Delivery::Sending));
+    assert!(
+        !session.update(cx, |s, cx| s.retry_message(&local, cx)),
+        "on its way"
+    );
+    wait(cx, 20);
+    assert_eq!(*resent.borrow(), [command]);
+    assert_eq!(delivery(cx), None, "the message now");
+    assert_eq!(texts(&session, &general, cx), [(1, "once".to_owned())]);
+    // Posted once: the next message is the second.
+    session
+        .update(cx, |s, cx| s.send_message(&team, &general, "next", cx))
+        .unwrap();
     wait(cx, 20);
     assert_eq!(
-        cx.foreground_executor().block_on(unknown),
-        Err(BackendError::Server(messages::CANNOT_POST.into()))
+        texts(&session, &general, cx),
+        [(1, "once".to_owned()), (2, "next".to_owned())]
     );
+}
+
+/// Slice 6.3: written while not connected, your message shows queued, and
+/// sending once the connection is back.
+#[gpui::test]
+fn a_send_waits_queued_while_offline(cx: &mut TestAppContext) {
+    let (session, _, _) = signed_in(cx);
+    let (team, general, _) = team_with_channels(&session, cx);
+    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    wait(cx, 20);
+    session.update(cx, |s, cx| {
+        s.simulate(Simulation::Network(Network::Offline), cx);
+    });
+    let local = session
+        .update(cx, |s, cx| s.send_message(&team, &general, "later", cx))
+        .unwrap();
+    let delivery = |cx: &mut TestAppContext| {
+        session.read_with(cx, |s, _| {
+            s.messages()
+                .outgoing_message(&local)
+                .map(|o| o.delivery.clone())
+        })
+    };
+    assert_eq!(delivery(cx), Some(Delivery::Queued));
+    session.update(cx, |s, cx| {
+        s.simulate(Simulation::Network(Network::Normal), cx);
+    });
+    wait(cx, 2_000);
+    assert_eq!(delivery(cx), None);
+    assert_eq!(texts(&session, &general, cx), [(1, "later".to_owned())]);
 }
 
 /// The open channel and the 20 most recently opened are subscribed; on
