@@ -40,7 +40,7 @@
 
 services:
   postgres:
-    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r1
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r2
     restart: unless-stopped
     # Sets up the off-site repo2 if configured, then the official entrypoint.
     entrypoint: ["/usr/local/lib/kizuna-backup/postgres-entrypoint.sh"]
@@ -134,7 +134,7 @@ services:
   # it reads the data directory (read-only) and talks to Postgres over the
   # shared socket. deploy/backup/bin/pgbackrest-sidecar.sh.
   pgbackrest:
-    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r1
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r2
     restart: unless-stopped
     user: postgres
     entrypoint: ["/usr/local/lib/kizuna-backup/pgbackrest-sidecar.sh"]

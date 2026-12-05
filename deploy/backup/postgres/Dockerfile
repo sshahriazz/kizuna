@@ -18,7 +18,10 @@
 FROM postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71 AS build
 ARG PGBACKREST_VERSION=2.60.1
 ARG PGBACKREST_SHA256=9a8aaf770e5e57c18426d5c2fa34e749db1ecb2d56979bf064550d5493a2df55
-RUN apk add --no-cache build-base meson pkgconf openssl-dev libxml2-dev lz4-dev zstd-dev bzip2-dev zlib-dev \
+# curl-dev only so pkg-config resolves libpq: PostgreSQL 18's libpq.pc lists
+# libcurl in Requires.private (for libpq-oauth; libpq.so itself doesn't link
+# it, src/interfaces/libpq/Makefile), and pkgconf checks those too.
+RUN apk add --no-cache build-base meson pkgconf openssl-dev libxml2-dev lz4-dev zstd-dev bzip2-dev zlib-dev curl-dev \
  && wget -q -O /tmp/pgbackrest.tar.gz \
       "https://github.com/pgbackrest/pgbackrest/archive/release/${PGBACKREST_VERSION}.tar.gz" \
  && echo "${PGBACKREST_SHA256}  /tmp/pgbackrest.tar.gz" | sha256sum -c - \
