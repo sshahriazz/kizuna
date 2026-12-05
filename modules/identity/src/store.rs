@@ -1,11 +1,13 @@
 //! The identity tables (docs/03 §5.2): people, their sign-in identities,
-//! devices and sessions. Every query is parameterised; times come from the
-//! database's clock.
+//! devices and sessions. Every query is parameterised and checked against
+//! the schema at compile time (`sqlx::query!`, with the metadata in the
+//! workspace's `.sqlx/`; `cargo xtask sqlx-prepare` refreshes it); times
+//! come from the database's clock.
 
 use kizuna_contract_identity::{
     DeviceInfo, Principal, check_username, propose_username, with_suffix,
 };
-use sqlx::{PgPool, Row as _};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::Error;
@@ -97,21 +99,21 @@ impl Store {
         let (token, hash) = token::issue()
             .map_err(|_| Error::Unavailable("no randomness for a session token".to_owned()))?;
         let session_id = Uuid::now_v7();
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO identity.sessions
                (id, principal_id, device_id, token_hash, idle_expires_at, absolute_expires_at,
                 idp_issuer, idp_subject)
              VALUES ($1, $2, $3, $4, now() + make_interval(days => $5),
                      now() + make_interval(days => $6), $7, $8)",
+            session_id,
+            principal_id,
+            device_id,
+            &hash[..],
+            IDLE_DAYS,
+            ABSOLUTE_DAYS,
+            who.issuer,
+            who.subject,
         )
-        .bind(session_id)
-        .bind(principal_id)
-        .bind(device_id)
-        .bind(&hash[..])
-        .bind(IDLE_DAYS)
-        .bind(ABSOLUTE_DAYS)
-        .bind(&who.issuer)
-        .bind(&who.subject)
         .execute(&self.pool)
         .await
         .map_err(db)?;
@@ -146,12 +148,12 @@ impl Store {
             .filter(|c| check_username(c).is_ok());
         for candidate in candidates {
             // ON CONFLICT: a taken name is skipped without aborting the transaction.
-            let inserted = sqlx::query(
+            let inserted = sqlx::query!(
                 "INSERT INTO identity.principals (id, kind, username) VALUES ($1, 'human', $2)
                  ON CONFLICT (username) DO NOTHING",
+                id,
+                candidate,
             )
-            .bind(id)
-            .bind(&candidate)
             .execute(&mut *tx)
             .await
             .map_err(db)?;
@@ -169,19 +171,21 @@ impl Store {
             .map(|n| clip(n, MAX_DISPLAY_NAME))
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| username.clone());
-        sqlx::query("INSERT INTO identity.profiles (principal_id, display_name) VALUES ($1, $2)")
-            .bind(id)
-            .bind(&display)
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?;
-        let linked = sqlx::query(
+        sqlx::query!(
+            "INSERT INTO identity.profiles (principal_id, display_name) VALUES ($1, $2)",
+            id,
+            display,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        let linked = sqlx::query!(
             "INSERT INTO identity.external_identities (issuer, subject, principal_id)
              VALUES ($1, $2, $3) ON CONFLICT (issuer, subject) DO NOTHING",
+            who.issuer,
+            who.subject,
+            id,
         )
-        .bind(&who.issuer)
-        .bind(&who.subject)
-        .bind(id)
         .execute(&mut *tx)
         .await
         .map_err(db)?;
@@ -200,23 +204,22 @@ impl Store {
 
     /// The person already linked to `(issuer, subject)`, noting this sign-in.
     async fn known(&self, who: &Verified) -> Result<Option<Uuid>, Error> {
-        let row = sqlx::query(
-            "UPDATE identity.external_identities e SET last_login_at = now()
-             FROM identity.principals p
-             WHERE e.issuer = $1 AND e.subject = $2 AND p.id = e.principal_id
-             RETURNING e.principal_id, p.status",
+        let row = sqlx::query!(
+            r#"UPDATE identity.external_identities e SET last_login_at = now()
+               FROM identity.principals p
+               WHERE e.issuer = $1 AND e.subject = $2 AND p.id = e.principal_id
+               RETURNING e.principal_id AS "principal_id!", p.status AS "status!""#,
+            who.issuer,
+            who.subject,
         )
-        .bind(&who.issuer)
-        .bind(&who.subject)
         .fetch_optional(&self.pool)
         .await
         .map_err(db)?;
         let Some(row) = row else { return Ok(None) };
-        let status: String = row.try_get("status").map_err(db)?;
-        if status != "active" {
+        if row.status != "active" {
             return Err(Error::AccountDisabled);
         }
-        Ok(Some(row.try_get("principal_id").map_err(db)?))
+        Ok(Some(row.principal_id))
     }
 
     /// The device signing in: the one it names when it is this person's,
@@ -232,16 +235,16 @@ impl Store {
             .as_deref()
             .and_then(|d| Uuid::parse_str(d).ok())
         {
-            let updated = sqlx::query(
+            let updated = sqlx::query!(
                 "UPDATE identity.devices SET name = $3, platform = $4, app_version = $5,
                         last_seen_at = now()
                  WHERE id = $1 AND principal_id = $2",
+                id,
+                principal_id,
+                name,
+                platform,
+                version,
             )
-            .bind(id)
-            .bind(principal_id)
-            .bind(&name)
-            .bind(platform)
-            .bind(&version)
             .execute(&self.pool)
             .await
             .map_err(db)?;
@@ -250,15 +253,15 @@ impl Store {
             }
         }
         let id = Uuid::now_v7();
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO identity.devices (id, principal_id, name, platform, app_version)
              VALUES ($1, $2, $3, $4, $5)",
+            id,
+            principal_id,
+            name,
+            platform,
+            version,
         )
-        .bind(id)
-        .bind(principal_id)
-        .bind(&name)
-        .bind(platform)
-        .bind(&version)
         .execute(&self.pool)
         .await
         .map_err(db)?;
@@ -275,47 +278,46 @@ impl Store {
             return Ok(Err(SessionEnd::Unknown));
         }
         let hash = token::hash(token);
-        let row = sqlx::query(
-            "SELECT s.id, s.principal_id, s.device_id, p.status,
-                    s.revoked_at IS NOT NULL AS revoked,
-                    (s.idle_expires_at <= now() OR s.absolute_expires_at <= now()) AS expired,
-                    s.last_seen_at < now() - make_interval(mins => $2) AS seen_long_ago
-             FROM identity.sessions s JOIN identity.principals p ON p.id = s.principal_id
-             WHERE s.token_hash = $1",
+        let row = sqlx::query!(
+            r#"SELECT s.id, s.principal_id, s.device_id, p.status,
+                      s.revoked_at IS NOT NULL AS "revoked!",
+                      (s.idle_expires_at <= now() OR s.absolute_expires_at <= now()) AS "expired!",
+                      s.last_seen_at < now() - make_interval(mins => $2) AS "seen_long_ago!"
+               FROM identity.sessions s JOIN identity.principals p ON p.id = s.principal_id
+               WHERE s.token_hash = $1"#,
+            &hash[..],
+            SEEN_EVERY_MINUTES,
         )
-        .bind(&hash[..])
-        .bind(SEEN_EVERY_MINUTES)
         .fetch_optional(&self.pool)
         .await
         .map_err(db)?;
         let Some(row) = row else {
             return Ok(Err(SessionEnd::Unknown));
         };
-        let get_bool = |name: &str| row.try_get::<bool, _>(name).map_err(db);
-        if get_bool("revoked")? {
+        if row.revoked {
             return Ok(Err(SessionEnd::Revoked));
         }
-        if get_bool("expired")? {
+        if row.expired {
             return Ok(Err(SessionEnd::Expired));
         }
-        if row.try_get::<String, _>("status").map_err(db)? != "active" {
+        if row.status != "active" {
             return Ok(Err(SessionEnd::AccountDisabled));
         }
         let resolved = Resolved {
-            session_id: row.try_get("id").map_err(db)?,
-            principal_id: row.try_get("principal_id").map_err(db)?,
-            device_id: row.try_get("device_id").map_err(db)?,
+            session_id: row.id,
+            principal_id: row.principal_id,
+            device_id: row.device_id,
         };
-        if get_bool("seen_long_ago")? {
-            sqlx::query(
+        if row.seen_long_ago {
+            sqlx::query!(
                 "WITH s AS (
                    UPDATE identity.sessions SET last_seen_at = now(),
                      idle_expires_at = LEAST(now() + make_interval(days => $2), absolute_expires_at)
                    WHERE id = $1 RETURNING device_id)
                  UPDATE identity.devices SET last_seen_at = now() WHERE id IN (SELECT device_id FROM s)",
+                resolved.session_id,
+                IDLE_DAYS,
             )
-            .bind(resolved.session_id)
-            .bind(IDLE_DAYS)
             .execute(&self.pool)
             .await
             .map_err(db)?;
@@ -328,24 +330,21 @@ impl Store {
     /// # Errors
     /// `Unavailable` when the database fails.
     pub async fn principal(&self, id: Uuid) -> Result<Option<Principal>, Error> {
-        let row = sqlx::query(
-            "SELECT p.username, p.username_confirmed_at IS NOT NULL AS confirmed, f.display_name
-             FROM identity.principals p JOIN identity.profiles f ON f.principal_id = p.id
-             WHERE p.id = $1",
+        let row = sqlx::query!(
+            r#"SELECT p.username, p.username_confirmed_at IS NOT NULL AS "confirmed!", f.display_name
+               FROM identity.principals p JOIN identity.profiles f ON f.principal_id = p.id
+               WHERE p.id = $1"#,
+            id,
         )
-        .bind(id)
         .fetch_optional(&self.pool)
         .await
         .map_err(db)?;
-        row.map(|row| {
-            Ok(Principal {
-                id: id.to_string(),
-                username: row.try_get("username").map_err(db)?,
-                username_confirmed: row.try_get("confirmed").map_err(db)?,
-                display_name: row.try_get("display_name").map_err(db)?,
-            })
-        })
-        .transpose()
+        Ok(row.map(|row| Principal {
+            id: id.to_string(),
+            username: row.username,
+            username_confirmed: row.confirmed,
+            display_name: row.display_name,
+        }))
     }
 
     /// Keeps `username` for good (once, right after the first sign-in).
@@ -355,13 +354,13 @@ impl Store {
     /// confirmed), `Unavailable`.
     pub async fn confirm_username(&self, id: Uuid, username: &str) -> Result<Principal, Error> {
         check_username(username).map_err(Error::UsernameInvalid)?;
-        let updated = sqlx::query(
+        let updated = sqlx::query!(
             "UPDATE identity.principals
              SET username = $2, username_confirmed_at = now(), updated_at = now()
              WHERE id = $1 AND username_confirmed_at IS NULL",
+            id,
+            username,
         )
-        .bind(id)
-        .bind(username)
         .execute(&self.pool)
         .await;
         match updated {
@@ -382,11 +381,11 @@ impl Store {
     /// # Errors
     /// `Unavailable` when the database fails.
     pub async fn sign_out(&self, session_id: Uuid) -> Result<(), Error> {
-        sqlx::query(
+        sqlx::query!(
             "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'logout'
              WHERE id = $1 AND revoked_at IS NULL",
+            session_id,
         )
-        .bind(session_id)
         .execute(&self.pool)
         .await
         .map_err(db)?;

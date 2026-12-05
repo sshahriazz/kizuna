@@ -7,12 +7,14 @@
 //! version                  print the workspace version
 //! changelog <section>      print a CHANGELOG.md section (Unreleased or X.Y.Z)
 //! release X.Y.Z            bump the version and date the Unreleased notes
+//! sqlx-prepare [--check]   refresh (or verify) .sqlx/, the compile-time query metadata
 
 mod boundaries;
 mod infra_licences;
 mod licence_gate;
 mod licences;
 mod release;
+mod sqlx_prepare;
 
 use std::process::ExitCode;
 
@@ -26,9 +28,10 @@ fn main() -> ExitCode {
         Some("version") => release::version(),
         Some("changelog") => release::changelog(args.get(1).map(String::as_str)),
         Some("release") => release::release(args.get(1).map(String::as_str)),
+        Some("sqlx-prepare") => sqlx_prepare::run(args.get(1).is_some_and(|a| a == "--check")),
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-boundaries | licence-gate-selftest | licences [--check] | check-infra-licences | version | changelog <section> | release X.Y.Z>"
+                "usage: cargo xtask <check-boundaries | licence-gate-selftest | licences [--check] | check-infra-licences | version | changelog <section> | release X.Y.Z | sqlx-prepare [--check]>"
             );
             return ExitCode::from(2);
         }

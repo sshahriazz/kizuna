@@ -156,13 +156,14 @@ impl Probe for Postgres {
     }
     fn check(&self) -> CheckFuture<'_> {
         Box::pin(async move {
-            let (num, version): (String, String) = sqlx::query_as(
-                "select current_setting('server_version_num'), current_setting('server_version')",
+            let row = sqlx::query!(
+                r#"select current_setting('server_version_num') as "num!",
+                          current_setting('server_version') as "version!""#,
             )
             .fetch_one(&self.pool)
             .await
             .map_err(reason)?;
-            let detail = check_pg_version(&num, &version, self.min_major)?;
+            let detail = check_pg_version(&row.num, &row.version, self.min_major)?;
             // The schema is part of the database being ready: `kizuna
             // migrate` applies it (the serving role can't).
             let pending = kizuna_module_identity::pending_migrations(&self.pool)

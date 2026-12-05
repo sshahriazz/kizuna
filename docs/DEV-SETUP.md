@@ -132,6 +132,14 @@ just package    # this Mac's installable .dmg, without the Gallery and Developer
 
 **Signing in for real (slice 3.1).** With a server (`KIZUNA_SERVER_URL=https://kizuna-dev.bitbound.app just desktop`, or a dev release) the app opens at onboarding until someone signs in: Sign in or Create an account opens the identity server (`idm-dev.bitbound.app`, Kizuna-branded) in your browser, which comes back to the app on `127.0.0.1`; a new account then chooses its username (once). The session is kept in the macOS Keychain (item "Kizuna Dev" for dev releases, "Kizuna" for prod releases and local builds; `KIZUNA_NO_KEYCHAIN=1` keeps it in memory, for scripted runs), so the next start is signed in. Dev sign-up emails go to Mailpit (`mail-dev.bitbound.app`). A plain `just desktop` without a server stays on the mock.
 
+**SQL is checked at compile time.** Every query uses sqlx's `query!` macros, which check it against the schema while compiling, from the metadata committed in `.sqlx/` (builds never need a database: `.cargo/config.toml` sets `SQLX_OFFLINE=true`). After adding or changing a query or a migration, refresh it and commit `.sqlx/` with the change; CI fails if it's out of date:
+
+```bash
+KIZUNA_TEST_DATABASE_URL=postgres://localhost:5432/postgres cargo xtask sqlx-prepare   # --check only compares
+```
+
+It makes a throwaway database, applies every module's migrations, recompiles the crates that use the macros against it and drops it again (sqlx-cli isn't needed).
+
 **Server tests that need Postgres** (the identity module's store and routes, the gateway's signed-in end-to-end test) run when `KIZUNA_TEST_DATABASE_URL` points at a Postgres where the user may create databases; each test makes its own `kizuna_test_<uuid>` and drops it. Without it they pass without checking anything. Locally, with Postgres.app:
 
 ```bash

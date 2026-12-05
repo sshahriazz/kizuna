@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'logout'\n             WHERE id = $1 AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0a4b754b701704e629a50ccf5a69a1da0dee5b75fb774c13370d9f87a6857ab2"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.devices SET name = $3, platform = $4, app_version = $5,\n                        last_seen_at = now()\n                 WHERE id = $1 AND principal_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bfddeddf871339ee3a7466484f5ab84fc60fb041061a555e1da4cfc1349f347c"
+}

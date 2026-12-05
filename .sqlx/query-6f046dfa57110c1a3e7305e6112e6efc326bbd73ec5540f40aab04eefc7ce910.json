@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select current_setting('server_version_num') as \"num!\",\n                          current_setting('server_version') as \"version!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "num!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "version!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6f046dfa57110c1a3e7305e6112e6efc326bbd73ec5540f40aab04eefc7ce910"
+}

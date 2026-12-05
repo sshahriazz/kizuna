@@ -1,3 +1,9 @@
 [alias]
 # `cargo xtask <command>`: repository tooling (boundary checks, scaffolding)
 xtask = "run --quiet --package xtask --"
+
+[env]
+# sqlx's query macros check queries against .sqlx/ (the committed metadata),
+# never a database at build time, even if DATABASE_URL happens to be set.
+# `cargo xtask sqlx-prepare` overrides this to refresh .sqlx/ (docs/DEV-SETUP.md).
+SQLX_OFFLINE = "true"

@@ -66,6 +66,9 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo xtask check-boundaries
+      # Queries are checked at compile time against .sqlx/; this proves .sqlx/
+      # matches the migrations (a fresh database from them, the macros online).
+      - run: cargo xtask sqlx-prepare --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # Release builds leave out the Gallery and the Developer menu.
       - run: cargo clippy -p kizuna-desktop --no-default-features -- -D warnings

@@ -200,7 +200,7 @@ pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
 /// The database can't be read (other than the table not existing yet).
 pub async fn pending_migrations(pool: &PgPool) -> Result<Vec<i64>, sqlx::Error> {
     let applied: Vec<i64> =
-        match sqlx::query_scalar("SELECT version FROM identity._sqlx_migrations WHERE success")
+        match sqlx::query_scalar!("SELECT version FROM identity._sqlx_migrations WHERE success")
             .fetch_all(pool)
             .await
         {
