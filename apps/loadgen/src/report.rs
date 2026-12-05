@@ -1,6 +1,6 @@
 //! What a run found: the JSON report (`--json`), the human summary, and
-//! the budget gate (slice 6.1: p99 under 100 ms, nothing lost, duplicated
-//! or reordered, no errors).
+//! the budget gate (slice 6.1: p99 under 100 ms, nothing lost or
+//! duplicated, one order for every subscriber of a channel, no errors).
 
 use serde::Serialize;
 
@@ -94,10 +94,9 @@ impl Report {
         for (n, what) in [
             (v.lost, "lost"),
             (v.duplicated, "duplicated"),
-            (v.out_of_order, "out of order"),
             (
-                v.order_mismatches,
-                "streams in another order than the channel's",
+                v.disagreeing,
+                "streams in another order than the channel's other subscribers",
             ),
             (v.seq_collisions, "seq collisions"),
             (v.unacknowledged, "delivered without an acknowledgement"),
@@ -158,14 +157,18 @@ impl Report {
         let _ = writeln!(out, "  reply     {}", self.ack);
         let _ = writeln!(
             out,
-            "  delivered {} of {} expected; lost {}, duplicated {}, out of order {}, order mismatches {}, unacknowledged {}",
+            "  delivered {} of {} expected; lost {}, duplicated {}, subscribers disagreeing on order {}, unacknowledged {}",
             v.deliveries,
             v.expected_deliveries,
             v.lost,
             v.duplicated,
-            v.out_of_order,
-            v.order_mismatches,
+            v.disagreeing,
             v.unacknowledged
+        );
+        let _ = writeln!(
+            out,
+            "  arrived after a higher seq (apps order by seq; not judged): {}",
+            v.arrived_out_of_seq
         );
         let _ = writeln!(
             out,
@@ -193,7 +196,7 @@ impl Report {
         if self.passed {
             let _ = writeln!(
                 out,
-                "✓ within budget (p99 < {:.0} ms, nothing lost, duplicated or reordered)",
+                "✓ within budget (p99 < {:.0} ms, nothing lost or duplicated, one order per channel)",
                 self.budget.max_p99_ms
             );
         } else {

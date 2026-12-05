@@ -3,7 +3,8 @@ name: CI
 # Every push and pull request: the whole workspace on Linux, and the GPUI
 # crates on macOS (Metal, objc2, and the real-window accessibility snapshots).
 # Windows and the release binaries: the Release workflow. Licences and
-# advisories: the Licences workflow (when dependencies change).
+# advisories: the Licences workflow (when dependencies change). The server's
+# load budget on one CPU and 2 GB (slice 6.1): the Loadgen workflow.
 on:
   push:
     branches: [main]

@@ -259,9 +259,12 @@ pub async fn run(o: Options) -> Result<Report> {
             channel,
             subscribers: u32::try_from(subs.len()).unwrap_or(u32::MAX),
         };
-        if senders[sender].try_send(cmd).is_err() {
-            shared.counters.backlogged.fetch_add(1, Ordering::Relaxed);
-        }
+        let counter = if senders[sender].try_send(cmd).is_ok() {
+            &shared.counters.queued
+        } else {
+            &shared.counters.backlogged
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
     }
     let t_sent = shared.start.elapsed();
     drop(senders);

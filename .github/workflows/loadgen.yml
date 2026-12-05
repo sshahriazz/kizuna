@@ -1,0 +1,176 @@
+name: Loadgen
+
+# Slice 6.1's budget gate (docs/02 §12.1): the release server in a container
+# held to ONE CPU and 2 GB (`--cpus=1 --memory=2g`, no swap), with its own
+# Postgres, SpiceDB (in memory) and OpenBao (dev mode, Transit + AppRole),
+# then `loadgen` (apps/loadgen) with 5,000 WebSocket sessions sending 200
+# messages a second for a minute. Fails if delivery p99 reaches 100 ms, if
+# any message is lost or duplicated, if subscribers of a channel see its
+# messages in different orders, on any error, or if the server is
+# OOM-killed. Every credential here is made up for the run and exists only
+# on the runner. The 10k target: Actions → Loadgen → Run workflow with 10000
+# connections.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "apps/kizuna-desktop/**", "client/**", "features/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", "apps/kizuna-desktop/**", "client/**", "features/**"]
+  workflow_dispatch:
+    inputs:
+      connections:
+        description: "WebSocket sessions (5000 gates every push; 10000 is the target)"
+        type: number
+        default: 5000
+      rate:
+        description: "Messages a second, in all"
+        type: number
+        default: 200
+      duration:
+        description: "Seconds of sending"
+        type: number
+        default: 60
+
+concurrency:
+  group: loadgen-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The server's database (Postgres runs beside it on the real node too;
+    # the budget is kizuna's).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s
+          --health-timeout 5s --health-retries 30
+    env:
+      CONNECTIONS: ${{ inputs.connections || 5000 }}
+      RATE: ${{ inputs.rate || 200 }}
+      DURATION: ${{ inputs.duration || 60 }}
+      SPICEDB_IMAGE: authzed/spicedb:v1.57.1 # as deploy/dokploy/kizuna-authz.compose.yml
+      OPENBAO_IMAGE: openbao/openbao:2.7.3 # as deploy/dokploy/kizuna-vault.compose.yml
+      LOADGEN_DATABASE_URL: postgres://postgres@127.0.0.1:5432/kizuna_loadgen
+      # config/kizuna.loadgen.toml; the services it names but doesn't use
+      # (NATS, Valkey, OpenSearch, OpenObserve, S3) aren't started.
+      KIZUNA_CONFIG: config/kizuna.loadgen.toml
+      LOADGEN_UNUSED: unused
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: loadgen
+      - name: Build the server and loadgen (release, as shipped)
+        run: cargo build --release --locked -p kizuna-server -p kizuna-loadgen
+
+      - name: Credentials for this run only
+        run: |
+          key=$(openssl rand -hex 16); root=$(openssl rand -hex 16)
+          echo "::add-mask::$key"; echo "::add-mask::$root"
+          echo "LOADGEN_SPICEDB_KEY=$key" >>"$GITHUB_ENV"
+          echo "BAO_TOKEN=$root" >>"$GITHUB_ENV"
+      - name: SpiceDB (in memory)
+        run: |
+          docker run -d --name spicedb --network host "$SPICEDB_IMAGE" serve \
+            --grpc-preshared-key "$LOADGEN_SPICEDB_KEY" --datastore-engine memory \
+            --grpc-addr 127.0.0.1:50061 --metrics-enabled=false --telemetry-endpoint=
+      # The image's entrypoint (v2.7.3, .release/docker/docker-entrypoint.sh)
+      # turns `server` into `bao server -dev-root-token-id="$BAO_DEV_ROOT_TOKEN_ID"
+      # -dev-listen-address="${BAO_DEV_LISTEN_ADDRESS:-0.0.0.0:8200}"`; checked
+      # against the source and the `bao server` docs, not yet run on a runner.
+      - name: OpenBao (dev mode) with Transit and an AppRole
+        run: |
+          docker run -d --name openbao --network host --cap-add=IPC_LOCK \
+            -e BAO_DEV_ROOT_TOKEN_ID="$BAO_TOKEN" -e BAO_DEV_LISTEN_ADDRESS=127.0.0.1:8210 \
+            "$OPENBAO_IMAGE" server -dev
+          creds=$(BAO_ADDR=http://127.0.0.1:8210 tools/loadgen/openbao-dev.sh)
+          role=$(sed -n 's/^OPENBAO_ROLE_ID=//p' <<<"$creds")
+          secret=$(sed -n 's/^OPENBAO_SECRET_ID=//p' <<<"$creds")
+          echo "::add-mask::$role"; echo "::add-mask::$secret"
+          echo "OPENBAO_ROLE_ID=$role" >>"$GITHUB_ENV"
+          echo "OPENBAO_SECRET_ID=$secret" >>"$GITHUB_ENV"
+
+      - name: A fresh database, migrated
+        run: |
+          ./target/release/loadgen prepare-db --database-url "$LOADGEN_DATABASE_URL"
+          ./target/release/kizuna migrate
+      # deploy/server/Dockerfile's distroless base is pinned by an OCI image
+      # index digest with linux/amd64 and linux/arm64 entries (checked in the
+      # registry), so the same Dockerfile serves this amd64 runner. The
+      # binary is built on ubuntu-latest (glibc 2.39); the image has 2.41.
+      - name: The server, in a 1-CPU / 2 GB container
+        run: |
+          mkdir -p image/config
+          cp target/release/kizuna image/
+          cp config/kizuna.loadgen.toml image/config/
+          docker build -q -f deploy/server/Dockerfile -t kizuna-loadgen image
+          docker run -d --name kizuna --network host \
+            --cpus=1 --memory=2g --memory-swap=2g --ulimit nofile=65536:65536 \
+            -e KIZUNA_CONFIG=/etc/kizuna/kizuna.loadgen.toml \
+            -e LOADGEN_SPICEDB_KEY -e LOADGEN_UNUSED -e OPENBAO_ROLE_ID -e OPENBAO_SECRET_ID \
+            kizuna-loadgen serve
+          for _ in $(seq 1 100); do curl -sf -o /dev/null http://127.0.0.1:7450/livez && break; sleep 0.2; done
+          curl -sf http://127.0.0.1:7450/livez
+      - name: Seed ${{ env.CONNECTIONS }} people in workspaces of 50
+        run: |
+          ./target/release/loadgen seed --database-url "$LOADGEN_DATABASE_URL" \
+            --people "$CONNECTIONS" --workspace-size 50
+      - name: Two clients (the human check)
+        run: ./target/release/loadgen two-clients --server http://127.0.0.1:7450 --duration 15
+      - name: Load (${{ env.CONNECTIONS }} sessions, ${{ env.RATE }} messages/s)
+        id: load
+        run: |
+          ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"
+          mkdir -p target/loadgen
+          set +e
+          ./target/release/loadgen run --server http://127.0.0.1:7450 \
+            --connections "$CONNECTIONS" --rate "$RATE" --duration "$DURATION" \
+            --json target/loadgen/report.json | tee target/loadgen/summary.txt
+          echo "status=${PIPESTATUS[0]}" >>"$GITHUB_OUTPUT"
+      - name: The server survived (not OOM-killed, still running)
+        if: always() && steps.load.outcome != 'skipped'
+        run: |
+          id=$(docker inspect -f '{{.Id}}' kizuna)
+          oom=$(docker inspect -f '{{.State.OOMKilled}}' kizuna)
+          running=$(docker inspect -f '{{.State.Running}}' kizuna)
+          peak=$(cat "/sys/fs/cgroup/system.slice/docker-$id.scope/memory.peak" 2>/dev/null || echo "n/a")
+          {
+            echo '### Loadgen'
+            echo '```'
+            cat target/loadgen/summary.txt 2>/dev/null || true
+            echo "container: OOM-killed $oom, running $running, cgroup memory.peak $peak bytes"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          echo "OOM-killed: $oom; running: $running; memory.peak: $peak"
+          test "$oom" = false && test "$running" = true
+      - name: Within budget
+        run: test "${{ steps.load.outputs.status }}" = 0
+      - name: Logs and report
+        if: always()
+        run: |
+          mkdir -p target/loadgen
+          for c in kizuna spicedb openbao; do docker logs "$c" >"target/loadgen/$c.log" 2>&1 || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loadgen
+          path: |
+            target/loadgen/report.json
+            target/loadgen/summary.txt
+            target/loadgen/*.log

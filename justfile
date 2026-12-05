@@ -147,9 +147,10 @@ nats:
 # starts its own in-memory SpiceDB, dev-mode OpenBao (`bao`) and server on ports
 # of their own (config/kizuna.loadgen.toml), seeds `connections` people in
 # workspaces of 50, then sends `rate` messages a second for `duration` seconds.
-# Fails over the budget: delivery p99 ≥ 100 ms, anything lost, duplicated or
-# reordered, any error. Report: target/loadgen/report.json. The 10k target:
-# `just loadgen 10000`. More: `cargo run -p kizuna-loadgen -- help run`.
+# Fails over the budget: delivery p99 ≥ 100 ms, anything lost or duplicated,
+# subscribers of a channel seeing different orders, any error. Report:
+# target/loadgen/report.json. The 10k target: `just loadgen 10000`. More:
+# `cargo run -p kizuna-loadgen -- help run`.
 loadgen connections="5000" rate="200" duration="60":
     tools/loadgen/local.sh {{connections}} {{rate}} {{duration}}
 

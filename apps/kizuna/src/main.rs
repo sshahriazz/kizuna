@@ -475,6 +475,17 @@ fn telemetry_settings(config: &Config) -> Settings {
     }
 }
 
+/// Every accepted connection sends at once (`TCP_NODELAY`; axum 0.8.9
+/// leaves Nagle on). Gateway frames are small and latency-bound: with Nagle,
+/// a reply or event written while an earlier one is unacknowledged waits
+/// for the peer's (delayed) ACK. Measured with `loadgen` (slice 6.1, 1,000
+/// sessions at 200 messages/s): delivery p99 ~140 ms with Nagle, ~14 ms without.
+fn no_delay(tcp: &mut tokio::net::TcpStream) {
+    if let Err(e) = tcp.set_nodelay(true) {
+        tracing::debug!(error = %e, "TCP_NODELAY not set on a connection");
+    }
+}
+
 /// How long open requests get to finish once draining starts.
 const HTTP_DRAIN: Duration = Duration::from_secs(10);
 
@@ -668,7 +679,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     // `/readyz` turns false at the stop signal; open requests then finish.
     let public = tokio::spawn(
         axum::serve(
-            listener,
+            axum::serve::ListenerExt::tap_io(listener, no_delay),
             http::router(state).into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(kernel.shutdown().stopping().wait())
@@ -760,6 +771,17 @@ mod tests {
         }
         assert!(notices.crates.iter().all(|c| !c.name.starts_with("kizuna")));
         assert!(notices.plain_text().contains("MIT License"));
+    }
+
+    #[tokio::test]
+    async fn accepted_connections_send_without_delay() {
+        use axum::serve::{Listener as _, ListenerExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut listener = listener.tap_io(no_delay);
+        let (_client, (accepted, _)) =
+            tokio::join!(tokio::net::TcpStream::connect(addr), listener.accept());
+        assert!(accepted.nodelay().unwrap());
     }
 
     #[test]

@@ -25,6 +25,8 @@ pub struct Slot {
 /// Counted while the run goes.
 #[derive(Default)]
 pub struct Counters {
+    /// Sends handed to a session (it sends them in turn).
+    pub queued: AtomicU64,
     pub connected: AtomicU64,
     pub subscribed: AtomicU64,
     /// Connections that failed to open, say hello or subscribe.
@@ -153,11 +155,12 @@ impl Shared {
             .clone()
     }
 
-    /// Every sent message heard by every subscriber, and answered.
+    /// Every queued message sent, heard by every subscriber, and answered.
     #[must_use]
     pub fn settled(&self) -> bool {
         let c = &self.counters;
-        c.delivered.load(Ordering::Relaxed) >= c.expected.load(Ordering::Relaxed)
+        c.sent.load(Ordering::Relaxed) >= c.queued.load(Ordering::Relaxed)
+            && c.delivered.load(Ordering::Relaxed) >= c.expected.load(Ordering::Relaxed)
             && c.acknowledged.load(Ordering::Relaxed) + c.refused.load(Ordering::Relaxed)
                 >= c.sent.load(Ordering::Relaxed)
     }
@@ -219,6 +222,7 @@ mod tests {
     #[test]
     fn the_last_subscriber_completes_the_fanout() {
         let s = Shared::new("t".into(), 2);
+        s.counters.queued.fetch_add(2, Ordering::Relaxed);
         s.sending(0, 2);
         assert!(!s.settled());
         s.heard(0, 0);
@@ -228,6 +232,9 @@ mod tests {
         s.heard(2, 0); // a duplicate: counted, never below zero
         assert_eq!(s.fanout.merged().len(), 1);
         assert_eq!(s.delivery.merged().len(), 3);
+        s.counters.acknowledged.fetch_add(1, Ordering::Relaxed);
+        assert!(!s.settled(), "the second queued send hasn't gone out");
+        s.sending(1, 0);
         s.counters.acknowledged.fetch_add(1, Ordering::Relaxed);
         assert!(s.settled());
         s.heard(0, 99); // out of range: counted only

@@ -1,12 +1,20 @@
 //! Did every subscriber get every message, once, in the same order?
 //!
-//! The **canonical** order of a channel is what the server answered its
+//! The **canonical** list of a channel is what the server answered its
 //! senders: each acknowledged message with the channel `seq` it got
-//! (`MessageSent`). Each subscriber's **receipts** are the messages it
-//! heard on that channel, in arrival order. A subscriber is right when its
-//! receipts are exactly the canonical list: nothing missing (lost), nothing
-//! twice (duplicated), `seq` only rising (in order), and so the same order
-//! as every other subscriber of the channel.
+//! (`MessageSent`); `seq` is the order (ADR 031). Each subscriber's
+//! **receipts** are the messages it heard on that channel, in arrival
+//! order. The checks:
+//!
+//! - **lost**: an acknowledged message a subscriber never heard;
+//! - **duplicated**: one heard twice;
+//! - **seq collisions**: two acknowledged messages with one `seq`;
+//! - **unacknowledged**: heard, but never acknowledged to its sender;
+//! - **disagreeing**: a subscriber that heard the channel's messages in
+//!   another order than its other subscribers did;
+//! - **arrived out of seq** (reported, not judged): a delivery after one
+//!   with a higher `seq`. Apps order by `seq`, so what they show is the
+//!   same; but such an arrival looks like a gap until the lower one comes.
 
 use std::collections::{HashMap, HashSet};
 
@@ -45,15 +53,21 @@ pub struct Verdict {
     pub lost: u64,
     /// Messages a subscriber heard more than once.
     pub duplicated: u64,
-    /// Deliveries whose `seq` wasn't above the one before.
-    pub out_of_order: u64,
-    /// Streams whose order differs from the channel's canonical order.
-    pub order_mismatches: u64,
     /// Two acknowledged messages with one `seq` in a channel.
     pub seq_collisions: u64,
     /// Messages heard that the server never acknowledged (a send that
     /// failed or got no answer, yet was delivered).
     pub unacknowledged: u64,
+    /// Streams whose arrival order differs from the channel's other
+    /// subscribers' (compared over the messages both heard).
+    pub disagreeing: u64,
+    /// Deliveries that came after one with a higher `seq` (not judged).
+    pub arrived_out_of_seq: u64,
+}
+
+/// `a` restricted to the messages `b` has too.
+fn common(a: &[u64], b: &HashSet<u64>) -> Vec<u64> {
+    a.iter().copied().filter(|m| b.contains(m)).collect()
 }
 
 /// Checks `streams` (each subscriber's receipts per channel) against
@@ -73,13 +87,15 @@ pub fn verify(acknowledged: &[(usize, Entry)], streams: &[Receipts]) -> Verdict 
         v.seq_collisions += list.windows(2).filter(|w| w[0].seq == w[1].seq).count() as u64;
     }
     v.channels = canonical.len();
+    let mut by_channel: HashMap<usize, Vec<&Receipts>> = HashMap::new();
     for stream in streams {
+        by_channel.entry(stream.channel).or_default().push(stream);
         let empty = Vec::new();
         let expected = canonical.get(&stream.channel).unwrap_or(&empty);
         v.streams += 1;
         v.expected_deliveries += expected.len() as u64;
         v.deliveries += stream.entries.len() as u64;
-        v.out_of_order += stream
+        v.arrived_out_of_seq += stream
             .entries
             .windows(2)
             .filter(|w| w[1].seq <= w[0].seq)
@@ -96,10 +112,20 @@ pub fn verify(acknowledged: &[(usize, Entry)], streams: &[Receipts]) -> Verdict 
             .filter(|e| !seen.contains(&e.message))
             .count() as u64;
         v.unacknowledged += seen.iter().filter(|m| !known.contains(m)).count() as u64;
-        let heard: Vec<u64> = stream.entries.iter().map(|e| e.message).collect();
-        let wanted: Vec<u64> = expected.iter().map(|e| e.message).collect();
-        if heard != wanted {
-            v.order_mismatches += 1;
+    }
+    // Each channel's fullest stream is the reference the others agree with.
+    for list in by_channel.values() {
+        let Some(reference) = list.iter().max_by_key(|s| s.entries.len()) else {
+            continue;
+        };
+        let order: Vec<u64> = reference.entries.iter().map(|e| e.message).collect();
+        let in_reference: HashSet<u64> = order.iter().copied().collect();
+        for stream in list {
+            let heard: Vec<u64> = stream.entries.iter().map(|e| e.message).collect();
+            let set: HashSet<u64> = heard.iter().copied().collect();
+            if common(&heard, &in_reference) != common(&order, &set) {
+                v.disagreeing += 1;
+            }
         }
     }
     v
@@ -118,30 +144,28 @@ mod tests {
         vec![(0, e(12, 2)), (0, e(10, 0)), (0, e(11, 1)), (1, e(5, 7))]
     }
 
+    fn stream(channel: usize, entries: &[(u64, u64)]) -> Receipts {
+        Receipts {
+            channel,
+            entries: entries.iter().map(|&(s, m)| e(s, m)).collect(),
+        }
+    }
+
     #[test]
     fn identical_complete_streams_are_clean() {
         let streams = [
-            Receipts {
-                channel: 0,
-                entries: vec![e(10, 0), e(11, 1), e(12, 2)],
-            },
-            Receipts {
-                channel: 0,
-                entries: vec![e(10, 0), e(11, 1), e(12, 2)],
-            },
-            Receipts {
-                channel: 1,
-                entries: vec![e(5, 7)],
-            },
+            stream(0, &[(10, 0), (11, 1), (12, 2)]),
+            stream(0, &[(10, 0), (11, 1), (12, 2)]),
+            stream(1, &[(5, 7)]),
         ];
         let v = verify(&acked(), &streams);
         let problems = (
             v.lost,
             v.duplicated,
-            v.out_of_order,
-            v.order_mismatches,
             v.seq_collisions,
             v.unacknowledged,
+            v.disagreeing,
+            v.arrived_out_of_seq,
         );
         assert_eq!(problems, (0, 0, 0, 0, 0, 0), "{v:?}");
         assert_eq!((v.channels, v.streams), (2, 3));
@@ -149,33 +173,35 @@ mod tests {
     }
 
     #[test]
-    fn loss_duplicates_and_reordering_are_each_found() {
-        let lost = Receipts {
-            channel: 0,
-            entries: vec![e(10, 0), e(12, 2)],
-        };
-        let twice = Receipts {
-            channel: 0,
-            entries: vec![e(10, 0), e(11, 1), e(11, 1), e(12, 2)],
-        };
-        let swapped = Receipts {
-            channel: 0,
-            entries: vec![e(11, 1), e(10, 0), e(12, 2)],
-        };
+    fn loss_and_duplicates_are_found() {
+        let lost = stream(0, &[(10, 0), (12, 2)]);
+        let twice = stream(0, &[(10, 0), (11, 1), (11, 1), (12, 2)]);
         let v = verify(&acked(), &[lost]);
-        assert_eq!((v.lost, v.order_mismatches), (1, 1));
+        assert_eq!((v.lost, v.disagreeing), (1, 0), "a gap is no disagreement");
         let v = verify(&acked(), &[twice]);
-        assert_eq!((v.duplicated, v.out_of_order, v.lost), (1, 1, 0));
-        let v = verify(&acked(), &[swapped]);
-        assert_eq!((v.out_of_order, v.order_mismatches, v.lost), (1, 1, 0));
+        assert_eq!((v.duplicated, v.lost), (1, 0));
+    }
+
+    #[test]
+    fn the_same_late_arrival_everywhere_is_agreement() {
+        // The server published seq 11 before 10: everyone heard it so.
+        let late = [(11, 1), (10, 0), (12, 2)];
+        let v = verify(&acked(), &[stream(0, &late), stream(0, &late)]);
+        assert_eq!((v.arrived_out_of_seq, v.disagreeing, v.lost), (2, 0, 0));
+    }
+
+    #[test]
+    fn subscribers_hearing_different_orders_disagree() {
+        let a = stream(0, &[(10, 0), (11, 1), (12, 2)]);
+        let b = stream(0, &[(11, 1), (10, 0), (12, 2)]);
+        let c = stream(0, &[(10, 0), (11, 1), (12, 2)]);
+        let v = verify(&acked(), &[a, b, c]);
+        assert_eq!(v.disagreeing, 1);
     }
 
     #[test]
     fn unexplained_messages_and_seq_collisions_fail() {
-        let extra = Receipts {
-            channel: 1,
-            entries: vec![e(5, 7), e(6, 99)],
-        };
+        let extra = stream(1, &[(5, 7), (6, 99)]);
         let v = verify(&acked(), &[extra]);
         assert_eq!(v.unacknowledged, 1);
         let mut acked = acked();
