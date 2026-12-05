@@ -74,4 +74,8 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
     restore
   echo "$(date -u +%FT%TZ) drill: files restored in $(( $(date +%s) - start )) s; Postgres now replays WAL to the target"
 fi
-exec docker-entrypoint.sh postgres -c archive_mode=off -c max_connections=40 -c shared_buffers=128MB
+# Recovery refuses settings below the primary's (max_connections,
+# max_worker_processes, max_wal_senders, max_prepared_transactions,
+# max_locks_per_transaction): those stay at their defaults here, which are at
+# least kizuna-db's (max_connections 60 there, 100 here).
+exec docker-entrypoint.sh postgres -c archive_mode=off -c shared_buffers=128MB
