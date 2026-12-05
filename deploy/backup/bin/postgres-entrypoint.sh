@@ -30,9 +30,9 @@ if [ -n "${KIZUNA_RESTORE_REPO:-}" ]; then
     log "restore: from repo$KIZUNA_RESTORE_REPO to '$target' started"
     start=$(now)
     if [ "$target" = latest ]; then
-      su-exec postgres pgbackrest --stanza=kizuna --repo="$KIZUNA_RESTORE_REPO" restore
+      gosu postgres pgbackrest --stanza=kizuna --repo="$KIZUNA_RESTORE_REPO" restore
     else
-      su-exec postgres pgbackrest --stanza=kizuna --repo="$KIZUNA_RESTORE_REPO" \
+      gosu postgres pgbackrest --stanza=kizuna --repo="$KIZUNA_RESTORE_REPO" \
         --type=time "--target=$target" --target-action=promote restore
     fi
     log "restore: files restored in $(( $(now) - start )) s; Postgres now replays WAL and promotes"

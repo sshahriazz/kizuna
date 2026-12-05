@@ -13,9 +13,15 @@ name: Backup images
 on:
   push:
     branches: [main]
+    # Only what goes into the images: a docs change (README.md, metrics.txt)
+    # must not run it, since the tag guard below would fail on an unchanged
+    # VERSION. A change to this workflow alone: run it by hand (it then
+    # fails on the guard unless VERSION was bumped, which is right).
     paths:
-      - deploy/backup/**
-      - .github/workflows/backup-images.yml
+      - deploy/backup/VERSION
+      - deploy/backup/bin/**
+      - deploy/backup/postgres/**
+      - deploy/backup/offsite/**
   workflow_dispatch:
 
 permissions:

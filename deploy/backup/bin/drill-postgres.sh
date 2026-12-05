@@ -69,7 +69,7 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
   install -d -o postgres -g postgres -m 0700 "$PGDATA"
   echo "$(date -u +%FT%TZ) drill: restore from $what to '$DRILL_TARGET' started"
   start=$(date +%s)
-  su-exec postgres pgbackrest --stanza="${PGBACKREST_STANZA:-kizuna}" --repo="$REPO" \
+  gosu postgres pgbackrest --stanza="${PGBACKREST_STANZA:-kizuna}" --repo="$REPO" \
     --type=time "--target=$DRILL_TARGET" --target-action=promote --archive-mode=off \
     restore
   echo "$(date -u +%FT%TZ) drill: files restored in $(( $(date +%s) - start )) s; Postgres now replays WAL to the target"
