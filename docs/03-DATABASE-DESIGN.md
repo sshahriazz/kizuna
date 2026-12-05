@@ -181,6 +181,7 @@ CREATE TABLE identity.principals (
   id          uuid   PRIMARY KEY,
   kind        text NOT NULL CHECK (kind IN ('human','agent','bot','system')),
   username    text NOT NULL CHECK (username ~ '^[a-z0-9_.]{3,32}$'),  -- our own handle (below)
+  username_confirmed_at timestamptz,          -- set once, when the person keeps or edits the proposal; fixed after
   status      text NOT NULL DEFAULT 'active'
                 CHECK (status IN ('active','suspended','pending_erasure','erased')),
   created_at  timestamptz NOT NULL DEFAULT now(),
@@ -204,7 +205,7 @@ CREATE TABLE identity.external_identities (
 
 **No credential tables.** ZITADEL holds passwords, passkeys and MFA, and later upstream corporate SSO; kizuna stores no credential, password hash or MFA secret. Bots and agents authenticate with `integration.api_tokens` (§5.11), not OIDC.
 
-**`principals.username` is our own handle**, unique per instance, and not derived from or keyed on the IdP's name (ZITADEL's `preferred_username` is the login name, e.g. an email address, and changes when the person changes it). At first login it is proposed from the local part of `preferred_username` (with a numeric suffix if taken) and the person confirms or edits it once; **after that it is fixed** (owner decision 2026-12-04), so @mentions, links and audit records never point at a renamed handle. Only erasure replaces it. A change in ZITADEL does not touch it. `display_name` in `profiles` is prefilled from the ID token the same way and **changes freely**.
+**`principals.username` is our own handle**, unique per instance, and not derived from or keyed on the IdP's name (ZITADEL's `preferred_username` is the login name, e.g. an email address, and changes when the person changes it). At first login it is proposed from the local part of `preferred_username` (with a numeric suffix if taken; reserved names such as `admin`, `everyone` or `here` are never proposed or accepted) and the person confirms or edits it once, right after that first sign-in (`username_confirmed_at`); **after that it is fixed** (owner decision 2026-12-04), so @mentions, links and audit records never point at a renamed handle. Only erasure replaces it. A change in ZITADEL does not touch it. `display_name` in `profiles` is prefilled from the ID token the same way and **changes freely**.
 
 **First login** creates the principal and the mapping in one transaction. Two devices signing in at once make one principal: the second transaction waits on the `(issuer, subject)` conflict, inserts nothing, rolls back and reads the winner's mapping.
 
@@ -263,8 +264,8 @@ CREATE TABLE identity.sessions (
   created_at     timestamptz NOT NULL DEFAULT now(),
   last_seen_at   timestamptz NOT NULL DEFAULT now(),
   place          text,                         -- coarse "City, Country" from an open-licence IP-location DB (3.7); the IP is not stored here
-  idle_expires_at     timestamptz NOT NULL,
-  absolute_expires_at timestamptz NOT NULL,
+  idle_expires_at     timestamptz NOT NULL,    -- 90 days after last use (moved on as it is used)
+  absolute_expires_at timestamptz NOT NULL,    -- a year after sign-in, never extended (owner decision 2026-12-05)
   -- IdP re-check (ADR 027): the user is re-checked against ZITADEL every 10 min.
   idp_issuer        text NOT NULL,             -- → identity.external_identities (issuer, subject)
   idp_subject       text NOT NULL,
@@ -273,7 +274,8 @@ CREATE TABLE identity.sessions (
   idp_refresh_nonce bytea,
   idp_refresh_key_id uuid,                     -- → crypto.data_keys (scope 2, the principal's own key)
   revoked_at     timestamptz,
-  revoke_reason  text CHECK (revoke_reason IN ('logout','user_revoked','admin_revoked','idp_revoked','erasure','expired','security'))
+  revoke_reason  text CHECK (revoke_reason IN ('logout','user_revoked','admin_revoked','idp_revoked','erasure','expired','security')),
+  CHECK (idle_expires_at <= absolute_expires_at)
 );
 CREATE INDEX sessions_active_by_principal ON identity.sessions (principal_id) WHERE revoked_at IS NULL;
 
@@ -346,7 +348,7 @@ CREATE INDEX invites_by_invitee ON directory.invites (invitee_id) WHERE invitee_
 
 **Who may create workspaces** is a server setting, not a table: `[directory] workspace_creation = "admins"` (the default) or `"everyone"` in the server config; server admins hold the `kizuna_admin` role in ZITADEL (owner decision 2026-12-04).
 
-**Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A user deactivated in ZITADEL does not notify us, so:
+**Sessions are kizuna's own** (ADR 027). After the OIDC login kizuna issues an opaque session token (`kzs_` + 32 random bytes, base64url) and stores only `SHA-256(token)`; sockets stay open for hours and a revocation in kizuna takes effect in under a second. A session lasts **90 days after its last use and a year at most** (owner decision 2026-12-05): using it moves `idle_expires_at` on (at most once an hour, so the row isn't rewritten on every connect), never past `absolute_expires_at`. A suspended or erased account ends every session at its next use. A user deactivated in ZITADEL does not notify us, so:
 
 - The node holding a live session re-checks it every 10 minutes by redeeming the stored refresh token at ZITADEL's token endpoint, and on success stores the new refresh token (ZITADEL rotates it) and `idp_checked_at = now()`. `invalid_grant` (account deactivated, expired or the grant revoked) revokes the session with `idp_revoked`. The schedule lives in process memory for connected sessions; `idp_checked_at` has no index, so the update stays HOT. A reconnecting session whose `idp_checked_at` is older than 10 minutes is re-checked before it is accepted.
 - **The refresh token is a credential, so it is encrypted** like content: AES-256-GCM with the principal's personal-scope DEK (`crypto.data_keys`, scope 2), AAD = `identity.sessions‖id‖idp_refresh‖key_id`. It never appears in logs, events or the client. Erasure deletes the session rows and shreds the key.

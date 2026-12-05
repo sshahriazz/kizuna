@@ -35,6 +35,21 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # A throwaway Postgres for the tests that need one (the identity module's
+    # store and routes, the gateway's signed-in end to end): each makes its
+    # own database and drops it. Reachable from this job only.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s
+          --health-timeout 5s --health-retries 30
+    env:
+      KIZUNA_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - name: Linux libraries for GPUI (Wayland, X11, fonts, Vulkan)

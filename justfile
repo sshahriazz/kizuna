@@ -100,6 +100,10 @@ server *args:
 serve:
     cargo run -p kizuna-server -- serve
 
+# Bring every module's schema up to date, as the schema owner (kizuna_migrator).
+migrate:
+    cargo run -q -p kizuna-server -- migrate
+
 # Check every dependency once (exit 1 if a required one fails).
 doctor:
     cargo run -q -p kizuna-server -- doctor

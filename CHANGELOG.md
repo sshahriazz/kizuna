@@ -33,12 +33,26 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
   send again, and screen readers hear it once.
 - "Update Kizuna": if the server no longer accepts your version, the app
   says which version you need and links to the download.
+- Sign in, and create an account: the app opens your browser at your
+  server's sign-in page, where you use a passkey or password (Kizuna never
+  sees your password), then brings you back. A new account picks its
+  @username once, right after signing up.
+- You stay signed in: the app keeps your session in the system's keychain
+  for up to 90 days after you last used it. If it ends (it expired, you
+  signed out on another device, or an admin turned your account off), the
+  app takes you back to sign-in and says why. Sign out ends it on the
+  server too.
 
 ### Known limitations
 
-- Only the connection is real so far. Conversations and people are still
-  sample data, answered on your device: nothing you write is sent anywhere
-  yet, and there is no sign-in. Live messaging arrives with the server
-  phases (see the roadmap).
+- Only the connection and signing in are real so far. Conversations and
+  people are still sample data, answered on your device: nothing you write
+  is sent anywhere yet. Joining a workspace by invite and creating one are
+  still samples too. Live messaging arrives with the server phases (see the
+  roadmap).
+- The app connects to the one server it was built for; servers you add in
+  the server picker are listed and checked but can't be used yet.
+- macOS may ask to let Kizuna use its keychain item after an update
+  (builds aren't signed yet): choose Always Allow.
 - Builds aren't signed yet: macOS and Windows ask once before the first
   launch (the install notes say how).

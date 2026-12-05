@@ -20,6 +20,13 @@
 #           and roles in the ID token, which the desktop hands to kizuna.
 #           Its client ID is public: it goes in config/kizuna.<env>*.toml.
 #
+#   brand   the instance's look (sign-in, sign-up and its emails): Kizuna's colours
+#           (light and dark, following the system), no watermark, no org suffix
+#           on login names, and the app icon of this environment's channel
+#           (deploy/desktop/icons/<env>/linux-256.png) as logo and icon; then the
+#           preview is activated. People never see the identity server's name.
+#           The images are uploaded once (KIZUNA_REBRAND=1 uploads them again).
+#
 #   server  the service user "kizuna-server": read-only in the org (ORG_OWNER_VIEWER),
 #           for kizuna's own lookups (docs/03 §5.2). Its JSON key (JWT profile,
 #           valid one year) goes straight to OpenBao at kizuna/<env>/app/identity
@@ -50,7 +57,7 @@ def call(method, path, body=None):
     req = urllib.request.Request(base + path, method=method,
         data=None if body is None else json.dumps(body).encode(),
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
-                 "Accept": "application/json"})
+                 "Accept": "application/json", "User-Agent": "kizuna-ops"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             raw = r.read()
@@ -77,6 +84,67 @@ if state != "EMAIL_PROVIDER_ACTIVE":
     print("email: activated")
 else:
     print("email: already active")
+PY
+
+ICON="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../desktop/icons/$KIZUNA_ENV" && pwd)/linux-256.png"
+[[ -s $ICON ]] || die "$ICON missing"
+python3 - "https://$IDM_HOST" "$PAT" "$ICON" "${KIZUNA_REBRAND:-}" <<'PY'
+import json, sys, urllib.error, urllib.request, uuid
+base, pat_file, icon_file, rebrand = sys.argv[1:5]
+token = open(pat_file).read().strip()
+AUTH = {"Authorization": "Bearer " + token, "User-Agent": "kizuna-ops"}
+
+def call(method, path, body=None, data=None, content_type="application/json"):
+    if body is not None:
+        data = json.dumps(body).encode()
+    req = urllib.request.Request(base + path, method=method, data=data,
+        headers={**AUTH, "Content-Type": content_type, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            raw = r.read()
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode(errors="replace")[:300]
+        if e.code == 400 and ("COMMAND-1m88i" in msg or "INSTANCE-28fHe" in msg):
+            return {}  # an update that changes nothing
+        sys.exit(f"{method} {path}: HTTP {e.code}: {msg}")
+
+# Kizuna's design tokens (client/ui-kit/src/tokens.rs): accent-solid, danger-solid,
+# bg-app and text-primary, light and dark.
+brand = {
+    "primaryColor": "#5b5ee3", "warnColor": "#ca3235",
+    "backgroundColor": "#ffffff", "fontColor": "#212327",
+    "primaryColorDark": "#5b5ee3", "warnColorDark": "#ca3235",
+    "backgroundColorDark": "#15171d", "fontColorDark": "#eceef4",
+    "hideLoginNameSuffix": True, "disableWatermark": True, "themeMode": "THEME_MODE_AUTO",
+}
+call("PUT", "/admin/v1/policies/label", brand)
+print("brand: colours, no watermark, no login-name suffix")
+
+def upload(path):
+    boundary = uuid.uuid4().hex
+    png = open(icon_file, "rb").read()
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"kizuna.png\"\r\n"
+            f"Content-Type: image/png\r\n\r\n").encode() + png + f"\r\n--{boundary}--\r\n".encode()
+    call("POST", "/assets/v1" + path, data=body, content_type=f"multipart/form-data; boundary={boundary}")
+
+preview = call("GET", "/admin/v1/policies/label/_preview").get("policy", {})
+if rebrand or not preview.get("logoUrl"):
+    for path in ["/instance/policy/label/logo", "/instance/policy/label/logo/dark",
+                 "/instance/policy/label/icon", "/instance/policy/label/icon/dark"]:
+        upload(path)
+    print("brand: logo and icon uploaded")
+    preview = call("GET", "/admin/v1/policies/label/_preview").get("policy", {})
+else:
+    print("brand: logo and icon already there")
+
+active = call("GET", "/admin/v1/policies/label").get("policy", {})
+same = lambda p: {k: v for k, v in p.items() if k not in ("details", "isDefault")}
+if same(preview) != same(active):
+    call("POST", "/admin/v1/policies/label/_activate", {})
+    print("brand: activated")
+else:
+    print("brand: already active")
 PY
 
 python3 - "https://$IDM_HOST" "$PAT" "$EP_VAULT" "$OPERATOR" "$KIZUNA_ENV" <<'PY'
