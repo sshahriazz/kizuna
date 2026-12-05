@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT aggregate_id FROM access.authz_heads ORDER BY aggregate_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "aggregate_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.authz_heads",
+            "name": "aggregate_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "95b3a8eb7880247c39450a3fc8b6d2ef2c13d3b1a3984c979b9c4014a6f4d91b"
+}

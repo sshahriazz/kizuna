@@ -1246,16 +1246,16 @@ notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, fa
 key = "Overview"
 slice = "4.6"
 reads = ["Workspace", "workspace_channels", "WorkspaceStats"]
-sends = ["directory.update_workspace"]
+sends = ["directory.update_workspace", "directory.transfer_ownership"]
 queries = ["messaging.fetch_workspace_stats"]
 endpoints = []
 status = "mock"
-notes = "Members / Channels / 'Messages this week' cards (Workspace.member_count, workspace_channels, WorkspaceStats), name, description, icon colour, default channel, Save. 4.6 comes after 5.1 and 6.1 in delivery order, so channels and messages exist."
+notes = "Members / Channels / 'Messages this week' cards (Workspace.member_count, workspace_channels, WorkspaceStats), name, description, icon colour, default channel, Save. Owner (a person, Workspace.owner_id) with Transfer ownership to an admin (asks first, at once). 4.6 comes after 5.1 and 6.1 in delivery order, so channels and messages exist."
 
 [[item]]
 key = "Roles"
 slice = "10.1"
-reads = ["Role", "RoleAssignment"]
+reads = ["Role", "RoleAssignment", "WorkspaceGrant"]
 sends = []
 queries = ["access.fetch_roles"]
 endpoints = []
@@ -1285,32 +1285,52 @@ notes = "Drag or ⌥⇧↑ / ⌥⇧↓; Owner stays first."
 [[item]]
 key = "Roles › permission matrix"
 slice = "10.1"
-reads = ["Role"]
-sends = ["access.update_role"]
+reads = ["Role", "WorkspaceGrant"]
+sends = ["access.grant", "access.revoke"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "12 permissions × roles; Owner always on."
+notes = "Who can do what: 13 capabilities × roles (a checkbox is a grant); Owner always on. Seeing and posting are per channel (Channel access). No sharing with one person here yet."
 
 [[item]]
-key = "Channel permissions"
+key = "Channel access"
 slice = "10.2"
-reads = ["ChannelOverwrite", "workspace_channels", "Role", "display_name"]
+reads = ["ChannelAccess", "workspace_channels", "Role", "display_name"]
 sends = []
-queries = ["access.fetch_channel_overwrites"]
+queries = ["access.fetch_channel_access"]
 endpoints = []
 status = "mock"
-notes = ""
+notes = "One channel at a time; public or private is shown from its access (the base role a viewer or not)."
 
 [[item]]
-key = "Channel permissions › overwrites"
+key = "Channel access › who can see"
 slice = "10.2"
-reads = ["ChannelOverwrite"]
-sends = ["access.set_channel_overwrite", "access.remove_channel_overwrite"]
+reads = ["ChannelAccess"]
+sends = ["access.set_channel_access", "access.remove_channel_access"]
 queries = ["directory.fetch_members"]
 endpoints = []
 status = "mock"
-notes = "Add overwrite (role or member), Allow / Inherit / Deny per permission, Remove (confirmed). No effective-permission preview."
+notes = "Add a role or a person (menu), Remove (confirmed). Can see: viewer."
+
+[[item]]
+key = "Channel access › post"
+slice = "10.2"
+reads = ["ChannelAccess"]
+sends = ["access.set_channel_access"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Can post: viewer and poster. For good, or for a day or a week (sharing on the fly)."
+
+[[item]]
+key = "Channel access › manage; mutes"
+slice = "10.2"
+reads = ["ChannelAccess", "ChannelMute"]
+sends = ["access.set_channel_access", "access.mute_member", "access.unmute_member"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Can manage: manager (the channel's settings and this list). Mutes: mute someone for an hour, a day or a week; unmute."
 
 [[item]]
 key = "Members"

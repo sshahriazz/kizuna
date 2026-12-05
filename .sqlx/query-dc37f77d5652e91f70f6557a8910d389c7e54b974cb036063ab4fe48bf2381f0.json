@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pg_try_advisory_xact_lock($1) AS \"mine!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mine!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dc37f77d5652e91f70f6557a8910d389c7e54b974cb036063ab4fe48bf2381f0"
+}

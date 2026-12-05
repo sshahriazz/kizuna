@@ -12,7 +12,7 @@ Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md); dec
 
 | Store | Role | Source of truth? | Holds |
 |---|---|---|---|
-| **PostgreSQL** (one cluster to start; schemas per context) | System of record | **Yes** | Everything durable: identity mappings, workspaces, memberships, roles and overwrites (the authority for permissions), channels, messages, read states, wrapped data keys, audit, compliance, durable jobs, the outboxes |
+| **PostgreSQL** (one cluster to start; schemas per context) | System of record | **Yes** | Everything durable: identity mappings, workspaces, memberships, roles, grants and channel access (the authority for permissions), channels, messages, read states, wrapped data keys, audit, compliance, durable jobs, the outboxes |
 | **ZITADEL** (on Dokploy, ADR 027; its data in its own database `zitadel` in this Postgres) | Identity provider (OIDC) | Yes (credentials) | Accounts (open sign-up), passkeys, passwords, MFA, corporate SSO later. kizuna stores no credentials, and kizuna's roles cannot connect to the `zitadel` database |
 | **SpiceDB** + its own small Postgres (on Dokploy, ADR 028) | Authorization engine | No (projection of `access`, rebuildable) | Relationships written from `access.authz_outbox`; answers `CheckPermission` and `LookupResources`. Not backed up: `rebuild_spicedb` recreates it (§10.3) |
 | **OpenBao Transit** (existing, on Dokploy) | Key-encryption key (KEK) | Yes (KEK) | The KEK only; it never leaves OpenBao. Wrapped DEKs live in Postgres (`crypto.data_keys`, §5.9; ADR 034) |
@@ -122,8 +122,11 @@ erDiagram
   WORKSPACE ||--o{ CATEGORY : groups
   WORKSPACE ||--o{ CHANNEL : contains
   CATEGORY ||--o{ CHANNEL : orders
-  CHANNEL ||--o{ CHANNEL_OVERWRITE : "permission overrides"
-  CHANNEL ||--o{ CHANNEL_MEMBER : "private / dm membership"
+  WORKSPACE ||--o{ GRANT : "who can do what (roles or people)"
+  CHANNEL ||--o{ CHANNEL_ACCESS : "viewers, posters, managers"
+  WORKSPACE ||--o{ BAN : "bans and timeouts"
+  CHANNEL ||--o{ MUTE : mutes
+  CHANNEL ||--o{ CHANNEL_MEMBER : "dm participants, thread followers"
   CHANNEL ||--o{ CHANNEL : "threads (parent_id)"
   CHANNEL ||--|| CHANNEL_HEAD : "seq, last message"
   CHANNEL ||--o{ MESSAGE : contains
@@ -156,7 +159,7 @@ erDiagram
 | **`seq` per channel, separate from `id`** | Dense, gap-detectable ordering for sync. `id` is globally unique and roughly time-sortable |
 | **`channel_heads` lives in `messaging`**, not `conversation` | It is the sequencer: its row update assigns `seq` in the same transaction as the message (ADR 031) |
 | **Reaction summary denormalised on the message** | The list view needs counts without a join. The `reactions` table remains the truth (who reacted). Reactions are written in the message's own channel, so one transaction updates both |
-| **Permissions stored as bitfields + overwrites in Postgres; evaluated by SpiceDB** (ADR 028) | Discord's proven model. Postgres is the authority (member lists, exports, audit, joins); SpiceDB is a rebuildable projection that answers checks |
+| **Permissions as plain facts in Postgres (roles as groups, grants, channel access, bans, timeouts, mutes); evaluated by SpiceDB** (ADR 028; Zanzibar-native, owner decision 2026-12-05) | One row is one relationship: nothing to translate, share with one person on the fly, ends that end by themselves. Postgres is the authority (member lists, exports, audit, joins); SpiceDB is a rebuildable projection that answers checks |
 | **Wrapped DEKs in Postgres** (ADR 034) | Keys and the data they protect share one backup and one recovery point |
 | **Presence and typing never stored** | Ephemeral by nature. Storing them adds write load and privacy exposure for no benefit |
 
@@ -302,7 +305,6 @@ CREATE TABLE directory.workspaces (
   sensitivity    text NOT NULL DEFAULT 'standard'
                    CHECK (sensitivity IN ('standard','confidential','regulated_phi')),
   settings       jsonb NOT NULL DEFAULT '{}'::jsonb,
-  authz_zedtoken text,                         -- last SpiceDB ZedToken for this workspace (§5.3)
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
   deleted_at     timestamptz
@@ -355,49 +357,66 @@ CREATE INDEX invites_by_invitee ON directory.invites (invitee_id) WHERE invitee_
 
 ### 5.3 Access and the permission model
 
+**Zanzibar-native (owner decision 2026-12-05, slice 2.9).** Every fact is one plain sentence that one row keeps and one SpiceDB relationship carries: "Moderators can ban", "Lina can post in #releases until Friday", "Omar is timed out until 18:00". **Roles are groups of people.** Each **capability** is a list of roles or people; each **channel** lists who can see it, post in it and manage it. Anything can be shared with one person on the fly, for good or until a time (SpiceDB's expiring relationships end it, with no cleanup job), the way documents are shared. There are **no per-permission allow/deny layers**: taking things away is a **ban**, a **timeout** (workspace) or a **mute** (channel), each with an end where that makes sense. One checkbox in the UI is one row is one relationship, so the outbox, the reconcile and the rebuild are a straight mapping.
+
 ```sql
 CREATE SCHEMA access;
 
+-- Groups of people. Every workspace has one base role ("Member"), held by every member.
 CREATE TABLE access.roles (
   id            uuid   PRIMARY KEY,
   workspace_id  uuid   NOT NULL,               -- → directory.workspaces
   name          text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 64),
   color         integer CHECK (color BETWEEN 0 AND 16777215),
-  position      integer NOT NULL,              -- higher = more senior; @everyone = 0
-  permissions   bigint NOT NULL DEFAULT 0,
-  is_everyone   boolean NOT NULL DEFAULT false,
+  position      integer NOT NULL,              -- higher = more senior; the base role = 0
+  is_base       boolean NOT NULL DEFAULT false,
   hoist         boolean NOT NULL DEFAULT false,-- show separately in member list
   mentionable   boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX roles_one_everyone ON access.roles (workspace_id) WHERE is_everyone;
+CREATE UNIQUE INDEX roles_one_base ON access.roles (workspace_id) WHERE is_base;
 CREATE INDEX roles_by_ws ON access.roles (workspace_id, position DESC);
 
 CREATE TABLE access.member_roles (
   workspace_id  uuid   NOT NULL,
   principal_id  uuid   NOT NULL,
   role_id       uuid   NOT NULL REFERENCES access.roles(id) ON DELETE CASCADE,
-  granted_by    uuid  ,
+  until         timestamptz,                   -- NULL: for good ("Moderator until Sunday")
+  granted_by    uuid,
   granted_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (workspace_id, principal_id, role_id)
 );
 CREATE INDEX member_roles_by_role ON access.member_roles (role_id);
 
-CREATE TABLE access.channel_overwrites (
+-- Who can do what in a workspace: one row per checkbox of Settings → Roles, or a person
+-- granted a capability directly.
+CREATE TABLE access.workspace_grants (
+  workspace_id  uuid   NOT NULL,
+  capability    text   NOT NULL,               -- a Capability name (contracts/authz), e.g. 'ban_members'
+  subject_kind  smallint NOT NULL CHECK (subject_kind IN (0, 1)),  -- 0 = role, 1 = person
+  subject_id    uuid   NOT NULL,
+  until         timestamptz,
+  granted_by    uuid,
+  granted_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, capability, subject_kind, subject_id)
+);
+-- "Everything role R or person P may do" (the member page, cleanup when a role is deleted).
+CREATE INDEX workspace_grants_by_subject ON access.workspace_grants (workspace_id, subject_kind, subject_id);
+
+-- A channel's access: who can see it, post in it, manage it.
+CREATE TABLE access.channel_access (
   channel_id    uuid   NOT NULL,               -- → conversation.channels
   workspace_id  uuid   NOT NULL,
-  target_kind   smallint NOT NULL CHECK (target_kind IN (0, 1)),   -- 0 = role, 1 = member
-  target_id     uuid   NOT NULL,
-  allow_bits    bigint NOT NULL DEFAULT 0,
-  deny_bits     bigint NOT NULL DEFAULT 0,
-  updated_at    timestamptz NOT NULL DEFAULT now(),
-  CHECK ((allow_bits & deny_bits) = 0),
-  PRIMARY KEY (channel_id, target_kind, target_id)
+  rule          text   NOT NULL CHECK (rule IN ('viewer', 'poster', 'manager')),
+  subject_kind  smallint NOT NULL CHECK (subject_kind IN (0, 1)),
+  subject_id    uuid   NOT NULL,
+  until         timestamptz,
+  granted_by    uuid,
+  granted_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (channel_id, rule, subject_kind, subject_id)
 );
--- Serves "all overwrites of a workspace" (reconcile) and "all overwrites of a role or member"
--- (cleanup when a role is deleted or a member leaves).
-CREATE INDEX overwrites_by_target ON access.channel_overwrites (workspace_id, target_kind, target_id);
+CREATE INDEX channel_access_by_subject ON access.channel_access (workspace_id, subject_kind, subject_id);
 
 -- PG18 temporal keys: full moderation history, and overlapping sanctions are impossible by construction.
 CREATE TABLE access.bans (
@@ -411,7 +430,7 @@ CREATE TABLE access.bans (
   PRIMARY KEY (workspace_id, principal_id, during WITHOUT OVERLAPS)
 );
 
-CREATE TABLE access.timeouts (
+CREATE TABLE access.timeouts (                  -- the whole workspace: look and read only
   workspace_id  uuid   NOT NULL,
   principal_id  uuid   NOT NULL,
   during        tstzrange NOT NULL,             -- [start, until)
@@ -419,8 +438,18 @@ CREATE TABLE access.timeouts (
   set_by        uuid   NOT NULL,
   PRIMARY KEY (workspace_id, principal_id, during WITHOUT OVERLAPS)
 );
--- "Is X banned now?"  →  WHERE workspace_id=$1 AND principal_id=$2 AND during @> now()
--- Lifting early       →  UPDATE … SET during = tstzrange(lower(during), now()), lifted_by = $3
+
+CREATE TABLE access.channel_mutes (             -- one channel: look and read, no posting or reacting
+  channel_id    uuid   NOT NULL,
+  workspace_id  uuid   NOT NULL,
+  principal_id  uuid   NOT NULL,
+  during        tstzrange NOT NULL,             -- [start, until)
+  reason        text CHECK (char_length(reason) <= 512),
+  set_by        uuid   NOT NULL,
+  PRIMARY KEY (channel_id, principal_id, during WITHOUT OVERLAPS)
+);
+-- "Is X banned / timed out / muted now?"  →  WHERE … AND during @> now()
+-- Lifting early                           →  UPDATE … SET during = tstzrange(lower(during), now())
 
 -- ── SpiceDB sync (ADR 028): written in the same transaction as the change above ──
 
@@ -431,6 +460,7 @@ CREATE TABLE access.authz_heads (
   aggregate_id  uuid   PRIMARY KEY,          -- workspace id; channel id for DMs and group DMs
   last_seq      bigint NOT NULL DEFAULT 0,   -- last change committed
   applied_seq   bigint NOT NULL DEFAULT 0,   -- last change applied to SpiceDB by the relay
+  zedtoken      text,                        -- SpiceDB's revision after applied_seq (at_least_as_fresh reads)
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX authz_heads_pending ON access.authz_heads (aggregate_id) WHERE applied_seq < last_seq;
@@ -439,17 +469,15 @@ CREATE TABLE access.authz_outbox (
   id               uuid   PRIMARY KEY DEFAULT uuidv7(),
   aggregate_id     uuid   NOT NULL,          -- → access.authz_heads
   aggregate_seq    bigint NOT NULL,          -- = authz_heads.last_seq of the writing transaction
-  resource_type    text   NOT NULL,          -- 'workspace', 'channel', 'role', …  (schema.zed definitions)
+  resource_type    text   NOT NULL,          -- 'workspace', 'role', 'channel' (schema.zed definitions)
   resource_id      uuid   NOT NULL,
-  relation         text   NOT NULL,          -- e.g. 'member', 'send_allow_role', 'banned'
-  subject_type     text   NOT NULL,          -- 'user', 'role', 'workspace', 'agent_grant'
-  subject_id       uuid,                     -- NULL only with op 'delete': all subjects of the relation
-  subject_relation text,                     -- e.g. 'member' for role:<id>#member
+  relation         text   NOT NULL,          -- e.g. 'member', 'ban_members_grant', 'poster', 'muted'
+  subject_type     text   NOT NULL,          -- 'user', 'role', 'workspace', 'channel'
+  subject_id       uuid   NOT NULL,
+  subject_relation text,                     -- 'member' for role:<id>#member and workspace:<id>#member
   op               text   NOT NULL CHECK (op IN ('touch','delete')),
-  caveat           jsonb,                    -- {"name": …, "context": {…}} for caveated relationships
-  expires_at       timestamptz,              -- expiring relationships: timeouts, agent grants
-  created_at       timestamptz NOT NULL DEFAULT now(),
-  CHECK (op = 'delete' OR subject_id IS NOT NULL)
+  expires_at       timestamptz,              -- shares, temporary roles, timeouts, mutes
+  created_at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX authz_outbox_order ON access.authz_outbox (aggregate_id, aggregate_seq);
 
@@ -458,81 +486,38 @@ CREATE TABLE access.authz_sync_state (
   singleton            boolean PRIMARY KEY DEFAULT true CHECK (singleton),
   watch_revision       text,                 -- ZedToken of the last Watch event processed
   last_reconcile_at    timestamptz,
-  last_reconcile_fixed integer,              -- relationships repaired by the last nightly reconcile
+  last_reconcile_fixed integer,              -- relationships repaired by the last reconcile
   rebuild_started_at   timestamptz,
   rebuild_finished_at  timestamptz,
   updated_at           timestamptz NOT NULL DEFAULT now()
 );
 ```
 
-**How permission changes reach SpiceDB.** Postgres is the authority for members, roles, `member_roles`, overwrites, bans and timeouts; SpiceDB is a projection that can be rebuilt (ADR 028).
+**The rules** (`contracts/authz/schema.zed`, written by hand; the same rules in plain Rust in `contracts/authz/src/model.rs`, and CI checks that SpiceDB answers every check the way they do on generated workspaces):
+
+- **The owner can do everything.** Anyone else can use a capability if they're granted it (directly or through a role they hold), are an active member (not banned), and aren't timed out.
+- **Capabilities** (Settings → Roles, "who can do what"): `manage_workspace`, `manage_roles`, `manage_channels`, `manage_messages`, `pin_messages`, `mention_everyone`, `kick_members`, `ban_members`, `timeout_members`, `manage_invites`, `view_audit_log`, `manage_integrations`, `manage_compliance`.
+- **A channel** lists **viewers**, **posters** and **managers** (roles or people). Managers and holders of `manage_channels` manage it (its settings and these lists) and so can see and post. Viewers see it and read its history. Posters who can see it post (and reply in threads, start threads, attach files). Everyone who sees it can react. A public channel lists the base role as viewer; posting restricted to some ("announcements") lists them as posters.
+- **In a channel:** `view`, `post`, `react`, `pin` (manage-messages holders, or posters with `pin_messages`), `manage_messages` (managers, or viewers with the capability), `mention_everyone` (managers, or posters with the capability), `mute` (managers, or viewers with `timeout_members`), `manage`.
+- **Bans** take everything in the workspace. **Timeouts** (workspace) and **mutes** (channel) leave seeing and reading; both end on their own.
+- **Threads** have their parent's permissions; **DMs and group DMs** have only their participants, who can do everything a poster can there.
+- **Defaults** (written when a workspace is created, slice 4.1): the creator is owner; roles "Admin" (every capability), "Moderator" (`manage_messages`, `pin_messages`, `kick_members`, `ban_members`, `timeout_members`, `view_audit_log`) and the base role "Member" (`manage_invites`). New public channels list the base role as viewer and poster; a new private channel lists its creator as viewer, poster and manager.
+- **Who can act on whom stays in application code:** a member can only create, edit or assign roles below their own highest role, and kick, ban, time out or mute only members whose highest role is below theirs (checked against `access.roles.position` in Postgres). It's an order, not a relationship.
+
+**How permission changes reach SpiceDB.** Postgres is the authority for roles, member roles, grants, channel access, bans, timeouts and mutes (and directory's members and owners, conversation's channels, threads and DM participants, through the same outbox); SpiceDB is a projection that can be rebuilt (ADR 028).
 
 1. A transaction that changes any of them runs `UPDATE access.authz_heads SET last_seq = last_seq + 1 WHERE aggregate_id = $ws RETURNING last_seq` (insert on first use) and writes one `authz_outbox` row per relationship change with that `aggregate_seq`. Permission changes are rare, so serialising them per workspace costs nothing noticeable.
-2. **Revocations apply locally at commit.** Kick, ban, role removal and a deny overwrite also invalidate the node's decision cache straight from the commit, before SpiceDB has them. Grants may lag by the relay delay.
-3. **One relay** (woken in process after commit, polling every 1 s as a fallback) takes aggregates from `authz_heads_pending`, reads their rows in `aggregate_seq` order, and sends each `aggregate_seq` as one `WriteRelationships` call (so one Postgres transaction is one atomic SpiceDB write) with `TOUCH` / `DELETE`, which are idempotent, so a retry after a crash is safe. A `delete` with no `subject_id` (deleting a role with many members) uses `DeleteRelationships` with a filter instead. Then, in one Postgres transaction, it sets `applied_seq`, stores the returned ZedToken in `directory.workspaces.authz_zedtoken` (or `conversation.channels.authz_zedtoken` for workspace-less channels) and deletes the applied outbox rows.
+2. **Revocations apply locally at commit.** Removing access, a role or a grant, a ban, a timeout or a mute also invalidates the node's decision cache straight from the commit, before SpiceDB has them. Grants may lag by the relay delay.
+3. **One relay** (woken in process after commit, polling every 1 s as a fallback) takes aggregates from `authz_heads_pending`, reads their rows in `aggregate_seq` order, and sends each `aggregate_seq` as one `WriteRelationships` call (so one Postgres transaction is one atomic SpiceDB write; a relationship touched twice in one transaction is sent once, its last operation) with `TOUCH` / `DELETE`, which are idempotent, so a retry after a crash is safe. Then, in one Postgres transaction, it sets `applied_seq` and `zedtoken` and deletes the applied outbox rows.
 4. Checks after a change pass that ZedToken as `at_least_as_fresh`, so a user sees their own grant at once.
 5. The decision cache per (principal, channel) is invalidated by SpiceDB's Watch stream. Its resume point is `authz_sync_state.watch_revision`; if that revision is older than SpiceDB's garbage-collection window, Watch cannot resume, so the node drops its whole decision cache and starts watching from now.
-6. Expiring relationships (timeouts, agent grants) use SpiceDB's expiring relationships (`use expiration` in the schema, `expires_at` here).
-7. The nightly reconcile and `rebuild_spicedb` jobs (§10.3) repair drift and rebuild SpiceDB from these tables. SpiceDB's own Postgres is therefore not backed up.
+6. Ends (`until`, timeouts, mutes) are SpiceDB's expiring relationships (`use expiration`; `expires_at` here). Rows whose end has passed are left for history and ignored by the reconcile; nothing has to be deleted for access to end.
+7. The reconcile and `rebuild_spicedb` jobs (§10.3) repair drift and rebuild SpiceDB from these tables. SpiceDB's own Postgres is therefore not backed up.
 
 **Cleanup rules, in the same transaction as the change:**
-- Deleting a role deletes its `member_roles` rows (`ON DELETE CASCADE`) **and its overwrites** (`DELETE FROM access.channel_overwrites WHERE workspace_id = $ws AND target_kind = 0 AND target_id = $role`), with matching `authz_outbox` deletes.
-- A member who leaves, is kicked or is banned loses their `member_roles` rows and member overwrites (`target_kind = 1`) in the same way.
+- Deleting a role deletes its `member_roles` rows (`ON DELETE CASCADE`), its grants and its channel access entries (`subject_kind = 0`), with matching `authz_outbox` deletes.
+- A member who leaves, is kicked or is banned loses their `member_roles` rows and their direct grants and channel access entries (`subject_kind = 1`) in the same way.
 - A ban inserts into `access.bans` and sets `directory.members.status = 'kicked'`; whether someone is banned is read only from `access.bans`.
-
-**Permission bits** (`Permissions` bitflags in the access contract, mirrored in proto; the SpiceDB schema names the same permissions):
-
-| Bit | Name | Channel-overridable |
-|---|---|---|
-| 0 | `VIEW_CHANNEL` | ✓ |
-| 1 | `SEND_MESSAGES` | ✓ |
-| 2 | `SEND_IN_THREADS` | ✓ |
-| 3 | `CREATE_THREADS` | ✓ |
-| 4 | `READ_HISTORY` | ✓ |
-| 5 | `ADD_REACTIONS` | ✓ |
-| 6 | `ATTACH_FILES` | ✓ |
-| 7 | `EMBED_LINKS` | ✓ |
-| 8 | `MENTION_EVERYONE` | ✓ |
-| 9 | `PIN_MESSAGES` | ✓ |
-| 10 | `MANAGE_MESSAGES` | ✓ |
-| 11 | `MANAGE_THREADS` | ✓ |
-| 12 | `MANAGE_CHANNELS` | ✓ |
-| 13 | `MANAGE_ROLES` | (no) |
-| 14 | `CREATE_INVITE` | ✓ |
-| 15 | `KICK_MEMBERS` | (no) |
-| 16 | `BAN_MEMBERS` | (no) |
-| 17 | `TIMEOUT_MEMBERS` | (no) |
-| 18 | `MANAGE_WORKSPACE` | (no) |
-| 19 | `VIEW_AUDIT_LOG` | (no) |
-| 20 | `MANAGE_WEBHOOKS` | ✓ |
-| 21 | `USE_APP_COMMANDS` | ✓ |
-| 22 | `MANAGE_COMPLIANCE` (retention, holds, eDiscovery) | (no) |
-| 23 | `CONNECT_VOICE` | ✓ |
-| 24 | `SPEAK` | ✓ |
-| 25 | `MANAGE_AGENTS` | (no) |
-| 62 | `ADMINISTRATOR` | (no) |
-
-**Evaluation algorithm.** This is the **model**. The evaluator itself lives in SpiceDB: the model is written as the SpiceDB schema in `contracts/authz/schema.zed` (several relations per overridable bit on `channel`, combined with `+`, `-` and `&`), validated in CI against `spicedb serve-testing`. Property tests (slice 10.2) check SpiceDB's answers, and the in-memory `Authorizer` used in unit tests, against this spec:
-
-```
-fn effective(member, channel):
-  if member is workspace owner                 → ALL
-  base = everyone.permissions | OR(r.permissions for r in member.roles)
-  if base has ADMINISTRATOR                     → ALL
-  if channel.kind in {dm, group_dm}             → DM_SET if member ∈ channel_members else NONE
-  ch = channel.kind == thread ? channel.parent : channel
-  p  = base
-  p  = (p & !ow(ch, everyone).deny) | ow(ch, everyone).allow
-  p  = (p & !OR(ow(ch, r).deny for r in roles)) | OR(ow(ch, r).allow for r in roles)
-  p  = (p & !ow(ch, member).deny) | ow(ch, member).allow
-  if ch.is_private and member ∉ channel_members(ch) and !(p has MANAGE_CHANNELS) → NONE
-  if !(p has VIEW_CHANNEL)                      → NONE
-  if member timed out                           → p & (VIEW_CHANNEL | READ_HISTORY)
-  if channel.kind == announcement and !(p has MANAGE_MESSAGES) → p & !SEND_MESSAGES
-  return p
-```
-
-Non-overridable bits are masked out of overwrites at write time. Role edits obey hierarchy: a member can only create, edit or assign roles with `position` strictly below their own highest role. **This position rule is not a relationship, so it stays in application code** (checked in the role commands, against `access.roles` in Postgres), not in SpiceDB.
 
 **No SpiceDB call per message** (ADR 028): the gateway checks when a session subscribes to a channel and caches the decision per (principal, channel); sends, typing, presence and history use that cache. If SpiceDB is unreachable, cached decisions keep serving for a bounded time and anything uncached is denied.
 
@@ -561,10 +546,8 @@ CREATE TABLE conversation.channels (
   name                text CHECK (char_length(name) <= 100),
   topic               text CHECK (char_length(topic) <= 1024),
   position            integer NOT NULL DEFAULT 0,
-  is_private          boolean NOT NULL DEFAULT false,
   slowmode_seconds    integer NOT NULL DEFAULT 0 CHECK (slowmode_seconds BETWEEN 0 AND 21600),
   retention_policy_id uuid  ,                  -- → compliance.retention_policies
-  authz_zedtoken      text,                    -- last SpiceDB ZedToken for channel-level changes (§5.3)
   created_by          uuid   NOT NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
@@ -579,10 +562,9 @@ CREATE INDEX channels_threads ON conversation.channels (parent_id, id DESC) WHER
 CREATE UNIQUE INDEX channels_one_thread_per_root ON conversation.channels (parent_id, root_message_id)
   WHERE kind = 'thread' AND root_message_id IS NOT NULL;
 
-CREATE TABLE conversation.channel_members (        -- private channels, DMs, followed threads
+CREATE TABLE conversation.channel_members (        -- DM and group DM participants, followed threads
   channel_id    uuid   NOT NULL REFERENCES conversation.channels(id) ON DELETE CASCADE,
   principal_id  uuid   NOT NULL,
-  role          text NOT NULL DEFAULT 'member' CHECK (role IN ('member','owner')),
   following     boolean NOT NULL DEFAULT true,
   joined_at     timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (channel_id, principal_id)
@@ -610,6 +592,8 @@ CREATE TABLE conversation.thread_tags (
   PRIMARY KEY (thread_id, tag_id)
 );
 ```
+
+**Who can see a channel is not stored here** (slice 2.9, Zanzibar-native): it is the channel's access list (`access.channel_access`, §5.3). A channel is **public** when the base role "Member" is a viewer and **private** otherwise; the `is_private` the client gets is derived from that by the server, never stored, so there is one answer to "who can see this". Adding someone to a private channel adds them as a viewer and poster; "leave" removes your own entries (access through a role stays: hide the channel instead). `channel_members` keeps only what SpiceDB doesn't: DM and group DM participants (the source of the `participant` relationships) and thread followers.
 
 ### 5.5 Messaging (the hot path)
 
@@ -859,7 +843,7 @@ CREATE TABLE readstate.notifications (          -- in-app inbox
 **Unread and mentions** (ADR 036):
 
 - **Unread** compares `read_states.last_read_seq` with `channel_heads.last_message_seq`, which moves only for new messages. Edits, deletes, reactions and pins bump `last_seq` but never make a channel unread.
-- **A missing row (or `last_read_seq IS NULL`) means "read up to when I joined"**: the channel is unread only if its last message is newer than the join, i.e. `uuid_extract_timestamp(channel_heads.last_message_id) > joined_at` (the workspace join for public channels, `channel_members.joined_at` for private channels, DMs and followed threads). A new member of a big workspace therefore does not see every public channel as unread, and no row is written per (member, channel) on join.
+- **A missing row (or `last_read_seq IS NULL`) means "read up to when I joined"**: the channel is unread only if its last message is newer than the join, i.e. `uuid_extract_timestamp(channel_heads.last_message_id) > joined_at` (the workspace join for workspace channels, public or private; `channel_members.joined_at` for DMs, group DMs and followed threads). A new member of a big workspace therefore does not see every public channel as unread, and no row is written per (member, channel) on join.
 - **Direct mention counts** are incremented by the notification consumer, only if the mention is still unread:
 
   ```sql
@@ -948,7 +932,7 @@ Because no file ever sits at rest in plaintext, crypto-shredding covers files to
 | `kizuna-channels-v1` | one per channel | name, topic, kind, private flag |
 
 - **Routing and sharding:** documents are routed by `workspace_id`, so a workspace's documents sit on one shard and queries hit one shard. At the design point each index has 1 primary shard and 0 replicas (single node); replicas come with a second OpenSearch node.
-- **Permission-aware queries:** every query carries a `terms` filter on `channel_id` for the channels the user can view. That list comes from SpiceDB `LookupResources(channel, view, user)`, **cached per user** (invalidated by Watch and local deny events, ADR 028), because it streams and is costly in big communities. Threads inherit their parent's permissions and are indexed under the parent's id, so the list stays bounded by the number of top-level channels the user can see, far below OpenSearch's 65,536-term limit. Results are re-checked against the decision cache when hydrated. **Search never returns a channel the user cannot read** (property-tested, slice 12.2).
+- **Permission-aware queries:** every query carries a `terms` filter on `channel_id` for the channels the user can view. That list comes from SpiceDB `LookupResources(channel, view, user)`, **cached per user** (invalidated by Watch and local revocations, ADR 028), because it streams and is costly in big communities. Threads inherit their parent's permissions and are indexed under the parent's id, so the list stays bounded by the number of top-level channels the user can see, far below OpenSearch's 65,536-term limit. Results are re-checked against the decision cache when hydrated. **Search never returns a channel the user cannot read** (property-tested, slice 12.2).
 - **Relevance:** BM25 with a recency decay (`gauss` on `created_at`), boosts for exact phrase matches, the user's own channels and messages from people they talk to often. `highlight` returns snippets.
 - **Hydration:** OpenSearch stores only what it needs for ranking and highlighting. Results are hydrated from Postgres (or the in-process cache), then decrypted, permission-checked and returned.
 - **Data protection:** the index contains plaintext terms, so it is classified *Restricted*. It runs on an encrypted volume with the OpenSearch security plugin, TLS and a role limited to `kizuna-*`. Erasure runs `delete_by_query` on `author_id`; retention deletes by `created_at` range; `regulated_phi` workspaces can opt out of indexing.
@@ -1282,7 +1266,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | 15 | Channel files | `attachments WHERE channel_id=$1 AND state='ready' ORDER BY id DESC` | `attachments_by_channel` | < 10 ms |
 | 16 | Keys for a history page | `crypto.data_keys WHERE id = ANY($1)` | PK | < 2 ms |
 | 17 | Outbox read (per consumer) | `infra.outbox WHERE (txid, id) > $cursor AND txid < snapshot xmin ORDER BY txid, id LIMIT 500` | `outbox_by_txid` | < 5 ms |
-| 18 | Relationships of one workspace (nightly reconcile, `rebuild_spicedb`) | `members`, `member_roles`, `channel_overwrites`, `bans`, `timeouts` by workspace | indexes by workspace | batch job |
+| 18 | Relationships of one workspace (nightly reconcile, `rebuild_spicedb`) | `members`, `member_roles`, `workspace_grants`, `channel_access`, `bans`, `timeouts`, `channel_mutes` by workspace | indexes by workspace | batch job |
 
 At the design point every query goes to the single Postgres instance. *(Growth: reads that tolerate staleness (5, 6, 8, 10, 12, 15) move to read replicas when replica replay LSN ≥ the session's last-write LSN, which preserves read-your-writes.)*
 
@@ -1298,7 +1282,7 @@ All of these were verified against the local **PostgreSQL 18.7** (Postgres.app) 
 | **Virtual generated columns** (the new default) | `messages.created_at` from `id` | Zero storage on the largest table |
 | **`RETURNING old.* / new.*`** | Message edits write their revision in one statement | Fewer round trips, atomic history |
 | **Temporal keys `WITHOUT OVERLAPS`** (+ `btree_gist`) | `access.bans`, `access.timeouts` | Moderation history kept; overlapping sanctions rejected by the DB |
-| **B-tree skip scan** | `channel_overwrites (channel_id, target_kind, target_id)` serves lookups by `(channel_id, target_id)`; `audit_by_target (target_kind, target_id, …)` serves lookups by `target_id` | Fewer indexes, so less RAM and write cost on a 2 GB box |
+| **B-tree skip scan** | `channel_access (channel_id, rule, subject_kind, subject_id)` serves lookups by `(channel_id, subject_id)`; `audit_by_target (target_kind, target_id, …)` serves lookups by `target_id` | Fewer indexes, so less RAM and write cost on a 2 GB box |
 | **Asynchronous I/O** (`io_method = worker`, the default) | Sequential scans, vacuum and bitmap scans: retention sweeps, rebuild jobs, autovacuum | Faster background work on the same core. `io_uring` only on Linux builds with liburing (not needed at 1 vCPU) |
 | **Data checksums on by default** (`initdb`) | Whole cluster; pgBackRest verifies page checksums during backup | Silent corruption is detected (an integrity control for SOC 2 / HIPAA) |
 | **`NOT NULL … NOT VALID`** | Online migrations (§13) | Add NOT NULL without a long table lock, `VALIDATE` later |
@@ -1450,7 +1434,7 @@ message EventEnvelope {
 |---|---|---|---|---|
 | `EVT_IDENTITY` | `evt.identity.>` | 30 days / 64 MB | 1 → 3 | directory, compliance, audit, realtime |
 | `EVT_DIRECTORY` | `evt.directory.>` | 30 days / 64 MB | 1 → 3 | access, conversation, messaging projections, search, realtime |
-| `EVT_ACCESS` | `evt.access.>` | 30 days / 64 MB | 1 → 3 | search (ACL cache), audit. Permission decisions are invalidated by SpiceDB Watch and local deny events, not by this stream |
+| `EVT_ACCESS` | `evt.access.>` | 30 days / 64 MB | 1 → 3 | search (ACL cache), audit. Permission decisions are invalidated by SpiceDB Watch and local revocations, not by this stream |
 | `EVT_CONVERSATION` | `evt.conversation.>` | 30 days / 64 MB | 1 → 3 | messaging projection, access, search |
 | `EVT_MESSAGING` | `evt.messaging.p{0..63}.>` | 7 days / **8 GB** (see below) | 1 → 3 | **search indexer (OpenSearch)**, notify, compliance, analytics |
 | `EVT_MEDIA` | `evt.media.>` | 7 days / 64 MB | 1 → 3 | messaging (attachment ready), search |
@@ -1505,7 +1489,7 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 |---|---|---|---|
 | channel → workspace / kind / private (in-process cache) | messaging | `conversation.channels`, read directly (ADR 033); invalidated by `conversation` events | route sends without a query |
 | SpiceDB relationships | access (authz relay) | `access.authz_outbox` (§5.3); repaired by the nightly reconcile | permission checks, `LookupResources` |
-| decision cache per (principal, channel) | gateway | SpiceDB `CheckPermission`; invalidated by Watch and local deny events | no SpiceDB call per message |
+| decision cache per (principal, channel) | gateway | SpiceDB `CheckPermission`; invalidated by Watch and local revocations | no SpiceDB call per message |
 | principal display cache | gateway | `identity` events | render names and avatars in events without lookups |
 | OpenSearch indices | search | `EVT_MESSAGING`, `EVT_MEDIA`, `EVT_DIRECTORY` (outbox subjects until JetStream) | full-text search, people and channel typeahead |
 | notification inbox, direct mention counts | readstate | `messaging` events | mentions and replies (`@everyone` / `@role` are computed on read, §5.6) |
@@ -1525,7 +1509,7 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 | Head consistency | for channels active in the last 24 h: `channel_heads.last_seq = max(channel_events.seq)`, `last_message_seq = max(messages.seq)`, `message_count` = live messages | alert + repair job |
 | Reaction summaries | recompute a 1 % sample from `reactions` | fix + metric |
 | Orphan attachments | `message_id IS NULL` and older than 24 h (safe: the send transaction sets `message_id`, §5.5) | delete object + row |
-| Cross-context references | e.g. members whose principal is `erased`, overwrites for deleted channels or **deleted roles** | repair in a transaction + metric (should be zero: cleanup runs in the deleting transaction, §5.3) |
+| Cross-context references | e.g. members whose principal is `erased`, channel access for deleted channels, grants or access for **deleted roles** | repair in a transaction + metric (should be zero: cleanup runs in the deleting transaction, §5.3) |
 | **SpiceDB reconcile** (`authz_reconcile`) | per workspace, the relationships Postgres implies = `ReadRelationships` from SpiceDB; aggregates with `applied_seq < last_seq` are skipped (still in flight) | `TOUCH` the missing, `DELETE` the extra, record the count in `authz_sync_state.last_reconcile_fixed`; alert if > 0 |
 | Authz relay lag (continuous) | no `authz_heads` row with `applied_seq < last_seq` for more than 1 min | alert (grants are delayed; revocations already applied locally) |
 | Outbox consumer lag (continuous) | each cursor < 15 min behind (estimate); oldest running transaction not holding the snapshot xmin back | alert |
@@ -1697,13 +1681,13 @@ CREATE TABLE settings       (key TEXT PRIMARY KEY, value BLOB);
 | 0 | `public` helpers (`uuidv7_floor`, `uuid_nil`), `btree_gist` extension, roles. Requires PostgreSQL ≥ 18 (startup check) |
 | 2 | `infra.outbox`, `infra.consumer_cursors`, `infra.idempotency` (one each, ADR 033), `audit.events` skeleton. `jobs.*` (+ apalis-postgres schema) arrive with the first job (7.5 or 11.2) |
 | 3 | `identity.principals`, `profiles`, `external_identities`, `devices`, `sessions` (ZITADEL sign-in, ADR 027); `crypto.data_keys` (personal scope); `audit.anchors`; `identity.user_preferences` (3.6); `sessions.place` (3.7) |
-| 4 | `directory.*` (`invites.invitee_id` with 4.7); `access.authz_heads`, `access.authz_outbox`, `access.authz_sync_state` and the `@everyone` role (SpiceDB from day one, ADR 028) |
+| 4 | `directory.*` (`invites.invitee_id` with 4.7); `access.authz_heads`, `access.authz_outbox`, `access.authz_sync_state` and the base role "Member" with the default roles (SpiceDB from day one, ADR 028) |
 | 5 | `conversation.categories`, `conversation.channels`, `conversation.channel_members` |
 | 6 | `messaging.channel_heads`, `messaging.messages` (16 hash partitions), `messaging.channel_events`, `messaging.workspace_activity_daily` (used by 4.6, which comes after 6.1 in delivery order); `crypto.data_keys` workspace-author scope (encryption from the first stored message) |
 | 7 | `messaging.message_revisions`, `reactions`, `pins`, `saved_items`, `scheduled_messages` |
 | 8 | `readstate.read_states` |
 | 9 | `conversation.dm_pairs`, `forum_tags`, `thread_tags` |
-| 10 | the rest of `access.*` (role editor, `member_roles`, overwrites, bans, timeouts) |
+| 10 | the role editor and moderation screens over `access.*` (the tables themselves land with slice 2.9) |
 | 11 | `media.*` |
 | 12 | OpenSearch indices (`kizuna-messages-v1`, `-files-v1`, `-people-v1`, `-channels-v1`); JetStream streams (§9.2) and `infra.inbox` |
 | 13 | `readstate.notification_prefs` (`email_digest` with 13.4), `readstate.notifications` |

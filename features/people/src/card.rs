@@ -161,7 +161,8 @@ impl Render for ProfileCard {
                                         text::secondary,
                                         &theme,
                                     ))
-                                    .child(badge::label(p.role, &theme)),
+                                    .child(badge::label(p.role, &theme))
+                                    .when(p.is_owner(), |d| d.child(badge::label("Owner", &theme))),
                             ),
                     ),
             )

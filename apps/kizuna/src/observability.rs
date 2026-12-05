@@ -16,10 +16,16 @@ use kizuna_config::OpenObserveConfig;
 use serde_json::Value;
 
 /// `(file, JSON)` of every dashboard.
-pub const DASHBOARDS: &[(&str, &str)] = &[(
-    "runtime.json",
-    include_str!("../../../deploy/openobserve/dashboards/runtime.json"),
-)];
+pub const DASHBOARDS: &[(&str, &str)] = &[
+    (
+        "runtime.json",
+        include_str!("../../../deploy/openobserve/dashboards/runtime.json"),
+    ),
+    (
+        "authz.json",
+        include_str!("../../../deploy/openobserve/dashboards/authz.json"),
+    ),
+];
 
 /// `(file, JSON)` of every alert destination; `{alert_email}` is filled in.
 pub const DESTINATIONS: &[(&str, &str)] = &[(
@@ -28,10 +34,16 @@ pub const DESTINATIONS: &[(&str, &str)] = &[(
 )];
 
 /// `(file, JSON)` of every alert.
-pub const ALERTS: &[(&str, &str)] = &[(
-    "task-down.json",
-    include_str!("../../../deploy/openobserve/alerts/task-down.json"),
-)];
+pub const ALERTS: &[(&str, &str)] = &[
+    (
+        "task-down.json",
+        include_str!("../../../deploy/openobserve/alerts/task-down.json"),
+    ),
+    (
+        "authz-relay-stuck.json",
+        include_str!("../../../deploy/openobserve/alerts/authz-relay-stuck.json"),
+    ),
+];
 
 struct Api {
     http: reqwest::Client,
@@ -343,12 +355,13 @@ fn report(result: Result<String>, ok: &mut bool) {
 mod tests {
     use super::*;
 
-    /// The metric streams the kernel and the gateway export (OpenObserve
-    /// turns `.` into `_`).
+    /// The metric streams the kernel, the gateway and access export
+    /// (OpenObserve turns `.` into `_`).
     fn kernel_streams() -> Vec<String> {
         kizuna_kernel::METRICS
             .iter()
             .chain(crate::gateway::metrics::METRICS.iter())
+            .chain(kizuna_module_access::METRICS.iter())
             .map(|m| m.replace('.', "_"))
             .collect()
     }

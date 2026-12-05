@@ -1,0 +1,759 @@
+//! Changing who can do what (docs/03 §5.3). Every change is one Postgres
+//! transaction that updates its rows and writes the matching relationship
+//! changes to the outbox ([`crate::outbox`]); after it commits, revocations
+//! apply here at once and the relay wakes.
+//!
+//! Queries are checked against the schema at compile time (`sqlx::query!`,
+//! metadata in `.sqlx/`). Times cross the wire as Unix milliseconds.
+//!
+//! Who may make a change (the capability, and the role-position rule:
+//! nobody acts on a role or person at or above their own highest role) is
+//! the caller's to check, with [`crate::Authorizer`] and
+//! [`Store::highest_position`].
+
+use std::sync::Arc;
+
+use kizuna_contract_authz::tuple;
+use kizuna_contract_authz::{Capability, Rule};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use uuid::Uuid;
+
+use crate::live::Live;
+use crate::outbox::{self, Change};
+use crate::{Error, Who, now_ms};
+
+/// A new role (not the base role).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewRole {
+    pub name: String,
+    /// `0xRRGGBB`.
+    pub color: Option<i32>,
+    /// Higher is more senior; at least 1 (the base role is 0).
+    pub position: i32,
+    pub hoist: bool,
+    pub mentionable: bool,
+}
+
+/// Relationships kept by other modules (directory's owners and members,
+/// conversation's channels, threads and DM participants), written through
+/// [`Store::write_facts`] or [`outbox::record`] in their own transactions.
+pub const EXTERNAL: [(&str, &str); 5] = [
+    (tuple::WORKSPACE, "owner"),
+    (tuple::WORKSPACE, "member"),
+    (tuple::CHANNEL, "workspace"),
+    (tuple::CHANNEL, "parent"),
+    (tuple::CHANNEL, "participant"),
+];
+
+#[derive(Clone)]
+pub struct Store {
+    pool: PgPool,
+    live: Arc<Live>,
+}
+
+fn future(until_ms: Option<i64>) -> Result<(), Error> {
+    match until_ms {
+        Some(u) if u <= now_ms() => Err(Error::Invalid("that end has already passed".into())),
+        _ => Ok(()),
+    }
+}
+
+fn reason(reason: Option<&str>) -> Result<(), Error> {
+    match reason {
+        Some(r) if r.chars().count() > 512 => {
+            Err(Error::Invalid("a reason is at most 512 characters".into()))
+        }
+        _ => Ok(()),
+    }
+}
+
+impl Store {
+    pub(crate) fn new(pool: PgPool, live: Arc<Live>) -> Self {
+        Self { pool, live }
+    }
+
+    async fn finish(
+        &self,
+        mut tx: Transaction<'_, Postgres>,
+        aggregate: Uuid,
+        changes: &[Change],
+    ) -> Result<(), Error> {
+        if changes.is_empty() {
+            tx.commit().await?;
+            return Ok(());
+        }
+        let pending = outbox::record(&mut tx, aggregate, changes).await?;
+        tx.commit().await?;
+        self.live.committed(&pending);
+        Ok(())
+    }
+
+    /// Checks `role` is one of `workspace`'s; returns whether it's the base role.
+    async fn role_in(conn: &mut PgConnection, workspace: Uuid, role: Uuid) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            "SELECT is_base FROM access.roles WHERE id = $1 AND workspace_id = $2",
+            role,
+            workspace
+        )
+        .fetch_optional(conn)
+        .await?
+        .ok_or(Error::NotFound("role"))
+    }
+
+    async fn subject_in(conn: &mut PgConnection, workspace: Uuid, who: Who) -> Result<(), Error> {
+        if let Who::Role(role) = who {
+            Self::role_in(conn, workspace, role).await?;
+        }
+        Ok(())
+    }
+
+    // ── Roles ─────────────────────────────────────────────────────────────
+
+    /// The workspace's base role ("Member", held by every member), made on
+    /// first use.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn base_role(&self, workspace: Uuid) -> Result<Uuid, Error> {
+        let mut tx = self.pool.begin().await?;
+        let id = Uuid::now_v7();
+        let made = sqlx::query_scalar!(
+            "INSERT INTO access.roles (id, workspace_id, name, position, is_base)
+             VALUES ($1, $2, 'Member', 0, true)
+             ON CONFLICT (workspace_id) WHERE is_base DO NOTHING
+             RETURNING id",
+            id,
+            workspace
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if made.is_none() {
+            let existing = sqlx::query_scalar!(
+                "SELECT id FROM access.roles WHERE workspace_id = $1 AND is_base",
+                workspace
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            return Ok(existing);
+        }
+        let ws = workspace.to_string();
+        let changes = [Change::touch(tuple::base_role(&id.to_string(), &ws))];
+        self.finish(tx, workspace, &changes).await?;
+        Ok(id)
+    }
+
+    /// A new role, held by nobody and allowed nothing yet.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a bad name, colour or position.
+    pub async fn create_role(&self, workspace: Uuid, role: &NewRole) -> Result<Uuid, Error> {
+        let name = role.name.trim();
+        if name.is_empty() || name.chars().count() > 64 {
+            return Err(Error::Invalid("a role name is 1 to 64 characters".into()));
+        }
+        if role.position < 1 {
+            return Err(Error::Invalid("only the base role is at position 0".into()));
+        }
+        if role.color.is_some_and(|c| !(0..=0x00FF_FFFF).contains(&c)) {
+            return Err(Error::Invalid("a colour is 0xRRGGBB".into()));
+        }
+        let id = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO access.roles (id, workspace_id, name, color, position, hoist, mentionable)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            id,
+            workspace,
+            name,
+            role.color,
+            role.position,
+            role.hoist,
+            role.mentionable
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    /// Deletes a role with everything that names it: who holds it, what it
+    /// may do, the channels it's on.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`]; [`Error::Invalid`] for the base role.
+    pub async fn delete_role(&self, workspace: Uuid, role: Uuid) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        if Self::role_in(&mut tx, workspace, role).await? {
+            return Err(Error::Invalid("the base role can't be deleted".into()));
+        }
+        let (ws, r) = (workspace.to_string(), role.to_string());
+        let group = tuple::Subject::Role(r.clone());
+        let mut changes = Vec::new();
+        for p in sqlx::query_scalar!(
+            "DELETE FROM access.member_roles WHERE role_id = $1 RETURNING principal_id",
+            role
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        {
+            changes.push(Change::delete(tuple::role_member(&r, &p.to_string())));
+        }
+        changes.extend(Self::drop_subject(&mut tx, workspace, &ws, Who::Role(role), &group).await?);
+        sqlx::query!("DELETE FROM access.roles WHERE id = $1", role)
+            .execute(&mut *tx)
+            .await?;
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// Removes every grant and channel access entry of `who` there.
+    async fn drop_subject(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        ws: &str,
+        who: Who,
+        subject: &tuple::Subject,
+    ) -> Result<Vec<Change>, Error> {
+        let mut changes = Vec::new();
+        for cap in sqlx::query_scalar!(
+            "DELETE FROM access.workspace_grants
+             WHERE workspace_id = $1 AND subject_kind = $2 AND subject_id = $3
+             RETURNING capability",
+            workspace,
+            who.kind(),
+            who.id()
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        {
+            if let Some(cap) = Capability::from_name(&cap) {
+                changes.push(Change::delete(tuple::grant(ws, cap, subject)));
+            }
+        }
+        for row in sqlx::query!(
+            "DELETE FROM access.channel_access
+             WHERE workspace_id = $1 AND subject_kind = $2 AND subject_id = $3
+             RETURNING channel_id, rule",
+            workspace,
+            who.kind(),
+            who.id()
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        {
+            if let Some(rule) = Rule::from_name(&row.rule) {
+                changes.push(Change::delete(tuple::access(
+                    &row.channel_id.to_string(),
+                    rule,
+                    subject,
+                )));
+            }
+        }
+        Ok(changes)
+    }
+
+    /// `principal` holds `role` (for good, or until `until_ms`).
+    ///
+    /// # Errors
+    /// [`Error::NotFound`]; [`Error::Invalid`] for the base role (everyone
+    /// holds it) or an end in the past.
+    pub async fn assign_role(
+        &self,
+        workspace: Uuid,
+        principal: Uuid,
+        role: Uuid,
+        until_ms: Option<i64>,
+        by: Option<Uuid>,
+    ) -> Result<(), Error> {
+        future(until_ms)?;
+        let mut tx = self.pool.begin().await?;
+        if Self::role_in(&mut tx, workspace, role).await? {
+            return Err(Error::Invalid("every member holds the base role".into()));
+        }
+        sqlx::query!(
+            "INSERT INTO access.member_roles (workspace_id, principal_id, role_id, until, granted_by)
+             VALUES ($1, $2, $3, CASE WHEN $4::bigint IS NULL THEN NULL ELSE to_timestamp($4 / 1000.0) END, $5)
+             ON CONFLICT (workspace_id, principal_id, role_id) DO UPDATE
+               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()",
+            workspace,
+            principal,
+            role,
+            until_ms,
+            by
+        )
+        .execute(&mut *tx)
+        .await?;
+        let t = tuple::role_member(&role.to_string(), &principal.to_string()).until(until_ms);
+        self.finish(tx, workspace, &[Change::touch(t)]).await
+    }
+
+    /// `principal` no longer holds `role`.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn unassign_role(
+        &self,
+        workspace: Uuid,
+        principal: Uuid,
+        role: Uuid,
+    ) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let gone = sqlx::query!(
+            "DELETE FROM access.member_roles
+             WHERE workspace_id = $1 AND principal_id = $2 AND role_id = $3",
+            workspace,
+            principal,
+            role
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let changes: Vec<Change> = (gone > 0)
+            .then(|| {
+                Change::delete(tuple::role_member(
+                    &role.to_string(),
+                    &principal.to_string(),
+                ))
+            })
+            .into_iter()
+            .collect();
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// The position of `principal`'s most senior role there (0: the base
+    /// role only), for the role-position rule. The owner is above all.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn highest_position(&self, workspace: Uuid, principal: Uuid) -> Result<i32, Error> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT coalesce(max(r.position), 0) AS "position!"
+               FROM access.member_roles m JOIN access.roles r ON r.id = m.role_id
+               WHERE m.workspace_id = $1 AND m.principal_id = $2
+                 AND (m.until IS NULL OR m.until > now())"#,
+            workspace,
+            principal
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    // ── Who can do what ───────────────────────────────────────────────────
+
+    /// `who` may use `capability` in the workspace (for good, or until
+    /// `until_ms`).
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] for a role of another workspace; [`Error::Invalid`]
+    /// for an end in the past.
+    pub async fn grant(
+        &self,
+        workspace: Uuid,
+        capability: Capability,
+        who: Who,
+        until_ms: Option<i64>,
+        by: Option<Uuid>,
+    ) -> Result<(), Error> {
+        future(until_ms)?;
+        let mut tx = self.pool.begin().await?;
+        Self::subject_in(&mut tx, workspace, who).await?;
+        sqlx::query!(
+            "INSERT INTO access.workspace_grants
+               (workspace_id, capability, subject_kind, subject_id, until, granted_by)
+             VALUES ($1, $2, $3, $4, CASE WHEN $5::bigint IS NULL THEN NULL ELSE to_timestamp($5 / 1000.0) END, $6)
+             ON CONFLICT (workspace_id, capability, subject_kind, subject_id) DO UPDATE
+               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()",
+            workspace,
+            capability.name(),
+            who.kind(),
+            who.id(),
+            until_ms,
+            by
+        )
+        .execute(&mut *tx)
+        .await?;
+        let t = tuple::grant(&workspace.to_string(), capability, &who.subject()).until(until_ms);
+        self.finish(tx, workspace, &[Change::touch(t)]).await
+    }
+
+    /// `who` no longer may use `capability` (directly; a role they hold
+    /// still may).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn revoke(
+        &self,
+        workspace: Uuid,
+        capability: Capability,
+        who: Who,
+    ) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let gone = sqlx::query!(
+            "DELETE FROM access.workspace_grants
+             WHERE workspace_id = $1 AND capability = $2 AND subject_kind = $3 AND subject_id = $4",
+            workspace,
+            capability.name(),
+            who.kind(),
+            who.id()
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let changes: Vec<Change> = (gone > 0)
+            .then(|| {
+                Change::delete(tuple::grant(
+                    &workspace.to_string(),
+                    capability,
+                    &who.subject(),
+                ))
+            })
+            .into_iter()
+            .collect();
+        self.finish(tx, workspace, &changes).await
+    }
+
+    // ── Channel access ────────────────────────────────────────────────────
+
+    /// `who` is a `rule` (viewer, poster, manager) of `channel` (for good,
+    /// or until `until_ms`).
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] for a role of another workspace; [`Error::Invalid`]
+    /// for an end in the past.
+    pub async fn set_access(
+        &self,
+        workspace: Uuid,
+        channel: Uuid,
+        rule: Rule,
+        who: Who,
+        until_ms: Option<i64>,
+        by: Option<Uuid>,
+    ) -> Result<(), Error> {
+        future(until_ms)?;
+        let mut tx = self.pool.begin().await?;
+        Self::subject_in(&mut tx, workspace, who).await?;
+        sqlx::query!(
+            "INSERT INTO access.channel_access
+               (channel_id, workspace_id, rule, subject_kind, subject_id, until, granted_by)
+             VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::bigint IS NULL THEN NULL ELSE to_timestamp($6 / 1000.0) END, $7)
+             ON CONFLICT (channel_id, rule, subject_kind, subject_id) DO UPDATE
+               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()",
+            channel,
+            workspace,
+            rule.name(),
+            who.kind(),
+            who.id(),
+            until_ms,
+            by
+        )
+        .execute(&mut *tx)
+        .await?;
+        let t = tuple::access(&channel.to_string(), rule, &who.subject()).until(until_ms);
+        self.finish(tx, workspace, &[Change::touch(t)]).await
+    }
+
+    /// `who` is no longer a `rule` of `channel`.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn remove_access(
+        &self,
+        workspace: Uuid,
+        channel: Uuid,
+        rule: Rule,
+        who: Who,
+    ) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let gone = sqlx::query!(
+            "DELETE FROM access.channel_access
+             WHERE channel_id = $1 AND workspace_id = $2 AND rule = $3
+               AND subject_kind = $4 AND subject_id = $5",
+            channel,
+            workspace,
+            rule.name(),
+            who.kind(),
+            who.id()
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let changes: Vec<Change> = (gone > 0)
+            .then(|| Change::delete(tuple::access(&channel.to_string(), rule, &who.subject())))
+            .into_iter()
+            .collect();
+        self.finish(tx, workspace, &changes).await
+    }
+
+    // ── Members leaving, bans, timeouts, mutes ────────────────────────────
+
+    async fn forget_person(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        principal: Uuid,
+    ) -> Result<Vec<Change>, Error> {
+        let (ws, p) = (workspace.to_string(), principal.to_string());
+        let mut changes = Vec::new();
+        for role in sqlx::query_scalar!(
+            "DELETE FROM access.member_roles WHERE workspace_id = $1 AND principal_id = $2
+             RETURNING role_id",
+            workspace,
+            principal
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        {
+            changes.push(Change::delete(tuple::role_member(&role.to_string(), &p)));
+        }
+        let person = tuple::Subject::User(p);
+        changes
+            .extend(Self::drop_subject(tx, workspace, &ws, Who::Person(principal), &person).await?);
+        Ok(changes)
+    }
+
+    /// A member left or was kicked: their roles, grants and channel access
+    /// there go. (Their membership itself is directory's, removed in the
+    /// same transaction from 4.1.)
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn forget_member(&self, workspace: Uuid, principal: Uuid) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let changes = Self::forget_person(&mut tx, workspace, principal).await?;
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// Bans `principal`: everything there is taken, until lifted. Their
+    /// roles, grants and channel access go too. Banning again does nothing.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a reason over 512 characters.
+    pub async fn ban(
+        &self,
+        workspace: Uuid,
+        principal: Uuid,
+        why: Option<&str>,
+        by: Uuid,
+    ) -> Result<(), Error> {
+        reason(why)?;
+        let mut tx = self.pool.begin().await?;
+        let banned = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM access.bans
+                WHERE workspace_id = $1 AND principal_id = $2 AND upper_inf(during)) AS "banned!""#,
+            workspace,
+            principal
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if banned {
+            tx.commit().await?;
+            return Ok(());
+        }
+        sqlx::query!(
+            "INSERT INTO access.bans (workspace_id, principal_id, during, reason, banned_by)
+             VALUES ($1, $2, tstzrange(now(), NULL), $3, $4)",
+            workspace,
+            principal,
+            why,
+            by
+        )
+        .execute(&mut *tx)
+        .await?;
+        let mut changes = Self::forget_person(&mut tx, workspace, principal).await?;
+        changes.push(Change::touch(tuple::banned(
+            &workspace.to_string(),
+            &principal.to_string(),
+        )));
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// Lifts the ban (kept in the history).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn lift_ban(&self, workspace: Uuid, principal: Uuid, by: Uuid) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let lifted = sqlx::query!(
+            "UPDATE access.bans SET during = tstzrange(lower(during), now()), lifted_by = $3
+             WHERE workspace_id = $1 AND principal_id = $2 AND upper_inf(during)",
+            workspace,
+            principal,
+            by
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let changes: Vec<Change> = (lifted > 0)
+            .then(|| {
+                Change::delete(tuple::banned(
+                    &workspace.to_string(),
+                    &principal.to_string(),
+                ))
+            })
+            .into_iter()
+            .collect();
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// Times `principal` out in the whole workspace until `until_ms` (look
+    /// and read only), replacing a timeout in force.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for an end in the past or a long reason.
+    pub async fn time_out(
+        &self,
+        workspace: Uuid,
+        principal: Uuid,
+        until_ms: i64,
+        why: Option<&str>,
+        by: Uuid,
+    ) -> Result<(), Error> {
+        future(Some(until_ms))?;
+        reason(why)?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!(
+            "UPDATE access.timeouts SET during = tstzrange(lower(during), now())
+             WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()",
+            workspace,
+            principal
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO access.timeouts (workspace_id, principal_id, during, reason, set_by)
+             VALUES ($1, $2, tstzrange(now(), to_timestamp($3::bigint / 1000.0)), $4, $5)",
+            workspace,
+            principal,
+            until_ms,
+            why,
+            by
+        )
+        .execute(&mut *tx)
+        .await?;
+        let t = tuple::timed_out(&workspace.to_string(), &principal.to_string(), until_ms);
+        self.finish(tx, workspace, &[Change::touch(t)]).await
+    }
+
+    /// Ends `principal`'s timeout now.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn end_time_out(&self, workspace: Uuid, principal: Uuid) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let ended = sqlx::query!(
+            "UPDATE access.timeouts SET during = tstzrange(lower(during), now())
+             WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()",
+            workspace,
+            principal
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let changes: Vec<Change> = (ended > 0)
+            .then(|| {
+                Change::delete(tuple::timed_out(
+                    &workspace.to_string(),
+                    &principal.to_string(),
+                    0,
+                ))
+            })
+            .into_iter()
+            .collect();
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// Mutes `principal` in `channel` until `until_ms` (look and read, no
+    /// posting or reacting), replacing a mute in force.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for an end in the past or a long reason.
+    pub async fn mute(
+        &self,
+        workspace: Uuid,
+        channel: Uuid,
+        principal: Uuid,
+        until_ms: i64,
+        why: Option<&str>,
+        by: Uuid,
+    ) -> Result<(), Error> {
+        future(Some(until_ms))?;
+        reason(why)?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!(
+            "UPDATE access.channel_mutes SET during = tstzrange(lower(during), now())
+             WHERE channel_id = $1 AND principal_id = $2 AND during @> now()",
+            channel,
+            principal
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO access.channel_mutes (channel_id, workspace_id, principal_id, during, reason, set_by)
+             VALUES ($1, $2, $3, tstzrange(now(), to_timestamp($4::bigint / 1000.0)), $5, $6)",
+            channel,
+            workspace,
+            principal,
+            until_ms,
+            why,
+            by
+        )
+        .execute(&mut *tx)
+        .await?;
+        let t = tuple::muted(&channel.to_string(), &principal.to_string(), until_ms);
+        self.finish(tx, workspace, &[Change::touch(t)]).await
+    }
+
+    /// Ends `principal`'s mute in `channel` now.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn unmute(
+        &self,
+        workspace: Uuid,
+        channel: Uuid,
+        principal: Uuid,
+    ) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let ended = sqlx::query!(
+            "UPDATE access.channel_mutes SET during = tstzrange(lower(during), now())
+             WHERE channel_id = $1 AND principal_id = $2 AND during @> now()",
+            channel,
+            principal
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        let changes: Vec<Change> = (ended > 0)
+            .then(|| {
+                Change::delete(tuple::muted(
+                    &channel.to_string(),
+                    &principal.to_string(),
+                    0,
+                ))
+            })
+            .into_iter()
+            .collect();
+        self.finish(tx, workspace, &changes).await
+    }
+
+    // ── Other modules' facts ──────────────────────────────────────────────
+
+    /// Relationships whose truth is another module's (see [`EXTERNAL`]):
+    /// owners and members (directory), channels, threads and DM
+    /// participants (conversation). Those modules call
+    /// [`outbox::record`] in their own transactions; this is the same in a
+    /// transaction of its own (tests, tools, until they exist).
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a relationship access keeps itself.
+    pub async fn write_facts(&self, aggregate: Uuid, changes: &[Change]) -> Result<(), Error> {
+        if let Some(c) = changes
+            .iter()
+            .find(|c| !EXTERNAL.contains(&(c.tuple.resource_type, c.tuple.relation.as_str())))
+        {
+            return Err(Error::Invalid(format!(
+                "{} isn't another module's fact",
+                c.tuple
+            )));
+        }
+        let tx = self.pool.begin().await?;
+        self.finish(tx, aggregate, changes).await
+    }
+}

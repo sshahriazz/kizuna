@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT aggregate_id, applied_seq FROM access.authz_heads\n             WHERE applied_seq < last_seq ORDER BY updated_at LIMIT 64",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "aggregate_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.authz_heads",
+            "name": "aggregate_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "applied_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "access.authz_heads",
+            "name": "applied_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "2e80f984b212c34871e50c154a39a4556ec6448c446d0342b447521c145cbcfa"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(sum(h.last_seq - h.applied_seq), 0)::bigint AS \"pending!\",\n                      (SELECT extract(epoch FROM now() - min(created_at))::bigint\n                       FROM access.authz_outbox) AS oldest_secs\n               FROM access.authz_heads h WHERE h.applied_seq < h.last_seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "oldest_secs",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7937308f32e9f011f6dfc87c4503fcc1ac61079383db204a79d9e7b8a8259455"
+}

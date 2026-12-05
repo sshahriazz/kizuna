@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (extract(epoch FROM last_reconcile_at) * 1000)::bigint AS at_ms,\n                      last_reconcile_fixed\n               FROM access.authz_sync_state",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_reconcile_fixed",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "access.authz_sync_state",
+            "name": "last_reconcile_fixed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      true
+    ]
+  },
+  "hash": "2cab7e91bf4a3add188b55cef215918192f640d28bdf4ca426c8db43edf18a67"
+}

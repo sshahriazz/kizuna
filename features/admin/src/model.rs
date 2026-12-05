@@ -1,6 +1,9 @@
-//! The workspace's administration state (mock, in memory): roles and their
-//! permissions, who has which role, time-outs and bans, channel overwrites
-//! and the audit log. One [`Admin`] entity is shared by every page of
+//! The workspace's administration state (mock, in memory): roles (groups of
+//! people) and what each may do, who has which role, time-outs and bans,
+//! who can see, post in and manage each channel, mutes, and the audit log.
+//! The same model as the server's (Zanzibar-native, slice 2.9; docs/03
+//! §5.3): no allow/deny layers; taking away is a ban, a time-out or a
+//! mute. One [`Admin`] entity is shared by every page of
 //! [`WorkspaceSettings`](crate::WorkspaceSettings), so a ban made in Members
 //! shows in Moderation's bans and in the audit log at once.
 //!
@@ -10,7 +13,7 @@
 use std::collections::HashMap;
 
 use gpui::{Hsla, SharedString};
-use kizuna_client_core::mock;
+use kizuna_client_core::mock::{self, Person};
 use kizuna_ui_kit::Theme;
 
 /// "Now" in the made-up day: 11:20 (as the messages).
@@ -43,31 +46,34 @@ pub fn thousands(n: usize) -> String {
     out
 }
 
-// ── permissions ─────────────────────────────────────────────────────────────
+// ── who can do what ─────────────────────────────────────────────────────────
 
-/// What a role can be allowed to do, in the matrix's order.
-pub const PERMISSIONS: [&str; 12] = [
-    "View channels",
-    "Send messages",
+/// What a role may do in the workspace, in the matrix's order (the
+/// server's capabilities, `contracts/authz` `Capability::ALL`). Seeing and
+/// posting are per channel: [`Level`].
+pub const CAPABILITIES: [&str; 13] = [
+    "Manage workspace",
+    "Manage roles",
+    "Manage channels",
     "Manage messages",
     "Pin messages",
-    "Manage channels",
-    "Manage roles",
+    "Mention everyone",
     "Kick members",
     "Ban members",
     "Time out members",
     "Manage invites",
     "View audit log",
     "Manage integrations",
+    "Manage compliance",
 ];
 
-/// A set of [`PERMISSIONS`], one bit each.
-pub type Perms = u16;
+/// A set of [`CAPABILITIES`], one bit each.
+pub type Caps = u16;
 
-/// Every permission.
-pub const ALL: Perms = (1 << PERMISSIONS.len()) - 1;
+/// Every capability.
+pub const ALL: Caps = (1 << CAPABILITIES.len()) - 1;
 
-const fn perms(list: &[usize]) -> Perms {
+const fn caps(list: &[usize]) -> Caps {
     let mut out = 0;
     let mut i = 0;
     while i < list.len() {
@@ -77,12 +83,10 @@ const fn perms(list: &[usize]) -> Perms {
     out
 }
 
-// Indices into PERMISSIONS.
-const VIEW: usize = 0;
-const SEND: usize = 1;
-const MANAGE_MESSAGES: usize = 2;
-const PIN: usize = 3;
-const MANAGE_CHANNELS: usize = 4;
+// Indices into CAPABILITIES.
+const MANAGE_CHANNELS: usize = 2;
+const MANAGE_MESSAGES: usize = 3;
+const PIN: usize = 4;
 const KICK: usize = 6;
 const BAN: usize = 7;
 const TIME_OUT: usize = 8;
@@ -162,41 +166,35 @@ pub struct Role {
     pub colour: Swatch,
     /// Anyone can @mention it.
     pub mentionable: bool,
-    pub perms: Perms,
+    /// What it may do ([`CAPABILITIES`]).
+    pub caps: Caps,
 }
 
 impl Role {
     #[must_use]
-    pub fn has(&self, perm: usize) -> bool {
-        self.perms & (1 << perm) != 0
+    pub fn has(&self, cap: usize) -> bool {
+        self.caps & (1 << cap) != 0
     }
 
-    /// The owner's role: always first, always everything.
-    #[must_use]
-    pub fn is_owner(&self) -> bool {
-        self.id == "owner"
-    }
-
-    /// Owner and Member (everyone's) can't be deleted.
+    /// Member (the base role: everyone's) can't be deleted.
     #[must_use]
     pub fn deletable(&self) -> bool {
-        self.id != "owner" && self.id != "member"
+        self.id != "member"
     }
 }
 
-fn role(id: &'static str, name: &'static str, colour: Swatch, perms: Perms) -> Role {
+fn role(id: &'static str, name: &'static str, colour: Swatch, caps: Caps) -> Role {
     Role {
         id: id.into(),
         name: name.into(),
         colour,
         mentionable: false,
-        perms,
+        caps,
     }
 }
 
 fn roles() -> Vec<Role> {
     vec![
-        role("owner", "Owner", Swatch::Amber, ALL),
         role("admin", "Admin", Swatch::Red, ALL),
         Role {
             mentionable: true,
@@ -204,7 +202,7 @@ fn roles() -> Vec<Role> {
                 "moderator",
                 "Moderator",
                 Swatch::Green,
-                perms(&[VIEW, SEND, MANAGE_MESSAGES, PIN, KICK, BAN, TIME_OUT, AUDIT]),
+                caps(&[MANAGE_MESSAGES, PIN, KICK, BAN, TIME_OUT, AUDIT]),
             )
         },
         Role {
@@ -213,22 +211,17 @@ fn roles() -> Vec<Role> {
                 "release-manager",
                 "Release manager",
                 Swatch::Teal,
-                perms(&[VIEW, SEND, PIN, MANAGE_CHANNELS, INTEGRATIONS]),
+                caps(&[PIN, MANAGE_CHANNELS, INTEGRATIONS]),
             )
         },
-        role(
-            "member",
-            "Member",
-            Swatch::Default,
-            perms(&[VIEW, SEND, INVITES]),
-        ),
-        role("guest", "Guest", Swatch::Blue, perms(&[VIEW, SEND])),
+        role("member", "Member", Swatch::Default, caps(&[INVITES])),
+        role("guest", "Guest", Swatch::Blue, 0),
     ]
 }
 
 /// The role id of a mock person's role ("Admin" → "admin").
 #[must_use]
-pub fn base_role(person: &mock::Person) -> SharedString {
+pub fn base_role(person: &Person) -> SharedString {
     person.role.to_lowercase().into()
 }
 
@@ -309,115 +302,151 @@ fn bans() -> Vec<Ban> {
     ]
 }
 
-// ── channel overwrites ──────────────────────────────────────────────────────
+// ── channel access ──────────────────────────────────────────────────────────
 
-/// A permission in one channel: allowed, denied, or as the roles say.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tri {
-    Allow,
-    #[default]
-    Inherit,
-    Deny,
+/// What a role or a person may do in one channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// See it and read its history (viewer).
+    See,
+    /// …and post, reply and react (viewer and poster).
+    Post,
+    /// …and change its settings and this list (manager).
+    Manage,
 }
 
-impl Tri {
-    pub const ALL: [Self; 3] = [Self::Allow, Self::Inherit, Self::Deny];
+impl Level {
+    pub const ALL: [Self; 3] = [Self::See, Self::Post, Self::Manage];
 
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Allow => "Allow",
-            Self::Inherit => "Inherit",
-            Self::Deny => "Deny",
+            Self::See => "Can see",
+            Self::Post => "Can post",
+            Self::Manage => "Can manage",
         }
     }
 
     #[must_use]
     pub fn index(self) -> usize {
         match self {
-            Self::Allow => 0,
-            Self::Inherit => 1,
-            Self::Deny => 2,
+            Self::See => 0,
+            Self::Post => 1,
+            Self::Manage => 2,
         }
     }
 }
 
-/// Who an overwrite is for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Target {
-    /// A role id.
-    Role(SharedString),
-    /// A person id.
-    Member(&'static str),
+/// How long an entry lasts: for good, or until a time (sharing on the fly).
+pub const UNTIL: [(&str, Option<u32>); 3] = [
+    ("For good", None),
+    ("1 day", Some(24 * 60)),
+    ("1 week", Some(7 * 24 * 60)),
+];
+
+/// How long a mute lasts.
+pub const MUTES: [(&str, u32); 3] = [("1 hour", 60), ("1 day", 24 * 60), ("1 week", 7 * 24 * 60)];
+
+/// A person's name.
+fn name_of(id: &str) -> &'static str {
+    mock::person_by_id(id).name
 }
 
-impl Target {
-    /// "role:moderator", "member:elena": for menus and selectors.
+/// Who an entry is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Who {
+    /// A role id: whoever holds it.
+    Role(SharedString),
+    /// A person id.
+    Person(&'static str),
+}
+
+impl Who {
+    /// "role:moderator", "person:elena": for menus and selectors.
     #[must_use]
     pub fn key(&self) -> String {
         match self {
             Self::Role(id) => format!("role:{id}"),
-            Self::Member(id) => format!("member:{id}"),
+            Self::Person(id) => format!("person:{id}"),
         }
     }
 }
 
+/// One line of a channel's access.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Overwrite {
-    pub target: Target,
-    pub values: [Tri; PERMISSIONS.len()],
+pub struct Access {
+    pub who: Who,
+    pub level: Level,
+    /// When it ends ("tomorrow 11:20"); `None`: for good.
+    pub until: Option<SharedString>,
 }
 
-impl Overwrite {
-    #[must_use]
-    pub fn new(target: Target) -> Self {
+impl Access {
+    fn new(who: Who, level: Level) -> Self {
         Self {
-            target,
-            values: [Tri::Inherit; PERMISSIONS.len()],
+            who,
+            level,
+            until: None,
         }
     }
 
-    fn with(mut self, perm: usize, value: Tri) -> Self {
-        self.values[perm] = value;
-        self
-    }
-
-    /// How many permissions it changes.
+    /// "Can post", "Can post until tomorrow 11:20".
     #[must_use]
-    pub fn changed(&self) -> usize {
-        self.values.iter().filter(|v| **v != Tri::Inherit).count()
+    pub fn describe(&self) -> String {
+        match &self.until {
+            Some(until) => format!("{} until {until}", self.level.label()),
+            None => self.level.label().to_owned(),
+        }
     }
 }
 
-fn overwrites() -> HashMap<&'static str, Vec<Overwrite>> {
-    let role = |id: &'static str| Overwrite::new(Target::Role(id.into()));
-    HashMap::from([
-        (
-            "announcements",
-            vec![
-                role("member").with(SEND, Tri::Deny),
-                role("admin").with(SEND, Tri::Allow),
-            ],
-        ),
-        ("general", vec![role("guest").with(PIN, Tri::Deny)]),
-        (
-            "deploys",
-            vec![
-                role("member").with(SEND, Tri::Deny),
-                role("release-manager").with(SEND, Tri::Allow),
-            ],
-        ),
-        (
-            "security",
-            vec![
-                role("member").with(VIEW, Tri::Deny),
-                role("guest").with(VIEW, Tri::Deny),
-                Overwrite::new(Target::Member("elena"))
-                    .with(VIEW, Tri::Allow)
-                    .with(MANAGE_MESSAGES, Tri::Allow),
-            ],
-        ),
-    ])
+/// Someone muted in one channel: they still see and read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mute {
+    pub person: &'static str,
+    /// When it ends ("12:20").
+    pub until: SharedString,
+}
+
+/// Every channel's access: public channels list Member (everyone) as able
+/// to post; #announcements and #deploys let everyone see and one role
+/// post; #security is private.
+fn channel_access() -> HashMap<&'static str, Vec<Access>> {
+    let role = |id: &'static str, level| Access::new(Who::Role(id.into()), level);
+    let mut all: HashMap<&'static str, Vec<Access>> = mock::channels()
+        .map(|c| (c.id, vec![role("member", Level::Post)]))
+        .collect();
+    all.insert(
+        "announcements",
+        vec![role("member", Level::See), role("admin", Level::Post)],
+    );
+    all.insert(
+        "deploys",
+        vec![
+            role("member", Level::See),
+            role("release-manager", Level::Post),
+        ],
+    );
+    all.insert(
+        "security",
+        vec![
+            role("admin", Level::Post),
+            role("moderator", Level::Post),
+            role("release-manager", Level::Post),
+            Access::new(Who::Person("elena"), Level::Manage),
+        ],
+    );
+    all
+}
+
+fn mutes() -> HashMap<&'static str, Vec<Mute>> {
+    HashMap::from([(
+        "random",
+        vec![Mute {
+            person: "omar",
+            until: clock(NOW + 40).into(),
+        }],
+    )])
 }
 
 // ── the audit log ───────────────────────────────────────────────────────────
@@ -496,10 +525,10 @@ const LOG: [RawEntry; 40] = [
     ),
     (
         "ada",
-        "Updated channel permissions",
+        "Changed channel access",
         "#announcements",
         "Yesterday 17:45",
-        &[("Member · Send messages", "Inherit", "Deny")],
+        &[("Member", "Can post", "Can see")],
     ),
     (
         "mei",
@@ -594,10 +623,10 @@ const LOG: [RawEntry; 40] = [
     ),
     (
         "elena",
-        "Updated channel permissions",
+        "Removed from channel",
         "#security",
         "1 Dec 10:48",
-        &[("Member · View channels", "Inherit", "Deny")],
+        &[("Member", "Can post", "—")],
     ),
     (
         "elena",
@@ -762,14 +791,21 @@ fn log() -> Vec<Entry> {
 pub struct Admin {
     /// The workspace's name (Overview saves it).
     pub name: SharedString,
-    /// In hierarchy order: Owner first.
+    /// The owner: a person, not a role. They can do everything, and can't
+    /// be kicked, banned or timed out.
+    pub owner: &'static str,
+    /// Everyone in the workspace.
+    pub everyone: Vec<&'static Person>,
+    /// In hierarchy order: the most powerful first.
     pub roles: Vec<Role>,
     /// Each person's roles, where they differ from their mock role.
     assigned: HashMap<&'static str, Vec<SharedString>>,
     standing: HashMap<&'static str, Standing>,
     pub bans: Vec<Ban>,
-    /// Channel id → its overwrites.
-    pub overwrites: HashMap<&'static str, Vec<Overwrite>>,
+    /// Channel id → who can see, post in and manage it.
+    pub access: HashMap<&'static str, Vec<Access>>,
+    /// Channel id → who is muted there.
+    pub mutes: HashMap<&'static str, Vec<Mute>>,
     /// Newest first.
     pub log: Vec<Entry>,
 }
@@ -784,13 +820,17 @@ impl Admin {
     #[must_use]
     pub fn new() -> Self {
         let release: Vec<SharedString> = vec!["member".into(), "release-manager".into()];
+        let ws = &mock::WORKSPACES[0];
         Self {
-            name: mock::WORKSPACES[0].name.into(),
+            name: ws.name.into(),
+            owner: ws.owner,
+            everyone: mock::channel_members("general"),
             roles: roles(),
             assigned: HashMap::from([("mateo", release.clone()), ("lukas", release)]),
             standing: HashMap::new(),
             bans: bans(),
-            overwrites: overwrites(),
+            access: channel_access(),
+            mutes: mutes(),
             log: log(),
         }
     }
@@ -809,7 +849,7 @@ impl Admin {
 
     /// `person`'s roles, in hierarchy order.
     #[must_use]
-    pub fn roles_of(&self, person: &mock::Person) -> Vec<SharedString> {
+    pub fn roles_of(&self, person: &Person) -> Vec<SharedString> {
         let theirs = self
             .assigned
             .get(person.id)
@@ -823,7 +863,7 @@ impl Admin {
     }
 
     /// Gives `person` role `role`, or takes it away.
-    pub fn toggle_role(&mut self, person: &'static mock::Person, role: &str) {
+    pub fn toggle_role(&mut self, person: &'static Person, role: &str) {
         let mut theirs = self.roles_of(person);
         if let Some(at) = theirs.iter().position(|r| r == role) {
             theirs.remove(at);
@@ -848,7 +888,7 @@ impl Admin {
 
     /// How many of `people` have role `id`.
     #[must_use]
-    pub fn count_with(&self, id: &str, people: &[&'static mock::Person]) -> usize {
+    pub fn count_with(&self, id: &str, people: &[&'static Person]) -> usize {
         people
             .iter()
             .filter(|p| self.standing(p.id) != Standing::Removed)
@@ -865,7 +905,7 @@ impl Admin {
     }
 
     /// Times `person` out for `minutes`.
-    pub fn time_out(&mut self, person: &'static mock::Person, minutes: u32, reason: &str) {
+    pub fn time_out(&mut self, person: &'static Person, minutes: u32, reason: &str) {
         let until = timeout_until(minutes);
         self.standing
             .insert(person.id, Standing::TimedOut(until.clone()));
@@ -877,7 +917,7 @@ impl Admin {
     }
 
     /// Ends `person`'s time-out early.
-    pub fn end_time_out(&mut self, person: &'static mock::Person) {
+    pub fn end_time_out(&mut self, person: &'static Person) {
         if let Some(Standing::TimedOut(until)) = self.standing.remove(person.id) {
             self.record(
                 "Removed time-out",
@@ -888,7 +928,7 @@ impl Admin {
     }
 
     /// Kicks `person` out of the workspace.
-    pub fn kick(&mut self, person: &'static mock::Person, reason: &str) {
+    pub fn kick(&mut self, person: &'static Person, reason: &str) {
         self.standing.insert(person.id, Standing::Removed);
         let reason = if reason.is_empty() { "—" } else { reason };
         self.record(
@@ -900,7 +940,7 @@ impl Admin {
 
     /// Bans `person`, deleting their messages from `delete` (one of
     /// [`DELETE_MESSAGES`]).
-    pub fn ban(&mut self, person: &'static mock::Person, reason: &str, delete: &str) {
+    pub fn ban(&mut self, person: &'static Person, reason: &str, delete: &str) {
         self.standing.insert(person.id, Standing::Banned);
         let reason: SharedString = if reason.is_empty() {
             "No reason given".into()
@@ -943,14 +983,14 @@ impl Admin {
         );
     }
 
-    /// Moves role `from` to `to` in the hierarchy (Owner stays first).
-    /// Returns where it ended up.
+    /// Moves role `from` to `to` in the hierarchy. Returns where it ended
+    /// up.
     pub fn move_role(&mut self, from: usize, to: usize) -> usize {
         let last = self.roles.len().saturating_sub(1);
-        if from == 0 || from > last {
+        if from > last {
             return from;
         }
-        let to = to.clamp(1, last);
+        let to = to.min(last);
         if to == from {
             return from;
         }
@@ -965,8 +1005,8 @@ impl Admin {
         to
     }
 
-    /// Deletes role `id` (not Owner or Member): nobody has it any more and
-    /// channels lose its overwrites.
+    /// Deletes role `id` (not Member): nobody has it any more and
+    /// no channel lists it.
     pub fn delete_role(&mut self, id: &str) {
         let Some(at) = self.roles.iter().position(|r| r.id == id) else {
             return;
@@ -978,8 +1018,8 @@ impl Admin {
         for theirs in self.assigned.values_mut() {
             theirs.retain(|r| r != id);
         }
-        for list in self.overwrites.values_mut() {
-            list.retain(|o| o.target != Target::Role(role.id.clone()));
+        for list in self.access.values_mut() {
+            list.retain(|a| a.who != Who::Role(role.id.clone()));
         }
         self.record(
             "Deleted role",
@@ -988,38 +1028,182 @@ impl Admin {
         );
     }
 
-    /// Turns permission `perm` of role `ix` on or off (not the Owner's).
-    pub fn toggle_perm(&mut self, ix: usize, perm: usize) {
+    /// Lets role `ix` use capability `cap`, or stops it.
+    pub fn toggle_capability(&mut self, ix: usize, cap: usize) {
         let Some(role) = self.roles.get_mut(ix) else {
             return;
         };
-        if role.is_owner() || perm >= PERMISSIONS.len() {
+        if cap >= CAPABILITIES.len() {
             return;
         }
-        role.perms ^= 1 << perm;
-        let on = role.has(perm);
+        role.caps ^= 1 << cap;
+        let on = role.has(cap);
         let name = role.name.clone();
         let onoff = |b: bool| if b { "On" } else { "Off" }.to_owned();
         self.record(
             "Updated role",
             name.as_ref(),
-            vec![(PERMISSIONS[perm], onoff(!on), onoff(on))],
+            vec![(CAPABILITIES[cap], onoff(!on), onoff(on))],
         );
     }
 
-    /// The overwrites of channel `id`.
+    /// Channel `id`'s access.
     #[must_use]
-    pub fn overwrites_of(&self, channel: &str) -> &[Overwrite] {
-        self.overwrites.get(channel).map_or(&[], Vec::as_slice)
+    pub fn access_of(&self, channel: &str) -> &[Access] {
+        self.access.get(channel).map_or(&[], Vec::as_slice)
     }
 
-    /// Who an overwrite is for, as shown.
+    /// Private: Member (everyone) can't see it.
     #[must_use]
-    pub fn target_name(&self, target: &Target) -> SharedString {
-        match target {
-            Target::Role(id) => self.role_name(id),
-            Target::Member(id) => mock::person_by_id(id).name.into(),
+    pub fn is_private(&self, channel: &str) -> bool {
+        !self
+            .access_of(channel)
+            .iter()
+            .any(|a| a.who == Who::Role("member".into()))
+    }
+
+    /// Who an entry is for, as shown.
+    #[must_use]
+    pub fn who_name(&self, who: &Who) -> SharedString {
+        match who {
+            Who::Role(id) => self.role_name(id),
+            Who::Person(id) => name_of(id).into(),
         }
+    }
+
+    /// Adds `who` to `channel`: they can post, for good. Returns where.
+    pub fn add_access(&mut self, channel: &'static str, who: Who) -> usize {
+        let name = self.who_name(&who);
+        let list = self.access.entry(channel).or_default();
+        list.push(Access::new(who, Level::Post));
+        let at = list.len() - 1;
+        self.record(
+            "Added to channel",
+            &format!("#{channel}"),
+            vec![(
+                name.to_string(),
+                "—".to_owned(),
+                Level::Post.label().to_owned(),
+            )],
+        );
+        at
+    }
+
+    /// Changes what entry `ix` of `channel` may do.
+    pub fn set_level(&mut self, channel: &str, ix: usize, level: Level) {
+        let Some(a) = self.access.get_mut(channel).and_then(|l| l.get_mut(ix)) else {
+            return;
+        };
+        if a.level == level {
+            return;
+        }
+        let before = a.describe();
+        a.level = level;
+        let (after, who) = (a.describe(), a.who.clone());
+        let name = self.who_name(&who).to_string();
+        self.record(
+            "Changed channel access",
+            &format!("#{channel}"),
+            vec![(name, before, after)],
+        );
+    }
+
+    /// Entry `ix` of `channel` lasts for good, or `minutes` from now.
+    pub fn set_until(&mut self, channel: &str, ix: usize, minutes: Option<u32>) {
+        let Some(a) = self.access.get_mut(channel).and_then(|l| l.get_mut(ix)) else {
+            return;
+        };
+        let until = minutes.map(timeout_until);
+        if a.until == until {
+            return;
+        }
+        let before = a.describe();
+        a.until = until;
+        let (after, who) = (a.describe(), a.who.clone());
+        let name = self.who_name(&who).to_string();
+        self.record(
+            "Changed channel access",
+            &format!("#{channel}"),
+            vec![(name, before, after)],
+        );
+    }
+
+    /// Takes entry `ix` off `channel`.
+    pub fn remove_access(&mut self, channel: &str, ix: usize) {
+        let Some(list) = self.access.get_mut(channel) else {
+            return;
+        };
+        if ix >= list.len() {
+            return;
+        }
+        let gone = list.remove(ix);
+        let name = self.who_name(&gone.who).to_string();
+        self.record(
+            "Removed from channel",
+            &format!("#{channel}"),
+            vec![(name, gone.describe(), "—".to_owned())],
+        );
+    }
+
+    /// Makes person `id` the owner. The old owner keeps their roles.
+    pub fn transfer_ownership(&mut self, id: &'static str) {
+        if id == self.owner {
+            return;
+        }
+        let (before, after) = (name_of(self.owner), name_of(id));
+        self.owner = id;
+        let workspace = self.name.clone();
+        self.record(
+            "Transferred ownership",
+            workspace.as_ref(),
+            vec![("Owner", before.to_owned(), after.to_owned())],
+        );
+    }
+
+    /// Who is muted in `channel`.
+    #[must_use]
+    pub fn mutes_of(&self, channel: &str) -> &[Mute] {
+        self.mutes.get(channel).map_or(&[], Vec::as_slice)
+    }
+
+    /// Mutes person `id` in `channel` for `minutes` (replacing a mute
+    /// there).
+    pub fn mute(&mut self, channel: &'static str, id: &'static str, minutes: u32) {
+        let until = timeout_until(minutes);
+        let list = self.mutes.entry(channel).or_default();
+        list.retain(|m| m.person != id);
+        list.push(Mute {
+            person: id,
+            until: until.clone(),
+        });
+        self.record(
+            "Muted member",
+            name_of(id),
+            vec![
+                ("Channel", "—".to_owned(), format!("#{channel}")),
+                ("Mute", "None".to_owned(), format!("Until {until}")),
+            ],
+        );
+    }
+
+    /// Ends mute `ix` of `channel` now.
+    pub fn unmute(&mut self, channel: &str, ix: usize) {
+        let Some(list) = self.mutes.get_mut(channel) else {
+            return;
+        };
+        if ix >= list.len() {
+            return;
+        }
+        let gone = list.remove(ix);
+        let name = name_of(gone.person);
+        self.record(
+            "Unmuted member",
+            name,
+            vec![
+                ("Channel", format!("#{channel}"), "—".to_owned()),
+                ("Mute", format!("Until {}", gone.until), "None".to_owned()),
+            ],
+        );
     }
 
     /// Adds an entry to the top of the log, by you, now.
@@ -1055,11 +1239,17 @@ mod tests {
         assert_eq!(admin.log.len(), 40);
         for e in &admin.log {
             // Every actor is a mock person.
-            let _ = mock::person_by_id(e.actor);
+            let _ = name_of(e.actor);
             assert!(!e.changes.is_empty(), "{}", e.action);
         }
-        assert_eq!(admin.roles[0].name.as_ref(), "Owner");
-        assert_eq!(admin.roles.len(), 6);
+        assert_eq!(admin.roles[0].name.as_ref(), "Admin");
+        assert_eq!(admin.roles.len(), 5);
+        assert!(
+            admin.roles.iter().all(|r| r.id != "owner"),
+            "the owner is a person"
+        );
+        assert_eq!(admin.owner, "ada");
+        assert_eq!(admin.everyone.len(), 1_284);
         let mateo = mock::person_by_id("mateo");
         assert_eq!(admin.roles_of(mateo), ["release-manager", "member"]);
         assert_eq!(thousands(1_284), "1,284");
@@ -1068,22 +1258,56 @@ mod tests {
     }
 
     #[test]
-    fn the_owner_stays_on_top() {
+    fn roles_move_and_go_and_ownership_moves_on() {
         let mut admin = Admin::new();
-        assert_eq!(admin.move_role(2, 0), 1);
-        assert_eq!(admin.roles[1].id.as_ref(), "moderator");
-        assert_eq!(admin.move_role(0, 3), 0, "the owner doesn't move");
-        admin.toggle_perm(0, 0);
-        assert!(admin.roles[0].has(0), "the owner keeps everything");
-        admin.delete_role("owner");
-        assert_eq!(admin.roles.len(), 6);
+        assert_eq!(admin.move_role(1, 0), 0);
+        assert_eq!(admin.roles[0].id.as_ref(), "moderator");
+        assert_eq!(admin.move_role(0, 9), 4, "clamped to the bottom");
+        admin.delete_role("member");
+        assert_eq!(admin.roles.len(), 5, "the base role stays");
         admin.delete_role("release-manager");
-        assert_eq!(admin.roles.len(), 5);
+        assert_eq!(admin.roles.len(), 4);
         assert!(
             admin
-                .overwrites_of("deploys")
+                .access_of("deploys")
                 .iter()
-                .all(|o| o.target != Target::Role("release-manager".into()))
+                .all(|a| a.who != Who::Role("release-manager".into()))
         );
+        admin.transfer_ownership("mei");
+        assert_eq!(admin.owner, "mei");
+        assert_eq!(admin.log[0].action, "Transferred ownership");
+    }
+
+    #[test]
+    fn channels_say_who_can_see_post_and_manage() {
+        let mut admin = Admin::new();
+        assert!(!admin.is_private("general"));
+        assert!(admin.is_private("security"), "Member isn't on it");
+        assert_eq!(
+            admin.access_of("announcements")[0].describe(),
+            "Can see",
+            "everyone reads; Admin posts"
+        );
+        let at = admin.add_access("security", Who::Person("omar"));
+        admin.set_until("security", at, Some(24 * 60));
+        assert_eq!(
+            admin.access_of("security")[at].describe(),
+            "Can post until tomorrow 11:20"
+        );
+        admin.set_level("security", at, Level::See);
+        assert_eq!(
+            admin.log[0].changes[0].2.as_ref(),
+            "Can see until tomorrow 11:20"
+        );
+        admin.remove_access("security", at);
+        assert_eq!(admin.access_of("security").len(), 4);
+        assert_eq!(admin.log[0].action.as_ref(), "Removed from channel");
+
+        admin.mute("general", "lena", 60);
+        admin.mute("general", "lena", 24 * 60);
+        assert_eq!(admin.mutes_of("general").len(), 1, "a new mute replaces it");
+        admin.unmute("general", 0);
+        assert!(admin.mutes_of("general").is_empty());
+        assert_eq!(admin.log[0].action.as_ref(), "Unmuted member");
     }
 }

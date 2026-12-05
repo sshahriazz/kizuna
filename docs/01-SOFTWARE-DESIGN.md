@@ -119,7 +119,7 @@ Phase numbers refer to §9.
 | | Saved items, reminders, scheduled messages | 7 |
 | **Conversations** | DMs, group DMs, threads, threads inbox | 9 |
 | **Awareness** | Presence, typing, read state, unread and mention badges (unread = new messages, §5.3) | 8 |
-| **Access** | Roles (hierarchy, colour), channel permission overwrites, evaluated by SpiceDB with Postgres as the authority (ADR 028) | 10 |
+| **Access** | Roles as groups (hierarchy, colour), who can do what, channel access (who can see, post, manage), bans, timeouts and mutes; evaluated by SpiceDB with Postgres as the authority (ADR 028, Zanzibar-native) | 10 |
 | | Moderation: ban (permanent until lifted), timeout (the temporary sanction), slow mode, delete others' messages | 10 |
 | **Files** | Upload with progress, malware scan, previews, link unfurls, file browser | 11 |
 | **Search** | Full-text with filters, permission-aware; quick switcher (⌘K) | 12 |
@@ -182,7 +182,8 @@ Phase numbers refer to §9.
 | **Message** | A user-authored entry in a channel, addressed as `(channel_id, message_id)` |
 | **Channel event** | Any ordered change in a channel (message created, edited or deleted, reaction added, pin…), numbered by a dense per-channel `seq` that Postgres assigns in the send transaction (ADR 031) |
 | **Role** | A named permission set with a hierarchy position |
-| **Overwrite** | A per-channel allow/deny of permissions for a role or a member |
+| **Grant** | A capability ("ban members") given to a role or a person, for good or until a time |
+| **Channel access** | Who can see, post in or manage a channel: roles or people, for good or until a time (sharing on the fly) |
 | **Read state** | A user's last-read `seq` per channel plus a mention count. A channel is unread when it has new *messages* since then (§5.3) |
 | **Presence** | Ephemeral online / idle / dnd / offline status, never stored in the system of record |
 | **Grant** | A delegation from a human to an agent: scopes + workspace + expiry |
@@ -195,7 +196,7 @@ Each context is its own crate and Postgres schema. The monolith runs them with o
 |---|---|---|---|---|---|
 | 1 | **Identity** | principals, external identities `(issuer, subject)`, sessions, devices, profiles, the preferences that follow a person to every device (appearance, accessibility, keybindings, layout). Credentials (passkeys, password, TOTP) live in ZITADEL, not here. The username is fixed once chosen; the display name changes freely | `auth.login` (completes the ZITADEL sign-in, opens a kizuna session), `auth.logout`, `session.revoke`, `profile.update`, `prefs.update`, `layout.update`, `people.search` | `UserCreated`, `SessionOpened`, `SessionRevoked`, `ProfileUpdated` | none |
 | 2 | **Directory** | workspaces, memberships (with the person's rail order), invites (links, and personal invites by username) | `workspace.create` (admins only unless the server setting allows everyone), `invite.create`, `invite.members`, `invite.accept` (a signed-in person joins), `member.leave`, `member.kick` | `WorkspaceCreated`, `MemberJoined`, `MemberLeft` | Identity |
-| 3 | **Access** | roles, member-roles, channel overwrites, bans, timeouts, the authz outbox to SpiceDB | `role.*`, `overwrite.set`, `member.ban`, `member.timeout` | `RoleChanged`, `PermissionsChanged`, `MemberBanned` | Directory, Conversation |
+| 3 | **Access** | roles, member-roles, grants, channel access, bans, timeouts, mutes, the authz outbox to SpiceDB | `role.*`, `grant.set`, `channel_access.set`, `member.ban`, `member.timeout`, `member.mute` | `RoleChanged`, `PermissionsChanged`, `MemberBanned` | Directory, Conversation |
 | 4 | **Conversation** | channels, categories, threads, DM participants | `channel.create`, `channel.update`, `channel.archive`, `thread.create`, `dm.open` | `ChannelCreated`, `ChannelUpdated`, `ThreadCreated` | Directory, Access |
 | 5 | **Messaging** | messages, channel events, reactions, pins, edits, saved items, scheduled messages | `message.send`, `message.edit`, `message.delete`, `reaction.add`, `pin.add`, `history.fetch` | `MessageCreated`, `MessageEdited`, `MessageDeleted`, `ReactionAdded` | Conversation, Access |
 | 6 | **Realtime** (Gateway) | connections, subscriptions, presence, typing (all ephemeral) | `hello`, `subscribe`, `presence.set`, `typing.start` | `PresenceUpdated`, `TypingStarted` | everything (fan-out) |
@@ -389,7 +390,7 @@ Every screen has these states: **loading (skeleton) · empty · populated · err
 | **Overlays** | Quick switcher (⌘K) · Search overlay with filters and results in context · Emoji picker · Invite modal · Create channel / category modal · Confirmations |
 | **Notifications** | Inbox (mentions, replies, reactions) · OS notification · DND schedule |
 | **Settings: user** | Profile · Sessions and devices (revoke) · Notifications · Appearance (theme, density, font size) · Accessibility · Keybindings · Privacy (export my data, delete my account, consents) · Security activity |
-| **Settings: workspace** | Overview · Roles (editor, hierarchy drag, permission matrix) · Channel permissions (overwrites) · Members (search, roles, kick/ban/timeout) · Invites · Moderation (slow mode, bans) · Audit log viewer · Retention · Legal holds · eDiscovery export · Integrations · Agents |
+| **Settings: workspace** | Overview · Roles (editor, hierarchy drag, permission matrix) · Channel access (who can see, post, manage; mutes) · Members (search, roles, kick/ban/timeout) · Invites · Moderation (slow mode, bans) · Audit log viewer · Retention · Legal holds · eDiscovery export · Integrations · Agents |
 | **Agents** (Phase 19) | Connect agent · Grant consent screen (scopes, expiry) · Agent activity feed · Pending approvals · Kill switch |
 
 ### 6.4 Keyboard-first
@@ -505,7 +506,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 | Encryption in transit | TLS 1.3 only (rustls) for clients; where WebSocket TLS terminates is decided with the 6.1 measurements (ADR 037). Internal mTLS from the second node (ADR 034); until then NATS and Valkey are reachable only on private networks (ADR 032). HSTS on HTTP | Art. 32 | CC6.7 | §164.312(e)(1) | CEK, IVS |
 | Encryption at rest | Disk encryption, plus application-level AES-256-GCM envelope encryption of user content from the first stored message (slice 6.1). Each DEK is stored **wrapped in Postgres**, written in the transaction that first needs it, so keys and data share one backup; the KEK stays in OpenBao Transit. A history page loads its keys in one query and unwraps them in one Transit batch call (ADR 034) | Art. 32 | CC6.1 | §164.312(a)(2)(iv) | CEK |
 | Crypto-shredding | Data keys per (workspace, author). Erasure destroys the wrapped keys; backups are kept 35 days, so a shredded key outlives its erasure by at most 35 days | Art. 17 | C1.2 | §164.310(d)(2) | DSP, CEK |
-| Access control | Deny by default. **SpiceDB** (Zanzibar) answers permission checks; **Postgres is the authority** and SpiceDB a rebuildable projection fed by an authz outbox. Roles, overwrites, bans, timeouts and agent grants are all in the SpiceDB schema; no Cedar (ADRs 028, 029). Revocations apply locally at commit; SpiceDB unreachable → uncached checks are denied. One runtime DB role; least-privilege per-context roles for human and tool readers (ADR 033) | Art. 25, 32 | CC6.1–6.3 | §164.312(a)(1) | IAM |
+| Access control | Deny by default. **SpiceDB** (Zanzibar) answers permission checks; **Postgres is the authority** and SpiceDB a rebuildable projection fed by an authz outbox. Roles, grants, channel access, bans, timeouts, mutes and agent grants are all in the SpiceDB schema (Zanzibar-native: one fact, one relationship); no Cedar (ADRs 028, 029). Revocations apply locally at commit; SpiceDB unreachable → uncached checks are denied. One runtime DB role; least-privilege per-context roles for human and tool readers (ADR 033) | Art. 25, 32 | CC6.1–6.3 | §164.312(a)(1) | IAM |
 | Authentication | **ZITADEL** (OIDC; the desktop app is a public client with PKCE and a loopback redirect). Passkeys, password and TOTP live in ZITADEL; sign-up is open, workspaces are joined by invite. kizuna issues its own sessions: revocation in < 1 s; a user deactivated in ZITADEL loses access within 10 min. MFA enforced by ZITADEL policy before real data (slice 16.1) | Art. 32 | CC6.1 | §164.312(d) | IAM |
 | Audit logging | Append-only, hash-chained, WORM-anchored audit log. Every authz decision on sensitive actions is logged | Art. 30, 33 | CC7.2 | §164.312(b) | LOG |
 | Integrity | Hash chains, message edit history, signed releases | Art. 5(1)(f) | PI1 | §164.312(c)(1) | DSP |
@@ -526,7 +527,7 @@ Data residency is not part of v1. It comes with a second region (cells, ADR 014)
 | Credential attacks | kizuna stores no credentials: passkeys, passwords and TOTP live in ZITADEL, and MFA is enforced there before real data. Token-bucket rate limits per principal and per IP at the gateway. |
 | Session theft | 256-bit opaque tokens stored hashed. Bound to a device. Kept in the OS keychain. Rotated on privilege change. |
 | Privilege escalation via role edits | Role hierarchy enforced in application code: you cannot edit roles at or above your own. Audit plus admin alert. |
-| Stale permission after a revoke | Kick, ban, role removal and deny overwrites take effect in the local decision cache at commit, before SpiceDB has them; cached decisions are invalidated by SpiceDB Watch; anything uncached is denied while SpiceDB is unreachable. |
+| Stale permission after a revoke | Kick, ban, timeout, mute, role removal and removed grants or access take effect in the local decision cache at commit, before SpiceDB has them; cached decisions are invalidated by SpiceDB Watch; anything uncached is denied while SpiceDB is unreachable. |
 | IDOR on messages and files | Every fetch is checked against channel permissions. Downloads stream through the media service (decrypting on the fly) using short-lived signed tokens scoped to one attachment. Presigned URLs are used only for uploads into quarantine. |
 | Malicious uploads | Content-type sniffing, malware-scan quarantine, previews rendered in a sandboxed worker, no SVG rendering. |
 | SSRF via link unfurl | The unfurl fetcher runs in an isolated egress pool. It denies private IP ranges, has size and time limits, and makes no redirects to internal hosts. |

@@ -51,6 +51,18 @@ turns them into the release's notes (see [docs/RELEASING.md](docs/RELEASING.md))
 - If your account is turned off, you're signed out everywhere within 10
   minutes.
 
+### Changed
+
+- Workspace settings: Channel permissions is now **Channel access**. Share
+  a channel the way you share a document: add roles or people, choose Can
+  see, Can post or Can manage, for good or for a day or a week. A channel
+  is public when Member (everyone) is on its list. To quiet someone in one
+  channel for a while, mute them there. Roles lists the 13 things a role
+  can do ("Who can do what"). Allow and deny overwrites are gone.
+- The workspace owner is a person, not a role: there's no Owner role any
+  more. Members and profiles mark the owner, and Workspace settings →
+  Overview shows who it is, with Transfer ownership (to an admin).
+
 ### Known limitations
 
 - Only the connection, signing in and your sessions are real so far. Conversations and

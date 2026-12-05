@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE access.authz_sync_state\n             SET rebuild_started_at = now(), rebuild_finished_at = NULL, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "cfbf47269ae9d137eb78a5b338c7f9f92a7889bf39e58d9a6f8ba710a859e60a"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(max(r.position), 0) AS \"position!\"\n               FROM access.member_roles m JOIN access.roles r ON r.id = m.role_id\n               WHERE m.workspace_id = $1 AND m.principal_id = $2\n                 AND (m.until IS NULL OR m.until > now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "50e2efbfb870eb20e288f18eafe2108d444daa5bbbd30742827a8f95f88c1690"
+}

@@ -5,7 +5,8 @@
 
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::avatar;
@@ -192,7 +193,10 @@ impl Render for FullProfile {
                                                         text::secondary,
                                                         &theme,
                                                     ))
-                                                    .child(badge::label(p.role, &theme)),
+                                                    .child(badge::label(p.role, &theme))
+                                                    .when(p.is_owner(), |d| {
+                                                        d.child(badge::label("Owner", &theme))
+                                                    }),
                                             ),
                                     )
                                     .children(status_line("profile-status-text", p, &theme, cx))

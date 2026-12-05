@@ -53,9 +53,8 @@ Window "Kizuna"
     TextInput "Find a member" · focusable
       TextRun ""
     List "Members, 14" · focusable
-      Heading "Owner, 1" · level 3
-      ListItem "Ada Okafor, online, you, 🎧 Heads down on the shell" · selected
-      Heading "Admins, 2" · level 3
+      Heading "Admins, 3" · level 3
+      ListItem "Ada Okafor, online, you, owner, 🎧 Heads down on the shell" · selected
       ListItem "Elena Petrova, online"
       ListItem "Mei Chen, online"
       Heading "Moderators, 2" · level 3
@@ -66,6 +65,7 @@ Window "Kizuna"
       ListItem "Lukas Becker, online"
       ListItem "Sofia Rossi, idle"
       ListItem "Mateo Silva, do not disturb"
+      ListItem "Aiko Tanaka, offline"
   Status "Connected, round trip 12 ms. All changes synced."
     Label "Connected"
     Label "12 ms"

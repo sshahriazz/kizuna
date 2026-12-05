@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM access.member_roles\n             WHERE workspace_id = $1 AND principal_id = $2 AND role_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "71868eca8d2b381bb5dc04d89e32d14d1c171c1cf0edcb10cd195b1b456cde88"
+}

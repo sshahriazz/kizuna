@@ -166,15 +166,18 @@ impl Probe for Postgres {
             let detail = check_pg_version(&row.num, &row.version, self.min_major)?;
             // The schema is part of the database being ready: `kizuna
             // migrate` applies it (the serving role can't).
-            let pending = kizuna_module_identity::pending_migrations(&self.pool)
+            let identity = kizuna_module_identity::pending_migrations(&self.pool)
                 .await
                 .map_err(reason)?;
-            if pending.is_empty() {
+            let access = kizuna_module_access::pending_migrations(&self.pool)
+                .await
+                .map_err(reason)?;
+            if identity.is_empty() && access.is_empty() {
                 Ok(detail)
             } else {
                 Err(format!(
-                    "{detail}: {} migration(s) pending (identity {pending:?}); run `kizuna migrate`",
-                    pending.len()
+                    "{detail}: {} migration(s) pending (identity {identity:?}, access {access:?}); run `kizuna migrate`",
+                    identity.len() + access.len()
                 ))
             }
         })
@@ -493,26 +496,12 @@ fn check_discovery(discovery: &serde_json::Value, issuer: &str) -> Result<String
 
 // ── SpiceDB (permissions, ADR 028) ─────────────────────────────────────────
 
-/// Reads the schema with the preshared key: SpiceDB is up *and* takes our
-/// key. Optional until permission checks use it (slice 2.9), which fail
-/// closed on their own.
+/// Reads the schema with the preshared key: SpiceDB is up, takes our key,
+/// and has this build's schema (`kizuna migrate` loads it). Not required
+/// for readiness: permission checks fail closed on their own (slice 2.9).
 pub struct SpiceDb {
-    channel: tonic::transport::Channel,
-    authorization: tonic::metadata::AsciiMetadataValue,
+    schema: kizuna_contract_authz::SchemaClient,
 }
-
-/// `authzed.api.v1.ReadSchemaRequest` (empty) and the part of its response
-/// the probe reads; slice 2.9 generates the whole API from `authzed/api`.
-#[derive(Clone, PartialEq, prost::Message)]
-struct ReadSchemaRequest {}
-
-#[derive(Clone, PartialEq, prost::Message)]
-struct ReadSchemaResponse {
-    #[prost(string, tag = "1")]
-    schema_text: String,
-}
-
-const READ_SCHEMA: &str = "/authzed.api.v1.SchemaService/ReadSchema";
 
 impl SpiceDb {
     /// Connects lazily: building it never waits for SpiceDB.
@@ -526,12 +515,11 @@ impl SpiceDb {
                 .tls_config(tonic::transport::ClientTlsConfig::new().with_webpki_roots())
                 .context("[spicedb] TLS")?;
         }
-        let authorization = format!("Bearer {}", cfg.preshared_key.expose())
-            .parse()
-            .context("[spicedb] the preshared key must be printable ASCII")?;
+        let bearer = kizuna_contract_authz::Bearer::new(cfg.preshared_key.expose())
+            .map_err(anyhow::Error::msg)
+            .context("[spicedb] preshared key")?;
         Ok(Self {
-            channel: endpoint.connect_lazy(),
-            authorization,
+            schema: kizuna_contract_authz::Clients::new(endpoint.connect_lazy(), bearer).schema,
         })
     }
 }
@@ -545,18 +533,10 @@ impl Probe for SpiceDb {
     }
     fn check(&self) -> CheckFuture<'_> {
         Box::pin(async move {
-            let mut grpc = tonic::client::Grpc::new(self.channel.clone());
-            grpc.ready().await.map_err(reason)?;
-            let mut request = tonic::Request::new(ReadSchemaRequest {});
-            request
-                .metadata_mut()
-                .insert("authorization", self.authorization.clone());
-            let answer = grpc
-                .unary(
-                    request,
-                    tonic::codegen::http::uri::PathAndQuery::from_static(READ_SCHEMA),
-                    tonic_prost::ProstCodec::<ReadSchemaRequest, ReadSchemaResponse>::default(),
-                )
+            let answer = self
+                .schema
+                .clone()
+                .read_schema(kizuna_contract_authz::spicedb::ReadSchemaRequest {})
                 .await;
             schema_detail(answer.map(|r| r.into_inner().schema_text))
         })
@@ -567,14 +547,22 @@ fn schema_detail(answer: Result<String, tonic::Status>) -> Result<String, String
     use tonic::Code;
     match answer {
         Ok(schema) => {
-            let definitions = schema
-                .lines()
-                .filter(|l| l.trim_start().starts_with("definition "))
-                .count();
-            Ok(format!("schema: {definitions} definition(s)"))
+            let theirs = kizuna_contract_authz::shape(&schema);
+            let ours = kizuna_contract_authz::shape(kizuna_contract_authz::SCHEMA);
+            let definitions = ours.iter().filter(|n| !n.contains('/')).count();
+            if theirs == ours {
+                Ok(format!("schema current ({definitions} definitions)"))
+            } else {
+                let missing = ours.difference(&theirs).count();
+                let extra = theirs.difference(&ours).count();
+                Err(format!(
+                    "schema differs from this build ({missing} missing, {extra} extra); run `kizuna migrate`"
+                ))
+            }
         }
-        // Up and authenticated; the schema arrives with slice 2.9.
-        Err(status) if status.code() == Code::NotFound => Ok("no schema yet".to_owned()),
+        Err(status) if status.code() == Code::NotFound => {
+            Err("no schema; run `kizuna migrate`".to_owned())
+        }
         Err(status)
             if matches!(
                 status.code(),
@@ -791,14 +779,20 @@ mod tests {
 
     #[test]
     fn spicedb_answers_map_to_details() {
-        let schema = "definition user {}\n\n/** a channel */\ndefinition channel {\n relation member: user\n}";
         assert_eq!(
-            schema_detail(Ok(schema.to_owned())).unwrap(),
-            "schema: 2 definition(s)"
+            schema_detail(Ok(kizuna_contract_authz::SCHEMA.to_owned())).unwrap(),
+            "schema current (4 definitions)"
         );
+        let old = "definition user {}\n\n/** a channel */\ndefinition channel {\n relation member: user\n}";
+        let differs = schema_detail(Ok(old.to_owned())).unwrap_err();
+        assert!(
+            differs.starts_with("schema differs from this build"),
+            "{differs}"
+        );
+        assert!(differs.ends_with("run `kizuna migrate`"), "{differs}");
         assert_eq!(
-            schema_detail(Err(tonic::Status::not_found("No schema has been defined"))).unwrap(),
-            "no schema yet"
+            schema_detail(Err(tonic::Status::not_found("No schema has been defined"))).unwrap_err(),
+            "no schema; run `kizuna migrate`"
         );
         assert_eq!(
             schema_detail(Err(tonic::Status::unauthenticated("invalid preshared key")))

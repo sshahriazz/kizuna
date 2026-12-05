@@ -8,7 +8,7 @@ use kizuna_client_core::mock;
 use kizuna_ui_kit::focus;
 
 use super::*;
-use crate::model::{PERMISSIONS, Standing, Tri};
+use crate::model::{CAPABILITIES, Level, Standing, timeout_until};
 
 fn focused(cx: &mut VisualTestContext) -> String {
     cx.update(|window, cx| focus::focused_name(window, cx))
@@ -183,6 +183,19 @@ fn the_overview_saves_its_changes(cx: &mut TestAppContext) {
     let top = admin(&view, cx, |a| a.log[0].clone());
     assert_eq!(top.action.as_ref(), "Updated workspace");
     assert_eq!(top.changes.len(), 2, "name and default channel");
+
+    // The owner is a person: hand the workspace to another admin (asks
+    // first).
+    assert_eq!(admin(&view, cx, |a| a.owner), "ada");
+    tab_to(cx, "button:Transfer ownership: Transfer ownership");
+    press(cx, "enter");
+    press(cx, "enter");
+    assert_eq!(focused(cx), "button:Cancel");
+    tab(cx);
+    press(cx, "enter");
+    assert_eq!(admin(&view, cx, |a| a.owner), "mei");
+    let top = admin(&view, cx, |a| a.log[0].clone());
+    assert_eq!(top.action.as_ref(), "Transferred ownership");
 }
 
 #[gpui::test]
@@ -191,11 +204,11 @@ fn roles_reorder_edit_and_toggle_permissions(cx: &mut TestAppContext) {
     show(&view, "admin.roles", cx);
     let roles = view.read_with(cx, |v, _| v.roles().clone());
     assert_eq!(focused(cx), "list:Roles");
-    assert_eq!(roles.read_with(cx, |r, _| r.active()), 1, "Admin");
+    assert_eq!(roles.read_with(cx, |r, _| r.active()), 0, "Admin");
 
-    // ↓ chooses Moderator; ⌥⇧↑ moves it above Admin, but never above Owner.
+    // ↓ chooses Moderator; ⌥⇧↑ moves it above Admin, and no further.
     key(cx, "down");
-    assert_eq!(roles.read_with(cx, |r, _| r.active()), 2);
+    assert_eq!(roles.read_with(cx, |r, _| r.active()), 1);
     key(cx, "alt-shift-up");
     let order = |cx: &mut VisualTestContext| {
         roles.read_with(cx, |r, cx| {
@@ -205,63 +218,60 @@ fn roles_reorder_edit_and_toggle_permissions(cx: &mut TestAppContext) {
                 .collect::<Vec<_>>()
         })
     };
-    assert_eq!(order(cx)[..3], ["Owner", "Moderator", "Admin"]);
-    assert_eq!(roles.read_with(cx, |r, _| r.active()), 1);
+    assert_eq!(order(cx)[..2], ["Moderator", "Admin"]);
+    assert_eq!(roles.read_with(cx, |r, _| r.active()), 0);
     key(cx, "alt-shift-up");
-    assert_eq!(
-        order(cx)[..3],
-        ["Owner", "Moderator", "Admin"],
-        "Owner stays on top"
+    assert_eq!(order(cx)[..2], ["Moderator", "Admin"], "already on top");
+    key(cx, "alt-shift-down");
+    assert_eq!(order(cx)[..2], ["Admin", "Moderator"]);
+    assert!(
+        !order(cx).iter().any(|r| r == "Owner"),
+        "the owner is a person"
     );
-    key(cx, "alt-shift-down");
-    assert_eq!(order(cx)[..3], ["Owner", "Admin", "Moderator"]);
-    key(cx, "home");
-    key(cx, "alt-shift-down");
-    assert_eq!(order(cx)[0], "Owner", "Owner doesn't move");
 
     // The editor: name, colour (← →), mention switch.
     key(cx, "end");
     key(cx, "up");
     key(cx, "up");
-    assert_eq!(order(cx)[3], "Release manager");
-    assert_eq!(roles.read_with(cx, |r, _| r.active()), 3);
+    assert_eq!(order(cx)[2], "Release manager");
+    assert_eq!(roles.read_with(cx, |r, _| r.active()), 2);
     tab(cx);
     assert_eq!(focused(cx), "field:Role name");
     key(cx, "end");
     type_in(cx, "s");
-    assert_eq!(order(cx)[3], "Release managers");
+    assert_eq!(order(cx)[2], "Release managers");
     tab(cx);
     assert_eq!(focused(cx), "option:Teal");
     key(cx, "right");
     assert_eq!(focused(cx), "option:Blue");
     assert_eq!(
-        admin(&view, cx, |a| a.roles[3].colour),
+        admin(&view, cx, |a| a.roles[2].colour),
         crate::model::Swatch::Blue
     );
     tab(cx);
     assert_eq!(focused(cx), "switch:Anyone can mention this role");
     press(cx, "space");
-    assert!(!admin(&view, cx, |a| a.roles[3].mentionable));
+    assert!(!admin(&view, cx, |a| a.roles[2].mentionable));
 
     // The matrix: one tab stop, arrows, Space.
     tab(cx);
     assert_eq!(focused(cx), "button:Delete role");
     tab(cx);
-    assert_eq!(focused(cx), "grid:Permissions");
+    assert_eq!(focused(cx), "grid:Who can do what");
     assert_eq!(roles.read_with(cx, |r, _| r.cell()), (0, 0));
     key(cx, "right");
     key(cx, "down");
     key(cx, "down");
     assert_eq!(roles.read_with(cx, |r, _| r.cell()), (2, 1));
-    assert_eq!(PERMISSIONS[2], "Manage messages");
-    assert!(admin(&view, cx, |a| a.roles[1].has(2)), "Admin can");
+    assert_eq!(CAPABILITIES[2], "Manage channels");
+    assert!(!admin(&view, cx, |a| a.roles[1].has(2)), "Moderator can't");
     press(cx, "space");
-    assert!(!admin(&view, cx, |a| a.roles[1].has(2)), "not any more");
+    assert!(admin(&view, cx, |a| a.roles[1].has(2)), "now it can");
     key(cx, "left");
     press(cx, "space");
     assert!(
-        admin(&view, cx, |a| a.roles[0].has(2)),
-        "Owner is always on"
+        !admin(&view, cx, |a| a.roles[0].has(2)),
+        "Admin is a role like any other"
     );
     key(cx, "left");
     assert_eq!(
@@ -279,57 +289,97 @@ fn roles_reorder_edit_and_toggle_permissions(cx: &mut TestAppContext) {
     tab(cx);
     press(cx, "enter");
     assert!(!roles.read_with(cx, |r, _| r.dialog_open()));
-    assert_eq!(admin(&view, cx, |a| a.roles.len()), 5);
+    assert_eq!(admin(&view, cx, |a| a.roles.len()), 4);
     assert!(!order(cx).iter().any(|r| r.starts_with("Release")));
 }
 
 #[gpui::test]
-fn channel_overwrites_take_three_ways(cx: &mut TestAppContext) {
+fn channels_are_shared_with_roles_and_people(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    show(&view, "admin.channel-permissions", cx);
+    show(&view, "admin.channel-access", cx);
     assert_eq!(focused(cx), "button:Channel: #security");
     tab(cx);
-    assert_eq!(focused(cx), "list:Overwrites");
-    let channel = |view: &Entity<WorkspaceSettings>, cx: &mut VisualTestContext| {
-        admin(view, cx, |a| a.overwrites_of("security").to_vec())
+    assert_eq!(focused(cx), "list:People and roles");
+    let access = |view: &Entity<WorkspaceSettings>, cx: &mut VisualTestContext| {
+        admin(view, cx, |a| a.access_of("security").to_vec())
     };
-    assert_eq!(channel(&view, cx).len(), 3);
+    let private = |view: &Entity<WorkspaceSettings>, cx: &mut VisualTestContext| {
+        admin(view, cx, |a| a.is_private("security"))
+    };
+    assert_eq!(access(&view, cx).len(), 4);
+    assert!(private(&view, cx), "Member isn't on its list");
     key(cx, "down");
     tab(cx);
-    assert_eq!(focused(cx), "button:Add overwrite: Add overwrite");
+    assert_eq!(
+        focused(cx),
+        "button:Add people or roles: Add people or roles"
+    );
     tab(cx);
-    assert_eq!(focused(cx), "button:Remove overwrite");
+    assert_eq!(focused(cx), "button:Remove");
     tab(cx);
-    // Guest: View channels is denied.
-    assert_eq!(focused(cx), "option:View channels: Deny");
+    // Moderator can post.
+    assert_eq!(focused(cx), "option:Access: Can post");
     key(cx, "right");
-    assert_eq!(focused(cx), "option:View channels: Allow", "wraps round");
-    assert_eq!(channel(&view, cx)[1].values[0], Tri::Allow);
+    assert_eq!(focused(cx), "option:Access: Can manage");
+    assert_eq!(access(&view, cx)[1].level, Level::Manage);
     key(cx, "right");
-    assert_eq!(channel(&view, cx)[1].values[0], Tri::Inherit);
+    assert_eq!(focused(cx), "option:Access: Can see", "wraps round");
+    assert_eq!(access(&view, cx)[1].level, Level::See);
     tab(cx);
-    assert_eq!(focused(cx), "option:Send messages: Inherit");
-    key(cx, "left");
-    assert_eq!(channel(&view, cx)[1].values[1], Tri::Allow);
+    assert_eq!(focused(cx), "option:For how long: For good");
+    key(cx, "right");
+    assert_eq!(focused(cx), "option:For how long: 1 day");
+    assert_eq!(access(&view, cx)[1].until, Some(timeout_until(24 * 60)));
+    assert_eq!(
+        access(&view, cx)[1].describe(),
+        format!("Can see until {}", timeout_until(24 * 60))
+    );
 
-    // Add an overwrite for a role, from the menu.
-    tab_to(cx, "button:Add overwrite: Add overwrite");
+    // Share it with everyone (the base role, first in the menu): public.
+    tab_to(cx, "button:Add people or roles: Add people or roles");
     press(cx, "enter");
     press(cx, "enter");
-    let names: Vec<_> = channel(&view, cx)
+    let names: Vec<_> = access(&view, cx)
         .iter()
-        .map(|o| admin(&view, cx, |a| a.target_name(&o.target).to_string()))
+        .map(|a| admin(&view, cx, |ad| ad.who_name(&a.who).to_string()))
         .collect();
-    assert_eq!(names, ["Member", "Guest", "Elena Petrova", "Admin"]);
-    assert_eq!(focused(cx), "list:Overwrites");
+    assert_eq!(
+        names,
+        [
+            "Admin",
+            "Moderator",
+            "Release manager",
+            "Elena Petrova",
+            "Member"
+        ]
+    );
+    assert_eq!(access(&view, cx)[4].level, Level::Post);
+    assert!(!private(&view, cx));
+    assert_eq!(focused(cx), "list:People and roles");
 
-    // And remove it again (asks first).
-    tab_to(cx, "button:Remove overwrite");
+    // And take it off again (asks first): private.
+    tab_to(cx, "button:Remove");
     press(cx, "enter");
     assert_eq!(focused(cx), "button:Cancel");
     tab(cx);
     press(cx, "enter");
-    assert_eq!(channel(&view, cx).len(), 3);
+    assert_eq!(access(&view, cx).len(), 4);
+    assert!(private(&view, cx));
+
+    // Mute someone for a day, then unmute them.
+    tab_to(cx, "option:Mute for: 1 hour");
+    key(cx, "right");
+    assert_eq!(focused(cx), "option:Mute for: 1 day");
+    tab_to(cx, "button:Mute someone: Mute someone");
+    press(cx, "enter");
+    press(cx, "enter");
+    let mutes = admin(&view, cx, |a| a.mutes_of("security").to_vec());
+    assert_eq!(mutes.len(), 1);
+    assert_eq!(mutes[0].until, timeout_until(24 * 60));
+    assert_eq!(focused(cx), "list:Muted");
+    tab_to(cx, "button:Unmute");
+    press(cx, "enter");
+    assert!(admin(&view, cx, |a| a.mutes_of("security").is_empty()));
 }
 
 #[gpui::test]
@@ -349,7 +399,6 @@ fn members_get_roles_time_outs_and_bans(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), "button:Roles: Roles");
     press(cx, "enter");
     assert!(members.read_with(cx, |m, _| m.menu_open()));
-    key(cx, "down");
     key(cx, "down");
     press(cx, "enter");
     let mei = mock::person_by_id("mei");

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE access.timeouts SET during = tstzrange(lower(during), now())\n             WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96accc175939e8320093c7263640592fc05c7a87eeca6582b0e4582147f8aedf"
+}

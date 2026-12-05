@@ -1,5 +1,7 @@
 //! Roles (§6.3 "Settings: workspace"): the hierarchy, the chosen role's
-//! editor and the permission matrix.
+//! editor and the permission matrix ("who can do what"). Roles are groups
+//! of people (slice 2.9, Zanzibar-native); who can see and post in a
+//! channel is that channel's access ([`crate::ChannelAccess`]).
 //!
 //! - **Hierarchy.** Roles from most to least powerful; a role manages the
 //!   ones below it. Drag a row to move it, or ⌥⇧↑ / ⌥⇧↓ on the focused one.
@@ -7,8 +9,8 @@
 //! - **Editor.** The chosen role's name, colour (named swatches), whether
 //!   anyone can mention it, and Delete (asks first; Owner and Member can't
 //!   be deleted).
-//! - **Permission matrix.** Permissions down, roles across, a checkbox in
-//!   each cell. The grid is one tab stop: arrows move a cell cursor, Space
+//! - **Permission matrix.** What a role may do ([`CAPABILITIES`]) down,
+//!   roles across, a checkbox in each cell. The grid is one tab stop: arrows move a cell cursor, Space
 //!   (or Enter) toggles. Owner's column is always on.
 //!
 //! Keys: the list (↑ ↓ choose, ⌥⇧↑ ⌥⇧↓ move), name, colour (← →),
@@ -29,7 +31,7 @@ use kizuna_ui_kit::choice::check_cell;
 use kizuna_ui_kit::choice::switch;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::heading;
-use kizuna_ui_kit::icon::{self, Icon};
+use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::layout::{columns, page_body};
 use kizuna_ui_kit::list_item::list_item;
 use kizuna_ui_kit::overlay::{Dialog, Slot};
@@ -42,7 +44,7 @@ use kizuna_ui_kit::{
     TextEditorEvent, Theme, TypographyExt, form, typography,
 };
 
-use crate::model::{Admin, PERMISSIONS, Swatch, thousands};
+use crate::model::{Admin, CAPABILITIES, Swatch, thousands};
 use crate::ui::{self, Ask};
 use crate::{CellDown, CellLeft, CellRight, CellUp, GRID, MoveRoleDown, MoveRoleUp};
 
@@ -72,7 +74,7 @@ pub struct Roles {
     mention: FocusHandle,
     delete: FocusHandle,
     grid: FocusHandle,
-    /// The matrix's cursor: (permission, role).
+    /// The matrix's cursor: (capability, role).
     cell: (usize, usize),
     dialog: Slot<Dialog>,
     scroll: ScrollHandle,
@@ -94,11 +96,12 @@ impl Roles {
                 v.rename(cx);
             }
         });
+        let people = admin.read(cx).everyone.clone();
         let observed = cx.observe(&admin, |_, _, cx| cx.notify());
         let list = cx.focus_handle().tab_stop(true);
         focus::name(&list, "list:Roles", cx);
         let grid = cx.focus_handle().tab_stop(true);
-        focus::name(&grid, "grid:Permissions", cx);
+        focus::name(&grid, "grid:Who can do what", cx);
         let mut view = Self {
             admin,
             active: 0,
@@ -115,10 +118,10 @@ impl Roles {
             cell: (0, 0),
             dialog: Slot::default(),
             scroll: ScrollHandle::new(),
-            people: mock::channel_members("general"),
+            people,
             _subscriptions: vec![renamed, observed],
         };
-        view.choose(1, window, cx);
+        view.choose(0, window, cx);
         view
     }
 
@@ -139,7 +142,7 @@ impl Roles {
         self.active
     }
 
-    /// The matrix's cursor: (permission, role).
+    /// The matrix's cursor: (capability, role).
     #[must_use]
     pub fn cell(&self) -> (usize, usize) {
         self.cell
@@ -151,13 +154,12 @@ impl Roles {
     }
 
     /// Chooses role `ix`: the editor shows it.
-    pub fn choose(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn choose(&mut self, ix: usize, _window: &mut Window, cx: &mut Context<Self>) {
         let len = self.admin.read(cx).roles.len();
         self.active = ix.min(len.saturating_sub(1));
         let Some(role) = self.admin.read(cx).roles.get(self.active).cloned() else {
             return;
         };
-        let owner = role.is_owner();
         self.name.update(cx, |f, cx| {
             if f.editor().plain_text() != role.name.as_ref() {
                 f.update_editor(cx, |e| {
@@ -165,7 +167,6 @@ impl Roles {
                     e.insert_text(&role.name);
                 });
             }
-            f.set_disabled(owner, window, cx);
         });
         self.swatches.select(role.colour.index());
         cx.notify();
@@ -177,7 +178,6 @@ impl Roles {
         self.admin.update(cx, |a, cx| {
             if let Some(role) = a.roles.get_mut(active)
                 && !text.is_empty()
-                && !role.is_owner()
                 && role.name.as_ref() != text
             {
                 role.name = text.into();
@@ -228,8 +228,7 @@ impl Roles {
         });
     }
 
-    /// Moves role `from` to `to` (Owner stays on top); the chosen role
-    /// follows it.
+    /// Moves role `from` to `to`; the chosen role follows it.
     pub fn move_role(
         &mut self,
         from: usize,
@@ -262,7 +261,7 @@ impl Roles {
         let ask = Ask::new(
             format!("Delete the {} role?", role.name),
             format!(
-                "{who} its permissions, and channels drop its overwrites. This can't be undone."
+                "{who} what it lets them do, and channels drop it from their access. This can't be undone."
             ),
             "Delete role",
         );
@@ -290,17 +289,17 @@ impl Roles {
         let cols = self.admin.read(cx).roles.len();
         let (r, c) = self.cell;
         self.cell = (
-            r.saturating_add_signed(dr).min(PERMISSIONS.len() - 1),
+            r.saturating_add_signed(dr).min(CAPABILITIES.len() - 1),
             c.saturating_add_signed(dc).min(cols.saturating_sub(1)),
         );
         cx.notify();
     }
 
-    /// Toggles the cell under the cursor (not in Owner's column).
+    /// Toggles the cell under the cursor.
     pub fn toggle_cell(&mut self, cx: &mut Context<Self>) {
-        let (perm, role) = self.cell;
+        let (cap, role) = self.cell;
         self.admin.update(cx, |a, cx| {
-            a.toggle_perm(role, perm);
+            a.toggle_capability(role, cap);
             cx.notify();
         });
     }
@@ -319,7 +318,6 @@ impl Roles {
             .enumerate()
             .map(|(i, r)| {
                 let active = i == self.active;
-                let owner = r.is_owner();
                 let n = counts.get(&r.id).copied().unwrap_or(0);
                 let members = if n == 1 {
                     "1 member".to_owned()
@@ -336,15 +334,13 @@ impl Roles {
                 .current(active)
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(len)
-                .when(!owner, |d| {
-                    d.on_drag(
-                        DraggedRole {
-                            from: i,
-                            name: r.name.clone(),
-                        },
-                        |dragged, _, _, cx| cx.new(|_| dragged.clone()),
-                    )
-                })
+                .on_drag(
+                    DraggedRole {
+                        from: i,
+                        name: r.name.clone(),
+                    },
+                    |dragged, _, _, cx| cx.new(|_| dragged.clone()),
+                )
                 // The drop line: where the dragged role lands.
                 .drag_over::<DraggedRole>(move |style, _, _, _| {
                     style.border_t_2().border_color(c.accent_solid)
@@ -358,10 +354,9 @@ impl Roles {
                         w.focus(&v.list, cx);
                     }
                 }))
-                .child(text::muted(if owner { "" } else { "⠿" }, theme).w(px(12.0)))
+                .child(text::muted("⠿", theme).w(px(12.0)))
                 .child(badge::dot(r.colour.color(theme), 10.0))
                 .child(div().flex_1().min_w_0().truncate().child(r.name.clone()))
-                .when(owner, |d| d.child(icon::icon(Icon::Lock, c.text_muted)))
                 .child(text::muted(members, theme))
             })
             .collect();
@@ -381,7 +376,7 @@ impl Roles {
             .on_action(cx.listener(|v, _: &SelectLast, w, cx| v.choose(usize::MAX, w, cx)))
             .on_action(cx.listener(|v, _: &MoveRoleUp, w, cx| {
                 let at = v.active;
-                if at > 1 {
+                if at > 0 {
                     v.move_role(at, at - 1, w, cx);
                 }
             }))
@@ -424,12 +419,10 @@ impl Roles {
             cx,
         );
         let deletable = role.deletable();
-        let why = if role.is_owner() {
-            "The Owner role can't be renamed or deleted; it always has every permission."
-        } else if role.id == "member" {
+        let why = if role.id == "member" {
             "Everyone has Member, so it can't be deleted."
         } else {
-            "People who have it lose its permissions."
+            "People who have it lose what it lets them do."
         };
         card::panel(theme)
             .gap(px(space::S4))
@@ -510,7 +503,7 @@ impl Roles {
                     .child(badge::dot(r.colour.color(theme), 8.0))
                     .child(text::caption(r.name.clone(), theme).w_full().text_center())
             }));
-        let rows = PERMISSIONS.iter().enumerate().map(|(p, perm)| {
+        let rows = CAPABILITIES.iter().enumerate().map(|(p, perm)| {
             div()
                 .id(("grid-row", p))
                 .role(AxRole::Row)
@@ -532,13 +525,11 @@ impl Roles {
                 )
                 .children(roles.iter().enumerate().map(|(r, role)| {
                     let on = role.has(p);
-                    let owner = role.is_owner();
                     let here = self.cell == (p, r);
                     check_cell(("cell", p * 32 + r), format!("{perm}, {}", role.name), on)
                         .debug_selector(move || format!("cell-{p}-{r}"))
                         .aria_column_index(r + 2)
                         .current(here && focused)
-                        .disabled(owner)
                         .flex_1()
                         .on_click(cx.listener(move |v, e: &ClickEvent, w, cx| {
                             if let ClickEvent::Mouse(_) = e {
@@ -554,8 +545,8 @@ impl Roles {
             .track_focus(&self.grid)
             .key_context(GRID)
             .role(AxRole::Grid)
-            .aria_label("Permissions by role")
-            .aria_row_count(PERMISSIONS.len() + 1)
+            .aria_label("Who can do what, by role")
+            .aria_row_count(CAPABILITIES.len() + 1)
             .aria_column_count(roles.len() + 1)
             .gap_0()
             .focus_glow_on(theme, c.bg_raised)
@@ -623,7 +614,7 @@ impl Render for Roles {
                             ))
                             .child(hierarchy)
                             .child(text::muted(
-                                "Drag to reorder, or press ⌥⇧↑ / ⌥⇧↓. Owner stays on top.",
+                                "Drag to reorder, or press ⌥⇧↑ / ⌥⇧↓. The owner is a person, not a role: they can always do everything.",
                                 &theme,
                             )),
                     )
@@ -636,11 +627,11 @@ impl Render for Roles {
                     .gap(px(space::S2))
                     .child(heading::section_heading(
                         "matrix-title",
-                        "Permissions",
+                        "Who can do what",
                         &theme,
                     ))
                     .child(text::muted(
-                        "Arrows move between cells; Space turns a permission on or off.",
+                        "Arrows move between cells; Space turns one on or off. Who can see and post in a channel is set in Channel access.",
                         &theme,
                     ))
                     .child(matrix),

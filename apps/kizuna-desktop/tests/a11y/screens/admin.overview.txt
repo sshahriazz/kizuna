@@ -13,7 +13,7 @@ Window "Kizuna"
     Heading "Workspace" · level 2
     Tab "Overview" · selected · 1 of 12
     Tab "Roles" · 2 of 12
-    Tab "Channel permissions" · 3 of 12
+    Tab "Channel access" · 3 of 12
     Tab "Members" · 4 of 12
     Tab "Invites" · 5 of 12
     Heading "Safety" · level 2
@@ -40,6 +40,8 @@ Window "Kizuna"
     Button "Icon colour: Change" · collapsed · focusable
     Button "Default channel: #general" · collapsed · focusable
     Button "Save" · focusable
+    Label "Ada Okafor"
+    Button "Transfer ownership: Transfer ownership" · collapsed · focusable
   Status "Connected, round trip 12 ms. All changes synced."
     Label "Connected"
     Label "12 ms"

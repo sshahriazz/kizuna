@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE access.channel_mutes SET during = tstzrange(lower(during), now())\n             WHERE channel_id = $1 AND principal_id = $2 AND during @> now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "545f047965e82b434885ceea7e3f9ae863a603cf21af341bc7ab23e7189e7305"
+}

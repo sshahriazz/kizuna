@@ -13,7 +13,7 @@ Window "Kizuna"
     Heading "Workspace" · level 2
     Tab "Overview" · 1 of 12
     Tab "Roles" · 2 of 12
-    Tab "Channel permissions" · 3 of 12
+    Tab "Channel access" · 3 of 12
     Tab "Members" · selected · 4 of 12
     Tab "Invites" · 5 of 12
     Heading "Safety" · level 2
@@ -32,7 +32,7 @@ Window "Kizuna"
     TextInput "Find a member" · focusable
       TextRun ""
     ListBox "Members, 1,284" · focusable
-      ListBoxOption "Ada Okafor, @ada, Owner" · selected · 1 of 1284
+      ListBoxOption "Ada Okafor, @ada, Admin" · selected · 1 of 1284
       ListBoxOption "Mei Chen, @mei.chen, Admin" · 2 of 1284
       ListBoxOption "Priya Raman, @priya, Moderator" · 3 of 1284
       ListBoxOption "Mateo Silva, @mateo, Release manager, Member" · 4 of 1284

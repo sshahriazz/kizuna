@@ -82,6 +82,11 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
         .await
         .context("identity migrations")?;
     tracing::info!(applied = ?pending, "identity schema up to date");
+    let pending = kizuna_module_access::pending_migrations(&pool).await?;
+    kizuna_module_access::migrate(&pool)
+        .await
+        .context("access migrations")?;
+    tracing::info!(applied = ?pending, "access schema up to date");
     pool.close().await;
     Ok(())
 }

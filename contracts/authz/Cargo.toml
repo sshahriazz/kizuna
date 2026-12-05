@@ -1,0 +1,31 @@
+[package]
+name = "kizuna-contract-authz"
+description = "Contract: the permission model (permission bits, the SpiceDB schema, the model as plain Rust) and the SpiceDB API client (authzed/api, generated)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# A throwaway SpiceDB for tests (`spicedb serve-testing`, see `testing`).
+testing = ["dep:tokio"]
+
+[dependencies]
+prost.workspace = true
+prost-types.workspace = true
+tonic.workspace = true
+tonic-prost.workspace = true
+tokio = { workspace = true, optional = true }
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
+tonic-prost-build.workspace = true
+
+[dev-dependencies]
+fastrand.workspace = true
+kizuna-contract-authz = { path = ".", features = ["testing"] }
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT watch_revision FROM access.authz_sync_state",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "watch_revision",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.authz_sync_state",
+            "name": "watch_revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1754fb2781f91fe4715d814d39f0556e889bd1ebfd0a248ce16cef9abd0c8d60"
+}

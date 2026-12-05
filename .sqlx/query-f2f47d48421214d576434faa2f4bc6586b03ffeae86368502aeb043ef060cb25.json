@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.channel_access\n               (channel_id, workspace_id, rule, subject_kind, subject_id, until, granted_by)\n             VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::bigint IS NULL THEN NULL ELSE to_timestamp($6 / 1000.0) END, $7)\n             ON CONFLICT (channel_id, rule, subject_kind, subject_id) DO UPDATE\n               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int2",
+        "Uuid",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2f47d48421214d576434faa2f4bc6586b03ffeae86368502aeb043ef060cb25"
+}

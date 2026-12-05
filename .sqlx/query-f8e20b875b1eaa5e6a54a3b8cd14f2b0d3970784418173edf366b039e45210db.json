@@ -1,0 +1,120 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT aggregate_seq, resource_type, resource_id, relation, subject_type,\n                      subject_id, subject_relation, op,\n                      (extract(epoch FROM expires_at) * 1000)::bigint AS expires_ms\n               FROM access.authz_outbox\n               WHERE aggregate_id = $1 AND aggregate_seq > $2\n               ORDER BY aggregate_seq, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "aggregate_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "aggregate_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "resource_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "resource_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "resource_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "resource_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "relation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "relation"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "subject_type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "subject_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "subject_relation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "subject_relation"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "op",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.authz_outbox",
+            "name": "op"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "expires_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "f8e20b875b1eaa5e6a54a3b8cd14f2b0d3970784418173edf366b039e45210db"
+}

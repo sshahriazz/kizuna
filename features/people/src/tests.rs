@@ -93,13 +93,8 @@ fn the_member_list_groups_by_role_and_loads_as_you_go(cx: &mut TestAppContext) {
     assert_eq!(view.read_with(cx, |v, _| v.loaded()), PAGE);
     let groups = view.read_with(cx, |v, _| v.groups());
     assert_eq!(
-        groups[..4],
-        [
-            "Owner — 1",
-            "Admins — 2",
-            "Moderators — 2",
-            "Members — 1,246"
-        ]
+        groups[..3],
+        ["Admins — 3", "Moderators — 2", "Members — 1,246"]
     );
     assert!(
         cx.debug_bounds("members-more").is_none(),

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT is_base FROM access.roles WHERE id = $1 AND workspace_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_base",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "is_base"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d82042d801d1d9dc1c682220e48493a6e0f8d62208ac2cf8d7c1049a7476ced7"
+}

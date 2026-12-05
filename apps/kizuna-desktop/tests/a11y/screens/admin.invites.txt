@@ -13,7 +13,7 @@ Window "Kizuna"
     Heading "Workspace" · level 2
     Tab "Overview" · 1 of 12
     Tab "Roles" · 2 of 12
-    Tab "Channel permissions" · 3 of 12
+    Tab "Channel access" · 3 of 12
     Tab "Members" · 4 of 12
     Tab "Invites" · selected · 5 of 12
     Heading "Safety" · level 2

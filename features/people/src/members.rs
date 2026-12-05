@@ -1,6 +1,7 @@
 //! Member list (§6.3 "People", the right panel): a channel's members,
-//! grouped by role (Owner, Admins, Moderators, Members, Guests; each with
-//! its count), those around first in each.
+//! grouped by role (Admins, Moderators, Members, Guests; each with its
+//! count), those around first in each. The owner is a person, not a role:
+//! marked "Owner" in their group.
 //!
 //! **Lazy.** Members arrive a page ([`PAGE`]) at a time, the next asked
 //! for as the reader nears the end of those loaded ("Loading more
@@ -23,7 +24,7 @@ use gpui::{
 };
 use kizuna_client_core::mock;
 use kizuna_ui_kit::avatar::{Avatar, avatar};
-use kizuna_ui_kit::badge::Tone;
+use kizuna_ui_kit::badge::{self, Tone};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::focus::{self, ROVING};
 use kizuna_ui_kit::icon::{self, Icon};
@@ -49,8 +50,7 @@ const ROW: f32 = 40.0;
 const PAGE_ROWS: usize = 10;
 
 /// The roles, in order: as people have them, and as their group is called.
-const ROLES: [(&str, &str); 5] = [
-    ("Owner", "Owner"),
+const ROLES: [(&str, &str); 4] = [
     ("Admin", "Admins"),
     ("Moderator", "Moderators"),
     ("Member", "Members"),
@@ -58,7 +58,8 @@ const ROLES: [(&str, &str); 5] = [
 ];
 
 fn role_rank(role: &str) -> usize {
-    ROLES.iter().position(|(r, _)| *r == role).unwrap_or(3)
+    // Anything else counts as a member.
+    ROLES.iter().position(|(r, _)| *r == role).unwrap_or(2)
 }
 
 /// "1,284".
@@ -369,6 +370,9 @@ impl MemberList {
         if p.id == mock::ME {
             label.push_str(", you");
         }
+        if p.is_owner() {
+            label.push_str(", owner");
+        }
         if let Some((emoji, text, _)) = status_of(p, cx) {
             label.push_str(&format!(", {emoji} {text}"));
         }
@@ -477,6 +481,9 @@ impl MemberList {
                                             )
                                             .when(id == mock::ME, |d| {
                                                 d.child(text::muted("(you)", theme).flex_none())
+                                            })
+                                            .when(p.is_owner(), |d| {
+                                                d.child(badge::label("Owner", theme).flex_none())
                                             }),
                                     )
                                     .children(status.map(|(emoji, line, _)| {

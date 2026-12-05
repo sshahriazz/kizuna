@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.roles (id, workspace_id, name, position, is_base)\n             VALUES ($1, $2, 'Member', 0, true)\n             ON CONFLICT (workspace_id) WHERE is_base DO NOTHING\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2cc8a29c9adc8785fcca7d0ef7965793979efeba0be4f74a2059240c0fe8f60d"
+}

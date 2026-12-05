@@ -92,12 +92,13 @@ impl Members {
                 }
             },
         );
+        let everyone = admin.read(cx).everyone.clone();
         let observed = cx.observe(&admin, |v, _, cx| v.filter(cx));
         let list = cx.focus_handle().tab_stop(true);
         focus::name(&list, "list:Members", cx);
         let mut view = Self {
             admin,
-            everyone: mock::channel_members("general"),
+            everyone,
             search,
             shown: Vec::new(),
             active: 0,
@@ -202,9 +203,10 @@ impl Members {
     }
 
     /// Whether the chosen member can be acted on (not you, not the owner).
-    fn actionable(&self) -> bool {
+    fn actionable(&self, cx: &App) -> bool {
+        let owner = self.admin.read(cx).owner;
         self.active()
-            .is_some_and(|p| p.id != mock::ME && p.role != "Owner")
+            .is_some_and(|p| p.id != mock::ME && p.id != owner)
     }
 
     fn open_roles(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -216,11 +218,7 @@ impl Members {
         let items = admin
             .roles
             .iter()
-            .map(|r| {
-                MenuItem::new(r.id.clone(), r.name.clone())
-                    .checked(theirs.contains(&r.id))
-                    .disabled(r.is_owner())
-            })
+            .map(|r| MenuItem::new(r.id.clone(), r.name.clone()).checked(theirs.contains(&r.id)))
             .collect();
         let at = self.roles.at.get();
         open_below(
@@ -242,7 +240,7 @@ impl Members {
 
     /// Time out (or, if they are timed out, end it).
     pub fn time_out_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(person) = self.active().filter(|_| self.actionable()) else {
+        let Some(person) = self.active().filter(|_| self.actionable(cx)) else {
             return;
         };
         match self.admin.read(cx).standing(person.id) {
@@ -284,7 +282,7 @@ impl Members {
 
     /// Asks, then kicks the chosen member.
     pub fn kick_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(person) = self.active().filter(|_| self.actionable()) else {
+        let Some(person) = self.active().filter(|_| self.actionable(cx)) else {
             return;
         };
         let form = cx.new(|cx| ActionForm::new(Vec::new(), true, cx));
@@ -315,7 +313,7 @@ impl Members {
     /// Asks, then bans the chosen member (if they are banned: asks, then
     /// lifts it).
     pub fn ban_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(person) = self.active().filter(|_| self.actionable()) else {
+        let Some(person) = self.active().filter(|_| self.actionable(cx)) else {
             return;
         };
         if self.admin.read(cx).standing(person.id) == Standing::Banned {
@@ -464,7 +462,7 @@ impl Render for Members {
         .size_full();
         let total = thousands(self.total(cx));
         let active = self.active();
-        let actionable = self.actionable();
+        let actionable = self.actionable(cx);
         let standing = active.map(|p| self.admin.read(cx).standing(p.id));
         let timed_out = matches!(standing, Some(Standing::TimedOut(_)));
         let banned = standing == Some(Standing::Banned);

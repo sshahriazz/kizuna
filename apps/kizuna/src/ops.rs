@@ -6,6 +6,9 @@
 //! ops tree`), can read it; every read is logged. It works while
 //! OpenObserve is down: it reads the kernel's in-process state.
 //!
+//! Slice 2.9 adds permissions: `/opsz/authz…` (`kizuna authz`, see
+//! [`crate::authz`]).
+//!
 //! Slice 2.3 adds the gateway's sessions: `GET /opsz/sessions` (`kizuna ops
 //! sessions`) and `POST /opsz/sessions/{id}/close` (`kizuna ops
 //! close-session`, which makes that app reconnect).
@@ -40,13 +43,14 @@ struct OpsState {
     sessions: Sessions,
 }
 
-/// The admin listener's routes.
-pub fn router(tree: Tree, sessions: Sessions) -> Router {
+/// The admin listener's routes (with the permission routes, [`crate::authz`]).
+pub fn router(tree: Tree, sessions: Sessions, access: kizuna_module_access::Access) -> Router {
     Router::new()
         .route(OPS_PATH, get(ops_tree))
         .route(SESSIONS_PATH, get(list_sessions))
         .route("/opsz/sessions/{id}/close", post(close_session))
         .with_state(OpsState { tree, sessions })
+        .merge(crate::authz::router(access))
 }
 
 async fn ops_tree(
@@ -413,10 +417,14 @@ breaker open (dependency failing; calls fail fast): nats
             .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000))))
             .body(Body::empty())
             .unwrap();
-        let response = router(kernel.tree().clone(), Sessions::default())
-            .oneshot(request)
-            .await
-            .unwrap();
+        let response = router(
+            kernel.tree().clone(),
+            Sessions::default(),
+            crate::authz::unreachable_access(),
+        )
+        .oneshot(request)
+        .await
+        .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         let tree: OpsTree = serde_json::from_slice(&body).unwrap();
@@ -430,7 +438,11 @@ breaker open (dependency failing; calls fail fast): nats
         let sessions = Sessions::default();
         let (registered, mut closed) =
             sessions.register("203.0.113.9".parse().unwrap(), "0.1.0", "macos", None);
-        let app = router(kernel.tree().clone(), sessions.clone());
+        let app = router(
+            kernel.tree().clone(),
+            sessions.clone(),
+            crate::authz::unreachable_access(),
+        );
         let peer = ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000)));
         let call = |method: &str, path: String| {
             Request::builder()

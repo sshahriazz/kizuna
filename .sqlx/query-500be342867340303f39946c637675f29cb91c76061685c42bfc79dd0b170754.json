@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.member_roles (workspace_id, principal_id, role_id, until, granted_by)\n             VALUES ($1, $2, $3, CASE WHEN $4::bigint IS NULL THEN NULL ELSE to_timestamp($4 / 1000.0) END, $5)\n             ON CONFLICT (workspace_id, principal_id, role_id) DO UPDATE\n               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "500be342867340303f39946c637675f29cb91c76061685c42bfc79dd0b170754"
+}

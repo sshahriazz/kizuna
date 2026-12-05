@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE access.authz_heads SET zedtoken = $2, updated_at = now() WHERE aggregate_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4d4006c9d09cb7beff075f2d3f23bd3b060600dde946e4118f34c10468ddeaa"
+}

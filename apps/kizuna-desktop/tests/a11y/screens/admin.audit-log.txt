@@ -13,7 +13,7 @@ Window "Kizuna"
     Heading "Workspace" · level 2
     Tab "Overview" · 1 of 12
     Tab "Roles" · 2 of 12
-    Tab "Channel permissions" · 3 of 12
+    Tab "Channel access" · 3 of 12
     Tab "Members" · 4 of 12
     Tab "Invites" · 5 of 12
     Heading "Safety" · level 2
@@ -38,7 +38,7 @@ Window "Kizuna"
       TreeItem "Ada Okafor Changed slow mode: #general, Today 09:30" · collapsed · 4 of 40
       TreeItem "Priya Raman Deleted message: #random, Today 09:02" · collapsed · 5 of 40
       TreeItem "Elena Petrova Banned member: promo.deals, Today 09:01" · collapsed · 6 of 40
-      TreeItem "Ada Okafor Updated channel permissions: #announcements, Yesterday 17:45" · collapsed · 7 of 40
+      TreeItem "Ada Okafor Changed channel access: #announcements, Yesterday 17:45" · collapsed · 7 of 40
       TreeItem "Mei Chen Added webhook: Release notes, Yesterday 16:20" · collapsed · 8 of 40
       TreeItem "Lukas Becker Pinned message: #dev-ops, Yesterday 15:03" · collapsed · 9 of 40
       TreeItem "Noah Williams Kicked member: drive.by, Yesterday 14:47" · collapsed · 10 of 40
@@ -51,7 +51,7 @@ Window "Kizuna"
       TreeItem "Noah Williams Unbanned member: night.owl, 1 Dec 15:55" · collapsed · 17 of 40
       TreeItem "Ada Okafor Updated workspace: Kizuna, 1 Dec 12:00" · collapsed · 18 of 40
       TreeItem "Mei Chen Created channel: #ideas, 1 Dec 11:15" · collapsed · 19 of 40
-      TreeItem "Elena Petrova Updated channel permissions: #security, 1 Dec 10:48" · collapsed · 20 of 40
+      TreeItem "Elena Petrova Removed from channel: #security, 1 Dec 10:48" · collapsed · 20 of 40
       TreeItem "Elena Petrova Exported messages: Vendor dispute 2026, 30 Nov 17:30" · collapsed · 21 of 40
       TreeItem "Ada Okafor Connected agent: Release assistant, 30 Nov 14:02" · collapsed · 22 of 40
       TreeItem "Mei Chen Changed member roles: Lukas Becker, 30 Nov 13:20" · collapsed · 23 of 40

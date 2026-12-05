@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-authz-relay-stuck",
+  "description": "Permission changes have waited over 10 minutes for SpiceDB: the relay is stuck or SpiceDB is down. Revocations still deny at once (wherever they're waiting, everyone there is denied), but grants don't apply. Check `kizuna authz status` and `kizuna ops tree` (task authz.relay, breaker spicedb) on the node, then SpiceDB itself.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_authz_outbox_pending",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "min_over_time(kizuna_authz_outbox_pending[10m])",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 0
+    }
+  },
+  "trigger_condition": {
+    "period": 10,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 30
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 1,
+  "tags": [
+    "kizuna",
+    "authz"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/docs/03-DATABASE-DESIGN.md#53-access-and-the-permission-model",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

@@ -1,9 +1,12 @@
 //! Overview (§6.3 "Settings: workspace"): the workspace's name,
 //! description and icon (its initials on a colour; "Change" picks the
-//! colour), a few numbers about it, and the channel new members land in.
-//! Save keeps the changes (and logs them).
+//! colour), a few numbers about it, the channel new members land in, and
+//! its owner. Save keeps the changes (and logs them). The owner is a
+//! person, not a role; "Transfer ownership" (to an admin, asks first)
+//! takes effect at once.
 //!
-//! Keys: name, description, "Change", the default channel (a select), Save.
+//! Keys: name, description, "Change", the default channel (a select),
+//! "Transfer ownership" (a select), Save.
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -20,7 +23,7 @@ use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::layout::page_body;
 use kizuna_ui_kit::media::monogram;
 use kizuna_ui_kit::menu::{ContextMenu, MenuItem, open_below};
-use kizuna_ui_kit::overlay::Slot;
+use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::screen;
 use kizuna_ui_kit::status::live_line;
 use kizuna_ui_kit::text;
@@ -28,7 +31,7 @@ use kizuna_ui_kit::tokens::space;
 use kizuna_ui_kit::{ActiveTheme, TextEditor, TextEditorEvent, TypographyExt, form, typography};
 
 use crate::model::{Admin, Swatch, thousands};
-use crate::ui;
+use crate::ui::{self, Ask};
 
 /// Messages sent this week (mock).
 const MESSAGES_THIS_WEEK: usize = 18_406;
@@ -52,8 +55,10 @@ pub struct Overview {
     just_saved: bool,
     change: Select,
     default_channel: Select,
+    transfer: Select,
     save: FocusHandle,
     menu: Slot<ContextMenu>,
+    dialog: Slot<Dialog>,
     scroll: ScrollHandle,
     _subscriptions: ui::Subs,
 }
@@ -104,8 +109,10 @@ impl Overview {
             just_saved: false,
             change: Select::new(cx),
             default_channel: Select::new(cx),
+            transfer: Select::new(cx),
             save: cx.focus_handle().tab_stop(true),
             menu: Slot::default(),
+            dialog: Slot::default(),
             scroll: ScrollHandle::new(),
             _subscriptions: subs,
         }
@@ -237,6 +244,62 @@ impl Overview {
     }
 }
 
+impl Overview {
+    /// Offers the admins (but the owner) to hand the workspace to.
+    fn open_transfer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let admin = self.admin.read(cx);
+        let items = admin
+            .everyone
+            .iter()
+            .filter(|p| p.id != admin.owner && admin.roles_of(p).iter().any(|r| r == "admin"))
+            .map(|p| MenuItem::new(p.id, p.name))
+            .collect();
+        let at = self.transfer.at.get();
+        open_below(
+            self,
+            |v: &mut Self| &mut v.menu,
+            "Transfer ownership to",
+            items,
+            at,
+            window,
+            cx,
+            |v, id, window, cx| {
+                let Some(to) = v
+                    .admin
+                    .read(cx)
+                    .everyone
+                    .iter()
+                    .find(|p| p.id == id)
+                    .copied()
+                else {
+                    return;
+                };
+                let ask = Ask::new(
+                    format!("Make {} the owner?", to.name),
+                    format!(
+                        "{} can then do everything here, and only they can hand it on. You keep your roles.",
+                        to.name
+                    ),
+                    "Transfer ownership",
+                );
+                ui::confirm(
+                    v,
+                    |v: &mut Self| &mut v.dialog,
+                    ask,
+                    window,
+                    cx,
+                    move |v, _, cx| {
+                        v.admin.update(cx, |a, cx| {
+                            a.transfer_ownership(to.id);
+                            cx.notify();
+                        });
+                    },
+                );
+            },
+        );
+    }
+}
+
 impl Render for Overview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -296,6 +359,10 @@ impl Render for Overview {
                     .child(text::muted("Its initials on a colour.", &theme)),
             );
         let channel = format!("#{}", self.channel);
+        let owner = {
+            let admin = self.admin.read(cx);
+            admin.who_name(&crate::model::Who::Person(admin.owner))
+        };
         let content = div()
             .flex()
             .flex_col()
@@ -353,7 +420,29 @@ impl Render for Overview {
                                 .aria_label("Changes saved"),
                         )
                     }),
-            );
+            )
+            .child(form::field(
+                "Owner",
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(space::S1))
+                    .child(text::readable("owner-name", owner, text::strong, &theme))
+                    .child(self.transfer.render(
+                        "transfer-ownership",
+                        "Transfer ownership",
+                        "Transfer ownership",
+                        open,
+                        &theme,
+                        cx.listener(|v, _, w, cx| v.open_transfer(w, cx)),
+                    ))
+                    .child(text::muted(
+                        "A person, not a role: the owner can always do everything.",
+                        &theme,
+                    )),
+                &theme,
+            ));
         div()
             .size_full()
             .flex()
@@ -365,5 +454,6 @@ impl Render for Overview {
                     .child(page_body("overview-scroll", &self.scroll, content)),
             )
             .children(self.menu.render())
+            .children(self.dialog.render())
     }
 }

@@ -9,8 +9,8 @@
 //!   channel.
 //! - **Roles**: the hierarchy (reorder by dragging, or ⌥⇧↑ / ⌥⇧↓), the
 //!   chosen role's editor, and the permission matrix.
-//! - **Channel permissions**: a channel's overwrites, each permission
-//!   Allow / Inherit / Deny.
+//! - **Channel access**: who can see a channel, post in it and manage it
+//!   (roles or people, for good or until a time), and who is muted there.
 //! - **Members**: everyone (1,284, drawn lazily), their roles, and kick,
 //!   ban and time-out.
 //! - **Invites**, **Moderation** (slow mode, automod, bans), **Audit log**,
@@ -27,7 +27,7 @@
 
 mod agents;
 mod audit;
-mod channel_perms;
+mod channel_access;
 mod ediscovery;
 mod holds;
 mod integrations;
@@ -42,7 +42,7 @@ mod ui;
 
 pub use agents::{Agents, AgentsEvent};
 pub use audit::AuditLog;
-pub use channel_perms::ChannelPermissions;
+pub use channel_access::ChannelAccess;
 pub use ediscovery::Ediscovery;
 pub use holds::LegalHolds;
 pub use integrations::Integrations;
@@ -106,10 +106,15 @@ pub const SCREENS: [ScreenInfo; 12] = [
         "Roles"
     ),
     page!(
-        "admin.channel-permissions",
-        "Channel permissions",
-        ["Channel permissions", "Channel permissions › overwrites"],
-        "Channel permissions"
+        "admin.channel-access",
+        "Channel access",
+        [
+            "Channel access",
+            "Channel access › who can see",
+            "Channel access › post",
+            "Channel access › manage; mutes"
+        ],
+        "Channel access"
     ),
     page!(
         "admin.members",
@@ -161,7 +166,7 @@ pub const SCREENS: [ScreenInfo; 12] = [
 const NAV: [(&str, Option<&str>); 12] = [
     ("Overview", Some("Workspace")),
     ("Roles", None),
-    ("Channel permissions", None),
+    ("Channel access", None),
     ("Members", None),
     ("Invites", None),
     ("Moderation", Some("Safety")),
@@ -249,7 +254,7 @@ pub enum AdminEvent {
 struct Pages {
     overview: Entity<Overview>,
     roles: Entity<Roles>,
-    channel_permissions: Entity<ChannelPermissions>,
+    channel_access: Entity<ChannelAccess>,
     members: Entity<Members>,
     invites: Entity<Invites>,
     moderation: Entity<Moderation>,
@@ -266,7 +271,7 @@ impl Pages {
         match ix {
             0 => self.overview.clone().into(),
             1 => self.roles.clone().into(),
-            2 => self.channel_permissions.clone().into(),
+            2 => self.channel_access.clone().into(),
             3 => self.members.clone().into(),
             4 => self.invites.clone().into(),
             5 => self.moderation.clone().into(),
@@ -283,7 +288,7 @@ impl Pages {
         match ix {
             0 => self.overview.focus_handle(cx),
             1 => self.roles.focus_handle(cx),
-            2 => self.channel_permissions.focus_handle(cx),
+            2 => self.channel_access.focus_handle(cx),
             3 => self.members.focus_handle(cx),
             4 => self.invites.focus_handle(cx),
             5 => self.moderation.focus_handle(cx),
@@ -323,7 +328,7 @@ impl WorkspaceSettings {
         let pages = Pages {
             overview: cx.new(|cx| Overview::new(a.clone(), window, cx)),
             roles: cx.new(|cx| Roles::new(a.clone(), window, cx)),
-            channel_permissions: cx.new(|cx| ChannelPermissions::new(a.clone(), window, cx)),
+            channel_access: cx.new(|cx| ChannelAccess::new(a.clone(), window, cx)),
             members: cx.new(|cx| Members::new(a.clone(), window, cx)),
             invites: cx.new(|cx| Invites::new(a.clone(), window, cx)),
             moderation: cx.new(|cx| Moderation::new(a.clone(), window, cx)),

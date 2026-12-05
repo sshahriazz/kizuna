@@ -50,6 +50,10 @@ jobs:
           --health-timeout 5s --health-retries 30
     env:
       KIZUNA_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
+      # The permission tests run against a real SpiceDB (`serve-testing`, in
+      # memory): here they must, not skip.
+      KIZUNA_REQUIRE_SPICEDB: "1"
+      SPICEDB_VERSION: "1.57.1" # as deploy/dokploy/kizuna-authz.compose.yml
     steps:
       - uses: actions/checkout@v4
       - name: Linux libraries for GPUI (Wayland, X11, fonts, Vulkan)
@@ -58,6 +62,15 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends \
             pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libxcb1-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan-dev
+      - name: SpiceDB (the release binary, checksum verified)
+        run: |
+          base=https://github.com/authzed/spicedb/releases/download/v$SPICEDB_VERSION
+          tarball=spicedb_${SPICEDB_VERSION}_linux_amd64.tar.gz
+          curl -fsSLO "$base/$tarball" -O "$base/checksums.txt"
+          grep " $tarball\$" checksums.txt | sha256sum -c -
+          tar -xzf "$tarball" spicedb
+          sudo install -m 0755 spicedb /usr/local/bin/spicedb
+          spicedb version
       - name: Toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2

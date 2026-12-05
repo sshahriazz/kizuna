@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT applied_seq, last_seq FROM access.authz_heads WHERE aggregate_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "applied_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "access.authz_heads",
+            "name": "applied_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "access.authz_heads",
+            "name": "last_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "23e362d62ebdb37172443287932df7ab6c957210a7a70f0f242ce735d2b0bbc0"
+}

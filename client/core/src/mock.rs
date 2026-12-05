@@ -34,11 +34,20 @@ pub struct Person {
     pub username: &'static str,
     pub presence: Presence,
     pub status: Option<Status>,
-    /// Their highest role in the current workspace.
+    /// Their highest role in the current workspace. The owner is a
+    /// person, not a role ([`Person::is_owner`]).
     pub role: &'static str,
     pub title: &'static str,
     pub pronouns: &'static str,
     pub timezone: &'static str,
+}
+
+impl Person {
+    /// Whether they own the current workspace.
+    #[must_use]
+    pub fn is_owner(&self) -> bool {
+        self.id == WORKSPACES[0].owner
+    }
 }
 
 /// A person with no status; `about` is their title, pronouns and time zone.
@@ -79,7 +88,7 @@ pub const PEOPLE: [Person; 14] = [
             "Ada Okafor",
             "ada",
             Presence::Online,
-            "Owner",
+            "Admin",
             ("Design engineer", "she/her", "Lagos (UTC+1)"),
         )
     },
@@ -466,6 +475,8 @@ pub const SERVERS: [Server; 3] = [
 pub struct Workspace {
     pub id: &'static str,
     pub name: &'static str,
+    /// The person who owns it (a person, not a role).
+    pub owner: &'static str,
     pub initials: &'static str,
     /// Unread messages somewhere in it.
     pub unread: bool,
@@ -476,6 +487,7 @@ pub struct Workspace {
 pub const WORKSPACES: [Workspace; 4] = [
     Workspace {
         id: "kizuna",
+        owner: "ada",
         name: "Kizuna",
         initials: "K",
         unread: true,
@@ -483,6 +495,7 @@ pub const WORKSPACES: [Workspace; 4] = [
     },
     Workspace {
         id: "design-guild",
+        owner: "mei",
         name: "Design guild",
         initials: "DG",
         unread: true,
@@ -490,6 +503,7 @@ pub const WORKSPACES: [Workspace; 4] = [
     },
     Workspace {
         id: "open-source",
+        owner: "lukas",
         name: "Open source",
         initials: "OS",
         unread: false,
@@ -497,6 +511,7 @@ pub const WORKSPACES: [Workspace; 4] = [
     },
     Workspace {
         id: "book-club",
+        owner: "priya",
         name: "Book club",
         initials: "BC",
         unread: true,

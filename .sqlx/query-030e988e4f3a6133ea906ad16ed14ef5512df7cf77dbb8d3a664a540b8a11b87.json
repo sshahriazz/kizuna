@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.authz_outbox\n           (aggregate_id, aggregate_seq, resource_type, resource_id, relation,\n            subject_type, subject_id, subject_relation, op, expires_at)\n         SELECT $1, $2, rt, ri, re, st, si, sr, o,\n                CASE WHEN e IS NULL THEN NULL ELSE to_timestamp(e / 1000.0) END\n         FROM UNNEST($3::text[], $4::uuid[], $5::text[], $6::text[], $7::uuid[],\n                     $8::text[], $9::text[], $10::bigint[])\n           AS u(rt, ri, re, st, si, sr, o, e)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "030e988e4f3a6133ea906ad16ed14ef5512df7cf77dbb8d3a664a540b8a11b87"
+}

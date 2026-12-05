@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.timeouts (workspace_id, principal_id, during, reason, set_by)\n             VALUES ($1, $2, tstzrange(now(), to_timestamp($3::bigint / 1000.0)), $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66955ba4e1afd129bdb3f5db4e1d74538ac5719a6778a027e2c3a54dc3ecaa0b"
+}

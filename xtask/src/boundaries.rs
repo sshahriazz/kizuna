@@ -315,6 +315,11 @@ pub fn run() -> Result<bool> {
             let Some(to) = by_dir.get(Path::new(path)) else {
                 continue;
             };
+            if to.name == from.name {
+                // A crate's dev-dependency on itself (to turn on a feature in
+                // its own tests) crosses no boundary.
+                continue;
+            }
             edges += 1;
             problems.extend(violation(from, to));
         }

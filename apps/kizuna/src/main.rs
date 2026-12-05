@@ -5,6 +5,7 @@
 //! admin listener, the gateway and the modules' routes), `migrate`,
 //! `doctor` and `ops`. Bounded contexts (`modules/*`) are wired in here.
 
+mod authz;
 mod database;
 mod doctor;
 mod gateway;
@@ -63,6 +64,10 @@ enum Command {
     /// Look inside a running node (on the same machine or in its container).
     #[command(subcommand)]
     Ops(OpsCommand),
+    /// Permissions on a running node: where SpiceDB stands, one decision,
+    /// repairs (slice 2.9).
+    #[command(subcommand)]
+    Authz(AuthzCommand),
     /// Print the open-source licences of every third-party crate in this binary.
     Licenses,
     /// Print version and source commit.
@@ -94,6 +99,42 @@ enum OpsCommand {
     CloseSession {
         /// The session id (from `kizuna ops sessions`).
         id: String,
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum AuthzCommand {
+    /// Changes waiting for SpiceDB, and the last reconcile. Exit 1 if a
+    /// change has waited over a minute.
+    Status {
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+    },
+    /// May <principal> <permission> on <resource>? Asks through the node's
+    /// own cache and says where the answer came from. Exit 1 if denied.
+    Check {
+        /// The person's principal id.
+        principal: uuid::Uuid,
+        /// A capability (e.g. `ban_members`) or channel permission (e.g. `post`).
+        permission: String,
+        /// `workspace:<id>` or `channel:<id>`.
+        resource: String,
+        /// The channel's workspace (leave out for DMs).
+        #[arg(long)]
+        workspace: Option<uuid::Uuid>,
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+    },
+    /// Compare SpiceDB with Postgres and repair the difference. Exit 1 if
+    /// something needed repair.
+    Reconcile {
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+    },
+    /// Load the schema and refill SpiceDB from Postgres (after losing it).
+    Rebuild {
         #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
         admin: SocketAddr,
     },
@@ -153,6 +194,34 @@ fn main() -> ExitCode {
                             ops::print_sessions(admin, json).await
                         }
                         OpsCommand::CloseSession { id, admin } => ops::close(admin, &id).await,
+                    }
+                })
+            }),
+        Some(Command::Authz(command)) => tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("starting the runtime")
+            .and_then(|rt| {
+                rt.block_on(async move {
+                    match command {
+                        AuthzCommand::Status { admin } => authz::print_status(admin).await,
+                        AuthzCommand::Check {
+                            principal,
+                            permission,
+                            resource,
+                            workspace,
+                            admin,
+                        } => {
+                            let req = authz::CheckRequest {
+                                principal: principal.to_string(),
+                                permission,
+                                resource,
+                                workspace: workspace.map(|w| w.to_string()),
+                            };
+                            authz::check_once(admin, &req).await
+                        }
+                        AuthzCommand::Reconcile { admin } => authz::repair(admin, false).await,
+                        AuthzCommand::Rebuild { admin } => authz::repair(admin, true).await,
                     }
                 })
             }),
@@ -304,7 +373,12 @@ fn serve_main(arg: &ConfigArg) -> Result<()> {
 fn migrate_main(arg: &ConfigArg) -> Result<()> {
     let config = Config::load(&arg.config)?;
     let telemetry = Telemetry::init(&telemetry_settings(&config))?;
-    let result = runtime().and_then(|rt| rt.block_on(database::migrate(&config.postgres)));
+    let result = runtime().and_then(|rt| {
+        rt.block_on(async {
+            database::migrate(&config.postgres).await?;
+            authz::load_schema(&config.spicedb).await
+        })
+    });
     match &result {
         Ok(()) => tracing::info!("migrations done"),
         Err(err) => tracing::error!(error = %format!("{err:#}"), "migrations failed"),
@@ -453,6 +527,29 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     // Modules, on the request pool; it closes after the listeners stop.
     let pool = database::request_pool(&config.postgres)?;
     let identity = identity(&config, pool.clone())?;
+    let access = kizuna_module_access::Access::new(
+        pool.clone(),
+        authz::spicedb(&config.spicedb, &kernel)?,
+        kizuna_module_access::CacheConfig::default(),
+    );
+    let relaying = access.clone();
+    kernel
+        .supervise(TaskSpec::new("authz.relay"), move || relaying.relay())
+        .await;
+    let watching = access.clone();
+    kernel
+        .supervise(TaskSpec::new("authz.watch"), move || watching.watcher())
+        .await;
+    let reconciling = access.clone();
+    kernel
+        .supervise(TaskSpec::new("authz.reconcile"), move || {
+            kizuna_module_access::Reconciler::new(
+                reconciling.clone(),
+                std::sync::Arc::new(kizuna_module_access::NoFacts),
+                authz::RECONCILE_EVERY,
+            )
+        })
+        .await;
     kernel
         .shutdown()
         .on_stop("postgres", Duration::from_secs(2), move || async move {
@@ -478,7 +575,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     let admin = tokio::spawn(
         axum::serve(
             admin,
-            ops::router(kernel.tree().clone(), gateway.sessions().clone())
+            ops::router(kernel.tree().clone(), gateway.sessions().clone(), access)
                 .into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(kernel.shutdown().stopping().wait())

@@ -38,7 +38,7 @@ owns = "workspaces, memberships (incl. the user's rail position), invites"
 
 [[context]]
 name = "access"
-owns = "roles, role assignments, channel overwrites, bans, timeouts, automod rules, effective permissions (answered by SpiceDB)"
+owns = "roles (groups of people), role assignments, who can do what (grants), channel access, bans, timeouts, mutes, automod rules, effective permissions (answered by SpiceDB)"
 
 [[context]]
 name = "conversation"
@@ -106,7 +106,7 @@ notes = "Added to §6.1. A profile is identity data shared across workspaces and
 
 [[store]]
 name = "AccessStore"
-purpose = "roles, role assignments, overwrites, bans, timeouts, automod rules and the session's effective permissions"
+purpose = "roles, role assignments, grants, channel access, bans, timeouts, mutes, automod rules and the session's effective permissions"
 notes = "Added to §6.1. Permissions are read by the composer, message menus, the workspace menu, the member list and every admin page; none of the §6.1 stores is about authorization."
 
 [[store]]
@@ -225,22 +225,40 @@ name = "Role"
 context = "access"
 store = "AccessStore"
 slice = "4.1"
-fields = ["id", "workspace_id", "name", "colour", "position", "permissions", "is_everyone", "hoist", "mentionable"]
-notes = "4.1 creates the default roles (Owner, @everyone). The editor arrives at 10.1."
+fields = ["id", "workspace_id", "name", "colour", "position", "is_base", "hoist", "mentionable"]
+notes = "Roles are groups of people (Zanzibar-native, 2.9; docs/03 §5.3): what a role may do is its WorkspaceGrant rows, where it may go is ChannelAccess. 4.1 creates the defaults: the base role 'Member' (every member holds it), Admin and Moderator; the owner is a person, not a role. The editor arrives at 10.1."
 
 [[entity]]
 name = "RoleAssignment"
 context = "access"
 store = "AccessStore"
 slice = "4.1"
-fields = ["workspace_id", "principal_id", "role_id", "granted_by", "granted_at"]
+fields = ["workspace_id", "principal_id", "role_id", "until", "granted_by", "granted_at"]
+notes = "until: a role held for a while ('Moderator until Sunday'); none for good."
 
 [[entity]]
-name = "ChannelOverwrite"
+name = "WorkspaceGrant"
+context = "access"
+store = "AccessStore"
+slice = "4.1"
+fields = ["workspace_id", "capability", "subject_kind", "subject_id", "until", "granted_by", "granted_at"]
+notes = "Who can do what: one checkbox of the roles matrix (a role), or a capability shared with one person, for good or until a time. Arrives with Role (4.1): a role's capabilities are its grants; changing them is 10.1. Capabilities: contracts/authz (Capability)."
+
+[[entity]]
+name = "ChannelAccess"
 context = "access"
 store = "AccessStore"
 slice = "10.2"
-fields = ["channel_id", "workspace_id", "target_kind", "target_id", "allow_bits", "deny_bits"]
+fields = ["channel_id", "workspace_id", "rule", "subject_kind", "subject_id", "until", "granted_by", "granted_at"]
+notes = "Who can see (viewer), post in (poster) or manage (manager) a channel: roles or people, for good or until a time. Public when the base role is a viewer. Shown as one level per role or person: Can see, Can post, Can manage."
+
+[[entity]]
+name = "ChannelMute"
+context = "access"
+store = "AccessStore"
+slice = "10.2"
+fields = ["channel_id", "workspace_id", "principal_id", "until", "reason", "set_by"]
+notes = "One channel, until a time: they still see and read, but don't post or react."
 
 [[entity]]
 name = "Ban"
@@ -271,7 +289,7 @@ context = "access"
 store = "AccessStore"
 slice = "10.3"
 fields = ["workspace_id", "channel_id", "permissions"]
-notes = "The session's own permissions per channel, as SpiceDB answers them. The client never computes them from roles and overwrites."
+notes = "The session's own permissions per channel, as SpiceDB answers them. The client never computes them from roles, grants and channel access."
 
 [[entity]]
 name = "Category"
@@ -286,15 +304,15 @@ context = "conversation"
 store = "ChannelStore"
 slice = "5.1"
 fields = ["id", "workspace_id", "kind", "category_id", "parent_id", "root_message_id", "name", "topic", "position", "is_private", "slowmode_seconds", "member_count", "tag_ids", "created_by", "created_at", "archived_at"]
-notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; the client sees channels from 5.1. member_count is server-maintained (see channel_member_count)."
+notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; the client sees channels from 5.1. member_count is server-maintained (see channel_member_count). is_private is derived by the server from the channel's access (private when the base role isn't a viewer, docs/03 §5.4), never stored."
 
 [[entity]]
 name = "ChannelMember"
 context = "conversation"
 store = "ChannelStore"
 slice = "9.1"
-fields = ["channel_id", "principal_id", "role", "following", "joined_at"]
-notes = "DM and group DM participants (9.1, 9.2), private channel members (5.2), thread followers (9.3, 9.4)."
+fields = ["channel_id", "principal_id", "following", "joined_at"]
+notes = "DM and group DM participants (9.1, 9.2) and thread followers (9.3, 9.4). Who can see a private channel is its access (ChannelAccess), not a member row."
 
 [[entity]]
 name = "ForumTag"
@@ -513,7 +531,7 @@ name = "member_top_role"
 store = "AccessStore"
 inputs = ["RoleAssignment", "Role"]
 slice = "4.1"
-definition = "a member's highest-position role (excluding @everyone): its name and colour for badges, chips and the member list group"
+definition = "a member's highest-position role (excluding the base role): its name and colour for badges, chips and the member list group"
 
 [[derived]]
 name = "member_list_groups"
@@ -548,8 +566,8 @@ name = "channel_member_count"
 store = "ChannelStore"
 inputs = ["Channel"]
 slice = "5.1"
-definition = "Channel.member_count, maintained by the server: for a public channel everyone who can see it (Discord-style: the workspace members its permissions let view it), for a private channel, DM or group DM its participants; not shown for a 1:1 DM"
-notes = "Owner decision 2026-12-04: Discord-style. Recomputed by the server when members join or leave and when roles or overwrites change who can view the channel; the client never counts."
+definition = "Channel.member_count, maintained by the server: for a workspace channel, public or private, the members who can see it (as SpiceDB answers view); for a DM or group DM its participants; not shown for a 1:1 DM"
+notes = "Owner decision 2026-12-04, Zanzibar-native since 2.9: recomputed by the server when members join or leave and when roles, role holders or the channel's access change who can view it; the client never counts."
 
 [[derived]]
 name = "conversation_title"
@@ -763,6 +781,15 @@ idempotent = true
 notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6)."
 
 [[command]]
+name = "directory.transfer_ownership"
+context = "directory"
+slice = "4.6"
+changes = ["Workspace"]
+emits = ["directory.workspace_updated"]
+idempotent = true
+notes = "Owner only, to another member who holds Admin (the menu offers admins); asks first. The owner is a person, not a role (owner decision 2026-12-05): Workspace.owner_id changes and, in the same transaction, the workspace#owner relationship moves through the authz outbox (access write_facts, 2.9). The old owner keeps their roles."
+
+[[command]]
 name = "directory.accept_invite"
 context = "directory"
 slice = "4.2"
@@ -830,7 +857,7 @@ slice = "10.1"
 changes = ["Role"]
 emits = ["access.role_updated"]
 idempotent = true
-notes = "name, colour, mentionable, permission bits (the matrix). The role-position rule is checked server-side. No 'create role' in the mock."
+notes = "name, colour, mentionable. The matrix's checkboxes are access.grant / access.revoke. The role-position rule is checked server-side. No 'create role' in the mock."
 
 [[command]]
 name = "access.reorder_roles"
@@ -844,10 +871,10 @@ idempotent = true
 name = "access.delete_role"
 context = "access"
 slice = "10.1"
-changes = ["Role", "RoleAssignment"]
-emits = ["access.role_deleted", "access.role_unassigned"]
+changes = ["Role", "RoleAssignment", "WorkspaceGrant"]
+emits = ["access.role_deleted", "access.role_unassigned", "access.grant_removed"]
 idempotent = true
-notes = "From 10.2 it also removes the role's channel overwrites (access.overwrite_removed)."
+notes = "Removes who holds it and what it may do; from 10.2 also the channels it's on (access.channel_access_removed)."
 
 [[command]]
 name = "access.set_member_roles"
@@ -858,20 +885,54 @@ emits = ["access.role_assigned", "access.role_unassigned"]
 idempotent = true
 
 [[command]]
-name = "access.set_channel_overwrite"
+name = "access.grant"
 context = "access"
-slice = "10.2"
-changes = ["ChannelOverwrite"]
-emits = ["access.overwrite_set"]
+slice = "10.1"
+changes = ["WorkspaceGrant"]
+emits = ["access.grant_set"]
 idempotent = true
-notes = "Adds or changes an overwrite (allow / inherit / deny per permission) for a role or a member."
+notes = "A role or a person may use a capability, for good or until a time (a matrix checkbox; sharing on the fly)."
 
 [[command]]
-name = "access.remove_channel_overwrite"
+name = "access.revoke"
+context = "access"
+slice = "10.1"
+changes = ["WorkspaceGrant"]
+emits = ["access.grant_removed"]
+idempotent = true
+
+[[command]]
+name = "access.set_channel_access"
 context = "access"
 slice = "10.2"
-changes = ["ChannelOverwrite"]
-emits = ["access.overwrite_removed"]
+changes = ["ChannelAccess"]
+emits = ["access.channel_access_set"]
+idempotent = true
+notes = "Adds a role or a person to a channel, or changes their level: Can see, Can post or Can manage, for good or until a time."
+
+[[command]]
+name = "access.remove_channel_access"
+context = "access"
+slice = "10.2"
+changes = ["ChannelAccess"]
+emits = ["access.channel_access_removed"]
+idempotent = true
+
+[[command]]
+name = "access.mute_member"
+context = "access"
+slice = "10.2"
+changes = ["ChannelMute"]
+emits = ["access.member_muted"]
+idempotent = true
+notes = "One channel, for 1 hour, 1 day or 1 week; optional reason."
+
+[[command]]
+name = "access.unmute_member"
+context = "access"
+slice = "10.2"
+changes = ["ChannelMute"]
+emits = ["access.member_unmuted"]
 idempotent = true
 
 [[command]]
@@ -958,7 +1019,7 @@ slice = "5.2"
 changes = ["ChannelMember"]
 emits = ["conversation.channel_member_removed"]
 idempotent = true
-notes = "Private channels (5.2) and group DMs (9.2)."
+notes = "Group DMs (9.2), and private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead)."
 
 [[command]]
 name = "conversation.open_dm"
@@ -1361,16 +1422,40 @@ slice = "10.1"
 updates = "RoleAssignment"
 
 [[event]]
-name = "access.overwrite_set"
+name = "access.grant_set"
 context = "access"
-slice = "10.2"
-updates = "ChannelOverwrite"
+slice = "10.1"
+updates = "WorkspaceGrant"
 
 [[event]]
-name = "access.overwrite_removed"
+name = "access.grant_removed"
+context = "access"
+slice = "10.1"
+updates = "WorkspaceGrant"
+
+[[event]]
+name = "access.channel_access_set"
 context = "access"
 slice = "10.2"
-updates = "ChannelOverwrite"
+updates = "ChannelAccess"
+
+[[event]]
+name = "access.channel_access_removed"
+context = "access"
+slice = "10.2"
+updates = "ChannelAccess"
+
+[[event]]
+name = "access.member_muted"
+context = "access"
+slice = "10.2"
+updates = "ChannelMute"
+
+[[event]]
+name = "access.member_unmuted"
+context = "access"
+slice = "10.2"
+updates = "ChannelMute"
 
 [[event]]
 name = "access.member_banned"
@@ -1407,7 +1492,7 @@ name = "access.permissions_changed"
 context = "access"
 slice = "10.3"
 updates = "EffectivePermissions"
-notes = "Pushed to the affected principal's sessions after role, overwrite, kick, ban and timeout changes."
+notes = "Pushed to the affected principal's sessions after role, grant, channel access, kick, ban, timeout and mute changes."
 
 [[event]]
 name = "conversation.category_created"
@@ -1673,7 +1758,7 @@ notes = "Scope: my own security events (3.5, kizuna's and ZITADEL's), a workspac
 name = "access.fetch_roles"
 context = "access"
 slice = "3.4"
-returns = ["Role", "RoleAssignment"]
+returns = ["Role", "RoleAssignment", "WorkspaceGrant"]
 paging = "none (a workspace's roles); assignments for the requested members"
 
 [[query]]
@@ -1703,7 +1788,7 @@ context = "directory"
 slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "One query for the member list, admin members, the new DM picker, @mention autocomplete, overwrite / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
+notes = "One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
 
 [[query]]
 name = "conversation.fetch_channels"
@@ -1831,10 +1916,10 @@ returns = ["EffectivePermissions"]
 paging = "per workspace (its channels)"
 
 [[query]]
-name = "access.fetch_channel_overwrites"
+name = "access.fetch_channel_access"
 context = "access"
 slice = "10.2"
-returns = ["ChannelOverwrite"]
+returns = ["ChannelAccess", "ChannelMute"]
 paging = "per channel"
 
 [[query]]

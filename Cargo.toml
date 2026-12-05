@@ -22,8 +22,10 @@ kizuna-telemetry = { path = "platform/telemetry" }
 kizuna-contract-health = { path = "contracts/health" }
 kizuna-contract-envelope = { path = "contracts/envelope" }
 kizuna-contract-identity = { path = "contracts/identity" }
+kizuna-contract-authz = { path = "contracts/authz" }
 # ── server modules (bounded contexts; docs/02 §3)
 kizuna-module-identity = { path = "modules/identity" }
+kizuna-module-access = { path = "modules/access" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 # Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).
@@ -88,6 +90,8 @@ kameo = { version = "0.22", default-features = false, features = ["macros", "tra
 # `catch_unwind` around a handler's future; restart jitter.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 fastrand = "2"
+# Bounded in-process caches with expiry (the permission decision cache, docs/02 §12.6).
+moka = { version = "0.12", default-features = false, features = ["sync"] }
 
 # ── telemetry: tracing + OpenTelemetry → OTLP/HTTP (protobuf) → OpenObserve (docs/02 §13)
 # One blocking reqwest client is shared by the three exporters (one helper thread).
@@ -130,6 +134,7 @@ protox = "0.10"
 # aws-lc-rs, like the rest of the server's TLS.
 tonic = { version = "0.14", default-features = false, features = ["channel", "codegen", "tls-aws-lc", "tls-webpki-roots"] }
 tonic-prost = "0.14"
+tonic-prost-build = "0.14"
 # Client versions in the handshake (ADR 035).
 semver = "1"
 # The gateway (slice 2.3): token buckets per session, command class and IP

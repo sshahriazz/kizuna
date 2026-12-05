@@ -1,0 +1,97 @@
+// Kizuna's permission model (docs/03-DATABASE-DESIGN.md §5.3, ADR 028).
+//
+// Every relationship is one plain fact that Postgres keeps (one row, one
+// relationship): "Moderators can ban", "Lina can post in #releases until
+// Friday", "Omar is timed out until 18:00". Roles are groups of people;
+// capabilities and channel access list roles or people, so anything can be
+// shared with one person on the fly, with or without an end. There are no
+// per-permission deny layers: taking things away is a ban, a timeout or a
+// mute, each with an end where that makes sense.
+//
+// Checked by contracts/authz/tests/spicedb.rs against the same rules in
+// plain Rust (src/model.rs), in `spicedb serve-testing`.
+
+use expiration
+
+/** A person (identity.principals). */
+definition user {}
+
+/**
+ * A group of people in a workspace (access.roles). The workspace's base role
+ * ("Member") is held by every member.
+ */
+definition role {
+    /** Who holds it (access.member_roles), possibly until a time. */
+    relation member: user | user with expiration | workspace#member
+}
+
+/** A workspace (directory.workspaces). */
+definition workspace {
+    relation owner: user
+    /** Its members (directory.members, active). */
+    relation member: user
+    /** Bans in force (access.bans). */
+    relation banned: user
+    /** Timeouts (access.timeouts): they can look and read, nothing else. */
+    relation timed_out: user with expiration
+
+    /** Who can do what (access.workspace_grants): roles or people. */
+    relation manage_workspace_grant: user | user with expiration | role#member | role#member with expiration
+    relation manage_roles_grant: user | user with expiration | role#member | role#member with expiration
+    relation manage_channels_grant: user | user with expiration | role#member | role#member with expiration
+    relation manage_messages_grant: user | user with expiration | role#member | role#member with expiration
+    relation pin_messages_grant: user | user with expiration | role#member | role#member with expiration
+    relation mention_everyone_grant: user | user with expiration | role#member | role#member with expiration
+    relation kick_members_grant: user | user with expiration | role#member | role#member with expiration
+    relation ban_members_grant: user | user with expiration | role#member | role#member with expiration
+    relation timeout_members_grant: user | user with expiration | role#member | role#member with expiration
+    relation manage_invites_grant: user | user with expiration | role#member | role#member with expiration
+    relation view_audit_log_grant: user | user with expiration | role#member | role#member with expiration
+    relation manage_integrations_grant: user | user with expiration | role#member | role#member with expiration
+    relation manage_compliance_grant: user | user with expiration | role#member | role#member with expiration
+
+    permission active_member = member - banned
+
+    /** The owner can do everything; others what they're granted, unless timed out. */
+    permission manage_workspace = owner + ((manage_workspace_grant & active_member) - timed_out)
+    permission manage_roles = owner + ((manage_roles_grant & active_member) - timed_out)
+    permission manage_channels = owner + ((manage_channels_grant & active_member) - timed_out)
+    permission manage_messages = owner + ((manage_messages_grant & active_member) - timed_out)
+    permission pin_messages = owner + ((pin_messages_grant & active_member) - timed_out)
+    permission mention_everyone = owner + ((mention_everyone_grant & active_member) - timed_out)
+    permission kick_members = owner + ((kick_members_grant & active_member) - timed_out)
+    permission ban_members = owner + ((ban_members_grant & active_member) - timed_out)
+    permission timeout_members = owner + ((timeout_members_grant & active_member) - timed_out)
+    permission manage_invites = owner + ((manage_invites_grant & active_member) - timed_out)
+    permission view_audit_log = owner + ((view_audit_log_grant & active_member) - timed_out)
+    permission manage_integrations = owner + ((manage_integrations_grant & active_member) - timed_out)
+    permission manage_compliance = owner + ((manage_compliance_grant & active_member) - timed_out)
+}
+
+/**
+ * A channel, thread, DM or group DM (conversation.channels). A thread has
+ * only its parent, and so its parent's permissions; a DM or group DM has only
+ * its participants.
+ */
+definition channel {
+    relation workspace: workspace
+    relation parent: channel
+    /** DM and group DM members (conversation.channel_members). */
+    relation participant: user
+
+    /** Its access (access.channel_access): roles or people, possibly until a time. */
+    relation viewer: user | user with expiration | role#member | role#member with expiration
+    relation poster: user | user with expiration | role#member | role#member with expiration
+    relation manager: user | user with expiration | role#member | role#member with expiration
+    /** Mutes (access.channel_mutes): they can see and read, not post or react. */
+    relation muted: user with expiration
+
+    permission manage = parent->manage + workspace->manage_channels + ((manager & workspace->active_member) - workspace->timed_out)
+    permission view = parent->view + participant + manage + (viewer & workspace->active_member)
+    permission post = parent->post + participant + manage + (((view & poster) - workspace->timed_out) - muted)
+    permission react = parent->react + participant + (((view & workspace->active_member) - workspace->timed_out) - muted)
+    permission manage_messages = parent->manage_messages + manage + (view & workspace->manage_messages)
+    permission pin = parent->pin + participant + manage_messages + (post & workspace->pin_messages)
+    permission mention_everyone = parent->mention_everyone + manage + (post & workspace->mention_everyone)
+    permission mute = parent->mute + manage + (view & workspace->timeout_members)
+}

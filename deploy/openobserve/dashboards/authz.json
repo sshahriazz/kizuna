@@ -1,0 +1,358 @@
+{
+  "version": 8,
+  "title": "Kizuna · Authorization",
+  "description": "Permissions (slice 2.9, ADR 028): the outbox relay to SpiceDB, the decision cache, SpiceDB itself, the reconcile and Watch. Defined in deploy/openobserve/dashboards/authz.json and applied by `kizuna doctor --apply-observability`; edits made in the UI are overwritten.",
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "1h",
+    "startTime": 0,
+    "endTime": 0
+  },
+  "defaultRefreshInterval": 30,
+  "tabs": [
+    {
+      "tabId": "default",
+      "name": "Authorization",
+      "panels": [
+        {
+          "id": "outbox_pending",
+          "type": "line",
+          "title": "Changes waiting for SpiceDB",
+          "description": "Relationship changes committed in Postgres that the relay has not applied to SpiceDB yet (normally 0 within milliseconds). Above 0 for minutes: the relay is stuck or SpiceDB is down; revocations still deny at once, grants wait. `kizuna authz status` on the node.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max(kizuna_authz_outbox_pending)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_outbox_pending",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "pending"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 1
+          }
+        },
+        {
+          "id": "relay_applied",
+          "type": "line",
+          "title": "Changes applied (per 5 min)",
+          "description": "Relationship changes the relay sent to SpiceDB.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(kizuna_authz_relay_applied[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_relay_applied",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "applied"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 2
+          }
+        },
+        {
+          "id": "decisions",
+          "type": "line",
+          "title": "Permission decisions by source (per 5 min)",
+          "description": "cache: a fresh cached decision; spicedb: asked just now; stale: SpiceDB could not answer, a cached decision served; revoked: a revocation not yet in SpiceDB denied it; unavailable: nothing cached and SpiceDB could not answer, denied.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (source) (increase(kizuna_authz_decisions[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_decisions",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{source}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 3
+          }
+        },
+        {
+          "id": "cache_hit_ratio",
+          "type": "line",
+          "title": "Decision cache hit ratio",
+          "description": "Share of decisions answered from the cache (fresh or stale) without asking SpiceDB.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(kizuna_authz_decisions{source=~\"cache|stale\"}[5m])) / sum(increase(kizuna_authz_decisions[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_decisions",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "hit ratio"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 2,
+            "y_axis_min": 0,
+            "y_axis_max": 1
+          },
+          "layout": {
+            "x": 48,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 4
+          }
+        },
+        {
+          "id": "spicedb_p99",
+          "type": "line",
+          "title": "SpiceDB latency p99 (s)",
+          "description": "Time SpiceDB calls take, by call (check, write, read, lookup, revision, write_schema).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "histogram_quantile(0.99, sum by (le, call) (rate(kizuna_authz_spicedb_duration_bucket[5m])))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_spicedb_duration",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{call}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 3,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 5
+          }
+        },
+        {
+          "id": "spicedb_breaker",
+          "type": "line",
+          "title": "SpiceDB breaker",
+          "description": "0 closed, 1 half-open, 2 open (calls fail fast; uncached checks are denied).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max(kizuna_breaker_state{dependency=\"spicedb\"})",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_breaker_state",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "spicedb"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0,
+            "y_axis_max": 2
+          },
+          "layout": {
+            "x": 48,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 6
+          }
+        },
+        {
+          "id": "reconcile_fixed",
+          "type": "line",
+          "title": "Reconcile repairs (per hour)",
+          "description": "Relationships the reconcile found wrong in SpiceDB and repaired (touch: missing or ending at another time; delete: nothing in Postgres says it). Normally 0: anything else is drift worth a look.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (op) (increase(kizuna_authz_reconcile_fixed[1h]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_reconcile_fixed",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{op}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 48,
+            "w": 48,
+            "h": 16,
+            "i": 7
+          }
+        },
+        {
+          "id": "watch_gaps",
+          "type": "line",
+          "title": "Watch gaps (per hour)",
+          "description": "Times the Watch stream could not resume where it stopped (SpiceDB had collected that revision), so every cached decision was dropped.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(kizuna_authz_watch_gaps[1h]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_watch_gaps",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "gaps"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 48,
+            "w": 48,
+            "h": 16,
+            "i": 8
+          }
+        }
+      ]
+    }
+  ]
+}
