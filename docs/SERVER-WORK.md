@@ -87,9 +87,9 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ✅ | 5.3 | Channel settings, archive. **Done 2026-12-07** (docs/02 §9.26): `conversation.update_channel` (rename and topic: managers; move: Admins, serialized per workspace, every shifted place in the event, private places only to those who see them), `conversation.archive_channel` (managers, not the default channel, leaves the defaults, once per key) | Topic editing, confirmations |
 | ✅ | 5.4 | Channel details. **Done 2026-12-07** (docs/02 §9.26): `conversation.fetch_channel_details` (the channel as the caller sees it, created by, can manage, everyone or up to 500 member ids) | Right panel › channel details |
 | ✅ | 5.5 | Personal sidebar sections. **Done 2026-12-07** (docs/02 §9.18): `LayoutState.sections` changed by `UpdateLayout.sections` operations (add, rename, remove, move, place a channel, star), applied in order under the layout row's lock by the contract's `apply_sections` (the same in the apps), synced with `identity.layout_updated` | Custom sidebar sections |
-| ⬜ | 6.5 | Composer, expanded (server parts it needs) | Expanded composer |
-| ⬜ | 6.6 | Code blocks in the message body | Code blocks |
-| ⬜ | 6.7 | Offline: deltas for the cache, outbox replay | Offline queue, cached history |
+| ✅ | 6.5 | Composer, expanded (server parts it needs). **Done 2026-12-07:** same AST, no new command; remembered per person as `Preferences.composer_expanded` (docs/02 §9.18) | Expanded composer |
+| ✅ | 6.6 | Code blocks in the message body. **Done 2026-12-07:** the 6.4 AST already carries code lines and their language; a code block is bounded by the body (500 lines, 8,000 characters) and comes back byte for byte (test) | Code blocks |
+| ✅ | 6.7 | Offline: deltas for the cache, outbox replay. **Done 2026-12-07:** deltas (`fetch_channel_deltas`), resume and idempotency keys (6.3) were built; the key window the outbox may replay within is now in the envelope contract (`IDEMPOTENCY_WINDOW_HOURS`, checked against the server's retention; docs/02 offline-first) | Offline queue, cached history |
 | ⬜ | 2.7 | Durable jobs (before 7.5) | (pins' reminders and scheduled messages need it) |
 | ⬜ | 7.5 | Pins, saved items, reminders, scheduled messages | Pins panel and button, saved |
 | ⬜ | 8.2 | Typing | Typing indicator |

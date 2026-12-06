@@ -756,6 +756,7 @@ Appearance, accessibility, rebound shortcuts and the layout follow the person to
 - **Live:** a change goes whole to the person's other sessions (`identity.preferences_updated`, `identity.layout_updated`); one that changes nothing tells nobody.
 - **Stored:** `identity.user_preferences`, one JSONB row per kind, the contract's field names; nothing queries inside it.
 - **Cost:** one locked row per change; rate class `prefs` (2 a second, bursts of 10; the app coalesces drags and clicks).
+- **The expanded composer** (6.5) is remembered per person: `Preferences.composer_expanded`, synced as the other preferences.
 - **Personal sidebar sections** (5.5, `contracts/identity/src/sections.rs`):
   - `LayoutState.sections` holds every workspace's sections, each workspace's in its order. A workspace's Starred section has the workspace's id and is always first.
   - Sections change through `UpdateLayout.sections` operations: add, rename, remove, move a section, and place a channel in a section, in Starred, or out of every section.
@@ -1245,7 +1246,9 @@ flowchart TB
 
 - **Threading:** GPUI owns the main thread. All networking, crypto and disk IO run on the sync thread's Tokio runtime and talk to the main thread through bounded channels. Stores apply event batches once per frame, so a burst of 1,000 events causes one re-render, not 1,000. The `Backend` trait is sans-IO (`send`, `poll(now)`, `next_wake`), so the same backend runs on the sync thread or, like `MockBackend` today, straight from GPUI timers (`client/session`, slice 1.11).
 - **Rendering performance:** variable-height virtual list with measured-height caching. Message bodies are pre-parsed into a render AST off the main thread. Images are decoded off-thread and cached by size.
-- **Offline-first:** recent channels are cached locally, so the app opens instantly from cache and then syncs deltas by `channel_seq`. Commands made offline wait in the outbox (idempotency keys make replay safe).
+- **Offline-first:** recent channels are cached locally, so the app opens instantly from cache and then syncs deltas by `channel_seq`. Commands made offline wait in the outbox, and idempotency keys make replay safe.
+  - The server keeps a key for `IDEMPOTENCY_WINDOW_HOURS` (24, in the envelope contract; the server checks it matches the infra module's `RETENTION_HOURS`).
+  - The outbox replays a command on its own only within that window. An older one shows as not sent (Retry or Discard), because the server may have run it and forgotten the key (6.7).
 - **Failure isolation in the client:** a panic in the sync engine is caught, the engine restarts (the same supervision idea, applied client-side), and the UI shows "Reconnecting". The UI never crashes because the network did.
 
 - **Sign-in:** the app opens the system browser at ZITADEL (to sign in, or with `prompt=create` to create an account) and receives the result on a loopback listener (`http://127.0.0.1:<port>/callback`, or `[::1]`; any free port, RFC 8252 §7.3 and §8.3), as an OAuth2 public client with PKCE and no secret (RFC 8252, ADR 027). The client ("Kizuna desktop" in the project "Kizuna") is made as code by `deploy/dokploy/scripts/zitadel-configure.sh`; its ID is public and sits in `[zitadel] desktop_client_id`. It trades the ID token for a kizuna session token, kept in the OS keychain (§9.6). The app never handles a password.

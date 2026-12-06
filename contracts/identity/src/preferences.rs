@@ -117,7 +117,8 @@ pub fn apply_preferences(
         focus_rings,
         underline_links,
         increase_contrast,
-        announce_new_messages
+        announce_new_messages,
+        composer_expanded
     );
     for id in &patch.reset_keybindings {
         next.keybindings.remove(id);

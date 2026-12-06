@@ -263,3 +263,28 @@ fn checking_is_idempotent_over_generated_bodies() {
         assert_eq!(checked(Some(&once), true), Ok(once.clone()));
     }
 }
+
+/// A code block (6.6) comes back byte for byte: tabs, leading and trailing
+/// spaces and empty lines kept, up to the body's limits (BLOCKS_MAX lines,
+/// BODY_MAX characters); one line more is refused.
+#[test]
+fn a_code_block_comes_back_byte_identical() {
+    let line = |i: usize| -> Block {
+        let mut b = if i % 7 == 3 {
+            block(BlockKind::Code, Vec::new())
+        } else {
+            block(
+                BlockKind::Code,
+                vec![plain(&format!("\tfn f{i}() {{ }}  "))],
+            )
+        };
+        b.lang = "rust".into();
+        b
+    };
+    let lines: Vec<Block> = (0..BLOCKS_MAX).map(line).collect();
+    let kept = checked(Some(&rich(lines.clone())), false).unwrap();
+    assert_eq!(kept.rich.unwrap().blocks, lines);
+    assert!(kept.text.starts_with("\tfn f0() { }  \n"));
+    let too_many: Vec<Block> = (0..=BLOCKS_MAX).map(line).collect();
+    assert_eq!(checked(Some(&rich(too_many)), false), Err(TOO_COMPLEX));
+}

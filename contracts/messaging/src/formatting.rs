@@ -14,7 +14,9 @@ use crate::{
     RichText, Run, body, hidden_format, inline::Node, mentions,
 };
 
-/// The most blocks (lines) in one body.
+/// The most blocks (lines) in one body. A code block (6.6: consecutive
+/// code lines) is bounded by this and [`BODY_MAX`]; its lines come back
+/// byte for byte (tabs, spaces and empty lines kept).
 pub const BLOCKS_MAX: usize = 500;
 /// The most inlines (runs and mentions) in one body.
 pub const INLINES_MAX: usize = 2_000;

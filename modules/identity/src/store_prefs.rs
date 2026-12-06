@@ -91,6 +91,7 @@ pub fn preferences_json(p: &Preferences) -> Value {
     put(&mut m, "underline_links", p.underline_links);
     put(&mut m, "increase_contrast", p.increase_contrast);
     put(&mut m, "announce_new_messages", p.announce_new_messages);
+    put(&mut m, "composer_expanded", p.composer_expanded);
     if !p.keybindings.is_empty() {
         let mut keys: Vec<(&String, &String)> = p.keybindings.iter().collect();
         keys.sort();
@@ -123,6 +124,7 @@ pub fn preferences_of(v: &Value, version: i64) -> Preferences {
         underline_links: bool_at(v, "underline_links"),
         increase_contrast: bool_at(v, "increase_contrast"),
         announce_new_messages: bool_at(v, "announce_new_messages"),
+        composer_expanded: bool_at(v, "composer_expanded"),
         keybindings: v
             .get("keybindings")
             .and_then(Value::as_object)
@@ -366,6 +368,7 @@ mod tests {
             underline_links: None,
             increase_contrast: Some(true),
             announce_new_messages: Some(false),
+            composer_expanded: Some(true),
             keybindings: [("app.search".to_owned(), String::new())].into(),
             version: 7,
         };

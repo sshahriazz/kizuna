@@ -102,6 +102,21 @@ async fn preferences_merge_field_by_field() {
         .await
         .unwrap();
     assert!(!reset.keybindings.contains_key("app.search"));
+    // The expanded composer is remembered (6.5).
+    let (reset, _) = store
+        .update_preferences(
+            ada,
+            &set(Preferences {
+                composer_expanded: Some(true),
+                ..Preferences::default()
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        store.preferences(ada).await.unwrap().0.composer_expanded,
+        Some(true)
+    );
     let refused = store
         .update_preferences(
             ada,

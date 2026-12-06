@@ -30,6 +30,13 @@ use uuid::Uuid;
 
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
+// The window the apps are told (the envelope) is the one the server keeps.
+const _: () = assert!(
+    infra::RETENTION_HOURS >= 0
+        && infra::RETENTION_HOURS.cast_unsigned()
+            == kizuna_contract_envelope::IDEMPOTENCY_WINDOW_HOURS
+);
+
 /// A key sent before with another command, or another request.
 pub const KEY_REUSED: &str = "That request was already used for something else.";
 

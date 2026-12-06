@@ -161,8 +161,8 @@ name = "Preferences"
 context = "identity"
 store = "PrefsStore"
 slice = "3.6"
-fields = ["theme", "density", "text_size_percent", "reduce_motion", "focus_rings", "underline_links", "increase_contrast", "announce_new_messages", "keybindings", "version"]
-notes = "Appearance, accessibility and rebound shortcuts; one row per person, synced to every device (owner decision 2026-12-04). theme: system / light / dark / high contrast; text size 90-130 %; keybindings only what differs from the defaults."
+fields = ["theme", "density", "text_size_percent", "reduce_motion", "focus_rings", "underline_links", "increase_contrast", "announce_new_messages", "keybindings", "composer_expanded", "version"]
+notes = "Appearance, accessibility and rebound shortcuts; one row per person, synced to every device (owner decision 2026-12-04). theme: system / light / dark / high contrast; text size 90-130 %; keybindings only what differs from the defaults. composer_expanded (6.5): the composer opens expanded."
 
 [[entity]]
 name = "LayoutState"
@@ -2352,7 +2352,7 @@ purpose = "Developer menu: simulated offline, latency, error rate, server restar
 [[local]]
 name = "Outbox"
 store = "MessageStore"
-purpose = "commands made while offline or unanswered, with their idempotency keys, and each pending message's delivery state (sending, queued, failed)"
+purpose = "commands made while offline or unanswered, with their idempotency keys, and each pending message's delivery state (sending, queued, failed); replayed on its own only within IDEMPOTENCY_WINDOW_HOURS (24, envelope contract), older ones shown as not sent (Retry or Discard)"
 
 [[local]]
 name = "UploadQueue"

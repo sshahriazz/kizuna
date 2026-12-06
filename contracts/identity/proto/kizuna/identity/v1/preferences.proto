@@ -42,6 +42,9 @@ message Preferences {
   map<string, string> keybindings = 9;
   // Bumped by every change; 0: never changed.
   int64 version = 10;
+  // The composer opens expanded (6.5: the full pane, Enter is a newline,
+  // the formatting toolbar always shown).
+  optional bool composer_expanded = 11;
 }
 
 // `identity.update_preferences` → Preferences (all of them, now).

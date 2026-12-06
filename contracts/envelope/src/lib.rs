@@ -37,6 +37,13 @@ pub const MAX_FRAME_BYTES: usize = 1 << 20;
 /// The WebSocket path on the server's public listener.
 pub const WS_PATH: &str = "/ws";
 
+/// How long the server remembers a command's idempotency key (slice 6.3):
+/// a retry within this window is answered as the first time. The offline
+/// outbox (6.7) replays a queued command on its own only while its key is
+/// younger than this; an older one is shown as not sent (Retry or
+/// Discard), since the server may have run it and forgotten the key.
+pub const IDEMPOTENCY_WINDOW_HOURS: u32 = 24;
+
 /// A frame of this protocol version.
 #[must_use]
 pub fn frame(body: Body) -> Frame {

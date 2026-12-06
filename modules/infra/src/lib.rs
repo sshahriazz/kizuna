@@ -29,7 +29,8 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 /// How long a key's result is kept: a retry later than this runs the
-/// command again.
+/// command again. The apps are told it (`IDEMPOTENCY_WINDOW_HOURS` in the
+/// envelope contract; the server checks the two agree).
 pub const RETENTION_HOURS: i32 = 24;
 
 /// A request that failed.
