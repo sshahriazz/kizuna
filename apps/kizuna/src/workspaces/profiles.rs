@@ -15,7 +15,7 @@ use super::{Error, MALFORMED, Workspaces, unavailable};
 
 /// `asked` as ids, each once in the order asked, at most `max.0` (else
 /// `Invalid(max.1)`).
-fn distinct(asked: &[Vec<u8>], max: (usize, &str)) -> Result<Vec<Uuid>, Error> {
+pub(super) fn distinct(asked: &[Vec<u8>], max: (usize, &str)) -> Result<Vec<Uuid>, Error> {
     if asked.len() > max.0 {
         return Err(Error::Invalid(max.1.into()));
     }

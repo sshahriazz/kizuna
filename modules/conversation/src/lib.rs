@@ -30,9 +30,11 @@
 use std::collections::HashMap;
 
 mod dms;
+mod group_dms;
 mod joining;
 mod settings;
 pub use dms::{Dm, Opened, Place};
+pub use group_dms::Added;
 pub use settings::{Placed, arrange};
 
 use kizuna_contract_authz::tuple::{self, Tuple};

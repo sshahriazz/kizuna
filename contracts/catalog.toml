@@ -1047,7 +1047,7 @@ slice = "5.3"
 changes = ["Channel"]
 emits = ["conversation.channel_updated"]
 idempotent = true
-notes = "rename, topic, position (5.3); slow mode (10.4); group DM name (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first). Built 5.3 (contracts/conversation settings.proto, docs/02 §9.26): UpdateChannel {channel_id, optional name, optional topic, optional place {category_id, position}} → ChannelUpdated {workspace_id, channel_id, name, topic, places}. Name and topic need manage on the channel (NO_MANAGE); a move needs manage_channels (NO_ARRANGE), is serialized per workspace and renumbers the categories it touches; places lists every channel it shifted. Each member hears only the channels they can see. The same again: nothing changes."
+notes = "rename, topic, position (5.3); slow mode (10.4); a group DM is named with conversation.rename_group_dm (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first). Built 5.3 (contracts/conversation settings.proto, docs/02 §9.26): UpdateChannel {channel_id, optional name, optional topic, optional place {category_id, position}} → ChannelUpdated {workspace_id, channel_id, name, topic, places}. Name and topic need manage on the channel (NO_MANAGE); a move needs manage_channels (NO_ARRANGE), is serialized per workspace and renumbers the categories it touches; places lists every channel it shifted. Each member hears only the channels they can see. The same again: nothing changes."
 
 [[command]]
 name = "conversation.archive_channel"
@@ -1065,7 +1065,7 @@ slice = "5.2"
 changes = ["ChannelMember"]
 emits = ["conversation.channel_member_removed"]
 idempotent = true
-notes = "Group DMs (9.2), and private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead). Built 5.2 part 1 (contracts/conversation joining.proto, docs/02 §9.25): LeaveChannel {channel_id} → Channel (joined false) for a team's public channel; not the default channel (DEFAULT_STAYS), not in a community (EVERY_CHANNEL_LISTED); not joined: nothing changes. The leaver's other sessions hear channel_member_removed. Rate class conversation. Part 2: a private channel (team or community) removes the leaver's own access entries in one transaction with the authz outbox; access through a role stays."
+notes = "Group DMs leave with conversation.leave_group_dm (9.2); this is for private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead). Built 5.2 part 1 (contracts/conversation joining.proto, docs/02 §9.25): LeaveChannel {channel_id} → Channel (joined false) for a team's public channel; not the default channel (DEFAULT_STAYS), not in a community (EVERY_CHANNEL_LISTED); not joined: nothing changes. The leaver's other sessions hear channel_member_removed. Rate class conversation. Part 2: a private channel (team or community) removes the leaver's own access entries in one transaction with the authz outbox; access through a role stays."
 
 [[command]]
 name = "conversation.hide_channel"
@@ -1108,7 +1108,34 @@ context = "conversation"
 slice = "9.1"
 changes = ["Channel", "ChannelMember"]
 idempotent = true
-notes = "Returns the existing DM for the same people (dedupes the pair); groups of up to 10 from 9.2. Built 9.1 (contracts/conversation dms.proto): with someone the caller shares a workspace with (else CANT_DM, the same for an unknown id); one transaction makes the pair, the channel and both participants, and their participant relationships (the DM is its own authz aggregate). No event: the other person learns of it with its first message (a channel_head_advanced with no workspace), as in Slack and Discord; group DMs (9.2) add channel_member_added."
+notes = "Returns the existing DM for the same people (dedupes the pair); groups of up to 10 from 9.2. Built 9.1 (contracts/conversation dms.proto): with someone the caller shares a workspace with (else CANT_DM, the same for an unknown id); one transaction makes the pair, the channel and both participants, and their participant relationships (the DM is its own authz aggregate). No event: the other person learns of it with its first message (a channel_head_advanced with no workspace), as in Slack and Discord. Built 9.2 (docs/02 §9.29): more than one person opens a group DM (kind group_dm, Dm.group, Dm.name), at most GROUP_DM_PEOPLE_MAX (10) with the caller (TOO_MANY_PEOPLE), each sharing a workspace with the caller; the group with exactly these people is given if there is one (the set is locked while looked for, so two at once get the same one). Like a DM, the others learn of a new group with its first message."
+
+[[command]]
+name = "conversation.add_to_group_dm"
+context = "conversation"
+slice = "9.2"
+changes = ["ChannelMember"]
+emits = ["conversation.dm_updated"]
+idempotent = true
+notes = "Built 9.2 (contracts/conversation group_dms.proto, docs/02 §9.29): AddToGroupDm {channel_id, principal_ids} → Dm; anyone in the group (else NO_SUCH_DM, the same for an unknown id); a 1:1 DM can't be added to (NOT_A_GROUP); each person added shares a workspace with the caller (CANT_DM); at most 10 in all (TOO_MANY_PEOPLE, counted with the group's row locked); those in it already are skipped. They read its history once the relay has written their participant relationship."
+
+[[command]]
+name = "conversation.rename_group_dm"
+context = "conversation"
+slice = "9.2"
+changes = ["Channel"]
+emits = ["conversation.dm_updated"]
+idempotent = true
+notes = "Built 9.2: RenameGroupDm {channel_id, name} → Dm; anyone in the group; one trimmed line of at most GROUP_NAME_MAX (100) characters; empty removes the name (the apps name it after the others, conversation_title). The same name again tells nobody."
+
+[[command]]
+name = "conversation.leave_group_dm"
+context = "conversation"
+slice = "9.2"
+changes = ["ChannelMember"]
+emits = ["conversation.dm_updated", "conversation.dm_left"]
+idempotent = true
+notes = "Built 9.2: LeaveGroupDm {channel_id} → Empty; the leaver's participant relationship is deleted as the transaction commits and the place cache forgets the group, so they stop reading, posting and hearing it at once; the last to leave archives it. Not in it (any more): nothing changes, the same answer. A 1:1 DM can't be left (NOT_A_GROUP)."
 
 [[command]]
 name = "conversation.create_thread"
@@ -1673,6 +1700,20 @@ context = "conversation"
 slice = "5.2"
 updates = "ChannelMember"
 notes = "Built 5.2 part 1: Channel (as the person now sees it) to their other sessions after a join or leave changed something, and to a team channel's creator's other sessions when they make it. Group DMs (9.2) use it too."
+
+[[event]]
+name = "conversation.dm_updated"
+context = "conversation"
+slice = "9.2"
+updates = "ChannelMember"
+notes = "Built 9.2: DmUpdated {Dm as the recipient sees it} to everyone in a group DM after people were added or left or it was named (the caller's other sessions too); those added learn of the group this way."
+
+[[event]]
+name = "conversation.dm_left"
+context = "conversation"
+slice = "9.2"
+updates = "ChannelMember"
+notes = "Built 9.2: DmLeft {channel_id} to the leaver's other sessions."
 
 [[event]]
 name = "conversation.channel_hidden"

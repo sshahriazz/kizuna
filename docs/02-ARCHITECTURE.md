@@ -949,6 +949,17 @@ An emoji and a line of text on your profile ("🌴 On holiday"), cleared at a ti
 - **Who sees it:** whoever may see the profile. It rides on `Profile.status` in `identity.fetch_profiles` and `identity.update_profile`, and a change is told as a profile change (`identity.profile_updated` to the other sessions and the watchers, §9.16). Texts are opened with one key load per batch; a text that can't be opened (OpenBao down, key not cached) is left out and the profile still shows.
 - **Cost:** one statement (plus a key the first time), rate class `profile` (shared with profile edits).
 
+### 9.29 Group DMs (slice 9.2)
+
+A DM of up to 10 people. Code: `apps/kizuna/src/workspaces/group_dms.rs`, `apps/kizuna/src/workspaces/dms.rs` (opening), `modules/conversation/src/group_dms.rs`, `apps/kizuna/src/gateway/commands_group_dms.rs`. Contract: `contracts/conversation/proto/kizuna/conversation/v1/group_dms.proto`.
+
+- **Opening** (`conversation.open_dm` with more than one person): everyone must share a workspace with the opener, at most 10 with them. The group with exactly these people is given if there is one, as Slack does; the set of people is locked (an advisory lock for the transaction) while it is looked for and made, so two opening it at once get the same one. Like a DM, the others learn of it with its first message.
+- **Messages** take a DM's path unchanged (§9.9): the place cache knows a group's people, each author seals with their personal key, and every message counts for the others.
+- **Changes**, by anyone in the group, each one transaction with the participant relationships in the authz outbox: `add_to_group_dm` (people sharing a workspace with the adder; counted with the group's row locked), `rename_group_dm` (empty removes the name; the apps then name it after the others), `leave_group_dm`. A group the caller isn't in answers `NO_SUCH_DM`; a 1:1 DM can't be changed (`NOT_A_GROUP`).
+- **A leaver loses access at once:** their relationship is deleted as the transaction commits (no wait for the relay), and the place cache forgets the group, so sends, history and delivery stop for them. People added read it once the relay has written their relationship. The last to leave archives it.
+- **Told:** `conversation.dm_updated` carries the group as each person sees it (everyone in it but them) to everyone in it after the change, the caller's other sessions included; the leaver's other sessions get `conversation.dm_left`. A change that changes nothing tells nobody.
+- **Cost:** a few statements per change; at most 10 pushes. Rate class `conversation`.
+
 ---
 
 ## 10. Failure model

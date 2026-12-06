@@ -840,7 +840,7 @@ sends = ["conversation.open_dm"]
 queries = ["directory.fetch_members"]
 endpoints = []
 status = "mock"
-notes = "'Opens your DM with …' vs 'Starts a DM with …'; chips; group DMs (more than one person) from 9.2."
+notes = "'Opens your DM with …' vs 'Starts a DM with …'; chips; group DMs (more than one person) from 9.2. Server built 9.2: conversation.open_dm with more than one person opens the group with exactly them, else makes one (at most 10 with you)."
 
 [[item]]
 key = "Forum channel grid"
@@ -1695,6 +1695,16 @@ queries = []
 endpoints = []
 status = "mock"
 notes = ""
+
+[[extra]]
+key = "Group DM: name it, add people, leave"
+slice = "9.2"
+reads = ["dm_list", "conversation_title"]
+sends = ["conversation.rename_group_dm", "conversation.add_to_group_dm", "conversation.leave_group_dm"]
+queries = ["directory.fetch_members"]
+endpoints = []
+status = "mock"
+notes = "ROADMAP 9.2 (rename, add/leave); not in the mock yet: the group DM header gets it with the client work. Server built 9.2: the three commands, conversation.dm_updated and conversation.dm_left."
 
 [[extra]]
 key = "⌘N new message (DM or group)"

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.channels c\n               SET archived_at = now(), updated_at = now()\n               WHERE c.id = $1 AND NOT EXISTS\n                 (SELECT 1 FROM conversation.channel_members m WHERE m.channel_id = c.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b8b77211e09d6ac8f6431b8955313a7db08ca801dd3fd6c287fcd40794e392c"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH made AS (\n                         INSERT INTO conversation.channels (id, kind, created_by)\n                         VALUES ($1, 'group_dm', $2)\n                         RETURNING id\n                       )\n                       INSERT INTO conversation.channel_members (channel_id, principal_id)\n                       SELECT made.id, p FROM made, unnest($3::uuid[]) AS p",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f7576671d59d63f783f87c69e410ca61db5b3ab151f83c194c39747355f08c0"
+}

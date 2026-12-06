@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.channels SET name = $2, updated_at = now()\n               WHERE id = $1 AND kind = 'group_dm' AND name IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0aa6c658b09296f20871d7d650ff14902553e5c58634684ec401b0cfc9beceb5"
+}

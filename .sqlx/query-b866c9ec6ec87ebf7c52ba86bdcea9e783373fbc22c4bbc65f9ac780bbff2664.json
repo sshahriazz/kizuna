@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.channel_members (channel_id, principal_id)\n               SELECT $1, p FROM unnest($2::uuid[]) AS p\n               ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b866c9ec6ec87ebf7c52ba86bdcea9e783373fbc22c4bbc65f9ac780bbff2664"
+}

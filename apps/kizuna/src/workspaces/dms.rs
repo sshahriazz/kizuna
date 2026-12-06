@@ -20,6 +20,7 @@
 use std::collections::{HashMap, HashSet};
 
 use kizuna_contract_conversation as conv;
+use kizuna_contract_conversation::group_dms::{GROUP_DM_PEOPLE_MAX, TOO_MANY_PEOPLE};
 use kizuna_module_access::{Change, outbox};
 use kizuna_module_conversation::{Conversation, Dm};
 use kizuna_module_messaging::UnreadHead;
@@ -47,37 +48,30 @@ fn to_contract(row: &Row, last: Option<conv::LastMessage>) -> conv::Dm {
             .map_or(0, |h| u64::try_from(h.last_message_seq).unwrap_or(0)),
         last_message: last,
         activity_ms: row.activity_ms,
+        group: row.dm.group,
+        name: row.dm.name.clone().unwrap_or_default(),
     }
 }
 
 impl Workspaces {
-    /// The DM of `principal` and the one person `asked` names, made if
-    /// there is none.
+    /// The DM of `principal` and the person `asked` names, or the group
+    /// DM of them and the people it names (9.2), made if there is none.
     ///
     /// # Errors
-    /// `Invalid` (`ONE_PERSON`) for nobody, themselves or more than one,
-    /// or a malformed id; `Forbidden` (`CANT_DM`) when they share no
-    /// workspace; `Unavailable` when a module fails.
+    /// `Invalid` (`ONE_PERSON`) for nobody but themselves, more than a
+    /// group holds, or a malformed id; `Forbidden` (`CANT_DM`) when one of
+    /// them shares no workspace with the caller; `Unavailable` when a
+    /// module fails.
     pub async fn open_dm(&self, principal: Uuid, asked: &conv::OpenDm) -> Result<conv::Dm, Error> {
-        let [raw] = asked.principal_ids.as_slice() else {
-            return Err(Error::Invalid(conv::ONE_PERSON.into()));
-        };
-        let other = Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into()))?;
-        if other == principal {
-            return Err(Error::Invalid(conv::ONE_PERSON.into()));
-        }
-        let shared = self
-            .directory
-            .co_members(principal, &[other])
-            .await
-            .map_err(unavailable)?;
-        if !shared.contains(&other) {
-            return Err(Error::Forbidden(conv::CANT_DM));
-        }
+        let others = self
+            .people_to_message(principal, &asked.principal_ids, conv::ONE_PERSON)
+            .await?;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
-        let opened = Conversation::open_dm_in(&mut tx, principal, other)
-            .await
-            .map_err(unavailable)?;
+        let opened = match others.as_slice() {
+            [other] => Conversation::open_dm_in(&mut tx, principal, *other).await,
+            _ => Conversation::open_group_in(&mut tx, principal, &others).await,
+        }
+        .map_err(unavailable)?;
         let pending = if opened.made {
             let changes: Vec<Change> = opened.facts.into_iter().map(Change::touch).collect();
             Some(
@@ -93,12 +87,50 @@ impl Workspaces {
             self.access.committed(pending);
             tracing::info!(channel = %opened.dm.channel, by = %principal, "DM opened");
         }
-        let mut dms = self.rows(vec![opened.dm]).await?;
+        self.dm_as_seen(opened.dm).await
+    }
+
+    /// `dm` for the wire, with its head and last message.
+    pub(super) async fn dm_as_seen(&self, dm: Dm) -> Result<conv::Dm, Error> {
+        let mut dms = self.rows(vec![dm]).await?;
         let row = dms
             .pop()
             .ok_or_else(|| Error::Unavailable("the DM went".into()))?;
         let last = self.last_messages(std::slice::from_ref(&row)).await?;
         Ok(to_contract(&row, last.get(&row.dm.channel).cloned()))
+    }
+
+    /// `asked` as people `principal` may message (each once, not
+    /// themselves, all sharing a workspace with them), at most a group's
+    /// worth.
+    ///
+    /// # Errors
+    /// `Invalid` (`nobody`) when none are left, or past a group's size, or
+    /// for a malformed id; `Forbidden` (`CANT_DM`) when one shares no
+    /// workspace with them; `Unavailable` when directory fails.
+    pub(super) async fn people_to_message(
+        &self,
+        principal: Uuid,
+        asked: &[Vec<u8>],
+        nobody: &str,
+    ) -> Result<Vec<Uuid>, Error> {
+        let mut people = super::profiles::distinct(asked, (GROUP_DM_PEOPLE_MAX, TOO_MANY_PEOPLE))?;
+        people.retain(|p| *p != principal);
+        if people.is_empty() {
+            return Err(Error::Invalid(nobody.into()));
+        }
+        if people.len() >= GROUP_DM_PEOPLE_MAX {
+            return Err(Error::Invalid(TOO_MANY_PEOPLE.into()));
+        }
+        let shared = self
+            .directory
+            .co_members(principal, &people)
+            .await
+            .map_err(unavailable)?;
+        if people.iter().any(|p| !shared.contains(p)) {
+            return Err(Error::Forbidden(conv::CANT_DM));
+        }
+        Ok(people)
     }
 
     /// `dms` with their heads and activity.

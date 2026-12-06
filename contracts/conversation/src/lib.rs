@@ -23,6 +23,7 @@ pub use generated::{
 pub use prost::Message;
 
 pub mod details;
+pub mod group_dms;
 pub mod joining;
 pub mod settings;
 
@@ -41,9 +42,8 @@ pub const DMS_PAGE_MAX: u32 = 100;
 pub const DMS_PAGE_DEFAULT: u32 = 50;
 /// The longest [`FetchDms`] query.
 pub const DM_QUERY_MAX: usize = 64;
-/// Opening a DM with nobody, yourself, or more than one person (group DMs
-/// come with 9.2).
-pub const ONE_PERSON: &str = "Choose one person to message.";
+/// Opening a DM with nobody or only yourself.
+pub const ONE_PERSON: &str = "Choose someone to message.";
 /// Opening a DM with someone who shares no workspace with the caller (or
 /// doesn't exist: the same answer, so ids can't be probed).
 pub const CANT_DM: &str = "You can only message people you share a workspace with.";

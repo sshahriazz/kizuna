@@ -19,9 +19,11 @@ syntax = "proto3";
 package kizuna.conversation.v1;
 
 // The DM with these people, made if there is none (opening it again gives
-// the same one).
+// the same one). More than one person: a group DM (9.2), up to
+// GROUP_DM_PEOPLE_MAX with the caller; the group with exactly these people
+// (the caller too), if there is one, is given instead of a new one.
 message OpenDm {
-  // The others, not the caller: exactly one until group DMs (9.2).
+  // The others, not the caller: one for a DM, more for a group.
   repeated bytes principal_ids = 1;
 }
 
@@ -39,6 +41,11 @@ message Dm {
   // What the list is ordered by: the last message's time, else when the
   // DM was made (a page's cursor is its last DM's).
   int64 activity_ms = 7;
+  // A group DM (9.2), even when one person is left in it.
+  bool group = 8;
+  // A group's name (conversation.rename_group_dm); empty: none, the apps
+  // name it after the others.
+  string name = 9;
 }
 
 // The newest message, for the row's preview (dm_preview).

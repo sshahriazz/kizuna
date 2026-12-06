@@ -10,6 +10,7 @@ mod dms;
 mod drafts;
 mod edits;
 mod files;
+mod group_dms;
 mod in_flight;
 mod inbox;
 mod invitees;

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id\n               FROM conversation.channel_members mine\n               JOIN conversation.channels c\n                 ON c.id = mine.channel_id AND c.kind = 'group_dm' AND c.archived_at IS NULL\n               WHERE mine.principal_id = $1\n                 AND ARRAY(SELECT m.principal_id FROM conversation.channel_members m\n                           WHERE m.channel_id = c.id ORDER BY m.principal_id) = $2\n               ORDER BY c.id DESC\n               LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3b784a323a5003a4584c17eb9502ab317ad52f92573cedf7e58e138265c07603"
+}

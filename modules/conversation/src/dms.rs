@@ -20,7 +20,7 @@ use super::{Conversation, Error};
 pub enum Place {
     /// A channel of this workspace.
     Workspace(Uuid),
-    /// A DM (or, from 9.2, a group DM) and its participants.
+    /// A DM or a group DM (9.2) and its participants.
     Dm(Vec<Uuid>),
 }
 
@@ -45,6 +45,10 @@ pub struct Dm {
     pub joined_at_ms: i64,
     /// Everyone else in it, by id.
     pub others: Vec<Uuid>,
+    /// A group DM (9.2), however many are left in it.
+    pub group: bool,
+    /// A group's name; `None`: none.
+    pub name: Option<String>,
 }
 
 /// What [`Conversation::open_dm_in`] found or made.
@@ -161,6 +165,8 @@ impl Conversation {
                 created_at_ms: row.created_ms,
                 joined_at_ms: row.joined_ms,
                 others: vec![other],
+                group: false,
+                name: None,
             },
             made,
             facts,
@@ -173,14 +179,15 @@ impl Conversation {
     /// The database failed.
     pub async fn dms_of(&self, principal: Uuid) -> Result<Vec<Dm>, Error> {
         let rows = sqlx::query!(
-            r#"SELECT c.id, c.created_by,
+            r#"SELECT c.id, c.created_by, c.kind = 'group_dm' AS "group!", c.name,
                       (extract(epoch FROM c.created_at) * 1000)::bigint AS "created_ms!",
                       (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!",
-                      array_agg(o.principal_id ORDER BY o.principal_id) AS "others!"
+                      array_remove(array_agg(o.principal_id ORDER BY o.principal_id), NULL)
+                        AS "others!"
                FROM conversation.channel_members m
                JOIN conversation.channels c
                  ON c.id = m.channel_id AND c.kind IN ('dm', 'group_dm') AND c.archived_at IS NULL
-               JOIN conversation.channel_members o
+               LEFT JOIN conversation.channel_members o
                  ON o.channel_id = c.id AND o.principal_id <> m.principal_id
                WHERE m.principal_id = $1
                GROUP BY c.id, m.joined_at"#,
@@ -196,6 +203,8 @@ impl Conversation {
                 created_at_ms: r.created_ms,
                 joined_at_ms: r.joined_ms,
                 others: r.others,
+                group: r.group,
+                name: r.name,
             })
             .collect())
     }

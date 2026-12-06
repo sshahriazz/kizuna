@@ -629,6 +629,12 @@ CREATE TABLE conversation.dm_pairs (               -- dedupe 1:1 DMs
   PRIMARY KEY (low_id, high_id),
   CHECK (low_id < high_id)
 );
+-- Built 9.2 (modules/conversation/src/group_dms.rs): a group DM is a channel of kind
+-- group_dm (name: the group's name, NULL for none) with its people in channel_members.
+-- No table dedupes groups: opening one takes a transaction-scoped advisory lock on the
+-- sorted set of people, then looks among the opener's group DMs for one with exactly
+-- that set (channel_members_by_principal), so two opening it at once get the same one.
+-- Adding locks the channel row to count (at most 10); the last to leave archives it.
 
 CREATE TABLE conversation.forum_tags (
   id          uuid   PRIMARY KEY,

@@ -1,0 +1,57 @@
+// Group DMs (slice 9.2; docs/03 §5.4): a DM of more than two people, made
+// by conversation.open_dm with more than one person (dms.proto). Any
+// participant may name it, add people they share a workspace with, or
+// leave; a leaver loses access at once.
+//
+// | Command.type                  | Payload       | Reply ok | Needs                          |
+// |-------------------------------|---------------|----------|--------------------------------|
+// | conversation.add_to_group_dm  | AddToGroupDm  | Dm       | in the group; each person      |
+// |                               |               |          | added shares a workspace with  |
+// |                               |               |          | the caller                     |
+// | conversation.rename_group_dm  | RenameGroupDm | Dm       | in the group                   |
+// | conversation.leave_group_dm   | LeaveGroupDm  | Empty    | in the group                   |
+//
+// | Event.type                 | Payload   | Sent to                                     |
+// |----------------------------|-----------|---------------------------------------------|
+// | conversation.dm_updated    | DmUpdated | everyone in the group after a change (the   |
+// |                            |           | caller's other sessions too), each with the |
+// |                            |           | Dm as they see it; those added learn of it  |
+// | conversation.dm_left       | DmLeft    | the leaver's other sessions                 |
+//
+// A group that isn't the caller's (or doesn't exist) gets NO_SUCH_DM, the
+// same answer, so ids can't be probed. Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+import "kizuna/conversation/v1/dms.proto";
+
+// Adds people to a group DM; those in it already are skipped. They see its
+// history, as the others do.
+message AddToGroupDm {
+  bytes channel_id = 1;
+  repeated bytes principal_ids = 2;
+}
+
+// Names a group DM; empty removes the name.
+message RenameGroupDm {
+  bytes channel_id = 1;
+  // At most GROUP_NAME_MAX characters, one line, trimmed.
+  string name = 2;
+}
+
+// Leaves a group DM: it is gone from your list, and you no longer read or
+// hear it. Leaving again changes nothing.
+message LeaveGroupDm {
+  bytes channel_id = 1;
+}
+
+// A group DM changed (people added or gone, a new name).
+message DmUpdated {
+  Dm dm = 1;
+}
+
+// You left a group DM (on another device).
+message DmLeft {
+  bytes channel_id = 1;
+}
