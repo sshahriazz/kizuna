@@ -1,0 +1,143 @@
+# Server work: the trackable plan
+
+**Owner decision (2026-12-06):** build the server for everything the sample app shows before more screens switch to real data, so nothing the sample offers is lost when they do.
+
+This file is the checklist. It gives the order and status of the server work. The details of each slice live in its row in [ROADMAP.md](../ROADMAP.md): what it builds and how it is checked. What each slice must provide (entities, commands, events, queries) is listed in [contracts/catalog.toml](../contracts/catalog.toml), and the screen parts it feeds are in [the transition ledger](design/transition-ledger.md). When a slice's status changes, update it here and in ROADMAP.md in the same commit.
+
+**Status:** ✅ Done · 🚧 In progress · ⬜ To do
+
+## The gate: a slice is done only when all of this holds
+
+1. **Contract first.** The catalog entries and protobuf messages are written before the code. Each catalog fact has one owning module. Golden tests pass.
+2. **Built in the owning module, with nothing duplicated.** Existing pieces are reused: the outbox and relay, permission checks through the decision cache, keyset paging, rate limits and idempotency keys. The work includes:
+   - migrations with the indexes each query needs;
+   - permission checks;
+   - input limits;
+   - audit entries where needed;
+   - tracing and metrics.
+3. **Fast by design:**
+   - every hot query uses an index, with no N+1;
+   - counts the server keeps up to date are stored, not recounted on every read;
+   - events are pushed only to subscribers.
+4. **Tests at every level:**
+   - unit tests;
+   - store tests against real Postgres;
+   - permission tests against real SpiceDB;
+   - gateway tests over the real protocol;
+   - the conformance suite, so the mock backend and the live server answer alike.
+5. **Checks pass:**
+   - the full nextest suite, clippy `-D warnings` and fmt;
+   - `check-boundaries`, the licence checks, `just deny` and `cargo machete`;
+   - `sqlx-prepare --check`;
+   - the ledger;
+   - the secret scan.
+
+   Loadgen also passes for anything on the message path.
+6. **Shipped:** pushed, CI green, deployed to dev through the Dokploy CLI, and checked live.
+
+## 0. Make sure the plan covers everything the sample shows
+
+| Status | Step | What |
+|---|---|---|
+| ✅ | 0.a | Field-by-field audit: every field and behaviour of the mock data (`client/core/src/mock.rs`, `features/*/src/model.rs`) against the catalog |
+| ✅ | 0.b | Add every gap the audit finds to the catalog, the ledger and ROADMAP, each in its owning module and slice (2026-12-06: 17 gaps and the hydration and count gaps folded in; 5.2 gets minimal channel access, 8.3 gets mute) |
+| ⬜ | 0.c | Owner decision: the sample's "Delete channel" says it deletes for good, but the plan archives. Delete for real, or change the words to archive? |
+
+## 1. Close Milestone A (server side done; checks left)
+
+| Status | Step | What | Who |
+|---|---|---|---|
+| ✅ | A.1 | First CI run of the Loadgen gate (5,000 connections, 1 CPU, 2 GB) on the pushed main: passed on a33d8c0 (2026-12-06) | me |
+| ⬜ | A.2 | Two-person check on the latest dev build: create an account, join by invite, chat; kill the server between commit and ack, then Retry | owner |
+| ⬜ | A.3 | VoiceOver pass (`UPDATE=1 just a11y`) | owner |
+| ⬜ | A.4 | File the offline recovery kit, then delete its two HTML copies | owner |
+
+## 2. Milestone B: usable every day
+
+| Status | Slice | The server gains | Sample parts it feeds |
+|---|---|---|---|
+| ⬜ | 2.6 | Chaos tooling: Toxiproxy between client and server, scripted cuts | (the 2.4 test needs it) |
+| ⬜ | 2.4 | Resume (replay buffer, resume token) and one-round-trip resync (`channel_events`, deltas for changed channels only, heads in the heartbeat, slow client → resync) | "Resumed" / "Resynced", nothing lost after a blip |
+| ⬜ | 7.2 | Replies: `reply_to` on messages | Reply quote, reply mode |
+| ⬜ | 7.4 | Mentions (people), member search for the picker | Mention highlight, `@` picker |
+| ⬜ | 8.3 | Read state: read markers, unread and mention counts, `@everyone` / `@role` counted on read; channel mute | Unread dots and badges, "New messages" divider |
+| ⬜ | 8.1 | Presence: set, subscribe, push | Presence dots everywhere |
+| ⬜ | 9.1 | DMs: open a DM, the DM list, channel members | DM list, new DM picker, DM header |
+| ⬜ | 7.3 | Reactions: add and remove, a summary on messages with "me" | Reactions bar |
+| ⬜ | 13.1 | Inbox: notifications for mentions, replies and reactions; read and unread | Inbox, deep links |
+| ⬜ | 13.2 | Whether to notify (decided per recipient) | OS notifications |
+| ⬜ | 11.1 | Uploads: begin, upload, cancel, download; attachments on messages | Attachments grid, upload progress |
+| ⬜ | 7.1 | Edit and delete, with revision history | Edited marker, tombstone, edit mode |
+| ⬜ | 6.4 | Drafts kept per conversation, synced | Drafts that survive switching |
+
+## 3. Everything else the sample shows, in phase order
+
+| Status | Slice | The server gains | Sample parts it feeds |
+|---|---|---|---|
+| ⬜ | 3.4 | Profile editing; common channels; roles of a person | Profile popover, page and panel; local time |
+| ⬜ | 3.5 | Audit foundation | Security activity |
+| ⬜ | 3.6 | Preferences and layout sync | Appearance, accessibility, keybindings, pane sizes |
+| ⬜ | 3.7 | Coarse session places (city, country) | Sessions list |
+| ⬜ | 4.3 | Member list, grouped by role, paged | Members panel and screen |
+| ⬜ | 4.4 | Workspace order, synced | Rail drag to reorder |
+| ⬜ | 4.5 | Leave and kick | Workspace menu; the rail updates live |
+| ⬜ | 4.6 | Workspace stats, ownership transfer | Overview |
+| ⬜ | 4.7 | Invite by username, people search | Invite by username |
+| ⬜ | 5.2 | Browse, join and leave channels; private channels with their minimal access list | Browse channels, joined channels, private lock |
+| ⬜ | 5.3 | Channel settings, archive | Topic editing, confirmations |
+| ⬜ | 5.4 | Channel details | Right panel › channel details |
+| ⬜ | 5.5 | Personal sidebar sections | Custom sidebar sections |
+| ⬜ | 6.5 | Composer, expanded (server parts it needs) | Expanded composer |
+| ⬜ | 6.6 | Code blocks in the message body | Code blocks |
+| ⬜ | 6.7 | Offline: deltas for the cache, outbox replay | Offline queue, cached history |
+| ⬜ | 2.7 | Durable jobs (before 7.5) | (pins' reminders and scheduled messages need it) |
+| ⬜ | 7.5 | Pins, saved items, reminders, scheduled messages | Pins panel and button, saved |
+| ⬜ | 8.2 | Typing | Typing indicator |
+| ⬜ | 8.4 | Custom status with expiry | Status editor, status everywhere |
+| ⬜ | 9.2 | Group DMs | Group DM picker and header |
+| ⬜ | 9.3 | Threads (threads are channels), thread summaries | Thread panel, "12 replies · last 3m ago" |
+| ⬜ | 9.4 | Followed threads, unread | Threads inbox |
+| ⬜ | 9.5 | Forum posts, tags, sort | Forum grid |
+| ⬜ | 10.1 | Roles: editor, order, grants | Roles screens |
+| ⬜ | 10.2 | Channel access (see, post, manage), mutes | Channel access |
+| ⬜ | 10.3 | Effective permissions pushed to clients | Controls hidden or disabled, saying why |
+| ⬜ | 10.4 | Moderation: bans, timeouts, slow mode, automod | Members › kick/ban/timeout, moderation, slow-mode countdown |
+| ⬜ | 10.5 | Audit log viewer queries | Audit log |
+| ⬜ | 10.6 | Rules screening | Rules before joining |
+| ⬜ | 4.8 | Discover and open join (after 4.5, 10.4, 10.6) | Discover |
+| ⬜ | 11.2 | Previews (thumbnails) | Image previews |
+| ⬜ | 11.3 | Link unfurls | Link cards |
+| ⬜ | 11.4 | Files in a channel | Right panel › files |
+| ⬜ | 11.5 | Avatars and workspace icons | Pictures everywhere |
+| ⬜ | 12.1 | Channel search | Quick switcher (⌘K) |
+| ⬜ | 2.5 | Event bus: the JetStream part (before 12.2) | (search indexing needs it) |
+| ⬜ | 12.2 | Message search with the permission filter | Search |
+| ⬜ | 12.3 | Jump to a message in context | Search results in context |
+| ⬜ | 13.3 | Notification preferences, mute, DND | Notifications settings, DND, muted channels |
+| ⬜ | 13.4 | Email digest | Digest setting |
+| ⬜ | 14.1 | Export my data | Privacy › export |
+| ⬜ | 14.2 | Account erasure | Privacy › delete my account |
+
+## 4. Production, compliance, scale, integrations
+
+| Status | Slice | The server gains |
+|---|---|---|
+| ⬜ | 16.1 | MFA enforced in ZITADEL (with 2.11's off-site copy, this unlocks real data) |
+| ⬜ | 16.2 | Corporate SSO through ZITADEL |
+| ⬜ | 16.3 | Session policies |
+| ⬜ | 14.3 | Retention |
+| ⬜ | 14.4 | Legal hold |
+| ⬜ | 14.5 | eDiscovery |
+| ⬜ | 14.6 | Security dashboard |
+| ⬜ | 14.7 | Consents and policies |
+| ⬜ | 15.1 | Small-box proof |
+| ⬜ | 15.2 | Graceful restart |
+| ⬜ | 15.3 | Game days |
+| ⬜ | 15.4 | SLOs and alerts |
+| ⬜ | 2.8 | Caching: the Valkey L2 (with 15.5) |
+| ⬜ | 15.5 | Cluster (same binary) |
+| ⬜ | 18.1 | Webhooks |
+| ⬜ | 18.2 | Bots |
+| ⬜ | 19.1–19.6 | AI agents: principals, delegated grants, MCP server, approvals, activity and kill switch, agents in conversation |
+
+Phase 17 (voice and video) is optional and not sliced yet.

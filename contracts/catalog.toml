@@ -209,7 +209,7 @@ name = "WorkspaceStats"
 context = "messaging"
 store = "WorkspaceStore"
 slice = "4.6"
-fields = ["workspace_id", "messages_this_week", "as_of"]
+fields = ["workspace_id", "messages_this_week", "channel_count", "member_count", "as_of"]
 notes = "Overview's 'Messages this week': the last 7 days of messages posted, from daily counts the server keeps (messaging.workspace_activity_daily); never counted on the client."
 
 [[entity]]
@@ -225,8 +225,8 @@ name = "Role"
 context = "access"
 store = "AccessStore"
 slice = "4.1"
-fields = ["id", "workspace_id", "name", "colour", "position", "is_base", "hoist", "mentionable"]
-notes = "Roles are groups of people (Zanzibar-native, 2.9; docs/03 §5.3): what a role may do is its WorkspaceGrant rows, where it may go is ChannelAccess. 4.1 creates the defaults: the base role 'Member' (every member holds it), Admin and Moderator; the owner is a person, not a role. The editor arrives at 10.1."
+fields = ["id", "workspace_id", "name", "colour", "position", "is_base", "hoist", "mentionable", "member_count"]
+notes = "member_count is kept by the server (10.1, 'N members'). 10.1 also adds the default Guest role (limited grants), backfilled for existing workspaces (audit 2026-12-06: the mock shows Guests). Roles are groups of people (Zanzibar-native, 2.9; docs/03 §5.3): what a role may do is its WorkspaceGrant rows, where it may go is ChannelAccess. 4.1 creates the defaults: the base role 'Member' (every member holds it), Admin and Moderator; the owner is a person, not a role. The editor arrives at 10.1."
 
 [[entity]]
 name = "RoleAssignment"
@@ -248,9 +248,9 @@ notes = "Who can do what: one checkbox of the roles matrix (a role), or a capabi
 name = "ChannelAccess"
 context = "access"
 store = "AccessStore"
-slice = "10.2"
+slice = "5.2"
 fields = ["channel_id", "workspace_id", "rule", "subject_kind", "subject_id", "until", "granted_by", "granted_at"]
-notes = "Who can see (viewer), post in (poster) or manage (manager) a channel: roles or people, for good or until a time. Public when the base role is a viewer. Shown as one level per role or person: Can see, Can post, Can manage."
+notes = "Arrives with private channels (5.2: adding people or roles to a private channel, the lock); the full editor is 10.2 (audit 2026-12-06: 5.2 needed it before 10.2). Who can see (viewer), post in (poster) or manage (manager) a channel: roles or people, for good or until a time. Public when the base role is a viewer. Shown as one level per role or person: Can see, Can post, Can manage."
 
 [[entity]]
 name = "ChannelMute"
@@ -284,6 +284,14 @@ fields = ["workspace_id", "block_links_from_new_members", "new_member_minutes", 
 notes = "In the Moderation mock; no table in docs/03 and no ROADMAP wording yet (see the report). 'Held until a moderator looks' implies a review queue nothing shows."
 
 [[entity]]
+name = "HeldMessage"
+context = "messaging"
+store = "AccessStore"
+slice = "10.4"
+fields = ["id", "workspace_id", "channel_id", "author_id", "body", "rule", "held_at", "status", "decided_by", "decided_at"]
+notes = "A message automod held for review (audit 2026-12-06: 'held until a moderator looks' had no queue). Sealed like a message; approving posts it in the channel through the send path (its seq is given then), rejecting drops it. The author sees it as waiting for review."
+
+[[entity]]
 name = "EffectivePermissions"
 context = "access"
 store = "AccessStore"
@@ -304,7 +312,7 @@ name = "Channel"
 context = "conversation"
 store = "ChannelStore"
 slice = "5.1"
-fields = ["id", "workspace_id", "kind", "category_id", "parent_id", "root_message_id", "name", "topic", "position", "is_private", "slowmode_seconds", "member_count", "tag_ids", "created_by", "created_at", "archived_at"]
+fields = ["id", "workspace_id", "kind", "category_id", "parent_id", "root_message_id", "name", "topic", "position", "is_private", "slowmode_seconds", "member_count", "tag_ids", "pinned_at", "created_by", "created_at", "archived_at"]
 notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; from 5.1 the kind's template makes the starting channels (team: #general, #random; community: #rules and #announcements under Information, #general under Text channels) and the client sees channels. member_count is server-maintained (see channel_member_count). is_private is derived by the server from the channel's access (private when the base role isn't a viewer, docs/03 §5.4), never stored."
 
 [[entity]]
@@ -313,7 +321,7 @@ context = "conversation"
 store = "ChannelStore"
 slice = "9.1"
 fields = ["channel_id", "principal_id", "following", "joined_at"]
-notes = "DM and group DM participants (9.1, 9.2) and thread followers (9.3, 9.4). Who can see a private channel is its access (ChannelAccess), not a member row."
+notes = "DM and group DM participants (9.1, 9.2), the joined public channels of a team's sidebar (5.2, conversation.join_channel) and thread followers (9.3, 9.4; following toggles with conversation.set_thread_following, a reply follows). Who can see a private channel is its access (ChannelAccess), not a member row."
 
 [[entity]]
 name = "ForumTag"
@@ -327,16 +335,16 @@ name = "ChannelHead"
 context = "messaging"
 store = "MessageStore"
 slice = "6.1"
-fields = ["channel_id", "last_seq", "last_message_seq", "last_message_id", "last_message_at", "message_count", "pin_count"]
-notes = "For a thread, message_count is its reply count. pin_count (7.5) is not in messaging.channel_heads yet. Fed by the workspace activity stream and the heartbeat's head seqs."
+fields = ["channel_id", "last_seq", "last_message_seq", "last_message_id", "last_message_at", "message_count", "pin_count", "recent_author_ids"]
+notes = "recent_author_ids (9.3): the last 3 distinct people who posted, kept on each send, for a thread summary's avatars. For a thread, message_count is its reply count. pin_count (7.5) is not in messaging.channel_heads yet. Fed by the workspace activity stream and the heartbeat's head seqs."
 
 [[entity]]
 name = "Message"
 context = "messaging"
 store = "MessageStore"
 slice = "6.1"
-fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
-notes = "Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4), pinned (7.5), thread_id (9.3), attachment_ids (11.1), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
+fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "urgent", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
+notes = "urgent (13.3): the author marks a mention urgent so it passes DND when allowed. Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4), pinned (7.5), thread_id (9.3), attachment_ids (11.1), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
 
 [[entity]]
 name = "Reaction"
@@ -398,23 +406,23 @@ context = "readstate"
 store = "NotificationStore"
 slice = "13.1"
 fields = ["id", "kind", "workspace_id", "channel_id", "message_id", "actor_id", "emoji", "created_at", "read_at"]
-notes = "kind: mention (7.4), reply (7.2), thread_reply (9.3), reaction (7.3), system."
+notes = "kind: mention (7.4), reply (7.2), thread_reply (9.3), reaction (7.3), invite (an invite by username, 4.7), system."
 
 [[entity]]
 name = "NotificationPref"
 context = "readstate"
 store = "NotificationStore"
-slice = "13.3"
+slice = "8.3"
 fields = ["scope_kind", "scope_id", "level", "muted_until", "dnd_schedule", "email_digest"]
-notes = "Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (never / daily / weekly) on the global row, sent from 13.4. The mock has no per-workspace level."
+notes = "Mute arrives with unread (8.3) so a muted channel never counts as unread; levels, DND schedule and the settings screen are 13.3, the digest 13.4 (audit 2026-12-06). A per-channel override can be cleared ('Use default'). The DND schedule is applied by the server: while it is on, others see the person as Do not disturb (Presence) and OS pushes are held, then delivered as a summary when it ends; mentions marked urgent pass when urgent_bypass is on. Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (never / daily / weekly) on the global row, sent from 13.4. The mock has no per-workspace level."
 
 [[entity]]
 name = "AuditEntry"
 context = "audit"
 store = "ComplianceStore"
 slice = "3.5"
-fields = ["id", "occurred_at", "actor_id", "actor_kind", "on_behalf_of", "grant_id", "workspace_id", "action", "target_kind", "target_id", "outcome", "changes", "device", "place", "source", "chain_verified"]
-notes = "One entity for security activity (own events, 3.5), the workspace audit log (10.5) and the agent activity feed (19.5). source: kizuna, or idp for what happened at ZITADEL (sign-ins, failed sign-ins, passkey and password changes), read from ZITADEL's event API by kizuna's service user and written into the audit log (3.5; owner decision 2026-12-04)."
+fields = ["id", "occurred_at", "actor_id", "actor_kind", "on_behalf_of", "grant_id", "workspace_id", "action", "target_kind", "target_id", "target_label", "count", "outcome", "changes", "device", "place", "source", "chain_verified"]
+notes = "target_label: the target's name when written (people and channels that are gone still read right); count: repeated events grouped ('3 failed sign-ins', ZITADEL's within 10 minutes). One entity for security activity (own events, 3.5), the workspace audit log (10.5) and the agent activity feed (19.5). source: kizuna, or idp for what happened at ZITADEL (sign-ins, failed sign-ins, passkey and password changes), read from ZITADEL's event API by kizuna's service user and written into the audit log (3.5; owner decision 2026-12-04)."
 
 [[entity]]
 name = "DataRequest"
@@ -451,7 +459,7 @@ context = "compliance"
 store = "ComplianceStore"
 slice = "14.5"
 fields = ["id", "workspace_id", "name", "from", "to", "custodian_ids", "channel_ids", "format", "progress", "size_bytes", "status", "created_at", "downloaded_at"]
-notes = "No table in docs/03 yet (an export job with an audit record)."
+notes = "downloaded_at is set by the download (compliance.download_export), audited. No table in docs/03 yet (an export job with an audit record)."
 
 [[entity]]
 name = "Integration"
@@ -466,22 +474,22 @@ name = "Agent"
 context = "integration"
 store = "IntegrationStore"
 slice = "19.1"
-fields = ["principal_id", "name", "maker", "description", "home_channel_id", "custom", "endpoint_url"]
+fields = ["principal_id", "name", "maker", "description", "custom", "endpoint_url"]
 
 [[entity]]
 name = "AgentGrant"
 context = "integration"
 store = "IntegrationStore"
 slice = "19.2"
-fields = ["id", "agent_id", "grantor_id", "workspace_id", "scopes", "channel_ids", "expires_at", "revoked_at", "paused"]
-notes = "One state for the workspace Agents page and the agent console (the mock keeps two that disagree)."
+fields = ["id", "agent_id", "grantor_id", "workspace_id", "home_channel_id", "scopes", "channel_ids", "granted_at", "expires_at", "revoked_at", "paused"]
+notes = "home_channel_id is per grant (the agent catalogue is shared across workspaces); scopes are a closed set defined in the integration contract (read_messages, post_messages, create_threads, react, read_files); granted_at shows 'connected on'. One state for the workspace Agents page and the agent console (the mock keeps two that disagree)."
 
 [[entity]]
 name = "Approval"
 context = "integration"
 store = "IntegrationStore"
 slice = "19.4"
-fields = ["id", "grant_id", "agent_id", "summary", "place", "preview", "status", "created_at", "expires_at", "decided_by", "reason"]
+fields = ["id", "grant_id", "agent_id", "action_kind", "summary", "place", "preview", "status", "created_at", "expires_at", "decided_by", "reason"]
 
 [[entity]]
 name = "AgentKillSwitch"
@@ -539,7 +547,7 @@ name = "member_list_groups"
 store = "WorkspaceStore"
 inputs = ["Member", "member_top_role", "Role"]
 slice = "4.3"
-definition = "members grouped under hoisted roles in position order ('Admins — 3'), others under their top role or 'Members'; within a group by presence (online, idle, dnd, offline; from 8.1) then display_name. Group counts come from the server, not from loaded rows"
+definition = "members grouped under hoisted roles in position order ('Admins — 3'), others under their top role or 'Members'; within a group by presence (online, idle, dnd, offline; from 8.1) then display_name. Group counts come from the server, not from loaded rows: directory.fetch_members returns each group's total with the first page"
 
 [[derived]]
 name = "allowed_actions"
@@ -585,6 +593,13 @@ slice = "9.1"
 definition = "the session's DMs and group DMs, newest activity (ChannelHead.last_message_at) first; also answers 'is there already a DM with exactly these people?'"
 
 [[derived]]
+name = "dm_preview"
+store = "ChannelStore"
+inputs = ["Message", "ChannelHead", "display_name"]
+slice = "9.1"
+definition = "a DM's row text: the last message's first line, with its author's first name in group DMs ('Mateo: rollback plan…', 'You: …'), and its time, short: '10:42' today, 'Yesterday', the weekday within a week, else 'Nov 28'"
+
+[[derived]]
 name = "day_label"
 store = "MessageStore"
 inputs = ["Message", "Profile"]
@@ -603,7 +618,7 @@ name = "thread_summary"
 store = "MessageStore"
 inputs = ["Message", "Channel", "ChannelHead", "ChannelMember"]
 slice = "9.3"
-definition = "for a root message with a thread: the thread's ChannelHead.message_count ('12 replies'), its last_message_at ('last 3m ago') and its first participants' avatars"
+definition = "for a root message with a thread: the thread's ChannelHead.message_count ('12 replies'), its last_message_at ('last 3m ago') and the avatars of its recent_author_ids (who replied, not who follows); history pages carry the thread heads they need"
 
 [[derived]]
 name = "channel_pin_count"
@@ -617,7 +632,7 @@ name = "slow_mode_remaining"
 store = "MessageStore"
 inputs = ["Channel", "Message", "allowed_actions"]
 slice = "10.4"
-definition = "Channel.slowmode_seconds minus the time since the session's last message in that channel, never below 0; 0 when the session may bypass slow mode"
+definition = "Channel.slowmode_seconds minus the time since the session's last message in that channel, never below 0; 0 when the session may bypass slow mode. The server is the authority: send_message's reply and channel details carry next_post_at, and a refusal carries retry_after, so the countdown is right even when the last message isn't loaded"
 
 [[derived]]
 name = "channel_unread"
@@ -680,7 +695,7 @@ definition = "post an OS notification for a new Notification or a DM message fro
 name = "channel_muted"
 store = "NotificationStore"
 inputs = ["NotificationPref"]
-slice = "13.3"
+slice = "8.3"
 definition = "the channel's (else the workspace's) NotificationPref has level 'none' or muted_until in the future; a muted channel is dimmed and never counts as unread on the rail or in the switcher"
 
 [[derived]]
@@ -858,7 +873,16 @@ slice = "10.1"
 changes = ["Role"]
 emits = ["access.role_updated"]
 idempotent = true
-notes = "name, colour, mentionable. The matrix's checkboxes are access.grant / access.revoke. The role-position rule is checked server-side. No 'create role' in the mock."
+notes = "name, colour, mentionable. The matrix's checkboxes are access.grant / access.revoke. The role-position rule is checked server-side. Creating one is access.create_role."
+
+[[command]]
+name = "access.create_role"
+context = "access"
+slice = "10.1"
+changes = ["Role"]
+emits = ["access.role_created"]
+idempotent = true
+notes = "Name and colour; it starts with no grants, just above the base role. Needs manage_roles; the position rule applies."
 
 [[command]]
 name = "access.reorder_roles"
@@ -905,7 +929,7 @@ idempotent = true
 [[command]]
 name = "access.set_channel_access"
 context = "access"
-slice = "10.2"
+slice = "5.2"
 changes = ["ChannelAccess"]
 emits = ["access.channel_access_set"]
 idempotent = true
@@ -914,7 +938,7 @@ notes = "Adds a role or a person to a channel, or changes their level: Can see, 
 [[command]]
 name = "access.remove_channel_access"
 context = "access"
-slice = "10.2"
+slice = "5.2"
 changes = ["ChannelAccess"]
 emits = ["access.channel_access_removed"]
 idempotent = true
@@ -1003,7 +1027,7 @@ slice = "5.3"
 changes = ["Channel"]
 emits = ["conversation.channel_updated"]
 idempotent = true
-notes = "rename, topic, position (5.3); slow mode (10.4); group DM name (9.2)."
+notes = "rename, topic, position (5.3); slow mode (10.4); group DM name (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first)."
 
 [[command]]
 name = "conversation.archive_channel"
@@ -1022,6 +1046,24 @@ changes = ["ChannelMember"]
 emits = ["conversation.channel_member_removed"]
 idempotent = true
 notes = "Group DMs (9.2), and private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead)."
+
+[[command]]
+name = "conversation.join_channel"
+context = "conversation"
+slice = "5.2"
+changes = ["ChannelMember"]
+emits = ["conversation.channel_member_added"]
+idempotent = true
+notes = "Join a public channel you can see (a team's sidebar shows joined channels; a community's shows every public one). Posts '<name> joined #channel.' Leaving is conversation.leave_channel."
+
+[[command]]
+name = "conversation.set_thread_following"
+context = "conversation"
+slice = "9.3"
+changes = ["ChannelMember"]
+emits = ["conversation.channel_member_updated"]
+idempotent = true
+notes = "Follow or unfollow a thread (its ChannelMember.following); posting in a thread follows it. The threads inbox (9.4) lists followed threads."
 
 [[command]]
 name = "conversation.open_dm"
@@ -1056,7 +1098,7 @@ slice = "6.1"
 changes = ["Message", "ChannelHead"]
 emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Extended: reply_to (7.2), mentions (7.4), attachments (11.1), also-send-to-channel for threads (9.3)."
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Extended: reply_to (7.2), mentions (7.4), attachments (11.1), also-send-to-channel for threads and replying follows the thread (9.3), next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
 
 [[command]]
 name = "messaging.edit_message"
@@ -1073,7 +1115,25 @@ slice = "7.1"
 changes = ["Message"]
 emits = ["messaging.message_deleted"]
 idempotent = true
-notes = "Own messages (7.1); others' with permission (10.4)."
+notes = "Own messages (7.1); others' with permission and an optional reason, kept in the audit entry (10.4)."
+
+[[command]]
+name = "messaging.review_held_message"
+context = "messaging"
+slice = "10.4"
+changes = ["HeldMessage", "Message", "ChannelHead"]
+emits = ["messaging.held_message_updated", "messaging.message_posted", "messaging.channel_head_advanced"]
+idempotent = true
+notes = "Approve (posts it) or reject (drops it, with an optional reason, audited). Needs moderate."
+
+[[command]]
+name = "messaging.set_saved"
+context = "messaging"
+slice = "7.5"
+changes = ["SavedItem"]
+emits = ["messaging.saved_updated"]
+idempotent = true
+notes = "Save or unsave a message, set or clear its reminder, mark it done (audit 2026-12-06: SavedItem had no command)."
 
 [[command]]
 name = "messaging.add_reaction"
@@ -1142,16 +1202,16 @@ slice = "13.1"
 changes = ["Notification"]
 emits = ["readstate.notification_updated"]
 idempotent = true
-notes = "Some ids or all, read or unread (the inbox's M key toggles)."
+notes = "Some ids, all, or all of one conversation (opening a channel or thread, or an OS notification, reads its notifications), read or unread (the inbox's M key toggles)."
 
 [[command]]
 name = "readstate.set_notification_prefs"
 context = "readstate"
-slice = "13.3"
+slice = "8.3"
 changes = ["NotificationPref"]
 emits = ["readstate.notification_prefs_updated"]
 idempotent = true
-notes = "level (all / mentions / none) globally and per channel, mute, DND schedule, email digest."
+notes = "Mute and unmute from 8.3; level (all / mentions / none) globally and per channel, DND schedule (13.3), email digest (13.4). A per-channel field set to null clears the override ('Use default')."
 
 [[command]]
 name = "media.begin_upload"
@@ -1278,7 +1338,16 @@ slice = "19.2"
 changes = ["AgentGrant"]
 emits = ["integration.agent_grant_updated"]
 idempotent = true
-notes = "scopes, channels, expiry (1 h, 1 day, 30 days, until revoked); also connects a custom agent (name, https endpoint). No revoke in the mock."
+notes = "scopes, channels, home channel, expiry (1 h, 1 day, 30 days, until revoked); also connects a custom agent (name, https endpoint). Revoking is integration.revoke_agent_access."
+
+[[command]]
+name = "integration.revoke_agent_access"
+context = "integration"
+slice = "19.2"
+changes = ["AgentGrant"]
+emits = ["integration.agent_grant_updated"]
+idempotent = true
+notes = "Sets revoked_at; its sessions end at once and its SpiceDB relationships go (audited)."
 
 [[command]]
 name = "integration.set_agent_paused"
@@ -1322,6 +1391,13 @@ context = "identity"
 slice = "3.3"
 updates = "Session"
 notes = "A new sign-in, pushed to the person's other connections: payload kizuna.identity.v1.SessionOpened {session}."
+
+[[event]]
+name = "audit.event_recorded"
+context = "audit"
+slice = "10.5"
+updates = "AuditEntry"
+notes = "Pushed to sessions with the audit log or the agent activity feed open (10.5, 19.5), filtered by what each may see."
 
 [[event]]
 name = "identity.profile_updated"
@@ -1440,13 +1516,13 @@ updates = "WorkspaceGrant"
 [[event]]
 name = "access.channel_access_set"
 context = "access"
-slice = "10.2"
+slice = "5.2"
 updates = "ChannelAccess"
 
 [[event]]
 name = "access.channel_access_removed"
 context = "access"
-slice = "10.2"
+slice = "5.2"
 updates = "ChannelAccess"
 
 [[event]]
@@ -1536,6 +1612,12 @@ slice = "9.1"
 updates = "ChannelMember"
 
 [[event]]
+name = "conversation.channel_member_updated"
+context = "conversation"
+slice = "9.3"
+updates = "ChannelMember"
+
+[[event]]
 name = "conversation.thread_created"
 context = "conversation"
 slice = "9.3"
@@ -1568,6 +1650,13 @@ slice = "7.1"
 updates = "Message"
 
 [[event]]
+name = "messaging.held_message_updated"
+context = "messaging"
+slice = "10.4"
+updates = "HeldMessage"
+notes = "To the workspace's moderators (the queue) and to the author (approved or rejected)."
+
+[[event]]
 name = "messaging.reaction_added"
 context = "messaging"
 slice = "7.3"
@@ -1584,6 +1673,13 @@ name = "messaging.message_pinned"
 context = "messaging"
 slice = "7.5"
 updates = "Message"
+
+[[event]]
+name = "messaging.saved_updated"
+context = "messaging"
+slice = "7.5"
+updates = "SavedItem"
+notes = "To the person's other sessions."
 
 [[event]]
 name = "messaging.message_unpinned"
@@ -1632,7 +1728,7 @@ updates = "Notification"
 [[event]]
 name = "readstate.notification_prefs_updated"
 context = "readstate"
-slice = "13.3"
+slice = "8.3"
 updates = "NotificationPref"
 
 [[event]]
@@ -1726,7 +1822,7 @@ context = "identity"
 slice = "6.1"
 returns = ["Profile"]
 paging = "by ids (batch)"
-notes = "Up to 100 ids; only people who share a workspace with the asker (or the asker), others left out like unknown ids so ids can't be probed. Profiles only: username (empty until chosen) and display name. Built in 6.1 for message authors."
+notes = "Up to 100 ids; only people who share a workspace with the asker (or the asker), others left out like unknown ids so ids can't be probed. Profiles only: username (empty until chosen) and display name. Built in 6.1 for message authors. A workspace's admins also get the profiles of its former members and of people in its audit log and bans (10.4, 10.5)."
 
 [[query]]
 name = "identity.fetch_sessions"
@@ -1750,7 +1846,7 @@ context = "identity"
 slice = "4.7"
 returns = ["Profile"]
 paging = "first N matches by username or name"
-notes = "Server-wide people search for the invite modal's 'invite by username' (4.7; owner decision 2026-12-04: kept). Matches username prefix and display name; rate limited per session; returns profiles only (no email, no memberships)."
+notes = "Server-wide people search for the invite modal's 'invite by username' (4.7; owner decision 2026-12-04: kept). Matches username prefix and display name; rate limited per session; returns profiles only (no email), each marked already a member or already invited for the workspace asked about."
 
 [[query]]
 name = "audit.fetch_audit_events"
@@ -1758,7 +1854,15 @@ context = "audit"
 slice = "3.5"
 returns = ["AuditEntry"]
 paging = "by occurred_at, newest first, cursor"
-notes = "Scope: my own security events (3.5, kizuna's and ZITADEL's), a workspace's log with actor / action / date filters (10.5), agent actions (19.5). One query, three screens."
+notes = "Scope: my own security events with a kind filter (3.5, kizuna's and ZITADEL's), a workspace's log with actor / action / date filters (10.5), agent actions (19.5). One query, three screens. Actions are a closed list in the audit contract (the filter's choices); actors are picked with directory.fetch_members. Each reply carries the total matching (capped at 10,000+). New entries are pushed while the screen is open (audit.event_recorded)."
+
+[[query]]
+name = "messaging.fetch_held_messages"
+context = "messaging"
+slice = "10.4"
+returns = ["HeldMessage", "Profile"]
+paging = "oldest first, cursor"
+notes = "The moderation review queue, with its total; needs moderate."
 
 [[query]]
 name = "access.fetch_roles"
@@ -1794,7 +1898,7 @@ context = "directory"
 slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
+notes = "Returns each role group's total with the first page (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
 
 [[query]]
 name = "conversation.fetch_channels"
@@ -1807,9 +1911,9 @@ paging = "none (a workspace's sidebar)"
 name = "conversation.fetch_dms"
 context = "conversation"
 slice = "9.1"
-returns = ["Channel", "ChannelMember", "ChannelHead"]
-paging = "newest activity first, cursor"
-notes = "User-scoped (DMs belong to no workspace), so not a scope of fetch_channels."
+returns = ["Channel", "ChannelMember", "ChannelHead", "Message"]
+paging = "newest activity first, cursor; optional text filter on the other people's names ('Find a conversation')"
+notes = "Each DM comes with its last message for the preview (dm_preview). User-scoped (DMs belong to no workspace), so not a scope of fetch_channels."
 
 [[query]]
 name = "conversation.fetch_channel_details"
@@ -1840,6 +1944,7 @@ context = "conversation"
 slice = "9.5"
 returns = ["Channel", "ChannelHead", "Message", "ForumTag"]
 paging = "sort (latest activity, newest, most replies, most votes) + tag filter, cursor"
+notes = "Pinned posts first. A vote is a 👍 on the post's first message (its reaction_summary, 7.3); no separate vote store."
 
 [[query]]
 name = "conversation.search_channels"
@@ -1853,9 +1958,9 @@ notes = "The quick switcher's server fallback behind its client-side index."
 name = "messaging.fetch_history"
 context = "messaging"
 slice = "6.2"
-returns = ["Message"]
+returns = ["Message", "ChannelHead"]
 paging = "by seq: before / after / around"
-notes = "Message list and thread panel (scroll up), jump to latest, jump to a message (search, inbox, OS notification, reply quote). Anchors: latest, before / after / around a seq, around a message id; up to 120 per page (HISTORY_PAGE_MAX); needs see. A page's keys load in one query and unwrap in one Transit batch call; a destroyed key leaves the message in place as unreadable. Until resync (2.4) the client also uses after_seq to catch up after a reconnect."
+notes = "A page carries what its rows show, in the same reply (no follow-up calls per row): the messages its replies quote when they are outside the page (7.2), its threads' heads with recent_author_ids (9.3), its attachments (11.1) and unfurls (11.3); the same holds for fetch_pins, fetch_saved and fetch_notifications (audit 2026-12-06). Message list and thread panel (scroll up), jump to latest, jump to a message (search, inbox, OS notification, reply quote). Anchors: latest, before / after / around a seq, around a message id; up to 120 per page (HISTORY_PAGE_MAX); needs see. A page's keys load in one query and unwrap in one Transit batch call; a destroyed key leaves the message in place as unreadable. Until resync (2.4) the client also uses after_seq to catch up after a reconnect."
 
 [[query]]
 name = "messaging.fetch_reactions"
@@ -1904,13 +2009,14 @@ paging = "none (every conversation the session sees)"
 name = "readstate.fetch_notifications"
 context = "readstate"
 slice = "13.1"
-returns = ["Notification", "Message"]
+returns = ["Notification", "Message", "Channel"]
 paging = "newest first, cursor; filter by kind (all, mentions, replies, reactions)"
+notes = "Each reply carries the unread total per kind (the tabs' counts) and the thread channels its rows point at."
 
 [[query]]
 name = "readstate.fetch_notification_prefs"
 context = "readstate"
-slice = "13.3"
+slice = "8.3"
 returns = ["NotificationPref"]
 paging = "none"
 
@@ -1932,8 +2038,9 @@ paging = "per channel"
 name = "access.fetch_bans"
 context = "access"
 slice = "10.4"
-returns = ["Ban", "Timeout"]
+returns = ["Ban", "Timeout", "Profile"]
 paging = "newest first, cursor"
+notes = "With the total ('Bans · N') and the banned people's profiles, which fetch_profiles wouldn't return (they share no workspace any more)."
 
 [[query]]
 name = "access.fetch_automod_rules"
@@ -1955,6 +2062,7 @@ context = "compliance"
 slice = "14.7"
 returns = ["Consent"]
 paging = "none"
+notes = "Every purpose with its current policy version, granted or not."
 
 [[query]]
 name = "compliance.fetch_retention_policies"
@@ -2004,6 +2112,7 @@ context = "integration"
 slice = "19.4"
 returns = ["Approval"]
 paging = "oldest pending first"
+notes = "With the number waiting (the badge)."
 
 # ── Endpoints (out-of-band HTTP) ──────────────────────────────────────────
 
