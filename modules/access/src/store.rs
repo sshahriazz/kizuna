@@ -633,8 +633,8 @@ impl Store {
     }
 
     /// A member left or was kicked: their roles, grants and channel access
-    /// there go. (Their membership itself is directory's, removed in the
-    /// same transaction from 4.1.)
+    /// there go. (Their membership itself is directory's: the app removes
+    /// both in one transaction with [`Store::forget_member_in`], 4.5.)
     ///
     /// # Errors
     /// The database failed.
@@ -642,6 +642,20 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         let changes = Self::forget_person(&mut tx, workspace, principal).await?;
         self.finish(tx, workspace, &changes).await
+    }
+
+    /// [`Store::forget_member`] in the caller's transaction, with
+    /// directory's leaving (4.5): the changes for the caller to record in
+    /// the outbox with directory's, in the same transaction.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn forget_member_in(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        principal: Uuid,
+    ) -> Result<Vec<Change>, Error> {
+        Self::forget_person(tx, workspace, principal).await
     }
 
     /// Bans `principal`: everything there is taken, until lifted. Their

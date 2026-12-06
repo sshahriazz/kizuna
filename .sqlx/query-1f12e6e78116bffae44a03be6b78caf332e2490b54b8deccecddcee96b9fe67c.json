@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE directory.workspaces SET member_count = member_count - 1, updated_at = now()\n             WHERE id = $1 RETURNING member_count",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "member_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1f12e6e78116bffae44a03be6b78caf332e2490b54b8deccecddcee96b9fe67c"
+}

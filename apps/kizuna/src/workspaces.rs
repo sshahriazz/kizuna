@@ -59,6 +59,7 @@ mod files;
 mod history;
 mod inbox;
 mod invites;
+mod leave;
 mod members;
 mod mentions;
 mod messages;
@@ -77,6 +78,7 @@ pub use alerts::alert_of;
 pub use edits::{MessageChange, MessageChanged};
 pub use files::Files;
 pub use invites::Joined;
+pub use leave::Departed;
 #[cfg(test)]
 pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};

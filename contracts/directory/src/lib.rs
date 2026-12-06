@@ -15,10 +15,10 @@ mod generated {
 }
 
 pub use generated::{
-    AcceptInvite, Channel, CreateInvite, CreateWorkspace, FetchInvites, FetchMembers,
-    FetchMyWorkspaces, Invite, Invites, Kind, Member, MemberGroup, MemberJoined, Members,
-    Membership, MyWorkspaces, Policy, ReorderWorkspaces, RevokeInvite, Visibility, Workspace,
-    WorkspaceCreated, WorkspaceCreation, WorkspaceOrder,
+    AcceptInvite, Channel, CreateInvite, CreateWorkspace, Departure, FetchInvites, FetchMembers,
+    FetchMyWorkspaces, Invite, Invites, KickMember, Kind, LeaveWorkspace, Member, MemberGroup,
+    MemberJoined, MemberLeft, Members, Membership, MyWorkspaces, Policy, ReorderWorkspaces,
+    RevokeInvite, Visibility, Workspace, WorkspaceCreated, WorkspaceCreation, WorkspaceOrder,
 };
 pub use prost::Message;
 
@@ -41,6 +41,32 @@ pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
 pub const QUERY_TOO_LONG: &str = "Search for at most 64 characters.";
 /// More than [`MEMBERS_PAGE_MAX`] people named in `FetchMembers.principal_ids`.
 pub const TOO_MANY_MEMBERS: &str = "Too many people at once.";
+
+/// `Command.type`: [`LeaveWorkspace`] → [`MemberLeft`] (4.5: a member,
+/// not the owner).
+pub const LEAVE_WORKSPACE: &str = "directory.leave_workspace";
+/// `Command.type`: [`KickMember`] → [`MemberLeft`] (4.5: kick_members,
+/// and a role above theirs unless the owner).
+pub const KICK_MEMBER: &str = "directory.kick_member";
+/// `Event.type`: [`MemberLeft`], to every session of the person who left
+/// or was kicked.
+pub const MEMBER_LEFT: &str = "directory.member_left";
+/// The `Any` type of a [`MemberLeft`] reply.
+pub const MEMBER_LEFT_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.MemberLeft";
+/// The longest kick reason, in characters.
+pub const REASON_MAX: usize = 512;
+/// A kick reason over [`REASON_MAX`].
+pub const REASON_TOO_LONG: &str = "Keep the reason to 512 characters.";
+/// The owner asked to leave.
+pub const OWNER_STAYS: &str = "Transfer ownership before you leave.";
+/// Someone tried to kick the owner.
+pub const OWNER_NOT_KICKED: &str = "The owner can't be kicked.";
+/// Someone tried to kick themselves.
+pub const KICK_YOURSELF: &str = "To go, leave the workspace instead.";
+/// Kicking without kick_members.
+pub const NO_KICK: &str = "You can't kick members in this workspace.";
+/// Kicking someone whose most senior role is as senior as yours, or more.
+pub const KICK_ABOVE: &str = "You can only kick members whose roles are below yours.";
 
 /// `Command.type`: [`ReorderWorkspaces`] → [`WorkspaceOrder`] (4.4: the
 /// rail's order, the person's own).

@@ -795,6 +795,29 @@ Each person's own order of their workspaces in the rail, synced to all their dev
   - the order is read back for the reply.
 - **Synced:** when the order changed, `directory.workspaces_reordered` carries the whole order to the person's other sessions. The session that asked gets it in the reply.
 
+### 9.22 Leaving and kicks (slice 4.5)
+
+A member leaves a workspace, or is kicked out of it. Code: `apps/kizuna/src/workspaces/leave.rs`, `modules/directory/src/leave.rs`, `Store::forget_member_in` in access.
+
+- **Who:**
+  - Any member may leave except the owner, who transfers ownership first (4.6).
+  - Kicking needs `kick_members`, and the kicker's most senior role must be above the other's. The owner may kick anyone.
+  - Nobody kicks the owner, or themselves.
+  - A reason is optional (at most 512 characters) and is shown to the person kicked.
+- **One transaction:**
+  - directory marks the membership `left` or `kicked` (the row stays; an invite makes it active again, last in the rail) and counts one fewer;
+  - access forgets the person's roles, grants and channel access there;
+  - the relationships go to the authz outbox with it, and the decision cache hears of them when it commits.
+- **Asking again is safe:** someone already gone changes nothing, and the answer is the same with a count of 0.
+- **Live:**
+  - `directory.member_left` reaches every session of the person concerned: when they left, all but the one that asked, which has the reply. Their rail drops the workspace.
+  - They stop hearing its channels at once, because delivery checks who may see a channel on every message (§9.1).
+  - Members' lists aren't told; they read again when opened.
+- **Not yet:**
+  - kicks in the workspace's audit log (10.5);
+  - a team's joined channels (5.2) and followed threads (9.3) going with the membership (their slices add them to this transaction);
+  - an `access.permissions_changed` to the person (10.3).
+
 ---
 
 ## 10. Failure model

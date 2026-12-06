@@ -10,6 +10,18 @@
 // |--------------------------|--------------|----------|--------------------------------|
 // | directory.fetch_members  | FetchMembers | Members  | an active member of the        |
 // |                          |              |          | workspace (else NOT_A_MEMBER)  |
+// | directory.leave_workspace | LeaveWorkspace | MemberLeft | a member, not the owner   |
+// | directory.kick_member    | KickMember   | MemberLeft | kick_members, and a role above |
+// |                          |              |          | theirs (the owner: anyone)     |
+//
+// | Event.type             | Payload    | Sent to                                     |
+// |------------------------|------------|---------------------------------------------|
+// | directory.member_left  | MemberLeft | every session of the person who left or was |
+// |                        |            | kicked (the one that left has the reply)    |
+//
+// Leaving (4.5) takes the person's roles, grants and channel access there
+// with their membership, in one transaction; asking again, or kicking
+// someone already gone, answers the same and tells nobody.
 //
 // Ids are UUIDs as 16 bytes; times are Unix milliseconds.
 syntax = "proto3";
@@ -74,4 +86,32 @@ message Member {
   // With by_group: the group they are listed in (MemberGroup.role_id;
   // empty: "Members").
   bytes group_role_id = 7;
+}
+
+// How someone stopped being a member.
+enum Departure {
+  DEPARTURE_UNSPECIFIED = 0;
+  DEPARTURE_LEFT = 1;
+  DEPARTURE_KICKED = 2;
+}
+
+message LeaveWorkspace {
+  bytes workspace_id = 1;
+}
+
+message KickMember {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  // Optional, at most REASON_MAX characters; shown to the person kicked.
+  string reason = 3;
+}
+
+message MemberLeft {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  Departure departure = 3;
+  // A kick's reason; empty otherwise.
+  string reason = 4;
+  // Members now; 0 when they were gone already (nothing changed).
+  int32 member_count = 5;
 }

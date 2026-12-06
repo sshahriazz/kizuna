@@ -18,13 +18,16 @@
 //! `channel_list` (docs/design/workspace-kinds.md). Workspaces made before
 //! 5.1 have neither; they read as their kind's starting values.
 //! - Invites (slice 4.2): see [`invites`](crate::Invite).
+//! - Leaving and kicks (slice 4.5): [`Directory::leave_in`].
 //!
 //! The owner is a person, not a role. Queries are checked against the
 //! schema at compile time (`sqlx::query!`, metadata in `.sqlx/`).
 
 mod invites;
+mod leave;
 mod rail;
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
+pub use leave::Gone;
 
 use kizuna_contract_authz::tuple::{self, Tuple};
 use kizuna_contract_directory::{Kind, Visibility, slug_base};

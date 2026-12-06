@@ -11,6 +11,7 @@ mod edits;
 mod files;
 mod in_flight;
 mod inbox;
+mod leave;
 mod mentions;
 mod messages;
 mod preferences;

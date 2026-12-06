@@ -865,6 +865,7 @@ slice = "4.5"
 changes = ["Member"]
 emits = ["directory.member_left"]
 idempotent = true
+notes = "Built 4.5 (contracts/directory members.proto, docs/02 §9.22): LeaveWorkspace {workspace_id} → MemberLeft. Any member but the owner (OWNER_STAYS: transfer first, 4.6). One transaction: membership 'left', member_count down, the person's roles, grants and channel access there forgotten, their relationships to the authz outbox. Already gone: the same answer (member_count 0), nobody told."
 
 [[command]]
 name = "directory.kick_member"
@@ -873,7 +874,7 @@ slice = "4.5"
 changes = ["Member"]
 emits = ["directory.member_left"]
 idempotent = true
-notes = "Optional reason. member_left reaches the kicked person's sessions, which drop the workspace live; from 10.3 an access.permissions_changed follows."
+notes = "Optional reason. member_left reaches the kicked person's sessions, which drop the workspace live; from 10.3 an access.permissions_changed follows. Built 4.5: KickMember {workspace_id, principal_id, reason (at most 512)} → MemberLeft. Needs kick_members and a most senior role above the other's (the owner may kick anyone); nobody kicks the owner (OWNER_NOT_KICKED) or themselves (KICK_YOURSELF). Same transaction as leaving, membership 'kicked'. Recorded in the workspace's audit log with 10.5."
 
 [[command]]
 name = "access.update_role"
@@ -1480,7 +1481,7 @@ name = "directory.member_left"
 context = "directory"
 slice = "4.5"
 updates = "Member"
-notes = "Left, kicked or banned; a kicked session drops the workspace live."
+notes = "Left, kicked or banned; a kicked session drops the workspace live. Built 4.5: MemberLeft {workspace_id, principal_id, departure (left, kicked), reason, member_count} to every session of the person concerned (when they left, not the one that asked: it has the reply). Members' lists aren't told yet: they read again when opened."
 
 [[event]]
 name = "directory.invite_created"

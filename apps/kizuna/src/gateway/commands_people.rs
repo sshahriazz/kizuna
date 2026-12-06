@@ -1,7 +1,7 @@
 //! Who is in a workspace (slice 7.4: the `@` picker; 4.3: the member
 //! list, ordered by presence as the asker sees it): its members found by
-//! name, and its roles; 4.4: the rail's order. Split from [`super`] to keep
-//! it small.
+//! name, and its roles; 4.4: the rail's order; 4.5: leaving and kicks.
+//! Split from [`super`] to keep it small.
 
 use kizuna_contract_access as roles;
 use kizuna_contract_directory::{self as directory, Message as _};
@@ -74,4 +74,55 @@ pub(super) async fn reorder_workspaces(command: &Command, commands: &Commands) -
         }
         Err(err) => refused(&err),
     }
+}
+
+/// `directory.leave_workspace` (4.5): the caller's other sessions hear
+/// `directory.member_left` (the rail drops the workspace).
+pub(super) async fn leave_workspace(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = directory::LeaveWorkspace::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands.workspaces.leave(caller.principal, &asked).await {
+        Ok(done) => told(commands, caller.principal, caller.session, done),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `directory.kick_member` (4.5): every session of the person kicked hears
+/// `directory.member_left`, and drops the workspace.
+pub(super) async fn kick_member(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = directory::KickMember::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands.workspaces.kick(caller.principal, &asked).await {
+        Ok(done) => match uuid::Uuid::from_slice(&done.left.principal_id) {
+            Ok(kicked) => told(commands, kicked, uuid::Uuid::nil(), done),
+            Err(_) => invalid(workspaces::MALFORMED),
+        },
+        Err(err) => refused(&err),
+    }
+}
+
+/// Tells `who`'s sessions but `except` that they left, if they did; the
+/// answer to the one who asked.
+fn told(
+    commands: &Commands,
+    who: uuid::Uuid,
+    except: uuid::Uuid,
+    done: workspaces::Departed,
+) -> reply::Result {
+    let payload = done.left.encode_to_vec();
+    if done.changed {
+        let push = Push::new(directory::MEMBER_LEFT, payload.clone());
+        commands.sessions.push_to(who, except, &push);
+    }
+    ok(directory::MEMBER_LEFT_TYPE, payload)
 }

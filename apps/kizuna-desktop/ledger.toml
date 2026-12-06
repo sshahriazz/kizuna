@@ -1844,7 +1844,7 @@ sends = ["directory.leave_workspace"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "The mock removes it with a toast 'You left X'."
+notes = "The mock removes it with a toast 'You left X'. Server built 4.5: directory.member_left reaches every session of the person who left (but the one that asked) or was kicked, with the kick's reason; fetch_my_workspaces no longer lists it."
 
 [[extra]]
 key = "Diagnostics: versions, uptime, server CPU/RSS, environment badge, last trace id"
