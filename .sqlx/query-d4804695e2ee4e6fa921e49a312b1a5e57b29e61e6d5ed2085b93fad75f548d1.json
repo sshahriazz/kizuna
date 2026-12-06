@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH placed AS (\n               SELECT m.workspace_id, row_number() OVER (ORDER BY t.ord)::int AS pos\n               FROM unnest($2::uuid[]) WITH ORDINALITY AS t(id, ord)\n               JOIN directory.members m\n                 ON m.workspace_id = t.id AND m.principal_id = $1 AND m.status = 'active'\n             ),\n             mine AS (\n               SELECT m.workspace_id, p.pos\n               FROM directory.members m LEFT JOIN placed p USING (workspace_id)\n               WHERE m.principal_id = $1 AND m.status = 'active'\n             )\n             UPDATE directory.members m SET rail_position = mine.pos, updated_at = now()\n             FROM mine\n             WHERE m.principal_id = $1 AND m.workspace_id = mine.workspace_id\n               AND m.rail_position IS DISTINCT FROM mine.pos",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d4804695e2ee4e6fa921e49a312b1a5e57b29e61e6d5ed2085b93fad75f548d1"
+}

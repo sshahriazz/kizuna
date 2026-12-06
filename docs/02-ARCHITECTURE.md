@@ -783,6 +783,18 @@ The right panel's member list: everyone in groups, lazy loaded. It is `directory
   Presence comes from the gateway's map, under one lock.
 - **Cost at the design point:** about 10k members keep each page to a few milliseconds. At 100k the list and typeahead move to the people search index (docs/03 §9), as the `@` picker does.
 
+### 9.21 The rail's order (slice 4.4)
+
+Each person's own order of their workspaces in the rail, synced to all their devices (owner decision 2026-12-04). It is kept on their memberships (`directory.members.rail_position`); the apps' local file goes. Code: `modules/directory/src/rail.rs`, `apps/kizuna/src/workspaces/rail.rs`.
+
+- **Command:** `directory.reorder_workspaces` names the person's workspaces in the order wanted: at most 500, none twice. Ones they aren't in are ignored. Apps send it once, when a drag ends (rate class `directory`, 1 a second, bursts of 5).
+- **Order:** the workspaces placed come first, as placed. The rest follow, oldest membership first. A workspace joined later, on any device, has no place, so it shows last until the rail is dragged again; rejoining clears the old place. `directory.fetch_my_workspaces` lists in this order.
+- **One transaction:**
+  - the person's memberships are locked in id order, so two devices reordering at once wait for each other and never deadlock;
+  - places are written dense (1, 2, …) and only where they change, so the same order again writes nothing;
+  - the order is read back for the reply.
+- **Synced:** when the order changed, `directory.workspaces_reordered` carries the whole order to the person's other sessions. The session that asked gets it in the reply.
+
 ---
 
 ## 10. Failure model

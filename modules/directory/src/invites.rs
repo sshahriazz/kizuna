@@ -322,7 +322,8 @@ impl Directory {
                VALUES ($1, $2, $3)
                ON CONFLICT (workspace_id, principal_id) DO UPDATE
                  SET status = 'active', invited_by = EXCLUDED.invited_by,
-                     joined_at = now(), updated_at = now()"#,
+                     joined_at = now(), updated_at = now(),
+                     rail_position = NULL"#,
             workspace,
             principal,
             invite.created_by

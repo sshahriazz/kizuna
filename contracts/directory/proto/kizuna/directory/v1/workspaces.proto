@@ -7,10 +7,12 @@
 // |-------------------------------|--------------------|---------------|
 // | directory.create_workspace    | CreateWorkspace    | Workspace     |
 // | directory.fetch_my_workspaces | FetchMyWorkspaces  | MyWorkspaces  |
+// | directory.reorder_workspaces  | ReorderWorkspaces  | WorkspaceOrder |
 //
 // | Event.type                   | Payload           | Sent to                         |
 // |------------------------------|-------------------|---------------------------------|
 // | directory.workspace_created  | WorkspaceCreated  | the creator's other connections |
+// | directory.workspaces_reordered | WorkspaceOrder  | the person's other sessions     |
 //
 // Creating needs a signed-in person the server lets create workspaces
 // (Policy); otherwise the reply is FORBIDDEN. Ids are UUIDs as 16 bytes;
@@ -63,7 +65,8 @@ message CreateWorkspace {
 message FetchMyWorkspaces {}
 
 message MyWorkspaces {
-  // Oldest membership first.
+  // In the person's rail order (4.4): those they placed, as placed, then
+  // the rest, oldest membership first.
   repeated Workspace workspaces = 1;
   Policy policy = 2;
 }
@@ -104,4 +107,19 @@ message Membership {
 
 message WorkspaceCreated {
   Workspace workspace = 1;
+}
+
+// The rail dragged into a new order (4.4), kept for the person and synced
+// to their other devices.
+message ReorderWorkspaces {
+  // The person's workspaces in the order wanted (at most REORDER_MAX, no
+  // id twice). Ones they aren't in are ignored; theirs not named go after,
+  // oldest membership first (one joined on another device meanwhile).
+  repeated bytes workspace_ids = 1;
+}
+
+// All of the person's workspaces in rail order: the reply, and
+// directory.workspaces_reordered to their other sessions when it changed.
+message WorkspaceOrder {
+  repeated bytes workspace_ids = 1;
 }

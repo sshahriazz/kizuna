@@ -5,7 +5,8 @@
 //!   (conversation) and default roles (access), and the app commits them
 //!   together with their relationship changes ([`Directory::create`]
 //!   returns the owner and member facts for the authz outbox).
-//! - [`Directory::my_workspaces`] lists a person's workspaces.
+//! - [`Directory::my_workspaces`] lists a person's workspaces, in the
+//!   order they put them in ([`Directory::reorder`], slice 4.4).
 //! - [`Directory::facts`] reads owners and members back for the reconcile.
 //! - [`Directory::membership`] and [`Directory::members`] answer who is in
 //!   a workspace (slice 5.1: who may fetch its channels, and who hears a
@@ -22,6 +23,7 @@
 //! schema at compile time (`sqlx::query!`, metadata in `.sqlx/`).
 
 mod invites;
+mod rail;
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 
 use kizuna_contract_authz::tuple::{self, Tuple};
@@ -197,8 +199,9 @@ impl Directory {
         ))
     }
 
-    /// Every workspace `principal` is an active member of, oldest
-    /// membership first.
+    /// Every workspace `principal` is an active member of, in their rail
+    /// order (4.4: those they placed, then the rest, oldest membership
+    /// first).
     ///
     /// # Errors
     /// The database failed.
@@ -213,7 +216,7 @@ impl Directory {
                FROM directory.members m
                JOIN directory.workspaces w ON w.id = m.workspace_id
                WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL
-               ORDER BY m.joined_at, w.id"#,
+               ORDER BY m.rail_position NULLS LAST, m.joined_at, w.id"#,
             principal
         )
         .fetch_all(&self.pool)

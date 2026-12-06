@@ -854,9 +854,9 @@ name = "directory.reorder_workspaces"
 context = "directory"
 slice = "4.4"
 changes = ["Member"]
-emits = ["directory.member_updated"]
+emits = ["directory.workspaces_reordered"]
 idempotent = true
-notes = "Sets the session's rail_position on its memberships (4.4: 'order syncs across devices')."
+notes = "Sets the person's rail_position on their memberships (4.4: 'order syncs across devices'). Built 4.4 (contracts/directory workspaces.proto, docs/02 §9.21): ReorderWorkspaces {workspace_ids in the order wanted (at most 500, none twice; ones the person isn't in ignored)} → WorkspaceOrder (all of theirs: placed ones as placed, then the rest by when they joined). One transaction; the same order again writes nothing and tells nobody. fetch_my_workspaces lists in this order. Rejoining a workspace puts it last. Rate class directory (1/s, burst 5): apps send once a drag ends."
 
 [[command]]
 name = "directory.leave_workspace"
@@ -1469,10 +1469,11 @@ updates = "Member"
 notes = "Since 4.2, pushed to the joiner's other sessions (the workspace appears on every device); other members hear it once workspace events fan out to members."
 
 [[event]]
-name = "directory.member_updated"
+name = "directory.workspaces_reordered"
 context = "directory"
 slice = "4.4"
 updates = "Member"
+notes = "Built 4.4: WorkspaceOrder (all of the person's workspaces in rail order) to the person's other sessions when a reorder changed it; never to the session that asked (it has the reply). One event for the whole order rather than one per membership."
 
 [[event]]
 name = "directory.member_left"

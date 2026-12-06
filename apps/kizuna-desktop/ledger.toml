@@ -246,7 +246,7 @@ sends = ["directory.reorder_workspaces"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Drag or ⌥⇧↑ / ⌥⇧↓. Kept locally today (rail-order.json); 4.4 makes Member.rail_position the one owner, synced across devices (owner decision 2026-12-04), and the local file goes."
+notes = "Drag or ⌥⇧↑ / ⌥⇧↓. Kept locally today (rail-order.json); 4.4 makes Member.rail_position the one owner, synced across devices (owner decision 2026-12-04), and the local file goes. Server built 4.4: reorder_workspaces sends the whole order once a drag ends; fetch_my_workspaces lists in it; directory.workspaces_reordered tells the other devices."
 
 [[item]]
 key = "Workspace rail › add/join"
@@ -1714,7 +1714,7 @@ sends = ["directory.reorder_workspaces"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Persisted locally today; 4.4 moves it to Member.rail_position (owner decision 2026-12-04: synced)."
+notes = "Persisted locally today; 4.4 moves it to Member.rail_position (owner decision 2026-12-04: synced). Server built 4.4 (docs/02 §9.21)."
 
 [[extra]]
 key = "Pane sizes, collapsed sidebar and open right panel kept between runs"

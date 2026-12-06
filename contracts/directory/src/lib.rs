@@ -17,8 +17,8 @@ mod generated {
 pub use generated::{
     AcceptInvite, Channel, CreateInvite, CreateWorkspace, FetchInvites, FetchMembers,
     FetchMyWorkspaces, Invite, Invites, Kind, Member, MemberGroup, MemberJoined, Members,
-    Membership, MyWorkspaces, Policy, RevokeInvite, Visibility, Workspace, WorkspaceCreated,
-    WorkspaceCreation,
+    Membership, MyWorkspaces, Policy, ReorderWorkspaces, RevokeInvite, Visibility, Workspace,
+    WorkspaceCreated, WorkspaceCreation, WorkspaceOrder,
 };
 pub use prost::Message;
 
@@ -41,6 +41,21 @@ pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
 pub const QUERY_TOO_LONG: &str = "Search for at most 64 characters.";
 /// More than [`MEMBERS_PAGE_MAX`] people named in `FetchMembers.principal_ids`.
 pub const TOO_MANY_MEMBERS: &str = "Too many people at once.";
+
+/// `Command.type`: [`ReorderWorkspaces`] → [`WorkspaceOrder`] (4.4: the
+/// rail's order, the person's own).
+pub const REORDER_WORKSPACES: &str = "directory.reorder_workspaces";
+/// `Event.type`: [`WorkspaceOrder`], to the person's other sessions when
+/// the order changed.
+pub const WORKSPACES_REORDERED: &str = "directory.workspaces_reordered";
+/// The `Any` type of a [`WorkspaceOrder`] reply.
+pub const WORKSPACE_ORDER_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.WorkspaceOrder";
+/// The most workspaces one reorder names.
+pub const REORDER_MAX: usize = 500;
+/// More than [`REORDER_MAX`] workspaces in one reorder.
+pub const TOO_MANY_WORKSPACES: &str = "Too many workspaces at once.";
+/// A workspace named twice in one reorder.
+pub const NAMED_TWICE: &str = "A workspace is named twice.";
 
 /// `Command.type`: [`CreateInvite`] → [`Invite`] (needs manage_invites).
 pub const CREATE_INVITE: &str = "directory.create_invite";

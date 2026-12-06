@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                      (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                      w.settings ->> 'visibility' AS visibility,\n                      w.settings ->> 'channel_list' AS channel_list,\n                      (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n               FROM directory.members m\n               JOIN directory.workspaces w ON w.id = m.workspace_id\n               WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL\n               ORDER BY m.joined_at, w.id",
+  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                      (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                      w.settings ->> 'visibility' AS visibility,\n                      w.settings ->> 'channel_list' AS channel_list,\n                      (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n               FROM directory.members m\n               JOIN directory.workspaces w ON w.id = m.workspace_id\n               WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL\n               ORDER BY m.rail_position NULLS LAST, m.joined_at, w.id",
   "describe": {
     "columns": [
       {
@@ -119,5 +119,5 @@
       null
     ]
   },
-  "hash": "243fcbcc824c78e4fbef7b7867156657ac5f0807bad3e13df3bbda043654fcf5"
+  "hash": "6ce637678155f0bf116273fd0a32bf3462d34c8c53ba726fb069e9d2430d5de0"
 }

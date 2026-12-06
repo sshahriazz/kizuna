@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.workspace_id\n             FROM directory.members m\n             JOIN directory.workspaces w ON w.id = m.workspace_id\n             WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL\n             ORDER BY m.rail_position NULLS LAST, m.joined_at, m.workspace_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.members",
+            "name": "workspace_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3e34f94e29de8ac81a2f969b51fac4c25aeda392f99c5e3a3061266bc292487f"
+}

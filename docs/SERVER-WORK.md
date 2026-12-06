@@ -79,7 +79,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ✅ | 3.6 | Preferences and layout sync. Done 2026-12-06 (docs/02 §9.18): `identity.fetch_preferences`, `update_preferences`, `update_layout` (patches merged under the row lock by the contract's rules), pushed to the person's other sessions | Appearance, accessibility, keybindings, pane sizes |
 | ✅ | 3.7 | Coarse session places (city, country). Done 2026-12-06 (docs/02 §9.19): DB-IP Lite (owner decision), set at sign-in and followed on connect, on sessions and sign-in audit events; deploy needs a volume and `[geoip]` on | Sessions list |
 | ✅ | 4.3 | Member list, grouped by role, paged. Done 2026-12-06 (docs/02 §9.20): `directory.fetch_members` with `by_group` puts each member under their most senior hoisted role, everyone else last; within a group by presence as the asker sees it, then name; each group's total (of the matches) with every page. Four reads whatever the page | Members panel and screen |
-| ⬜ | 4.4 | Workspace order, synced | Rail drag to reorder |
+| ✅ | 4.4 | Workspace order, synced. Done 2026-12-06 (docs/02 §9.21): `directory.reorder_workspaces` keeps the person's own order on their memberships (placed ones as placed, the rest by when they joined), `fetch_my_workspaces` lists in it, `directory.workspaces_reordered` to their other sessions when it changed | Rail drag to reorder |
 | ⬜ | 4.5 | Leave and kick | Workspace menu; the rail updates live |
 | ⬜ | 4.6 | Workspace stats, ownership transfer | Overview |
 | ⬜ | 4.7 | Invite by username, people search | Invite by username |

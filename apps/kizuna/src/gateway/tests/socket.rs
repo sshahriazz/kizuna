@@ -16,6 +16,7 @@ mod messages;
 mod preferences;
 mod presence;
 mod profiles;
+mod rail;
 mod reactions;
 mod replies;
 mod resume;
