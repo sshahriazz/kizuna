@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO readstate.read_states AS r\n                 (principal_id, channel_id, workspace_id, mention_count, last_mention_seq)\n               SELECT p, $2, $3, 1, $4 FROM unnest($1::uuid[]) AS p\n               ON CONFLICT (principal_id, channel_id) DO UPDATE\n                 SET mention_count    = r.mention_count + 1,\n                     last_mention_seq = GREATEST(r.last_mention_seq, EXCLUDED.last_mention_seq),\n                     updated_at       = now()\n                 WHERE r.last_read_seq IS NULL OR r.last_read_seq < EXCLUDED.last_mention_seq\n               RETURNING principal_id, channel_id, workspace_id, last_read_seq,\n                         last_read_message_id, mention_count, last_mention_seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_read_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "last_read_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_read_message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "last_read_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "mention_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "mention_count"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_mention_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "last_mention_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "8337ef2529baa7482da41718b2a6daf1e421403a08128209731a4ede22e65d12"
+}

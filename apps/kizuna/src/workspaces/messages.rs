@@ -222,7 +222,24 @@ impl Workspaces {
         )
         .await
         {
-            Ok(written) => Ok(Some(written)),
+            Ok(written) => {
+                // The joiner has read their own "joined" (8.3): it never
+                // shows as unread to them.
+                let (seq, id) = written.at();
+                kizuna_module_readstate::ReadStates::mark_in(
+                    conn,
+                    joiner,
+                    &[kizuna_module_readstate::Mark {
+                        channel,
+                        workspace: Some(workspace),
+                        seq,
+                        message_id: Some(id),
+                    }],
+                )
+                .await
+                .map_err(unavailable)?;
+                Ok(Some(written))
+            }
             // Only when racing another node for the workspace's first key.
             Err(Error::Down(_, why)) => {
                 tracing::warn!(%workspace, error = %why, "OpenBao down: joined without a message");

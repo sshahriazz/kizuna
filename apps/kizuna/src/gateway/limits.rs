@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 14] = [
+pub const CLASSES: [(&str, Class); 15] = [
     (
         "gateway.ping",
         Class {
@@ -173,6 +173,16 @@ pub const CLASSES: [(&str, Class); 14] = [
             name: "profiles",
             per_second: 5,
             burst: 20,
+        },
+    ),
+    // Read marks (slice 8.3) are coalesced by the app (1–2 s), one batch
+    // for many channels; fetches come on connect and workspace switch.
+    (
+        "readstate.",
+        Class {
+            name: "readstate",
+            per_second: 2,
+            burst: 10,
         },
     ),
     (
@@ -320,6 +330,7 @@ mod tests {
         );
         assert_eq!(class_of("identity.fetch_profiles").name, "profiles");
         assert_eq!(class_of("directory.fetch_members").name, "members");
+        assert_eq!(class_of("readstate.mark_read").name, "readstate");
         assert_eq!(class_of("directory.fetch_invites").name, "directory");
         assert_eq!(class_of("identity.fetch_sessions").name, "other");
         assert_eq!(class_of("search.messages").name, "search");

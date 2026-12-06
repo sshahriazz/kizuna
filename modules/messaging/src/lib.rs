@@ -39,10 +39,12 @@ pub mod deltas;
 pub mod events;
 pub mod history;
 mod post;
+pub mod unread;
 
 pub use deltas::{Cursor, Delta, Since};
 pub use events::EventKind;
 pub use history::{Anchor, Page};
+pub use unread::UnreadHead;
 
 /// The most messages one [`Messaging::page`] returns (the app's page is
 /// smaller: the contract's `HISTORY_PAGE_MAX`).

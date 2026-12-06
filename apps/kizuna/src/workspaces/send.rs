@@ -25,6 +25,7 @@ use kizuna_contract_messaging::{self as contract, Message as _};
 use kizuna_module_access::Question;
 use kizuna_module_crypto::{Keys, Owner, Prepared};
 use kizuna_module_messaging::{Head, Kind, Mentions, Messaging, NewMessage, Stored, body_aad};
+use kizuna_module_readstate::ReadStates;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -43,6 +44,10 @@ pub struct Posted {
     pub head: contract::ChannelHeadAdvanced,
     pub workspace: Uuid,
     pub channel: Uuid,
+    /// The people it mentions or replies to directly whose count went up
+    /// (8.3), with their state now: told on every session, if they can
+    /// still see the channel.
+    pub mentioned: Vec<(Uuid, kizuna_contract_readstate::ReadState)>,
 }
 
 impl Posted {
@@ -90,6 +95,29 @@ pub(super) struct Written {
     head: Head,
     /// A reply's original, sealed, as the send's statement read it.
     quoted: Option<Stored>,
+}
+
+impl Written {
+    /// The message's seq and id.
+    pub(super) fn at(&self) -> (i64, Uuid) {
+        (self.head.last_seq, self.id)
+    }
+
+    /// Whom it mentions or replies to directly (not its author), each
+    /// once: what their mention counts go up for (8.3).
+    fn direct(&self) -> Vec<Uuid> {
+        let Content::Body { mentions, .. } = &self.content else {
+            return Vec::new();
+        };
+        let mut people: Vec<Uuid> = mentions.users.clone();
+        if let Some(original) = &self.quoted {
+            people.push(original.author_id);
+        }
+        people.retain(|p| *p != self.author);
+        people.sort_unstable();
+        people.dedup();
+        people
+    }
 }
 
 /// A data-key failure as the sender sees it.
@@ -280,10 +308,24 @@ impl Workspaces {
             },
         )
         .await?;
+        // Direct mentions and replies count in the same transaction, only
+        // while unread (docs/03 §5.6).
+        let mentioned = ReadStates::count_mentions(
+            &mut tx,
+            &written.direct(),
+            (channel, Some(ws)),
+            written.head.last_seq,
+        )
+        .await
+        .map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)?;
         let quoted = self.quote(written.quoted.take()).await;
         let mut posted = published(written);
         posted.quoted = quoted;
+        posted.mentioned = mentioned
+            .iter()
+            .map(|(p, s)| (*p, super::unread::stored_to_contract(s)))
+            .collect();
         Ok(Sent::New(Box::new(posted)))
     }
 
@@ -376,6 +418,7 @@ pub(super) fn published(w: Written) -> Posted {
         head,
         workspace: w.workspace,
         channel: w.channel,
+        mentioned: Vec::new(),
     }
 }
 

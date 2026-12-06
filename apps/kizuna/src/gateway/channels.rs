@@ -55,4 +55,18 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
         payload: Arc::from(posted.head.encode_to_vec()),
     };
     sessions.publish(posted.channel, &listeners, &message, &head);
+    // Their mention counts (8.3), on every session, to those who can see
+    // it now.
+    for (person, state) in &posted.mentioned {
+        if listeners.contains(person) {
+            let push = Push::new(
+                kizuna_contract_readstate::READ_STATE_UPDATED,
+                kizuna_contract_readstate::ReadStates {
+                    states: vec![state.clone()],
+                }
+                .encode_to_vec(),
+            );
+            sessions.push_to(*person, uuid::Uuid::nil(), &push);
+        }
+    }
 }

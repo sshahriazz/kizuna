@@ -853,8 +853,8 @@ CREATE TABLE readstate.notification_prefs (
   principal_id  uuid   NOT NULL,
   scope_kind    smallint NOT NULL CHECK (scope_kind IN (0,1,2)),   -- 0 global · 1 workspace · 2 channel
   scope_id      uuid   NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',  -- nil = global
-  level         text NOT NULL CHECK (level IN ('all','mentions','none')),
-  muted_until   timestamptz,
+  level         text CHECK (level IN ('all','mentions','none')),   -- NULL: inherit ("Use default"; 8.3 sets none)
+  muted_until   timestamptz,                    -- muted while in the future; 'infinity' = until unmuted
   dnd_schedule  jsonb,                          -- {"tz":"Asia/Dhaka","days":[1..5],"from":"22:00","to":"08:00"}
   email_digest  text CHECK (email_digest IN ('never','daily','weekly')),  -- global row only (13.4)
   PRIMARY KEY (principal_id, scope_kind, scope_id)
@@ -876,8 +876,8 @@ CREATE TABLE readstate.notifications (          -- in-app inbox
 **Unread and mentions** (ADR 036):
 
 - **Unread** compares `read_states.last_read_seq` with `channel_heads.last_message_seq`, which moves only for new messages. Edits, deletes, reactions and pins bump `last_seq` but never make a channel unread.
-- **A missing row (or `last_read_seq IS NULL`) means "read up to when I joined"**: the channel is unread only if its last message is newer than the join, i.e. `uuid_extract_timestamp(channel_heads.last_message_id) > joined_at` (the workspace join for workspace channels, public or private; `channel_members.joined_at` for DMs, group DMs and followed threads). A new member of a big workspace therefore does not see every public channel as unread, and no row is written per (member, channel) on join.
-- **Direct mention counts** are incremented by the notification consumer, only if the mention is still unread:
+- **A missing row (or `last_read_seq IS NULL`) means "read up to when I joined"**: the channel is unread only if its last message is newer than the join, i.e. `uuid_extract_timestamp(channel_heads.last_message_id) > joined_at` (the workspace join for workspace channels, public or private; `channel_members.joined_at` for DMs, group DMs and followed threads). A new member of a big workspace therefore does not see every public channel as unread, and no row is written per (member, channel) on join. Built in 8.3 (`fetch_read_states`): for the channels without a position whose last message is newer than the join, one statement finds the position at the join, the last message at or before it (`unnest` of (channel, UUIDv7 bound of the join's millisecond) `CROSS JOIN LATERAL (… WHERE channel_id = c.id AND id <= c.bound ORDER BY id DESC LIMIT 1)`, one backward probe of `UNIQUE (channel_id, id)` each); every other channel is read up to its head. The joiner's own "joined" message is marked read in the join's transaction.
+- **Direct mention counts** (people mentioned and the author of the message replied to, never the sender) are incremented in the send's transaction from 8.3 (one `unnest` upsert for all of them; the inbox's consumer can take it over with 13.1), only if the mention is still unread:
 
   ```sql
   INSERT INTO readstate.read_states (principal_id, channel_id, workspace_id, mention_count, last_mention_seq)

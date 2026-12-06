@@ -24,7 +24,11 @@ use super::metrics;
 
 #[path = "commands_people.rs"]
 mod people;
+#[path = "commands_readstate.rs"]
+mod read;
+
 use super::registry::{Caller, Sessions};
+use kizuna_contract_readstate as readstate;
 
 /// The `Any` type of an empty answer (`gateway.ping`).
 pub const EMPTY_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Empty";
@@ -76,6 +80,10 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::ACCEPT_INVITE => "ws.directory.accept_invite",
         directory::FETCH_MEMBERS => "ws.directory.fetch_members",
         kizuna_contract_access::FETCH_ROLES => "ws.access.fetch_roles",
+        readstate::MARK_READ => "ws.readstate.mark_read",
+        readstate::FETCH_READ_STATES => "ws.readstate.fetch_read_states",
+        readstate::SET_NOTIFICATION_PREFS => "ws.readstate.set_notification_prefs",
+        readstate::FETCH_NOTIFICATION_PREFS => "ws.readstate.fetch_notification_prefs",
         conversation::FETCH_CHANNELS => "ws.conversation.fetch_channels",
         conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
@@ -104,6 +112,12 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         directory::ACCEPT_INVITE => accept_invite(command, commands).await,
         directory::FETCH_MEMBERS => people::fetch_members(command, commands).await,
         kizuna_contract_access::FETCH_ROLES => people::fetch_roles(command, commands).await,
+        readstate::MARK_READ => read::mark_read(command, commands).await,
+        readstate::FETCH_READ_STATES => read::fetch_read_states(command, commands).await,
+        readstate::SET_NOTIFICATION_PREFS => read::set_notification_prefs(command, commands).await,
+        readstate::FETCH_NOTIFICATION_PREFS => {
+            read::fetch_notification_prefs(command, commands).await
+        }
         conversation::FETCH_CHANNELS => fetch_channels(command, commands).await,
         conversation::CREATE_CHANNEL => create_channel(command, commands).await,
         conversation::CREATE_CATEGORY => create_category(command, commands).await,

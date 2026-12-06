@@ -165,6 +165,35 @@ impl Workspaces {
             .collect()
     }
 
+    /// The channels of `workspace` that `principal` can see, in order,
+    /// each with their decision (one decision-cache lookup each).
+    ///
+    /// # Errors
+    /// `Unavailable` when conversation fails.
+    pub(super) async fn seen_channels(
+        &self,
+        principal: Uuid,
+        ws: Uuid,
+    ) -> Result<Vec<(conversation::Channel, kizuna_module_access::Decision)>, Error> {
+        let channels = self.conversation.channels(ws).await.map_err(unavailable)?;
+        let a = self.access.authorizer();
+        let decisions = join_all(channels.iter().map(|c| {
+            a.decide(
+                principal,
+                Resource::Channel {
+                    workspace: Some(ws),
+                    channel: c.id,
+                },
+            )
+        }))
+        .await;
+        Ok(channels
+            .into_iter()
+            .zip(decisions)
+            .filter(|(_, d)| d.allows(ChannelPermission::View))
+            .collect())
+    }
+
     /// The categories of `workspace` and the channels `principal` can see
     /// there, in order, with what they may do.
     ///
@@ -183,30 +212,21 @@ impl Workspaces {
             .categories(ws)
             .await
             .map_err(unavailable)?;
-        let channels = self.conversation.channels(ws).await.map_err(unavailable)?;
+        let seen = self.seen_channels(principal, ws).await?;
         let public = self
             .access
             .store()
             .public_channels(ws)
             .await
             .map_err(unavailable)?;
-        let a = self.access.authorizer();
-        let here = a.decide(principal, Resource::Workspace(ws)).await;
-        let decisions = join_all(channels.iter().map(|c| {
-            a.decide(
-                principal,
-                Resource::Channel {
-                    workspace: Some(ws),
-                    channel: c.id,
-                },
-            )
-        }))
-        .await;
+        let here = self
+            .access
+            .authorizer()
+            .decide(principal, Resource::Workspace(ws))
+            .await;
         let everyone = u32::try_from(w.member_count).unwrap_or(0);
-        let channels = channels
+        let channels = seen
             .into_iter()
-            .zip(decisions)
-            .filter(|(_, d)| d.allows(ChannelPermission::View))
             .map(|(c, d)| {
                 let is_private = !public.contains(&c.id);
                 // 5.2 counts a private channel's viewers; until then every

@@ -51,6 +51,29 @@ impl Store {
         .await?)
     }
 
+    /// Every role `principal` holds now in any of `workspaces`, the base
+    /// roles (everyone's) included: what a role mention reaches (unread,
+    /// slice 8.3: role mentions are counted on read). One query.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn roles_of(&self, principal: Uuid, workspaces: &[Uuid]) -> Result<Vec<Uuid>, Error> {
+        if workspaces.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_scalar!(
+            r#"SELECT id AS "id!" FROM access.roles WHERE workspace_id = ANY($2) AND is_base
+               UNION
+               SELECT role_id FROM access.member_roles
+               WHERE principal_id = $1 AND workspace_id = ANY($2)
+                 AND (until IS NULL OR until > now())"#,
+            principal,
+            workspaces
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// The roles each of `people` holds in `workspace` now (not expired),
     /// most senior first; the base role, which everyone holds, isn't
     /// stored per person. One query on the primary key.

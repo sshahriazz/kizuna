@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"channel_id!\", s.seq AS \"seq!\"\n               FROM unnest($1::uuid[], $2::uuid[]) AS c(id, bound)\n               CROSS JOIN LATERAL (\n                 SELECT seq FROM messaging.messages m\n                 WHERE m.channel_id = c.id AND m.id <= c.bound\n                 ORDER BY m.id DESC\n                 LIMIT 1\n               ) s",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "f8dc94a8859d2125206e63544d0e061289cb67997b6b4b5d0a1feeaf31bd5817"
+}

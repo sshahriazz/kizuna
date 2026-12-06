@@ -1193,7 +1193,7 @@ slice = "8.3"
 changes = ["ReadState"]
 emits = ["readstate.read_state_updated"]
 idempotent = true
-notes = "A batch of (channel, seq) cursors, coalesced 1-2 s; only moves forward. The threads inbox's 'Mark all read' sends one batch."
+notes = "A batch of (channel, seq) cursors, coalesced 1-2 s by the app; only moves forward (at most 200; several for one channel: the furthest). Built 8.3 (contracts/readstate): channels the person can't see are left out, a seq past the head stops at the head, and the reply lists only the states that moved; the person's other devices hear those. The threads inbox's 'Mark all read' sends one batch."
 
 [[command]]
 name = "readstate.set_notifications_read"
@@ -1211,7 +1211,7 @@ slice = "8.3"
 changes = ["NotificationPref"]
 emits = ["readstate.notification_prefs_updated"]
 idempotent = true
-notes = "Mute and unmute from 8.3; level (all / mentions / none) globally and per channel, DND schedule (13.3), email digest (13.4). A per-channel field set to null clears the override ('Use default')."
+notes = "Mute and unmute from 8.3 (NotificationPref carries only muted and muted_until_ms, 0 = until unmuted; a workspace needs membership, a channel that the person sees it; at most 50); level (all / mentions / none) globally and per channel, DND schedule (13.3), email digest (13.4). A per-channel field set to null clears the override ('Use default'): the stored level is nullable for that."
 
 [[command]]
 name = "media.begin_upload"
@@ -1712,7 +1712,7 @@ name = "readstate.read_state_updated"
 context = "readstate"
 slice = "8.3"
 updates = "ReadState"
-notes = "To the user's other sessions too: read on A clears the badge on B."
+notes = "To the user's other sessions too: read on A clears the badge on B. Also to every session of someone a new message mentions or replies to (8.3), with their direct count; @channel and role mentions come with the next fetch."
 
 [[event]]
 name = "readstate.notification_created"
@@ -1731,6 +1731,7 @@ name = "readstate.notification_prefs_updated"
 context = "readstate"
 slice = "8.3"
 updates = "NotificationPref"
+notes = "To the person's other sessions: the mutes in force after a change."
 
 [[event]]
 name = "media.attachment_updated"
@@ -2006,6 +2007,7 @@ context = "readstate"
 slice = "8.3"
 returns = ["ReadState"]
 paging = "none (every conversation the session sees)"
+notes = "Built 8.3: optionally only some workspaces (at most 100). A conversation never read answers with its position at the join (no row written per member); mention_count adds @channel and the person's roles' mentions past that position, counted on read (ADR 036). A fixed number of reads whatever the channel count."
 
 [[query]]
 name = "readstate.fetch_notifications"

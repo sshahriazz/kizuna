@@ -27,6 +27,7 @@ kizuna-contract-directory = { path = "contracts/directory" }
 kizuna-contract-access = { path = "contracts/access" }
 kizuna-contract-conversation = { path = "contracts/conversation" }
 kizuna-contract-messaging = { path = "contracts/messaging" }
+kizuna-contract-readstate = { path = "contracts/readstate" }
 # ── server modules (bounded contexts; docs/02 §3)
 kizuna-module-identity = { path = "modules/identity" }
 kizuna-module-access = { path = "modules/access" }
@@ -34,6 +35,7 @@ kizuna-module-conversation = { path = "modules/conversation" }
 kizuna-module-directory = { path = "modules/directory" }
 kizuna-module-crypto = { path = "modules/crypto" }
 kizuna-module-messaging = { path = "modules/messaging" }
+kizuna-module-readstate = { path = "modules/readstate" }
 kizuna-module-infra = { path = "modules/infra" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }

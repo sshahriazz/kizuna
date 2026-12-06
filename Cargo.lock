@@ -4069,6 +4069,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-contract-readstate"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
+]
+
+[[package]]
 name = "kizuna-desktop"
 version = "0.1.0"
 dependencies = [
@@ -4343,6 +4352,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-module-readstate"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "kizuna-notices"
 version = "0.1.0"
 dependencies = [
@@ -4382,6 +4400,7 @@ dependencies = [
  "kizuna-contract-health",
  "kizuna-contract-identity",
  "kizuna-contract-messaging",
+ "kizuna-contract-readstate",
  "kizuna-health",
  "kizuna-kernel",
  "kizuna-module-access",
@@ -4391,6 +4410,7 @@ dependencies = [
  "kizuna-module-identity",
  "kizuna-module-infra",
  "kizuna-module-messaging",
+ "kizuna-module-readstate",
  "kizuna-notices",
  "kizuna-telemetry",
  "moka",

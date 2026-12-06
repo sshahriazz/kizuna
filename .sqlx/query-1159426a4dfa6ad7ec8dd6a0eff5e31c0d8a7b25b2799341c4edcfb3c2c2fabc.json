@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"channel_id!\", n.count AS \"count!\"\n               FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n               CROSS JOIN LATERAL (\n                 SELECT count(*) AS count FROM messaging.messages m\n                 WHERE m.channel_id = c.id AND m.seq > c.after\n                   AND (m.mention_everyone OR cardinality(m.mention_role_ids) > 0)\n                   AND (m.mention_everyone OR m.mention_role_ids && $3::uuid[])\n                   AND m.author_id <> $4\n               ) n\n               WHERE n.count > 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8Array",
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "1159426a4dfa6ad7ec8dd6a0eff5e31c0d8a7b25b2799341c4edcfb3c2c2fabc"
+}

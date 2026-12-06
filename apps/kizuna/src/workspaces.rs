@@ -42,6 +42,7 @@ use kizuna_module_directory::{Directory, NewWorkspace};
 use kizuna_module_identity::Identity;
 use kizuna_module_infra::Idempotency;
 use kizuna_module_messaging::Messaging;
+use kizuna_module_readstate::ReadStates;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -52,11 +53,13 @@ mod invites;
 mod members;
 mod mentions;
 mod messages;
+mod mutes;
 mod once;
 mod opening;
 mod profiles;
 mod send;
 mod sessions;
+mod unread;
 
 pub use invites::Joined;
 #[cfg(test)]
@@ -154,6 +157,8 @@ pub struct Workspaces {
     keys: Option<Keys>,
     /// History pages ([`history`]); sends write through [`messages`].
     messaging: Messaging,
+    /// Read positions, mention counts and mutes ([`unread`]).
+    readstate: ReadStates,
     /// Commands' idempotency keys ([`once`]).
     idempotency: Idempotency,
     /// Each channel's workspace (it never changes), so a send needn't ask.
@@ -168,6 +173,7 @@ impl Workspaces {
             directory: Directory::new(pool.clone()),
             conversation: Conversation::new(pool.clone()),
             messaging: Messaging::new(pool.clone()),
+            readstate: ReadStates::new(pool.clone()),
             idempotency: Idempotency::new(pool.clone()),
             keys: None,
             places: messages::Places::default(),
@@ -475,6 +481,7 @@ mod tests {
             kizuna_module_conversation::migrate(&pool).await.unwrap();
             kizuna_module_crypto::migrate(&pool).await.unwrap();
             kizuna_module_messaging::migrate(&pool).await.unwrap();
+            kizuna_module_readstate::migrate(&pool).await.unwrap();
             kizuna_module_infra::migrate(&pool).await.unwrap();
             Some(Self {
                 admin,

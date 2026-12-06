@@ -1,0 +1,99 @@
+// Read state (slice 8.3; docs/03-DATABASE-DESIGN.md §5.6, ADR 036): where
+// a person has read each conversation, their mention counts, and mute.
+//
+// | Command.type                       | Payload                | Reply ok          | Needs                  |
+// |------------------------------------|------------------------|-------------------|------------------------|
+// | readstate.mark_read                | MarkRead               | ReadStates        | signed in; channels    |
+// |                                    |                        |                   | they can't see are     |
+// |                                    |                        |                   | left out               |
+// | readstate.fetch_read_states        | FetchReadStates        | ReadStates        | signed in              |
+// | readstate.set_notification_prefs   | SetNotificationPrefs   | NotificationPrefs | signed in              |
+// | readstate.fetch_notification_prefs | FetchNotificationPrefs | NotificationPrefs | signed in              |
+//
+// | Event.type                           | Payload           | Sent to                                  |
+// |--------------------------------------|-------------------|------------------------------------------|
+// | readstate.read_state_updated         | ReadStates        | the person's other sessions after a mark |
+// |                                      |                   | (read on A clears the badge on B), and   |
+// |                                      |                   | every session of someone a new message   |
+// |                                      |                   | mentions or replies to                   |
+// | readstate.notification_prefs_updated | NotificationPrefs | the person's other sessions              |
+//
+// Unread is new messages only: a channel is unread while its head's
+// last_message_seq (ChannelHeadAdvanced) is past last_read_seq. Ids are
+// UUIDs as 16 bytes; times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.readstate.v1;
+
+// Read up to these points (coalesced by the app for 1–2 s). Positions only
+// move forward; a mark behind the stored one changes nothing.
+message MarkRead {
+  // At most MARKS_MAX; several for one channel: the furthest.
+  repeated ReadMark marks = 1;
+}
+
+message ReadMark {
+  bytes channel_id = 1;
+  // The seq read up to (past the channel's head: its head).
+  uint64 seq = 2;
+}
+
+// Every conversation the person sees in these workspaces (empty: in all
+// of theirs), so the app never needs join times.
+message FetchReadStates {
+  repeated bytes workspace_ids = 1;
+}
+
+message ReadStates {
+  // mark_read: the channels whose position moved; fetch: every channel
+  // seen; the event: the channels that changed.
+  repeated ReadState states = 1;
+}
+
+message ReadState {
+  bytes channel_id = 1;
+  bytes workspace_id = 2;
+  // Read up to here. Never read: the position when the person joined (the
+  // last message before it; 0: none).
+  uint64 last_read_seq = 3;
+  // The message at last_read_seq, if a mark set it (the "New messages"
+  // divider sits after it).
+  bytes last_read_message_id = 4;
+  // Unread mentions: direct @mentions and replies to their messages,
+  // plus, in a fetch, @channel and their roles' mentions counted on read
+  // (ADR 036; an event after a new message counts direct ones only).
+  uint32 mention_count = 5;
+  // The seq of the newest direct mention counted.
+  uint64 last_mention_seq = 6;
+}
+
+enum ScopeKind {
+  SCOPE_KIND_UNSPECIFIED = 0;
+  // Everywhere (scope_id empty).
+  SCOPE_KIND_GLOBAL = 1;
+  SCOPE_KIND_WORKSPACE = 2;
+  SCOPE_KIND_CHANNEL = 3;
+}
+
+// A preference for one scope. 8.3: mute only; levels, DND and the digest
+// come with 13.3 and 13.4.
+message NotificationPref {
+  ScopeKind scope_kind = 1;
+  bytes scope_id = 2;
+  // Muted: never counts as unread, and (13.x) no notifications.
+  bool muted = 3;
+  // Muted until then; 0: until unmuted.
+  int64 muted_until_ms = 4;
+}
+
+// Mute or unmute (muted false). At most PREFS_MAX at once.
+message SetNotificationPrefs {
+  repeated NotificationPref prefs = 1;
+}
+
+message FetchNotificationPrefs {}
+
+message NotificationPrefs {
+  // set: what was set; fetch and the event: the mutes in force now.
+  repeated NotificationPref prefs = 1;
+}

@@ -9,6 +9,7 @@ mod messages;
 mod replies;
 mod resume;
 mod sign_in;
+mod unread;
 mod workspaces;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -170,6 +171,7 @@ impl DbNode {
         kizuna_module_conversation::migrate(&pool).await.unwrap();
         kizuna_module_crypto::migrate(&pool).await.unwrap();
         kizuna_module_messaging::migrate(&pool).await.unwrap();
+        kizuna_module_readstate::migrate(&pool).await.unwrap();
         kizuna_module_infra::migrate(&pool).await.unwrap();
         let identity = kizuna_module_identity::Identity::new(
             pool.clone(),
