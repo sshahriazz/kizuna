@@ -328,6 +328,16 @@ async fn a_new_channel_reaches_every_member_live() {
             .iter()
             .all(|c| c.can_post && c.member_count == 2)
     );
-    assert_eq!(list.channels[2], plans);
+    // A fetch gives the caller's own mention_everyone (a team's members
+    // have it); the ChannelCreated event said false for everyone (7.4).
+    assert!(list.channels.iter().all(|c| c.can_mention_everyone));
+    assert!(!plans.can_mention_everyone);
+    assert_eq!(
+        list.channels[2],
+        conv::Channel {
+            can_mention_everyone: true,
+            ..plans
+        }
+    );
     node.stop().await;
 }

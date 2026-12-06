@@ -24,6 +24,7 @@ kizuna-contract-envelope = { path = "contracts/envelope" }
 kizuna-contract-identity = { path = "contracts/identity" }
 kizuna-contract-authz = { path = "contracts/authz" }
 kizuna-contract-directory = { path = "contracts/directory" }
+kizuna-contract-access = { path = "contracts/access" }
 kizuna-contract-conversation = { path = "contracts/conversation" }
 kizuna-contract-messaging = { path = "contracts/messaging" }
 # ── server modules (bounded contexts; docs/02 §3)

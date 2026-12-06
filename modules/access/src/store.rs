@@ -23,9 +23,9 @@ use crate::live::Live;
 use crate::outbox::{self, Change};
 use crate::{Error, Who, now_ms};
 
-#[path = "store_mentions.rs"]
-mod mentions;
-pub use mentions::MentionRole;
+#[path = "store_reads.rs"]
+mod reads;
+pub use reads::{MentionRole, RoleRow};
 
 /// A new role (not the base role).
 #[derive(Debug, Clone, PartialEq, Eq)]

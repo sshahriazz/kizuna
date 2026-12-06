@@ -1293,6 +1293,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | 8 | Thread list | `channels WHERE parent_id=$1 AND kind='thread' ORDER BY id DESC` + their `channel_heads` (reply count, last reply) | `channels_threads`, PK | < 5 ms |
 | 9 | Reactions who-list | `reactions WHERE channel_id=$1 AND message_id=$2 AND emoji=$3` | PK prefix | < 3 ms |
 | 10 | Member list page | `members WHERE workspace_id=$1 AND status='active' ORDER BY joined_at LIMIT 100` | `members_active_by_ws` | < 10 ms |
+| 10a | **Member search** (7.4: the `@` picker) | directory: the workspace's active members (ids); identity: `principals JOIN profiles WHERE id = ANY($ids)` and the name prefix (`lower(display_name) LIKE 'q%' OR … LIKE '% q%' OR username LIKE 'q%'`), sorted by name, `OFFSET/LIMIT` with `count(*)`; access: `member_roles WHERE workspace_id=$1 AND principal_id = ANY($page)` | `members_active_by_ws`, PKs | < 10 ms up to a few thousand members; at the design point typeahead uses `kizuna-people-v1` (§9) |
 | 11 | Permission check | decision cache per (principal, channel); a miss calls SpiceDB `CheckPermission` (`at_least_as_fresh` the stored ZedToken) | process memory / SpiceDB | not on the per-message path |
 | 12 | Inbox | `notifications WHERE principal_id=$1 ORDER BY id DESC LIMIT 50` | PK | < 5 ms |
 | 13 | DSR export / erasure scan | `messages WHERE author_id=$1` (batched by id) | `messages_by_author` | batch job |

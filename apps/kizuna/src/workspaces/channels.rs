@@ -68,7 +68,7 @@ fn to_contract_channel(
     c: conversation::Channel,
     member_count: u32,
     is_private: bool,
-    can_post: bool,
+    (can_post, can_mention_everyone): (bool, bool),
 ) -> conv::Channel {
     conv::Channel {
         id: c.id.as_bytes().to_vec(),
@@ -86,6 +86,7 @@ fn to_contract_channel(
         created_by: c.created_by.as_bytes().to_vec(),
         created_at_ms: c.created_at_ms,
         can_post,
+        can_mention_everyone,
     }
 }
 
@@ -211,7 +212,15 @@ impl Workspaces {
                 // 5.2 counts a private channel's viewers; until then every
                 // channel is public and seen by every member.
                 let count = if is_private { 0 } else { everyone };
-                to_contract_channel(c, count, is_private, d.allows(ChannelPermission::Post))
+                to_contract_channel(
+                    c,
+                    count,
+                    is_private,
+                    (
+                        d.allows(ChannelPermission::Post),
+                        d.allows(ChannelPermission::MentionEveryone),
+                    ),
+                )
             })
             .collect();
         Ok(conv::Channels {
@@ -321,7 +330,10 @@ impl Workspaces {
         // Its creator manages it, and the base role posts in it: the
         // answer is the same for the creator (the reply) and for everyone
         // else (the event).
-        let value = to_contract_channel(channel, count, false, true);
+        // mention_everyone differs (the creator manages it; a base-role
+        // holder may not have it): false here, the real answer comes with
+        // the next channel list.
+        let value = to_contract_channel(channel, count, false, (true, false));
         once::recorded(&mut tx, principal, key, COMMAND, &value).await?;
         tx.commit().await.map_err(unavailable)?;
         self.access.committed(&pending);

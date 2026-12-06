@@ -104,6 +104,14 @@ pub struct NewWorkspace<'a> {
 /// How many "-2", "-3"… a slug tries before a random ending.
 const SLUG_TRIES: u32 = 20;
 
+/// An active member, as the member list shows the membership.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberRow {
+    pub principal_id: Uuid,
+    pub nickname: Option<String>,
+    pub joined_at_ms: i64,
+}
+
 #[derive(Clone)]
 pub struct Directory {
     pool: PgPool,
@@ -269,6 +277,25 @@ impl Directory {
             "SELECT principal_id FROM directory.members
              WHERE workspace_id = $1 AND status = 'active'
              ORDER BY principal_id",
+            workspace
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    /// The active members of `workspace` with what the member list shows
+    /// of their membership (slice 7.4: the `@` picker). One index range
+    /// scan (`members_active_by_ws`).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn member_rows(&self, workspace: Uuid) -> Result<Vec<MemberRow>, Error> {
+        Ok(sqlx::query_as!(
+            MemberRow,
+            r#"SELECT principal_id, nickname,
+                      (extract(epoch FROM joined_at) * 1000)::bigint AS "joined_at_ms!"
+               FROM directory.members
+               WHERE workspace_id = $1 AND status = 'active'"#,
             workspace
         )
         .fetch_all(&self.pool)

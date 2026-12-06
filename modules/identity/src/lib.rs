@@ -33,7 +33,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub use directory::{AccountDirectory, FakeDirectory, ServiceKey, ZitadelDirectory};
-pub use store::{Ended, NewSession, Resolved, RevokeTarget, SessionEnd, Store};
+pub use store::{Ended, Found, NewSession, Resolved, RevokeTarget, SessionEnd, Store};
 pub use verifier::{FakeVerifier, OidcVerifier, TokenVerifier, Verified, VerifyError};
 
 /// The identity server's project role that makes a server admin (made by

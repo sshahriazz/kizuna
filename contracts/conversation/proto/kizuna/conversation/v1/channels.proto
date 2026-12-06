@@ -73,6 +73,12 @@ message Channel {
   // someone holding only the base role (the event is encoded once for
   // everyone); a fetch gives the caller's own.
   bool can_post = 12;
+  // Whether the caller may mention @here, @channel and any role in it
+  // (mention_everyone: managers, or posters with the capability; 7.4), so
+  // the `@` picker offers them. A fetch gives the caller's own; a
+  // ChannelCreated event (and its reply) says false, and the app learns
+  // the real answer with the next channel list.
+  bool can_mention_everyone = 13;
 }
 
 // The channels of a workspace the caller can see, and its categories.

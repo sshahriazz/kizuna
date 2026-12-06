@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 13] = [
+pub const CLASSES: [(&str, Class); 14] = [
     (
         "gateway.ping",
         Class {
@@ -126,6 +126,16 @@ pub const CLASSES: [(&str, Class); 13] = [
     // The rest of directory: invites (made, listed, revoked, accepted) and
     // the workspace list. Accepting is also how codes would be guessed;
     // 60-bit codes make that hopeless anyway.
+    (
+        // The `@` picker (slice 7.4) asks as the person types: a few a
+        // second, three reads each.
+        "directory.fetch_members",
+        Class {
+            name: "members",
+            per_second: 5,
+            burst: 20,
+        },
+    ),
     (
         "directory.",
         Class {
@@ -309,6 +319,8 @@ mod tests {
                 > u32::try_from(kizuna_contract_messaging::SUBSCRIBE_MAX).unwrap()
         );
         assert_eq!(class_of("identity.fetch_profiles").name, "profiles");
+        assert_eq!(class_of("directory.fetch_members").name, "members");
+        assert_eq!(class_of("directory.fetch_invites").name, "directory");
         assert_eq!(class_of("identity.fetch_sessions").name, "other");
         assert_eq!(class_of("search.messages").name, "search");
         assert_eq!(

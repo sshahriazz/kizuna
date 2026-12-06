@@ -4,6 +4,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let protos = [
         "proto/kizuna/directory/v1/workspaces.proto",
         "proto/kizuna/directory/v1/invites.proto",
+        "proto/kizuna/directory/v1/members.proto",
     ];
     for p in &protos {
         println!("cargo:rerun-if-changed={p}");

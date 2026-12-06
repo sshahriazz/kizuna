@@ -1,8 +1,8 @@
 //! Contract for workspaces (slice 4.1; docs/03 §5.2) and invites (4.2):
 //! the protobuf payloads of the directory commands and events on the
-//! WebSocket gateway, from `proto/kizuna/directory/v1/workspaces.proto` and
-//! `invites.proto` (the op tables are there), and the invite preview's
-//! JSON ([`invites`]).
+//! WebSocket gateway, from `proto/kizuna/directory/v1/workspaces.proto`,
+//! `invites.proto` and `members.proto` (7.4; the op tables are there), and
+//! the invite preview's JSON ([`invites`]).
 //!
 //! A workspace is created from its kind's template (roles, grants,
 //! channels; docs/design/workspace-kinds.md), owned by the person who made
@@ -15,13 +15,29 @@ mod generated {
 }
 
 pub use generated::{
-    AcceptInvite, Channel, CreateInvite, CreateWorkspace, FetchInvites, FetchMyWorkspaces, Invite,
-    Invites, Kind, MemberJoined, Membership, MyWorkspaces, Policy, RevokeInvite, Visibility,
-    Workspace, WorkspaceCreated, WorkspaceCreation,
+    AcceptInvite, Channel, CreateInvite, CreateWorkspace, FetchInvites, FetchMembers,
+    FetchMyWorkspaces, Invite, Invites, Kind, Member, MemberJoined, Members, Membership,
+    MyWorkspaces, Policy, RevokeInvite, Visibility, Workspace, WorkspaceCreated, WorkspaceCreation,
 };
 pub use prost::Message;
 
 pub mod invites;
+
+/// `Command.type`: [`FetchMembers`] → [`Members`] (an active member).
+pub const FETCH_MEMBERS: &str = "directory.fetch_members";
+/// [`Members`] as the reply's `Any`.
+pub const MEMBERS_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.Members";
+/// The most members one page holds.
+pub const MEMBERS_PAGE_MAX: u32 = 100;
+/// A page's size when the app doesn't say (the picker shows 8).
+pub const MEMBERS_PAGE_DEFAULT: u32 = 50;
+/// The longest member search, in characters.
+pub const MEMBER_QUERY_MAX: usize = 64;
+/// Asked about a workspace the caller isn't an active member of (or that
+/// doesn't exist: the same answer).
+pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
+/// A search longer than [`MEMBER_QUERY_MAX`].
+pub const QUERY_TOO_LONG: &str = "Search for at most 64 characters.";
 
 /// `Command.type`: [`CreateInvite`] → [`Invite`] (needs manage_invites).
 pub const CREATE_INVITE: &str = "directory.create_invite";

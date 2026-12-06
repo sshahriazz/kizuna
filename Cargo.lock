@@ -3986,6 +3986,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-contract-access"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
+]
+
+[[package]]
 name = "kizuna-contract-authz"
 version = "0.1.0"
 dependencies = [
@@ -4365,6 +4374,7 @@ dependencies = [
  "governor",
  "kizuna-build-info",
  "kizuna-config",
+ "kizuna-contract-access",
  "kizuna-contract-authz",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",

@@ -1,0 +1,42 @@
+// Roles (docs/03-DATABASE-DESIGN.md §5.3; ADR 028): a workspace's roles,
+// groups of people. First read by the `@` picker (7.4), which offers the
+// mentionable ones; Settings → Roles (3.4, 10.1) extends the answer with
+// what each may do (WorkspaceGrant), member counts and the editor's
+// commands.
+//
+// | Command.type        | Payload    | Reply ok | Needs                                |
+// |---------------------|------------|----------|--------------------------------------|
+// | access.fetch_roles  | FetchRoles | Roles    | an active member of the workspace    |
+// |                     |            |          | (else NOT_A_MEMBER)                  |
+//
+// Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.access.v1;
+
+message FetchRoles {
+  bytes workspace_id = 1;
+}
+
+message Roles {
+  // Most senior first (position descending); the base role last.
+  repeated Role roles = 1;
+}
+
+message Role {
+  bytes id = 1;
+  bytes workspace_id = 2;
+  // 1 to 64 characters.
+  string name = 3;
+  // 0xRRGGBB; unset: no colour.
+  optional int32 colour = 4;
+  // Higher is more senior; the base role is 0.
+  int32 position = 5;
+  // The base role ("Member"): every member holds it. Mentioning it is
+  // @everyone, so it needs mention_everyone as @channel does.
+  bool is_base = 6;
+  // Shown as its own group in the member list.
+  bool hoist = 7;
+  // Anyone who may post may mention it (the base role never is).
+  bool mentionable = 8;
+}

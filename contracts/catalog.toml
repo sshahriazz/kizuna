@@ -313,7 +313,7 @@ context = "conversation"
 store = "ChannelStore"
 slice = "5.1"
 fields = ["id", "workspace_id", "kind", "category_id", "parent_id", "root_message_id", "name", "topic", "position", "is_private", "slowmode_seconds", "member_count", "tag_ids", "pinned_at", "created_by", "created_at", "archived_at"]
-notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; from 5.1 the kind's template makes the starting channels (team: #general, #random; community: #rules and #announcements under Information, #general under Text channels) and the client sees channels. member_count is server-maintained (see channel_member_count). is_private is derived by the server from the channel's access (private when the base role isn't a viewer, docs/03 §5.4), never stored."
+notes = "Every conversation is a channel (ADR 011): DMs and group DMs from 9.1/9.2, threads from 9.3, forum posts (threads with tag_ids and a title in name) from 9.5. 4.1 creates the default channel server-side; from 5.1 the kind's template makes the starting channels (team: #general, #random; community: #rules and #announcements under Information, #general under Text channels) and the client sees channels. member_count is server-maintained (see channel_member_count). is_private is derived by the server from the channel's access (private when the base role isn't a viewer, docs/03 §5.4), never stored. The wire Channel also says what the caller may do there: can_post (5.1) and can_mention_everyone (7.4: the @ picker offers @here, @channel and every role only then)."
 
 [[entity]]
 name = "ChannelMember"
@@ -1868,9 +1868,10 @@ notes = "The moderation review queue, with its total; needs moderate."
 [[query]]
 name = "access.fetch_roles"
 context = "access"
-slice = "3.4"
+slice = "7.4"
 returns = ["Role", "RoleAssignment", "WorkspaceGrant"]
 paging = "none (a workspace's roles); assignments for the requested members"
+notes = "First built in 7.4 for the @ picker (contracts/access roles.proto): any member reads the roles, most senior first, base role last. member_count, WorkspaceGrant and the editor come with Settings → Roles (3.4, 10.1); assignments are on directory.fetch_members' Member.role_ids."
 
 [[query]]
 name = "directory.fetch_my_workspaces"
@@ -1899,7 +1900,7 @@ context = "directory"
 slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "Returns each role group's total with the first page (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
+notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). Role groups and their totals come with the member list (4.3). Returns each role group's total with the first page (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
 
 [[query]]
 name = "conversation.fetch_channels"

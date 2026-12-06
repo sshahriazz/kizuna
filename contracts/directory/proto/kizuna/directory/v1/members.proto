@@ -1,0 +1,49 @@
+// Members (slice 7.4; docs/03-DATABASE-DESIGN.md §5.2): who is in a
+// workspace, with their names and roles, found by name. One query for the
+// `@` picker (7.4) and, as their slices extend it, the member list (4.3:
+// role groups and their totals), the DM picker (9.1), the channel access
+// pickers (10.2: who can see a private channel) and search's From filter.
+//
+// | Command.type             | Payload      | Reply ok | Needs                          |
+// |--------------------------|--------------|----------|--------------------------------|
+// | directory.fetch_members  | FetchMembers | Members  | an active member of the        |
+// |                          |              |          | workspace (else NOT_A_MEMBER)  |
+//
+// Ids are UUIDs as 16 bytes; times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.directory.v1;
+
+message FetchMembers {
+  bytes workspace_id = 1;
+  // At most MEMBER_QUERY_MAX characters, trimmed; empty lists everyone.
+  // Matches, ignoring case, the start of the display name, of any word in
+  // it, or of the username ("mei", "chen" and "mchen" all find Mei Chen,
+  // @mchen).
+  string query = 2;
+  // Skip this many matches (the next page of a long list).
+  uint32 offset = 3;
+  // 1 to MEMBERS_PAGE_MAX; 0 means MEMBERS_PAGE_DEFAULT.
+  uint32 limit = 4;
+}
+
+message Members {
+  // By display name ignoring case, then id.
+  repeated Member members = 1;
+  // How many members match in all (this page is part of them).
+  uint32 total = 2;
+}
+
+// A member of the workspace, with what the picker and the list show.
+message Member {
+  bytes principal_id = 1;
+  // `@username`; empty until the person has chosen it.
+  string username = 2;
+  string display_name = 3;
+  // Their name in this workspace; empty: none (set from 10.x).
+  string nickname = 4;
+  int64 joined_at_ms = 5;
+  // The roles they hold now, most senior first; the base role, which
+  // every member holds, isn't listed.
+  repeated bytes role_ids = 6;
+}

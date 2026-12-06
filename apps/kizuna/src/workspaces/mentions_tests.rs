@@ -112,6 +112,14 @@ async fn only_the_mentions_the_sender_may_ping_are_kept() {
         r(readers),
     );
 
+    // The picker offers @here, @channel and every role only where they
+    // ping: the owner everywhere, not a community's member.
+    for (who, may) in [(ada, true), (bo, false)] {
+        let list = w.fetch_channels(who, &made.id).await.unwrap();
+        let general = list.channels.iter().find(|c| c.name == "general").unwrap();
+        assert_eq!(general.can_mention_everyone, may);
+    }
+
     // Bo, a member: people of the workspace and mentionable roles only.
     let before = broad().await;
     let by_bo = say(&w, bo, general, &everything).await.unwrap();

@@ -21,6 +21,7 @@ governor.workspace = true
 kizuna-build-info.workspace = true
 kizuna-config.workspace = true
 kizuna-contract-authz.workspace = true
+kizuna-contract-access.workspace = true
 kizuna-contract-conversation.workspace = true
 kizuna-contract-directory.workspace = true
 kizuna-contract-envelope.workspace = true

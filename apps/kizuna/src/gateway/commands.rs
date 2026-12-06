@@ -21,6 +21,9 @@ use crate::workspaces::{self, Workspaces};
 
 use super::channels;
 use super::metrics;
+
+#[path = "commands_people.rs"]
+mod people;
 use super::registry::{Caller, Sessions};
 
 /// The `Any` type of an empty answer (`gateway.ping`).
@@ -71,6 +74,8 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::FETCH_INVITES => "ws.directory.fetch_invites",
         directory::REVOKE_INVITE => "ws.directory.revoke_invite",
         directory::ACCEPT_INVITE => "ws.directory.accept_invite",
+        directory::FETCH_MEMBERS => "ws.directory.fetch_members",
+        kizuna_contract_access::FETCH_ROLES => "ws.access.fetch_roles",
         conversation::FETCH_CHANNELS => "ws.conversation.fetch_channels",
         conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
@@ -97,6 +102,8 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         directory::FETCH_INVITES => fetch_invites(command, commands).await,
         directory::REVOKE_INVITE => revoke_invite(command, commands).await,
         directory::ACCEPT_INVITE => accept_invite(command, commands).await,
+        directory::FETCH_MEMBERS => people::fetch_members(command, commands).await,
+        kizuna_contract_access::FETCH_ROLES => people::fetch_roles(command, commands).await,
         conversation::FETCH_CHANNELS => fetch_channels(command, commands).await,
         conversation::CREATE_CHANNEL => create_channel(command, commands).await,
         conversation::CREATE_CATEGORY => create_category(command, commands).await,

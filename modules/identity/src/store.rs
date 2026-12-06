@@ -16,6 +16,10 @@ use crate::Error;
 use crate::token;
 use crate::verifier::Verified;
 
+#[path = "store_find.rs"]
+mod find;
+pub use find::Found;
+
 /// A session lasts this long after it was last used…
 pub const IDLE_DAYS: i32 = 90;
 /// …and never longer than this from sign-in (owner decision 2026-12-05).

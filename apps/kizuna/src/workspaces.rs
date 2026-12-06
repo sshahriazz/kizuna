@@ -49,6 +49,7 @@ mod channels;
 mod deltas;
 mod history;
 mod invites;
+mod members;
 mod mentions;
 mod messages;
 mod once;
