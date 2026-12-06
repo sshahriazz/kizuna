@@ -179,7 +179,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 9.1 | DMs | DM list, new DM picker | `dm.open` (dedupes the pair) | Opening twice returns the same channel |
+| 🚧 In progress | 9.1 | DMs | DM list, new DM picker | `dm.open` (dedupes the pair). **Server built 2026-12-06** (docs/02 §9.9): `conversation.open_dm` (with someone you share a workspace with; one per pair, also when two open it at once) and `conversation.fetch_dms` (newest activity first, cursor, name filter, the last message for the preview); DM messages use the normal paths, sealed with the author's personal key; every message counts as unread for the other person; the reconcile covers participants. **Left:** the desktop's DM list, picker and header (parked by server-first) | Opening twice returns the same channel |
 | ⬜ To do | 9.2 | Group DMs | Multi-picker, rename, add/leave | `group_dm` channels (≤ 10 members) | A leaver loses access immediately |
 | ⬜ To do | 9.3 | Threads | Thread panel, reply count, participants, "also send to channel" | Thread = child channel with its own `seq` | Thread replies do not bump parent unread unless also sent to the channel |
 | ⬜ To do | 9.4 | Threads inbox | All followed threads with unread | Thread follow state | Following and unfollowing work |

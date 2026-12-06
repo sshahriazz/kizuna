@@ -13,7 +13,10 @@
 //!   them in order.
 //! - [`Conversation::names`] names channels for the workspace list;
 //!   [`Conversation::facts`] gives the reconcile each channel's workspace;
-//!   [`Conversation::workspaces_of`] says where channels are (slice 6.1).
+//!   [`Conversation::places`] says where channels are: a workspace, or a
+//!   DM and its people (slices 6.1, 9.1).
+//! - DMs (9.1, `dms`): [`Conversation::open_dm_in`] (one per pair) and
+//!   [`Conversation::dms_of`].
 //!
 //! Who can see or post in a channel isn't stored here: it is the channel's
 //! access list (access). Who may create one is the app's to check. Queries
@@ -21,6 +24,9 @@
 //! metadata in `.sqlx/`).
 
 use std::collections::HashMap;
+
+mod dms;
+pub use dms::{Dm, Opened, Place};
 
 use kizuna_contract_authz::tuple::{self, Tuple};
 use kizuna_contract_conversation::{COMMUNITY_CATEGORIES, ChannelKind, Posters, TEAM_CHANNELS};
@@ -449,26 +455,6 @@ impl Conversation {
         .fetch_all(&mut *conn)
         .await?;
         Ok(rows.into_iter().map(|r| (r.id, r.name)).collect())
-    }
-
-    /// The workspace of each of `channels` that exists and isn't archived
-    /// (slice 6.1: whose access to check, whose data key). Others are left
-    /// out.
-    ///
-    /// # Errors
-    /// The database failed.
-    pub async fn workspaces_of(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Uuid>, Error> {
-        if channels.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let rows = sqlx::query!(
-            r#"SELECT id, workspace_id AS "workspace_id!" FROM conversation.channels
-               WHERE id = ANY($1) AND archived_at IS NULL AND workspace_id IS NOT NULL"#,
-            channels
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows.into_iter().map(|r| (r.id, r.workspace_id)).collect())
     }
 
     /// The channels of `workspace` and their relationships (each channel's

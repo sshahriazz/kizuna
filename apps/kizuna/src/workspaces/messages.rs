@@ -22,6 +22,7 @@ use futures_util::future::join_all;
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging as contract;
 use kizuna_module_access::Resource;
+use kizuna_module_conversation::Place;
 use kizuna_module_crypto::{Owner, Prepared};
 use moka::sync::Cache;
 use sqlx::PgConnection;
@@ -38,15 +39,19 @@ pub const CANT_SEND_NOW: &str = "Messages can't be sent right now. Try again sho
 /// key configured).
 pub const CANT_READ_NOW: &str = "Messages can't be loaded right now. Try again shortly.";
 
-/// Each channel's workspace, cached: it never changes. Bounded, and kept
-/// 10 minutes. Who may post is checked on every send regardless.
+/// Where each channel is (its workspace, or a DM and its two people),
+/// cached: neither changes. Bounded, and kept 10 minutes. Who may post is
+/// checked on every send regardless.
+///
+/// TODO(9.2, group DMs): adding or removing someone must evict the group
+/// here, or delivery and mentions use the old people for up to 10 minutes.
 ///
 /// TODO(5.3, `channel.archive`): archiving must evict the channel here
 /// (`self.places.0.invalidate(&channel)` after its commit), or an archived
 /// channel stays sendable on this node for up to 10 minutes. Nothing
 /// archives a channel before 5.3.
 #[derive(Clone)]
-pub(super) struct Places(Cache<Uuid, Uuid>);
+pub(super) struct Places(Cache<Uuid, Place>);
 
 impl Default for Places {
     fn default() -> Self {
@@ -75,36 +80,30 @@ pub(super) fn bytes(id: Uuid) -> Vec<u8> {
 }
 
 impl Workspaces {
-    /// The workspace of each of `channels` that exists (and isn't
-    /// archived).
-    pub(super) async fn places(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Uuid>, Error> {
+    /// Where each of `channels` that exists (and isn't archived) is.
+    pub(super) async fn places(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Place>, Error> {
         let mut out = HashMap::with_capacity(channels.len());
         let mut ask = Vec::new();
         for &c in channels {
             match self.places.0.get(&c) {
-                Some(ws) => {
-                    out.insert(c, ws);
+                Some(place) => {
+                    out.insert(c, place);
                 }
                 None => ask.push(c),
             }
         }
         if !ask.is_empty() {
-            for (c, ws) in self
-                .conversation
-                .workspaces_of(&ask)
-                .await
-                .map_err(unavailable)?
-            {
-                self.places.0.insert(c, ws);
-                out.insert(c, ws);
+            for (c, place) in self.conversation.places(&ask).await.map_err(unavailable)? {
+                self.places.0.insert(c, place.clone());
+                out.insert(c, place);
             }
         }
         Ok(out)
     }
 
     /// Whether `principal` can see each of `channels` (in order): `see` from
-    /// the decision cache, SpiceDB on a miss (fail closed); a channel with
-    /// no workspace known is not seen. Subscribing and resync share this.
+    /// the decision cache, SpiceDB on a miss (fail closed); a channel that
+    /// isn't known is not seen. Subscribing and resync share this.
     ///
     /// # Errors
     /// `Unavailable` when the channels' workspaces can't be read.
@@ -116,14 +115,14 @@ impl Workspaces {
         let places = self.places(channels).await?;
         let a = self.access.authorizer();
         Ok(join_all(channels.iter().map(|c| {
-            let ws = places.get(c).copied();
+            let known = places.get(c).map(Place::workspace);
             async move {
-                match ws {
-                    Some(ws) => a
+                match known {
+                    Some(workspace) => a
                         .decide(
                             principal,
                             Resource::Channel {
-                                workspace: Some(ws),
+                                workspace,
                                 channel: *c,
                             },
                         )
@@ -216,7 +215,7 @@ impl Workspaces {
             keys,
             conn,
             key,
-            (workspace, channel, Uuid::now_v7()),
+            (Some(workspace), channel, Uuid::now_v7()),
             joiner,
             Content::System(joined),
         )
@@ -255,7 +254,30 @@ impl Workspaces {
     /// for every message, public channel or not, so a ban or a lost role
     /// stops delivery at once. One query and at most one check per person
     /// connected here, however large the workspace.
-    pub async fn listeners(&self, workspace: Uuid, channel: Uuid, online: &[Uuid]) -> Vec<Uuid> {
+    ///
+    /// A DM (no workspace): its participants among `online`.
+    pub async fn listeners(
+        &self,
+        workspace: Option<Uuid>,
+        channel: Uuid,
+        online: &[Uuid],
+    ) -> Vec<Uuid> {
+        let Some(workspace) = workspace else {
+            return match self.places(&[channel]).await {
+                Ok(places) => match places.get(&channel) {
+                    Some(Place::Dm(people)) => people
+                        .iter()
+                        .filter(|p| online.contains(p))
+                        .copied()
+                        .collect(),
+                    _ => Vec::new(),
+                },
+                Err(e) => {
+                    tracing::warn!(error = %e, %channel, "DM not readable: nobody told");
+                    Vec::new()
+                }
+            };
+        };
         let members = match self.directory.members_among(workspace, online).await {
             Ok(m) => m,
             Err(e) => {

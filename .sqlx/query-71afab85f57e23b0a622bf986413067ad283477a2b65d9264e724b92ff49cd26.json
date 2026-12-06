@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH pair AS (\n                 INSERT INTO conversation.dm_pairs (low_id, high_id, channel_id)\n                 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING\n                 RETURNING channel_id\n               ), made AS (\n                 INSERT INTO conversation.channels (id, kind, created_by)\n                 SELECT channel_id, 'dm', $4 FROM pair\n                 RETURNING id\n               ), joined AS (\n                 INSERT INTO conversation.channel_members (channel_id, principal_id)\n                 SELECT made.id, p FROM made, unnest(ARRAY[$1, $2]::uuid[]) AS p\n               )\n               SELECT count(*) AS \"made!\" FROM made",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "made!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "71afab85f57e23b0a622bf986413067ad283477a2b65d9264e724b92ff49cd26"
+}

@@ -640,6 +640,23 @@ Presence is never stored (docs/03 §1). Each node holds it in memory (`apps/kizu
   - Someone removed from a workspace keeps hearing its members until their app watches again.
   - Sorting the member list by presence comes with its role groups (4.3).
 
+### 9.9 Direct messages (slice 9.1)
+
+A DM is a channel with no workspace (ADR 011). Its messages take the same path as any channel's: subscribe, send, history, deltas and read state. Code: `apps/kizuna/src/workspaces/dms.rs` and `modules/conversation/src/dms.rs`.
+
+- **Who:** you can open a DM with anyone you share a workspace with. An unknown id gets the same answer, so ids can't be probed. Once a DM is open, both people keep it and can talk in it; blocking comes with 10.x. This matches the Slack and Discord defaults, and the owner may revisit it.
+- **Opening** (`conversation.open_dm`) is one transaction. One statement makes the pair (`dm_pairs`; a second opener waits on it and gets the same DM), the channel and its two participants. Their `channel#participant` relationships go into the authz outbox, with the DM as its own aggregate. Opening it again returns it.
+- **Where a channel is.** The app's cached places are now a workspace, or a DM and its two people (`conversation.places`). Access checks pass no workspace. Delivery goes to the participants who are online. Mentions in a DM keep only its participants: no roles, `@here` or `@channel`. Each message is sealed with **the author's personal key** (scope 2, docs/03 §5.9), so erasing the person destroys their DMs too.
+- **Unread:** every message from the other person counts as a mention, in the send's transaction. A fetch of read states with no workspace named includes the person's DMs, read from when they were added.
+- **The list** (`conversation.fetch_dms`) takes four reads, whatever the number of DMs:
+  - the person's DMs (conversation);
+  - their heads (messaging);
+  - names, only when searching (identity);
+  - the page's last messages, opened in one key batch.
+  
+  It is sorted newest activity first, with an (activity, channel) cursor. A DM someone else opened shows only once it has a message, as in Slack and Discord. There is no event when a DM is opened: the other person hears its first message's `channel_head_advanced`, with no workspace in its scope, and fetches their DMs.
+- **SpiceDB:** the reconcile and a rebuild compare DM participants too (`ModuleFacts` reads them for a DM aggregate).
+
 ---
 
 ## 10. Failure model

@@ -17,9 +17,33 @@ mod generated {
 
 pub use generated::{
     Category, CategoryCreated, Channel, ChannelCreated, ChannelKind, ChannelList, Channels,
-    CreateCategory, CreateChannel, FetchChannels,
+    CreateCategory, CreateChannel, Dm, Dms, FetchChannels, FetchDms, LastMessage, OpenDm,
 };
 pub use prost::Message;
+
+/// `Command.type`: [`OpenDm`] → [`Dm`] (slice 9.1; the other person
+/// shares a workspace with the caller).
+pub const OPEN_DM: &str = "conversation.open_dm";
+/// `Command.type`: [`FetchDms`] → [`Dms`].
+pub const FETCH_DMS: &str = "conversation.fetch_dms";
+/// [`Dm`] as the reply's `Any`.
+pub const DM_TYPE: &str = "type.googleapis.com/kizuna.conversation.v1.Dm";
+/// [`Dms`] as the reply's `Any`.
+pub const DMS_TYPE: &str = "type.googleapis.com/kizuna.conversation.v1.Dms";
+/// The most DMs a page gives.
+pub const DMS_PAGE_MAX: u32 = 100;
+/// A page when none is asked for.
+pub const DMS_PAGE_DEFAULT: u32 = 50;
+/// The longest [`FetchDms`] query.
+pub const DM_QUERY_MAX: usize = 64;
+/// Opening a DM with nobody, yourself, or more than one person (group DMs
+/// come with 9.2).
+pub const ONE_PERSON: &str = "Choose one person to message.";
+/// Opening a DM with someone who shares no workspace with the caller (or
+/// doesn't exist: the same answer, so ids can't be probed).
+pub const CANT_DM: &str = "You can only message people you share a workspace with.";
+/// A [`FetchDms`] query past [`DM_QUERY_MAX`].
+pub const DM_QUERY_TOO_LONG: &str = "Keep the search to 64 characters or fewer.";
 
 /// `Command.type`: [`FetchChannels`] → [`Channels`] (a member).
 pub const FETCH_CHANNELS: &str = "conversation.fetch_channels";

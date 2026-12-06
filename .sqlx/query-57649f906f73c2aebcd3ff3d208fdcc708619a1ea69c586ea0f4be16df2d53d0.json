@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.workspace_id,\n                      array_remove(array_agg(m.principal_id), NULL) AS \"people!\"\n               FROM conversation.channels c\n               LEFT JOIN conversation.channel_members m\n                 ON m.channel_id = c.id AND c.kind IN ('dm', 'group_dm')\n               WHERE c.id = ANY($1) AND c.archived_at IS NULL\n                 AND (c.workspace_id IS NOT NULL OR c.kind IN ('dm', 'group_dm'))\n               GROUP BY c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "people!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "57649f906f73c2aebcd3ff3d208fdcc708619a1ea69c586ea0f4be16df2d53d0"
+}

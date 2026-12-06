@@ -2,9 +2,11 @@
 //! of stored content.
 //!
 //! - Each **data key** (DEK) is AES-256-GCM: one per (workspace, author)
-//!   for what people write ([`Owner::Author`], scope 1) and one per
-//!   workspace for what the server writes there, such as system messages
-//!   ([`Owner::Workspace`], scope 3). It is kept in `crypto.data_keys`
+//!   for what people write ([`Owner::Author`], scope 1), one per person
+//!   for what they write outside any workspace, their DMs
+//!   ([`Owner::Personal`], scope 2), and one per workspace for what the
+//!   server writes there, such as system messages ([`Owner::Workspace`],
+//!   scope 3). It is kept in `crypto.data_keys`
 //!   wrapped by the **KEK** ([`Kek`]), an OpenBao Transit key that never
 //!   leaves OpenBao ([`Transit`]).
 //! - [`Keys`] hands them out, in two steps around the caller's
@@ -123,6 +125,9 @@ pub(crate) fn new_key() -> Result<Zeroizing<[u8; KEY_LEN]>, Error> {
 pub enum Owner {
     /// What `principal` writes in `workspace` (scope 1).
     Author { workspace: Uuid, principal: Uuid },
+    /// What `principal` writes outside any workspace: DMs (scope 2,
+    /// slice 9.1). Destroyed with the person (erasure).
+    Personal(Uuid),
     /// What the server writes in a workspace: system messages, exports
     /// (scope 3).
     Workspace(Uuid),
@@ -132,6 +137,7 @@ impl Owner {
     const fn scope(self) -> i16 {
         match self {
             Self::Author { .. } => 1,
+            Self::Personal(_) => 2,
             Self::Workspace(_) => 3,
         }
     }
@@ -143,6 +149,7 @@ impl Owner {
                 workspace,
                 principal,
             } => (workspace, principal),
+            Self::Personal(principal) => (NONE, principal),
             Self::Workspace(ws) => (ws, NONE),
         }
     }

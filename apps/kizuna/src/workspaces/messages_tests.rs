@@ -166,7 +166,7 @@ async fn messages_are_sealed_sequenced_and_joins_announced_once() {
         (posted.message.seq, posted.message.kind()),
         (2, contract::MessageKind::System)
     );
-    assert_eq!((posted.workspace, posted.channel), (ws, general));
+    assert_eq!((posted.workspace, posted.channel), (Some(ws), general));
     assert_eq!(posted.head.last_seq, 2);
     assert_eq!(posted.head.workspace_id, bytes(ws));
     assert_eq!(stored(&world, general).await.len(), 2, "one each");
@@ -174,7 +174,9 @@ async fn messages_are_sealed_sequenced_and_joins_announced_once() {
     // Who hears #general: the members among those asked about.
     let mut members = vec![ada, bo, cy];
     members.sort_unstable();
-    let mut heard = w.listeners(ws, general, &[cy, stranger, bo, ada]).await;
+    let mut heard = w
+        .listeners(Some(ws), general, &[cy, stranger, bo, ada])
+        .await;
     heard.sort_unstable();
     assert_eq!(heard, members);
 
@@ -208,7 +210,7 @@ async fn messages_are_sealed_sequenced_and_joins_announced_once() {
     for s in sends {
         let posted = s.await.unwrap().unwrap();
         assert_eq!(posted.sent().seq, posted.message.seq);
-        assert_eq!((posted.workspace, posted.channel), (ws, random));
+        assert_eq!((posted.workspace, posted.channel), (Some(ws), random));
         seqs.push(posted.message.seq);
     }
     seqs.sort_unstable();
@@ -311,7 +313,7 @@ async fn messages_are_sealed_sequenced_and_joins_announced_once() {
     // Banned, Cy stops hearing the channel (and can't post) at once.
     access.store().ban(ws, cy, None, ada).await.unwrap();
     relay_all(&access).await;
-    let mut heard = w.listeners(ws, general, &[ada, bo, cy]).await;
+    let mut heard = w.listeners(Some(ws), general, &[ada, bo, cy]).await;
     heard.sort_unstable();
     let mut left = vec![ada, bo];
     left.sort_unstable();

@@ -10,6 +10,8 @@
 //!   `mention_everyone` (managers, or posters with the capability). The
 //!   rest is dropped, not refused, as in Discord: the message is sent and
 //!   the token shows as plain text.
+//! - **In a DM** (9.1, [`dm_mentions`]): its participants only, with no
+//!   query.
 //! - **Cost:** nothing for a message without mentions. Otherwise one
 //!   query each for people and roles, run together, and one permission
 //!   check through the decision cache, only when a broad mention or a
@@ -75,6 +77,24 @@ impl Workspaces {
             here: asked.here && may_everyone,
         })
     }
+}
+
+/// The mentions in `text` that may ping in a DM (9.1) among `people`:
+/// its participants only; no roles, `@here` or `@channel`.
+///
+/// # Errors
+/// `Invalid` (`TOO_MANY_MENTIONS`).
+pub(super) fn dm_mentions(text: &str, people: &[Uuid]) -> Result<Mentions, Error> {
+    let asked = contract::mentions(text).map_err(|why| Error::Invalid(why.into()))?;
+    Ok(Mentions {
+        users: asked
+            .users
+            .iter()
+            .map(|b| Uuid::from_bytes(*b))
+            .filter(|u| people.contains(u))
+            .collect(),
+        ..Mentions::default()
+    })
 }
 
 /// Puts `m` on `out`, as the contract carries it.

@@ -39,7 +39,7 @@ message ReadMark {
 }
 
 // Every conversation the person sees in these workspaces (empty: in all
-// of theirs), so the app never needs join times.
+// of theirs, and their DMs: 9.1), so the app never needs join times.
 message FetchReadStates {
   repeated bytes workspace_ids = 1;
 }
@@ -61,7 +61,8 @@ message ReadState {
   bytes last_read_message_id = 4;
   // Unread mentions: direct @mentions and replies to their messages,
   // plus, in a fetch, @channel and their roles' mentions counted on read
-  // (ADR 036; an event after a new message counts direct ones only).
+  // (ADR 036; an event after a new message counts direct ones only). In a
+  // DM every message from the other person counts (9.1).
   uint32 mention_count = 5;
   // The seq of the newest direct mention counted.
   uint64 last_mention_seq = 6;

@@ -65,7 +65,7 @@ impl Workspaces {
         let channel =
             Uuid::from_slice(&asked.channel_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
         let anchor = anchor(asked.anchor.as_ref())?;
-        let Some(&ws) = self.places(&[channel]).await?.get(&channel) else {
+        let Some(place) = self.places(&[channel]).await?.remove(&channel) else {
             return Err(Error::Forbidden(contract::CANNOT_READ));
         };
         let may = self
@@ -74,7 +74,7 @@ impl Workspaces {
             .check(
                 principal,
                 Question::Channel {
-                    workspace: Some(ws),
+                    workspace: place.workspace(),
                     channel,
                     permission: ChannelPermission::View,
                 },

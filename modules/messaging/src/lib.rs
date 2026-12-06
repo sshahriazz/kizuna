@@ -174,8 +174,8 @@ pub fn body_aad(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewMessage<'a> {
     pub channel: Uuid,
-    /// The channel's workspace (stored on its head).
-    pub workspace: Uuid,
+    /// The channel's workspace (stored on its head); none for a DM.
+    pub workspace: Option<Uuid>,
     /// UUIDv7, minted by the caller (it is in the AAD).
     pub id: Uuid,
     pub author: Uuid,

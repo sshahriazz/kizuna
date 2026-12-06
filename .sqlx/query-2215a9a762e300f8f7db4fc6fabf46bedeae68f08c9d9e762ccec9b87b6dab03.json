@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.principal_id\n               FROM conversation.channel_members m\n               JOIN conversation.channels c\n                 ON c.id = m.channel_id AND c.kind IN ('dm', 'group_dm')\n               WHERE m.channel_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channel_members",
+            "name": "principal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2215a9a762e300f8f7db4fc6fabf46bedeae68f08c9d9e762ccec9b87b6dab03"
+}

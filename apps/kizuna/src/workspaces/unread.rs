@@ -7,7 +7,8 @@
 //!   person's other sessions what moved, so read on A clears the badge on
 //!   B.
 //! - **Fetch** ([`Workspaces::fetch_read_states`]) answers for every
-//!   channel the person sees in the asked workspaces, in a fixed number of
+//!   channel the person sees in the asked workspaces (none named: all of
+//!   theirs and their DMs, 9.1), in a fixed number of
 //!   reads whatever their count: memberships, the channels and their
 //!   decisions per workspace, then for all of them at once the heads, the
 //!   stored states, the join positions of those never read, the person's
@@ -29,7 +30,7 @@ use super::{Error, MALFORMED, Workspaces, unavailable};
 /// A stored or worked-out state as the contract carries it.
 fn to_contract(
     channel: Uuid,
-    workspace: Uuid,
+    workspace: Option<Uuid>,
     read: i64,
     stored: Option<&ReadState>,
     extra_mentions: i64,
@@ -37,7 +38,7 @@ fn to_contract(
     let direct = stored.map_or(0, |s| i64::from(s.mention_count));
     contract::ReadState {
         channel_id: channel.as_bytes().to_vec(),
-        workspace_id: workspace.as_bytes().to_vec(),
+        workspace_id: workspace.map(|w| w.as_bytes().to_vec()).unwrap_or_default(),
         last_read_seq: u64::try_from(read).unwrap_or(0),
         last_read_message_id: stored
             .and_then(|s| s.last_read_message_id)
@@ -53,7 +54,7 @@ fn to_contract(
 pub(super) fn stored_to_contract(s: &ReadState) -> contract::ReadState {
     to_contract(
         s.channel_id,
-        s.workspace_id.unwrap_or_default(),
+        s.workspace_id,
         s.last_read_seq.unwrap_or(0),
         Some(s),
         0,
@@ -105,7 +106,7 @@ impl Workspaces {
                 let head = heads.get(&c)?;
                 Some(Mark {
                     channel: c,
-                    workspace: places.get(&c).copied(),
+                    workspace: places.get(&c).and_then(|p| p.workspace()),
                     seq: seq.min(head.last_message_seq),
                     message_id: (seq >= head.last_message_seq)
                         .then_some(head.last_message_id)
@@ -156,10 +157,20 @@ impl Workspaces {
                 .map(|&(ws, _)| self.seen_channels(principal, ws)),
         )
         .await;
-        // (channel, workspace, joined)
-        let mut channels: Vec<(Uuid, Uuid, i64)> = Vec::new();
+        // (channel, workspace (none: a DM), joined)
+        let mut channels: Vec<(Uuid, Option<Uuid>, i64)> = Vec::new();
         for (&(ws, joined), list) in mine.iter().zip(seen) {
-            channels.extend(list?.into_iter().map(|(c, _)| (c.id, ws, joined)));
+            channels.extend(list?.into_iter().map(|(c, _)| (c.id, Some(ws), joined)));
+        }
+        // No workspace named: the person's DMs too, read from when they
+        // were added (9.1).
+        if only.is_empty() {
+            let dms = self
+                .conversation
+                .dms_of(principal)
+                .await
+                .map_err(unavailable)?;
+            channels.extend(dms.into_iter().map(|d| (d.channel, None, d.joined_at_ms)));
         }
         let ids: Vec<Uuid> = channels.iter().map(|c| c.0).collect();
         let workspaces: Vec<Uuid> = mine.iter().map(|(ws, _)| *ws).collect();

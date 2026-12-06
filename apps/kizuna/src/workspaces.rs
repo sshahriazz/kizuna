@@ -48,6 +48,7 @@ use uuid::Uuid;
 
 mod channels;
 mod deltas;
+mod dms;
 mod history;
 mod invites;
 mod members;
@@ -400,12 +401,13 @@ pub struct ModuleFacts {
     conversation: Conversation,
 }
 
-/// What [`ModuleFacts`] is the truth for. Thread parents and DM
-/// participants join with 5.x and 9.x; until then they aren't compared.
-const RELATIONS: [(&str, &str); 3] = [
+/// What [`ModuleFacts`] is the truth for. Thread parents join with 9.3;
+/// until then they aren't compared.
+const RELATIONS: [(&str, &str); 4] = [
     (tuple::WORKSPACE, "owner"),
     (tuple::WORKSPACE, "member"),
     (tuple::CHANNEL, "workspace"),
+    (tuple::CHANNEL, "participant"),
 ];
 
 impl FactSource for ModuleFacts {
@@ -426,6 +428,13 @@ impl FactSource for ModuleFacts {
                 .await
                 .map_err(|e| e.to_string())?;
             tuples.extend(channels.tuples);
+            // A DM is its own aggregate (9.1): its participants.
+            tuples.extend(
+                self.conversation
+                    .participant_facts(aggregate)
+                    .await
+                    .map_err(|e| e.to_string())?,
+            );
             Ok(Facts {
                 tuples,
                 channels: channels.channels,

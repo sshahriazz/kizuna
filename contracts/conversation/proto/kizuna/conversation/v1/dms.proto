@@ -1,0 +1,73 @@
+// Direct messages (slice 9.1; docs/03-DATABASE-DESIGN.md §5.4): a DM is a
+// channel with no workspace and two participants, one per pair of people.
+// Its messages go through messaging like any channel's (subscribe, send,
+// history, read state), sealed with each author's personal data key.
+//
+// | Command.type           | Payload  | Reply ok | Needs                                         |
+// |------------------------|----------|----------|-----------------------------------------------|
+// | conversation.open_dm   | OpenDm   | Dm       | signed in; the other person shares a          |
+// |                        |          |          | workspace with the caller                     |
+// | conversation.fetch_dms | FetchDms | Dms      | signed in                                     |
+//
+// No event when a DM is opened: the other person (and the opener's other
+// devices) learn of it with its first message, whose
+// messaging.channel_head_advanced (no workspace in its scope) names a
+// channel they don't know yet; the app then fetches its DMs. Ids are UUIDs
+// as 16 bytes (empty: none); times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+// The DM with these people, made if there is none (opening it again gives
+// the same one).
+message OpenDm {
+  // The others, not the caller: exactly one until group DMs (9.2).
+  repeated bytes principal_ids = 1;
+}
+
+message Dm {
+  bytes channel_id = 1;
+  // Everyone in it but the caller.
+  repeated bytes participant_ids = 2;
+  bytes created_by = 3;
+  int64 created_at_ms = 4;
+  // The head's last_message_seq (0: no message yet); unread compares it
+  // with the read state's last_read_seq.
+  uint64 last_seq = 5;
+  // Unset: no message yet.
+  LastMessage last_message = 6;
+  // What the list is ordered by: the last message's time, else when the
+  // DM was made (a page's cursor is its last DM's).
+  int64 activity_ms = 7;
+}
+
+// The newest message, for the row's preview (dm_preview).
+message LastMessage {
+  bytes id = 1;
+  bytes author_id = 2;
+  // The body's text; empty when unreadable.
+  string text = 3;
+  int64 created_at_ms = 4;
+  // Its key is gone (erased) or couldn't be had: shown as such.
+  bool unreadable = 5;
+}
+
+// The caller's DMs, newest activity first (the last message, else when the
+// DM was made). One the other person opened shows only once it has a
+// message.
+message FetchDms {
+  // Only DMs with someone whose name or username starts with this (or a
+  // word of their name), ignoring case; empty: all.
+  string query = 1;
+  // At most DMS_PAGE_MAX; 0: DMS_PAGE_DEFAULT.
+  uint32 limit = 2;
+  // The next page: the last DM of the previous one (empty: the first).
+  bytes after_channel_id = 3;
+  int64 after_activity_ms = 4;
+}
+
+message Dms {
+  repeated Dm dms = 1;
+  // More after the last one.
+  bool more = 2;
+}

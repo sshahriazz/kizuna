@@ -22,6 +22,8 @@ use crate::workspaces::{self, Workspaces};
 use super::channels;
 use super::metrics;
 
+#[path = "commands_dms.rs"]
+mod dms;
 #[path = "commands_people.rs"]
 mod people;
 #[path = "commands_presence.rs"]
@@ -91,6 +93,8 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::FETCH_CHANNELS => "ws.conversation.fetch_channels",
         conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
+        conversation::OPEN_DM => "ws.conversation.open_dm",
+        conversation::FETCH_DMS => "ws.conversation.fetch_dms",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
         messaging::SEND_MESSAGE => "ws.messaging.send_message",
         messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
@@ -127,6 +131,8 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::FETCH_CHANNELS => fetch_channels(command, commands).await,
         conversation::CREATE_CHANNEL => create_channel(command, commands).await,
         conversation::CREATE_CATEGORY => create_category(command, commands).await,
+        conversation::OPEN_DM => dms::open_dm(command, commands).await,
+        conversation::FETCH_DMS => dms::fetch_dms(command, commands).await,
         messaging::SUBSCRIBE_CHANNELS => subscribe_channels(command, commands).await,
         messaging::SEND_MESSAGE => send_message(command, commands).await,
         messaging::FETCH_HISTORY => fetch_history(command, commands).await,

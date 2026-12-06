@@ -3,6 +3,7 @@
 
 mod admin;
 mod basics;
+mod dms;
 mod in_flight;
 mod mentions;
 mod messages;

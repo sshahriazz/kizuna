@@ -1,7 +1,10 @@
 //! Compiles `proto/kizuna/conversation/v1/*.proto` with protox (pure Rust: no protoc).
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let protos = ["proto/kizuna/conversation/v1/channels.proto"];
+    let protos = [
+        "proto/kizuna/conversation/v1/channels.proto",
+        "proto/kizuna/conversation/v1/dms.proto",
+    ];
     for p in &protos {
         println!("cargo:rerun-if-changed={p}");
     }

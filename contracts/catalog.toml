@@ -1070,9 +1070,8 @@ name = "conversation.open_dm"
 context = "conversation"
 slice = "9.1"
 changes = ["Channel", "ChannelMember"]
-emits = ["conversation.channel_created", "conversation.channel_member_added"]
 idempotent = true
-notes = "Returns the existing DM for the same people (dedupes the pair); groups of up to 10 from 9.2."
+notes = "Returns the existing DM for the same people (dedupes the pair); groups of up to 10 from 9.2. Built 9.1 (contracts/conversation dms.proto): with someone the caller shares a workspace with (else CANT_DM, the same for an unknown id); one transaction makes the pair, the channel and both participants, and their participant relationships (the DM is its own authz aggregate). No event: the other person learns of it with its first message (a channel_head_advanced with no workspace), as in Slack and Discord; group DMs (9.2) add channel_member_added."
 
 [[command]]
 name = "conversation.create_thread"
@@ -1917,7 +1916,7 @@ context = "conversation"
 slice = "9.1"
 returns = ["Channel", "ChannelMember", "ChannelHead", "Message"]
 paging = "newest activity first, cursor; optional text filter on the other people's names ('Find a conversation')"
-notes = "Each DM comes with its last message for the preview (dm_preview). User-scoped (DMs belong to no workspace), so not a scope of fetch_channels."
+notes = "Each DM comes with its last message for the preview (dm_preview). User-scoped (DMs belong to no workspace), so not a scope of fetch_channels. Built 9.1: the others' ids, the head's last_seq, the last message opened (LastMessage: id, author, text, time, unreadable), activity_ms (last message, else made); a cursor of (activity_ms, channel id), at most 100 a page; the query matches the others' names as the @ picker does. A DM someone else opened shows once it has a message."
 
 [[query]]
 name = "conversation.fetch_channel_details"
@@ -2008,7 +2007,7 @@ context = "readstate"
 slice = "8.3"
 returns = ["ReadState"]
 paging = "none (every conversation the session sees)"
-notes = "Built 8.3: optionally only some workspaces (at most 100). A conversation never read answers with its position at the join (no row written per member); mention_count adds @channel and the person's roles' mentions past that position, counted on read (ADR 036). A fixed number of reads whatever the channel count."
+notes = "Built 8.3: optionally only some workspaces (at most 100); none named also gives the person's DMs (9.1: every message from the other person counts as a mention, read from when they were added). A conversation never read answers with its position at the join (no row written per member); mention_count adds @channel and the person's roles' mentions past that position, counted on read (ADR 036). A fixed number of reads whatever the channel count."
 
 [[query]]
 name = "readstate.fetch_notifications"

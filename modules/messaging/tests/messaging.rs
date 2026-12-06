@@ -63,7 +63,7 @@ async fn post(pool: &PgPool, channel: Uuid, workspace: Uuid, body: &[u8]) -> (Uu
         &mut tx,
         &NewMessage {
             channel,
-            workspace,
+            workspace: Some(workspace),
             id,
             author: Uuid::now_v7(),
             kind: Kind::Default,
@@ -361,7 +361,7 @@ async fn a_rolled_back_post_leaves_no_gap() {
         &mut tx,
         &NewMessage {
             channel,
-            workspace: ws,
+            workspace: Some(ws),
             id: Uuid::now_v7(),
             author: Uuid::now_v7(),
             kind: Kind::System,
@@ -384,7 +384,7 @@ async fn a_rolled_back_post_leaves_no_gap() {
         &mut tx,
         &NewMessage {
             channel,
-            workspace: ws,
+            workspace: Some(ws),
             id: Uuid::now_v7(),
             author: Uuid::now_v7(),
             kind: Kind::Default,
@@ -550,7 +550,7 @@ async fn a_reply_is_written_only_to_a_message_of_its_channel() {
     let (elsewhere, _) = post(&db.pool, other, ws, b"elsewhere").await;
     let reply = |to: Option<Uuid>, id: Uuid| NewMessage {
         channel,
-        workspace: ws,
+        workspace: Some(ws),
         id,
         author: Uuid::now_v7(),
         kind: Kind::Reply,
@@ -659,7 +659,7 @@ async fn mentions_are_kept_and_only_broad_ones_move_the_head() {
                 &mut tx,
                 &NewMessage {
                     channel,
-                    workspace: ws,
+                    workspace: Some(ws),
                     id,
                     author: Uuid::now_v7(),
                     kind: if reply_to.is_some() {

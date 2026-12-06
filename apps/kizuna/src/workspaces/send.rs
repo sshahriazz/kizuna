@@ -23,6 +23,7 @@
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging::{self as contract, Message as _};
 use kizuna_module_access::Question;
+use kizuna_module_conversation::Place;
 use kizuna_module_crypto::{Keys, Owner, Prepared};
 use kizuna_module_messaging::{Head, Kind, Mentions, Messaging, NewMessage, Stored, body_aad};
 use kizuna_module_readstate::ReadStates;
@@ -42,7 +43,8 @@ pub struct Posted {
     /// reads it by `reply_to_id`).
     pub quoted: Option<contract::ChatMessage>,
     pub head: contract::ChannelHeadAdvanced,
-    pub workspace: Uuid,
+    /// None: a DM (9.1).
+    pub workspace: Option<Uuid>,
     pub channel: Uuid,
     /// The people it mentions or replies to directly whose count went up
     /// (8.3), with their state now: told on every session, if they can
@@ -87,7 +89,7 @@ pub(super) enum Content {
 
 /// A message written in a transaction that hasn't committed yet.
 pub(super) struct Written {
-    workspace: Uuid,
+    workspace: Option<Uuid>,
     channel: Uuid,
     id: Uuid,
     author: Uuid,
@@ -139,7 +141,7 @@ pub(super) async fn write(
     keys: &Keys,
     conn: &mut PgConnection,
     key: Prepared,
-    (workspace, channel, id): (Uuid, Uuid, Uuid),
+    (workspace, channel, id): (Option<Uuid>, Uuid, Uuid),
     author: Uuid,
     content: Content,
 ) -> Result<Written, Error> {
@@ -254,16 +256,17 @@ impl Workspaces {
         let reply_to = reply_to(&asked.reply_to_id)?;
         // Counted before anything is read: too many is refused alike.
         contract::mentions(&text).map_err(|why| Error::Invalid(why.into()))?;
-        let Some(&ws) = self.places(&[channel]).await?.get(&channel) else {
+        let Some(place) = self.places(&[channel]).await?.remove(&channel) else {
             return Err(Error::Forbidden(contract::CANNOT_POST));
         };
+        let ws = place.workspace();
         let may = self
             .access
             .authorizer()
             .check(
                 principal,
                 Question::Channel {
-                    workspace: Some(ws),
+                    workspace: ws,
                     channel,
                     permission: ChannelPermission::Post,
                 },
@@ -272,20 +275,25 @@ impl Workspaces {
         if !may {
             return Err(Error::Forbidden(contract::CANNOT_POST));
         }
-        let mentions = self.kept_mentions(principal, (ws, channel), &text).await?;
+        let mentions = match &place {
+            Place::Workspace(ws) => self.kept_mentions(principal, (*ws, channel), &text).await?,
+            Place::Dm(people) => super::mentions::dm_mentions(&text, people)?,
+        };
         let keys = self
             .keys
             .as_ref()
             .ok_or_else(|| Error::Down(NOT_SET_UP, "no [openbao] transit_key".into()))?;
         // Before the transaction: OpenBao is never waited on with a
         // connection held.
-        let key = keys
-            .prepare(Owner::Author {
-                workspace: ws,
+        let owner = match ws {
+            Some(workspace) => Owner::Author {
+                workspace,
                 principal,
-            })
-            .await
-            .map_err(key_error)?;
+            },
+            // A DM: the author's personal key (scope 2).
+            None => Owner::Personal(principal),
+        };
+        let key = keys.prepare(owner).await.map_err(key_error)?;
         let id = Uuid::now_v7();
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         // The key first: the message only for a new one (docs/03 §5.5).
@@ -309,15 +317,20 @@ impl Workspaces {
         )
         .await?;
         // Direct mentions and replies count in the same transaction, only
-        // while unread (docs/03 §5.6).
-        let mentioned = ReadStates::count_mentions(
-            &mut tx,
-            &written.direct(),
-            (channel, Some(ws)),
-            written.head.last_seq,
-        )
-        .await
-        .map_err(unavailable)?;
+        // while unread (docs/03 §5.6); in a DM, every message counts for
+        // the others (9.1).
+        let counted = match &place {
+            Place::Workspace(_) => written.direct(),
+            Place::Dm(people) => people
+                .iter()
+                .filter(|p| **p != principal)
+                .copied()
+                .collect(),
+        };
+        let mentioned =
+            ReadStates::count_mentions(&mut tx, &counted, (channel, ws), written.head.last_seq)
+                .await
+                .map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)?;
         let quoted = self.quote(written.quoted.take()).await;
         let mut posted = published(written);
@@ -405,7 +418,7 @@ pub(super) fn published(w: Written) -> Posted {
     };
     super::mentions::set(&mut message, &mentions);
     let head = contract::ChannelHeadAdvanced {
-        workspace_id: bytes(w.workspace),
+        workspace_id: w.workspace.map(bytes).unwrap_or_default(),
         channel_id: bytes(w.channel),
         last_seq: seq,
         last_message_seq: u64::try_from(w.head.last_message_seq).unwrap_or(0),

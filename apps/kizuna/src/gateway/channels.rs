@@ -34,7 +34,7 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
         .await;
     // Where it goes in the channel's order (`Event.scope`, `channel_seq`).
     let at = Some(At {
-        workspace: Some(posted.workspace),
+        workspace: posted.workspace,
         channel: posted.channel,
         seq: posted.message.seq,
     });
