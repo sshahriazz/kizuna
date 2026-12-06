@@ -93,6 +93,18 @@ impl Relay {
         if !mine {
             return Ok(0);
         }
+        // Rolled back here, failed or not: a dropped transaction only
+        // queues its rollback, so its pooled connection would keep the turn
+        // until reused, and the next run would find "another relay".
+        let done = self.apply_pending().await;
+        let let_go = turn.rollback().await;
+        let applied = done?;
+        let_go?;
+        Ok(applied)
+    }
+
+    /// Applies up to 64 aggregates' pending changes (during the turn).
+    async fn apply_pending(&self) -> Result<usize, Error> {
         let heads = sqlx::query!(
             "SELECT aggregate_id, applied_seq FROM access.authz_heads
              WHERE applied_seq < last_seq ORDER BY updated_at LIMIT 64"
@@ -111,7 +123,6 @@ impl Relay {
         .await?;
         metrics::pending(u64::try_from(pending).unwrap_or(0));
         metrics::applied(applied as u64);
-        turn.rollback().await?;
         Ok(applied)
     }
 
