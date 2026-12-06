@@ -94,6 +94,17 @@ message Message {
   // @here: the channel's people online when it is delivered; it doesn't
   // count later.
   bool mention_here = 14;
+  // Its reactions (7.3), in the order they first came; empty: none.
+  repeated ReactionCount reactions = 15;
+}
+
+// One emoji's reactions on a message.
+message ReactionCount {
+  string emoji = 1;
+  uint32 count = 2;
+  // The reader is one of them (History, ChannelDelta; false in events,
+  // where the app knows its own).
+  bool me = 3;
 }
 
 // Live delivery of these channels' messages to this session, replacing the
@@ -222,4 +233,7 @@ message ChannelDelta {
   // The originals `messages`' replies quote that aren't among them (7.2),
   // as History.quoted.
   repeated Message quoted = 4;
+  // Older messages whose reactions changed after the cursor (7.3), each
+  // once, as they are now: the app replaces its copy's reactions.
+  repeated Message updated = 5;
 }

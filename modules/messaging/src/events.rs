@@ -24,6 +24,9 @@ use crate::Error;
 pub enum EventKind {
     /// A new message (its row in `messages` has the same seq).
     Created,
+    /// A message's reactions changed (7.3): its row (by `message_id`) has
+    /// the counts now.
+    Reacted,
 }
 
 impl EventKind {
@@ -31,6 +34,7 @@ impl EventKind {
     pub const fn as_db(self) -> i16 {
         match self {
             Self::Created => 1,
+            Self::Reacted => 2,
         }
     }
 
@@ -39,6 +43,7 @@ impl EventKind {
     pub const fn from_db(code: i16) -> Option<Self> {
         match code {
             1 => Some(Self::Created),
+            2 => Some(Self::Reacted),
             _ => None,
         }
     }

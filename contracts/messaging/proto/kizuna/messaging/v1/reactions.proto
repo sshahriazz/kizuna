@@ -1,0 +1,70 @@
+// Reactions (slice 7.3; docs/03-DATABASE-DESIGN.md §5.5): an emoji on a
+// message, and who put it there. The counts travel on Message.reactions.
+//
+// | Command.type              | Payload        | Reply ok | Needs                 |
+// |---------------------------|----------------|----------|-----------------------|
+// | messaging.add_reaction    | AddReaction    | Reacted  | react in the channel  |
+// | messaging.remove_reaction | RemoveReaction | Reacted  | react in the channel  |
+// | messaging.fetch_reactions | FetchReactions | Reactors | see the channel       |
+//
+// | Event.type                 | Payload         | Sent to                                   |
+// |----------------------------|-----------------|-------------------------------------------|
+// | messaging.reaction_added   | ReactionChanged | every session subscribed to the channel   |
+// | messaging.reaction_removed | ReactionChanged | whose person can still see it, with its   |
+// |                            |                 | channel_seq (the reactor's own included)  |
+//
+// A change takes the channel's next seq (never making it unread) and is
+// in the event log, so resync brings it back (ChannelDelta.updated).
+// Reacting twice with the same emoji, or removing one that isn't there,
+// changes nothing (Reacted.changed false). Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+message AddReaction {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  // One emoji (a grapheme, at most EMOJI_MAX characters).
+  string emoji = 3;
+}
+
+message RemoveReaction {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  string emoji = 3;
+}
+
+message Reacted {
+  // False: it already was so; nothing happened.
+  bool changed = 1;
+  // The seq it took (0 when unchanged).
+  uint64 seq = 2;
+  // How many have the emoji on the message now (when changed).
+  uint32 count = 3;
+}
+
+message ReactionChanged {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  string emoji = 3;
+  // Who added or removed it.
+  bytes principal_id = 4;
+  // How many have it now (0: gone from the message).
+  uint32 count = 5;
+}
+
+// Who reacted with one emoji (the tooltip), in id order.
+message FetchReactions {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  string emoji = 3;
+  // The next page: after this person (empty: from the start).
+  bytes after_principal_id = 4;
+  // At most REACTORS_PAGE_MAX; 0: REACTORS_PAGE_DEFAULT.
+  uint32 limit = 5;
+}
+
+message Reactors {
+  repeated bytes principal_ids = 1;
+  bool more = 2;
+}

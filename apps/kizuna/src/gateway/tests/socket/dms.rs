@@ -6,17 +6,6 @@ use kizuna_contract_messaging as messaging;
 
 use super::*;
 
-/// The next reply, past events.
-async fn reply_past_events(ws: &mut Client) -> Reply {
-    loop {
-        match next(ws).await {
-            Some(Body::Reply(r)) => return r,
-            Some(Body::Heartbeat(_) | Body::Event(_)) => {}
-            other => panic!("reply, got {other:?}"),
-        }
-    }
-}
-
 #[tokio::test]
 async fn a_dm_reaches_the_other_person_who_finds_it_in_their_list() {
     let Some(node) = DbNode::start_for_messages().await else {

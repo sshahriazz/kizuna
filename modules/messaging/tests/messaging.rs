@@ -7,78 +7,10 @@ use kizuna_module_messaging::{
     Anchor, BODY_FORMAT_PROTO, Kind, Mentions, Messaging, NewMessage, PAGE_MAX, Page, migrate,
     pending_migrations,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{ConnectOptions as _, Executor as _, PgPool};
 use uuid::Uuid;
 
-const ENV: &str = "KIZUNA_TEST_DATABASE_URL";
-
-struct TestDb {
-    admin: PgConnectOptions,
-    name: String,
-    pool: PgPool,
-}
-
-impl TestDb {
-    async fn new() -> Option<Self> {
-        let Ok(url) = std::env::var(ENV) else {
-            eprintln!("{ENV} not set: skipping");
-            return None;
-        };
-        let admin: PgConnectOptions = url.parse().expect("KIZUNA_TEST_DATABASE_URL");
-        let name = format!("kizuna_test_{}", Uuid::now_v7().simple());
-        let mut conn = admin.connect().await.expect("connect to the test server");
-        conn.execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
-            .await
-            .expect("create the test database");
-        let pool = PgPoolOptions::new()
-            .max_connections(20)
-            .connect_with(admin.clone().database(&name))
-            .await
-            .expect("connect to the test database");
-        Some(Self { admin, name, pool })
-    }
-
-    async fn drop(self) {
-        self.pool.close().await;
-        let mut conn = self.admin.connect().await.expect("connect");
-        conn.execute(sqlx::AssertSqlSafe(format!(
-            "DROP DATABASE {} WITH (FORCE)",
-            self.name
-        )))
-        .await
-        .expect("drop the test database");
-    }
-}
-
-fn message(channel: Uuid, workspace: Uuid, body: &[u8]) -> (Uuid, Vec<u8>, Uuid, Uuid) {
-    (Uuid::now_v7(), body.to_vec(), channel, workspace)
-}
-
-/// Posts one message in a transaction of its own; its seq.
-async fn post(pool: &PgPool, channel: Uuid, workspace: Uuid, body: &[u8]) -> (Uuid, i64) {
-    let (id, body, channel, workspace) = message(channel, workspace, body);
-    let mut tx = pool.begin().await.unwrap();
-    let head = Messaging::post(
-        &mut tx,
-        &NewMessage {
-            channel,
-            workspace: Some(workspace),
-            id,
-            author: Uuid::now_v7(),
-            kind: Kind::Default,
-            reply_to: None,
-            mentions: Mentions::default(),
-            key_id: Uuid::now_v7(),
-            body_ct: &body,
-            body_nonce: &[0; 12],
-        },
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    (id, head.head.last_seq)
-}
+mod common;
+use common::{TestDb, post};
 
 #[tokio::test]
 async fn migrations_apply_once_and_make_sixteen_partitions() {
@@ -511,7 +443,11 @@ async fn deltas_cover_only_what_changed_or_say_reload() {
         vec![(busy, 5), (closed, 5), (pruned, 5)],
         "changed only, in order"
     );
-    let Some(Since::Messages(busy_since)) = &deltas[0].since else {
+    let Some(Since::Messages {
+        created: busy_since,
+        ..
+    }) = &deltas[0].since
+    else {
         panic!("busy's messages: {:?}", deltas[0].since)
     };
     let seqs: Vec<i64> = busy_since.iter().map(|m| m.seq).collect();
@@ -525,12 +461,12 @@ async fn deltas_cover_only_what_changed_or_say_reload() {
     );
     // Past the log's reach is fine once the cursor is inside it.
     let inside = m.deltas(&[cursor(pruned, 3, true)], 10).await.unwrap();
-    assert!(matches!(&inside[0].since, Some(Since::Messages(v)) if v.len() == 2));
+    assert!(matches!(&inside[0].since, Some(Since::Messages { created: v, .. }) if v.len() == 2));
     // Longer than a page: reload.
     let long = m.deltas(&[cursor(busy, 0, true)], 4).await.unwrap();
     assert_eq!(long[0].since, Some(Since::Reload));
     let fits = m.deltas(&[cursor(busy, 0, true)], 5).await.unwrap();
-    assert!(matches!(&fits[0].since, Some(Since::Messages(v)) if v.len() == 5));
+    assert!(matches!(&fits[0].since, Some(Since::Messages { created: v, .. }) if v.len() == 5));
     assert!(m.deltas(&[], 10).await.unwrap().is_empty());
     db.drop().await;
 }
@@ -613,7 +549,8 @@ async fn a_reply_is_written_only_to_a_message_of_its_channel() {
         )
         .await
         .unwrap();
-    let Some(kizuna_module_messaging::Since::Messages(since)) = &deltas[0].since else {
+    let Some(kizuna_module_messaging::Since::Messages { created: since, .. }) = &deltas[0].since
+    else {
         panic!("messages since 1")
     };
     assert_eq!(since[0].reply_to, Some(original));
@@ -728,7 +665,8 @@ async fn mentions_are_kept_and_only_broad_ones_move_the_head() {
         )
         .await
         .unwrap();
-    let Some(kizuna_module_messaging::Since::Messages(since)) = &deltas[0].since else {
+    let Some(kizuna_module_messaging::Since::Messages { created: since, .. }) = &deltas[0].since
+    else {
         panic!("messages since 3")
     };
     assert_eq!(since[0].mentions, everyone);

@@ -119,6 +119,9 @@ impl Messaging {
                 mention_everyone: row.q_mention_everyone.unwrap_or_default(),
                 mention_here: row.q_mention_here.unwrap_or_default(),
                 created_ms: row.q_created_ms.unwrap_or_default(),
+                // A quote shows the words, not the reactions.
+                reaction_emojis: Vec::new(),
+                reaction_counts: Vec::new(),
             })
         });
         Ok(Posted {

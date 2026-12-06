@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messaging.messages\n               SET reaction_summary = CASE\n                 WHEN $4 THEN jsonb_set(reaction_summary, ARRAY[$3],\n                   jsonb_build_array(\n                     COALESCE((reaction_summary -> $3 ->> 0)::integer, 0) + 1,\n                     COALESCE((reaction_summary -> $3 ->> 1)::bigint,\n                              (extract(epoch FROM now()) * 1000)::bigint)))\n                 WHEN (reaction_summary -> $3 ->> 0)::integer <= 1 THEN reaction_summary - $3\n                 ELSE jsonb_set(reaction_summary, ARRAY[$3, '0'],\n                   to_jsonb((reaction_summary -> $3 ->> 0)::integer - 1))\n               END\n               WHERE channel_id = $1 AND id = $2\n               RETURNING COALESCE((reaction_summary -> $3 ->> 0)::integer, 0) AS \"count!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0650618ecc527735ac7f26c311db55c4bf2bf8de94fbf708a73834411c2394c3"
+}

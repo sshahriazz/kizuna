@@ -31,8 +31,13 @@ pub struct Cursor {
 /// What changed in a channel since a cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Since {
-    /// Every change after the cursor, in seq order: the new messages.
-    Messages(Vec<Stored>),
+    /// Every change after the cursor: the new messages in seq order, and
+    /// older ones whose reactions changed (7.3), each once, as they are
+    /// now.
+    Messages {
+        created: Vec<Stored>,
+        updated: Vec<Stored>,
+    },
     /// The log doesn't reach back to the cursor, or more changed than one
     /// page holds: load the channel afresh (its newest page).
     Reload,
@@ -115,7 +120,8 @@ impl Messaging {
             let take = i64::try_from(per_channel.saturating_add(1)).unwrap_or(i64::MAX);
             let rows = sqlx::query!(
                 r#"SELECT c.id AS "channel_id!", e.seq AS "seq!", e.kind AS "kind!",
-                          m.id AS "id?", m.author_id AS "author_id?", m.kind AS "message_kind?",
+                          m.id AS "id?", m.seq AS "message_seq?",
+                          m.author_id AS "author_id?", m.kind AS "message_kind?",
                           m.reply_to_id AS "reply_to_id?",
                           m.key_id AS "key_id?", m.body_ct AS "body_ct?",
                           m.body_nonce AS "body_nonce?", m.body_format AS "body_format?",
@@ -123,15 +129,17 @@ impl Messaging {
                           m.mention_role_ids AS "mention_role_ids?",
                           m.mention_everyone AS "mention_everyone?",
                           m.mention_here AS "mention_here?",
-                          (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms?"
+                          (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms?",
+                          messaging.reaction_emojis(m.reaction_summary) AS "reaction_emojis?",
+                          messaging.reaction_counts(m.reaction_summary) AS "reaction_counts?"
                    FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)
                    CROSS JOIN LATERAL (
-                     SELECT seq, kind FROM messaging.channel_events e
+                     SELECT seq, kind, message_id FROM messaging.channel_events e
                      WHERE e.channel_id = c.id AND e.seq > c.after
                      ORDER BY e.seq
                      LIMIT $3
                    ) e
-                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.seq = e.seq
+                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.id = e.message_id
                    ORDER BY c.id, e.seq"#,
                 &channels,
                 &afters,
@@ -142,6 +150,7 @@ impl Messaging {
             for r in rows {
                 let message = match (
                     r.id,
+                    r.message_seq,
                     r.author_id,
                     r.message_kind,
                     r.key_id,
@@ -152,6 +161,7 @@ impl Messaging {
                 ) {
                     (
                         Some(id),
+                        Some(seq),
                         Some(author_id),
                         Some(kind),
                         Some(key_id),
@@ -162,7 +172,7 @@ impl Messaging {
                     ) => Some(Row {
                         channel_id: r.channel_id,
                         id,
-                        seq: r.seq,
+                        seq,
                         author_id,
                         kind,
                         reply_to_id: r.reply_to_id,
@@ -175,6 +185,8 @@ impl Messaging {
                         mention_everyone: r.mention_everyone.unwrap_or_default(),
                         mention_here: r.mention_here.unwrap_or_default(),
                         created_ms,
+                        reaction_emojis: r.reaction_emojis.unwrap_or_default(),
+                        reaction_counts: r.reaction_counts.unwrap_or_default(),
                     }),
                     _ => None,
                 };
@@ -215,16 +227,27 @@ fn since(after: i64, last_seq: i64, events: Option<Vec<EventRow>>, per_channel: 
     if !starts || !reaches || events.len() > per_channel {
         return Since::Reload;
     }
-    let mut messages = Vec::with_capacity(events.len());
+    let mut created = Vec::with_capacity(events.len());
+    let mut updated: Vec<Stored> = Vec::new();
     for e in events {
         match (EventKind::from_db(e.kind), e.message) {
-            (Some(EventKind::Created), Some(m)) => messages.push(Stored::from(m)),
+            (Some(EventKind::Created), Some(m)) => created.push(Stored::from(m)),
+            // Its row as it is now; once per message, and not if it is
+            // new here too (that row is as new).
+            (Some(EventKind::Reacted), Some(m)) => {
+                if !updated.iter().any(|u| u.id == m.id) {
+                    updated.push(Stored::from(m));
+                }
+            }
+            // Reacted to, since gone: nothing to show.
+            (Some(EventKind::Reacted), None) => {}
             // A kind this build doesn't know, or a created message that is
             // gone: the client can't apply it, so it loads afresh.
             _ => return Since::Reload,
         }
     }
-    Since::Messages(messages)
+    updated.retain(|u| !created.iter().any(|c| c.id == u.id));
+    Since::Messages { created, updated }
 }
 
 #[cfg(test)]
@@ -252,13 +275,15 @@ mod tests {
                 mention_everyone: false,
                 mention_here: false,
                 created_ms: 0,
+                reaction_emojis: Vec::new(),
+                reaction_counts: Vec::new(),
             }),
         }
     }
 
     fn seqs(s: &Since) -> Option<Vec<i64>> {
         match s {
-            Since::Messages(m) => Some(m.iter().map(|m| m.seq).collect()),
+            Since::Messages { created, .. } => Some(created.iter().map(|m| m.seq).collect()),
             Since::Reload => None,
         }
     }

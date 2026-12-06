@@ -44,6 +44,16 @@ fn opened(m: Stored, key: Option<&DataKey>) -> contract::ChatMessage {
         ..contract::ChatMessage::default()
     };
     super::mentions::set(&mut out, &m.mentions);
+    // Their counts (7.3); whose they are is the reader's (`mark_mine`).
+    out.reactions = m
+        .reactions
+        .iter()
+        .map(|(emoji, count)| contract::ReactionCount {
+            emoji: emoji.clone(),
+            count: *count,
+            me: false,
+        })
+        .collect();
     let Some(key) = key else {
         // Its key is destroyed (or missing): kept in its place, unreadable.
         out.unreadable = true;
@@ -170,6 +180,7 @@ mod tests {
             body_nonce: Vec::new(),
             body_format: BODY_FORMAT_PROTO,
             created_at_ms: 0,
+            reactions: Vec::new(),
         }
     }
 

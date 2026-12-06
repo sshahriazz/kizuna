@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 17] = [
+pub const CLASSES: [(&str, Class); 19] = [
     (
         "gateway.ping",
         Class {
@@ -97,6 +97,24 @@ pub const CLASSES: [(&str, Class); 17] = [
             name: "resync",
             per_second: 1,
             burst: 3,
+        },
+    ),
+    // Reactions (slice 7.3): a click each, toggled on and off; a burst for
+    // a few in a row. Each is one short transaction on the message's row.
+    (
+        "messaging.add_reaction",
+        Class {
+            name: "react",
+            per_second: 4,
+            burst: 10,
+        },
+    ),
+    (
+        "messaging.remove_reaction",
+        Class {
+            name: "react",
+            per_second: 4,
+            burst: 10,
         },
     ),
     (
@@ -350,6 +368,9 @@ mod tests {
         );
         assert_eq!(class_of("identity.fetch_profiles").name, "profiles");
         assert_eq!(class_of("identity.subscribe_presence").name, "presence");
+        assert_eq!(class_of("messaging.add_reaction").name, "react");
+        assert_eq!(class_of("messaging.remove_reaction").name, "react");
+        assert_eq!(class_of("messaging.fetch_reactions").name, "other");
         assert_eq!(class_of("directory.fetch_members").name, "members");
         assert_eq!(class_of("readstate.mark_read").name, "readstate");
         assert_eq!(class_of("directory.fetch_invites").name, "directory");

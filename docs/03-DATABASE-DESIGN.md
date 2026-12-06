@@ -662,7 +662,7 @@ CREATE TABLE messaging.messages (
   mention_everyone      boolean  NOT NULL DEFAULT false,  -- @channel / @everyone (counted on read)
   mention_here          boolean  NOT NULL DEFAULT false,  -- @here (7.4): online at delivery, not counted on read
   attachment_ids        uuid[]   NOT NULL DEFAULT '{}',
-  reaction_summary      jsonb    NOT NULL DEFAULT '{}'::jsonb,  -- {"👍":3,"c:9123":1}
+  reaction_summary      jsonb    NOT NULL DEFAULT '{}'::jsonb,  -- {"👍":[3, first_ms],…}: count and when the first came (7.3)
   edited_at             timestamptz,
   deleted_at            timestamptz,
   created_at            timestamptz GENERATED ALWAYS AS (uuid_extract_timestamp(id)) VIRTUAL,  -- PG18: zero storage
@@ -706,11 +706,18 @@ CREATE TABLE messaging.message_revisions (     -- edit history (retained per pol
 CREATE TABLE messaging.reactions (             -- not partitioned
   channel_id    uuid   NOT NULL,
   message_id    uuid   NOT NULL,
-  emoji         text   NOT NULL CHECK (char_length(emoji) <= 64),   -- grapheme or 'c:<id>'
+  emoji         text   NOT NULL CHECK (char_length(emoji) BETWEEN 1 AND 64),   -- grapheme or 'c:<id>'
   principal_id  uuid   NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (channel_id, message_id, emoji, principal_id)
 );
+CREATE INDEX reactions_by_principal ON messaging.reactions (principal_id, channel_id, message_id);  -- "mine" on a page; erasure
+-- Built in slice 7.3 (modules/messaging/migrations/0004_reactions.sql). A change is one transaction: the message
+-- row locked (FOR UPDATE, so concurrent reactors take turns and every count is right), the reactions row, the
+-- summary, and the channel's next seq with a channel_events row (kind 2, message_id set), so resync returns the
+-- message as it is now (ChannelDelta.updated). At most 20 emoji per message. messaging.reaction_emojis(jsonb) and
+-- messaging.reaction_counts(jsonb) read the summary as two arrays in first-reacted order, so the app never decodes
+-- jsonb. Whether the reader is among them is one read of reactions_by_principal for the page's reacted messages.
 
 CREATE TABLE messaging.pins (
   channel_id  uuid   NOT NULL,

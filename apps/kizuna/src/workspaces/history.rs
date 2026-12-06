@@ -8,7 +8,8 @@
 //!   before or after a seq, around a seq or a message), at most
 //!   `HISTORY_PAGE_MAX` messages, opened as [`super::opening`] says, with
 //!   the originals its replies quote that aren't in it (7.2:
-//!   `History.quoted`), in the same key load.
+//!   `History.quoted`), in the same key load, and the reader's own
+//!   reactions marked (7.3).
 //!
 //! The joiner's own devices may miss the head of their "joined" message
 //! (6.1: who hears is checked against SpiceDB, which learns of the join a
@@ -89,7 +90,8 @@ impl Workspaces {
             .await
             .map_err(unavailable)?
             .ok_or_else(|| Error::NotFound(contract::NO_SUCH_MESSAGE.into()))?;
-        let (messages, quoted) = self.open_with_quoted(page.messages).await?;
+        let (mut messages, quoted) = self.open_with_quoted(page.messages).await?;
+        self.mark_mine(principal, &mut messages).await?;
         Ok(contract::History {
             messages,
             more_before: page.more_before,

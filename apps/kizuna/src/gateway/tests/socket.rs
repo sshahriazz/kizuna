@@ -8,6 +8,7 @@ mod in_flight;
 mod mentions;
 mod messages;
 mod presence;
+mod reactions;
 mod replies;
 mod resume;
 mod sign_in;
@@ -436,6 +437,17 @@ async fn next_reply(ws: &mut Client) -> Reply {
         match next(ws).await {
             Some(Body::Reply(r)) => return r,
             Some(Body::Heartbeat(_)) => {}
+            other => panic!("reply, got {other:?}"),
+        }
+    }
+}
+
+/// The next reply, past events.
+async fn reply_past_events(ws: &mut Client) -> Reply {
+    loop {
+        match next(ws).await {
+            Some(Body::Reply(r)) => return r,
+            Some(Body::Heartbeat(_) | Body::Event(_)) => {}
             other => panic!("reply, got {other:?}"),
         }
     }

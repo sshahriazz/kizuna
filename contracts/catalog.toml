@@ -352,7 +352,7 @@ context = "messaging"
 store = "MessageStore"
 slice = "7.3"
 fields = ["channel_id", "message_id", "emoji", "principal_id"]
-notes = "Who reacted (the tooltip); counts live in Message.reaction_summary."
+notes = "Who reacted (the tooltip); counts live in Message.reaction_summary. Built 7.3: on the wire as Message.reactions (ReactionCount: emoji, count, me), in the order the emoji first came; 'me' set for the reader in history and deltas (false in events: the app knows its own)."
 
 [[entity]]
 name = "Draft"
@@ -1141,6 +1141,7 @@ slice = "7.3"
 changes = ["Message"]
 emits = ["messaging.reaction_added"]
 idempotent = true
+notes = "Built 7.3 (contracts/messaging reactions.proto): needs react in the channel (DM participants have it; else CANNOT_REACT, the same for no channel); an emoji is 1-16 characters, no spaces or control characters, at least one outside ASCII (NOT_AN_EMOJI; custom 'c:<id>' later); at most 20 emoji a message (TOO_MANY_REACTIONS). Reacted {changed, seq, count}: twice changes nothing (changed false, no seq, no event). The change takes the channel's next seq and a channel_events row, so resync returns the message in ChannelDelta.updated; it never makes the channel unread."
 
 [[command]]
 name = "messaging.remove_reaction"
@@ -1149,6 +1150,7 @@ slice = "7.3"
 changes = ["Message"]
 emits = ["messaging.reaction_removed"]
 idempotent = true
+notes = "Built 7.3: one's own reaction; needs only see, as in Discord. Removing what isn't there changes nothing."
 
 [[command]]
 name = "messaging.pin_message"
@@ -1662,12 +1664,14 @@ name = "messaging.reaction_added"
 context = "messaging"
 slice = "7.3"
 updates = "Message"
+notes = "Built 7.3: ReactionChanged {channel, message, emoji, who, count now}, with the channel's seq, to the channel's subscribers who may see it now (the reactor's own connections included); nobody else, and no head."
 
 [[event]]
 name = "messaging.reaction_removed"
 context = "messaging"
 slice = "7.3"
 updates = "Message"
+notes = "Built 7.3: as reaction_added; count 0 means the emoji is gone from the message."
 
 [[event]]
 name = "messaging.message_pinned"
@@ -1971,6 +1975,7 @@ context = "messaging"
 slice = "7.3"
 returns = ["Reaction"]
 paging = "per message and emoji, first N"
+notes = "Built 7.3: Reactors {principal_ids, more} in id order, after_principal_id as the cursor, 25 by default and at most 100; for those who see the channel (else CANNOT_READ)."
 
 [[query]]
 name = "messaging.fetch_pins"

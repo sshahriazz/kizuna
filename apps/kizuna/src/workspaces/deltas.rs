@@ -8,8 +8,9 @@
 //!   channel past its cursor its head; for an open one the messages since
 //!   (opened as history opens them, keys loaded together, with the
 //!   originals their replies quote that aren't among them: 7.2,
-//!   `ChannelDelta.quoted`), or `reload` when the event log can't cover
-//!   the gap.
+//!   `ChannelDelta.quoted`), and the older messages whose reactions
+//!   changed (7.3, `ChannelDelta.updated`, the reader's own marked), or
+//!   `reload` when the event log can't cover the gap.
 //! - **Bounds:** at most `DELTAS_CURSORS_MAX` cursors, of which at most
 //!   `SUBSCRIBE_MAX` open, and at most `HISTORY_PAGE_MAX` messages per
 //!   channel: one reply never holds more than an open page per open
@@ -84,7 +85,8 @@ impl Workspaces {
             .await
             .map_err(unavailable)?;
         // Every channel's messages open together: one key load for all.
-        let mut counts = Vec::with_capacity(deltas.len());
+        // Per channel: how many new, then how many updated.
+        let mut counts: Vec<(usize, usize)> = Vec::with_capacity(deltas.len());
         let mut stored = Vec::new();
         let mut channels = Vec::with_capacity(deltas.len());
         for d in deltas {
@@ -93,22 +95,25 @@ impl Workspaces {
                 ..contract::ChannelDelta::default()
             };
             match d.since {
-                None => counts.push(0),
+                None => counts.push((0, 0)),
                 Some(Since::Reload) => {
                     out.reload = true;
-                    counts.push(0);
+                    counts.push((0, 0));
                 }
-                Some(Since::Messages(m)) => {
-                    counts.push(m.len());
-                    stored.extend(m);
+                Some(Since::Messages { created, updated }) => {
+                    counts.push((created.len(), updated.len()));
+                    stored.extend(created);
+                    stored.extend(updated);
                 }
             }
             channels.push(out);
         }
-        let (opened, quoted) = self.open_with_quoted(stored).await?;
+        let (mut opened, quoted) = self.open_with_quoted(stored).await?;
+        self.mark_mine(principal, &mut opened).await?;
         let mut opened = opened.into_iter();
-        for (out, n) in channels.iter_mut().zip(counts) {
-            out.messages = opened.by_ref().take(n).collect();
+        for (out, (new, updated)) in channels.iter_mut().zip(counts) {
+            out.messages = opened.by_ref().take(new).collect();
+            out.updated = opened.by_ref().take(updated).collect();
         }
         // Each original goes with its channel's delta.
         for q in quoted {

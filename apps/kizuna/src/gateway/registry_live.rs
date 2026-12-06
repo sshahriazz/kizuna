@@ -1,5 +1,6 @@
-//! Which connections are live, for presence (slice 8.1), and pushes to
-//! chosen connections. Split from [`super`] to keep it small.
+//! Which connections are live, for presence (slice 8.1), pushes to chosen
+//! connections, and a channel's changes to its subscribers (reactions,
+//! 7.3). Split from [`super`] to keep it small.
 
 use std::collections::{HashMap, HashSet};
 
@@ -35,6 +36,30 @@ impl Sessions {
             }
         }
         (live, table.sessions.keys().copied().collect())
+    }
+
+    /// A change in `channel` that isn't a new message (a reaction, 7.3):
+    /// `push` to the sessions of `listeners` (who may see it now)
+    /// subscribed to the channel; nobody else. Its seq (`push.at`) is
+    /// noted as the channel's head, so a subscriber that missed it sees
+    /// the gap on its next heartbeat.
+    pub fn publish_to_subscribed(&self, channel: Uuid, listeners: &[Uuid], push: &Push) {
+        let mut table = self.table();
+        if let Some(at) = push.at {
+            let known = table.heads.entry(at.channel).or_default();
+            *known = (*known).max(at.seq);
+        }
+        if listeners.is_empty() {
+            return;
+        }
+        let who: HashSet<Uuid> = listeners.iter().copied().collect();
+        for entry in table.sessions.values_mut() {
+            if entry.caller.is_some_and(|c| who.contains(&c.principal))
+                && entry.channels.contains(&channel)
+            {
+                entry.push(push);
+            }
+        }
     }
 
     /// Sends `push` to each of `connections` still here.

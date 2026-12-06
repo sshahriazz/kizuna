@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.channel_id AS \"channel_id!\", m.id AS \"id!\", m.seq AS \"seq!\",\n                      m.author_id AS \"author_id!\", m.kind AS \"kind!\", m.reply_to_id,\n                      m.key_id AS \"key_id!\", m.body_ct AS \"body_ct!\",\n                      m.body_nonce AS \"body_nonce!\", m.body_format AS \"body_format!\",\n                      m.mention_user_ids AS \"mention_user_ids!\",\n                      m.mention_role_ids AS \"mention_role_ids!\",\n                      m.mention_everyone AS \"mention_everyone!\",\n                      m.mention_here AS \"mention_here!\",\n                      (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms!\"\n               FROM unnest($1::uuid[], $2::uuid[]) AS w(channel_id, id)\n               JOIN messaging.messages m ON m.channel_id = w.channel_id AND m.id = w.id",
+  "query": "SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,\n                      body_nonce, body_format, mention_user_ids, mention_role_ids,\n                      mention_everyone, mention_here,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\",\n                      messaging.reaction_emojis(reaction_summary) AS \"reaction_emojis!\",\n                      messaging.reaction_counts(reaction_summary) AS \"reaction_counts!\"\n               FROM messaging.messages\n               WHERE channel_id = $1 AND seq > $2 AND seq <= $3\n               ORDER BY seq\n               LIMIT $4",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "channel_id!",
+        "name": "channel_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "id!",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "seq!",
+        "name": "seq",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "author_id!",
+        "name": "author_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -49,7 +49,7 @@
       },
       {
         "ordinal": 4,
-        "name": "kind!",
+        "name": "kind",
         "type_info": "Int2",
         "origin": {
           "Table": {
@@ -71,7 +71,7 @@
       },
       {
         "ordinal": 6,
-        "name": "key_id!",
+        "name": "key_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -82,7 +82,7 @@
       },
       {
         "ordinal": 7,
-        "name": "body_ct!",
+        "name": "body_ct",
         "type_info": "Bytea",
         "origin": {
           "Table": {
@@ -93,7 +93,7 @@
       },
       {
         "ordinal": 8,
-        "name": "body_nonce!",
+        "name": "body_nonce",
         "type_info": "Bytea",
         "origin": {
           "Table": {
@@ -104,7 +104,7 @@
       },
       {
         "ordinal": 9,
-        "name": "body_format!",
+        "name": "body_format",
         "type_info": "Int2",
         "origin": {
           "Table": {
@@ -115,7 +115,7 @@
       },
       {
         "ordinal": 10,
-        "name": "mention_user_ids!",
+        "name": "mention_user_ids",
         "type_info": "UuidArray",
         "origin": {
           "Table": {
@@ -126,7 +126,7 @@
       },
       {
         "ordinal": 11,
-        "name": "mention_role_ids!",
+        "name": "mention_role_ids",
         "type_info": "UuidArray",
         "origin": {
           "Table": {
@@ -137,7 +137,7 @@
       },
       {
         "ordinal": 12,
-        "name": "mention_everyone!",
+        "name": "mention_everyone",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -148,7 +148,7 @@
       },
       {
         "ordinal": 13,
-        "name": "mention_here!",
+        "name": "mention_here",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -162,12 +162,26 @@
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "reaction_emojis!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "reaction_counts!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray",
-        "UuidArray"
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
@@ -185,8 +199,10 @@
       false,
       false,
       false,
+      null,
+      null,
       null
     ]
   },
-  "hash": "771776772507957777c134526d763158ef78abfe9cc07b06c88610188bf17cb5"
+  "hash": "da4659649afa97ec7956509022fbb5fca4b2e8fcb80b5767caed6dff5a725ccf"
 }

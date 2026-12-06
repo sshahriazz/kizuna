@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH head AS (\n                 UPDATE messaging.channel_heads\n                 SET last_seq = last_seq + 1, updated_at = now()\n                 WHERE channel_id = $1\n                 RETURNING workspace_id, last_seq\n               ), logged AS (\n                 INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)\n                 SELECT $1, head.last_seq, $3, $2 FROM head\n               )\n               SELECT workspace_id, last_seq AS \"last_seq!\" FROM head",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "last_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "4cda9632a7e059b1c5e8765e5ffdf258529f97d23ba700df582fca58e8fe3812"
+}

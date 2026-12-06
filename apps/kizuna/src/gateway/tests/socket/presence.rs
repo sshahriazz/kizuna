@@ -16,17 +16,6 @@ fn watch(req_id: u64, people: &[uuid::Uuid]) -> Frame {
     )
 }
 
-/// The next reply, past events from the join ("bo joined").
-async fn reply_past_events(ws: &mut Client) -> Reply {
-    loop {
-        match next(ws).await {
-            Some(Body::Reply(r)) => return r,
-            Some(Body::Heartbeat(_) | Body::Event(_)) => {}
-            other => panic!("reply, got {other:?}"),
-        }
-    }
-}
-
 /// The next `identity.presence_changed`, past other events.
 async fn next_presence(ws: &mut Client) -> presence::Presence {
     for _ in 0..10 {

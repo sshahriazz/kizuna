@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT reaction_summary ? $3 AS \"has!\",\n                      (SELECT count(*) FROM jsonb_object_keys(reaction_summary)) AS \"kinds!\"\n               FROM messaging.messages\n               WHERE channel_id = $1 AND id = $2\n               FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "kinds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "25f66e474360f02b171429f344f73e28b34ae3e6fd6572461beb32cf605c1875"
+}

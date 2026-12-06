@@ -58,6 +58,7 @@ mod mutes;
 mod once;
 mod opening;
 mod profiles;
+mod reactions;
 mod send;
 mod sessions;
 mod unread;
@@ -66,6 +67,7 @@ pub use invites::Joined;
 #[cfg(test)]
 pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};
+pub use reactions::ReactionChanged;
 pub use send::{Posted, Sent};
 
 /// The answer to a request that doesn't decode, or whose ids aren't ids

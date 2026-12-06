@@ -657,6 +657,17 @@ A DM is a channel with no workspace (ADR 011). Its messages take the same path a
   It is sorted newest activity first, with an (activity, channel) cursor. A DM someone else opened shows only once it has a message, as in Slack and Discord. There is no event when a DM is opened: the other person hears its first message's `channel_head_advanced`, with no workspace in its scope, and fetches their DMs.
 - **SpiceDB:** the reconcile and a rebuild compare DM participants too (`ModuleFacts` reads them for a DM aggregate).
 
+### 9.10 Reactions (slice 7.3)
+
+An emoji on a message. The counts travel on every message (`Message.reactions`); who reacted is asked for when wanted. Code: `apps/kizuna/src/workspaces/reactions.rs` and `modules/messaging/src/reactions.rs`.
+
+- **Who:** adding needs `react` in the channel (DM participants have it). Taking your own back needs only `see`, as in Discord. No channel and no permission get the same answer.
+- **One transaction** (docs/03 §5.5): the message row is locked, then the reaction, the counts on the message, and the channel's next `seq` with its event. Reacting twice, or removing what isn't there, changes nothing and takes no `seq`. A message has at most 20 different emoji. An emoji is 1–16 characters with no spaces or control characters and at least one outside ASCII; custom emoji (`c:<id>`) come later.
+- **Live:** `messaging.reaction_added` / `_removed` (`ReactionChanged`: who, which emoji, the count now) go to the channel's **subscribers** who may see it now, the reactor's own connections included, with the channel's `seq`. Nobody else hears, and the head isn't pushed: a reaction never makes a channel unread (`last_message_seq` doesn't move). Heartbeat heads include it, so a subscriber that missed one sees the gap.
+- **Reading:** history and deltas carry each message's counts in the order the emoji first came, with `me` set for the reader's own (one read of the reader's reactions, only for messages that have any). Resync returns older messages whose reactions changed in `ChannelDelta.updated`, each once, as they are now.
+- **Who reacted** (`messaging.fetch_reactions`): a page of people in id order (25 by default, at most 100), for those who see the channel.
+- **Cost:** one short transaction per click, rate class `react` (4 a second, bursts of 10). Notifying the author ("reacted to your message") comes with the notifications inbox (13.x).
+
 ---
 
 ## 10. Failure model

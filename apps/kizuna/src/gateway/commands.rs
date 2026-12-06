@@ -28,6 +28,8 @@ mod dms;
 mod people;
 #[path = "commands_presence.rs"]
 mod presence;
+#[path = "commands_reactions.rs"]
+mod reactions;
 #[path = "commands_readstate.rs"]
 mod read;
 
@@ -99,6 +101,9 @@ fn handler_name(command_type: &str) -> &'static str {
         messaging::SEND_MESSAGE => "ws.messaging.send_message",
         messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
         messaging::FETCH_CHANNEL_DELTAS => "ws.messaging.fetch_channel_deltas",
+        messaging::reactions::ADD_REACTION => "ws.messaging.add_reaction",
+        messaging::reactions::REMOVE_REACTION => "ws.messaging.remove_reaction",
+        messaging::reactions::FETCH_REACTIONS => "ws.messaging.fetch_reactions",
         profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
         kizuna_contract_identity::presence::SET_PRESENCE => "ws.identity.set_presence",
         kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => "ws.identity.subscribe_presence",
@@ -137,6 +142,11 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         messaging::SEND_MESSAGE => send_message(command, commands).await,
         messaging::FETCH_HISTORY => fetch_history(command, commands).await,
         messaging::FETCH_CHANNEL_DELTAS => fetch_channel_deltas(command, commands).await,
+        messaging::reactions::ADD_REACTION => reactions::react(command, commands, true).await,
+        messaging::reactions::REMOVE_REACTION => reactions::react(command, commands, false).await,
+        messaging::reactions::FETCH_REACTIONS => {
+            reactions::fetch_reactions(command, commands).await
+        }
         profiles::FETCH_PROFILES => fetch_profiles(command, commands).await,
         kizuna_contract_identity::presence::SET_PRESENCE => {
             presence::set_presence(command, commands)

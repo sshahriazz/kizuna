@@ -24,7 +24,7 @@
 use std::sync::Arc;
 
 use super::registry::{At, Push, Sessions};
-use crate::workspaces::{Posted, Workspaces};
+use crate::workspaces::{Posted, ReactionChanged, Workspaces};
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
 /// Tells the connections here about a message just committed.
@@ -69,4 +69,32 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
             sessions.push_to(*person, uuid::Uuid::nil(), &push);
         }
     }
+}
+
+/// Tells the connections here about a reaction just added or removed
+/// (7.3): those subscribed to the channel whose person may see it now
+/// (the reactor's own included), in the channel's order. No head goes to
+/// the rest: a reaction is never unread.
+pub async fn deliver_reaction(
+    sessions: &Sessions,
+    workspaces: &Workspaces,
+    changed: &ReactionChanged,
+) {
+    let listeners = workspaces
+        .listeners(changed.workspace, changed.channel, &sessions.principals())
+        .await;
+    let push = Push {
+        at: Some(At {
+            workspace: changed.workspace,
+            channel: changed.channel,
+            seq: changed.seq,
+        }),
+        kind: if changed.added {
+            messaging::reactions::REACTION_ADDED
+        } else {
+            messaging::reactions::REACTION_REMOVED
+        },
+        payload: Arc::from(changed.event.encode_to_vec()),
+    };
+    sessions.publish_to_subscribed(changed.channel, &listeners, &push);
 }

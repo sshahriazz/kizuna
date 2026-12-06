@@ -39,11 +39,13 @@ pub mod deltas;
 pub mod events;
 pub mod history;
 mod post;
+pub mod reactions;
 pub mod unread;
 
 pub use deltas::{Cursor, Delta, Since};
 pub use events::EventKind;
 pub use history::{Anchor, Page};
+pub use reactions::{Reacted, Reaction};
 pub use unread::UnreadHead;
 
 /// The most messages one [`Messaging::page`] returns (the app's page is
@@ -61,6 +63,10 @@ pub enum Error {
     Database(String),
     /// The message replied to isn't in the channel (nothing was written).
     NoSuchReply,
+    /// The message reacted to isn't in the channel (7.3).
+    NoSuchMessage,
+    /// A new emoji past the most a message may have (7.3).
+    TooManyReactions,
 }
 
 impl std::fmt::Display for Error {
@@ -68,6 +74,8 @@ impl std::fmt::Display for Error {
         match self {
             Self::Database(e) => write!(f, "database: {e}"),
             Self::NoSuchReply => f.write_str("the message replied to isn't in the channel"),
+            Self::NoSuchMessage => f.write_str("the message isn't in the channel"),
+            Self::TooManyReactions => f.write_str("the message has as many reactions as it may"),
         }
     }
 }
@@ -257,6 +265,9 @@ pub struct Stored {
     pub body_format: i16,
     /// From the id (UUIDv7).
     pub created_at_ms: i64,
+    /// Its reactions (7.3): each emoji and how many, in the order they
+    /// first came.
+    pub reactions: Vec<(String, u32)>,
 }
 
 /// A stored row as the page queries read it.
@@ -276,6 +287,8 @@ struct Row {
     mention_everyone: bool,
     mention_here: bool,
     created_ms: i64,
+    reaction_emojis: Vec<String>,
+    reaction_counts: Vec<i32>,
 }
 
 impl From<Row> for Stored {
@@ -298,6 +311,12 @@ impl From<Row> for Stored {
             body_nonce: r.body_nonce,
             body_format: r.body_format,
             created_at_ms: r.created_ms,
+            reactions: r
+                .reaction_emojis
+                .into_iter()
+                .zip(r.reaction_counts)
+                .map(|(e, n)| (e, u32::try_from(n).unwrap_or(0)))
+                .collect(),
         }
     }
 }

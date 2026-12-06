@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          m.mention_user_ids AS \"mention_user_ids?\",\n                          m.mention_role_ids AS \"mention_role_ids?\",\n                          m.mention_everyone AS \"mention_everyone?\",\n                          m.mention_here AS \"mention_here?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.seq = e.seq\n                   ORDER BY c.id, e.seq",
+  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.seq AS \"message_seq?\",\n                          m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          m.mention_user_ids AS \"mention_user_ids?\",\n                          m.mention_role_ids AS \"mention_role_ids?\",\n                          m.mention_everyone AS \"mention_everyone?\",\n                          m.mention_here AS \"mention_here?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\",\n                          messaging.reaction_emojis(m.reaction_summary) AS \"reaction_emojis?\",\n                          messaging.reaction_counts(m.reaction_summary) AS \"reaction_counts?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind, message_id FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.id = e.message_id\n                   ORDER BY c.id, e.seq",
   "describe": {
     "columns": [
       {
@@ -44,6 +44,17 @@
       },
       {
         "ordinal": 4,
+        "name": "message_seq?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "author_id?",
         "type_info": "Uuid",
         "origin": {
@@ -54,7 +65,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "message_kind?",
         "type_info": "Int2",
         "origin": {
@@ -65,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "reply_to_id?",
         "type_info": "Uuid",
         "origin": {
@@ -76,7 +87,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "key_id?",
         "type_info": "Uuid",
         "origin": {
@@ -87,7 +98,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "body_ct?",
         "type_info": "Bytea",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "body_nonce?",
         "type_info": "Bytea",
         "origin": {
@@ -109,7 +120,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "body_format?",
         "type_info": "Int2",
         "origin": {
@@ -120,7 +131,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "mention_user_ids?",
         "type_info": "UuidArray",
         "origin": {
@@ -131,7 +142,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "mention_role_ids?",
         "type_info": "UuidArray",
         "origin": {
@@ -142,7 +153,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "mention_everyone?",
         "type_info": "Bool",
         "origin": {
@@ -153,7 +164,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "mention_here?",
         "type_info": "Bool",
         "origin": {
@@ -164,9 +175,21 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "created_ms?",
         "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "reaction_emojis?",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "reaction_counts?",
+        "type_info": "Int4Array",
         "origin": "Expression"
       }
     ],
@@ -184,6 +207,7 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -193,8 +217,10 @@
       false,
       false,
       false,
+      null,
+      null,
       null
     ]
   },
-  "hash": "75bb94b54bcfced9b3b067bfd3de8c36d95fc038e57acd687ddcca11db0166e9"
+  "hash": "f6ed5966eaf8b3d28631856ee9426e0424a32613b0e56cd3d4a8349c7d0f0dc8"
 }
