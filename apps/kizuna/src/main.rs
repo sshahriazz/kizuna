@@ -11,6 +11,7 @@ mod doctor;
 mod gateway;
 mod http;
 mod invite_preview;
+mod media_http;
 mod observability;
 mod ops;
 mod probes;
@@ -681,7 +682,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         access.clone(),
         config.directory.clone(),
     )
-    .with_keys(keys(&config, pool.clone()));
+    .with_keys(keys(&config, pool.clone()))
+    .with_files(media_http::files(&config));
     let pruning = kizuna_module_infra::Idempotency::new(pool.clone());
     kernel
         .supervise(TaskSpec::new("infra.idempotency_prune"), move || {
@@ -711,6 +713,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     kernel
         .supervise(TaskSpec::new("readstate.notifications"), move || {
             upkeep::NotificationsLoop(partitioning.clone())
+        })
+        .await;
+    let sweeping = workspaces.clone();
+    kernel
+        .supervise(TaskSpec::new("media.sweep"), move || {
+            upkeep::FilesLoop(sweeping.clone())
         })
         .await;
     kernel

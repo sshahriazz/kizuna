@@ -691,6 +691,18 @@ The server decides, per person, what deserves an OS notification; each device de
 - **`readstate.alert`** goes to every session of the person, with what the notification shows (kind, who, text, emoji) and what "Mark as read" needs (the message's seq, the inbox notification's id). The device skips the conversation it has open and focused, and honours its own on/off and sound settings.
 - **Later:** the DND schedule, levels (all / mentions / none) and urgent mentions with 13.3; push to phones that aren't connected with 13.x mobile.
 
+### 9.13 Files (slice 11.1)
+
+Files on messages, up to 100 MB each and 10 per message. They go **through the server**: plaintext never reaches storage. Code: `apps/kizuna/src/workspaces/{files,transfer}.rs`, `apps/kizuna/src/media_http.rs`, `modules/media`. Storage and the encryption are in docs/03 §5.7.
+
+- **Begin** (`media.begin_upload`, needs `post`): the name (cleaned: no paths or control characters, at most 255 characters) and size. The answer is the file's id, where to POST, and a one-time upload token (15 minutes).
+- **Upload** (`POST /v1/media/uploads/{id}`, `Authorization: Bearer <token>`): the raw bytes. The server checks them as they stream: the real type from the first bytes (programs refused, `415 not_allowed`), exactly the size begun with (`413` / `400`), then the scanner. The answer is the file (`media.v1.Attachment`, protobuf, `ready` with its type and an image's size), or a status with a `MediaError` (JSON): `410 expired` (no such upload, the wrong token, used, expired: one answer), `429 busy` with `Retry-After` (each node streams at most 8 uploads at once), `503 unavailable`.
+- **Send:** `SendMessage.attachment_ids`, the sender's own `ready` files of that channel, put on the message in the send's transaction (all or nothing: `NOT_READY`). With files, the text may be empty. Every read of the message (send echo, `MessagePosted`, history, deltas, quotes) carries `Message.attachments`: id, name, type, size, an image's size.
+- **Read** (`media.authorize_downloads`, at most 100 ids): links with a token (10 minutes, any number of reads) for the files the person may see now (sent ones in a channel they see; their own unsent ones); the rest come back in `refused`, one answer for not there, not ready and not theirs. `GET /v1/media/files/{id}?token=` streams the file decrypted. Image, video and audio types the app shows are served inline; anything else as `application/octet-stream` with `attachment`. Always `nosniff`, `Content-Security-Policy: sandbox`, `no-referrer`, `no-store`. A grant outlives a lost permission by at most its 10 minutes.
+- **Cancel** (`media.cancel_upload`): the uploader's unsent file, deleted with its bytes. Unsent files go a day after they were begun anyway (kernel task `media.sweep`).
+- **Cost:** a node holds at most a few MiB per upload (64 KiB chunks, 5 MiB parts, two in flight), so 8 at once fit a 2 GB node. Rate class `media` (2 a second, bursts of 12, for a drop of 10 files). Uploads skip the slow-handler watchdog (they take as long as the link); downloads answer at once and stream.
+- **Later:** previews, thumbnails, durations and `Range` requests with 11.2; link previews with 11.3; a ClamAV adapter behind the scanner port; `media.attachment_updated` when a scanner runs after the fact.
+
 ---
 
 ## 10. Failure model

@@ -22,6 +22,7 @@ async fn say(w: &Workspaces, who: Uuid, channel: &[u8], text: &str, reply_to: &[
             channel_id: channel.to_vec(),
             body: Some(messaging::Body { text: text.into() }),
             reply_to_id: reply_to.to_vec(),
+            attachment_ids: Vec::new(),
         },
     )
     .await

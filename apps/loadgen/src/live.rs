@@ -213,6 +213,7 @@ impl<'a> Live<'a> {
             channel_id: id.as_bytes().to_vec(),
             body: Some(messaging::Body { text }),
             reply_to_id,
+            attachment_ids: Vec::new(),
         }
         .encode_to_vec();
         let key: Vec<u8> = (0..16).map(|_| fastrand::u8(..)).collect();

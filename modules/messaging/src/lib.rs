@@ -193,6 +193,9 @@ pub struct NewMessage<'a> {
     pub reply_to: Option<Uuid>,
     /// Whom it mentions, as the app checked them (7.4).
     pub mentions: Mentions,
+    /// Its files (11.1), in order, as the app attached them in this
+    /// transaction.
+    pub attachments: &'a [Uuid],
     pub key_id: Uuid,
     pub body_ct: &'a [u8],
     pub body_nonce: &'a [u8],
@@ -259,6 +262,8 @@ pub struct Stored {
     pub reply_to: Option<Uuid>,
     /// Whom it mentions (7.4).
     pub mentions: Mentions,
+    /// Its files (11.1), in order: media's attachments.
+    pub attachments: Vec<Uuid>,
     pub key_id: Uuid,
     pub body_ct: Vec<u8>,
     pub body_nonce: Vec<u8>,
@@ -286,6 +291,7 @@ struct Row {
     mention_role_ids: Vec<Uuid>,
     mention_everyone: bool,
     mention_here: bool,
+    attachment_ids: Vec<Uuid>,
     created_ms: i64,
     reaction_emojis: Vec<String>,
     reaction_counts: Vec<i32>,
@@ -306,6 +312,7 @@ impl From<Row> for Stored {
                 everyone: r.mention_everyone,
                 here: r.mention_here,
             },
+            attachments: r.attachment_ids,
             key_id: r.key_id,
             body_ct: r.body_ct,
             body_nonce: r.body_nonce,

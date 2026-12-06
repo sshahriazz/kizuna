@@ -1,8 +1,9 @@
-//! Partition upkeep as kernel tasks: the channel event log's daily
-//! partitions (slice 2.4, ADR 035) and the inbox's monthly ones (13.1).
-//! Each makes partitions ahead and drops expired ones through its
-//! module's SECURITY DEFINER function, hourly; rows in a default partition
-//! mean a period was missed, and are said loudly.
+//! Upkeep as kernel tasks: the channel event log's daily partitions
+//! (slice 2.4, ADR 035), the inbox's monthly ones (13.1), and the sweep of
+//! unsent files (11.1).
+//! The partition loops make partitions ahead and drop expired ones through
+//! their module's SECURITY DEFINER function, hourly; rows in a default
+//! partition mean a period was missed, and are said loudly.
 
 use std::time::Duration;
 
@@ -52,6 +53,32 @@ impl LongLived for NotificationsLoop {
         match maintain(&self.0, KEEP_DAYS, AHEAD_MONTHS).await {
             Ok(m) => report("notifications", (m.made, m.dropped, m.in_default)),
             Err(err) => tracing::warn!(error = %err, "notification partition upkeep failed"),
+        }
+        Pace::After(INTERVAL)
+    }
+}
+
+/// Files (slice 11.1): unsent ones go a day after they were begun, with
+/// their bytes, and expired download grants; a batch at a time, hourly
+/// (sooner while batches come back full). Every node may run it: rows
+/// are taken with `SKIP LOCKED`.
+pub struct FilesLoop(pub crate::workspaces::Workspaces);
+
+/// Files swept per batch.
+const FILES_BATCH: i64 = 500;
+
+impl LongLived for FilesLoop {
+    async fn step(&mut self) -> Pace {
+        match self.0.sweep_files(FILES_BATCH).await {
+            Ok(n) => {
+                if n > 0 {
+                    tracing::info!(swept = n, "unsent files swept");
+                }
+                if i64::try_from(n).unwrap_or(i64::MAX) >= FILES_BATCH {
+                    return Pace::After(Duration::from_secs(1));
+                }
+            }
+            Err(err) => tracing::warn!(error = %err, "file sweep failed"),
         }
         Pace::After(INTERVAL)
     }

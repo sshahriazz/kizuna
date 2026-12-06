@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.attachments SET state = 'failed'\n             WHERE id = $1 AND state = 'uploading'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d73b60b17a97fa47f61510e5a2dc3ad2aaeff592f6087fe5b3b97e9ca183fe19"
+}

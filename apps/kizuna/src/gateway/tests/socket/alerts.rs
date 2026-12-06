@@ -30,6 +30,7 @@ async fn a_mention_alerts_unless_do_not_disturb() {
                     text: format!("{} {text}", user_token(ada_id.as_bytes())),
                 }),
                 reply_to_id: Vec::new(),
+                attachment_ids: Vec::new(),
             }
             .encode_to_vec(),
         )

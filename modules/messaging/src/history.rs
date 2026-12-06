@@ -166,7 +166,7 @@ impl Messaging {
             Row,
             r#"SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
                       body_nonce, body_format, mention_user_ids, mention_role_ids,
-                      mention_everyone, mention_here,
+                      mention_everyone, mention_here, attachment_ids,
                       (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!",
                       messaging.reaction_emojis(reaction_summary) AS "reaction_emojis!",
                       messaging.reaction_counts(reaction_summary) AS "reaction_counts!"
@@ -196,7 +196,7 @@ impl Messaging {
             Row,
             r#"SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
                       body_nonce, body_format, mention_user_ids, mention_role_ids,
-                      mention_everyone, mention_here,
+                      mention_everyone, mention_here, attachment_ids,
                       (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!",
                       messaging.reaction_emojis(reaction_summary) AS "reaction_emojis!",
                       messaging.reaction_counts(reaction_summary) AS "reaction_counts!"
@@ -235,6 +235,7 @@ impl Messaging {
                       m.mention_role_ids AS "mention_role_ids!",
                       m.mention_everyone AS "mention_everyone!",
                       m.mention_here AS "mention_here!",
+                      m.attachment_ids AS "attachment_ids!",
                       (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms!",
                       messaging.reaction_emojis(m.reaction_summary) AS "reaction_emojis!",
                       messaging.reaction_counts(m.reaction_summary) AS "reaction_counts!"

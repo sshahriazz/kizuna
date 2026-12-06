@@ -16,13 +16,16 @@
 //!   `NO_SUCH_MESSAGE` and nothing is written). Its mentions are those
 //!   the sender may ping ([`super::mentions`]), stored with it, and the
 //!   people it mentions or replies to are told in the inbox (13.1,
-//!   [`super::inbox`]) in the same transaction.
+//!   [`super::inbox`]) in the same transaction. Its files (11.1) go on
+//!   it first, all or nothing ([`super::files`]); with files, its words
+//!   may be left out.
 //! - **After the commit** the caller replies and delivers it ([`Posted`]):
 //!   a reply goes out with its original opened (`MessagePosted.quoted`),
 //!   read in the send's own statement, so subscribers show the quote
 //!   without asking.
 
 use kizuna_contract_authz::ChannelPermission;
+use kizuna_contract_media as media;
 use kizuna_contract_messaging::{self as contract, Message as _};
 use kizuna_module_access::Question;
 use kizuna_module_conversation::Place;
@@ -91,6 +94,8 @@ pub(super) enum Content {
         reply_to: Option<Uuid>,
         /// Whom it may ping, checked.
         mentions: Mentions,
+        /// Its files (11.1), attached in this transaction.
+        attachments: Vec<Uuid>,
     },
     System(contract::SystemEvent),
 }
@@ -186,11 +191,12 @@ pub(super) async fn write(
     content: Content,
 ) -> Result<Written, Error> {
     let key = keys.settle(&mut *conn, key).await.map_err(key_error)?;
-    let (kind, reply_to, mentions, plain) = match &content {
+    let (kind, reply_to, mentions, attachments, plain) = match &content {
         Content::Body {
             body,
             reply_to,
             mentions,
+            attachments,
         } => (
             if reply_to.is_some() {
                 Kind::Reply
@@ -199,9 +205,16 @@ pub(super) async fn write(
             },
             *reply_to,
             mentions.clone(),
+            attachments.as_slice(),
             body.encode_to_vec(),
         ),
-        Content::System(e) => (Kind::System, None, Mentions::default(), e.encode_to_vec()),
+        Content::System(e) => (
+            Kind::System,
+            None,
+            Mentions::default(),
+            &[][..],
+            e.encode_to_vec(),
+        ),
     };
     let sealed = key
         .seal(&plain, &body_aad(channel, id, author, kind, key.id()))
@@ -216,6 +229,7 @@ pub(super) async fn write(
             kind,
             reply_to,
             mentions,
+            attachments,
             key_id: key.id(),
             body_ct: &sealed.ciphertext,
             body_nonce: &sealed.nonce,
@@ -291,8 +305,18 @@ impl Workspaces {
         }
         let channel =
             Uuid::from_slice(&asked.channel_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
-        let text = contract::body(asked.body.as_ref().map_or("", |b| b.text.as_str()))
-            .map_err(|why| Error::Invalid(why.into()))?;
+        let raw = asked.body.as_ref().map_or("", |b| b.text.as_str());
+        let attachments = super::files::ids(
+            &asked.attachment_ids,
+            media::ATTACHMENTS_MAX,
+            media::TOO_MANY_ATTACHMENTS,
+        )?;
+        // With files, the words may be left out.
+        let text = if attachments.is_empty() || !raw.trim().is_empty() {
+            contract::body(raw).map_err(|why| Error::Invalid(why.into()))?
+        } else {
+            String::new()
+        };
         let reply_to = reply_to(&asked.reply_to_id)?;
         // Counted before anything is read: too many is refused alike.
         contract::mentions(&text).map_err(|why| Error::Invalid(why.into()))?;
@@ -343,6 +367,8 @@ impl Workspaces {
             drop(tx);
             return self.sent_before(sent).await;
         }
+        // Its files first: none that isn't ready sends anything.
+        super::files::attach(&mut tx, &attachments, principal, channel, id).await?;
         let mut written = write(
             keys,
             &mut tx,
@@ -353,6 +379,7 @@ impl Workspaces {
                 body: contract::Body { text },
                 reply_to,
                 mentions,
+                attachments: attachments.clone(),
             },
         )
         .await?;
@@ -378,6 +405,11 @@ impl Workspaces {
         let quoted = self.quote(written.quoted.take()).await;
         let mut posted = published(written);
         posted.quoted = quoted;
+        posted.message.attachments = self.shown_files(&attachments).await.unwrap_or_else(|e| {
+            // Sent: its files show when it is read again.
+            tracing::warn!(error = %e, "a sent message's files couldn't be shown");
+            Vec::new()
+        });
         posted.mentioned = mentioned
             .iter()
             .map(|(p, s)| (*p, super::unread::stored_to_contract(s)))
@@ -440,6 +472,7 @@ pub(super) fn published(w: Written) -> Posted {
             body,
             reply_to,
             mentions,
+            ..
         } => (
             if reply_to.is_some() {
                 contract::MessageKind::Reply

@@ -56,6 +56,7 @@ async fn a_subscriber_hears_a_reply_with_its_quote() {
                 channel_id: general.clone(),
                 body: Some(messaging::Body { text: text.into() }),
                 reply_to_id,
+                attachment_ids: Vec::new(),
             }
             .encode_to_vec(),
         )

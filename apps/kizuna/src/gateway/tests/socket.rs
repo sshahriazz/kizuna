@@ -5,6 +5,7 @@ mod admin;
 mod alerts;
 mod basics;
 mod dms;
+mod files;
 mod in_flight;
 mod inbox;
 mod mentions;
@@ -177,6 +178,7 @@ impl DbNode {
         kizuna_module_crypto::migrate(&pool).await.unwrap();
         kizuna_module_messaging::migrate(&pool).await.unwrap();
         kizuna_module_readstate::migrate(&pool).await.unwrap();
+        kizuna_module_media::migrate(&pool).await.unwrap();
         kizuna_module_infra::migrate(&pool).await.unwrap();
         let identity = kizuna_module_identity::Identity::new(
             pool.clone(),
@@ -233,7 +235,12 @@ impl DbNode {
                 std::sync::Arc::new(kizuna_module_crypto::testing::FakeKek::new()),
                 kizuna_module_crypto::KeyCacheConfig::default(),
             )
-        }));
+        }))
+        .with_files(Some(crate::workspaces::Files::new(
+            kizuna_module_media::Blobs::in_memory(),
+            std::sync::Arc::new(kizuna_module_media::scan::NoScanner),
+            4,
+        )));
         if let Some((beat, idle)) = timing {
             state.gateway = Gateway::new(policy("0.1.0"), &config())
                 .with_timing(Duration::from_millis(beat), Duration::from_millis(idle));

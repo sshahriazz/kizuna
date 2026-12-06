@@ -44,6 +44,7 @@ async fn send(w: &Workspaces, who: Uuid, channel: Uuid, text: &str) {
             channel_id: bytes(channel),
             body: Some(contract::Body { text: text.into() }),
             reply_to_id: Vec::new(),
+            attachment_ids: Vec::new(),
         },
     )
     .await

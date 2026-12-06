@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.attachments\n             SET state = $2, object_key = $3, content_type = $4, sha256 = $5,\n                 width = $6, height = $7\n             WHERE id = $1 AND state = 'uploading'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21eb3b60926ce55a92a39f6ff65a55cca29c4a50999c505d48208b0f9684e4d6"
+}

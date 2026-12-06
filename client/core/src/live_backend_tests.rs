@@ -1338,6 +1338,7 @@ fn messages_are_read_from_the_wire() {
                 text: "hello\nthere".into()
             }),
             reply_to_id: Vec::new(),
+            attachment_ids: Vec::new(),
         }
     );
     let sent = messaging::MessageSent {

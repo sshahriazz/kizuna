@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media.download_grants\n               (token_sha256, principal_id, attachment_ids, expires_at)\n             VALUES ($1, $2, $3, now() + $4::bigint * interval '1 second')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "acb9774848cddffaf93e4329a13770b0bc7dce7fe309f0bd741dfd8131053925"
+}

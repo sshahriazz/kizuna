@@ -12,11 +12,13 @@
 //!   in its place. So does one that fails to open or decode, which also
 //!   means the row was altered or is broken: that is logged as an error,
 //!   and the rest is unaffected.
+//! - **Files** (11.1): a page's files are read in one query and their
+//!   names opened in the same key load ([`super::files::shown`]).
 //! - **Quotes** ([`Workspaces::open_with_quoted`]): the originals a page's
 //!   replies quote that aren't in it are read by `(channel, id)` in one
 //!   statement and opened with the page, in the same key load.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use kizuna_contract_messaging::{self as contract, Message as _};
 use kizuna_module_crypto::DataKey;
@@ -121,18 +123,41 @@ impl Workspaces {
             .keys
             .as_ref()
             .ok_or_else(|| Error::Down(CANT_READ_NOW, "no [openbao] transit_key".into()))?;
+        // Their files (11.1), read together; their names open in the same
+        // key load as the bodies.
+        let file_ids: Vec<Uuid> = stored
+            .iter()
+            .flat_map(|m| m.attachments.iter().copied())
+            .collect();
+        let files = if file_ids.is_empty() {
+            Vec::new()
+        } else {
+            self.media.get(&file_ids).await.map_err(unavailable)?
+        };
         let mut ids: Vec<Uuid> = stored.iter().map(|m| m.key_id).collect();
+        ids.extend(files.iter().map(|f| f.key_id));
         ids.sort_unstable();
         ids.dedup();
         let keys = vault.load(&ids).await.map_err(|e| match e {
             kizuna_module_crypto::Error::Kek(why) => Error::Down(CANT_READ_NOW, why),
             other => unavailable(other),
         })?;
+        let files: HashMap<Uuid, contract::Attachment> = files
+            .iter()
+            .map(|f| (f.id, super::files::shown(f, keys.get(&f.key_id))))
+            .collect();
         Ok(stored
             .into_iter()
             .map(|m| {
+                let attachments: Vec<contract::Attachment> = m
+                    .attachments
+                    .iter()
+                    .filter_map(|id| files.get(id).cloned())
+                    .collect();
                 let key = keys.get(&m.key_id);
-                opened(m, key)
+                let mut out = opened(m, key);
+                out.attachments = attachments;
+                out
             })
             .collect())
     }
@@ -175,6 +200,7 @@ mod tests {
             },
             reply_to,
             mentions: kizuna_module_messaging::Mentions::default(),
+            attachments: Vec::new(),
             key_id: Uuid::nil(),
             body_ct: Vec::new(),
             body_nonce: Vec::new(),

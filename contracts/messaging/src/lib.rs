@@ -14,7 +14,7 @@ mod generated {
 }
 
 pub use generated::{
-    AddReaction, Body, ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHeadAdvanced,
+    AddReaction, Attachment, Body, ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHeadAdvanced,
     FetchChannelDeltas, FetchHistory, FetchReactions, History, Joined, Latest,
     Message as ChatMessage, MessageKind, MessagePosted, MessageSent, Reacted, ReactionChanged,
     ReactionCount, Reactors, RemoveReaction, SendMessage, SubscribeChannels, Subscribed,
@@ -204,6 +204,7 @@ mod tests {
             channel_id: vec![7; 16],
             body: Some(Body { text: "hi".into() }),
             reply_to_id: vec![9; 16],
+            attachment_ids: vec![vec![3; 16]],
         };
         assert_eq!(
             SendMessage::decode(sent.encode_to_vec().as_slice()).unwrap(),

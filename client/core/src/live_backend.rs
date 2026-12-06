@@ -714,6 +714,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
                 channel_id: uuid_bytes(channel).unwrap_or_default(),
                 body: Some(messaging::Body { text: text.clone() }),
                 reply_to_id: Vec::new(),
+                attachment_ids: Vec::new(),
             }
             .encode_to_vec(),
         ),

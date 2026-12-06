@@ -818,7 +818,7 @@ COMMIT;
 - **Duplicates.** A retry after a crash, or two concurrent sends with the same key, insert nothing: the second `INSERT … ON CONFLICT` waits for the first transaction and then does nothing. The stored result is read in a **new statement** (under READ COMMITTED a new statement sees the winner's commit; the same statement would not):
   `SELECT m.id, m.seq FROM infra.idempotency i JOIN messaging.messages m ON (m.channel_id, m.id) = (i.channel_id, i.message_id) WHERE i.principal_id = $1 AND i.key = $2 AND i.command = 'message.send'`. A key reused for a different command is rejected. The in-memory LRU of recent keys is only a shortcut; Postgres is the check.
 - **`seq` comes from the head row.** `SET last_seq = last_seq + 1 … RETURNING` takes the row lock, so concurrent sends to one channel are totally ordered on any number of nodes, with no lease, fencing or routing. The lock caps one channel at a few hundred sends per second (estimate), far above chat rates.
-- **`attachments.message_id` is set here**, in the send transaction, not by a consumer, so the orphan sweep (§10.3) can never delete a sent file.
+- **`attachments.message_id` is set here**, in the send transaction, not by a consumer, so the orphan sweep (§10.3) can never delete a sent file. (Built in 11.1: `Attachments::attach_in` runs before the message insert; any file that isn't the sender's, `ready`, in the channel and unsent rolls the send back with `NOT_READY`.)
 - **The outbox row commits with the message** (§5.12); realtime fan-out on this node happens after `COMMIT` returns, then the client gets its ack.
 - **First message of an author in a workspace.** Before `BEGIN`, the node looks for the author's committed active key (KeyCache, else one query on its own connection) and unwraps it; if there is none it generates a DEK and wraps it with one Transit call, so OpenBao is never called while a transaction holds a connection. Inside the send transaction it only inserts the new key into `crypto.data_keys` (`ON CONFLICT DO NOTHING RETURNING id`, §5.9). If that returns no row, another node won the race: the node re-reads the winner's row in a new statement (READ COMMITTED sees the winner's commit; the code refuses to create keys under any other isolation level) and seals with it. No rollback and retry.
 - Several messages for one channel can be written in one transaction (e.g. an import) with `unnest` and `last_seq + n`; the normal path is one message per transaction.
@@ -922,29 +922,32 @@ CREATE INDEX notifications_unread ON readstate.notifications (principal_id, chan
 
 ### 5.7 Media
 
+Slice 11.1 (built; `modules/media`, migration `0001_media.sql`). Files go up **through the server**, not to a presigned URL (owner's decision, 2026-12-06): plaintext is never stored, storage sees a third of the traffic, and it tests without SeaweedFS.
+
 ```sql
 CREATE SCHEMA media;
 
 CREATE TABLE media.attachments (
-  id                  uuid   PRIMARY KEY,
-  workspace_id        uuid  ,
-  channel_id          uuid  ,
-  message_id          uuid  ,                   -- set by the send transaction (§5.5); NULL until then
+  id                  uuid   PRIMARY KEY,       -- UUIDv7
+  workspace_id        uuid,                     -- none: a DM
+  channel_id          uuid   NOT NULL,
+  message_id          uuid,                     -- set by the send transaction (§5.5); NULL until then
   uploader_id         uuid   NOT NULL,
   state               text NOT NULL CHECK (state IN
                         ('uploading','scanning','ready','quarantined','failed','deleted')),
-  quarantine_key      text,                     -- object in the quarantine bucket (raw upload)
-  object_key          text UNIQUE,              -- final object: random, never user-controlled
-  key_id              uuid   NOT NULL,          -- DEK (workspace, uploader)
-  filename_ct         bytea  NOT NULL,
-  filename_nonce      bytea  NOT NULL,
-  content_type        text   NOT NULL,          -- sniffed, not trusted from client
+  object_key          text UNIQUE,              -- random (files/<128 bits hex)), never user-controlled; NULL once deleted bytes are gone
+  key_id              uuid   NOT NULL,          -- the uploader's DEK: (workspace, uploader), or personal in a DM
+  filename_ct         bytea  NOT NULL,          -- AAD: tag ‖ attachment ‖ uploader ‖ key
+  filename_nonce      bytea  NOT NULL CHECK (octet_length(filename_nonce) = 12),
+  content_type        text,                     -- sniffed from its bytes when stored, never the client's
   size_bytes          bigint NOT NULL CHECK (size_bytes BETWEEN 0 AND 104857600),
-  sha256              bytea,
+  sha256              bytea,                    -- of the plaintext
   width               integer,
   height              integer,
-  duration_ms         integer,
-  preview_object_key  text,
+  duration_ms         integer,                  -- 11.2
+  preview_object_key  text,                     -- 11.2
+  upload_token_sha256 bytea,                    -- the one-time upload token's hash; NULL once claimed
+  upload_expires_at   timestamptz NOT NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
   deleted_at          timestamptz
 );
@@ -952,6 +955,17 @@ CREATE INDEX attachments_by_channel  ON media.attachments (channel_id, id DESC) 
 CREATE INDEX attachments_by_uploader ON media.attachments (uploader_id, id);
 CREATE INDEX attachments_orphans     ON media.attachments (created_at) WHERE message_id IS NULL;
 
+-- media.authorize_downloads: a token (kept as its hash) for the files a
+-- person could see when they asked; any node serves the download.
+CREATE TABLE media.download_grants (
+  token_sha256    bytea  PRIMARY KEY CHECK (octet_length(token_sha256) = 32),
+  principal_id    uuid   NOT NULL,
+  attachment_ids  uuid[] NOT NULL,
+  expires_at      timestamptz NOT NULL
+);
+CREATE INDEX download_grants_expiry ON media.download_grants (expires_at);
+
+-- Later (link previews, 11.3):
 CREATE TABLE media.unfurls (                    -- shared link-preview cache
   url_hash     bytea PRIMARY KEY,               -- SHA-256(normalised URL)
   url          text  NOT NULL,
@@ -963,10 +977,12 @@ CREATE TABLE media.unfurls (                    -- shared link-preview cache
 );
 ```
 
-**File encryption flow.**
-1. The client uploads to a *quarantine* bucket through a short-lived presigned URL.
-2. A `media` job scans the file, sniffs its type, then **encrypts it with the DEK** (chunked AEAD: 64 KiB segments, each with its own nonce) into the final bucket, and deletes the quarantine object.
-3. Downloads stream through the media service, which checks permissions, decrypts and streams the file, authorised by a short-lived signed token scoped to one attachment.
+**File flow (11.1).**
+1. `media.begin_upload` (needs `post`): the row, `uploading`, with its name sealed and a one-time upload token (15 min) kept as its hash.
+2. The client POSTs the bytes to `/v1/media/uploads/{id}` with the token. The token is claimed once (any node can take it: it's on the row). At most a few uploads stream at once per node (more are `busy`). As the bytes stream, they are cut into **64 KiB chunks**; the first chunk's magic bytes give the real type (**programs refused**: PE, ELF, Mach-O, `#!` scripts, WebAssembly), every chunk is hashed (SHA-256), shown to the **scanner port** (no-op until a ClamAV adapter), and **sealed with the uploader's DEK** (AES-256-GCM; AAD = tag ‖ attachment ‖ key ‖ chunk index ‖ last flag, so chunks can't be swapped, reordered, moved or cut off), stored as `nonce ‖ ciphertext+tag`. Up to 5 MiB goes up in one PUT, more as a multipart upload (5 MiB parts, two in flight). More or fewer bytes than begun with, or any failure, stores nothing and marks it `failed`. Clean: `ready`; infected: `quarantined` (kept, never served).
+3. The send transaction puts the sender's own `ready` files of that channel on the message (`message_id`; `messaging.messages.attachment_ids` keeps their order), all or nothing (§5.5).
+4. `media.authorize_downloads` grants a token (10 min) for the files the person may see now: sent ones in a channel they can see, and their own unsent ones. `GET /v1/media/files/{id}?token=` streams the frames from the bucket and opens each in place; a frame that doesn't open ends the stream. Only image, video and audio types the app shows are served inline; everything else is `application/octet-stream` as an attachment, always with `nosniff`, a sandboxing CSP and `no-store`.
+5. **Sweep** (`media.sweep`, hourly, every node, `SKIP LOCKED`): files unsent a day after they were begun are marked `deleted` first (so a send can't take one mid-sweep), then their bytes go; a deleted row keeps its `object_key` until the delete succeeds, so a failed one is retried. Expired grants go too. Cancel (`media.cancel_upload`, the uploader's unsent file) does the same at once.
 
 Because no file ever sits at rest in plaintext, crypto-shredding covers files too.
 
@@ -1560,7 +1576,7 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 |---|---|---|
 | Head consistency | for channels active in the last 24 h: `channel_heads.last_seq = max(channel_events.seq)`, `last_message_seq = max(messages.seq)`, `message_count` = live messages | alert + repair job |
 | Reaction summaries | recompute a 1 % sample from `reactions` | fix + metric |
-| Orphan attachments | `message_id IS NULL` and older than 24 h (safe: the send transaction sets `message_id`, §5.5) | delete object + row |
+| Orphan attachments | `message_id IS NULL` and older than 24 h (safe: the send transaction sets `message_id`, §5.5) | mark `deleted`, then delete the object; the row stays (`object_key` cleared once the object is gone) — built in 11.1 (`media.sweep`, §5.7) |
 | Cross-context references | e.g. members whose principal is `erased`, channel access for deleted channels, grants or access for **deleted roles** | repair in a transaction + metric (should be zero: cleanup runs in the deleting transaction, §5.3) |
 | **SpiceDB reconcile** (`authz_reconcile`) | per workspace, the relationships Postgres implies = `ReadRelationships` from SpiceDB; aggregates with `applied_seq < last_seq` are skipped (still in flight) | `TOUCH` the missing, `DELETE` the extra, record the count in `authz_sync_state.last_reconcile_fixed`; alert if > 0 |
 | Authz relay lag (continuous) | no `authz_heads` row with `applied_seq < last_seq` for more than 1 min | alert (grants are delayed; revocations already applied locally) |

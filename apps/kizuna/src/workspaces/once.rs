@@ -282,6 +282,7 @@ mod tests {
             channel_id: channel.as_bytes().to_vec(),
             body: Some(messaging::Body { text: text.into() }),
             reply_to_id: Vec::new(),
+            attachment_ids: Vec::new(),
         }
     }
 

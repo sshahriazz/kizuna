@@ -33,6 +33,7 @@ async fn say(w: &Workspaces, who: Uuid, channel: &[u8], text: &str) -> super::su
             channel_id: channel.to_vec(),
             body: Some(messaging::Body { text: text.into() }),
             reply_to_id: Vec::new(),
+            attachment_ids: Vec::new(),
         },
     )
     .await
@@ -160,6 +161,7 @@ async fn a_dm_is_two_peoples_and_opens_once() {
                     text: "me too".into(),
                 }),
                 reply_to_id: Vec::new(),
+                attachment_ids: Vec::new(),
             },
         )
         .await;

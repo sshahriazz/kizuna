@@ -34,7 +34,7 @@ impl Messaging {
             r#"WITH target AS (
                  SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
                         body_nonce, body_format, mention_user_ids, mention_role_ids,
-                        mention_everyone, mention_here,
+                        mention_everyone, mention_here, attachment_ids,
                         (extract(epoch FROM created_at) * 1000)::bigint AS created_ms
                  FROM messaging.messages
                  WHERE channel_id = $1 AND id = $11
@@ -59,8 +59,9 @@ impl Messaging {
                  INSERT INTO messaging.messages
                    (channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
                     body_nonce, body_format, mention_user_ids, mention_role_ids,
-                    mention_everyone, mention_here)
-                 SELECT $1, $3, head.last_seq, $4, $5, $11, $6, $7, $8, $9, $12, $13, $14, $15
+                    mention_everyone, mention_here, attachment_ids)
+                 SELECT $1, $3, head.last_seq, $4, $5, $11, $6, $7, $8, $9, $12, $13, $14, $15,
+                        $16
                  FROM head
                  RETURNING seq
                ), ev AS (
@@ -78,6 +79,7 @@ impl Messaging {
                       t.mention_role_ids AS "q_mention_role_ids?",
                       t.mention_everyone AS "q_mention_everyone?",
                       t.mention_here AS "q_mention_here?",
+                      t.attachment_ids AS "q_attachment_ids?",
                       t.created_ms AS "q_created_ms?"
                FROM head JOIN msg ON msg.seq = head.last_seq
                LEFT JOIN target t ON true"#,
@@ -95,7 +97,8 @@ impl Messaging {
             &m.users,
             &m.roles,
             m.everyone,
-            m.here
+            m.here,
+            new.attachments
         )
         .fetch_optional(&mut *conn)
         .await?
@@ -118,6 +121,7 @@ impl Messaging {
                 mention_role_ids: row.q_mention_role_ids.unwrap_or_default(),
                 mention_everyone: row.q_mention_everyone.unwrap_or_default(),
                 mention_here: row.q_mention_here.unwrap_or_default(),
+                attachment_ids: row.q_attachment_ids.unwrap_or_default(),
                 created_ms: row.q_created_ms.unwrap_or_default(),
                 // A quote shows the words, not the reactions.
                 reaction_emojis: Vec::new(),

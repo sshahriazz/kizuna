@@ -66,6 +66,7 @@ pub async fn post(pool: &PgPool, channel: Uuid, workspace: Uuid, body: &[u8]) ->
             kind: Kind::Default,
             reply_to: None,
             mentions: Mentions::default(),
+            attachments: &[],
             key_id: Uuid::now_v7(),
             body_ct: &body,
             body_nonce: &[0; 12],

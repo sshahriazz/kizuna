@@ -41,6 +41,7 @@ use kizuna_module_crypto::Keys;
 use kizuna_module_directory::{Directory, NewWorkspace};
 use kizuna_module_identity::Identity;
 use kizuna_module_infra::Idempotency;
+use kizuna_module_media::Attachments;
 use kizuna_module_messaging::Messaging;
 use kizuna_module_readstate::ReadStates;
 use sqlx::PgPool;
@@ -50,6 +51,7 @@ mod alerts;
 mod channels;
 mod deltas;
 mod dms;
+mod files;
 mod history;
 mod inbox;
 mod invites;
@@ -63,9 +65,11 @@ mod profiles;
 mod reactions;
 mod send;
 mod sessions;
+mod transfer;
 mod unread;
 
 pub use alerts::alert_of;
+pub use files::Files;
 pub use invites::Joined;
 #[cfg(test)]
 pub use once::KEY_REUSED;
@@ -167,6 +171,10 @@ pub struct Workspaces {
     readstate: ReadStates,
     /// Commands' idempotency keys ([`once`]).
     idempotency: Idempotency,
+    /// Files' rows ([`files`]).
+    media: Attachments,
+    /// Where files' bytes go; `None`: uploads refused ([`Workspaces::with_files`]).
+    files: Option<Files>,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
     config: DirectoryConfig,
@@ -181,6 +189,8 @@ impl Workspaces {
             messaging: Messaging::new(pool.clone()),
             readstate: ReadStates::new(pool.clone()),
             idempotency: Idempotency::new(pool.clone()),
+            media: Attachments::new(pool.clone()),
+            files: None,
             keys: None,
             places: messages::Places::default(),
             pool,
@@ -194,6 +204,12 @@ impl Workspaces {
     #[must_use]
     pub fn with_keys(self, keys: Option<Keys>) -> Self {
         Self { keys, ..self }
+    }
+
+    /// The same, keeping files in `files` (none: uploads are refused).
+    #[must_use]
+    pub fn with_files(self, files: Option<Files>) -> Self {
+        Self { files, ..self }
     }
 
     /// The reconcile's view of directory and conversation.
@@ -496,6 +512,7 @@ mod tests {
             kizuna_module_crypto::migrate(&pool).await.unwrap();
             kizuna_module_messaging::migrate(&pool).await.unwrap();
             kizuna_module_readstate::migrate(&pool).await.unwrap();
+            kizuna_module_media::migrate(&pool).await.unwrap();
             kizuna_module_infra::migrate(&pool).await.unwrap();
             Some(Self {
                 admin,

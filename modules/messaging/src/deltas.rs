@@ -129,6 +129,7 @@ impl Messaging {
                           m.mention_role_ids AS "mention_role_ids?",
                           m.mention_everyone AS "mention_everyone?",
                           m.mention_here AS "mention_here?",
+                          m.attachment_ids AS "attachment_ids?",
                           (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms?",
                           messaging.reaction_emojis(m.reaction_summary) AS "reaction_emojis?",
                           messaging.reaction_counts(m.reaction_summary) AS "reaction_counts?"
@@ -184,6 +185,7 @@ impl Messaging {
                         mention_role_ids: r.mention_role_ids.unwrap_or_default(),
                         mention_everyone: r.mention_everyone.unwrap_or_default(),
                         mention_here: r.mention_here.unwrap_or_default(),
+                        attachment_ids: r.attachment_ids.unwrap_or_default(),
                         created_ms,
                         reaction_emojis: r.reaction_emojis.unwrap_or_default(),
                         reaction_counts: r.reaction_counts.unwrap_or_default(),
@@ -274,6 +276,7 @@ mod tests {
                 mention_role_ids: Vec::new(),
                 mention_everyone: false,
                 mention_here: false,
+                attachment_ids: Vec::new(),
                 created_ms: 0,
                 reaction_emojis: Vec::new(),
                 reaction_counts: Vec::new(),

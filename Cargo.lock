@@ -4060,6 +4060,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-contract-media"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kizuna-contract-messaging"
 version = "0.1.0"
 dependencies = [
@@ -4343,6 +4354,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-module-media"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "bytes",
+ "futures-util",
+ "imagesize",
+ "object_store",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "kizuna-module-messaging"
 version = "0.1.0"
 dependencies = [
@@ -4387,6 +4412,7 @@ dependencies = [
  "async-nats",
  "aws-lc-rs",
  "axum",
+ "bytes",
  "clap",
  "futures-util",
  "governor",
@@ -4399,6 +4425,7 @@ dependencies = [
  "kizuna-contract-envelope",
  "kizuna-contract-health",
  "kizuna-contract-identity",
+ "kizuna-contract-media",
  "kizuna-contract-messaging",
  "kizuna-contract-readstate",
  "kizuna-health",
@@ -4409,6 +4436,7 @@ dependencies = [
  "kizuna-module-directory",
  "kizuna-module-identity",
  "kizuna-module-infra",
+ "kizuna-module-media",
  "kizuna-module-messaging",
  "kizuna-module-readstate",
  "kizuna-notices",

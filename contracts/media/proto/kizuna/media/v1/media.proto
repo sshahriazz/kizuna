@@ -1,0 +1,92 @@
+// Attachments (slice 11.1; docs/02 §9.13, docs/03 §5.7): files on
+// messages. A file goes up **through the server**: begin (a command), then
+// one HTTP POST of its bytes with the upload token; the server checks it
+// as it streams (its real type from its first bytes, executables refused,
+// the size), encrypts it in chunks and stores it once. It is attached by
+// sending a message with its id (SendMessage.attachment_ids), and read
+// with a short-lived download token.
+//
+// | Command.type              | Payload            | Reply ok      | Needs                   |
+// |---------------------------|--------------------|---------------|-------------------------|
+// | media.begin_upload        | BeginUpload        | UploadBegun   | post in the channel     |
+// | media.cancel_upload       | CancelUpload       | Attachment    | the uploader, unsent    |
+// | media.authorize_downloads | AuthorizeDownloads | DownloadLinks | see the channel         |
+//
+// | Endpoint                          | Body                  | Answer                               |
+// |-----------------------------------|-----------------------|--------------------------------------|
+// | POST UPLOAD_PATH (Bearer upload)  | the file's bytes      | 200 Attachment (protobuf), or an     |
+// |                                   |                       | error status with MediaError (JSON)  |
+// | GET DOWNLOAD_PATH?token=…         |                       | 200 the file, decrypted              |
+//
+// Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.media.v1;
+
+enum AttachmentState {
+  ATTACHMENT_STATE_UNSPECIFIED = 0;
+  // Begun: waiting for its bytes.
+  ATTACHMENT_STATE_UPLOADING = 1;
+  // Stored and checked: it can be sent.
+  ATTACHMENT_STATE_READY = 2;
+  // Refused by a check or a scanner; never served.
+  ATTACHMENT_STATE_QUARANTINED = 3;
+  // Its upload broke off or failed; begin again.
+  ATTACHMENT_STATE_FAILED = 4;
+  // Cancelled (or swept, unsent after a day).
+  ATTACHMENT_STATE_DELETED = 5;
+}
+
+message Attachment {
+  bytes id = 1;
+  bytes channel_id = 2;
+  AttachmentState state = 3;
+  string filename = 4;
+  // Sniffed from its bytes, not taken from the app.
+  string content_type = 5;
+  uint64 size_bytes = 6;
+  // An image's, when known.
+  uint32 width = 7;
+  uint32 height = 8;
+}
+
+message BeginUpload {
+  bytes channel_id = 1;
+  // As the person named it (at most FILENAME_MAX characters).
+  string filename = 2;
+  // Its size; the upload must be exactly this (at most SIZE_MAX).
+  uint64 size_bytes = 3;
+}
+
+message UploadBegun {
+  bytes attachment_id = 1;
+  // POST the bytes here (UPLOAD_PATH with the id) ...
+  string upload_path = 2;
+  // ... with `Authorization: Bearer <upload_token>`. Good once, until
+  // expires_at_ms.
+  string upload_token = 3;
+  int64 expires_at_ms = 4;
+}
+
+message CancelUpload {
+  bytes attachment_id = 1;
+}
+
+message AuthorizeDownloads {
+  // At most DOWNLOADS_MAX.
+  repeated bytes attachment_ids = 1;
+}
+
+message DownloadLink {
+  bytes attachment_id = 1;
+  // GET this path (DOWNLOAD_PATH with the id and the token); good for any
+  // number of reads until expires_at_ms.
+  string path = 2;
+  int64 expires_at_ms = 3;
+}
+
+message DownloadLinks {
+  repeated DownloadLink links = 1;
+  // Not there, not ready, or not the person's to see (one answer for all).
+  repeated bytes refused = 2;
+}

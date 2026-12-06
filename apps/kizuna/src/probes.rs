@@ -190,6 +190,9 @@ impl Probe for Postgres {
             let readstate = kizuna_module_readstate::pending_migrations(&self.pool)
                 .await
                 .map_err(reason)?;
+            let media = kizuna_module_media::pending_migrations(&self.pool)
+                .await
+                .map_err(reason)?;
             let pending = identity.len()
                 + access.len()
                 + directory.len()
@@ -197,12 +200,13 @@ impl Probe for Postgres {
                 + crypto.len()
                 + messaging.len()
                 + infra.len()
-                + readstate.len();
+                + readstate.len()
+                + media.len();
             if pending == 0 {
                 Ok(detail)
             } else {
                 Err(format!(
-                    "{detail}: {pending} migration(s) pending (identity {identity:?}, access {access:?}, directory {directory:?}, conversation {conversation:?}, crypto {crypto:?}, messaging {messaging:?}, infra {infra:?}, readstate {readstate:?}); run `kizuna migrate`"
+                    "{detail}: {pending} migration(s) pending (identity {identity:?}, access {access:?}, directory {directory:?}, conversation {conversation:?}, crypto {crypto:?}, messaging {messaging:?}, infra {infra:?}, readstate {readstate:?}, media {media:?}); run `kizuna migrate`"
                 ))
             }
         })
@@ -607,20 +611,28 @@ pub struct S3 {
     bucket: String,
 }
 
+/// The `[s3]` bucket as an object store (the probe's, and files', 11.1).
+///
+/// # Errors
+/// The settings are invalid.
+pub(crate) fn s3_store(cfg: &kizuna_config::S3Config) -> Result<AmazonS3> {
+    AmazonS3Builder::new()
+        .with_endpoint(&cfg.endpoint)
+        .with_region(&cfg.region)
+        .with_bucket_name(&cfg.bucket)
+        .with_access_key_id(cfg.access_key.expose())
+        .with_secret_access_key(cfg.secret_key.expose())
+        .with_virtual_hosted_style_request(false)
+        // Plain HTTP only where the endpoint says so (the private network
+        // inside a deployment); prod config refuses it to remote hosts.
+        .with_allow_http(cfg.endpoint.starts_with("http://"))
+        .build()
+        .context("invalid [s3] settings")
+}
+
 impl S3 {
     fn new(cfg: &kizuna_config::S3Config) -> Result<Self> {
-        let store = AmazonS3Builder::new()
-            .with_endpoint(&cfg.endpoint)
-            .with_region(&cfg.region)
-            .with_bucket_name(&cfg.bucket)
-            .with_access_key_id(cfg.access_key.expose())
-            .with_secret_access_key(cfg.secret_key.expose())
-            .with_virtual_hosted_style_request(false)
-            // Plain HTTP only where the endpoint says so (the private network
-            // inside a deployment); prod config refuses it to remote hosts.
-            .with_allow_http(cfg.endpoint.starts_with("http://"))
-            .build()
-            .context("invalid [s3] settings")?;
+        let store = s3_store(cfg)?;
         Ok(Self {
             store,
             bucket: cfg.bucket.clone(),

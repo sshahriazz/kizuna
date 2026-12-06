@@ -96,6 +96,22 @@ message Message {
   bool mention_here = 14;
   // Its reactions (7.3), in the order they first came; empty: none.
   repeated ReactionCount reactions = 15;
+  // Its files (11.1), in the order sent. Read one with
+  // media.authorize_downloads.
+  repeated Attachment attachments = 16;
+}
+
+// A file on a message (11.1): media's attachment as a message shows it.
+// One whose name can't be opened just now has an empty filename.
+message Attachment {
+  bytes id = 1;
+  string filename = 2;
+  // Sniffed from its bytes when stored, never the app's word.
+  string content_type = 3;
+  uint64 size_bytes = 4;
+  // An image's, when known.
+  uint32 width = 5;
+  uint32 height = 6;
 }
 
 // One emoji's reactions on a message.
@@ -128,6 +144,11 @@ message SendMessage {
   // that isn't in the channel is refused NOT_FOUND (NO_SUCH_MESSAGE) and
   // nothing is sent.
   bytes reply_to_id = 3;
+  // Files to send with it (11.1): the sender's own, ready (uploaded and
+  // checked), in this channel and not yet sent; at most ATTACHMENTS_MAX
+  // (the media contract's). Any that isn't is refused NOT_READY and
+  // nothing is sent. With files, the text may be empty.
+  repeated bytes attachment_ids = 4;
 }
 
 message MessageSent {

@@ -32,6 +32,7 @@ async fn say(
             channel_id: bytes(channel),
             body: Some(contract::Body { text: text.into() }),
             reply_to_id: reply_to,
+            attachment_ids: Vec::new(),
         },
     )
     .await

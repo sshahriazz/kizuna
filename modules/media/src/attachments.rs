@@ -1,0 +1,381 @@
+//! The attachments table (docs/03 §5.7): a row per file, from begun to
+//! stored to sent (or cancelled, failed, swept).
+//!
+//! - **States** move one way: `uploading` → `ready` or `quarantined`
+//!   ([`Attachments::stored`]) or `failed` ([`Attachments::failed`]);
+//!   anything unsent → `deleted` (cancel, or the sweep).
+//! - **Sent** is `message_id`, set in the send's own transaction
+//!   ([`Attachments::attach_in`]) only for the sender's own `ready` files in
+//!   that channel, not yet on a message; the app compares the count.
+//! - **The sweep** ([`Attachments::sweep`]) takes files unsent a day
+//!   after they were begun, whatever their state, marking them `deleted`
+//!   before their bytes go (so a send can't take one mid-sweep); a deleted
+//!   file keeps its `object_key` until [`Attachments::forget`] says its
+//!   bytes are gone, so a failed delete is tried again.
+
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+use crate::Error;
+
+/// Where a file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Uploading,
+    Ready,
+    Quarantined,
+    Failed,
+    Deleted,
+}
+
+impl State {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Uploading => "uploading",
+            Self::Ready => "ready",
+            Self::Quarantined => "quarantined",
+            Self::Failed => "failed",
+            Self::Deleted => "deleted",
+        }
+    }
+
+    fn parse(s: &str) -> Self {
+        match s {
+            "uploading" | "scanning" => Self::Uploading,
+            "ready" => Self::Ready,
+            "quarantined" => Self::Quarantined,
+            "failed" => Self::Failed,
+            _ => Self::Deleted,
+        }
+    }
+}
+
+/// A file begun ([`Attachments::begin`]); its name sealed by the app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct New {
+    pub id: Uuid,
+    pub workspace: Option<Uuid>,
+    pub channel: Uuid,
+    pub uploader: Uuid,
+    pub key_id: Uuid,
+    pub filename_ct: Vec<u8>,
+    pub filename_nonce: Vec<u8>,
+    pub size: i64,
+    /// The upload token's SHA-256 (the token itself is never stored).
+    pub upload_token_sha256: Vec<u8>,
+    /// How long the token is good for.
+    pub upload_secs: i64,
+}
+
+/// What storing a file learned ([`Attachments::stored`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub object_key: String,
+    pub content_type: String,
+    pub sha256: Vec<u8>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    /// `Ready`, or `Quarantined` when a scanner refused it.
+    pub state: State,
+}
+
+/// A file, as stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    pub id: Uuid,
+    pub workspace_id: Option<Uuid>,
+    pub channel_id: Uuid,
+    pub message_id: Option<Uuid>,
+    pub uploader_id: Uuid,
+    pub state: State,
+    pub object_key: Option<String>,
+    pub key_id: Uuid,
+    pub filename_ct: Vec<u8>,
+    pub filename_nonce: Vec<u8>,
+    pub content_type: Option<String>,
+    pub size_bytes: i64,
+    pub sha256: Option<Vec<u8>>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+}
+
+/// A row as the queries read it.
+struct Row {
+    id: Uuid,
+    workspace_id: Option<Uuid>,
+    channel_id: Uuid,
+    message_id: Option<Uuid>,
+    uploader_id: Uuid,
+    state: String,
+    object_key: Option<String>,
+    key_id: Uuid,
+    filename_ct: Vec<u8>,
+    filename_nonce: Vec<u8>,
+    content_type: Option<String>,
+    size_bytes: i64,
+    sha256: Option<Vec<u8>>,
+    width: Option<i32>,
+    height: Option<i32>,
+}
+
+impl From<Row> for Attachment {
+    fn from(r: Row) -> Self {
+        Self {
+            id: r.id,
+            workspace_id: r.workspace_id,
+            channel_id: r.channel_id,
+            message_id: r.message_id,
+            uploader_id: r.uploader_id,
+            state: State::parse(&r.state),
+            object_key: r.object_key,
+            key_id: r.key_id,
+            filename_ct: r.filename_ct,
+            filename_nonce: r.filename_nonce,
+            content_type: r.content_type,
+            size_bytes: r.size_bytes,
+            sha256: r.sha256,
+            width: r.width,
+            height: r.height,
+        }
+    }
+}
+
+/// A file for the sweep: its id and where its bytes are, if stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sweepable {
+    pub id: Uuid,
+    pub object_key: Option<String>,
+}
+
+/// The attachments store.
+#[derive(Debug, Clone)]
+pub struct Attachments {
+    pub(crate) pool: PgPool,
+}
+
+impl Attachments {
+    #[must_use]
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    /// Records a file begun (`uploading`), in the caller's transaction
+    /// (with its data key, if new).
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails (a size out of range included).
+    pub async fn begin(conn: &mut PgConnection, new: &New) -> Result<(), Error> {
+        sqlx::query!(
+            "INSERT INTO media.attachments
+               (id, workspace_id, channel_id, uploader_id, state, key_id,
+                filename_ct, filename_nonce, size_bytes, upload_token_sha256,
+                upload_expires_at)
+             VALUES ($1, $2, $3, $4, 'uploading', $5, $6, $7, $8, $9,
+                     now() + $10::bigint * interval '1 second')",
+            new.id,
+            new.workspace,
+            new.channel,
+            new.uploader,
+            new.key_id,
+            new.filename_ct,
+            new.filename_nonce,
+            new.size,
+            new.upload_token_sha256,
+            new.upload_secs,
+        )
+        .execute(&mut *conn)
+        .await?;
+        Ok(())
+    }
+
+    /// The files of `ids` that exist, in no order.
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn get(&self, ids: &[Uuid]) -> Result<Vec<Attachment>, Error> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query_as!(
+            Row,
+            "SELECT id, workspace_id, channel_id, message_id, uploader_id, state,
+                    object_key, key_id, filename_ct, filename_nonce, content_type,
+                    size_bytes, sha256, width, height
+             FROM media.attachments WHERE id = ANY($1)",
+            ids,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(Attachment::from).collect())
+    }
+
+    /// Takes `id`'s upload with its token (by hash): once, while it is
+    /// `uploading` and the token good. `None`: no such file, the wrong
+    /// token, taken already or expired (one answer for all).
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn claim_upload(
+        &self,
+        id: Uuid,
+        token_sha256: &[u8],
+    ) -> Result<Option<Attachment>, Error> {
+        Ok(sqlx::query_as!(
+            Row,
+            "UPDATE media.attachments SET upload_token_sha256 = NULL
+             WHERE id = $1 AND upload_token_sha256 = $2 AND state = 'uploading'
+               AND upload_expires_at > now()
+             RETURNING id, workspace_id, channel_id, message_id, uploader_id, state,
+                       object_key, key_id, filename_ct, filename_nonce, content_type,
+                       size_bytes, sha256, width, height",
+            id,
+            token_sha256,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .map(Attachment::from))
+    }
+
+    /// Records `id` stored, if it was still `uploading`.
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn stored(&self, id: Uuid, stored: &Stored) -> Result<bool, Error> {
+        let done = sqlx::query!(
+            "UPDATE media.attachments
+             SET state = $2, object_key = $3, content_type = $4, sha256 = $5,
+                 width = $6, height = $7
+             WHERE id = $1 AND state = 'uploading'",
+            id,
+            stored.state.as_str(),
+            stored.object_key,
+            stored.content_type,
+            stored.sha256,
+            stored.width,
+            stored.height,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Records `id`'s upload failed, if it was still `uploading`.
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn failed(&self, id: Uuid) -> Result<bool, Error> {
+        let done = sqlx::query!(
+            "UPDATE media.attachments SET state = 'failed'
+             WHERE id = $1 AND state = 'uploading'",
+            id,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Cancels `uploader`'s unsent file `id`: `deleted`, with where its
+    /// bytes were (to delete them), or `None` when it isn't theirs, was
+    /// sent or is gone.
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn cancel(&self, id: Uuid, uploader: Uuid) -> Result<Option<Sweepable>, Error> {
+        let row = sqlx::query!(
+            "UPDATE media.attachments SET state = 'deleted', deleted_at = now()
+             WHERE id = $1 AND uploader_id = $2 AND message_id IS NULL
+               AND state <> 'deleted'
+             RETURNING id, object_key",
+            id,
+            uploader,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|r| Sweepable {
+            id: r.id,
+            object_key: r.object_key,
+        }))
+    }
+
+    /// In the send's transaction: puts `uploader`'s `ready`, unsent files
+    /// `ids` in `channel` on `message`. The answer is how many were; fewer
+    /// than asked means some weren't theirs, ready or free (roll back).
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn attach_in(
+        conn: &mut PgConnection,
+        ids: &[Uuid],
+        uploader: Uuid,
+        channel: Uuid,
+        message: Uuid,
+    ) -> Result<usize, Error> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let done = sqlx::query!(
+            "UPDATE media.attachments SET message_id = $4
+             WHERE id = ANY($1) AND uploader_id = $2 AND channel_id = $3
+               AND state = 'ready' AND message_id IS NULL",
+            ids,
+            uploader,
+            channel,
+            message,
+        )
+        .execute(&mut *conn)
+        .await?;
+        Ok(usize::try_from(done.rows_affected()).unwrap_or(usize::MAX))
+    }
+
+    /// Sweeps up to `limit` files: unsent and begun more than `age_secs`
+    /// ago (now `deleted`, so no send can take them any more), and deleted
+    /// ones whose bytes are still to go (a delete that failed or was cut
+    /// off). The answer says where their bytes are; [`Self::forget`] them
+    /// once gone.
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn sweep(&self, age_secs: i64, limit: i64) -> Result<Vec<Sweepable>, Error> {
+        let rows = sqlx::query!(
+            "UPDATE media.attachments a
+             SET state = 'deleted', deleted_at = coalesce(a.deleted_at, now())
+             FROM (SELECT id FROM media.attachments
+                   WHERE message_id IS NULL
+                     AND created_at < now() - $1::bigint * interval '1 second'
+                     AND (state <> 'deleted' OR object_key IS NOT NULL)
+                   ORDER BY created_at LIMIT $2
+                   FOR UPDATE SKIP LOCKED) due
+             WHERE a.id = due.id
+             RETURNING a.id, a.object_key",
+            age_secs,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Sweepable {
+                id: r.id,
+                object_key: r.object_key,
+            })
+            .collect())
+    }
+
+    /// Records the bytes of deleted files `ids` gone.
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn forget(&self, ids: &[Uuid]) -> Result<(), Error> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        sqlx::query!(
+            "UPDATE media.attachments SET object_key = NULL
+             WHERE id = ANY($1) AND state = 'deleted'",
+            ids,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+}

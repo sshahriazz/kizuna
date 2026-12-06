@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 19] = [
+pub const CLASSES: [(&str, Class); 20] = [
     (
         "gateway.ping",
         Class {
@@ -231,6 +231,16 @@ pub const CLASSES: [(&str, Class); 19] = [
             burst: 3,
         },
     ),
+    // Files (slice 11.1): a drop of up to 10 files begins 10 uploads at
+    // once; a page of files asks for its download links together.
+    (
+        "media.",
+        Class {
+            name: "media",
+            per_second: 2,
+            burst: 12,
+        },
+    ),
 ];
 
 /// Every other command.
@@ -376,6 +386,7 @@ mod tests {
         assert_eq!(class_of("directory.fetch_invites").name, "directory");
         assert_eq!(class_of("identity.fetch_sessions").name, "other");
         assert_eq!(class_of("search.messages").name, "search");
+        assert_eq!(class_of("media.begin_upload").name, "media");
         assert_eq!(
             class_of("conversation.create_channel").name,
             "conversation_create"

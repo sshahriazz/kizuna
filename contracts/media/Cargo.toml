@@ -1,0 +1,21 @@
+[package]
+name = "kizuna-contract-media"
+description = "Contract for attachments (slice 11.1): upload and download commands, endpoints and limits."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+prost.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
+
+[lints]
+workspace = true

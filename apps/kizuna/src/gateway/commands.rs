@@ -24,6 +24,8 @@ use super::metrics;
 
 #[path = "commands_dms.rs"]
 mod dms;
+#[path = "commands_media.rs"]
+mod files;
 #[path = "commands_people.rs"]
 mod people;
 #[path = "commands_presence.rs"]
@@ -117,6 +119,9 @@ fn handler_name(command_type: &str) -> &'static str {
         messaging::reactions::ADD_REACTION => "ws.messaging.add_reaction",
         messaging::reactions::REMOVE_REACTION => "ws.messaging.remove_reaction",
         messaging::reactions::FETCH_REACTIONS => "ws.messaging.fetch_reactions",
+        kizuna_contract_media::BEGIN_UPLOAD => "ws.media.begin_upload",
+        kizuna_contract_media::CANCEL_UPLOAD => "ws.media.cancel_upload",
+        kizuna_contract_media::AUTHORIZE_DOWNLOADS => "ws.media.authorize_downloads",
         profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
         kizuna_contract_identity::presence::SET_PRESENCE => "ws.identity.set_presence",
         kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => "ws.identity.subscribe_presence",
@@ -161,6 +166,11 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         messaging::reactions::REMOVE_REACTION => reactions::react(command, commands, false).await,
         messaging::reactions::FETCH_REACTIONS => {
             reactions::fetch_reactions(command, commands).await
+        }
+        kizuna_contract_media::BEGIN_UPLOAD => files::begin_upload(command, commands).await,
+        kizuna_contract_media::CANCEL_UPLOAD => files::cancel_upload(command, commands).await,
+        kizuna_contract_media::AUTHORIZE_DOWNLOADS => {
+            files::authorize_downloads(command, commands).await
         }
         profiles::FETCH_PROFILES => fetch_profiles(command, commands).await,
         kizuna_contract_identity::presence::SET_PRESENCE => {

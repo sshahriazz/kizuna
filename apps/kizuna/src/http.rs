@@ -5,6 +5,7 @@
 //! kizuna-module-identity), invite previews at `/v1/invites/{code}`
 //! (see `invite_preview`), and the per-request telemetry middleware.
 
+use std::panic::AssertUnwindSafe;
 use std::time::Instant;
 
 use std::net::SocketAddr;
@@ -15,6 +16,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use futures_util::FutureExt as _;
 use kizuna_contract_health::{
     CheckState, DIAG_PATH, DependencyCheck, DeploymentInfo, Diagnostics, LIVE_PATH, ProcessInfo,
     READY_PATH, Readiness, SCHEMA_VERSION, SecretsInfo, TRACE_ID_HEADER, TRACEPARENT_HEADER,
@@ -129,6 +131,7 @@ pub fn router(state: AppState) -> Router {
         )
         .with_state(state.clone())
         .merge(identity)
+        .merge(crate::media_http::router(state.workspaces.clone()))
         // route_layer: runs after routing, so the route template is known.
         .route_layer(middleware::from_fn_with_state(
             state.metrics.clone(),
@@ -185,13 +188,23 @@ async fn observe(State(metrics): State<HttpMetrics>, request: Request, next: Nex
     // A panicking handler fails its own request (500), nothing else; the
     // watchdog records slow ones (`kizuna.handler.*`).
     let handler = format!("{method} {route}");
-    let mut response =
-        match kizuna_kernel::handler::run(&handler, next.run(request).instrument(span.clone()))
+    let run = next.run(request).instrument(span.clone());
+    let mut response = if route == kizuna_contract_media::UPLOAD_PATH {
+        // A file streaming in takes as long as the client's link: not a
+        // slow handler. A panic still fails only its own request.
+        AssertUnwindSafe(run)
+            .catch_unwind()
             .await
-        {
+            .unwrap_or_else(|_| {
+                tracing::error!(handler, "handler panicked; the request failed");
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            })
+    } else {
+        match kizuna_kernel::handler::run(&handler, run).await {
             Ok(response) => response,
             Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        };
+        }
+    };
     let elapsed = started.elapsed();
     let status = response.status().as_u16();
 

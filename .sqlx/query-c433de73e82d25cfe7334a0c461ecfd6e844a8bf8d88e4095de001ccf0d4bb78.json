@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.channel_id AS \"channel_id!\", m.id AS \"id!\", m.seq AS \"seq!\",\n                      m.author_id AS \"author_id!\", m.kind AS \"kind!\", m.reply_to_id,\n                      m.key_id AS \"key_id!\", m.body_ct AS \"body_ct!\",\n                      m.body_nonce AS \"body_nonce!\", m.body_format AS \"body_format!\",\n                      m.mention_user_ids AS \"mention_user_ids!\",\n                      m.mention_role_ids AS \"mention_role_ids!\",\n                      m.mention_everyone AS \"mention_everyone!\",\n                      m.mention_here AS \"mention_here!\",\n                      (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms!\",\n                      messaging.reaction_emojis(m.reaction_summary) AS \"reaction_emojis!\",\n                      messaging.reaction_counts(m.reaction_summary) AS \"reaction_counts!\"\n               FROM unnest($1::uuid[], $2::uuid[]) AS w(channel_id, id)\n               JOIN messaging.messages m ON m.channel_id = w.channel_id AND m.id = w.id",
+  "query": "SELECT m.channel_id AS \"channel_id!\", m.id AS \"id!\", m.seq AS \"seq!\",\n                      m.author_id AS \"author_id!\", m.kind AS \"kind!\", m.reply_to_id,\n                      m.key_id AS \"key_id!\", m.body_ct AS \"body_ct!\",\n                      m.body_nonce AS \"body_nonce!\", m.body_format AS \"body_format!\",\n                      m.mention_user_ids AS \"mention_user_ids!\",\n                      m.mention_role_ids AS \"mention_role_ids!\",\n                      m.mention_everyone AS \"mention_everyone!\",\n                      m.mention_here AS \"mention_here!\",\n                      m.attachment_ids AS \"attachment_ids!\",\n                      (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms!\",\n                      messaging.reaction_emojis(m.reaction_summary) AS \"reaction_emojis!\",\n                      messaging.reaction_counts(m.reaction_summary) AS \"reaction_counts!\"\n               FROM unnest($1::uuid[], $2::uuid[]) AS w(channel_id, id)\n               JOIN messaging.messages m ON m.channel_id = w.channel_id AND m.id = w.id",
   "describe": {
     "columns": [
       {
@@ -159,18 +159,29 @@
       },
       {
         "ordinal": 14,
+        "name": "attachment_ids!",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "attachment_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "reaction_emojis!",
         "type_info": "TextArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "reaction_counts!",
         "type_info": "Int4Array",
         "origin": "Expression"
@@ -197,10 +208,11 @@
       false,
       false,
       false,
+      false,
       null,
       null,
       null
     ]
   },
-  "hash": "aedb19908ce2c6ab7ec70b5c3b569dbcb1e1789e02fffccf1ee6ff421f0a974c"
+  "hash": "c433de73e82d25cfe7334a0c461ecfd6e844a8bf8d88e4095de001ccf0d4bb78"
 }

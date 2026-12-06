@@ -53,6 +53,7 @@ async fn say(w: &Workspaces, who: Uuid, channel: &[u8], text: &str) -> contract:
             channel_id: channel.to_vec(),
             body: Some(contract::Body { text: text.into() }),
             reply_to_id: Vec::new(),
+            attachment_ids: Vec::new(),
         },
     )
     .await

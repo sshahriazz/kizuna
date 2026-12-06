@@ -1,0 +1,22 @@
+[package]
+name = "kizuna-module-media"
+description = "Attachments (slice 11.1; docs/03 §5.7): the attachments table, what a file really is, its encrypted chunks and object storage."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+imagesize.workspace = true
+object_store.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

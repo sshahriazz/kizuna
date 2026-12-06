@@ -1098,7 +1098,7 @@ slice = "6.1"
 changes = ["Message", "ChannelHead"]
 emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Extended: attachments (11.1), also-send-to-channel for threads and replying follows the thread (9.3), next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Extended: also-send-to-channel for threads and replying follows the thread (9.3), next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
 
 [[command]]
 name = "messaging.edit_message"
@@ -1220,17 +1220,27 @@ name = "media.begin_upload"
 context = "media"
 slice = "11.1"
 changes = ["Attachment"]
-emits = ["media.attachment_updated"]
+emits = []
 idempotent = true
-notes = "Returns presigned URLs for media.upload; the server moves the attachment through scanning to ready."
+notes = "Built (11.1): needs post in the channel (else FORBIDDEN CANNOT_ATTACH, one answer for no channel). The name (cleaned, at most 255 characters) and size (at most 100 MB); returns the file's id, the media.upload path and a one-time upload token (15 min). The bytes go up through the server (media.upload), which answers with the file ready (or quarantined by a scanner); no presigned URLs, no quarantine bucket (owner's decision, 2026-12-06)."
 
 [[command]]
 name = "media.cancel_upload"
 context = "media"
 slice = "11.1"
 changes = ["Attachment"]
-emits = ["media.attachment_updated"]
+emits = []
 idempotent = true
+notes = "Built (11.1): the uploader's unsent file, answered deleted; its bytes go too. Unsent files are swept a day after they were begun (kernel task media.sweep)."
+
+[[command]]
+name = "media.authorize_downloads"
+context = "media"
+slice = "11.1"
+changes = []
+emits = []
+idempotent = true
+notes = "Built (11.1): at most 100 ids; download links (a token good for 10 min, any number of reads) for the files the caller may see now: sent ones in a channel they see, and their own unsent ones. The rest come back in `refused`, one answer for not there, not ready and not theirs. Read with media.download."
 
 [[command]]
 name = "compliance.request_data_export"
@@ -1752,7 +1762,7 @@ name = "media.attachment_updated"
 context = "media"
 slice = "11.1"
 updates = "Attachment"
-notes = "uploading → scanning → ready, or quarantined / failed."
+notes = "Not sent in 11.1: begin and the upload's answer carry the state (uploading → ready, or quarantined / failed). Comes when a scanner runs after the upload (a file quarantined later), and with 11.2's previews."
 
 [[event]]
 name = "media.unfurl_ready"
@@ -2195,13 +2205,13 @@ purpose = "unauthenticated, rate-limited per IP: previews an invite (workspace, 
 name = "media.upload"
 context = "media"
 slice = "11.1"
-purpose = "presigned multipart PUT into the quarantine bucket"
+purpose = "POST /v1/media/uploads/{id} with the upload token (Bearer): the file's raw bytes, checked as they stream (real type from its bytes, programs refused, exact size), encrypted in 64 KiB chunks and stored once; answers the file (protobuf) or a status with a MediaError (JSON). Built in 11.1."
 
 [[endpoint]]
 name = "media.download"
 context = "media"
 slice = "11.1"
-purpose = "streams a decrypted attachment or preview, authorised by a short-lived token scoped to one attachment"
+purpose = "GET /v1/media/files/{id}?token= (a media.authorize_downloads grant): streams the file decrypted; image, video and audio types inline, everything else as an octet-stream attachment, always nosniff with a sandboxing CSP. Previews and Range requests with 11.2. Built in 11.1."
 
 [[endpoint]]
 name = "compliance.download_export"
