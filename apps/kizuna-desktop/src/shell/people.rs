@@ -17,6 +17,10 @@ impl ShellView {
     /// The members of the channel shown, in the right panel; focus goes to
     /// the list.
     pub(super) fn show_members(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.in_server_workspace(cx) {
+            self.show_soon(super::server_panel::Soon::Members, window, cx);
+            return;
+        }
         let Route::Channel(channel) = self.route else {
             return;
         };

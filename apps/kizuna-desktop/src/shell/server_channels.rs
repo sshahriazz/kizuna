@@ -65,6 +65,14 @@ pub(super) enum ServerRow {
     Channel(String),
 }
 
+/// A real workspace's panes, laid out by `ShellView::panes`.
+pub(super) struct ServerParts {
+    pub sidebar: AnyElement,
+    pub main: AnyElement,
+    /// The open channel, if any.
+    pub channel: Option<Channel>,
+}
+
 /// What the shell keeps about real workspaces' channel lists (in memory).
 #[derive(Default)]
 pub(super) struct ServerChannels {
@@ -177,7 +185,7 @@ struct Marks<'a> {
 }
 
 /// "1 member", "3 members".
-fn members(n: u32) -> String {
+pub(super) fn members(n: u32) -> String {
     if n == 1 {
         "1 member".to_owned()
     } else {
@@ -408,13 +416,16 @@ impl ShellView {
     /// A real workspace in place of the sidebar, main pane and right panel
     /// (the Messages region, so F6 reaches it): its channels and the open
     /// one.
+    /// A real workspace's sidebar and main pane, for the shell to lay out
+    /// as it lays out a sample's (resizable, collapsible, over the main
+    /// pane in a narrow window), and the open channel (for its details).
     pub(super) fn render_server_workspace(
         &mut self,
         workspace: &Workspace,
         theme: &Theme,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> ServerParts {
         let c = theme.colors;
         let store = Store::of(&workspace.id, cx);
         if store.list.is_none() && !store.fetching && !store.failed {
@@ -510,12 +521,11 @@ impl ShellView {
         };
         let sidebar = div()
             .id("server-sidebar")
+            .debug_selector(|| "server-sidebar".into())
             .track_focus(self.regions.container(SIDEBAR))
             .role(Role::Navigation)
             .aria_label(format!("{}: channels", workspace.name))
-            .flex_none()
-            .w(px(layout::SIDEBAR))
-            .h_full()
+            .size_full()
             .flex()
             .flex_col()
             .bg(c.bg_sidebar)
@@ -567,15 +577,11 @@ impl ShellView {
             window,
             cx,
         );
-        div()
-            .id("server-workspace")
-            .debug_selector(|| "server-workspace".into())
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .child(sidebar)
-            .child(main)
+        ServerParts {
+            sidebar: sidebar.into_any_element(),
+            main: main.into_any_element(),
+            channel: open,
+        }
     }
 
     /// The channel list (a tree, one tab stop), with a team's "Channels"
@@ -939,6 +945,7 @@ impl ShellView {
         }
         div()
             .id("server-channel")
+            .debug_selector(|| "server-workspace".into())
             .role(Role::Main)
             .aria_label(title)
             .flex_1()
@@ -1438,6 +1445,74 @@ mod shell_tests {
         assert!(shows(cx, "server.channels:loading"));
         settle(cx);
         assert!(shows(cx, "server-channel:general"));
+    }
+
+    /// A real workspace is laid out as a sample is (the sample is the
+    /// spec): the sidebar resizes and collapses, the right panel opens with
+    /// the channel's own details and resizes, and the panels whose slices
+    /// haven't landed open in place, saying they are coming.
+    #[gpui::test]
+    fn a_real_workspace_is_laid_out_as_a_sample_is(cx: &mut TestAppContext) {
+        use gpui::{Modifiers, MouseButton, point};
+
+        let wide = |cx: &mut VisualTestContext, s: &'static str| {
+            cx.debug_bounds(s).map(|b| f32::from(b.size.width))
+        };
+        let drag = |cx: &mut VisualTestContext, splitter: &'static str, dx: f32| {
+            let from = cx.debug_bounds(splitter).expect(splitter).center();
+            let to = point(from.x + px(dx), from.y);
+            cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+            cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+        };
+        let (view, session, cx) = on_a_server(cx);
+        make_kind(&session, cx, "Book club", WorkspaceKind::Team);
+        assert!(shows(cx, "server-workspace"));
+
+        // The sidebar: its splitter resizes it, ⌘⇧D collapses and restores.
+        let start = view.read_with(cx, |v, _| v.sizes.sidebar);
+        assert_eq!(wide(cx, "server-sidebar"), Some(start));
+        drag(cx, "sidebar-splitter", 40.0);
+        assert_eq!(wide(cx, "server-sidebar"), Some(start + 40.0));
+        view.update_in(cx, |v, window, cx| v.toggle_sidebar(window, cx));
+        cx.run_until_parked();
+        assert!(!shows(cx, "server-sidebar"), "collapsed");
+        assert!(shows(cx, "sidebar-splitter"), "and can be brought back");
+        view.update_in(cx, |v, window, cx| v.toggle_sidebar(window, cx));
+        cx.run_until_parked();
+        assert_eq!(wide(cx, "server-sidebar"), Some(start + 40.0));
+
+        // ⌘.: the open channel's own details, never the sample's.
+        view.update_in(cx, |v, window, cx| v.toggle_right_panel(window, cx));
+        cx.run_until_parked();
+        assert!(shows(cx, "details"));
+        assert!(shows(cx, "details-name:general"), "the real channel");
+        let panel = wide(cx, "details").expect("details");
+        drag(cx, "right-splitter", -40.0);
+        assert_eq!(wide(cx, "details"), Some(panel + 40.0), "resizes");
+
+        // Members, Pinned messages, Files: open in place, coming soon.
+        view.update_in(cx, |v, window, cx| v.show_members(window, cx));
+        cx.run_until_parked();
+        assert!(shows(cx, "server-soon-members"));
+        view.update_in(cx, |v, window, cx| {
+            v.show_side(kizuna_feature_messaging::PanelKind::Pins, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(shows(cx, "server-soon-pins"));
+        view.update_in(cx, |v, window, cx| v.close_panel(window, cx));
+        cx.run_until_parked();
+        assert!(!shows(cx, "details"));
+
+        // A narrow window: the sidebar goes over the main pane, as a
+        // sample's does.
+        cx.simulate_resize(gpui::size(px(560.0), px(800.0)));
+        cx.run_until_parked();
+        assert!(!shows(cx, "server-sidebar"));
+        view.update_in(cx, |v, window, cx| v.toggle_sidebar(window, cx));
+        cx.run_until_parked();
+        assert!(shows(cx, "server-sidebar"), "peeks over the messages");
     }
 
     #[gpui::test]

@@ -29,6 +29,8 @@ pub enum Panel {
     Profile(Entity<kizuna_feature_people::FullProfile>),
     /// The conversation's pinned messages or files.
     Side(Entity<SidePanel>),
+    /// In a real workspace, a panel whose slice hasn't landed yet.
+    Soon(super::server_panel::Soon),
 }
 
 impl ShellView {
@@ -207,6 +209,14 @@ impl ShellView {
     /// The conversation's pinned messages or files in the right panel;
     /// focus goes into the list.
     pub fn show_side(&mut self, kind: PanelKind, window: &mut Window, cx: &mut Context<Self>) {
+        if self.in_server_workspace(cx) {
+            let soon = match kind {
+                PanelKind::Pins => super::server_panel::Soon::Pins,
+                PanelKind::Files => super::server_panel::Soon::Files,
+            };
+            self.show_soon(soon, window, cx);
+            return;
+        }
         let pane = self.pane.clone();
         let side = cx.new(|cx| SidePanel::new(pane, kind, cx));
         let events = vec![cx.subscribe_in(

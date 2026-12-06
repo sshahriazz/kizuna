@@ -43,6 +43,7 @@ mod people;
 mod rail;
 mod server_channels;
 mod server_messages;
+mod server_panel;
 mod sidebar;
 mod status_bar;
 mod views;
@@ -937,7 +938,8 @@ impl ShellView {
                 };
                 return panel(label).child(side.clone()).into_any_element();
             }
-            Panel::Details => {}
+            // A real workspace's (drawn by `server_details`).
+            Panel::Details | Panel::Soon(_) => {}
         }
         let (title, topic) = self.title();
         let members = match self.route {
@@ -1081,11 +1083,13 @@ fn overlay(id: &'static str, theme: &Theme, width: f32, left: Option<f32>) -> St
 
 impl ShellView {
     /// The sidebar, the main pane and the right panel, as the window's
-    /// size arranges them.
+    /// size arranges them: a sample workspace's, or `server`'s (a real
+    /// workspace's sidebar and main pane).
     fn panes(
         &mut self,
         mut row: Div,
         arrangement: shell::Arrangement,
+        server: Option<server_channels::ServerParts>,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1096,10 +1100,20 @@ impl ShellView {
         // being shown or hidden moves on the gentle spring (§7).
         let sidebar = self.sidebar_motion.frame(arrangement.sidebar, window, cx);
         let right = self.right_motion.frame(arrangement.right, window, cx);
-        let sidebar_view = |view: &Self| {
-            view.sidebar_part
-                .clone()
-                .cached(parts::ShellPart::style(parts::Part::Sidebar))
+        let (mut server_sidebar, server_main, server_channel) = match server {
+            Some(p) => (Some(p.sidebar), Some(p.main), Some(p.channel)),
+            None => (None, None, None),
+        };
+        // Drawn once a frame, docked or over the main pane.
+        let mut sidebar_view = |view: &Self| -> AnyElement {
+            match server_sidebar.take() {
+                Some(server) => server,
+                None => view
+                    .sidebar_part
+                    .clone()
+                    .cached(parts::ShellPart::style(parts::Part::Sidebar))
+                    .into_any_element(),
+            }
         };
         if let Some((Placement::Docked(w), open)) = sidebar {
             // Narrower as it closes; its content slides out to the left
@@ -1122,17 +1136,20 @@ impl ShellView {
             row = row.child(self.sidebar_splitter(width, this.clone()));
         }
         let compact = self.size_class == SizeClass::Compact;
-        row = row.child(self.main_pane(&theme, compact, window, cx));
+        row = row.child(match server_main {
+            Some(main) => main,
+            None => self.main_pane(&theme, compact, window, cx),
+        });
+        let details =
+            |view: &mut Self, window: &mut Window, cx: &mut Context<Self>| match &server_channel {
+                Some(channel) => view.server_details(channel.as_ref(), &theme, window, cx),
+                None => view.details(&theme, window, cx),
+            };
         if let Some((Placement::Docked(w), open)) = right {
             if let Placement::Docked(_) = arrangement.right {
                 row = row.child(self.right_splitter(w, this.clone()));
             }
-            row = row.child(docked(
-                w,
-                open,
-                Side::Right,
-                self.details(&theme, window, cx),
-            ));
+            row = row.child(docked(w, open, Side::Right, details(self, window, cx)));
         }
         // Panes over the main pane come last, so they are on top, over a
         // scrim that dims what they cover; a click on it closes them. A pane
@@ -1188,7 +1205,7 @@ impl ShellView {
             row = row.child(
                 overlay("details-overlay", &theme, w, None)
                     .right(px(-(1.0 - open) * w))
-                    .child(self.details(&theme, window, cx)),
+                    .child(details(self, window, cx)),
             );
         }
         row
@@ -1263,10 +1280,13 @@ impl Render for ShellView {
             .child(kizuna_ui_kit::screen::marker("shell.rail", cx));
         if let Some(page) = self.render_page(cx) {
             row = row.child(page);
-        } else if let Some(open) = self.server_workspace(cx) {
-            row = row.child(self.render_server_workspace(&open, &theme, window, cx));
         } else {
-            row = self.panes(row, arrangement, &theme, window, cx);
+            // A real workspace is laid out as a sample is: the same panes,
+            // splitters and panels, with its own content.
+            let server = self
+                .server_workspace(cx)
+                .map(|open| self.render_server_workspace(&open, &theme, window, cx));
+            row = self.panes(row, arrangement, server, &theme, window, cx);
         }
 
         div()
