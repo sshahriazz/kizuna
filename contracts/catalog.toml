@@ -368,7 +368,7 @@ context = "messaging"
 store = "MessageStore"
 slice = "6.4"
 fields = ["channel_id", "loro_updates", "updated_at"]
-notes = "One per user and conversation (threads included), synced across the user's devices (Loro). Sending or clearing deletes it everywhere."
+notes = "One per user and conversation (threads included), synced across the user's devices (Loro). Sending or clearing deletes it everywhere. Built 6.4: messaging.drafts (head: last_seq, cleared_seq, updates, bytes) and messaging.draft_updates (sealed Loro updates, never read by the server)."
 
 [[entity]]
 name = "SavedItem"
@@ -1196,7 +1196,7 @@ slice = "6.4"
 changes = ["Draft"]
 emits = ["messaging.draft_updated"]
 idempotent = true
-notes = "A Loro update; an empty draft deletes it everywhere."
+notes = "A Loro update; an empty draft deletes it everywhere. Built 6.4 (drafts.proto): UpdateDraft {channel_id, update (1 to 64 KiB), replaces_seq (a snapshot replacing the updates up to it), clear} → DraftSaved {seq, compact}. Needs see in the conversation (clear: your own, no check); sealed with the person's own key (AAD: tag, person, conversation, key), numbered per draft under the head row's lock; a draft holds at most 256 KiB (DRAFT_FULL until the app compacts); compact is asked past 64 updates or half the budget. Clearing empties it and records cleared_seq. Repeats are harmless (CRDT updates)."
 
 [[command]]
 name = "readstate.mark_read"
@@ -1733,6 +1733,7 @@ name = "messaging.draft_updated"
 context = "messaging"
 slice = "6.4"
 updates = "Draft"
+notes = "Built 6.4: DraftUpdated {channel_id, seq, update, replaces_seq, cleared} to the writer's other sessions (never the one that wrote it). A seq past the next one that isn't a snapshot means one was missed: fetch_draft after the last applied."
 
 [[event]]
 name = "readstate.read_state_updated"
@@ -2016,6 +2017,22 @@ slice = "7.1"
 returns = ["MessageRevision"]
 paging = "per message, newest first, before_revision"
 notes = "Built 7.1: the '(edited)' popover. Revisions {revisions newest first: revision, body, replaced_at_ms, unreadable; more}, 20 by default and at most 50, before_revision as the cursor; for those who see the channel (else CANNOT_READ); a deleted message has none (NOT_FOUND). Each opens with its own key under the message's AAD, in one key load."
+
+[[query]]
+name = "messaging.fetch_drafts"
+context = "messaging"
+slice = "6.4"
+returns = ["Draft"]
+paging = "none: most recently changed first, at most 500"
+notes = "Built 6.4: Drafts {DraftHead {channel_id, workspace_id, last_seq, cleared_seq, empty, updated_at_ms}}, the person's own, the empty ones too (a device holding words learns they were cleared). On connect: fetch_draft for each whose last_seq is past what the app applied."
+
+[[query]]
+name = "messaging.fetch_draft"
+context = "messaging"
+slice = "6.4"
+returns = ["Draft"]
+paging = "after_seq: the updates numbered above it, in order"
+notes = "Built 6.4: Draft {head, updates [DraftUpdate {seq, update}]}, head and updates as of one moment; the person's own (no check); never drafted: an empty head. cleared_seq above after_seq: drop the local copy before applying. One that doesn't open is left out (logged)."
 
 [[query]]
 name = "messaging.fetch_pins"

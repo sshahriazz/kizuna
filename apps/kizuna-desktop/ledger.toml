@@ -715,10 +715,10 @@ key = "Composer › rich text"
 slice = "6.4"
 reads = ["Draft"]
 sends = ["messaging.send_message", "messaging.update_draft"]
-queries = []
+queries = ["messaging.fetch_draft"]
 endpoints = []
 status = "mock"
-notes = "The 1.4/1.5 editor as the channel composer; markdown AST v1 on the wire."
+notes = "The 1.4/1.5 editor as the channel composer; markdown AST v1 on the wire. Server built 6.4: formatted bodies are checked and their plain text written by the server (Body.rich); the draft's Loro updates are kept and relayed (update_draft, fetch_draft). The app side is parked."
 
 [[item]]
 key = "Composer › mentions"
@@ -1671,10 +1671,10 @@ key = "Per-conversation drafts, kept when you switch away"
 slice = "6.4"
 reads = ["Draft"]
 sends = ["messaging.update_draft"]
-queries = []
+queries = ["messaging.fetch_drafts", "messaging.fetch_draft"]
 endpoints = []
 status = "mock"
-notes = "The mock keeps one draft per conversation in memory; 6.4 syncs them across devices."
+notes = "The mock keeps one draft per conversation in memory; 6.4 syncs them across devices. Server built 6.4: updates sealed with the person's own key, relayed to their other sessions, listed on connect (fetch_drafts) and read after a number (fetch_draft); a snapshot compacts, sending clears."
 
 [[extra]]
 key = "Message list keys: Enter actions, R reply, T thread, E edit, + react, P pin, Delete"

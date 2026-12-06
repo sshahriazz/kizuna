@@ -41,6 +41,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub mod deltas;
+pub mod drafts;
 pub mod edits;
 pub mod events;
 pub mod history;
@@ -49,6 +50,7 @@ pub mod reactions;
 pub mod unread;
 
 pub use deltas::{Cursor, Delta, Since};
+pub use drafts::{DraftHead, DraftPut, DraftRow, DraftSaved, draft_aad};
 pub use edits::{Deleted, Edit, Edited, Revision};
 pub use events::EventKind;
 pub use history::{Anchor, Page};

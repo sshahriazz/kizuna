@@ -1,0 +1,101 @@
+// Drafts synced across a person's devices (slice 6.4; docs/01 §6.5,
+// docs/03 §5.5). A draft is a Loro document on the apps, one per person
+// and conversation (a channel, thread or DM). The server keeps its updates
+// as the apps send them, never reading them, sealed with the person's own
+// key; it numbers them per draft and relays each to the person's other
+// sessions.
+//
+// | Command.type            | Payload     | Reply ok   | Needs                        |
+// |-------------------------|-------------|------------|------------------------------|
+// | messaging.update_draft  | UpdateDraft | DraftSaved | see the conversation (clear: |
+// |                         |             |            | signed in)                   |
+// | messaging.fetch_drafts  | FetchDrafts | Drafts     | signed in: your own          |
+// | messaging.fetch_draft   | FetchDraft  | Draft      | signed in: your own          |
+//
+// | Event.type              | Payload      | Sent to                          |
+// |-------------------------|--------------|----------------------------------|
+// | messaging.draft_updated | DraftUpdated | the person's other sessions      |
+//
+// Keeping a draft in step: apply each update once (a CRDT also bears
+// repeats) and remember the newest number applied. An event numbered past
+// the next one, not a snapshot, means one was missed: fetch the draft after
+// the number applied. A draft whose cleared_seq is above the number
+// applied was cleared meanwhile: drop the local copy first. Ids are UUIDs
+// as 16 bytes; times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+// One change to your draft of a conversation: exactly one of an update, a
+// snapshot (`update` with `replaces_seq`) or `clear`.
+message UpdateDraft {
+  bytes channel_id = 1;
+  // A Loro update (or snapshot): 1 to DRAFT_UPDATE_MAX bytes.
+  bytes update = 2;
+  // Compaction: `update` is a snapshot holding every update up to this
+  // number, which it replaces. 0: an update added to the rest.
+  uint64 replaces_seq = 3;
+  // Empty the draft everywhere (after sending it, or clearing the
+  // composer); `update` must be empty.
+  bool clear = 4;
+}
+
+message DraftSaved {
+  // The number it took (a clear: the draft's newest number then; 0 when
+  // there was nothing to clear).
+  uint64 seq = 1;
+  // Time to compact: send a snapshot replacing what you have seen.
+  bool compact = 2;
+}
+
+// Your drafts' heads, to see which changed while you were away.
+message FetchDrafts {}
+
+message DraftHead {
+  bytes channel_id = 1;
+  // Empty: a DM.
+  bytes workspace_id = 2;
+  // The newest update's number.
+  uint64 last_seq = 3;
+  // The number it was last cleared at (0: never).
+  uint64 cleared_seq = 4;
+  // Nothing in it now (cleared, and nothing written since).
+  bool empty = 5;
+  int64 updated_at_ms = 6;
+}
+
+message Drafts {
+  // Most recently changed first, at most DRAFTS_MAX.
+  repeated DraftHead drafts = 1;
+}
+
+message FetchDraft {
+  bytes channel_id = 1;
+  // The newest number you have applied (0: none).
+  uint64 after_seq = 2;
+}
+
+message DraftUpdate {
+  uint64 seq = 1;
+  bytes update = 2;
+}
+
+message Draft {
+  // The head as of the updates below (no head: never drafted, all 0).
+  DraftHead head = 1;
+  // Every update numbered above after_seq, in order. One whose key is
+  // gone, or that fails its check, is left out.
+  repeated DraftUpdate updates = 2;
+}
+
+// Your draft changed on another of your devices.
+message DraftUpdated {
+  bytes channel_id = 1;
+  uint64 seq = 2;
+  // Empty when cleared.
+  bytes update = 3;
+  // A snapshot replacing the updates up to this number (0: an update).
+  uint64 replaces_seq = 4;
+  // Emptied: drop your copy (seq is the number it was cleared at).
+  bool cleared = 5;
+}

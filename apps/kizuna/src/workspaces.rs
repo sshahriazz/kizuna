@@ -51,6 +51,7 @@ mod alerts;
 mod channels;
 mod deltas;
 mod dms;
+mod drafts;
 mod edits;
 mod files;
 mod history;

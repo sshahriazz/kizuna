@@ -460,7 +460,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 - The selection toolbar is a roving-focus toolbar with state ("Bold, on").
 - Screen readers get the text with caret and selection, plus the current formatting context ("in bulleted list, level 2").
 
-**Drafts.** One draft per channel and thread, kept in the LocalStore and restored on return, with its scroll position. Drafts **sync across devices** (6.4): each edit is a Loro update, stored per user and channel on the server and pushed to the user's other sessions, which merge it. Two devices editing the same draft offline merge rather than overwrite. Sending or clearing a draft deletes it everywhere.
+**Drafts.** One draft per channel and thread, kept in the LocalStore and restored on return, with its scroll position. Drafts **sync across devices** (6.4): each edit is a Loro update, stored per user and channel on the server and pushed to the user's other sessions, which merge it. Two devices editing the same draft offline merge rather than overwrite. Sending or clearing a draft deletes it everywhere. *Built on the server in 6.4:* `messaging.update_draft` / `fetch_drafts` / `fetch_draft` and the `messaging.draft_updated` event (docs/02 §9.15); updates are sealed with the person's own key and never read by the server; a snapshot compacts them, and a draft that was cleared elsewhere is dropped before newer updates apply.
 
 ---
 

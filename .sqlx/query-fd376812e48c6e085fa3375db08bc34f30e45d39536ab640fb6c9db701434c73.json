@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM messaging.draft_updates\n             WHERE principal_id = $1 AND channel_id = $2 AND seq <= $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fd376812e48c6e085fa3375db08bc34f30e45d39536ab640fb6c9db701434c73"
+}

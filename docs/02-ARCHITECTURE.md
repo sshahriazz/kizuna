@@ -714,6 +714,16 @@ A message's words replaced, with the earlier words kept, or the message deleted,
 - **Reading:** messages carry `edited_at_ms` and `deleted`. Resync returns edited and deleted messages in `ChannelDelta.updated`, each once, as they are now. `messaging.fetch_revisions` gives the earlier words newest first (20 by default, at most 50) to those who see the channel.
 - **Cost:** two statements per edit, one per delete, plus the inbox and count updates; rate class `edit` (2 a second, bursts of 5) shared by both. A moderator's reason, kept in the audit log, comes with 10.4.
 
+### 9.15 Drafts synced across devices (slice 6.4)
+
+The composer's draft, one per person and conversation, follows the person from device to device. Code: `apps/kizuna/src/workspaces/drafts.rs`, `modules/messaging/src/drafts.rs`, `apps/kizuna/src/gateway/commands_drafts.rs`; tables in docs/03 §5.5.
+
+- **Wire** (`drafts.proto`): `messaging.update_draft` carries a Loro update (at most 64 KiB), a snapshot replacing the updates up to a number, or `clear`; the reply gives its number and asks for a snapshot (`compact`) past 64 updates or half the 256 KiB budget. A draft at its budget refuses updates (`DRAFT_FULL`) until a snapshot comes. `messaging.fetch_drafts` lists the person's drafts' heads (empty ones too), and `messaging.fetch_draft` returns one draft's updates after a number with its head, as of one moment.
+- **Who:** updating needs `see` in the conversation; clearing, listing and reading are the person's own and need no check.
+- **Sealed:** each update with the person's own key (scope 2, whatever the conversation), opened only to hand it back to them. The server never parses an update.
+- **Live:** `messaging.draft_updated` (the update as sent, or that it was cleared) goes to the person's other sessions, never back to the one that wrote it. An app applies each update once and keeps the newest number; an event that skips a number (not a snapshot) means one was missed, and `fetch_draft` fills the gap. A `cleared_seq` above what it applied means: drop the local copy, then apply. Sending a message clears its draft (the app sends `clear`).
+- **Cost:** one statement per update (two for a snapshot or clear), rate class `draft` (5 a second, bursts of 20; the app coalesces keystrokes) and `draft_fetch` (2 a second, bursts of 10).
+
 ---
 
 ## 10. Failure model

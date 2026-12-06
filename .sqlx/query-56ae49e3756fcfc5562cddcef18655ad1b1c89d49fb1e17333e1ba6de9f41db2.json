@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messaging.drafts d\n               SET updates = 0, bytes = 0, cleared_seq = d.last_seq, updated_at = now()\n               WHERE principal_id = $1 AND channel_id = $2\n               RETURNING new.last_seq AS \"last_seq!\", old.updates AS \"had!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "last_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "had!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "updates"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "56ae49e3756fcfc5562cddcef18655ad1b1c89d49fb1e17333e1ba6de9f41db2"
+}

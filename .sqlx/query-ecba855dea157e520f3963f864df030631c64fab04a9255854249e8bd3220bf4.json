@@ -1,0 +1,121 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT h.workspace_id, h.last_seq, h.cleared_seq, h.updates,\n                      (extract(epoch FROM h.updated_at) * 1000)::bigint AS \"updated_ms!\",\n                      u.seq AS \"seq?\", u.key_id AS \"key_id?\",\n                      u.update_ct AS \"update_ct?\", u.update_nonce AS \"update_nonce?\"\n               FROM messaging.drafts h\n               LEFT JOIN messaging.draft_updates u\n                 ON u.principal_id = h.principal_id AND u.channel_id = h.channel_id\n                AND u.seq > $3\n               WHERE h.principal_id = $1 AND h.channel_id = $2\n               ORDER BY u.seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "last_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cleared_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "cleared_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "updates",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "updates"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "seq?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.draft_updates",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "key_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.draft_updates",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "update_ct?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.draft_updates",
+            "name": "update_ct"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "update_nonce?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.draft_updates",
+            "name": "update_nonce"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ecba855dea157e520f3963f864df030631c64fab04a9255854249e8bd3220bf4"
+}

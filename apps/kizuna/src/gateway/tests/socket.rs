@@ -5,6 +5,7 @@ mod admin;
 mod alerts;
 mod basics;
 mod dms;
+mod drafts;
 mod edits;
 mod files;
 mod in_flight;

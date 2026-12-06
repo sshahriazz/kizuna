@@ -24,6 +24,8 @@ use super::metrics;
 
 #[path = "commands_dms.rs"]
 mod dms;
+#[path = "commands_drafts.rs"]
+mod drafts;
 #[path = "commands_edits.rs"]
 mod edits;
 #[path = "commands_media.rs"]
@@ -124,6 +126,9 @@ fn handler_name(command_type: &str) -> &'static str {
         messaging::edits::EDIT_MESSAGE => "ws.messaging.edit_message",
         messaging::edits::DELETE_MESSAGE => "ws.messaging.delete_message",
         messaging::edits::FETCH_REVISIONS => "ws.messaging.fetch_revisions",
+        messaging::drafts::UPDATE_DRAFT => "ws.messaging.update_draft",
+        messaging::drafts::FETCH_DRAFTS => "ws.messaging.fetch_drafts",
+        messaging::drafts::FETCH_DRAFT => "ws.messaging.fetch_draft",
         kizuna_contract_media::BEGIN_UPLOAD => "ws.media.begin_upload",
         kizuna_contract_media::CANCEL_UPLOAD => "ws.media.cancel_upload",
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => "ws.media.authorize_downloads",
@@ -175,6 +180,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         messaging::edits::EDIT_MESSAGE => edits::edit_message(command, commands).await,
         messaging::edits::DELETE_MESSAGE => edits::delete_message(command, commands).await,
         messaging::edits::FETCH_REVISIONS => edits::fetch_revisions(command, commands).await,
+        messaging::drafts::UPDATE_DRAFT => drafts::update_draft(command, commands).await,
+        messaging::drafts::FETCH_DRAFTS => drafts::fetch_drafts(command, commands).await,
+        messaging::drafts::FETCH_DRAFT => drafts::fetch_draft(command, commands).await,
         kizuna_contract_media::BEGIN_UPLOAD => files::begin_upload(command, commands).await,
         kizuna_contract_media::CANCEL_UPLOAD => files::cancel_upload(command, commands).await,
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => {

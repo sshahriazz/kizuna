@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (\n                 DELETE FROM messaging.draft_updates\n                 WHERE principal_id = $1 AND channel_id = $2 AND seq <= $9::bigint\n                 RETURNING octet_length(update_ct)::bigint AS n\n               ), freed AS (\n                 SELECT count(*)::integer AS rows, COALESCE(sum(n), 0)::bigint AS bytes FROM gone\n               ), head AS (\n                 INSERT INTO messaging.drafts AS d\n                   (principal_id, channel_id, workspace_id, last_seq, updates, bytes)\n                 SELECT $1, $2, $3, 1, 1, $4::bigint WHERE $4::bigint <= $8::bigint\n                 ON CONFLICT (principal_id, channel_id) DO UPDATE\n                   SET last_seq   = d.last_seq + 1,\n                       updates    = d.updates - (SELECT rows FROM freed) + 1,\n                       bytes      = d.bytes - (SELECT bytes FROM freed) + EXCLUDED.bytes,\n                       updated_at = now()\n                   WHERE d.bytes - (SELECT bytes FROM freed) + EXCLUDED.bytes <= $8::bigint\n                 RETURNING d.last_seq, d.updates, d.bytes\n               ), stored AS (\n                 INSERT INTO messaging.draft_updates\n                   (principal_id, channel_id, seq, key_id, update_ct, update_nonce)\n                 SELECT $1, $2, head.last_seq, $5, $6, $7 FROM head\n               )\n               SELECT last_seq AS \"seq!\", updates AS \"updates!\", bytes AS \"bytes!\" FROM head",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "last_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "updates!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "updates"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.drafts",
+            "name": "bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Bytea",
+        "Bytea",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0cb132b12c329bef8d14b0517f7569e105cbbdda649aa61bd1345ecf7c45731a"
+}

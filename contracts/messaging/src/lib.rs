@@ -15,15 +15,17 @@ mod generated {
 
 pub use generated::{
     AddReaction, Attachment, Block, BlockKind, Body, ChannelCursor, ChannelDelta, ChannelDeltas,
-    ChannelHeadAdvanced, DeleteMessage, Deleted, EditMessage, Edited, FetchChannelDeltas,
+    ChannelHeadAdvanced, DeleteMessage, Deleted, Draft, DraftHead, DraftSaved, DraftUpdate,
+    DraftUpdated, Drafts, EditMessage, Edited, FetchChannelDeltas, FetchDraft, FetchDrafts,
     FetchHistory, FetchReactions, FetchRevisions, History, Inline, Joined, Latest, MentionKind,
     MentionNode, Message as ChatMessage, MessageDeleted, MessageEdited, MessageKind, MessagePosted,
     MessageSent, Reacted, ReactionChanged, ReactionCount, Reactors, RemoveReaction, Revision,
-    Revisions, RichText, Run, SendMessage, SubscribeChannels, Subscribed, SystemEvent,
+    Revisions, RichText, Run, SendMessage, SubscribeChannels, Subscribed, SystemEvent, UpdateDraft,
     fetch_history, inline, system_event,
 };
 pub use prost::Message;
 
+pub mod drafts;
 pub mod edits;
 pub mod formatting;
 pub mod mentions;

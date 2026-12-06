@@ -843,6 +843,24 @@ SELECT channel_id, id, $6, $7, key_id, body_ct, body_nonce FROM prev;
 - **Edit.** The message row is locked first in its own statement (`SELECT … FOR UPDATE`), so concurrent edits of one message take turns and the next statement's snapshot sees every revision committed before it; `revision` is then `max + 1`, numbered without gaps. One statement (as above, with the new mentions and `RETURNING old`) moves the replaced body to `message_revisions` sealed as it was, writes the new body, bumps the head (and `last_broad_mention_seq` to the message's seq if the new words mention `@channel` or a role, so on-read counting stays exact) and logs a `channel_events` row of kind 3. The new body is sealed with the author's key as it is now under the message's own AAD (author and kind never change), and a revision opens with its own `key_id` under the same AAD. Only the author edits, with `post`; an edit tells nobody new and takes nothing back (no notification, count or alert).
 - **Delete.** One statement: `deleted_at = now()`, `body_ct = ''`, the mention columns, `attachment_ids` and `reaction_summary` emptied (so on-read mention counting and the partial index skip it), its `message_revisions` and `reactions` rows deleted, `message_count - 1` and `last_seq + 1` on the head, a `channel_events` row of kind 4. In the same transaction the app marks its files `deleted` (`media.attachments`; bytes deleted after the commit, else by `media.sweep`, which now also takes deleted files whose bytes remain at any age, §5.7), deletes the `readstate.notifications` about it (index on `message_id`) and takes back the `mention_count` it added for those who hadn't read past it: the people its mention and reply notifications were for, or every other participant of a DM. The row stays as a tombstone, so replies' quotes and history keep their places; a deleted message can't be edited, reacted to or replied to. Own messages need `see`; others' `manage_messages` in a workspace channel (never in a DM).
 
+**Drafts** *(built in 6.4; `modules/messaging/src/drafts.rs`, migration `0006_drafts.sql`; the app's side in `apps/kizuna/src/workspaces/drafts.rs`)*. A draft is a Loro document on the apps; the server keeps its updates as sent and never reads them:
+
+```sql
+CREATE TABLE messaging.drafts (            -- the head: one per person and conversation
+  principal_id uuid, channel_id uuid,      -- PK (principal_id, channel_id); fillfactor 80
+  workspace_id uuid,                       -- none: a DM
+  last_seq bigint, cleared_seq bigint,     -- the newest update's number; last_seq when last cleared
+  updates integer, bytes bigint,           -- rows held and their ciphertext bytes
+  updated_at timestamptz);
+CREATE TABLE messaging.draft_updates (     -- PK (principal_id, channel_id, seq)
+  principal_id uuid, channel_id uuid, seq bigint,
+  key_id uuid, update_ct bytea, update_nonce bytea);  -- the person's own key (scope 2)
+```
+
+- **Put** is one statement: the head upsert takes `last_seq + 1` under the row's lock (a person's devices take turns) and the update is inserted under that number, only if the draft stays within 256 KiB of ciphertext; otherwise no row comes back and the transaction rolls back. A **snapshot** (`replaces_seq`) also deletes the updates up to that number in the same statement and takes their rows and bytes off the head; it locks the head first in its own statement, as clearing does, so both lock in the same order and its delete sees every update numbered before it. Updates after the snapshot's number stay (a CRDT merges them on top).
+- **Clear** locks the head (`updates = 0, bytes = 0, cleared_seq = last_seq`, `RETURNING old.updates`), then deletes every update up to its number. The head row stays so numbers are never reused, and `cleared_seq` tells a device that had seen less to drop its copy.
+- **Reading** one draft is one statement (the head `LEFT JOIN` its updates after a number), so the head and the updates agree. The AAD is `messaging.draft_updates.update_ct ‖ principal ‖ channel ‖ key`; the number isn't in it, since CRDT updates may be replayed or reordered harmlessly. Retention of drafts nobody touched for long comes later.
+
 **Thread summaries are read, not written** (review finding 18). The root message stores only `thread_id`. The reply count and last reply come from the thread's own head: `SELECT channel_id, message_count, last_message_id FROM messaging.channel_heads WHERE channel_id = ANY($thread_ids)`, one PK lookup per history page. A reply therefore writes only to the thread's channel, and nothing has to keep the parent's message in step. Clients learn of new replies from the thread's own events and from resync, which compares thread heads like any other channel heads (ADR 035).
 
 ### 5.6 Read state and notifications

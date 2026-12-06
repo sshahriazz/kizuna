@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 21] = [
+pub const CLASSES: [(&str, Class); 23] = [
     (
         "gateway.ping",
         Class {
@@ -133,6 +133,27 @@ pub const CLASSES: [(&str, Class); 21] = [
             name: "edit",
             per_second: 2,
             burst: 5,
+        },
+    ),
+    // Drafts (slice 6.4): the app sends its Loro updates coalesced as the
+    // person types (a few a second at most), and a snapshot now and then.
+    // Each is one short statement on the draft's head row.
+    (
+        "messaging.update_draft",
+        Class {
+            name: "draft",
+            per_second: 5,
+            burst: 20,
+        },
+    ),
+    // The draft list on connect, and a draft when a conversation opens or
+    // an update was missed.
+    (
+        "messaging.fetch_draft",
+        Class {
+            name: "draft_fetch",
+            per_second: 2,
+            burst: 10,
         },
     ),
     (
