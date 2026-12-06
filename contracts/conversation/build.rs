@@ -3,6 +3,7 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let protos = [
         "proto/kizuna/conversation/v1/channels.proto",
+        "proto/kizuna/conversation/v1/details.proto",
         "proto/kizuna/conversation/v1/dms.proto",
         "proto/kizuna/conversation/v1/joining.proto",
         "proto/kizuna/conversation/v1/settings.proto",

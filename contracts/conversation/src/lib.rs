@@ -22,6 +22,7 @@ pub use generated::{
 };
 pub use prost::Message;
 
+pub mod details;
 pub mod joining;
 pub mod settings;
 

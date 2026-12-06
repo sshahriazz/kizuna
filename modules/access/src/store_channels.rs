@@ -197,6 +197,38 @@ impl Store {
         Ok(rows.into_iter().map(|r| (r.channel_id, r.n)).collect())
     }
 
+    /// Who is in `channel` of `workspace` by its access list (by name, or
+    /// holding a role on it, until they end), at most `limit`.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn people_of(
+        &self,
+        workspace: Uuid,
+        channel: Uuid,
+        limit: i64,
+    ) -> Result<Vec<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT DISTINCT person AS "person!" FROM (
+                 SELECT a.subject_id AS person FROM access.channel_access a
+                 WHERE a.channel_id = $2 AND a.subject_kind = 1
+                   AND (a.until IS NULL OR a.until > now())
+                 UNION ALL
+                 SELECT m.principal_id FROM access.channel_access a
+                 JOIN access.member_roles m
+                   ON m.role_id = a.subject_id AND m.workspace_id = $1
+                 WHERE a.channel_id = $2 AND a.subject_kind = 0
+                   AND (a.until IS NULL OR a.until > now())
+                   AND (m.until IS NULL OR m.until > now())
+               ) x ORDER BY 1 LIMIT $3"#,
+            workspace,
+            channel,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// The channels of `workspace` whose access list names `person`, or a
     /// role they hold: those they are in (a team's sidebar lists its
     /// private ones from this; seeing a channel because one manages every

@@ -1,7 +1,9 @@
-//! A channel's settings on the wire (slice 5.3): Ada makes #design in a
-//! team, renames it and Bo hears; she archives it with a key, Bo hears,
+//! A channel's settings and details on the wire (slices 5.3, 5.4): Ada
+//! makes #design in a team, renames it and Bo hears; he reads its details;
+//! she archives it with a key, Bo hears,
 //! and the retry gets the same answer without telling him again.
 
+use kizuna_contract_conversation::details;
 use kizuna_contract_conversation::settings as contract;
 use kizuna_contract_conversation::{self as conv, Message as _};
 use kizuna_contract_envelope::v1::Command;
@@ -67,6 +69,28 @@ async fn renaming_and_archiving_reach_those_who_see_the_channel() {
         contract::ChannelUpdated::decode(heard.payload.as_slice()).unwrap(),
         renamed
     );
+
+    // Bo reads its details: Ada made it and is the one in it.
+    send(
+        &mut as_bo,
+        &identity_command(
+            5,
+            details::FETCH_CHANNEL_DETAILS,
+            details::FetchChannelDetails {
+                channel_id: design.id.clone(),
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut as_bo).await.result else {
+        panic!("details")
+    };
+    assert_eq!(any.type_url, details::CHANNEL_DETAILS_TYPE);
+    let about = details::ChannelDetails::decode(any.value.as_slice()).unwrap();
+    assert_eq!(about.channel.unwrap().name, "pixels");
+    assert!(!about.everyone && !about.can_manage);
+    assert_eq!(about.member_ids, [ada_id.as_bytes().to_vec()]);
 
     let key = uuid::Uuid::now_v7();
     let archive = |req_id| {

@@ -126,6 +126,21 @@ impl Conversation {
         Ok(rows.into_iter().map(|r| (r.channel_id, r.n)).collect())
     }
 
+    /// Who joined `channel`, at most `limit`, longest-standing first.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn joined_members(&self, channel: Uuid, limit: i64) -> Result<Vec<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT principal_id FROM conversation.channel_members
+             WHERE channel_id = $1 ORDER BY joined_at, principal_id LIMIT $2",
+            channel,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// Hides `channel` from `principal`'s sidebar, or shows it again;
     /// whether that changed anything.
     ///

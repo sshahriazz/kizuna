@@ -1,9 +1,10 @@
-//! A channel's settings (slice 5.3): renaming, its topic, moving it,
-//! archiving it. Those who can see it hear what changed, on every
+//! A channel's details (slice 5.4) and settings (5.3): renaming, its
+//! topic, moving it, archiving it. Those who can see it hear what changed, on every
 //! connection but the caller's own (which has the reply). Split from
 //! [`super`] to keep it small.
 
 use kizuna_contract_conversation::Message as _;
+use kizuna_contract_conversation::details;
 use kizuna_contract_conversation::settings as contract;
 use kizuna_contract_envelope::{Command, v1::reply};
 
@@ -69,6 +70,25 @@ pub(super) async fn archive_channel(command: &Command, commands: &Commands) -> r
             );
             ok(contract::CHANNEL_ARCHIVED_TYPE, payload)
         }
+        Err(err) => refused(&err),
+    }
+}
+
+/// `conversation.fetch_channel_details`: a channel the caller can see.
+pub(super) async fn fetch_channel_details(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = details::FetchChannelDetails::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .fetch_channel_details(caller.principal, &asked)
+        .await
+    {
+        Ok(found) => ok(details::CHANNEL_DETAILS_TYPE, found.encode_to_vec()),
         Err(err) => refused(&err),
     }
 }

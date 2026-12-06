@@ -915,6 +915,10 @@ Rename a channel, set its topic, move it, archive it. Code: `apps/kizuna/src/wor
   - Sets `archived_at` and `archived_by`. The channel leaves every list and its name is free. Nothing can be sent, read or reacted to there, because `places` skips archived channels and the app's place cache forgets it at once on this node.
   - In the same transaction, it leaves the team's default channels.
   - Its messages, files and access stay. Those who could see it hear `conversation.channel_archived`.
+- **Details** (5.4, `conversation.fetch_channel_details`, `apps/kizuna/src/workspaces/channel_details.rs`), for the right panel:
+  - It returns the channel as the caller's sidebar has it, its creator's display name, and whether the caller may manage it.
+  - It also says who is in it. For the default channel and a community's public channels that is "everyone". Otherwise it lists a private channel's people (from access) or a team channel's joined members (from conversation), at most 500; `member_count` is the whole number.
+  - Who is in it and the creator's name are read at the same time, after the sidebar's own reads.
 
 ---
 

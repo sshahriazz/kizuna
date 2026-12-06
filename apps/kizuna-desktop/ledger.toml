@@ -376,7 +376,7 @@ sends = []
 queries = ["conversation.fetch_channel_details"]
 endpoints = []
 status = "mock"
-notes = "Mock: name, topic, 'N members', links to Members, Pinned messages, Files. 5.4 also promises 'created by', which the mock lacks."
+notes = "Mock: name, topic, 'N members', links to Members, Pinned messages, Files. 5.4 also promises 'created by', which the mock lacks. Server built 5.4: conversation.fetch_channel_details (created_by_name, can_manage, everyone or member_ids)."
 
 [[item]]
 key = "Right panel › pins"

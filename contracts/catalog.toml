@@ -2017,7 +2017,7 @@ context = "conversation"
 slice = "5.4"
 returns = ["Channel", "Profile"]
 paging = "none"
-notes = "About, members count, created by (the mock lacks created by)."
+notes = "About, members count, created by (the mock lacks created by). Built 5.4 (contracts/conversation details.proto, docs/02 §9.26): FetchChannelDetails {channel_id} → ChannelDetails {channel (as the caller's sidebar has it), created_by_name, can_manage, everyone, member_ids}; a channel the caller can't see is NO_SUCH_CHANNEL. everyone: the default channel and a community's public channels; otherwise a private channel's people or a team channel's joined members, at most DETAILS_MEMBERS_MAX (500)."
 
 [[query]]
 name = "conversation.fetch_common_channels"

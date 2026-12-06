@@ -1,0 +1,33 @@
+// A channel's details (slice 5.4): the right panel's About, who is in it
+// and who made it.
+//
+// | Command.type                          | Payload             | Reply ok       | Needs          |
+// |---------------------------------------|---------------------|----------------|----------------|
+// | conversation.fetch_channel_details    | FetchChannelDetails | ChannelDetails | can see it     |
+//
+// Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+import "kizuna/conversation/v1/channels.proto";
+
+message FetchChannelDetails {
+  bytes channel_id = 1;
+}
+
+message ChannelDetails {
+  // As the caller sees it (joined, can_post, member_count, ...).
+  Channel channel = 1;
+  // Its creator's display name; empty when their profile is gone.
+  string created_by_name = 2;
+  // The caller may rename it, set its topic and archive it.
+  bool can_manage = 3;
+  // Everyone in the workspace is in it (the default channel; a
+  // community's public channels): member_ids is empty.
+  bool everyone = 4;
+  // Otherwise who is in it (a private channel's people, a team channel's
+  // joined members), at most DETAILS_MEMBERS_MAX; member_count in channel
+  // is the whole number.
+  repeated bytes member_ids = 5;
+}

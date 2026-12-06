@@ -148,6 +148,7 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::joining::LEAVE_CHANNEL => "ws.conversation.leave_channel",
         conversation::joining::HIDE_CHANNEL => "ws.conversation.hide_channel",
         conversation::settings::UPDATE_CHANNEL => "ws.conversation.update_channel",
+        conversation::details::FETCH_CHANNEL_DETAILS => "ws.conversation.fetch_channel_details",
         conversation::settings::ARCHIVE_CHANNEL => "ws.conversation.archive_channel",
         conversation::OPEN_DM => "ws.conversation.open_dm",
         conversation::FETCH_DMS => "ws.conversation.fetch_dms",
@@ -237,6 +238,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::joining::HIDE_CHANNEL => joining::hide_channel(command, commands).await,
         conversation::settings::UPDATE_CHANNEL => {
             channel_settings::update_channel(command, commands).await
+        }
+        conversation::details::FETCH_CHANNEL_DETAILS => {
+            channel_settings::fetch_channel_details(command, commands).await
         }
         conversation::settings::ARCHIVE_CHANNEL => {
             channel_settings::archive_channel(command, commands).await
