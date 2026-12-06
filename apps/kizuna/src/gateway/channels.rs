@@ -23,7 +23,7 @@
 
 use std::sync::Arc;
 
-use super::registry::{Push, Sessions};
+use super::registry::{At, Push, Sessions};
 use crate::workspaces::{Posted, Workspaces};
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
@@ -32,7 +32,14 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
     let listeners = workspaces
         .listeners(posted.workspace, posted.channel, &sessions.principals())
         .await;
+    // Where it goes in the channel's order (`Event.scope`, `channel_seq`).
+    let at = Some(At {
+        workspace: Some(posted.workspace),
+        channel: posted.channel,
+        seq: posted.message.seq,
+    });
     let message = Push {
+        at,
         kind: messaging::MESSAGE_POSTED,
         payload: Arc::from(
             messaging::MessagePosted {
@@ -42,6 +49,7 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
         ),
     };
     let head = Push {
+        at,
         kind: messaging::CHANNEL_HEAD_ADVANCED,
         payload: Arc::from(posted.head.encode_to_vec()),
     };

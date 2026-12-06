@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 12] = [
+pub const CLASSES: [(&str, Class); 13] = [
     (
         "gateway.ping",
         Class {
@@ -84,6 +84,19 @@ pub const CLASSES: [(&str, Class); 12] = [
             name: "history",
             per_second: 5,
             burst: 30,
+        },
+    ),
+    // Resync (slice 2.4): one request after a reconnect that couldn't
+    // resume, after `Control.Resync`, or when a heartbeat shows a head past
+    // what the app has; heavier than a page (up to DELTAS_CURSORS_MAX
+    // cached checks, SUBSCRIBE_MAX open channels' pages in one snapshot),
+    // so a burst of 3, then one a second.
+    (
+        "messaging.fetch_channel_deltas",
+        Class {
+            name: "resync",
+            per_second: 1,
+            burst: 3,
         },
     ),
     (

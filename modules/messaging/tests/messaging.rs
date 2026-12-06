@@ -395,3 +395,136 @@ async fn a_rolled_back_post_leaves_no_gap() {
     drop(tx);
     db.drop().await;
 }
+
+/// Slice 2.4's event log: each post writes its event (seq, kind, message
+/// id; no payload), the partitions for today and the week ahead exist
+/// after migrating, and maintaining again is idempotent with nothing in
+/// the DEFAULT partition.
+#[tokio::test]
+async fn every_post_is_logged_and_the_log_is_kept_in_daily_partitions() {
+    use kizuna_module_messaging::events::{self, AHEAD_DAYS, EventKind, KEEP_DAYS};
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let parts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_inherits WHERE inhparent = 'messaging.channel_events'::regclass",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(parts, 8 + 1, "today, 7 days ahead, and the default");
+    let again = events::maintain(&db.pool, KEEP_DAYS, AHEAD_DAYS)
+        .await
+        .unwrap();
+    assert_eq!((again.made, again.dropped, again.in_default), (0, 0, 0));
+    assert!(
+        events::maintain(&db.pool, 0, AHEAD_DAYS).await.is_err(),
+        "days out of range"
+    );
+
+    let (channel, ws) = (Uuid::now_v7(), Uuid::now_v7());
+    let (first, _) = post(&db.pool, channel, ws, b"one").await;
+    let (second, _) = post(&db.pool, channel, ws, b"two").await;
+    let logged: Vec<(i64, i16, Option<Uuid>, Vec<u8>)> = sqlx::query_as(
+        "SELECT seq, kind, message_id, payload FROM messaging.channel_events
+         WHERE channel_id = $1 ORDER BY seq",
+    )
+    .bind(channel)
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    let created = EventKind::Created.as_db();
+    assert_eq!(
+        logged,
+        vec![
+            (1, created, Some(first), Vec::new()),
+            (2, created, Some(second), Vec::new())
+        ]
+    );
+    let in_default: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM messaging.channel_events_default")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(in_default, 0);
+    db.drop().await;
+}
+
+/// Slice 2.4's resync read: only channels past their cursor come back, in
+/// the order asked; an open one with what changed since (dense, to the
+/// head), a closed one with its head only; a gap the log can't cover (its
+/// start dropped, or longer than a page) is a reload.
+#[tokio::test]
+async fn deltas_cover_only_what_changed_or_say_reload() {
+    use kizuna_module_messaging::{Cursor, Since};
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let ws = Uuid::now_v7();
+    let (quiet, busy, closed, pruned, never) = (
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    );
+    post(&db.pool, quiet, ws, b"q1").await;
+    for i in 1..=5 {
+        post(&db.pool, busy, ws, format!("b{i}").as_bytes()).await;
+        post(&db.pool, closed, ws, b"c").await;
+        post(&db.pool, pruned, ws, b"p").await;
+    }
+    // The log of `pruned` lost its oldest rows (a dropped partition).
+    sqlx::query("DELETE FROM messaging.channel_events WHERE channel_id = $1 AND seq <= 3")
+        .bind(pruned)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let m = Messaging::new(db.pool.clone());
+    let cursor = |channel, after, open| Cursor {
+        channel,
+        after,
+        open,
+    };
+    let asked = [
+        cursor(busy, 2, true),
+        cursor(quiet, 1, true),
+        cursor(closed, 0, false),
+        cursor(pruned, 2, true),
+        cursor(never, 0, true),
+    ];
+    let deltas = m.deltas(&asked, 10).await.unwrap();
+    let got: Vec<(Uuid, i64)> = deltas
+        .iter()
+        .map(|d| (d.head.channel_id, d.head.last_seq))
+        .collect();
+    assert_eq!(
+        got,
+        vec![(busy, 5), (closed, 5), (pruned, 5)],
+        "changed only, in order"
+    );
+    let Some(Since::Messages(busy_since)) = &deltas[0].since else {
+        panic!("busy's messages: {:?}", deltas[0].since)
+    };
+    let seqs: Vec<i64> = busy_since.iter().map(|m| m.seq).collect();
+    assert_eq!(seqs, vec![3, 4, 5]);
+    assert_eq!(busy_since[0].body_ct, b"b3");
+    assert_eq!(deltas[1].since, None, "closed: the head only");
+    assert_eq!(
+        deltas[2].since,
+        Some(Since::Reload),
+        "the log starts past the cursor"
+    );
+    // Past the log's reach is fine once the cursor is inside it.
+    let inside = m.deltas(&[cursor(pruned, 3, true)], 10).await.unwrap();
+    assert!(matches!(&inside[0].since, Some(Since::Messages(v)) if v.len() == 2));
+    // Longer than a page: reload.
+    let long = m.deltas(&[cursor(busy, 0, true)], 4).await.unwrap();
+    assert_eq!(long[0].since, Some(Since::Reload));
+    let fits = m.deltas(&[cursor(busy, 0, true)], 5).await.unwrap();
+    assert!(matches!(&fits[0].since, Some(Since::Messages(v)) if v.len() == 5));
+    assert!(m.deltas(&[], 10).await.unwrap().is_empty());
+    db.drop().await;
+}

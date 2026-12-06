@@ -20,7 +20,15 @@ pub struct Recovery {
     pub most_reconnects: u32,
     /// Sessions that came back at least once.
     pub sessions_reconnected: usize,
-    /// Messages delivered by catch-up (history), not live.
+    /// Reconnects the server resumed (what was missed replayed, 2.4).
+    pub resumed: u64,
+    /// Reconnects it couldn't resume, caught up by resync instead.
+    pub resynced: u64,
+    /// Resyncs while connected (`Control.Resync`: a session fell behind).
+    pub resynced_live: u64,
+    /// Channels a resync said to read again from history.
+    pub reloads: u64,
+    /// Messages delivered by catch-up (resync), not live.
     pub caught_up: u64,
     /// Messages heard both live and by catch-up, kept once.
     pub overlaps: u64,
@@ -47,6 +55,10 @@ impl Recovery {
             r.reconnects += u64::from(s.reconnects);
             r.most_reconnects = r.most_reconnects.max(s.reconnects);
             r.sessions_reconnected += usize::from(s.reconnects > 0);
+            r.resumed += s.recovered.resumed;
+            r.resynced += s.recovered.resynced;
+            r.resynced_live += s.recovered.resynced_live;
+            r.reloads += s.recovered.reloads;
             r.caught_up += s.recovered.caught_up;
             r.overlaps += s.recovered.overlaps;
             r.resent_after_reconnect += s.recovered.resent;
@@ -122,7 +134,12 @@ impl SoakReport {
         );
         let _ = writeln!(
             out,
-            "  caught up by history {} (also heard live {}); sent again after a reconnect {}, after a refusal {}",
+            "  resumed {}, resynced {} (and {} while connected; {} channels reloaded)",
+            r.resumed, r.resynced, r.resynced_live, r.reloads
+        );
+        let _ = writeln!(
+            out,
+            "  caught up by resync {} (also heard live {}); sent again after a reconnect {}, after a refusal {}",
             r.caught_up, r.overlaps, r.resent_after_reconnect, r.retried_after_refusal
         );
         for why in &r.ended_why {
@@ -170,6 +187,10 @@ mod tests {
                 overlaps: 1,
                 resent: 1,
                 retried: 2,
+                resumed: 2,
+                resynced: 1,
+                resynced_live: 1,
+                reloads: 0,
             },
             connected_at_end: true,
             ended: None,
@@ -190,6 +211,10 @@ mod tests {
         assert_eq!(
             (rec.resent_after_reconnect, rec.retried_after_refusal),
             (3, 6)
+        );
+        assert_eq!(
+            (rec.resumed, rec.resynced, rec.resynced_live, rec.reloads),
+            (6, 3, 3, 0)
         );
         assert!((rec.longest_away_ms - 5_200.0).abs() < 1e-6);
         assert!(r.summary().contains("✓ soak held"));

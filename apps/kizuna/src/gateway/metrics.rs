@@ -12,6 +12,10 @@
 //! | `kizuna.messaging.history.duration` | histogram, seconds: a page from its command to its reply, opened | `outcome` |
 //! | `kizuna.messaging.history.unreadable` | counter: messages served unreadable (key destroyed, or altered or broken) | — |
 //! | `kizuna.gateway.replays` | counter: commands answered from their idempotency key (sent before) | `handler` (`ws.messaging.send_message`, …) |
+//! | `kizuna.gateway.resumes` | counter: `Hello`s with a resume token (2.4) | `outcome`: resumed (the buffer covered it), resync (it didn't, or the session expired) |
+//! | `kizuna.messaging.resyncs` | counter: resync requests (`fetch_channel_deltas`, 2.4) | `outcome`: read, invalid, down, failed |
+//! | `kizuna.messaging.resync.duration` | histogram, seconds: a resync from its command to its reply | `outcome` |
+//! | `kizuna.messaging.resync.channels` | counter: channels in resync answers | `kind`: messages (filled from the log), reload, head (not open) |
 //!
 //! Attribute values come from code, never from the client.
 
@@ -22,7 +26,7 @@ use opentelemetry::KeyValue;
 use opentelemetry::metrics::{Counter, Histogram, UpDownCounter};
 
 /// Every metric above, by name.
-pub const METRICS: [&str; 10] = [
+pub const METRICS: [&str; 14] = [
     "kizuna.gateway.handshakes",
     "kizuna.gateway.sessions",
     "kizuna.gateway.closed",
@@ -33,6 +37,10 @@ pub const METRICS: [&str; 10] = [
     "kizuna.messaging.history.duration",
     "kizuna.messaging.history.unreadable",
     "kizuna.gateway.replays",
+    "kizuna.gateway.resumes",
+    "kizuna.messaging.resyncs",
+    "kizuna.messaging.resync.duration",
+    "kizuna.messaging.resync.channels",
 ];
 
 struct Instruments {
@@ -46,6 +54,10 @@ struct Instruments {
     history_duration: Histogram<f64>,
     unreadable: Counter<u64>,
     replays: Counter<u64>,
+    resumes: Counter<u64>,
+    resyncs: Counter<u64>,
+    resync_duration: Histogram<f64>,
+    resync_channels: Counter<u64>,
 }
 
 fn instruments() -> &'static Instruments {
@@ -103,6 +115,28 @@ fn instruments() -> &'static Instruments {
                 .u64_counter(METRICS[9])
                 .with_description(
                     "Commands answered from their idempotency key (sent before), by handler",
+                )
+                .build(),
+            resumes: m
+                .u64_counter(METRICS[10])
+                .with_description("Hellos with a resume token, by outcome (resumed or resync)")
+                .build(),
+            resyncs: m
+                .u64_counter(METRICS[11])
+                .with_description("Resync requests (fetch_channel_deltas), by outcome")
+                .build(),
+            resync_duration: m
+                .f64_histogram(METRICS[12])
+                .with_unit("s")
+                .with_description("How long a resync took, from its command to its reply")
+                .with_boundaries(vec![
+                    0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5,
+                ])
+                .build(),
+            resync_channels: m
+                .u64_counter(METRICS[13])
+                .with_description(
+                    "Channels in resync answers: filled from the log, reload, or head only",
                 )
                 .build(),
         };
@@ -164,6 +198,33 @@ pub fn history(outcome: &'static str, took: Duration, unreadable: usize) {
     if unreadable > 0 {
         i.unreadable
             .add(u64::try_from(unreadable).unwrap_or(u64::MAX), &[]);
+    }
+}
+
+/// A `Hello` with a resume token: `resumed`, or `resync`.
+pub fn resumed(outcome: &'static str) {
+    instruments()
+        .resumes
+        .add(1, &[KeyValue::new("outcome", outcome)]);
+}
+
+/// One resync and how it ended (`read`, `invalid`, `down`, `failed`), and
+/// its channels: (filled from the log, reload, head only).
+pub fn resync(outcome: &'static str, took: Duration, channels: (usize, usize, usize)) {
+    let i = instruments();
+    let attrs = [KeyValue::new("outcome", outcome)];
+    i.resyncs.add(1, &attrs);
+    i.resync_duration.record(took.as_secs_f64(), &attrs);
+    let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+    for (kind, n) in [
+        ("messages", channels.0),
+        ("reload", channels.1),
+        ("head", channels.2),
+    ] {
+        if n > 0 {
+            i.resync_channels
+                .add(count(n), &[KeyValue::new("kind", kind)]);
+        }
     }
 }
 

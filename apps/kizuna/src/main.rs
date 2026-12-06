@@ -575,6 +575,55 @@ impl LongLived for PruneLoop {
     }
 }
 
+/// How often expired detached sessions are let go (slice 2.4): a dropped
+/// connection's session waits [`gateway::replay::REPLAY_AGE`] to be
+/// resumed; registering also sweeps, so this only bounds a quiet node.
+const RESUME_SWEEP_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Lets go of detached sessions nobody came back for.
+struct ResumeSweep(gateway::registry::Sessions);
+
+impl LongLived for ResumeSweep {
+    async fn step(&mut self) -> Pace {
+        self.0.sweep();
+        Pace::After(RESUME_SWEEP_INTERVAL)
+    }
+}
+
+/// How often the channel event log's daily partitions are kept up (made a
+/// week ahead, dropped after a week; ADR 035).
+const CHANNEL_EVENTS_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+/// The channel event log's partitions (slice 2.4): tomorrow's always
+/// exists, and nothing older than [`kizuna_module_messaging::events::KEEP_DAYS`]
+/// stays. Rows in the default partition mean a day was missed: said loudly.
+struct ChannelEventsLoop(sqlx::PgPool);
+
+impl LongLived for ChannelEventsLoop {
+    async fn step(&mut self) -> Pace {
+        use kizuna_module_messaging::events::{AHEAD_DAYS, KEEP_DAYS, maintain};
+        match maintain(&self.0, KEEP_DAYS, AHEAD_DAYS).await {
+            Ok(m) => {
+                if m.in_default > 0 {
+                    tracing::warn!(
+                        rows = m.in_default,
+                        "channel events landed in the default partition: a day had none"
+                    );
+                }
+                if m.made > 0 || m.dropped > 0 {
+                    tracing::info!(
+                        made = m.made,
+                        dropped = m.dropped,
+                        "channel event partitions kept up"
+                    );
+                }
+            }
+            Err(err) => tracing::warn!(error = %err, "channel event partition upkeep failed"),
+        }
+        Pace::After(CHANNEL_EVENTS_INTERVAL)
+    }
+}
+
 /// The data keys of stored content (ADR 034), wrapped by OpenBao Transit
 /// with the server's AppRole. Without a Transit key or the AppRole this
 /// server refuses to send messages (said here, at startup): stored content
@@ -674,6 +723,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             )
         })
         .await;
+    let partitioning = pool.clone();
+    kernel
+        .supervise(TaskSpec::new("messaging.channel_events"), move || {
+            ChannelEventsLoop(partitioning.clone())
+        })
+        .await;
     kernel
         .shutdown()
         .on_stop("postgres", Duration::from_secs(2), move || async move {
@@ -686,6 +741,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         &config.gateway,
     );
     gateway.hear(&identity);
+    let sweeping = gateway.sessions().clone();
+    kernel
+        .supervise(TaskSpec::new("gateway.resume_sweep"), move || {
+            ResumeSweep(sweeping.clone())
+        })
+        .await;
     let rechecking = identity.clone();
     kernel
         .supervise(TaskSpec::new("identity.recheck"), move || {

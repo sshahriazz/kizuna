@@ -27,6 +27,7 @@ mod live;
 mod phases;
 mod population;
 mod report;
+mod resumption;
 mod run;
 mod safety;
 mod seed;

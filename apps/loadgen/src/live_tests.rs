@@ -216,8 +216,7 @@ fn catch_up_fills_the_gap_in_place_and_counts_overlap_once() {
         Recovered {
             caught_up: 2,
             overlaps: 2,
-            resent: 0,
-            retried: 0
+            ..Recovered::default()
         }
     );
     let e = |seq, message| Entry { seq, message };
@@ -248,4 +247,42 @@ fn a_live_duplicate_stays_a_duplicate() {
         }],
     );
     assert_eq!(v.duplicated, 1);
+}
+
+/// Slice 2.4: events carry the session's numbering, which the next
+/// `Hello` resumes from; a resumed session's channels follow what they
+/// hear at once (the replay has no gap). `Control.Resync` doesn't end
+/// the connection: it asks for a resync in place.
+#[test]
+fn a_resumed_session_follows_on_and_a_resync_is_asked_in_place() {
+    use kizuna_contract_envelope::{Control, Resync, v1::control};
+    let channel = Uuid::now_v7();
+    let shared = Shared::new("t".into(), 4);
+    let mut live = Live::new(&plan(channel), &shared, true);
+    live.resumption.welcomed(false, vec![9; 32]);
+    let numbered = |f: Frame, session_seq: u64| {
+        let Some(Body::Event(mut e)) = f.body else {
+            unreachable!()
+        };
+        e.session_seq = session_seq;
+        frame(Body::Event(e))
+    };
+    live.frame(numbered(posted(&shared, channel, 1, 0), 1));
+    live.frame(numbered(posted(&shared, channel, 2, 1), 2));
+    assert_eq!(live.resumption.hello(), Some((vec![9; 32], 2)));
+
+    live.dropped();
+    live.resumption.welcomed(true, vec![8; 32]);
+    live.resumed();
+    live.frame(numbered(posted(&shared, channel, 3, 2), 3));
+    assert_eq!(live.cursor(0), 3, "the cursor follows at once");
+    assert_eq!(live.recovered.resumed, 1);
+    assert_eq!(live.resumption.hello(), Some((vec![8; 32], 3)));
+
+    let resync = frame(Body::Control(Control {
+        action: Some(control::Action::Resync(Resync::default())),
+    }));
+    assert_eq!(live.frame(resync), Next::Carry, "the connection stays");
+    assert!(live.resumption.take_resync());
+    assert!(!live.resumption.take_resync(), "once");
 }

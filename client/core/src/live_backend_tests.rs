@@ -83,8 +83,10 @@ fn welcome(heartbeat_ms: u32) -> Body {
         min_client_version: "0.1.0".to_owned(),
         heartbeat_interval_ms: heartbeat_ms,
         session_id: vec![0xab, 0x01],
-        resync: true,
+        resync: false,
         principal_id: vec![],
+        resume_token: vec![],
+        resumed: false,
     })
 }
 

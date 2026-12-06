@@ -8,6 +8,8 @@
 // | messaging.subscribe_channels  | SubscribeChannels | Subscribed   | signed in; see on each channel |
 // | messaging.send_message        | SendMessage       | MessageSent  | post in the channel            |
 // | messaging.fetch_history       | FetchHistory      | History      | see the channel (6.2)          |
+// | messaging.fetch_channel_deltas| FetchChannelDeltas| ChannelDeltas| signed in; see on each channel |
+// |                               |                   |              | (2.4: resync in one round trip)|
 //
 // | Event.type                        | Payload             | Sent to                                     |
 // |-----------------------------------|---------------------|---------------------------------------------|
@@ -145,4 +147,43 @@ message History {
   bool more_after = 3;
   // The channel's newest seq when the page was read (0: no messages yet).
   uint64 last_seq = 4;
+}
+
+// Resync in one round trip (2.4, ADR 035): after a reconnect that couldn't
+// resume (`Welcome.resync`), or when told to (`Control.Resync`), or when a
+// heartbeat shows a head past what the app has, the app sends every
+// channel's cursor at once. The answer holds only the channels that moved
+// on past their cursor.
+message FetchChannelDeltas {
+  // At most DELTAS_CURSORS_MAX; at most SUBSCRIBE_MAX of them open.
+  repeated ChannelCursor cursors = 1;
+}
+
+// Where the app is in one channel.
+message ChannelCursor {
+  bytes channel_id = 1;
+  // The last seq the app has everything up to (0: nothing yet).
+  uint64 last_seq = 2;
+  // The channel is open (or recently): the app wants what changed, not
+  // just the head.
+  bool open = 3;
+}
+
+message ChannelDeltas {
+  // Only the channels past their cursor, in the order asked.
+  repeated ChannelDelta channels = 1;
+  // Channels not answered: malformed, unknown, or not the asker's to see
+  // (one answer for all, so channels can't be probed).
+  repeated bytes refused = 2;
+}
+
+message ChannelDelta {
+  // The channel's head now: enough for a channel that isn't open.
+  ChannelHeadAdvanced head = 1;
+  // An open channel: every message after the cursor up to the head,
+  // ascending seq, opened as in History.
+  repeated Message messages = 2;
+  // An open channel whose gap can't be filled (older than the 7-day event
+  // log, or longer than HISTORY_PAGE_MAX): load its newest page afresh.
+  bool reload = 3;
 }

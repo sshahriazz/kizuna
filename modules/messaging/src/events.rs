@@ -1,0 +1,99 @@
+//! The channel event log (slice 2.4; ADR 035, docs/03 §5.5 and §7):
+//! `messaging.channel_events`, one row per change to a channel, with the
+//! change's `seq`, kept 7 days in daily partitions. A reconnecting client
+//! that missed changes gets them from here in one round trip
+//! ([`Messaging::deltas`](crate::Messaging::deltas)).
+//!
+//! Today every change is a new message ([`EventKind::Created`]), written by
+//! [`Messaging::post`](crate::Messaging::post) in its statement; its row
+//! carries no payload, as the message row (same channel and seq) holds the
+//! content, so the ciphertext isn't written twice. Edits, deletes,
+//! reactions, pins and threads add their kinds with their slices.
+//!
+//! The partitions are made ahead and dropped after `keep_days` by
+//! [`maintain`], which the server runs every hour (the app role may not
+//! create tables, so it calls a `SECURITY DEFINER` function that does only
+//! this).
+
+use sqlx::PgPool;
+
+use crate::Error;
+
+/// What a change to a channel was (`channel_events.kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventKind {
+    /// A new message (its row in `messages` has the same seq).
+    Created,
+}
+
+impl EventKind {
+    #[must_use]
+    pub const fn as_db(self) -> i16 {
+        match self {
+            Self::Created => 1,
+        }
+    }
+
+    /// `None` for a kind this build doesn't know (a newer node wrote it).
+    #[must_use]
+    pub const fn from_db(code: i16) -> Option<Self> {
+        match code {
+            1 => Some(Self::Created),
+            _ => None,
+        }
+    }
+}
+
+/// How long the log reaches back, in days (ADR 035): older gaps reload.
+pub const KEEP_DAYS: i32 = 7;
+/// How many days of partitions are made ahead.
+pub const AHEAD_DAYS: i32 = 7;
+
+/// What one [`maintain`] run did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Maintained {
+    /// Daily partitions made.
+    pub made: i32,
+    /// Daily partitions dropped (older than `keep_days`).
+    pub dropped: i32,
+    /// Rows in the DEFAULT partition: should be none (partitions are made
+    /// ahead); any means the task stopped for a week and needs a look.
+    pub in_default: i64,
+}
+
+/// Makes the daily partitions for today and the next `ahead_days`, and
+/// drops those older than `keep_days`. Idempotent; safe from two nodes at
+/// once (the function takes no lock beyond the DDL's own).
+///
+/// # Errors
+/// The database failed, or the days are out of range (1–31, 1–14).
+pub async fn maintain(pool: &PgPool, keep_days: i32, ahead_days: i32) -> Result<Maintained, Error> {
+    let row = sqlx::query!(
+        r#"SELECT made AS "made!", dropped AS "dropped!", in_default AS "in_default!"
+           FROM messaging.maintain_channel_events($1, $2)"#,
+        keep_days,
+        ahead_days
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(Maintained {
+        made: row.made,
+        dropped: row.dropped,
+        in_default: row.in_default,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kinds_round_trip_and_unknown_ones_are_none() {
+        assert_eq!(
+            EventKind::from_db(EventKind::Created.as_db()),
+            Some(EventKind::Created)
+        );
+        assert_eq!(EventKind::from_db(0), None);
+        assert_eq!(EventKind::from_db(99), None);
+    }
+}

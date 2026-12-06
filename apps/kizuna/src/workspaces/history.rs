@@ -105,6 +105,40 @@ fn opened(m: Stored, key: Option<&kizuna_module_crypto::DataKey>) -> contract::C
 }
 
 impl Workspaces {
+    /// `stored` opened, in order: their keys loaded together (one query
+    /// and one Transit batch call for those not cached), each body opened
+    /// or marked unreadable (history and resync share this).
+    ///
+    /// # Errors
+    /// `Down` when keys can't be had (not set up, or OpenBao down and a key
+    /// not cached); `Unavailable` when a module fails.
+    pub(super) async fn open_all(
+        &self,
+        stored: Vec<Stored>,
+    ) -> Result<Vec<contract::ChatMessage>, Error> {
+        if stored.is_empty() {
+            return Ok(Vec::new());
+        }
+        let vault = self
+            .keys
+            .as_ref()
+            .ok_or_else(|| Error::Down(CANT_READ_NOW, "no [openbao] transit_key".into()))?;
+        let mut ids: Vec<Uuid> = stored.iter().map(|m| m.key_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let keys = vault.load(&ids).await.map_err(|e| match e {
+            kizuna_module_crypto::Error::Kek(why) => Error::Down(CANT_READ_NOW, why),
+            other => unavailable(other),
+        })?;
+        Ok(stored
+            .into_iter()
+            .map(|m| {
+                let key = keys.get(&m.key_id);
+                opened(m, key)
+            })
+            .collect())
+    }
+
     /// A page of `asked`'s channel for `principal`, opened.
     ///
     /// # Errors
@@ -145,29 +179,8 @@ impl Workspaces {
             .await
             .map_err(unavailable)?
             .ok_or_else(|| Error::NotFound(contract::NO_SUCH_MESSAGE.into()))?;
-        let mut keys = std::collections::HashMap::new();
-        if !page.messages.is_empty() {
-            let vault = self
-                .keys
-                .as_ref()
-                .ok_or_else(|| Error::Down(CANT_READ_NOW, "no [openbao] transit_key".into()))?;
-            let mut ids: Vec<Uuid> = page.messages.iter().map(|m| m.key_id).collect();
-            ids.sort_unstable();
-            ids.dedup();
-            keys = vault.load(&ids).await.map_err(|e| match e {
-                kizuna_module_crypto::Error::Kek(why) => Error::Down(CANT_READ_NOW, why),
-                other => unavailable(other),
-            })?;
-        }
         Ok(contract::History {
-            messages: page
-                .messages
-                .into_iter()
-                .map(|m| {
-                    let key = keys.get(&m.key_id);
-                    opened(m, key)
-                })
-                .collect(),
+            messages: self.open_all(page.messages).await?,
             more_before: page.more_before,
             more_after: page.more_after,
             last_seq: u64::try_from(page.last_seq).unwrap_or(0),

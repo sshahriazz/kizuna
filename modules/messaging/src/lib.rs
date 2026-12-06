@@ -17,12 +17,22 @@
 //!   id)` gives its seq). At most two index range scans of `limit + 1`
 //!   rows and the head's row, whatever the channel's length.
 //!
+//! - **The event log** ([`events`], slice 2.4) records every change with
+//!   its seq for 7 days, and [`Messaging::deltas`] ([`deltas`]) answers a
+//!   reconnecting client's cursors from it in one round trip.
+//!
 //! Who may post, and which key, are the app's to decide; modules never call
 //! each other. Queries are checked against the schema at compile time
 //! (`sqlx::query!`, metadata in `.sqlx/`).
 
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
+
+pub mod deltas;
+pub mod events;
+
+pub use deltas::{Cursor, Delta, Since};
+pub use events::EventKind;
 
 /// The most messages one [`Messaging::page`] returns (the app's page is
 /// smaller: the contract's `HISTORY_PAGE_MAX`).
@@ -261,7 +271,8 @@ impl Messaging {
     /// Writes `new` as the channel's next message, in the caller's
     /// transaction: the head is bumped (made by the first message) and its
     /// row stays locked until commit, so concurrent posts to one channel
-    /// queue there and get dense, ordered `seq`s. Returns the head after
+    /// queue there and get dense, ordered `seq`s. The change goes into the
+    /// event log too (`channel_events`, for resync: [`Messaging::deltas`]). Returns the head after
     /// it (the message's seq is its `last_seq`).
     ///
     /// The idempotency row of slice 6.3 goes first in this transaction.
@@ -287,6 +298,9 @@ impl Messaging {
                    (channel_id, id, seq, author_id, kind, key_id, body_ct, body_nonce, body_format)
                  SELECT $1, $3, head.last_seq, $4, $5, $6, $7, $8, $9 FROM head
                  RETURNING seq
+               ), ev AS (
+                 INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)
+                 SELECT $1, msg.seq, $10, $3 FROM msg
                )
                SELECT head.workspace_id, head.last_seq AS "last_seq!",
                       head.last_message_seq AS "last_message_seq!",
@@ -300,7 +314,8 @@ impl Messaging {
             new.key_id,
             new.body_ct,
             new.body_nonce,
-            BODY_FORMAT_PROTO
+            BODY_FORMAT_PROTO,
+            EventKind::Created.as_db()
         )
         .fetch_one(&mut *conn)
         .await?;

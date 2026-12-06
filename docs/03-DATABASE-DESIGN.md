@@ -679,10 +679,14 @@ CREATE TABLE messaging.channel_events (
   seq         bigint      NOT NULL,
   kind        smallint    NOT NULL,            -- created · edited · deleted · reaction± · pin± · thread_created
   message_id  uuid  ,
-  payload     bytea       NOT NULL,            -- protobuf ChannelEvent without seq (the column is authoritative); content stays ciphertext
+  payload     bytea       NOT NULL DEFAULT '\x', -- protobuf of what the change carries beyond its message row; content stays ciphertext.
+                                               -- Empty for 'created': the message row (same channel_id, seq) holds the content (slice 2.4)
   created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (channel_id, seq, created_at)
 ) PARTITION BY RANGE (created_at);             -- daily partitions, drop after 7 days; DEFAULT partition + alert (§7)
+-- Built in slice 2.4 (modules/messaging/migrations/0002_channel_events.sql): partitions made 7 days ahead and dropped
+-- after 7 by messaging.maintain_channel_events(keep_days, ahead_days) (SECURITY DEFINER; the app role can't create
+-- tables), run hourly by the kernel task messaging.channel_events, which warns when rows land in the default partition.
 
 CREATE TABLE messaging.message_revisions (     -- edit history (retained per policy); not partitioned
   channel_id  uuid   NOT NULL,
@@ -778,9 +782,9 @@ WITH idem AS (
                                   mention_user_ids, mention_role_ids, mention_everyone, attachment_ids)
   SELECT $3, $4, head.seq, $1, $5, $6, $7, $8, $9, $10, $11 FROM head
   RETURNING seq
-), ev AS (
-  INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id, payload)
-  SELECT $3, msg.seq, 1, $4, $12 FROM msg
+), ev AS (                                      -- 'created' needs no payload: the message row holds the content
+  INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)
+  SELECT $3, msg.seq, 1, $4 FROM msg
 ), att AS (
   UPDATE media.attachments
      SET message_id = $4
@@ -1281,7 +1285,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | 4a | Broad-mention count (`@everyone` / `@role`), only where `last_broad_mention_seq > last_read_seq` | `messages WHERE channel_id=$1 AND seq > $2 AND (mention_everyone OR mention_role_ids && $3)` | `messages_broad_mentions` (partial) | < 3 ms per channel |
 | 5 | **History page** | `messages WHERE channel_id=$1 AND seq < $2 ORDER BY seq DESC LIMIT 50`, then its keys (#16) and thread summaries (`channel_heads WHERE channel_id = ANY($thread_ids)`) | PK `(channel_id, seq)` in one hash partition | < 5 ms (+ one Transit batch call on a KeyCache miss) |
 | 6 | Jump to message | `(channel_id, id)` → `seq`, then two `seq` ranges around it | `UNIQUE (channel_id, id)` + PK | < 8 ms |
-| 7 | **Resync** | `channel_events WHERE channel_id=$1 AND seq > $2 ORDER BY seq LIMIT 500` | PK | < 5 ms |
+| 7 | **Resync** (2.4: one statement for every open channel) | heads `channel_heads WHERE channel_id = ANY($1)`, then `unnest(cursors) CROSS JOIN LATERAL (channel_events WHERE channel_id = c AND seq > after ORDER BY seq LIMIT 121) LEFT JOIN messages USING (channel_id, seq)`, in one REPEATABLE READ READ ONLY snapshot; keys of every message in one load (#16) | PK of each (per partition) | < 5 ms + 1 ms per open channel |
 | 8 | Thread list | `channels WHERE parent_id=$1 AND kind='thread' ORDER BY id DESC` + their `channel_heads` (reply count, last reply) | `channels_threads`, PK | < 5 ms |
 | 9 | Reactions who-list | `reactions WHERE channel_id=$1 AND message_id=$2 AND emoji=$3` | PK prefix | < 3 ms |
 | 10 | Member list page | `members WHERE workspace_id=$1 AND status='active' ORDER BY joined_at LIMIT 100` | `members_active_by_ws` | < 10 ms |
@@ -1389,12 +1393,12 @@ Not used: PG18's OAuth authentication (people sign in to kizuna through ZITADEL,
 | Average message row (ciphertext + metadata + index share) | ≈ 0.4 KB (estimate; **to remeasure with loadgen**) |
 | Peak-to-average | 10× |
 
-**Write amplification per message** (all estimates, **to remeasure with `loadgen` in 6.1**). The ciphertext is written three times, plus an idempotency row and a head update:
+**Write amplification per message** (all estimates, **to remeasure with `loadgen` in 6.1**). The ciphertext is written twice, plus a log row, an idempotency row and a head update (slice 2.4 dropped the third copy: a `created` event points at its message row instead of carrying it):
 
 | Copy | Size (estimate) | Lives |
 |---|---|---|
 | `messages` row (+ 3 indexes) | ≈ 0.4 KB | per retention policy |
-| `channel_events` payload (ciphertext again) | ≈ 0.3–0.4 KB | 7 days |
+| `channel_events` row (no payload for `created`) | ≈ 0.07 KB | 7 days |
 | `infra.outbox` payload (ciphertext again) | ≈ 0.3–0.4 KB | until the slowest consumer passes it (seconds) |
 | `infra.idempotency` row | ≈ 0.1 KB | 24 h |
 | `channel_heads` update (HOT) | ≈ 0.1 KB of WAL | n/a |

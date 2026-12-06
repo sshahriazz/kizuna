@@ -46,6 +46,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 mod channels;
+mod deltas;
 mod history;
 mod invites;
 mod messages;

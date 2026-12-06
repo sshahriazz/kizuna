@@ -59,9 +59,11 @@ def soak(stack, result, work):
     return proc, report
 
 
-def finish(proc, report, result, reconnects):
+def finish(proc, report, result, reconnects, resumed=False):
     """Waits for soak and checks its ledger; `reconnects`: how many socket
-    drops this fault may cause ('none', 'some', or 'all')."""
+    drops this fault may cause ('none', 'some', or 'all'); `resumed`: every
+    reconnect must have been resumed (slice 2.4: the server kept the
+    session and replayed what it missed), none resynced."""
     code = proc.wait(timeout=LOAD_FOR + 120)
     result.event(f"soak finished (exit {code})")
     try:
@@ -83,6 +85,8 @@ def finish(proc, report, result, reconnects):
         "lost": lost, "duplicated": dup, "out_of_order": order,
         "seq_collisions": v.get("seq_collisions"), "unacknowledged": v.get("unacknowledged"),
         "reconnects": total, "sessions_reconnected": rec.get("sessions_reconnected"),
+        "resumed": rec.get("resumed"), "resynced": rec.get("resynced"),
+        "resynced_live": rec.get("resynced_live"), "reloads": rec.get("reloads"),
         "caught_up": rec.get("caught_up"),
         "retried": (rec.get("resent_after_reconnect") or 0) + (rec.get("retried_after_refusal") or 0),
         "longest_away_ms": rec.get("longest_away_ms"),
@@ -103,6 +107,10 @@ def finish(proc, report, result, reconnects):
         result.check(f"every session reconnected ({back} of {CONNECTIONS})", back >= CONNECTIONS)
     else:
         result.check(f"the dropped sessions reconnected ({total} > 0)", total > 0)
+    if resumed:
+        back, resynced = rec.get("resumed", 0), rec.get("resynced", 0)
+        result.check(f"every reconnect resumed ({back} of {total}; resynced {resynced})",
+                     back == total > 0 and resynced == 0)
     return r
 
 
@@ -203,7 +211,8 @@ def task_kill(stack, work):
 
 def session_kill(stack, work):
     """Drops a quarter of the sessions with no close frame, as crashed
-    session tasks would. They reconnect and catch up; the rest never notice."""
+    session tasks would. They reconnect and are resumed; the rest never
+    notice."""
     result = Result("session-kill", "a quarter of the sessions dropped under load")
     proc, report = soak(stack, result, work)
     t0 = time.monotonic()
@@ -213,7 +222,7 @@ def session_kill(stack, work):
     dropped = sum(stack.kill_session(s["id"]) for s in victims)
     result.event(f"dropped {dropped} of {len(sessions)} sessions")
     result.numbers["dropped"] = dropped
-    finish(proc, report, result, reconnects="some")
+    finish(proc, report, result, reconnects="some", resumed=True)
     result.check(f"{len(victims)} sessions were dropped", dropped == len(victims) > 0)
     result.check("the server kept running", stack.server_alive())
     return result
@@ -222,7 +231,7 @@ def session_kill(stack, work):
 def network_cut(stack, work, cut_for=5):
     """Cuts the network between clients and server for 5 s: every
     connection resets and new ones are refused. Every session reconnects
-    and catches up; nothing is lost."""
+    and is resumed (well within the server's 60 s); nothing is lost."""
     result = Result("network-cut", f"the network cut for {cut_for} s under load")
     proc, report = soak(stack, result, work)
     t0 = time.monotonic()
@@ -232,7 +241,7 @@ def network_cut(stack, work, cut_for=5):
     until(FAULT_AT + cut_for, t0)
     stack.toxiproxy.restore(PROXY)
     result.event("network back")
-    finish(proc, report, result, reconnects="all")
+    finish(proc, report, result, reconnects="all", resumed=True)
     result.check("the server kept running", stack.server_alive())
     return result
 

@@ -144,6 +144,9 @@ pub enum Ended {
         why: String,
         told: Option<control::Action>,
     },
+    /// Still open, but the server said events were left out
+    /// (`Control.Resync`): fetch what changed, then serve again.
+    Resync,
 }
 
 fn lost(why: impl Into<String>) -> Ended {
@@ -164,23 +167,37 @@ pub async fn run(
     stop: watch::Receiver<bool>,
 ) -> Outcome {
     let index = plan.index;
-    let (mut ws, heartbeat) =
-        match open(&plan, &target, &shared, subscribe_for, &mut |_| Ok(())).await {
-            Ok(open) => open,
-            Err(e) => {
-                shared.counters.failed.fetch_add(1, Ordering::Relaxed);
-                let _ = ready.send(Ready::Failed {
-                    index,
-                    why: format!("{e:#}"),
-                });
-                return Outcome::default();
-            }
-        };
+    let Opened {
+        mut ws, heartbeat, ..
+    } = match open(
+        &plan,
+        &target,
+        &shared,
+        subscribe_for,
+        None,
+        &mut |_| Ok(()),
+    )
+    .await
+    {
+        Ok(open) => open,
+        Err(e) => {
+            shared.counters.failed.fetch_add(1, Ordering::Relaxed);
+            let _ = ready.send(Ready::Failed {
+                index,
+                why: format!("{e:#}"),
+            });
+            return Outcome::default();
+        }
+    };
     shared.counters.subscribed.fetch_add(1, Ordering::Relaxed);
     let _ = ready.send(Ready::Subscribed { index });
     let mut live = Live::new(&plan, &shared, false);
     let mut inbox = Inbox::new(commands, stop);
-    serve(&mut ws, heartbeat, &mut live, &mut inbox, None).await;
+    // `run` doesn't catch up: falling behind ends its session, counted
+    // as a lost connection (what it then misses shows as lost).
+    if serve(&mut ws, heartbeat, &mut live, &mut inbox, None).await == Ended::Resync {
+        shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
+    }
     live.finish()
 }
 
@@ -276,6 +293,9 @@ pub async fn serve(
                     live.shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
                     return ended;
                 }
+                if live.resumption.take_resync() {
+                    return Ended::Resync;
+                }
             }
         }
     }
@@ -328,8 +348,20 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// Connects, says hello and subscribes; returns the socket and the
-/// heartbeat interval.
+/// An open connection.
+pub struct Opened {
+    pub ws: Socket,
+    /// The heartbeat interval the server asked for.
+    pub heartbeat: Duration,
+    /// The server resumed the session asked for: what was missed follows
+    /// the `Welcome` as events, and its subscriptions stand.
+    pub resumed: bool,
+    /// For the next `Hello`, to resume this session (2.4).
+    pub resume_token: Vec<u8>,
+}
+
+/// Connects, says hello (resuming `resume`: a resume token and the last
+/// session seq heard, if any) and, unless resumed, subscribes.
 /// Frames other than the reply waited for go to `other` (`soak` hands them
 /// to the session: events may come once a channel is subscribed).
 pub async fn open(
@@ -337,8 +369,9 @@ pub async fn open(
     target: &Target,
     shared: &Shared,
     subscribe_for: Duration,
+    resume: Option<(Vec<u8>, u64)>,
     other: &mut (dyn FnMut(Frame) -> Result<()> + Send),
-) -> Result<(Socket, Duration)> {
+) -> Result<Opened> {
     let tcp = TcpStream::connect(&target.addr)
         .await
         .context("connecting")?;
@@ -354,7 +387,8 @@ pub async fn open(
             ..Device::default()
         }),
         session_token: plan.token.as_bytes().to_vec(),
-        ..Hello::default()
+        resume_token: resume.as_ref().map(|(t, _)| t.clone()).unwrap_or_default(),
+        last_session_seq: resume.as_ref().map_or(0, |(_, seen)| *seen),
     }));
     ws.send(Message::Binary(encode(&hello).into())).await?;
     let welcome = loop {
@@ -369,6 +403,15 @@ pub async fn open(
     }
     shared.counters.connected.fetch_add(1, Ordering::Relaxed);
     let heartbeat = Duration::from_millis(welcome.heartbeat_interval_ms.max(1_000).into());
+    let opened = |ws| Opened {
+        ws,
+        heartbeat,
+        resumed: welcome.resumed,
+        resume_token: welcome.resume_token.clone(),
+    };
+    if welcome.resumed {
+        return Ok(opened(ws));
+    }
 
     // The seed's permissions reach SpiceDB through the server's relay
     // (polling every second): until then channels are refused. Ask again.
@@ -396,7 +439,7 @@ pub async fn open(
             Some(reply::Result::Ok(any)) => {
                 let s = messaging::Subscribed::decode(any.value.as_slice())?;
                 if s.refused.is_empty() {
-                    return Ok((ws, heartbeat));
+                    return Ok(opened(ws));
                 }
                 Duration::from_secs(1)
             }

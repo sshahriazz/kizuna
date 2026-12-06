@@ -44,7 +44,8 @@ message Hello {
   Device device = 2;
   // Kizuna's own session token (never the IdP's); empty until sign-in.
   bytes session_token = 3;
-  // Resume a dropped connection (slice 2.3).
+  // Resume a dropped connection (slice 2.4): the token from the last
+  // Welcome, and the last Event.session_seq the app got on it.
   bytes resume_token = 4;
   uint64 last_session_seq = 5;
 }
@@ -67,11 +68,20 @@ message Welcome {
   string min_client_version = 3;
   uint32 heartbeat_interval_ms = 4;
   bytes session_id = 5;
-  // The resume buffer did not cover the client: resync (slice 2.3).
+  // The Hello asked to resume but couldn't be (the session is gone, or
+  // its buffer no longer holds everything after last_session_seq): fetch
+  // what changed (messaging.fetch_channel_deltas) (slice 2.4).
   bool resync = 6;
   // Who the session token belongs to (UUIDv7, 16 bytes); empty when the
   // Hello had none: signed out, the connection can only ping (slice 3.1).
   bytes principal_id = 7;
+  // Sent with the next Hello to resume this session if the connection
+  // drops (good once, for about a minute after); empty: not resumable
+  // (signed out) (slice 2.4).
+  bytes resume_token = 8;
+  // The Hello resumed its session: what the app missed follows this
+  // Welcome as Events, from last_session_seq + 1 (slice 2.4).
+  bool resumed = 9;
 }
 
 // A request from the client.
@@ -147,7 +157,8 @@ message Reconnect {
   uint32 after_ms = 1;
 }
 
-// Fetch what changed in this scope.
+// Fetch what changed in this scope (none: everything; slice 2.4: the
+// session fell behind and events were left out).
 message Resync {
   Scope scope = 1;
 }

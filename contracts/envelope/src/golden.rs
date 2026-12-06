@@ -59,6 +59,8 @@ pub(crate) fn samples() -> Vec<(&'static str, Frame)> {
                 session_id: id(1),
                 resync: true,
                 principal_id: vec![],
+                resume_token: vec![],
+                resumed: false,
             })),
         ),
         (
@@ -71,6 +73,22 @@ pub(crate) fn samples() -> Vec<(&'static str, Frame)> {
                 session_id: id(1),
                 resync: false,
                 principal_id: id(5),
+                resume_token: vec![0x5a; 32],
+                resumed: false,
+            })),
+        ),
+        (
+            "welcome-resumed",
+            frame(Body::Welcome(Welcome {
+                protocol: 0,
+                server_version: "0.1.0 (be7c22b)".into(),
+                min_client_version: "0.1.0".into(),
+                heartbeat_interval_ms: 25_000,
+                session_id: id(1),
+                resync: false,
+                principal_id: id(5),
+                resume_token: vec![0x5b; 32],
+                resumed: true,
             })),
         ),
         (

@@ -1,0 +1,112 @@
+//! Resync in one round trip (slice 2.4; ADR 035, docs/02 §9.2): the app's
+//! cursors in, back only the channels that moved on.
+//!
+//! - **Who may ask:** a signed-in person, for channels they can see now
+//!   (the decision cache, as subscribing: one check per channel, cached).
+//!   Unknown, malformed and unseen channels are refused alike.
+//! - **What comes back** is messaging's ([`Messaging::deltas`]): for each
+//!   channel past its cursor its head; for an open one the messages since
+//!   (opened as history opens them, keys loaded together), or `reload`
+//!   when the event log can't cover the gap.
+//! - **Bounds:** at most `DELTAS_CURSORS_MAX` cursors, of which at most
+//!   `SUBSCRIBE_MAX` open, and at most `HISTORY_PAGE_MAX` messages per
+//!   channel: one reply never holds more than an open page per open
+//!   channel.
+//!
+//! [`Messaging::deltas`]: kizuna_module_messaging::Messaging::deltas
+
+use kizuna_contract_messaging as contract;
+use kizuna_module_messaging::{Cursor, Head, Since};
+use uuid::Uuid;
+
+use super::messages::{bytes, created_ms};
+use super::{Error, Workspaces, unavailable};
+
+/// `head` as the contract carries it.
+fn advanced(head: &Head) -> contract::ChannelHeadAdvanced {
+    let seq = |s: i64| u64::try_from(s).unwrap_or(0);
+    contract::ChannelHeadAdvanced {
+        workspace_id: head.workspace_id.map(bytes).unwrap_or_default(),
+        channel_id: bytes(head.channel_id),
+        last_seq: seq(head.last_seq),
+        last_message_seq: seq(head.last_message_seq),
+        last_message_id: head.last_message_id.map(bytes).unwrap_or_default(),
+        last_message_at_ms: head.last_message_id.map_or(0, created_ms),
+    }
+}
+
+impl Workspaces {
+    /// What changed past `asked`'s cursors, for `principal`.
+    ///
+    /// # Errors
+    /// `Invalid` (`TOO_MANY_CHANNELS`) past the bounds; `Down` when keys
+    /// can't be had; `Unavailable` when a module fails.
+    pub async fn fetch_channel_deltas(
+        &self,
+        principal: Uuid,
+        asked: &contract::FetchChannelDeltas,
+    ) -> Result<contract::ChannelDeltas, Error> {
+        let open = asked.cursors.iter().filter(|c| c.open).count();
+        if asked.cursors.len() > contract::DELTAS_CURSORS_MAX || open > contract::SUBSCRIBE_MAX {
+            return Err(Error::Invalid(contract::TOO_MANY_CHANNELS.into()));
+        }
+        let mut cursors: Vec<Cursor> = Vec::with_capacity(asked.cursors.len());
+        let mut refused = Vec::new();
+        for c in &asked.cursors {
+            match Uuid::from_slice(&c.channel_id) {
+                Ok(channel) if !cursors.iter().any(|k| k.channel == channel) => {
+                    cursors.push(Cursor {
+                        channel,
+                        after: i64::try_from(c.last_seq).unwrap_or(i64::MAX),
+                        open: c.open,
+                    });
+                }
+                Ok(_) => {}
+                Err(_) => refused.push(c.channel_id.clone()),
+            }
+        }
+        let ids: Vec<Uuid> = cursors.iter().map(|c| c.channel).collect();
+        let seen = self.can_see(principal, &ids).await?;
+        let mut allowed = Vec::with_capacity(cursors.len());
+        for (cursor, ok) in cursors.into_iter().zip(seen) {
+            if ok {
+                allowed.push(cursor);
+            } else {
+                refused.push(bytes(cursor.channel));
+            }
+        }
+        let page = usize::try_from(contract::HISTORY_PAGE_MAX).unwrap_or(usize::MAX);
+        let deltas = self
+            .messaging
+            .deltas(&allowed, page)
+            .await
+            .map_err(unavailable)?;
+        // Every channel's messages open together: one key load for all.
+        let mut counts = Vec::with_capacity(deltas.len());
+        let mut stored = Vec::new();
+        let mut channels = Vec::with_capacity(deltas.len());
+        for d in deltas {
+            let mut out = contract::ChannelDelta {
+                head: Some(advanced(&d.head)),
+                ..contract::ChannelDelta::default()
+            };
+            match d.since {
+                None => counts.push(0),
+                Some(Since::Reload) => {
+                    out.reload = true;
+                    counts.push(0);
+                }
+                Some(Since::Messages(m)) => {
+                    counts.push(m.len());
+                    stored.extend(m);
+                }
+            }
+            channels.push(out);
+        }
+        let mut opened = self.open_all(stored).await?.into_iter();
+        for (out, n) in channels.iter_mut().zip(counts) {
+            out.messages = opened.by_ref().take(n).collect();
+        }
+        Ok(contract::ChannelDeltas { channels, refused })
+    }
+}

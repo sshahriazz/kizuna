@@ -14,9 +14,10 @@ mod generated {
 }
 
 pub use generated::{
-    Body, ChannelHeadAdvanced, FetchHistory, History, Joined, Latest, Message as ChatMessage,
-    MessageKind, MessagePosted, MessageSent, SendMessage, SubscribeChannels, Subscribed,
-    SystemEvent, fetch_history, system_event,
+    Body, ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHeadAdvanced, FetchChannelDeltas,
+    FetchHistory, History, Joined, Latest, Message as ChatMessage, MessageKind, MessagePosted,
+    MessageSent, SendMessage, SubscribeChannels, Subscribed, SystemEvent, fetch_history,
+    system_event,
 };
 pub use prost::Message;
 
@@ -26,6 +27,9 @@ pub const SUBSCRIBE_CHANNELS: &str = "messaging.subscribe_channels";
 pub const SEND_MESSAGE: &str = "messaging.send_message";
 /// `Command.type`: [`FetchHistory`] → [`History`] (needs see; 6.2).
 pub const FETCH_HISTORY: &str = "messaging.fetch_history";
+/// `Command.type`: [`FetchChannelDeltas`] → [`ChannelDeltas`] (signed in;
+/// 2.4: resync in one round trip).
+pub const FETCH_CHANNEL_DELTAS: &str = "messaging.fetch_channel_deltas";
 /// `Event.type`: [`MessagePosted`], to the channel's subscribers.
 pub const MESSAGE_POSTED: &str = "messaging.message_posted";
 /// `Event.type`: [`ChannelHeadAdvanced`], to members who can see the channel.
@@ -36,6 +40,11 @@ pub const SUBSCRIBED_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.Subsc
 pub const MESSAGE_SENT_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.MessageSent";
 /// The `Any` type of a [`History`] reply.
 pub const HISTORY_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.History";
+/// The `Any` type of a [`ChannelDeltas`] reply.
+pub const CHANNEL_DELTAS_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.ChannelDeltas";
+/// The most cursors one [`FetchChannelDeltas`] carries (every channel the
+/// app knows, across its workspaces).
+pub const DELTAS_CURSORS_MAX: usize = 500;
 
 /// The most messages one [`FetchHistory`] returns (the message list's page).
 pub const HISTORY_PAGE_MAX: u32 = 120;

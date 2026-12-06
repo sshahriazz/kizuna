@@ -5,15 +5,19 @@
 //!
 //! 1. **Reconnect** after a jittered backoff (100 ms doubling to 2 s; or
 //!    the server's `Reconnect` wait): `Hello` with its own session token,
-//!    so the server knows it as the same person.
-//! 2. **Subscribe** its channels again.
-//! 3. **Catch up** on what it missed ([`super::catch_up`]).
+//!    so the server knows it as the same person, and its resume token and
+//!    last `session_seq` (slice 2.4). **Resumed:** what it missed follows
+//!    the `Welcome` and its subscriptions stand; on to 4.
+//! 2. Otherwise (**resync**) **subscribe** its channels again,
+//! 3. and **catch up** on what it missed in one round trip
+//!    ([`super::catch_up`]).
 //! 4. **Resend** its sends that had no answer, under the same idempotency
 //!    keys, so the server runs each once; then what the run asked it to
 //!    send meanwhile.
 //!
 //! A failed step starts over from 1. Signed out or told to update ends the
-//! session: that is an error, not a connection loss.
+//! session: that is an error, not a connection loss. Told to resync while
+//! connected (it fell behind; `Control.Resync`), it catches up in place.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,7 +33,7 @@ use super::catch_up::{baseline, catch_up};
 use crate::backoff::Backoff;
 use crate::live::{Live, Next, Recovered};
 use crate::session::{
-    Cmd, Ended, Inbox, Outcome, Plan, Ready, Refused, Socket, Target, open, serve,
+    Cmd, Ended, Inbox, Opened, Outcome, Plan, Ready, Refused, Socket, Target, open, serve,
 };
 use crate::shared::Shared;
 
@@ -82,12 +86,20 @@ pub async fn run(
     let mut live = Live::new(&plan, &shared, true);
     let mut inbox = Inbox::new(commands, stop);
     let mut stats = Stats::default();
-    let first = open(&plan, &ctx.target, &shared, ctx.subscribe_for, &mut |f| {
-        route(&mut live, f)
-    })
+    let first = open(
+        &plan,
+        &ctx.target,
+        &shared,
+        ctx.subscribe_for,
+        None,
+        &mut |f| route(&mut live, f),
+    )
     .await;
     let (mut ws, mut heartbeat) = match first {
-        Ok(open) => open,
+        Ok(opened) => {
+            live.resumption.welcomed(false, opened.resume_token);
+            (opened.ws, opened.heartbeat)
+        }
         Err(e) => {
             shared.counters.failed.fetch_add(1, Ordering::Relaxed);
             let _ = ready.send(Ready::Failed {
@@ -110,6 +122,21 @@ pub async fn run(
             Ended::Stopped => {
                 stats.connected_at_end = true;
                 break;
+            }
+            Ended::Resync => {
+                live.dropped();
+                live.recovered.resynced_live += 1;
+                match inbox.during(catch_up(&mut ws, &mut live)).await {
+                    None => {
+                        stats.connected_at_end = true;
+                        break;
+                    }
+                    Some(Ok(())) => continue,
+                    Some(Err(_)) => {
+                        shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
+                        None
+                    }
+                }
             }
             Ended::Lost { told, .. } => told,
         };
@@ -173,15 +200,28 @@ async fn come_back(
 
 /// Steps 1–4 on a new connection.
 async fn restore(plan: &Plan, ctx: &Ctx, live: &mut Live<'_>) -> Result<(Socket, Duration)> {
-    let (mut ws, heartbeat) = open(
+    let resume = live.resumption.hello();
+    let Opened {
+        mut ws,
+        heartbeat,
+        resumed,
+        resume_token,
+    } = open(
         plan,
         &ctx.target,
         &ctx.shared,
         ctx.subscribe_for,
+        resume,
         &mut |f| route(live, f),
     )
     .await?;
-    catch_up(&mut ws, live).await?;
+    live.resumption.welcomed(resumed, resume_token);
+    if resumed {
+        live.resumed();
+    } else {
+        live.recovered.resynced += 1;
+        catch_up(&mut ws, live).await?;
+    }
     for bytes in live.resend() {
         ws.send(Message::Binary(bytes.into())).await?;
     }

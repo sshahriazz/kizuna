@@ -1814,7 +1814,7 @@ slice = "2.4"
 returns = ["ChannelHead", "Message"]
 paging = "one round trip: every channel cursor in, deltas (or 'reload') only for channels that changed"
 protocol = true
-notes = "The resync of ADR 035, after Welcome{resync: true}. Off-screen channels get only their head."
+notes = "The resync of ADR 035: after Welcome{resync: true} (a resume the server couldn't cover), after Control.Resync (the session fell behind and events were left out), or when a heartbeat head is past what the app has. Off-screen channels get only their head; an open one every message past its cursor, opened as in fetch_history, or reload when the 7-day event log (messaging.channel_events) can't cover the gap or it is past HISTORY_PAGE_MAX. Up to DELTAS_CURSORS_MAX (500) cursors, SUBSCRIBE_MAX (24) of them open; unknown, malformed and unseen channels are refused alike; one REPEATABLE READ snapshot; rate class resync (1/s, burst 3)."
 
 [[query]]
 name = "identity.fetch_profiles"

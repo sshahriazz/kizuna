@@ -118,7 +118,7 @@ pub(super) struct Written {
 }
 
 /// Unix milliseconds of a UUIDv7 (what `messages.created_at` reads).
-fn created_ms(id: Uuid) -> i64 {
+pub(super) fn created_ms(id: Uuid) -> i64 {
     id.get_timestamp().map_or(0, |t| {
         let (secs, nanos) = t.to_unix();
         i64::try_from(secs)
@@ -212,6 +212,40 @@ impl Workspaces {
         Ok(out)
     }
 
+    /// Whether `principal` can see each of `channels` (in order): `see` from
+    /// the decision cache, SpiceDB on a miss (fail closed); a channel with
+    /// no workspace known is not seen. Subscribing and resync share this.
+    ///
+    /// # Errors
+    /// `Unavailable` when the channels' workspaces can't be read.
+    pub(super) async fn can_see(
+        &self,
+        principal: Uuid,
+        channels: &[Uuid],
+    ) -> Result<Vec<bool>, Error> {
+        let places = self.places(channels).await?;
+        let a = self.access.authorizer();
+        Ok(join_all(channels.iter().map(|c| {
+            let ws = places.get(c).copied();
+            async move {
+                match ws {
+                    Some(ws) => a
+                        .decide(
+                            principal,
+                            Resource::Channel {
+                                workspace: Some(ws),
+                                channel: *c,
+                            },
+                        )
+                        .await
+                        .allows(ChannelPermission::View),
+                    None => false,
+                }
+            }
+        }))
+        .await)
+    }
+
     /// Which of `asked` `principal` may hear live (those they can see), in
     /// the order asked, duplicates once; the rest are refused (unknown,
     /// malformed, or not theirs to see: one answer for all).
@@ -235,27 +269,7 @@ impl Workspaces {
                 Err(_) => refused.push(raw.clone()),
             }
         }
-        let places = self.places(&ids).await?;
-        let a = self.access.authorizer();
-        let seen = join_all(ids.iter().map(|c| {
-            let ws = places.get(c).copied();
-            async move {
-                match ws {
-                    Some(ws) => a
-                        .decide(
-                            principal,
-                            Resource::Channel {
-                                workspace: Some(ws),
-                                channel: *c,
-                            },
-                        )
-                        .await
-                        .allows(ChannelPermission::View),
-                    None => false,
-                }
-            }
-        }))
-        .await;
+        let seen = self.can_see(principal, &ids).await?;
         let mut allowed = Vec::with_capacity(ids.len());
         for (c, ok) in ids.into_iter().zip(seen) {
             if ok {

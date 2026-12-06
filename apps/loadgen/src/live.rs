@@ -2,7 +2,8 @@
 //! it heard per channel, its sends awaiting a reply (each with its
 //! idempotency key and payload, so it can go again unchanged), the
 //! answers it got, and, for `soak`, how far it has every channel
-//! (its cursor) and which messages came by catch-up.
+//! (its cursor), which messages came by catch-up, and what it needs to
+//! resume ([`Resumption`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 
 use crate::backoff;
 use crate::ledger::{self, Entry, Receipts};
+use crate::resumption::Resumption;
 use crate::session::{Outcome, Plan, keyed};
 use crate::shared::Shared;
 
@@ -55,6 +57,15 @@ pub struct Recovered {
     pub resent: u64,
     /// Sends that went again after a retryable refusal.
     pub retried: u64,
+    /// Reconnects the server resumed (what was missed replayed).
+    pub resumed: u64,
+    /// Reconnects it couldn't resume: caught up by resync instead.
+    pub resynced: u64,
+    /// `Control.Resync`s acted on without reconnecting (events were left
+    /// out while the session was behind).
+    pub resynced_live: u64,
+    /// Channels a resync said to reload (read again from history).
+    pub reloads: u64,
 }
 
 /// Whether a refusal may go again unchanged, by the client's rule
@@ -91,6 +102,7 @@ pub struct Live<'a> {
     /// (channel, seq) of the messages that came by catch-up.
     caught: HashSet<(usize, u64)>,
     pub recovered: Recovered,
+    pub resumption: Resumption,
 }
 
 impl<'a> Live<'a> {
@@ -110,6 +122,7 @@ impl<'a> Live<'a> {
             behind: HashSet::new(),
             caught: HashSet::new(),
             recovered: Recovered::default(),
+            resumption: Resumption::default(),
         }
     }
 
@@ -131,6 +144,7 @@ impl<'a> Live<'a> {
     pub fn frame(&mut self, f: Frame) -> Next {
         match f.body {
             Some(Body::Event(event)) => {
+                self.resumption.heard(event.session_seq);
                 if event.r#type == messaging::MESSAGE_POSTED {
                     self.posted(&event.payload);
                 } else if event.r#type == messaging::CHANNEL_HEAD_ADVANCED {
@@ -140,6 +154,12 @@ impl<'a> Live<'a> {
             }
             Some(Body::Reply(r)) => {
                 self.replied(r);
+                Next::Carry
+            }
+            Some(Body::Control(Control {
+                action: Some(control::Action::Resync(_)),
+            })) => {
+                self.resumption.told_to_resync();
                 Next::Carry
             }
             Some(Body::Control(Control {
@@ -351,6 +371,16 @@ impl<'a> Live<'a> {
             self.caught.insert((channel, m.seq));
             self.shared.caught_up(n);
             self.recovered.caught_up += 1;
+        }
+    }
+
+    /// The server resumed the session: what was missed follows, in order
+    /// and without a gap, so every channel's cursor follows what it hears
+    /// again at once.
+    pub fn resumed(&mut self) {
+        self.recovered.resumed += 1;
+        for channel in self.ids.keys().copied().collect::<Vec<_>>() {
+            self.caught_up(channel);
         }
     }
 
