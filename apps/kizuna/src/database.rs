@@ -122,6 +122,11 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
         .await
         .context("infra migrations")?;
     tracing::info!(applied = ?pending, "infra schema up to date");
+    let pending = kizuna_module_audit::pending_migrations(&pool).await?;
+    kizuna_module_audit::migrate(&pool)
+        .await
+        .context("audit migrations")?;
+    tracing::info!(applied = ?pending, "audit schema up to date");
     let granted = crate::workspaces::backfill(&pool)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))

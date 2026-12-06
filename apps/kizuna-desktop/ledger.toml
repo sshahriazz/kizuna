@@ -1238,7 +1238,7 @@ sends = []
 queries = ["audit.fetch_audit_events"]
 endpoints = []
 status = "mock"
-notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, failed sign-ins, revoked sessions); 'This wasn't me' advice dialog. Failed sign-ins and method changes happen at the identity server: ZITADEL records them in its event-sourced audit, which kizuna reads through its event API and writes into the audit log (AuditEntry.source = idp; owner decision 2026-12-04)."
+notes = "Last 90 days; filter by kind (sign-ins, method changes, new devices, failed sign-ins, revoked sessions); 'This wasn't me' advice dialog. Failed sign-ins and method changes happen at the identity server: ZITADEL records them in its event-sourced audit, which kizuna reads through its event API and writes into the audit log (AuditEntry.source = idp; owner decision 2026-12-04). Server built 3.5: audit.fetch_audit_events (own, by kind, paged, with the total), audit.event_recorded live; sign-ins, new devices and sessions ending from kizuna, failed sign-ins and method changes from ZITADEL's event API."
 
 # ── Settings: workspace ───────────────────────────────────────────────────
 

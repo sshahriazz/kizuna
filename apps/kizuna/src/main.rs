@@ -5,6 +5,7 @@
 //! admin listener, the gateway and the modules' routes), `migrate`,
 //! `doctor` and `ops`. Bounded contexts (`modules/*`) are wired in here.
 
+mod audit;
 mod authz;
 mod database;
 mod doctor;
@@ -72,6 +73,9 @@ enum Command {
     /// repairs (slice 2.9).
     #[command(subcommand)]
     Authz(AuthzCommand),
+    /// The audit log (slice 3.5).
+    #[command(subcommand)]
+    Audit(AuditCommand),
     /// Print the open-source licences of every third-party crate in this binary.
     Licenses,
     /// Print version and source commit.
@@ -160,6 +164,13 @@ enum AuthzCommand {
         #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
         admin: SocketAddr,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum AuditCommand {
+    /// Read every hash chain in order and hash it again. Exit 1 if one
+    /// doesn't hold (an event changed, removed or reordered).
+    Verify(ConfigArg),
 }
 
 #[derive(Debug, clap::Args)]
@@ -253,6 +264,16 @@ fn main() -> ExitCode {
                     }
                 })
             }),
+        Some(Command::Audit(AuditCommand::Verify(arg))) => {
+            Config::load(&arg.config).and_then(|config| {
+                runtime()?.block_on(async {
+                    let pool = database::request_pool(&config.postgres)?;
+                    let held = audit::verify(&kizuna_module_audit::Audit::new(pool.clone())).await;
+                    pool.close().await;
+                    held
+                })
+            })
+        }
         Some(Command::Licenses) => kizuna_notices::Notices::parse(LICENSES_JSON)
             .map(|notices| {
                 // Ignore write errors: `kizuna licenses | head` closes the pipe early.
@@ -715,6 +736,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             upkeep::NotificationsLoop(partitioning.clone())
         })
         .await;
+    let partitioning = pool.clone();
+    kernel
+        .supervise(TaskSpec::new("audit.events"), move || {
+            upkeep::AuditEventsLoop(partitioning.clone())
+        })
+        .await;
     let sweeping = workspaces.clone();
     kernel
         .supervise(TaskSpec::new("media.sweep"), move || {
@@ -732,7 +759,16 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         gateway::Policy::from_config(&config.clients),
         &config.gateway,
     );
-    gateway.hear(&identity);
+    // The gateway hears about sessions through the audit log (slice 3.5).
+    gateway.hear(&identity, workspaces.audit().clone());
+    let reading = audit::IdpLoop {
+        identity: identity.clone(),
+        audit: workspaces.audit().clone(),
+        sessions: gateway.sessions().clone(),
+    };
+    kernel
+        .supervise(TaskSpec::new("audit.idp_events"), move || reading.clone())
+        .await;
     let sweeping = gateway.sessions().clone();
     kernel
         .supervise(TaskSpec::new("gateway.resume_sweep"), move || {

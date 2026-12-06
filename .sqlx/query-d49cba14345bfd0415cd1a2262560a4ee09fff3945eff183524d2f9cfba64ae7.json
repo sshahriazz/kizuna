@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(\n                 (SELECT after FROM audit.idp_cursors WHERE source = $1),\n                 to_char((now() - make_interval(days => $2)) AT TIME ZONE 'UTC',\n                         'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')) AS \"from!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d49cba14345bfd0415cd1a2262560a4ee09fff3945eff183524d2f9cfba64ae7"
+}

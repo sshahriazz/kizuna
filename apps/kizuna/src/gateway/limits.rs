@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 24] = [
+pub const CLASSES: [(&str, Class); 25] = [
     (
         "gateway.ping",
         Class {
@@ -280,6 +280,16 @@ pub const CLASSES: [(&str, Class); 24] = [
             name: "media",
             per_second: 2,
             burst: 12,
+        },
+    ),
+    // Security activity (slice 3.5): opened now and then, a page per
+    // scroll; each page is one index range read and a capped count.
+    (
+        "audit.",
+        Class {
+            name: "audit",
+            per_second: 1,
+            burst: 5,
         },
     ),
 ];

@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT h.last_seq, h.last_hash,\n                  $2::text::jsonb::text AS \"details!\",\n                  (extract(epoch FROM COALESCE($3::text::timestamptz, now())) * 1000000)::bigint AS \"micros!\"\n           FROM audit.chain_heads h WHERE h.stream = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "audit.chain_heads",
+            "name": "last_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit.chain_heads",
+            "name": "last_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "details!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "micros!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "d4d20685a09fd521471d85d27208e678d59f54696c9866c92db818761ec1be9d"
+}

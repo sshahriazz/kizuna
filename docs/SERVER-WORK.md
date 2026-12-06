@@ -75,7 +75,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | Status | Slice | The server gains | Sample parts it feeds |
 |---|---|---|---|
 | ✅ | 3.4 | Profile editing; common channels; roles of a person. Done 2026-12-06 (docs/02 §9.16): `identity.update_profile` (display name, pronouns, title, IANA time zone, colour; checked by the contract, one statement), `identity.profile_updated` to the person's other sessions and their presence watchers, `fetch_profiles` carries the new fields, `conversation.fetch_common_channels`, `directory.fetch_members` by `principal_ids` for a card's role | Profile popover, page and panel; local time |
-| ⬜ | 3.5 | Audit foundation | Security activity |
+| ✅ | 3.5 | Audit foundation. Done 2026-12-06 (docs/02 §9.17): the `audit` module (16 SHA-256 chains, append-only, monthly partitions), `kizuna audit verify`, sign-ins / new devices / sessions ending recorded, ZITADEL's event API read every minute and written once each, `audit.fetch_audit_events` (own) and `audit.event_recorded`. On deploy: `zitadel-configure.sh` grants `kizuna-server` IAM_OWNER_VIEWER | Security activity |
 | ⬜ | 3.6 | Preferences and layout sync | Appearance, accessibility, keybindings, pane sizes |
 | ⬜ | 3.7 | Coarse session places (city, country) | Sessions list |
 | ⬜ | 4.3 | Member list, grouped by role, paged | Members panel and screen |

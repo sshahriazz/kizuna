@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH written AS (\n           INSERT INTO audit.events\n             (id, occurred_at, stream, chain_seq, actor_id, actor_kind, workspace_id, action,\n              target_kind, target_id, outcome, source, external_id, count, ip, user_agent,\n              details, prev_hash, hash)\n           VALUES ($1, COALESCE($2::text::timestamptz, now()), $3, $4, $5, $6, $7, $8, $9, $10, $11,\n                   $12, $13, $14, $15::text::inet, $16, $17::text::jsonb, $18, $19)\n         )\n         UPDATE audit.chain_heads SET last_seq = $4, last_hash = $19 WHERE stream = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int2",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int2",
+        "Text",
+        "Text",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cf855e5ef49a51df43360c5971c83a16c8d15bf7d0d02470a818a18a27bfaed"
+}

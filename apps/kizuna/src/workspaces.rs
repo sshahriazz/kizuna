@@ -48,6 +48,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 mod alerts;
+pub mod audit;
 mod channels;
 mod common;
 mod deltas;
@@ -177,6 +178,8 @@ pub struct Workspaces {
     idempotency: Idempotency,
     /// Files' rows ([`files`]).
     media: Attachments,
+    /// Security activity ([`audit`]).
+    audit: kizuna_module_audit::Audit,
     /// Where files' bytes go; `None`: uploads refused ([`Workspaces::with_files`]).
     files: Option<Files>,
     /// Each channel's workspace (it never changes), so a send needn't ask.
@@ -194,6 +197,7 @@ impl Workspaces {
             readstate: ReadStates::new(pool.clone()),
             idempotency: Idempotency::new(pool.clone()),
             media: Attachments::new(pool.clone()),
+            audit: kizuna_module_audit::Audit::new(pool.clone()),
             files: None,
             keys: None,
             places: messages::Places::default(),
@@ -518,6 +522,7 @@ mod tests {
             kizuna_module_readstate::migrate(&pool).await.unwrap();
             kizuna_module_media::migrate(&pool).await.unwrap();
             kizuna_module_infra::migrate(&pool).await.unwrap();
+            kizuna_module_audit::migrate(&pool).await.unwrap();
             Some(Self {
                 admin,
                 name,

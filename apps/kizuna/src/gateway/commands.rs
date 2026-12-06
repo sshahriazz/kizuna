@@ -22,6 +22,8 @@ use crate::workspaces::{self, Workspaces};
 use super::channels;
 use super::metrics;
 
+#[path = "commands_audit.rs"]
+mod audit;
 #[path = "commands_dms.rs"]
 mod dms;
 #[path = "commands_drafts.rs"]
@@ -139,6 +141,7 @@ fn handler_name(command_type: &str) -> &'static str {
         profiles::UPDATE_PROFILE => "ws.identity.update_profile",
         kizuna_contract_identity::presence::SET_PRESENCE => "ws.identity.set_presence",
         kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => "ws.identity.subscribe_presence",
+        kizuna_contract_audit::FETCH_AUDIT_EVENTS => "ws.audit.fetch_audit_events",
         _ => "ws.unknown",
     }
 }
@@ -202,6 +205,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => {
             presence::subscribe_presence(command, commands).await
+        }
+        kizuna_contract_audit::FETCH_AUDIT_EVENTS => {
+            audit::fetch_audit_events(command, commands).await
         }
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);

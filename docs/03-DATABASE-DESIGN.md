@@ -1184,6 +1184,8 @@ CREATE TABLE audit.anchors (                    -- chain heads exported to WORM 
 );
 ```
 
+Built 3.5 (`modules/audit/migrations/0001_audit.sql`): as above, plus `chain_seq` (an event's place in its chain), `external_id` (the identity server's event, written once) and `count`; `request_id`/`trace_id` come later. `audit.chain_heads` holds each chain's last place and hash (locked to append), `audit.idp_cursors` how far ZITADEL's event log was read. Monthly partitions from `audit.maintain_events(back, ahead)` (SECURITY DEFINER). The hash covers every column but `ip` and `user_agent`.
+
 The 90-day IP scrub is the one sanctioned mutation. It runs as `kizuna_migrator` through a reviewed maintenance job that temporarily disables the trigger *for that statement*. That job is itself audited, and `ip` is excluded from the hash input for that reason. Old partitions are detached, archived to object-locked storage, then dropped.
 
 ### 5.11 Integration and agents

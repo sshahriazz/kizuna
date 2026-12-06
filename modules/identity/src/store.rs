@@ -61,6 +61,8 @@ pub struct NewSession {
     pub device_id: Uuid,
     pub principal: Principal,
     pub created: bool,
+    /// The device wasn't known for this person (or was never named).
+    pub new_device: bool,
 }
 
 /// Which sessions a person signs out (`identity.revoke_session`).
@@ -83,7 +85,7 @@ pub struct Store {
     pool: PgPool,
 }
 
-fn db(err: sqlx::Error) -> Error {
+pub(crate) fn db(err: sqlx::Error) -> Error {
     Error::Unavailable(format!("database: {err}"))
 }
 
@@ -117,7 +119,7 @@ impl Store {
         let principal = self.principal(principal_id).await?.ok_or_else(|| {
             Error::Unavailable("the principal vanished during sign-in".to_owned())
         })?;
-        let device_id = self.device(principal_id, device).await?;
+        let (device_id, new_device) = self.device(principal_id, device).await?;
         let (token, hash) = token::issue()
             .map_err(|_| Error::Unavailable("no randomness for a session token".to_owned()))?;
         let session_id = Uuid::now_v7();
@@ -145,6 +147,7 @@ impl Store {
             device_id,
             principal,
             created,
+            new_device,
         })
     }
 
@@ -250,7 +253,8 @@ impl Store {
 
     /// The device signing in: the one it names when it is this person's,
     /// else a new one.
-    async fn device(&self, principal_id: Uuid, device: &DeviceInfo) -> Result<Uuid, Error> {
+    /// The device's id, and whether it is new.
+    async fn device(&self, principal_id: Uuid, device: &DeviceInfo) -> Result<(Uuid, bool), Error> {
         let name = Some(clip(&device.name, MAX_DEVICE_NAME))
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| "Unknown device".to_owned());
@@ -275,7 +279,7 @@ impl Store {
             .await
             .map_err(db)?;
             if updated.rows_affected() == 1 {
-                return Ok(id);
+                return Ok((id, false));
             }
         }
         let id = Uuid::now_v7();
@@ -291,7 +295,7 @@ impl Store {
         .execute(&self.pool)
         .await
         .map_err(db)?;
-        Ok(id)
+        Ok((id, true))
     }
 
     /// The live session for `token`, extending its idle expiry (at most

@@ -29,6 +29,7 @@ kizuna-contract-conversation = { path = "contracts/conversation" }
 kizuna-contract-messaging = { path = "contracts/messaging" }
 kizuna-contract-readstate = { path = "contracts/readstate" }
 kizuna-contract-media = { path = "contracts/media" }
+kizuna-contract-audit = { path = "contracts/audit" }
 # ── server modules (bounded contexts; docs/02 §3)
 kizuna-module-identity = { path = "modules/identity" }
 kizuna-module-access = { path = "modules/access" }
@@ -39,6 +40,7 @@ kizuna-module-messaging = { path = "modules/messaging" }
 kizuna-module-readstate = { path = "modules/readstate" }
 kizuna-module-media = { path = "modules/media" }
 kizuna-module-infra = { path = "modules/infra" }
+kizuna-module-audit = { path = "modules/audit" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 # Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).

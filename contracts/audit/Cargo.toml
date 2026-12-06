@@ -1,0 +1,17 @@
+[package]
+name = "kizuna-contract-audit"
+description = "Contract: the audit log as people read it (security activity; later the workspace log and agent activity)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+prost.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
+
+[lints]
+workspace = true

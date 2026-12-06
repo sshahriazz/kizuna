@@ -3,6 +3,7 @@
 
 mod admin;
 mod alerts;
+mod audit;
 mod basics;
 mod dms;
 mod drafts;
@@ -183,6 +184,7 @@ impl DbNode {
         kizuna_module_readstate::migrate(&pool).await.unwrap();
         kizuna_module_media::migrate(&pool).await.unwrap();
         kizuna_module_infra::migrate(&pool).await.unwrap();
+        kizuna_module_audit::migrate(&pool).await.unwrap();
         let identity = kizuna_module_identity::Identity::new(
             pool.clone(),
             std::sync::Arc::new(kizuna_module_identity::FakeVerifier),
@@ -249,7 +251,7 @@ impl DbNode {
                 .with_timing(Duration::from_millis(beat), Duration::from_millis(idle));
         }
         let gateway = state.gateway.clone();
-        gateway.hear(&identity);
+        gateway.hear(&identity, state.workspaces.audit().clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}{WS_PATH}", listener.local_addr().unwrap());
         let app = crate::http::router(state).into_make_service_with_connect_info::<SocketAddr>();
@@ -433,8 +435,23 @@ async fn open(url: &str) -> (Client, Welcome) {
     }
 }
 
-/// The next frame's body; `None` once closed.
+/// The next frame's body; `None` once closed. Security activity pushes
+/// (`audit.event_recorded`, slice 3.5) come whenever their write lands, so
+/// they're skipped here; [`next_any`] keeps them.
 async fn next(ws: &mut Client) -> Option<Body> {
+    loop {
+        let body = next_any(ws).await?;
+        if let Body::Event(e) = &body
+            && e.r#type == kizuna_contract_audit::EVENT_RECORDED
+        {
+            continue;
+        }
+        return Some(body);
+    }
+}
+
+/// The next frame's body, every push included; `None` once closed.
+async fn next_any(ws: &mut Client) -> Option<Body> {
     while let Some(Ok(msg)) = ws.next().await {
         if let WsMessage::Binary(b) = msg {
             return decode(&b).unwrap().body;

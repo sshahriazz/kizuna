@@ -673,7 +673,7 @@ impl Sessions {
 }
 
 impl SessionListener for Sessions {
-    fn opened(&self, principal: Uuid, session: &sessions::Session) {
+    fn opened(&self, principal: Uuid, session: &sessions::Session, _new_device: bool) {
         let push = Push::new(
             sessions::SESSION_OPENED,
             sessions::SessionOpened {

@@ -43,7 +43,8 @@
 #           Email verification is enforced by the login UI (EMAIL_VERIFICATION).
 #
 #   server  the service user "kizuna-server": read-only in the org (ORG_OWNER_VIEWER),
-#           for kizuna's own lookups (docs/03 §5.2). Its JSON key (JWT profile,
+#           for kizuna's own lookups (docs/03 §5.2), and read-only on the instance
+#           (IAM_OWNER_VIEWER) for its event API (security activity, slice 3.5). Its JSON key (JWT profile,
 #           valid one year) goes straight to OpenBao at kizuna/<env>/app/identity
 #           (ZITADEL_SERVICE_KEY) with the operator token; never to disk. A new key
 #           is made only when OpenBao has none for the current user, then the
@@ -351,6 +352,12 @@ if not any("ORG_OWNER_VIEWER" in a.get("roles", []) for a in admins):
     z("internal_permission.v2.InternalPermissionService", "CreateAdministrator",
       {"userId": uid, "resource": {"organizationId": org}, "roles": ["ORG_OWNER_VIEWER"]})
     print("server: granted ORG_OWNER_VIEWER (read-only)")
+# Reading ZITADEL's event API for security activity (slice 3.5) needs the
+# instance's read-only role.
+if not any("IAM_OWNER_VIEWER" in a.get("roles", []) for a in admins):
+    z("internal_permission.v2.InternalPermissionService", "CreateAdministrator",
+      {"userId": uid, "resource": {"instance": True}, "roles": ["IAM_OWNER_VIEWER"]})
+    print("server: granted IAM_OWNER_VIEWER (read-only, for the event API)")
 
 stored = (bao("GET") or {}).get("data", {}).get("data", {})
 if stored.get("ZITADEL_SERVICE_USER_ID") == uid and stored.get("ZITADEL_SERVICE_KEY"):

@@ -22,6 +22,10 @@ use base64::Engine as _;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 
+#[path = "directory_events.rs"]
+mod events;
+pub use events::{EventQuery, EventsFuture, IdpEvent};
+
 /// How long a call to the identity server may take.
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// The signed assertion's lifetime (it is used at once).
@@ -43,6 +47,10 @@ pub trait AccountDirectory: Send + Sync + 'static {
     /// Which of `subjects` hold [`crate::SERVER_ADMIN_ROLE`]. `Err`: the
     /// answer isn't known; nobody's flag changes.
     fn server_admins<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a>;
+
+    /// The identity server's events of `query`'s types, oldest first
+    /// (slice 3.5). `Err`: not readable now; try again later.
+    fn security_events<'a>(&'a self, query: EventQuery<'a>) -> EventsFuture<'a>;
 }
 
 /// The service user's key file as ZITADEL issues it (JSON, sometimes
@@ -213,6 +221,13 @@ impl ZitadelDirectory {
         }
     }
 
+    /// The token may have been revoked: get a new one next time.
+    fn forget_token(&self) {
+        if let Ok(mut slot) = self.token.lock() {
+            *slot = None;
+        }
+    }
+
     fn cached_token(&self) -> Option<String> {
         let slot = self.token.lock().ok()?;
         slot.as_ref()
@@ -287,10 +302,7 @@ impl ZitadelDirectory {
             return Ok(None);
         }
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            // The token may have been revoked: get a new one next time.
-            if let Ok(mut slot) = self.token.lock() {
-                *slot = None;
-            }
+            self.forget_token();
         }
         if !status.is_success() {
             return Err(format!("{method}: HTTP {status}"));
@@ -388,6 +400,10 @@ impl AccountDirectory for ZitadelDirectory {
     fn server_admins<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a> {
         Box::pin(self.admins(subjects))
     }
+
+    fn security_events<'a>(&'a self, query: EventQuery<'a>) -> EventsFuture<'a> {
+        Box::pin(self.events(query))
+    }
 }
 
 #[derive(Deserialize)]
@@ -423,6 +439,7 @@ pub struct FakeDirectory {
     admins: Mutex<HashSet<String>>,
     down: Mutex<bool>,
     asked: Mutex<Vec<String>>,
+    events: events::FakeEvents,
 }
 
 impl FakeDirectory {
@@ -451,6 +468,10 @@ impl FakeDirectory {
         }
     }
 
+    fn is_down(&self) -> bool {
+        self.down.lock().map(|d| *d).unwrap_or(false)
+    }
+
     /// Every subject asked about so far.
     #[must_use]
     pub fn asked(&self) -> Vec<String> {
@@ -464,7 +485,7 @@ impl AccountDirectory for FakeDirectory {
             if let Ok(mut asked) = self.asked.lock() {
                 asked.extend(subjects.iter().cloned());
             }
-            if self.down.lock().map(|d| *d).unwrap_or(false) {
+            if self.is_down() {
                 return Err("the fake directory is down".to_owned());
             }
             let off = self.off.lock().map_err(|e| e.to_string())?;
@@ -478,7 +499,7 @@ impl AccountDirectory for FakeDirectory {
 
     fn server_admins<'a>(&'a self, subjects: &'a [String]) -> LookupFuture<'a> {
         Box::pin(async move {
-            if self.down.lock().map(|d| *d).unwrap_or(false) {
+            if self.is_down() {
                 return Err("the fake directory is down".to_owned());
             }
             let admins = self.admins.lock().map_err(|e| e.to_string())?;
@@ -488,6 +509,10 @@ impl AccountDirectory for FakeDirectory {
                 .cloned()
                 .collect())
         })
+    }
+
+    fn security_events<'a>(&'a self, query: EventQuery<'a>) -> EventsFuture<'a> {
+        Box::pin(async move { self.read_events(query) })
     }
 }
 

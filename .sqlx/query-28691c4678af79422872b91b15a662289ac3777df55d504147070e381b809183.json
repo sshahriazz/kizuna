@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM (\n                 SELECT 1 FROM audit.events\n                 WHERE actor_id = $1 AND action = ANY($2)\n                   AND occurred_at > now() - make_interval(days => $3)\n                 LIMIT $4) capped",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "28691c4678af79422872b91b15a662289ac3777df55d504147070e381b809183"
+}

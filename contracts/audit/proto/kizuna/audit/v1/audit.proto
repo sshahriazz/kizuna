@@ -1,0 +1,83 @@
+// The audit log as people read it (slice 3.5; docs/03 §5.10, docs/02
+// §9.17). 3.5 serves Settings → Security activity: your own security
+// events, kizuna's (sign-ins, new devices, ended sessions) and the identity
+// server's (failed sign-ins, password, passkey and two-step changes). The
+// workspace log (10.5) and agent activity (19.5) are later scopes of the
+// same query.
+//
+// | Command.type             | Payload          | Reply ok    | Needs                  |
+// |--------------------------|------------------|-------------|------------------------|
+// | audit.fetch_audit_events | FetchAuditEvents | AuditEvents | signed in: your own    |
+//
+// | Event.type           | Payload       | Sent to                                     |
+// |----------------------|---------------|---------------------------------------------|
+// | audit.event_recorded | EventRecorded | every session of the person it is about     |
+//
+// Ids are UUIDs as 16 bytes; times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.audit.v1;
+
+// What a security event is, as Security activity filters it.
+enum SecurityKind {
+  SECURITY_KIND_UNSPECIFIED = 0;
+  SECURITY_KIND_SIGN_IN = 1;
+  SECURITY_KIND_FAILED_SIGN_IN = 2;
+  // Password, passkey or two-step verification added, changed or removed.
+  SECURITY_KIND_METHOD_CHANGE = 3;
+  // A sign-in from a device not seen before.
+  SECURITY_KIND_NEW_DEVICE = 4;
+  // A session ended: signed out, revoked, or the account turned off.
+  SECURITY_KIND_ENDED_SESSION = 5;
+}
+
+// Where it happened.
+enum Source {
+  SOURCE_UNSPECIFIED = 0;
+  SOURCE_KIZUNA = 1;
+  // At the identity server (read from its event log).
+  SOURCE_IDP = 2;
+}
+
+message FetchAuditEvents {
+  // Only these kinds; empty: all.
+  repeated SecurityKind kinds = 1;
+  // The next page: events before this one (from the last page's last
+  // event; both 0/empty: from the newest).
+  int64 before_ms = 2;
+  bytes before_id = 3;
+  // At most AUDIT_PAGE_MAX; 0: AUDIT_PAGE_DEFAULT.
+  uint32 limit = 4;
+}
+
+message AuditEvent {
+  bytes id = 1;
+  int64 occurred_at_ms = 2;
+  // One of the actions the contract lists (`auth.signed_in`, …).
+  string action = 3;
+  SecurityKind kind = 4;
+  Source source = 5;
+  // Repeated events grouped ("3 failed sign-ins"); at least 1.
+  uint32 count = 6;
+  // The device as named, and its platform ("Ada's Mac · macOS"); empty
+  // when unknown (the identity server's events).
+  string device = 7;
+  // How (failed sign-ins and method changes: "password", "passkey",
+  // "two-step"); why (ended sessions: "signed out", "revoked", "account
+  // turned off"); empty otherwise.
+  string detail = 8;
+  // The session it concerns (sign-ins, ended sessions); empty otherwise.
+  bytes session_id = 9;
+}
+
+message AuditEvents {
+  // Newest first; the last 90 days.
+  repeated AuditEvent events = 1;
+  bool more = 2;
+  // How many match in all, at most AUDIT_TOTAL_CAP (then "10,000+").
+  uint32 total = 3;
+}
+
+message EventRecorded {
+  AuditEvent event = 1;
+}

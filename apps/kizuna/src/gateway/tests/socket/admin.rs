@@ -198,10 +198,9 @@ async fn sessions_are_listed_and_a_revoked_device_is_signed_out_at_once() {
 
     // The Mac: the reply, and the event.
     let (answer, event) = reply_and_event(&mut on_mac).await;
-    assert_eq!(
-        (event.r#type.as_str(), event.session_seq),
-        (sessions::SESSION_REVOKED, 1)
-    );
+    // (Security activity's push may have come first: slice 3.5.)
+    assert_eq!(event.r#type.as_str(), sessions::SESSION_REVOKED);
+    assert!(event.session_seq >= 1);
     assert_eq!(
         sessions::SessionRevoked::decode(event.payload.as_slice())
             .unwrap()
@@ -221,10 +220,8 @@ async fn sessions_are_listed_and_a_revoked_device_is_signed_out_at_once() {
     // A new sign-in elsewhere is announced to the Mac.
     let _phone = node.sign_in("ana", "Ana's Phone").await;
     let event = next_event(&mut on_mac).await;
-    assert_eq!(
-        (event.r#type.as_str(), event.session_seq),
-        (sessions::SESSION_OPENED, 2)
-    );
+    assert_eq!(event.r#type.as_str(), sessions::SESSION_OPENED);
+    assert!(event.session_seq >= 2, "after the revoke's");
     let opened = sessions::SessionOpened::decode(event.payload.as_slice()).unwrap();
     assert_eq!(opened.session.unwrap().device_name, "Ana's Phone");
 

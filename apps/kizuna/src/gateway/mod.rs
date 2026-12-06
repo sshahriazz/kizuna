@@ -131,9 +131,9 @@ impl Gateway {
     }
 
     /// Makes `identity` tell this gateway about sessions starting and
-    /// ending (once, at start).
-    pub fn hear(&self, identity: &Identity) {
-        identity.listen(Arc::new(self.sessions().clone()));
+    /// ending, recorded in `audit` first (once, at start; slice 3.5).
+    pub fn hear(&self, identity: &Identity, audit: kizuna_module_audit::Audit) {
+        identity.listen(crate::audit::Audited::new(self.sessions().clone(), audit));
     }
 
     /// The same gateway with other heartbeat timing (tests).

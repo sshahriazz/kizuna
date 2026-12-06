@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_seq, last_hash FROM audit.chain_heads WHERE stream = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "audit.chain_heads",
+            "name": "last_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit.chain_heads",
+            "name": "last_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "767ddad812f94b3db9a3aecfbf7269bac87f7efd9eda5a1f18fdb100a075b152"
+}

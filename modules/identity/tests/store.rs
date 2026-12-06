@@ -95,7 +95,7 @@ struct Heard {
 }
 
 impl SessionListener for Heard {
-    fn opened(&self, principal: uuid::Uuid, session: &Session) {
+    fn opened(&self, principal: uuid::Uuid, session: &Session, _new_device: bool) {
         self.opened
             .lock()
             .unwrap()

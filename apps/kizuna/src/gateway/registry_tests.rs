@@ -114,7 +114,7 @@ fn a_new_sign_in_is_announced_to_the_persons_other_connections_only() {
         device_name: "Phone".into(),
         ..Default::default()
     };
-    sessions.opened(ana, &new);
+    sessions.opened(ana, &new, false);
     let pushed = mac_rx.events.try_recv().unwrap().push;
     assert_eq!(pushed.kind, sessions::SESSION_OPENED);
     assert_eq!(
@@ -219,7 +219,7 @@ fn a_connection_that_falls_behind_is_told_to_resync() {
     let (reg, mut slow) = sessions.register(ip, "0.1.0", "macos", caller(ana, Uuid::now_v7()));
     let new = sessions::Session::default();
     for _ in 0..=EVENT_QUEUE + 5 {
-        sessions.opened(ana, &new);
+        sessions.opened(ana, &new, false);
     }
     assert!(slow.closed.try_recv().is_err(), "not closed");
     let told = slow.behind.notified();
@@ -238,7 +238,7 @@ fn a_connection_that_falls_behind_is_told_to_resync() {
         "the queue, in order"
     );
     sessions.caught_up(reg.id());
-    sessions.opened(ana, &new);
+    sessions.opened(ana, &new, false);
     let next = slow.events.try_recv().unwrap();
     assert_eq!(
         next.seq,
@@ -268,8 +268,8 @@ fn a_detached_session_is_resumed_with_what_it_missed() {
     let channel = Uuid::now_v7();
     sessions.subscribe(id, &[channel]);
     let new = sessions::Session::default();
-    sessions.opened(ana, &new);
-    sessions.opened(ana, &new);
+    sessions.opened(ana, &new, false);
+    sessions.opened(ana, &new, false);
     assert_eq!(first.events.try_recv().unwrap().seq, 1, "the app got 1");
     reg.detach();
     assert_eq!(
@@ -280,7 +280,7 @@ fn a_detached_session_is_resumed_with_what_it_missed() {
     assert!(sessions.list().is_empty());
     assert!(sessions.connected(ana).is_empty());
     assert_eq!(sessions.principals(), vec![ana], "but still hearing");
-    sessions.opened(ana, &new);
+    sessions.opened(ana, &new, false);
 
     // Someone else's sign-in can't use it.
     let stranger = Caller {
@@ -301,7 +301,7 @@ fn a_detached_session_is_resumed_with_what_it_missed() {
     assert_eq!(replayed, vec![2, 3], "what it missed, once");
     assert_eq!((sessions.len(), sessions.count_from(ip)), (1, 1));
     assert_eq!(sessions.subscribed(id), vec![channel], "still subscribed");
-    sessions.opened(ana, &new);
+    sessions.opened(ana, &new, false);
     assert_eq!(second.events.try_recv().unwrap().seq, 4, "then live");
     assert!(
         sessions

@@ -3995,6 +3995,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-contract-audit"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
+]
+
+[[package]]
 name = "kizuna-contract-authz"
 version = "0.1.0"
 dependencies = [
@@ -4281,6 +4290,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-module-audit"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "kizuna-module-conversation"
 version = "0.1.0"
 dependencies = [
@@ -4421,6 +4440,7 @@ dependencies = [
  "kizuna-build-info",
  "kizuna-config",
  "kizuna-contract-access",
+ "kizuna-contract-audit",
  "kizuna-contract-authz",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
@@ -4433,6 +4453,7 @@ dependencies = [
  "kizuna-health",
  "kizuna-kernel",
  "kizuna-module-access",
+ "kizuna-module-audit",
  "kizuna-module-conversation",
  "kizuna-module-crypto",
  "kizuna-module-directory",

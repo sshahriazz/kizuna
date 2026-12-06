@@ -21,6 +21,7 @@
 
 pub mod directory;
 pub mod http;
+mod idp_events;
 pub mod store;
 pub mod token;
 pub mod verifier;
@@ -32,7 +33,9 @@ use kizuna_contract_identity::{ErrorCode, SCHEMA_VERSION, SignInConfig};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-pub use directory::{AccountDirectory, FakeDirectory, ServiceKey, ZitadelDirectory};
+pub use directory::{
+    AccountDirectory, EventQuery, FakeDirectory, IdpEvent, ServiceKey, ZitadelDirectory,
+};
 pub use store::{Ended, Found, NewSession, Resolved, RevokeTarget, SessionEnd, Store};
 pub use verifier::{FakeVerifier, OidcVerifier, TokenVerifier, Verified, VerifyError};
 
@@ -121,8 +124,9 @@ impl From<VerifyError> for Error {
 /// Hears about sessions starting and ending (the gateway: it pushes
 /// events, and closes a revoked session's connections).
 pub trait SessionListener: Send + Sync + 'static {
-    /// `principal` signed in somewhere new.
-    fn opened(&self, principal: Uuid, session: &Session);
+    /// `principal` signed in somewhere new (`new_device`: from a device
+    /// kizuna hadn't seen for them).
+    fn opened(&self, principal: Uuid, session: &Session, new_device: bool);
     /// These sessions ended, for `why`.
     fn ended(&self, sessions: &[Ended], why: SessionEnd);
 }
@@ -226,7 +230,7 @@ impl Identity {
                         .iter()
                         .find(|s| s.id.as_slice() == new.session_id.as_bytes())
                     {
-                        listener.opened(principal, row);
+                        listener.opened(principal, row, new.new_device);
                     }
                 }
                 // Signed in all the same; the other devices see it on their next fetch.

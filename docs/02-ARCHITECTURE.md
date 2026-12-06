@@ -734,6 +734,19 @@ Your profile changed, and what a profile card shows. Code: `apps/kizuna/src/work
 - **Channels in common** (`conversation.fetch_common_channels`, in a workspace): the asker's visible channels kept where the other person's check says they see them too, one decision-cache lookup each, so only channels the asker sees can appear.
 - **Cost:** one statement per edit, rate class `profile` (1 a second, bursts of 5); common channels two lookups per channel, cached.
 
+### 9.17 Audit log and security activity (slice 3.5)
+
+An append-only record of security-relevant events, kizuna's and the identity server's, that a person reads as Settings → Security activity (and, later, a workspace's admins as its audit log, 10.5). Code: `modules/audit/` (the chains, reading, verifying), `apps/kizuna/src/audit.rs` (who writes and when), `apps/kizuna/src/workspaces/audit.rs` (the query), `modules/identity/src/directory_events.rs` (reading ZITADEL's events).
+
+- **Chains:** 16 hash chains, an event's chain chosen by its actor (the system's: 0). Writing locks the chain's head row, hashes the event onto it (SHA-256 of the previous hash and the event's canonical bytes: every field but the IP address and user agent, length-prefixed, the time in microseconds and the details as Postgres keeps `jsonb`), inserts it and moves the head, in the caller's transaction. One chain takes one event at a time; 16 keep that from mattering. The table refuses UPDATE and DELETE (a trigger, and the app role has neither).
+- **Verifying** (`kizuna audit verify`): every chain read in order and hashed again; a changed, removed or reordered event, or a head that doesn't match, is reported with its place, exit 1.
+- **kizuna's events:** the gateway's session listener goes through the audit log first (`crate::audit::Audited`): a sign-in (`auth.signed_in`, or `auth.signed_in_new_device` when the device wasn't known for the person) and a session ending (`auth.session_ended`: signed out, expired, account suspended) are recorded with the device and the session, just after the identity module commits (a task of its own; a write the database refuses is logged as an error and the sign-in stands).
+- **The identity server's events:** `audit.idp_events`, a kernel task, reads ZITADEL's event API (`/admin/v1/events/_search`, IAM_OWNER_VIEWER on the service user `kizuna-server`) every minute from where it stopped (`audit.idp_cursors`; on first start, 90 days back), for the types the app lists (`IDP_EVENTS`: failed password, passkey and code checks, password changed, passkeys and two-step methods added or removed). Events about someone who never signed in to kizuna are skipped. Each is written once, named by ZITADEL's account and sequence (`external_id`, checked under the chain lock, so several nodes reading at once write it once); the cursor moves in the same transaction.
+- **Reading** (`audit.fetch_audit_events`, own events only for now): the kinds asked (none: all), the last 90 days, newest first, paged by a (millisecond, id) cursor with `more`, and the total (counted to 10,000). Each event carries its action, kind, source (kizuna or the identity server), device, a short detail and the session.
+- **Live:** `audit.event_recorded` goes to the person's other sessions as an event is written (not to the session it is about); the identity server's to all of them.
+- **Upkeep:** monthly partitions, three months back (the identity server's recent past) and one ahead, made at migration and hourly by `audit.events` (nothing dropped: kept 6 years, archived in 14.3). Not yet: anchoring chain heads to object-locked storage, the 90-day IP scrub, grouping repeats into one event (`count` is there).
+- **Cost:** one locked row and one insert per event; the query one index range on the person's events and a capped count; rate class `audit` (1 a second, bursts of 5).
+
 ---
 
 ## 10. Failure model

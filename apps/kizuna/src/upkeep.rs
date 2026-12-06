@@ -1,6 +1,6 @@
 //! Upkeep as kernel tasks: the channel event log's daily partitions
-//! (slice 2.4, ADR 035), the inbox's monthly ones (13.1), and the sweep of
-//! unsent files (11.1).
+//! (slice 2.4, ADR 035), the inbox's and the audit log's monthly ones
+//! (13.1, 3.5), and the sweep of unsent files (11.1).
 //! The partition loops make partitions ahead and drop expired ones through
 //! their module's SECURITY DEFINER function, hourly; rows in a default
 //! partition mean a period was missed, and are said loudly.
@@ -53,6 +53,20 @@ impl LongLived for NotificationsLoop {
         match maintain(&self.0, KEEP_DAYS, AHEAD_MONTHS).await {
             Ok(m) => report("notifications", (m.made, m.dropped, m.in_default)),
             Err(err) => tracing::warn!(error = %err, "notification partition upkeep failed"),
+        }
+        Pace::After(INTERVAL)
+    }
+}
+
+/// The audit log (slice 3.5): next month's partition always exists.
+/// Nothing is dropped (kept 6 years; archiving is 14.3).
+pub struct AuditEventsLoop(pub sqlx::PgPool);
+
+impl LongLived for AuditEventsLoop {
+    async fn step(&mut self) -> Pace {
+        match kizuna_module_audit::maintain(&self.0).await {
+            Ok(m) => report("audit events", (m.made, 0, m.in_default)),
+            Err(err) => tracing::warn!(error = %err, "audit partition upkeep failed"),
         }
         Pace::After(INTERVAL)
     }

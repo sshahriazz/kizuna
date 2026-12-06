@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, floor(extract(epoch FROM occurred_at) * 1000)::bigint AS \"ms!\", action,\n                      source, count, details::text AS \"details!\", target_id\n               FROM audit.events\n               WHERE actor_id = $1 AND action = ANY($2)\n                 AND occurred_at > now() - make_interval(days => $3)\n                 AND ($4::bigint IS NULL\n                      OR (floor(extract(epoch FROM occurred_at) * 1000)::bigint, id) < ($4::bigint, $5::uuid))\n               ORDER BY floor(extract(epoch FROM occurred_at) * 1000) DESC, id DESC\n               LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "details!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "target_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "target_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int4",
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "03e8466674bbd18ec3c14f94e4c68b0bb0ebb10f86cad743bc0e817789215e39"
+}
