@@ -5,6 +5,7 @@ mod admin;
 mod alerts;
 mod audit;
 mod basics;
+mod channel_settings;
 mod dms;
 mod drafts;
 mod edits;

@@ -23,6 +23,7 @@ pub use generated::{
 pub use prost::Message;
 
 pub mod joining;
+pub mod settings;
 
 /// `Command.type`: [`OpenDm`] → [`Dm`] (slice 9.1; the other person
 /// shares a workspace with the caller).

@@ -581,6 +581,7 @@ CREATE TABLE conversation.channels (
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
   archived_at         timestamptz,
+  archived_by         uuid,                    -- → identity.principals (5.3; the audit log, 10.5)
   CHECK (kind NOT IN ('dm','group_dm') OR workspace_id IS NULL),
   CHECK (kind IN ('dm','group_dm','thread') OR workspace_id IS NOT NULL),
   CHECK ((kind = 'thread') = (parent_id IS NOT NULL))

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE directory.workspaces\n             SET settings = jsonb_set(settings, '{default_channel_ids}',\n                                      (settings -> 'default_channel_ids') - $2::text),\n                 updated_at = now()\n             WHERE id = $1 AND settings -> 'default_channel_ids' ? $2::text",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ff6592c3d75581922ae170a3088a71b68081eb288ac907b559e64a618e13c34"
+}

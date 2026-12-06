@@ -112,7 +112,12 @@ impl Workspaces {
 
     /// Whether `principal` may use `capability` in `workspace` (through the
     /// decision cache; fail closed).
-    async fn may(&self, principal: Uuid, workspace: Uuid, capability: Capability) -> bool {
+    pub(super) async fn may(
+        &self,
+        principal: Uuid,
+        workspace: Uuid,
+        capability: Capability,
+    ) -> bool {
         self.access
             .authorizer()
             .check(

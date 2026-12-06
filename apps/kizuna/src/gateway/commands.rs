@@ -24,6 +24,8 @@ use super::metrics;
 
 #[path = "commands_audit.rs"]
 mod audit;
+#[path = "commands_channel_settings.rs"]
+mod channel_settings;
 #[path = "commands_dms.rs"]
 mod dms;
 #[path = "commands_drafts.rs"]
@@ -145,6 +147,8 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::joining::JOIN_CHANNEL => "ws.conversation.join_channel",
         conversation::joining::LEAVE_CHANNEL => "ws.conversation.leave_channel",
         conversation::joining::HIDE_CHANNEL => "ws.conversation.hide_channel",
+        conversation::settings::UPDATE_CHANNEL => "ws.conversation.update_channel",
+        conversation::settings::ARCHIVE_CHANNEL => "ws.conversation.archive_channel",
         conversation::OPEN_DM => "ws.conversation.open_dm",
         conversation::FETCH_DMS => "ws.conversation.fetch_dms",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
@@ -231,6 +235,12 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::joining::JOIN_CHANNEL => joining::join_channel(command, commands).await,
         conversation::joining::LEAVE_CHANNEL => joining::leave_channel(command, commands).await,
         conversation::joining::HIDE_CHANNEL => joining::hide_channel(command, commands).await,
+        conversation::settings::UPDATE_CHANNEL => {
+            channel_settings::update_channel(command, commands).await
+        }
+        conversation::settings::ARCHIVE_CHANNEL => {
+            channel_settings::archive_channel(command, commands).await
+        }
         conversation::OPEN_DM => dms::open_dm(command, commands).await,
         conversation::FETCH_DMS => dms::fetch_dms(command, commands).await,
         messaging::SUBSCRIBE_CHANNELS => subscribe_channels(command, commands).await,

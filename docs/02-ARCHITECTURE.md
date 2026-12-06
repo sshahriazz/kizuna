@@ -894,6 +894,28 @@ What each person's sidebar lists ([workspace kinds](design/workspace-kinds.md) Â
   - Leaving one (`conversation.leave_channel`, team or community) removes the leaver's own entries; access through a role stays.
   - A new community starts with a private **#moderators** in Text channels: Moderators and Admins see it and post in it (`Posters::ModeratorsOnly`).
 
+### 9.26 Channel settings (slice 5.3)
+
+Rename a channel, set its topic, move it, archive it. Code: `apps/kizuna/src/workspaces/channel_settings.rs`, `modules/conversation/src/settings.rs`. Contract: `contracts/conversation/proto/kizuna/conversation/v1/settings.proto`.
+
+- **Who may:**
+  - Renaming and the topic need manage on the channel: its managers, and admins, who manage every channel.
+  - Moving needs `manage_channels` on the workspace (Admins), because a move shifts channels that aren't the caller's.
+  - Archiving needs manage, and the workspace's default channel can't be archived.
+  - A channel the caller can't see is "no such channel".
+- **Rename and topic** (`conversation.update_channel`): names follow `channel_name`; a live channel's name is taken. The topic is trimmed, at most `TOPIC_MAX`; empty clears it. The same again changes nothing and tells nobody.
+- **Moves** (`UpdateChannel.place`: a category, or none, and a position; past the end is last):
+  - Each move locks the workspace's live channels, in id order so two moves never deadlock, and renumbers the categories it touches from 0. Moves in one workspace therefore apply one at a time.
+  - Each move says where every channel it shifted now is (`ChannelUpdated.places`), so the apps converge on the server's order. Ties left by two channels created at once are renumbered too.
+- **Who hears** `conversation.channel_updated`: every member, but only what they can see.
+  - The channel's name and topic go only to those who can see it.
+  - A place goes only to those who can see that channel: a private channel's existence, place or name never reaches someone outside it.
+  - Members are grouped by which private channels they see, with one event per group. Someone with nothing to hear isn't told.
+- **Archiving** (`conversation.archive_channel`, once per idempotency key):
+  - Sets `archived_at` and `archived_by`. The channel leaves every list and its name is free. Nothing can be sent, read or reacted to there, because `places` skips archived channels and the app's place cache forgets it at once on this node.
+  - In the same transaction, it leaves the team's default channels.
+  - Its messages, files and access stay. Those who could see it hear `conversation.channel_archived`.
+
 ---
 
 ## 10. Failure model

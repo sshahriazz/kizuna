@@ -1,0 +1,68 @@
+// A channel's settings (slice 5.3): rename it, set its topic, move it in
+// the sidebar, archive it.
+//
+// | Command.type                  | Payload        | Reply ok        | Needs                           |
+// |-------------------------------|----------------|-----------------|---------------------------------|
+// | conversation.update_channel   | UpdateChannel  | ChannelUpdated  | manage on the channel; a move   |
+// |                               |                |                 | needs manage_channels           |
+// | conversation.archive_channel  | ArchiveChannel | ChannelArchived | manage on the channel; not the  |
+// |                               |                |                 | default channel                 |
+//
+// | Event.type                     | Payload         | Sent to                                |
+// |--------------------------------|-----------------|----------------------------------------|
+// | conversation.channel_updated   | ChannelUpdated  | every member who can see the channel   |
+// |                                |                 | (a move: every member, since the       |
+// |                                |                 | channels it shifts may be others')     |
+// | conversation.channel_archived  | ChannelArchived | every member who could see it          |
+//
+// Moves are applied one at a time per workspace: each says where every
+// channel it shifted now is, so the apps converge on the server's order.
+// An archived channel leaves every list and nobody can post in it; its
+// messages and files are kept. Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+message UpdateChannel {
+  bytes channel_id = 1;
+  // The rules of channel_name; unchanged when absent.
+  optional string name = 2;
+  // At most TOPIC_MAX characters; empty clears it; unchanged when absent.
+  optional string topic = 3;
+  // Where to move it; unchanged when absent.
+  optional ChannelPlace place = 4;
+}
+
+// A place in the sidebar.
+message ChannelPlace {
+  // The workspace's category; empty: uncategorised.
+  bytes category_id = 1;
+  // 0 first; past the end: last.
+  uint32 position = 2;
+}
+
+// Where a channel now is.
+message PlacedChannel {
+  bytes channel_id = 1;
+  bytes category_id = 2;
+  int32 position = 3;
+}
+
+message ChannelUpdated {
+  bytes workspace_id = 1;
+  bytes channel_id = 2;
+  string name = 3;
+  string topic = 4;
+  // Every channel whose place changed (the moved one and those it
+  // shifted); empty without a move.
+  repeated PlacedChannel places = 5;
+}
+
+message ArchiveChannel {
+  bytes channel_id = 1;
+}
+
+message ChannelArchived {
+  bytes workspace_id = 1;
+  bytes channel_id = 2;
+}

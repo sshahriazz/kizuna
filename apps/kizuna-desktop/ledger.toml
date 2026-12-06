@@ -488,7 +488,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Channel topic (set from 5.3; the create modal has none). In a DM: the person's title · pronouns; a group: 'Group of N'."
+notes = "Channel topic (set from 5.3; the create modal has none). In a DM: the person's title · pronouns; a group: 'Group of N'. Server built 5.3: conversation.update_channel sets name and topic (managers), conversation.channel_updated tells those who see it."
 
 [[item]]
 key = "Channel header › members count"
@@ -1024,7 +1024,7 @@ sends = ["directory.leave_workspace", "identity.sign_out", "conversation.leave_c
 queries = []
 endpoints = []
 status = "mock"
-notes = "Leave workspace and Sign out are reachable; Leave channel, Archive channel and Revoke invite are defined but never opened in the mock."
+notes = "Leave workspace and Sign out are reachable; Leave channel, Archive channel and Revoke invite are defined but never opened in the mock. Server built: leave_channel (5.2), archive_channel (5.3: managers, not the default channel, once per key)."
 
 # ── Notifications ─────────────────────────────────────────────────────────
 

@@ -64,6 +64,31 @@ impl Directory {
         Ok(changed > 0)
     }
 
+    /// Takes `channel` out of `workspace`'s default channels (it was
+    /// archived, 5.3); whether it was one.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn drop_default_channel_in(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        channel: Uuid,
+    ) -> Result<bool, Error> {
+        let changed = sqlx::query!(
+            "UPDATE directory.workspaces
+             SET settings = jsonb_set(settings, '{default_channel_ids}',
+                                      (settings -> 'default_channel_ids') - $2::text),
+                 updated_at = now()
+             WHERE id = $1 AND settings -> 'default_channel_ids' ? $2::text",
+            workspace,
+            channel.to_string()
+        )
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+        Ok(changed > 0)
+    }
+
     /// Makes `to` the owner of `workspace` if `from` owns it now; the
     /// relationships to delete and to write (the old owner's, the new
     /// one's), or `None` when `from` isn't the owner (nothing changes).

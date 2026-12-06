@@ -1047,7 +1047,7 @@ slice = "5.3"
 changes = ["Channel"]
 emits = ["conversation.channel_updated"]
 idempotent = true
-notes = "rename, topic, position (5.3); slow mode (10.4); group DM name (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first)."
+notes = "rename, topic, position (5.3); slow mode (10.4); group DM name (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first). Built 5.3 (contracts/conversation settings.proto, docs/02 §9.26): UpdateChannel {channel_id, optional name, optional topic, optional place {category_id, position}} → ChannelUpdated {workspace_id, channel_id, name, topic, places}. Name and topic need manage on the channel (NO_MANAGE); a move needs manage_channels (NO_ARRANGE), is serialized per workspace and renumbers the categories it touches; places lists every channel it shifted. Each member hears only the channels they can see. The same again: nothing changes."
 
 [[command]]
 name = "conversation.archive_channel"
@@ -1056,7 +1056,7 @@ slice = "5.3"
 changes = ["Channel"]
 emits = ["conversation.channel_archived"]
 idempotent = true
-notes = "The sample's 'Archive channel' confirmation: it leaves everyone's channel list and nobody can post in it; messages and files are kept (owner decision 2026-12-06: archive, never delete; the sample said 'Delete channel' until then)."
+notes = "The sample's 'Archive channel' confirmation: it leaves everyone's channel list and nobody can post in it; messages and files are kept (owner decision 2026-12-06: archive, never delete; the sample said 'Delete channel' until then). Built 5.3: ArchiveChannel {channel_id} → ChannelArchived {workspace_id, channel_id}; needs manage (NO_MANAGE); not the default channel (DEFAULT_CANT_ARCHIVE); leaves the team's default channels; its name is free again; once per idempotency key. Those who could see it hear channel_archived."
 
 [[command]]
 name = "conversation.leave_channel"

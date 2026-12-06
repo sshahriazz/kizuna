@@ -46,12 +46,17 @@ pub const CANT_READ_NOW: &str = "Messages can't be loaded right now. Try again s
 /// TODO(9.2, group DMs): adding or removing someone must evict the group
 /// here, or delivery and mentions use the old people for up to 10 minutes.
 ///
-/// TODO(5.3, `channel.archive`): archiving must evict the channel here
-/// (`self.places.0.invalidate(&channel)` after its commit), or an archived
-/// channel stays sendable on this node for up to 10 minutes. Nothing
-/// archives a channel before 5.3.
+/// Archiving a channel (5.3) evicts it here ([`Places::forget`], after
+/// its commit). TODO(cluster): other nodes keep it up to 10 minutes.
 #[derive(Clone)]
 pub(super) struct Places(Cache<Uuid, Place>);
+
+impl Places {
+    /// Forgets where `channel` is (it was archived).
+    pub(super) fn forget(&self, channel: Uuid) {
+        self.0.invalidate(&channel);
+    }
+}
 
 impl Default for Places {
     fn default() -> Self {
