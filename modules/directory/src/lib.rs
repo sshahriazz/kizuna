@@ -91,6 +91,8 @@ pub struct Workspace {
     pub description: String,
     /// The icon's colour in the palette (4.6); `None`: the default.
     pub icon_colour: Option<i32>,
+    /// A team's default channels (5.2): newcomers are put in them.
+    pub default_channel_ids: Vec<Uuid>,
 }
 
 /// The stored visibility, else where `kind` starts.
@@ -211,6 +213,7 @@ impl Directory {
                 channel_list: Some(new.channel_list.to_owned()),
                 description: String::new(),
                 icon_colour: None,
+                default_channel_ids: Vec::new(),
             },
             facts,
         ))
@@ -230,6 +233,9 @@ impl Directory {
                       w.settings ->> 'channel_list' AS channel_list,
                       w.settings ->> 'description' AS description,
                       (w.settings ->> 'icon_colour')::int AS icon_colour,
+                      ARRAY(SELECT jsonb_array_elements_text(
+                              coalesce(w.settings -> 'default_channel_ids', '[]'))::uuid)
+                        AS "default_channel_ids!",
                       (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                       (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
                FROM directory.members m
@@ -258,6 +264,7 @@ impl Directory {
                     channel_list: r.channel_list,
                     description: r.description.unwrap_or_default(),
                     icon_colour: r.icon_colour,
+                    default_channel_ids: r.default_channel_ids,
                 }
             })
             .collect())

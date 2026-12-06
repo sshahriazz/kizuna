@@ -105,6 +105,9 @@ message Workspace {
   // The icon's colour behind its initials, 0 to ICON_COLOURS - 1 of the
   // palette; unset: the default.
   optional uint32 icon_colour = 12;
+  // A team's default channels (5.2): newcomers are put in them, besides
+  // the default channel. Public channels of the workspace.
+  repeated bytes default_channel_ids = 13;
 }
 
 // The little of a channel the rail and the empty workspace need; the
@@ -137,6 +140,15 @@ message UpdateWorkspace {
   // Where new members land: one of the workspace's channels every member
   // can see. Empty: unchanged.
   bytes default_channel_id = 6;
+  // The default channels newcomers are put in (5.2): up to
+  // DEFAULT_CHANNELS_MAX public channels; an empty list clears them.
+  // Absent: unchanged.
+  optional ChannelIds default_channel_ids = 7;
+}
+
+// A list of channels (a field that may be absent).
+message ChannelIds {
+  repeated bytes ids = 1;
 }
 
 // The workspace changed (renamed, a new colour, …): every member's rail

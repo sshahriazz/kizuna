@@ -35,8 +35,8 @@ enum ChannelKind {
 // starting value follows its kind).
 enum ChannelList {
   CHANNEL_LIST_UNSPECIFIED = 0;
-  // Team: the channels the person joined (joining arrives with 5.2; until
-  // then every channel they can see, as ALL).
+  // Team: the channels the person joined (5.2), the default channel and
+  // the private channels they are in.
   CHANNEL_LIST_JOINED = 1;
   // Community: every channel the person can see, in categories.
   CHANNEL_LIST_ALL = 2;
@@ -81,9 +81,18 @@ message Channel {
   // ChannelCreated event (and its reply) says false, and the app learns
   // the real answer with the next channel list.
   bool can_mention_everyone = 13;
+  // In the caller's sidebar by joining (5.2; a JOINED list): every channel
+  // a team's fetch lists is; the browser says which are. The default
+  // channel always is.
+  bool joined = 14;
+  // Hidden by the caller (5.2; an ALL list): listed, and the app leaves it
+  // out of the sidebar until shown again.
+  bool hidden = 15;
 }
 
-// The channels of a workspace the caller can see, and its categories.
+// The channels of a workspace in the caller's sidebar, and its
+// categories: a JOINED list's joined channels (5.2), an ALL list's every
+// channel they can see (hidden ones flagged).
 message FetchChannels {
   bytes workspace_id = 1;
 }
@@ -108,7 +117,7 @@ message CreateChannel {
   ChannelKind kind = 3;
   // Empty: no category.
   bytes category_id = 4;
-  // Refused until private channels arrive (5.2).
+  // Refused until private channels arrive (5.2, part 2).
   bool private = 5;
   // ≤ 1024 characters.
   string topic = 6;

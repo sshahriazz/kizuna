@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.hidden_channels (principal_id, channel_id)\n                 VALUES ($1, $2) ON CONFLICT (principal_id, channel_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d3395ea9cba406ec39a7b4e6a3e0b3656841b14e1ab183733a09163fe452574"
+}

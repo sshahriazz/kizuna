@@ -1064,7 +1064,24 @@ slice = "5.2"
 changes = ["ChannelMember"]
 emits = ["conversation.channel_member_removed"]
 idempotent = true
-notes = "Group DMs (9.2), and private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead)."
+notes = "Group DMs (9.2), and private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead). Built 5.2 part 1 (contracts/conversation joining.proto, docs/02 §9.25): LeaveChannel {channel_id} → Channel (joined false) for a team's public channel; not the default channel (DEFAULT_STAYS), not in a community (EVERY_CHANNEL_LISTED); not joined: nothing changes. The leaver's other sessions hear channel_member_removed. Rate class conversation."
+
+[[command]]
+name = "conversation.hide_channel"
+context = "conversation"
+slice = "5.2"
+changes = ["ChannelMember"]
+emits = ["conversation.channel_hidden"]
+idempotent = true
+notes = "Built 5.2 part 1: HideChannel {channel_id, hidden} → Channel. A community's (ALL list) channels only (a team leaves instead: LEAVE_INSTEAD), not the default channel; personal (conversation.hidden_channels). A hidden channel stays in fetch_channels flagged hidden, and doesn't count as unread. The person's other sessions hear channel_hidden when it changed."
+
+[[query]]
+name = "conversation.browse_channels"
+context = "conversation"
+slice = "5.2"
+returns = ["Channel"]
+paging = "none (by name, at most 500; a name filter)"
+notes = "Built 5.2 part 1: BrowseChannels {workspace_id, query (part of the name, at most 80)} → BrowsedChannels {channels}: every channel the caller can see, joined or not (each says joined and hidden, with its member count). Members only."
 
 [[command]]
 name = "conversation.join_channel"
@@ -1073,7 +1090,7 @@ slice = "5.2"
 changes = ["ChannelMember"]
 emits = ["conversation.channel_member_added"]
 idempotent = true
-notes = "Join a public channel you can see (a team's sidebar shows joined channels; a community's shows every public one). Posts '<name> joined #channel.' Leaving is conversation.leave_channel."
+notes = "Join a public channel you can see (a team's sidebar shows joined channels; a community's shows every public one). Posts '<name> joined #channel.' Leaving is conversation.leave_channel. Built 5.2 part 1 (docs/02 §9.25): JoinChannel {channel_id} → Channel (joined, its member count); a channel the caller can't see is NO_SUCH_CHANNEL (one answer); a community refuses (EVERY_CHANNEL_LISTED). The join and the 'joined' system message commit together; in already: nothing changes. The joiner's other sessions hear channel_member_added. A team's newcomers are put in #general and its default channels (Workspace.default_channel_ids, set with directory.update_workspace; a new team's is #random); a channel's creator is in it."
 
 [[command]]
 name = "conversation.set_thread_following"
@@ -1645,14 +1662,23 @@ updates = "Channel"
 [[event]]
 name = "conversation.channel_member_added"
 context = "conversation"
-slice = "9.1"
+slice = "5.2"
 updates = "ChannelMember"
+notes = "Built 5.2 part 1: Channel (as the person now sees it) to their other sessions after a join or leave changed something, and to a team channel's creator's other sessions when they make it. Group DMs (9.2) use it too."
 
 [[event]]
 name = "conversation.channel_member_removed"
 context = "conversation"
-slice = "9.1"
+slice = "5.2"
 updates = "ChannelMember"
+notes = "Built 5.2 part 1: Channel (as the person now sees it) to their other sessions after a join or leave changed something, and to a team channel's creator's other sessions when they make it. Group DMs (9.2) use it too."
+
+[[event]]
+name = "conversation.channel_hidden"
+context = "conversation"
+slice = "5.2"
+updates = "ChannelMember"
+notes = "Built 5.2 part 1: Channel (hidden or shown again) to the person's other sessions."
 
 [[event]]
 name = "conversation.channel_member_updated"

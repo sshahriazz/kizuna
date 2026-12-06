@@ -15,12 +15,12 @@ mod generated {
 }
 
 pub use generated::{
-    AcceptInvite, Channel, CreateInvite, CreateWorkspace, DeclineInvite, Departure, FetchInvites,
-    FetchMembers, FetchMyInvites, FetchMyWorkspaces, Invite, InviteMembers, Invites, InvitesSent,
-    KickMember, Kind, LeaveWorkspace, Member, MemberGroup, MemberJoined, MemberLeft, Members,
-    Membership, MyInvites, MyWorkspaces, PersonalInvite, Policy, ReorderWorkspaces, RevokeInvite,
-    TransferOwnership, UpdateWorkspace, Visibility, Workspace, WorkspaceCreated, WorkspaceCreation,
-    WorkspaceOrder, WorkspaceUpdated,
+    AcceptInvite, Channel, ChannelIds, CreateInvite, CreateWorkspace, DeclineInvite, Departure,
+    FetchInvites, FetchMembers, FetchMyInvites, FetchMyWorkspaces, Invite, InviteMembers, Invites,
+    InvitesSent, KickMember, Kind, LeaveWorkspace, Member, MemberGroup, MemberJoined, MemberLeft,
+    Members, Membership, MyInvites, MyWorkspaces, PersonalInvite, Policy, ReorderWorkspaces,
+    RevokeInvite, TransferOwnership, UpdateWorkspace, Visibility, Workspace, WorkspaceCreated,
+    WorkspaceCreation, WorkspaceOrder, WorkspaceUpdated,
 };
 pub use prost::Message;
 
@@ -326,6 +326,7 @@ mod tests {
             visibility: Visibility::Public as i32,
             description: "Books".into(),
             icon_colour: Some(3),
+            default_channel_ids: vec![vec![4; 16]],
         };
         let list = MyWorkspaces {
             workspaces: vec![ws.clone()],

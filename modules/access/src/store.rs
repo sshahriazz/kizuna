@@ -23,6 +23,8 @@ use crate::live::Live;
 use crate::outbox::{self, Change};
 use crate::{Error, Who, now_ms};
 
+#[path = "store_backfills.rs"]
+mod backfills;
 #[path = "store_reads.rs"]
 mod reads;
 pub use reads::{MentionRole, RoleRow};
@@ -1016,6 +1018,18 @@ impl Store {
     /// # Errors
     /// The database failed.
     pub async fn public_channels(&self, workspace: Uuid) -> Result<HashSet<Uuid>, Error> {
+        let mut conn = self.pool.acquire().await?;
+        Self::public_channels_in(&mut conn, workspace).await
+    }
+
+    /// The same, on the caller's connection.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn public_channels_in(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+    ) -> Result<HashSet<Uuid>, Error> {
         Ok(sqlx::query_scalar!(
             "SELECT a.channel_id FROM access.channel_access a
              JOIN access.roles r ON r.id = a.subject_id AND r.is_base
@@ -1023,7 +1037,7 @@ impl Store {
                AND (a.until IS NULL OR a.until > now())",
             workspace
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *conn)
         .await?
         .into_iter()
         .collect())

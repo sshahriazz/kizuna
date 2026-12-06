@@ -1,0 +1,61 @@
+// Browsing, joining, leaving and hiding channels (slice 5.2;
+// docs/design/workspace-kinds.md §2): how a person's sidebar is made up.
+//
+// A team lists the channels each person joined (ChannelList JOINED):
+// everyone is in its default channel (#general) and can't leave it;
+// newcomers are also put in the workspace's default channels. A community
+// lists every channel the person can see (ChannelList ALL); they may hide
+// some. Joining is a sidebar subscription, not access: who may see a
+// channel is its access list.
+//
+// | Command.type                  | Payload        | Reply ok        | Needs                           |
+// |-------------------------------|----------------|-----------------|---------------------------------|
+// | conversation.browse_channels  | BrowseChannels | BrowsedChannels | a member of the workspace       |
+// | conversation.join_channel     | JoinChannel    | Channel         | can see it; a JOINED list       |
+// | conversation.leave_channel    | LeaveChannel   | Channel         | a JOINED list; not the default  |
+// | conversation.hide_channel     | HideChannel    | Channel         | can see it; an ALL list         |
+//
+// | Event.type                           | Payload | Sent to                                   |
+// |--------------------------------------|---------|-------------------------------------------|
+// | conversation.channel_member_added    | Channel | the joiner's other sessions               |
+// | conversation.channel_member_removed  | Channel | the leaver's other sessions               |
+// | conversation.channel_hidden          | Channel | the person's other sessions (hidden or    |
+// |                                      |         | shown again)                              |
+//
+// Joining posts "joined" in the channel (a system message, as joining a
+// workspace does in #general); leaving posts nothing. Ids are UUIDs as 16
+// bytes.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+import "kizuna/conversation/v1/channels.proto";
+
+// Every channel of a workspace the caller can see, joined or not: the
+// channel browser.
+message BrowseChannels {
+  bytes workspace_id = 1;
+  // Part of the name, at most BROWSE_QUERY_MAX characters; empty: all.
+  string query = 2;
+}
+
+message BrowsedChannels {
+  bytes workspace_id = 1;
+  // By name; at most BROWSE_MAX. Each says whether the caller joined it
+  // (or hid it).
+  repeated Channel channels = 2;
+}
+
+message JoinChannel {
+  bytes channel_id = 1;
+}
+
+message LeaveChannel {
+  bytes channel_id = 1;
+}
+
+message HideChannel {
+  bytes channel_id = 1;
+  // False shows it again.
+  bool hidden = 2;
+}

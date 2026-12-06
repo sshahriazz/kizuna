@@ -17,6 +17,8 @@
 //!   DM and its people (slices 6.1, 9.1).
 //! - DMs (9.1, `dms`): [`Conversation::open_dm_in`] (one per pair) and
 //!   [`Conversation::dms_of`].
+//! - Joined and hidden channels (5.2, `joining`): what a person's sidebar
+//!   lists ([`Conversation::join_all_in`], [`Conversation::hide`]).
 //!
 //! Who can see or post in a channel isn't stored here: it is the channel's
 //! access list (access). Who may create one is the app's to check. Queries
@@ -26,6 +28,7 @@
 use std::collections::HashMap;
 
 mod dms;
+mod joining;
 pub use dms::{Dm, Opened, Place};
 
 use kizuna_contract_authz::tuple::{self, Tuple};

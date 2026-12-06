@@ -2,8 +2,9 @@
 //! `directory.transfer_ownership`, `messaging.fetch_workspace_stats`).
 //!
 //! - **Updating** needs `manage_workspace`: name (the slug stays),
-//!   description, icon colour, and the default channel (one every member
-//!   can see: the base role views it). Only what changed is written; then
+//!   description, icon colour, the default channel (one every member can
+//!   see: the base role views it) and a team's default channels (5.2: up
+//!   to 10 public channels newcomers are put in). Only what changed is written; then
 //!   every member hears `directory.workspace_updated` (the gateway's), so
 //!   a rename shows on every rail live.
 //! - **Transferring** is the owner's: to another member who may manage the
@@ -18,6 +19,7 @@
 //! Updating and transferring log to the workspace's audit log with 10.5.
 
 use kizuna_contract_authz::Capability;
+use kizuna_contract_conversation::joining::{BAD_DEFAULT_CHANNELS, DEFAULT_CHANNELS_MAX};
 use kizuna_contract_directory as contract;
 use kizuna_contract_messaging::{self as messaging, stats};
 use kizuna_module_access::{Change, Question, outbox};
@@ -69,12 +71,30 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
                 .map_err(|_| Error::Invalid(MALFORMED.into()))?,
         )
     };
+    // A team's default channels (5.2): each once, in the order given.
+    let default_channels = match &asked.default_channel_ids {
+        None => None,
+        Some(list) => {
+            let mut ids: Vec<Uuid> = Vec::with_capacity(list.ids.len());
+            for raw in &list.ids {
+                let id = Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into()))?;
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+            if ids.len() > DEFAULT_CHANNELS_MAX {
+                return Err(Error::Invalid(BAD_DEFAULT_CHANNELS.into()));
+            }
+            Some(ids)
+        }
+    };
     Ok(Changes {
         name,
         description,
         icon_colour,
         clear_icon_colour: asked.clear_icon_colour,
         default_channel,
+        default_channels,
     })
 }
 
@@ -148,15 +168,22 @@ impl Workspaces {
         if !self.manages(principal, workspace).await {
             return Err(Error::Forbidden(contract::NO_MANAGE));
         }
-        if let Some(channel) = changes.default_channel {
+        if changes.default_channel.is_some() || changes.default_channels.is_some() {
             let public = self
                 .access
                 .store()
                 .public_channels(workspace)
                 .await
                 .map_err(unavailable)?;
-            if !public.contains(&channel) {
+            if let Some(channel) = changes.default_channel
+                && !public.contains(&channel)
+            {
                 return Err(Error::Invalid(contract::BAD_DEFAULT_CHANNEL.into()));
+            }
+            if let Some(channels) = &changes.default_channels
+                && !channels.iter().all(|c| public.contains(c))
+            {
+                return Err(Error::Invalid(BAD_DEFAULT_CHANNELS.into()));
             }
         }
         let mut conn = self.pool.acquire().await.map_err(unavailable)?;

@@ -1044,6 +1044,7 @@ fn channels_are_read_from_the_wire() {
             created_at_ms: 40,
             can_post: true,
             can_mention_everyone: false,
+            ..Default::default()
         };
     let ok = |type_url: &str, value: Vec<u8>| {
         Some(reply::Result::Ok(Any {

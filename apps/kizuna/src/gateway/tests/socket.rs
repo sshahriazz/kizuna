@@ -12,6 +12,7 @@ mod files;
 mod in_flight;
 mod inbox;
 mod invitees;
+mod joining;
 mod leave;
 mod mentions;
 mod messages;

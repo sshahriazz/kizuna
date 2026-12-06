@@ -142,6 +142,10 @@ impl Workspaces {
                 .await
                 .map_err(unavailable)?,
         );
+        // Their joined and hidden channels go with them (5.2).
+        kizuna_module_conversation::Conversation::forget_member_in(&mut tx, workspace, who)
+            .await
+            .map_err(unavailable)?;
         let pending = outbox::record(&mut tx, workspace, &changes)
             .await
             .map_err(unavailable)?;

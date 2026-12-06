@@ -866,6 +866,28 @@ The invite modal's "invite by username", and the invitee's Inbox. Code: `apps/ki
 - **Live:** each invitee's sessions hear `directory.invite_received` with the invite (workspace name, kind, member count, icon colour, who invited them, expiry), so the Inbox shows it at once.
 - **Your invites** (`directory.fetch_my_invites`) are the personal invites to you that still work, to workspaces that exist and you aren't in, newest first. **Declining** (`directory.decline_invite`) stops one of your own and answers with what's left. Declining one gone already, or someone else's, changes nothing.
 
+### 9.25 Joining channels (slice 5.2)
+
+What each person's sidebar lists ([workspace kinds](design/workspace-kinds.md) §2). Code: `apps/kizuna/src/workspaces/joining.rs`, `modules/conversation/src/joining.rs`. Joining is a sidebar subscription, not access: who may see a channel is its access list (§9.7).
+
+- **A team** (`channel_list` joined) lists:
+  - the channels the person joined (`conversation.channel_members`);
+  - the default channel (#general): everyone is in it, and nobody leaves it;
+  - the private channels they can see (5.2 part 2).
+- **Who is in what, in a team:**
+  - A new team's creator is in its template channels.
+  - A channel's creator is in it. The `channel_created` event says `joined: false` for everyone; the creator's other sessions also hear `channel_member_added`.
+  - Newcomers are put in the workspace's default channels (`Workspace.default_channel_ids`; a new team's is #random) in the invite's transaction. Admins change them with `directory.update_workspace`: up to 10 public channels.
+- **A community** (`channel_list` all) lists every channel the person can see. They may hide one (`conversation.hide_channel`), except the default channel. It stays listed, flagged `hidden`, and the app leaves it out.
+- **Browsing** (`conversation.browse_channels`) lists every channel the caller can see, by name, filtered by part of the name, at most 500. Each says whether they joined or hid it.
+- **Joining** (`conversation.join_channel`, a team's channel they can see) commits the membership and a "joined" system message together, sealed as joining a workspace is (§9.6). **Leaving** (`conversation.leave_channel`) posts nothing. Either one again changes nothing.
+  - A channel the caller can't see answers "no such channel", so ids can't be probed.
+  - The person's other sessions hear `channel_member_added`, `channel_member_removed` or `channel_hidden` with the channel as they now see it.
+- **Member counts:** a team's public channel counts those who joined it; the default channel and a community's channels count the workspace.
+- **Unread counts** follow the sidebar: a channel not joined, or hidden, doesn't count (`fetch_read_states`).
+- **Leaving the workspace** drops the person's joined and hidden channels in the leave's transaction (§9.22).
+- **Older teams:** teams made before 5.2 had every channel in every sidebar. `kizuna migrate` joins their members to their public channels, once per workspace (`access.backfills`, `5.2-joined-channels`). Teams made after `conversation.joining_began` aren't touched.
+
 ---
 
 ## 10. Failure model

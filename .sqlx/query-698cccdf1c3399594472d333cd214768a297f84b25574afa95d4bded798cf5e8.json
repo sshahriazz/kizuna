@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT h.channel_id FROM conversation.hidden_channels h\n             JOIN conversation.channels c ON c.id = h.channel_id\n             WHERE h.principal_id = $1 AND c.workspace_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.hidden_channels",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "698cccdf1c3399594472d333cd214768a297f84b25574afa95d4bded798cf5e8"
+}

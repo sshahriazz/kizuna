@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM conversation.hidden_channels h USING conversation.channels c\n             WHERE h.principal_id = $1 AND c.id = h.channel_id AND c.workspace_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd7356936f8938c3a2acdbba37e836a57c1612a53119868c5d65caf7c97ba092"
+}

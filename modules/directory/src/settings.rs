@@ -17,6 +17,8 @@ pub struct Changes {
     /// Back to the default colour.
     pub clear_icon_colour: bool,
     pub default_channel: Option<Uuid>,
+    /// A team's default channels (5.2); an empty list clears them.
+    pub default_channels: Option<Vec<Uuid>>,
 }
 
 impl Directory {
@@ -38,7 +40,8 @@ impl Directory {
                         || jsonb_strip_nulls(jsonb_build_object(
                              'description', $3::text,
                              'icon_colour', $4::int,
-                             'default_channel_id', $6::uuid)) AS settings
+                             'default_channel_id', $6::uuid,
+                             'default_channel_ids', to_jsonb($7::uuid[]))) AS settings
                FROM directory.workspaces
                WHERE id = $1 AND deleted_at IS NULL
                FOR UPDATE
@@ -53,6 +56,7 @@ impl Directory {
             changes.icon_colour,
             changes.clear_icon_colour,
             changes.default_channel,
+            changes.default_channels.as_deref() as Option<&[Uuid]>,
         )
         .execute(&mut *conn)
         .await?
@@ -89,5 +93,21 @@ impl Directory {
                 tuple::owner(&ws, &to.to_string()),
             )
         }))
+    }
+
+    /// The teams (not deleted) made before `at` (Postgres text): the 5.2
+    /// backfill's, made when every channel was in every sidebar.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn teams_made_before(&self, at: &str) -> Result<Vec<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT id FROM directory.workspaces
+             WHERE kind = 'team' AND deleted_at IS NULL AND created_at < $1::text::timestamptz
+             ORDER BY id",
+            at
+        )
+        .fetch_all(&self.pool)
+        .await?)
     }
 }

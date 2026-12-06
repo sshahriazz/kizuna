@@ -34,6 +34,8 @@ mod edits;
 mod files;
 #[path = "commands_invitees.rs"]
 mod invitees;
+#[path = "commands_joining.rs"]
+mod joining;
 #[path = "commands_overview.rs"]
 mod overview;
 #[path = "commands_people.rs"]
@@ -137,6 +139,10 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::FETCH_COMMON_CHANNELS => "ws.conversation.fetch_common_channels",
         conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
+        conversation::joining::BROWSE_CHANNELS => "ws.conversation.browse_channels",
+        conversation::joining::JOIN_CHANNEL => "ws.conversation.join_channel",
+        conversation::joining::LEAVE_CHANNEL => "ws.conversation.leave_channel",
+        conversation::joining::HIDE_CHANNEL => "ws.conversation.hide_channel",
         conversation::OPEN_DM => "ws.conversation.open_dm",
         conversation::FETCH_DMS => "ws.conversation.fetch_dms",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
@@ -213,6 +219,10 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         conversation::CREATE_CHANNEL => create_channel(command, commands).await,
         conversation::CREATE_CATEGORY => create_category(command, commands).await,
+        conversation::joining::BROWSE_CHANNELS => joining::browse_channels(command, commands).await,
+        conversation::joining::JOIN_CHANNEL => joining::join_channel(command, commands).await,
+        conversation::joining::LEAVE_CHANNEL => joining::leave_channel(command, commands).await,
+        conversation::joining::HIDE_CHANNEL => joining::hide_channel(command, commands).await,
         conversation::OPEN_DM => dms::open_dm(command, commands).await,
         conversation::FETCH_DMS => dms::fetch_dms(command, commands).await,
         messaging::SUBSCRIBE_CHANNELS => subscribe_channels(command, commands).await,
@@ -658,11 +668,16 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
     {
         Ok(made) => {
             replayed(command, made.replayed);
+            // Others haven't joined it (a team, 5.2): the event says so;
+            // the creator's other sessions also hear they're in it.
+            let mut theirs = made.value.clone();
+            theirs.joined = false;
             let payload: Arc<[u8]> = conversation::ChannelCreated {
-                channel: Some(made.value.clone()),
+                channel: Some(theirs),
             }
             .encode_to_vec()
             .into();
+
             commands.sessions.push_to_each(
                 &made.audience,
                 caller.session,
@@ -672,6 +687,16 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
                     at: None,
                 },
             );
+            if made.value.joined && !made.replayed {
+                commands.sessions.push_to(
+                    caller.principal,
+                    caller.session,
+                    &super::registry::Push::new(
+                        conversation::joining::CHANNEL_MEMBER_ADDED,
+                        made.value.encode_to_vec(),
+                    ),
+                );
+            }
             ok(conversation::CHANNEL_TYPE, made.value.encode_to_vec())
         }
         Err(err) => refused(&err),

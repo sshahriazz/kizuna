@@ -602,6 +602,16 @@ CREATE TABLE conversation.channel_members (        -- DM and group DM participan
 );
 CREATE INDEX channel_members_by_principal ON conversation.channel_members (principal_id);
 
+CREATE TABLE conversation.hidden_channels (        -- a community member's hidden channels (5.2): personal, not access
+  principal_id  uuid   NOT NULL,
+  channel_id    uuid   NOT NULL REFERENCES conversation.channels(id) ON DELETE CASCADE,
+  hidden_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (principal_id, channel_id)
+);
+-- One row: when joined channels began to be kept (5.2). Teams made before it are
+-- backfilled once by `kizuna migrate` (their members join their public channels).
+CREATE TABLE conversation.joining_began (one boolean PRIMARY KEY DEFAULT true CHECK (one), at timestamptz NOT NULL DEFAULT now());
+
 CREATE TABLE conversation.dm_pairs (               -- dedupe 1:1 DMs
   low_id      uuid   NOT NULL,
   high_id     uuid   NOT NULL,
@@ -624,7 +634,7 @@ CREATE TABLE conversation.thread_tags (
 );
 ```
 
-**Who can see a channel is not stored here** (slice 2.9, Zanzibar-native): it is the channel's access list (`access.channel_access`, §5.3). A channel is **public** when the base role "Member" is a viewer and **private** otherwise; the `is_private` the client gets is derived from that by the server, never stored, so there is one answer to "who can see this". Adding someone to a private channel adds them as a viewer and poster; "leave" removes your own entries (access through a role stays: hide the channel instead). `channel_members` keeps only what SpiceDB doesn't: DM and group DM participants (the source of the `participant` relationships), thread followers, and (5.2) the public channels a member of a workspace whose `channel_list` is `joined` (a team) has in their sidebar. That last is a sidebar subscription, not access: leaving a public channel doesn't change who may see it.
+**Who can see a channel is not stored here** (slice 2.9, Zanzibar-native): it is the channel's access list (`access.channel_access`, §5.3). A channel is **public** when the base role "Member" is a viewer and **private** otherwise; the `is_private` the client gets is derived from that by the server, never stored, so there is one answer to "who can see this". Adding someone to a private channel adds them as a viewer and poster; "leave" removes your own entries (access through a role stays: hide the channel instead). `channel_members` keeps only what SpiceDB doesn't: DM and group DM participants (the source of the `participant` relationships), thread followers, and (5.2) the public channels a member of a workspace whose `channel_list` is `joined` (a team) has in their sidebar. That last is a sidebar subscription, not access: leaving a public channel doesn't change who may see it. Built 5.2 part 1: a team's sidebar (`channel_list` joined) lists the channels the person joined, the default channel (#general: no row; everyone is in it and stays) and the private channels they can see; a new team's creator joins its template channels, a channel's creator joins it, and newcomers join `settings.default_channel_ids` (a new team's is #random) in the invite's transaction. A community's sidebar lists every channel the person can see, `hidden_channels` flagged. Unread counts follow the sidebar. Leaving a workspace deletes the person's rows for its channels in the leave's transaction.
 
 **Templates by kind** (5.1; [workspace kinds](design/workspace-kinds.md)): creating a workspace makes a team's #general and #random with no categories, or a community's categories **Information** (#rules: everyone sees, Admins post; #announcements: everyone sees, Moderators and Admins post) and **Text channels** (#general). `create_channels` is a capability separate from `manage_channels`: a team's base role has it, a community's Admin; a channel's creator is its `manager`.
 

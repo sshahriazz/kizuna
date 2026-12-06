@@ -355,6 +355,14 @@ impl Workspaces {
                 // Rolled back: nothing joined, nothing counted.
                 return Err(Error::Forbidden(contract::BANNED));
             }
+            // A team's newcomers are also in its default channels (5.2).
+            let public = self
+                .access
+                .store()
+                .public_channels(workspace)
+                .await
+                .map_err(unavailable)?;
+            Self::join_defaults_in(&mut tx, &accepted.workspace, &public, principal).await?;
             let changes: Vec<Change> = accepted.facts.into_iter().map(Change::touch).collect();
             pending = Some(
                 outbox::record(&mut tx, workspace, &changes)

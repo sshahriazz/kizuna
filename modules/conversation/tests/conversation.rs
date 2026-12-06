@@ -344,3 +344,75 @@ async fn channels_and_categories_are_made_in_order_with_unique_names() {
     assert_eq!(general.category_id, None);
     db.drop().await;
 }
+
+/// Joined and hidden channels (slice 5.2): joining twice counts once,
+/// counts are per channel, leaving and hiding say whether they changed
+/// anything, and a workspace's are forgotten together (its DMs and other
+/// workspaces' channels stay).
+#[tokio::test]
+async fn joined_and_hidden_channels_are_kept_per_person() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let c = Conversation::new(db.pool.clone());
+    let (ws, other, ada, bo) = (
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    );
+    let team = defaults(&db, ws, Kind::Team, ada).await;
+    let elsewhere = defaults(&db, other, Kind::Community, ada).await;
+    let random = team.channels[1].0;
+    let mut tx = db.pool.begin().await.unwrap();
+    let n = Conversation::join_all_in(&mut tx, &[team.general, random], &[ada, bo])
+        .await
+        .unwrap();
+    assert_eq!(n, 4);
+    assert_eq!(
+        Conversation::join_all_in(&mut tx, &[random], &[ada])
+            .await
+            .unwrap(),
+        0,
+        "once"
+    );
+    Conversation::join_all_in(&mut tx, &[elsewhere.general], &[bo])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(c.joined(bo, ws).await.unwrap().len(), 2);
+    assert_eq!(c.joined_counts(&[random]).await.unwrap()[&random], 2);
+    assert_eq!(
+        c.channel(random).await.unwrap().map(|ch| ch.workspace_id),
+        Some(ws)
+    );
+    assert!(c.leave(random, ada).await.unwrap());
+    assert!(!c.leave(random, ada).await.unwrap());
+    assert_eq!(c.joined_counts(&[random]).await.unwrap()[&random], 1);
+
+    assert!(c.hide(bo, random, true).await.unwrap());
+    assert!(!c.hide(bo, random, true).await.unwrap());
+    assert_eq!(c.hidden(bo, ws).await.unwrap().len(), 1);
+    assert!(c.hidden(bo, other).await.unwrap().is_empty());
+
+    let mut tx = db.pool.begin().await.unwrap();
+    Conversation::forget_member_in(&mut tx, ws, bo)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(c.joined(bo, ws).await.unwrap().is_empty());
+    assert!(c.hidden(bo, ws).await.unwrap().is_empty());
+    assert_eq!(
+        c.joined(bo, other).await.unwrap().len(),
+        1,
+        "another workspace's stay"
+    );
+    assert!(
+        !Conversation::joining_began(&db.pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    db.drop().await;
+}

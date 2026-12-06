@@ -143,24 +143,27 @@ impl Workspaces {
         for raw in &asked.workspace_ids {
             only.insert(Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into()))?);
         }
-        let mine: Vec<(Uuid, i64)> = self
+        let workspaces: Vec<_> = self
             .directory
             .my_workspaces(principal)
             .await
             .map_err(unavailable)?
             .into_iter()
             .filter(|w| only.is_empty() || only.contains(&w.id))
-            .map(|w| (w.id, w.joined_at_ms))
             .collect();
+        // The channels each sidebar lists (5.2: a team's joined ones, a
+        // community's not hidden).
         let seen = join_all(
-            mine.iter()
-                .map(|&(ws, _)| self.seen_channels(principal, ws)),
+            workspaces
+                .iter()
+                .map(|w| self.unread_channels(principal, w)),
         )
         .await;
+        let mine: Vec<(Uuid, i64)> = workspaces.iter().map(|w| (w.id, w.joined_at_ms)).collect();
         // (channel, workspace (none: a DM), joined)
         let mut channels: Vec<(Uuid, Option<Uuid>, i64)> = Vec::new();
         for (&(ws, joined), list) in mine.iter().zip(seen) {
-            channels.extend(list?.into_iter().map(|(c, _)| (c.id, Some(ws), joined)));
+            channels.extend(list?.into_iter().map(|c| (c.id, Some(ws), joined)));
         }
         // No workspace named: the person's DMs too, read from when they
         // were added (9.1).

@@ -17,8 +17,9 @@
 //!   member (a category). The session sends it, but not to the creator's
 //!   own connection, which has the reply.
 //!
-//! Every channel is public in 5.1 (private ones come with 5.2), so a
-//! channel's member count is the workspace's and everyone hears of it.
+//! Every channel is public until 5.2's part 2 brings private ones, so
+//! everyone hears of a new channel. What each sidebar lists (a team's
+//! joined channels, a community's all) is [`super::joining`]'s.
 
 use futures_util::future::join_all;
 use kizuna_contract_authz::{Capability, ChannelPermission};
@@ -64,7 +65,7 @@ fn to_contract_category(c: conversation::Category) -> conv::Category {
 
 /// A channel as the contract carries it; what the person may do there and
 /// how many see it are the caller's to say.
-fn to_contract_channel(
+pub(super) fn to_contract_channel(
     c: conversation::Channel,
     member_count: u32,
     is_private: bool,
@@ -87,13 +88,16 @@ fn to_contract_channel(
         created_at_ms: c.created_at_ms,
         can_post,
         can_mention_everyone,
+        // The caller's sidebar says (5.2, `joining::Listing`).
+        joined: false,
+        hidden: false,
     }
 }
 
 impl Workspaces {
     /// `workspace` as `principal` sees it; refused unless they are an
     /// active member.
-    async fn member(
+    pub(super) async fn member(
         &self,
         principal: Uuid,
         workspace: Uuid,
@@ -212,36 +216,20 @@ impl Workspaces {
             .categories(ws)
             .await
             .map_err(unavailable)?;
-        let seen = self.seen_channels(principal, ws).await?;
-        let public = self
-            .access
-            .store()
-            .public_channels(ws)
-            .await
-            .map_err(unavailable)?;
+        let (seen, listing) = tokio::join!(
+            self.seen_channels(principal, ws),
+            self.listing(principal, &w)
+        );
+        let listing = listing?;
         let here = self
             .access
             .authorizer()
             .decide(principal, Resource::Workspace(ws))
             .await;
-        let everyone = u32::try_from(w.member_count).unwrap_or(0);
-        let channels = seen
+        let channels = seen?
             .into_iter()
-            .map(|(c, d)| {
-                let is_private = !public.contains(&c.id);
-                // 5.2 counts a private channel's viewers; until then every
-                // channel is public and seen by every member.
-                let count = if is_private { 0 } else { everyone };
-                to_contract_channel(
-                    c,
-                    count,
-                    is_private,
-                    (
-                        d.allows(ChannelPermission::Post),
-                        d.allows(ChannelPermission::MentionEveryone),
-                    ),
-                )
-            })
+            .filter(|(c, _)| listing.in_sidebar(c.id))
+            .map(|(c, d)| listing.to_contract(c, d))
             .collect();
         Ok(conv::Channels {
             workspace_id: ws.as_bytes().to_vec(),
@@ -285,7 +273,7 @@ impl Workspaces {
         // Refusals in the order the apps check them: membership,
         // permission, kind, private, name, topic, category, taken.
         let ws = workspace_id(&asked.workspace_id)?;
-        self.member(principal, ws).await?;
+        let w = self.member(principal, ws).await?;
         if !self.may(principal, ws, Capability::CreateChannels).await {
             return Err(Error::Forbidden(conv::NO_CHANNELS));
         }
@@ -312,9 +300,15 @@ impl Workspaces {
         };
 
         // Who hears of it, read first: every member (it's public), and how
-        // many see it is part of the answer stored with the key.
+        // many see it is part of the answer stored with the key. In a team
+        // (a JOINED list) its creator is in it, and others join (5.2).
         let audience = self.audience(ws, None).await;
-        let count = u32::try_from(audience.len()).unwrap_or(u32::MAX);
+        let joins = channel_list(w.kind, w.channel_list.as_deref()) == conv::ChannelList::Joined;
+        let count = if joins {
+            1
+        } else {
+            u32::try_from(audience.len()).unwrap_or(u32::MAX)
+        };
 
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         if let Some(made) = once::claimed(&mut tx, principal, key, COMMAND).await? {
@@ -343,6 +337,11 @@ impl Workspaces {
                 .await
                 .map_err(unavailable)?,
         );
+        if joins {
+            Conversation::join_all_in(&mut tx, &[channel.id], &[principal])
+                .await
+                .map_err(unavailable)?;
+        }
         let pending = outbox::record(&mut tx, ws, &changes)
             .await
             .map_err(unavailable)?;
@@ -353,7 +352,10 @@ impl Workspaces {
         // mention_everyone differs (the creator manages it; a base-role
         // holder may not have it): false here, the real answer comes with
         // the next channel list.
-        let value = to_contract_channel(channel, count, false, (true, false));
+        let mut value = to_contract_channel(channel, count, false, (true, false));
+        // The creator's answer; the event says false (others haven't
+        // joined), and the creator's other sessions also hear they joined.
+        value.joined = joins;
         once::recorded(&mut tx, principal, key, COMMAND, &value).await?;
         tx.commit().await.map_err(unavailable)?;
         self.access.committed(&pending);

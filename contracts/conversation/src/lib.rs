@@ -22,6 +22,8 @@ pub use generated::{
 };
 pub use prost::Message;
 
+pub mod joining;
+
 /// `Command.type`: [`OpenDm`] → [`Dm`] (slice 9.1; the other person
 /// shares a workspace with the caller).
 pub const OPEN_DM: &str = "conversation.open_dm";

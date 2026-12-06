@@ -59,6 +59,7 @@ mod files;
 mod history;
 mod inbox;
 mod invites;
+mod joining;
 mod leave;
 mod members;
 mod mentions;
@@ -80,6 +81,7 @@ pub use alerts::alert_of;
 pub use edits::{MessageChange, MessageChanged};
 pub use files::Files;
 pub use invites::Joined;
+pub use joining::{SidebarChange, backfill_joined};
 pub use leave::Departed;
 #[cfg(test)]
 pub use once::KEY_REUSED;
@@ -303,7 +305,7 @@ impl Workspaces {
         let made_channels = Conversation::create_defaults(&mut tx, id, kind, principal)
             .await
             .map_err(unavailable)?;
-        let (made, facts) = Directory::create(
+        let (mut made, facts) = Directory::create(
             &mut tx,
             &NewWorkspace {
                 id,
@@ -333,6 +335,31 @@ impl Workspaces {
                 .await
                 .map_err(unavailable)?,
         );
+        // A team (a JOINED list, 5.2): its creator is in every template
+        // channel, and newcomers are put in those besides #general (its
+        // default channels; admins change them).
+        if channel_list(kind, None) == ChannelList::Joined {
+            let others: Vec<Uuid> = made_channels
+                .channels
+                .iter()
+                .map(|(c, _)| *c)
+                .filter(|c| *c != made_channels.general)
+                .collect();
+            Conversation::join_all_in(&mut tx, &others, &[principal])
+                .await
+                .map_err(unavailable)?;
+            Directory::update_in(
+                &mut tx,
+                id,
+                &kizuna_module_directory::Changes {
+                    default_channels: Some(others.clone()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(unavailable)?;
+            made.default_channel_ids = others;
+        }
         let pending = outbox::record(&mut tx, id, &changes)
             .await
             .map_err(unavailable)?;
@@ -429,6 +456,11 @@ fn to_contract(
         visibility: w.visibility.into(),
         description: w.description,
         icon_colour: w.icon_colour.and_then(|c| u32::try_from(c).ok()),
+        default_channel_ids: w
+            .default_channel_ids
+            .iter()
+            .map(|id| id.as_bytes().to_vec())
+            .collect(),
     }
 }
 
@@ -1128,7 +1160,7 @@ mod tests {
                 plans.can_post,
                 plans.is_private
             ),
-            ("plans", "What's next", 2, 3, true, false)
+            ("plans", "What's next", 2, 1, true, false)
         );
         assert_eq!(plans.created_by, bo.as_bytes().to_vec());
         relay_all(&access).await;
@@ -1152,11 +1184,10 @@ mod tests {
                 .allows(ChannelPermission::Manage),
             "the owner manages every channel"
         );
+        // Cy's sidebar lists what Cy joined (5.2): #plans is in the
+        // browser until Cy joins it.
         let list = workspaces.fetch_channels(cy, &made.id).await.unwrap();
-        assert_eq!(
-            posting(&list),
-            [("general", true), ("random", true), ("plans", true)]
-        );
+        assert_eq!(posting(&list), [("general", true), ("random", true)]);
 
         // Refusals, in the contract's words.
         let refused = |r: Result<_, Error>| r.map(|m: channels::Made<conv::Channel>| m.value.name);

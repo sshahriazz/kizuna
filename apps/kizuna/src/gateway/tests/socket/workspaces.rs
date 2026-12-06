@@ -244,15 +244,28 @@ async fn a_new_channel_reaches_every_member_live() {
             plans.is_private,
             plans.can_post
         ),
-        ("plans", "What's next", 2, false, true)
+        ("plans", "What's next", 1, false, true)
     );
+    // In a team its creator is in it (5.2); nobody else yet.
+    assert!(plans.joined);
+    let theirs = conv::Channel {
+        joined: false,
+        ..plans.clone()
+    };
     // Ada and Bo's PC hear of it; Cy doesn't.
     for ws in [&mut as_ada, &mut on_pc] {
         let heard = next_event(ws).await;
         assert_eq!(heard.r#type, conv::CHANNEL_CREATED);
         let heard = conv::ChannelCreated::decode(heard.payload.as_slice()).unwrap();
-        assert_eq!(heard.channel.as_ref(), Some(&plans));
+        assert_eq!(heard.channel.as_ref(), Some(&theirs));
     }
+    // Bo's PC also hears he's in it.
+    let heard = next_event(&mut on_pc).await;
+    assert_eq!(heard.r#type, conv::joining::CHANNEL_MEMBER_ADDED);
+    assert_eq!(
+        conv::Channel::decode(heard.payload.as_slice()).unwrap(),
+        plans
+    );
 
     // A name in use is refused, with the contract's words.
     send(
@@ -323,11 +336,10 @@ async fn a_new_channel_reaches_every_member_live() {
     assert_eq!(list.categories, vec![clients]);
     assert_eq!(list.channel_list(), conv::ChannelList::Joined);
     assert!(list.may_create_channels && !list.may_create_categories);
-    assert!(
-        list.channels
-            .iter()
-            .all(|c| c.can_post && c.member_count == 2)
-    );
+    assert!(list.channels.iter().all(|c| c.can_post && c.joined));
+    // #general and #random have both; #plans its creator (5.2).
+    let counts: Vec<u32> = list.channels.iter().map(|c| c.member_count).collect();
+    assert_eq!(counts, [2, 2, 1]);
     // A fetch gives the caller's own mention_everyone (a team's members
     // have it); the ChannelCreated event said false for everyone (7.4).
     assert!(list.channels.iter().all(|c| c.can_mention_everyone));
