@@ -391,7 +391,7 @@ impl ShellView {
         match kind {
             Confirm::SignOut => cx.emit(ShellEvent::SignOut),
             Confirm::LeaveWorkspace(id) => self.leave_workspace(id, window, cx),
-            Confirm::LeaveChannel(_) | Confirm::DeleteChannel(_) | Confirm::RevokeInvite => {}
+            Confirm::LeaveChannel(_) | Confirm::ArchiveChannel(_) | Confirm::RevokeInvite => {}
         }
     }
 

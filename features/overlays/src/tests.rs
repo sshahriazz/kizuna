@@ -518,8 +518,12 @@ fn create_channel_checks_the_name(cx: &mut TestAppContext) {
 #[gpui::test]
 fn confirmations_start_on_cancel(cx: &mut TestAppContext) {
     setup(cx);
-    let kind = Confirm::DeleteChannel("design");
-    assert_eq!(kind.title(), "Delete #design?");
+    let kind = Confirm::ArchiveChannel("design");
+    assert_eq!(kind.title(), "Archive #design?");
+    assert!(
+        kind.consequence().contains("are kept"),
+        "archived, not deleted"
+    );
     assert!(kind.destructive());
     assert!(!Confirm::SignOut.destructive());
     assert!(!Confirm::LeaveChannel("general").destructive());
@@ -528,7 +532,7 @@ fn confirmations_start_on_cancel(cx: &mut TestAppContext) {
         Confirm::LeaveChannel("general"),
         Confirm::LeaveWorkspace("kizuna"),
         Confirm::SignOut,
-        Confirm::DeleteChannel("design"),
+        Confirm::ArchiveChannel("design"),
         Confirm::RevokeInvite,
     ]
     .map(Confirm::action_id);
@@ -544,7 +548,7 @@ fn confirmations_start_on_cancel(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), "button:Cancel");
     press(cx, "enter");
     tab(cx);
-    assert_eq!(focused(cx), "button:Delete channel");
+    assert_eq!(focused(cx), "button:Archive channel");
     press(cx, "enter");
     assert_eq!(
         *seen.borrow(),

@@ -1036,7 +1036,7 @@ slice = "5.3"
 changes = ["Channel"]
 emits = ["conversation.channel_archived"]
 idempotent = true
-notes = "The mock's 'Delete channel' confirmation."
+notes = "The sample's 'Archive channel' confirmation: it leaves everyone's channel list and nobody can post in it; messages and files are kept (owner decision 2026-12-06: archive, never delete; the sample said 'Delete channel' until then)."
 
 [[command]]
 name = "conversation.leave_channel"

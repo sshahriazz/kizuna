@@ -33,8 +33,9 @@ pub enum Confirm {
     /// Leave a workspace (by id).
     LeaveWorkspace(&'static str),
     SignOut,
-    /// Delete a channel (by id).
-    DeleteChannel(&'static str),
+    /// Archive a channel (by id): it leaves everyone's channel list and
+    /// nobody can post in it; its messages and files are kept.
+    ArchiveChannel(&'static str),
     /// Revoke the workspace's invite link.
     RevokeInvite,
 }
@@ -47,7 +48,7 @@ impl Confirm {
             Self::LeaveChannel(_) => "leave-channel",
             Self::LeaveWorkspace(_) => "leave-workspace",
             Self::SignOut => "sign-out",
-            Self::DeleteChannel(_) => "delete-channel",
+            Self::ArchiveChannel(_) => "archive-channel",
             Self::RevokeInvite => "revoke-invite",
         }
     }
@@ -59,7 +60,7 @@ impl Confirm {
             Self::LeaveChannel(_) => "Leave channel",
             Self::LeaveWorkspace(_) => "Leave workspace",
             Self::SignOut => "Sign out",
-            Self::DeleteChannel(_) => "Delete channel",
+            Self::ArchiveChannel(_) => "Archive channel",
             Self::RevokeInvite => "Revoke invite",
         }
     }
@@ -70,7 +71,7 @@ impl Confirm {
         match self {
             Self::LeaveChannel(id) => channel(id).is_some_and(|c| c.private),
             Self::SignOut => false,
-            Self::LeaveWorkspace(_) | Self::DeleteChannel(_) | Self::RevokeInvite => true,
+            Self::LeaveWorkspace(_) | Self::ArchiveChannel(_) | Self::RevokeInvite => true,
         }
     }
 
@@ -81,7 +82,7 @@ impl Confirm {
             Self::LeaveChannel(id) => format!("Leave #{}?", channel_name(id)),
             Self::LeaveWorkspace(id) => format!("Leave {}?", workspace_name(id)),
             Self::SignOut => "Sign out?".to_owned(),
-            Self::DeleteChannel(id) => format!("Delete #{}?", channel_name(id)),
+            Self::ArchiveChannel(id) => format!("Archive #{}?", channel_name(id)),
             Self::RevokeInvite => "Revoke the invite link?".to_owned(),
         }
     }
@@ -104,8 +105,8 @@ impl Confirm {
             Self::SignOut => {
                 "You'll need your server address and password to sign in again. Drafts on this computer are kept.".to_owned()
             }
-            Self::DeleteChannel(id) => format!(
-                "Every message and file in #{} is deleted for everyone. This can't be undone.",
+            Self::ArchiveChannel(id) => format!(
+                "#{} leaves the channel list for everyone, and nobody can post in it. Its messages and files are kept.",
                 channel_name(id)
             ),
             Self::RevokeInvite => {
@@ -179,7 +180,7 @@ impl Render for ConfirmView {
         let (leading, title, detail): (gpui::AnyElement, SharedString, SharedString) = match self
             .kind
         {
-            Confirm::LeaveChannel(id) | Confirm::DeleteChannel(id) => {
+            Confirm::LeaveChannel(id) | Confirm::ArchiveChannel(id) => {
                 let ch = channel(id);
                 let private = ch.is_some_and(|c| c.private);
                 (
