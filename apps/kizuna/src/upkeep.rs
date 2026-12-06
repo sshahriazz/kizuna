@@ -1,6 +1,7 @@
 //! Upkeep as kernel tasks: the channel event log's daily partitions
 //! (slice 2.4, ADR 035), the inbox's and the audit log's monthly ones
-//! (13.1, 3.5), and the sweep of unsent files (11.1).
+//! (13.1, 3.5), the sweep of unsent files (11.1), and the workspaces'
+//! daily activity counts (4.6).
 //! The partition loops make partitions ahead and drop expired ones through
 //! their module's SECURITY DEFINER function, hourly; rows in a default
 //! partition mean a period was missed, and are said loudly.
@@ -95,5 +96,28 @@ impl LongLived for FilesLoop {
             Err(err) => tracing::warn!(error = %err, "file sweep failed"),
         }
         Pace::After(INTERVAL)
+    }
+}
+
+/// Daily activity (slice 4.6): counts the channel event log into the
+/// workspaces' daily message counts a settled step at a time, every minute
+/// (every second while catching up). Every node may run it; one counts at
+/// a time.
+pub struct ActivityLoop(pub sqlx::PgPool);
+
+impl LongLived for ActivityLoop {
+    async fn step(&mut self) -> Pace {
+        match kizuna_module_messaging::activity::count_step(&self.0).await {
+            Ok(c) => {
+                if c.messages > 0 {
+                    tracing::debug!(messages = c.messages, "activity counted");
+                }
+                if c.behind {
+                    return Pace::After(Duration::from_secs(1));
+                }
+            }
+            Err(err) => tracing::warn!(error = %err, "activity counting failed"),
+        }
+        Pace::After(Duration::from_secs(60))
     }
 }

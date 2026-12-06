@@ -831,7 +831,19 @@ Workspace settings → Overview. Code: `apps/kizuna/src/workspaces/overview.rs`,
   It is one statement under the row's lock that merges the given settings over the stored ones. When nothing changed, nothing is written and nobody is told.
 - **Transferring** (`directory.transfer_ownership`) is the owner's, to another member who may manage the workspace (an admin). One transaction moves `owner_id`, deletes the old workspace#owner relationship and writes the new one (through the authz outbox). The old owner keeps their roles, and may then leave (§9.22).
 - **Live:** after either changes something, every member's sessions hear `directory.workspace_updated` with the workspace, except the session that changed it, which has the reply. The event's `me` is empty, since each member keeps their own. A rename shows on every rail at once.
-- **Not yet:** both in the workspace's audit log (10.5); the Overview's numbers (`messaging.fetch_workspace_stats`, the second part of 4.6).
+- **Numbers** (`messaging.fetch_workspace_stats`, `manage_workspace`):
+  - members: directory's stored count;
+  - channels: conversation's count of those not archived, threads left out;
+  - messages this week: messaging's daily counts over the last 7 UTC days, today included.
+
+  Two reads run at once. `as_of_ms` says how far the count has got.
+- **Daily counts** (`modules/messaging/src/activity.rs`, the `messaging.activity` task): new messages and replies in workspaces, not system messages, deleted ones still counted. They are counted from the channel event log in the background, never on the send path.
+  - Each step takes the next stretch, at most 10 minutes long and ending a minute ago. It adds that stretch to `workspace_activity_daily` in one transaction with the mark of how far it got (`activity_counted`).
+  - A send's transaction ends within seconds (the app's statements stop at 2 s, idle transactions at 5 s). So a settled stretch is complete: nothing is counted twice or missed.
+  - One node counts at a time: the mark is taken with `SKIP LOCKED`.
+  - A step runs every minute, or every second while catching up (a new server starts a week back, as far as the event log goes).
+  - A BRIN index on `channel_events.created_at` serves the step at almost no cost to sends. Days older than 35 go.
+- **Not yet:** updating and transferring in the workspace's audit log (10.5).
 
 ---
 

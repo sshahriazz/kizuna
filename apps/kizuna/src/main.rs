@@ -750,6 +750,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             upkeep::ChannelEventsLoop(partitioning.clone())
         })
         .await;
+    let counting = pool.clone();
+    kernel
+        .supervise(TaskSpec::new("messaging.activity"), move || {
+            upkeep::ActivityLoop(counting.clone())
+        })
+        .await;
     let partitioning = pool.clone();
     kernel
         .supervise(TaskSpec::new("readstate.notifications"), move || {

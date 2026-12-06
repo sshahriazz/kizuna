@@ -427,6 +427,21 @@ impl Conversation {
             .collect())
     }
 
+    /// How many channels `workspace` has, not archived (threads aren't
+    /// counted): Overview's number (4.6). One range of the sidebar's index.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn channel_count(&self, workspace: Uuid) -> Result<i64, Error> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM conversation.channels
+               WHERE workspace_id = $1 AND archived_at IS NULL AND kind <> 'thread'"#,
+            workspace
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// The names of `ids` (those that exist and aren't archived).
     ///
     /// # Errors

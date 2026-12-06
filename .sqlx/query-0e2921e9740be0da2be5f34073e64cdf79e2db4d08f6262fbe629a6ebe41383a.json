@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM messaging.workspace_activity_daily\n         WHERE day < (now() AT TIME ZONE 'UTC')::date - $1::int",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e2921e9740be0da2be5f34073e64cdf79e2db4d08f6262fbe629a6ebe41383a"
+}

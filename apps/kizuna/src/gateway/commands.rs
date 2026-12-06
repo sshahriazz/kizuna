@@ -117,6 +117,9 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::KICK_MEMBER => "ws.directory.kick_member",
         directory::UPDATE_WORKSPACE => "ws.directory.update_workspace",
         directory::TRANSFER_OWNERSHIP => "ws.directory.transfer_ownership",
+        kizuna_contract_messaging::stats::FETCH_WORKSPACE_STATS => {
+            "ws.messaging.fetch_workspace_stats"
+        }
         kizuna_contract_access::FETCH_ROLES => "ws.access.fetch_roles",
         readstate::MARK_READ => "ws.readstate.mark_read",
         readstate::FETCH_READ_STATES => "ws.readstate.fetch_read_states",
@@ -180,6 +183,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         directory::KICK_MEMBER => people::kick_member(command, commands).await,
         directory::UPDATE_WORKSPACE => overview::update_workspace(command, commands).await,
         directory::TRANSFER_OWNERSHIP => overview::transfer_ownership(command, commands).await,
+        kizuna_contract_messaging::stats::FETCH_WORKSPACE_STATS => {
+            overview::fetch_workspace_stats(command, commands).await
+        }
         kizuna_contract_access::FETCH_ROLES => people::fetch_roles(command, commands).await,
         readstate::MARK_READ => read::mark_read(command, commands).await,
         readstate::FETCH_READ_STATES => read::fetch_read_states(command, commands).await,

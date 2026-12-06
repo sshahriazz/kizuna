@@ -1,0 +1,31 @@
+// A workspace's numbers (slice 4.6; Workspace settings → Overview): its
+// members, channels and the messages posted in the last 7 days. Messages
+// are counted in the background from the channel event log into daily
+// counts (messaging.workspace_activity_daily), never on the send path and
+// never on the apps; `as_of_ms` says how far the count has got (a minute
+// or two behind).
+//
+// | Command.type                    | Payload             | Reply ok       | Needs            |
+// |---------------------------------|---------------------|----------------|------------------|
+// | messaging.fetch_workspace_stats | FetchWorkspaceStats | WorkspaceStats | manage_workspace |
+//
+// Ids are UUIDs as 16 bytes; times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+message FetchWorkspaceStats {
+  bytes workspace_id = 1;
+}
+
+message WorkspaceStats {
+  bytes workspace_id = 1;
+  // Posted in the last 7 days (UTC, today included): new messages and
+  // replies, not system messages; deleted ones still count.
+  uint64 messages_this_week = 2;
+  // Its channels, not archived (threads and DMs aren't channels here).
+  uint32 channel_count = 3;
+  uint32 member_count = 4;
+  // Messages are counted up to here.
+  int64 as_of_ms = 5;
+}

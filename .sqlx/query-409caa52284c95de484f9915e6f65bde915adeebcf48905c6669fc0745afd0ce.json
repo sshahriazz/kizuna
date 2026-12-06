@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH counts AS (\n             SELECT h.workspace_id, (e.created_at AT TIME ZONE 'UTC')::date AS day,\n                    count(*) AS n\n             FROM messaging.channel_events e\n             JOIN messaging.channel_heads h ON h.channel_id = e.channel_id\n             JOIN messaging.messages m ON m.channel_id = e.channel_id AND m.seq = e.seq\n             WHERE e.created_at >= $1::text::timestamptz AND e.created_at < $2::text::timestamptz\n               AND e.kind = $3 AND h.workspace_id IS NOT NULL AND m.kind <> 2\n             GROUP BY 1, 2\n           ),\n           added AS (\n             INSERT INTO messaging.workspace_activity_daily AS d (workspace_id, day, messages)\n             SELECT workspace_id, day, n FROM counts\n             ON CONFLICT (workspace_id, day) DO UPDATE SET messages = d.messages + EXCLUDED.messages\n           )\n           SELECT coalesce(sum(n), 0)::bigint AS \"n!\" FROM counts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "409caa52284c95de484f9915e6f65bde915adeebcf48905c6669fc0745afd0ce"
+}

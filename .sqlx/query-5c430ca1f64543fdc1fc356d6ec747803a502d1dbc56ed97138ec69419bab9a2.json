@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT counted_to::text AS \"from!\",\n                  least(counted_to + make_interval(secs => $1),\n                        now() - make_interval(secs => $2))::text AS \"upto!\",\n                  counted_to + make_interval(secs => $1) < now() - make_interval(secs => $2)\n                    AS \"behind!\"\n           FROM messaging.activity_counted FOR UPDATE SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "upto!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "behind!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "5c430ca1f64543fdc1fc356d6ec747803a502d1dbc56ed97138ec69419bab9a2"
+}

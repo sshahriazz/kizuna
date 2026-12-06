@@ -255,3 +255,64 @@ async fn the_owner_hands_the_workspace_to_an_admin() {
     );
     world.finish().await;
 }
+
+/// Overview's numbers: members, channels not archived, and the messages of
+/// the last 7 UTC days from the daily counts; for those who manage the
+/// workspace only.
+#[tokio::test]
+async fn admins_see_the_workspace_numbers() {
+    use kizuna_contract_messaging::{self as messaging, stats};
+
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let w = service(&world, &access);
+    let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+    let made = w.create(ada, "Studio", contract::Kind::Team).await.unwrap();
+    let ws = Uuid::from_slice(&made.id).unwrap();
+    join(&w, &access, &made, &[bo]).await;
+    let asked = messaging::FetchWorkspaceStats {
+        workspace_id: made.id.clone(),
+    };
+    assert_eq!(
+        w.workspace_stats(bo, &asked).await,
+        Err(Error::Forbidden(stats::NO_STATS))
+    );
+    assert_eq!(
+        w.workspace_stats(Uuid::now_v7(), &asked).await,
+        Err(Error::Forbidden(contract::NOT_A_MEMBER))
+    );
+    let channels: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM conversation.channels
+         WHERE workspace_id = $1 AND archived_at IS NULL AND kind <> 'thread'",
+    )
+    .bind(ws)
+    .fetch_one(&world.pool)
+    .await
+    .unwrap();
+    for (days_ago, n) in [(0, 5), (6, 2), (7, 40)] {
+        sqlx::query(
+            "INSERT INTO messaging.workspace_activity_daily (workspace_id, day, messages)
+             VALUES ($1, (now() AT TIME ZONE 'UTC')::date - $2::int, $3)",
+        )
+        .bind(ws)
+        .bind(days_ago)
+        .bind(n)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    }
+    let got = w.workspace_stats(ada, &asked).await.unwrap();
+    assert_eq!(
+        (
+            got.messages_this_week,
+            i64::from(got.channel_count),
+            got.member_count
+        ),
+        (7, channels, 2),
+        "a week is today and the 6 days before"
+    );
+    assert!(channels >= 1 && got.as_of_ms > 0);
+    world.finish().await;
+}

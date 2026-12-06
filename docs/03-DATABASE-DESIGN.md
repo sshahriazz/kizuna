@@ -759,8 +759,10 @@ CREATE TABLE messaging.scheduled_messages (
 );
 CREATE INDEX scheduled_by_author ON messaging.scheduled_messages (author_id, send_at) WHERE status = 'scheduled';
 
--- Workspace Overview's "Messages this week" (4.6): daily counts, added in batches by the
--- messaging consumer from `message_posted` outbox events, never in the send transaction.
+-- Workspace Overview's "Messages this week" (4.6): daily counts, added in the background
+-- from the channel event log, a settled step at a time, never in the send transaction
+-- (built 4.6: `messaging.activity_counted` holds how far; a BRIN index on
+-- channel_events.created_at serves the step; days older than 35 go).
 CREATE TABLE messaging.workspace_activity_daily (
   workspace_id  uuid   NOT NULL,
   day           date   NOT NULL,               -- UTC
@@ -1594,7 +1596,7 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 | principal display cache | gateway | `identity` events | render names and avatars in events without lookups |
 | OpenSearch indices | search | `EVT_MESSAGING`, `EVT_MEDIA`, `EVT_DIRECTORY` (outbox subjects until JetStream) | full-text search, people and channel typeahead |
 | notification inbox, direct mention counts | readstate | `messaging` events | mentions and replies (`@everyone` / `@role` are computed on read, §5.6) |
-| `messaging.workspace_activity_daily` | messaging | `message_posted` outbox events, batched | Overview's "Messages this week" (no content, no consent needed: a count shown to the workspace's admins) |
+| `messaging.workspace_activity_daily` | messaging | the channel event log, counted in settled steps (4.6) | Overview's "Messages this week" (no content, no consent needed: a count shown to the workspace's admins) |
 
 ### 10.2 Analytics (Phase 15+)
 

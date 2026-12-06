@@ -1,11 +1,12 @@
 //! Workspace settings → Overview (slice 4.6): changing the settings and
-//! handing over ownership. Every member hears `directory.workspace_updated`
+//! handing over ownership, and the numbers. Every member hears `directory.workspace_updated`
 //! when something changed (not the session that changed it: it has the
 //! reply), so a rename shows on every rail live. Split from [`super`] to
 //! keep it small.
 
 use kizuna_contract_directory::{self as directory, Message as _};
 use kizuna_contract_envelope::{Command, v1::reply};
+use kizuna_contract_messaging as messaging;
 
 use super::{Commands, invalid, ok, refused, signed_in};
 use crate::gateway::registry::Push;
@@ -63,6 +64,28 @@ pub(super) async fn transfer_ownership(command: &Command, commands: &Commands) -
         .await
     {
         Ok(done) => told(commands, caller.session, done),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `messaging.fetch_workspace_stats` (manage_workspace): Overview's numbers.
+pub(super) async fn fetch_workspace_stats(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = messaging::FetchWorkspaceStats::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .workspace_stats(caller.principal, &asked)
+        .await
+    {
+        Ok(stats) => ok(
+            messaging::stats::WORKSPACE_STATS_TYPE,
+            stats.encode_to_vec(),
+        ),
         Err(err) => refused(&err),
     }
 }

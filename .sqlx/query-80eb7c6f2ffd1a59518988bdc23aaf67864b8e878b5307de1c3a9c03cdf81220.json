@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messaging.activity_counted SET counted_to = greatest(counted_to, $1::text::timestamptz)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "80eb7c6f2ffd1a59518988bdc23aaf67864b8e878b5307de1c3a9c03cdf81220"
+}

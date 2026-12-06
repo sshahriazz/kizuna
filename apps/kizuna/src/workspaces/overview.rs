@@ -1,5 +1,5 @@
 //! Workspace settings → Overview (slice 4.6; `directory.update_workspace`,
-//! `directory.transfer_ownership`).
+//! `directory.transfer_ownership`, `messaging.fetch_workspace_stats`).
 //!
 //! - **Updating** needs `manage_workspace`: name (the slug stays),
 //!   description, icon colour, and the default channel (one every member
@@ -11,12 +11,18 @@
 //!   workspace#owner relationship (through the authz outbox). The old
 //!   owner keeps their roles; they may then leave (4.5).
 //!
-//! Both log to the workspace's audit log with 10.5.
+//! - **Numbers** (`messaging.fetch_workspace_stats`, manage_workspace):
+//!   members (directory's count), channels (conversation's) and messages
+//!   posted this week (messaging's daily counts, kept in the background).
+//!
+//! Updating and transferring log to the workspace's audit log with 10.5.
 
 use kizuna_contract_authz::Capability;
 use kizuna_contract_directory as contract;
+use kizuna_contract_messaging::{self as messaging, stats};
 use kizuna_module_access::{Change, Question, outbox};
 use kizuna_module_directory::{Changes, Directory};
+use kizuna_module_messaging::activity;
 use uuid::Uuid;
 
 use super::invites::workspace_id;
@@ -162,6 +168,50 @@ impl Workspaces {
             tracing::info!(%workspace, by = %principal, "workspace settings changed");
         }
         self.updated(principal, workspace, changed).await
+    }
+
+    /// The asked workspace's numbers (Overview): members, channels and
+    /// messages posted this week, read at once.
+    ///
+    /// # Errors
+    /// `Invalid` for a malformed id; `Forbidden` for someone not a member
+    /// (`NOT_A_MEMBER`) or without manage_workspace (`NO_STATS`);
+    /// `Unavailable` when a module fails.
+    pub async fn workspace_stats(
+        &self,
+        principal: Uuid,
+        asked: &messaging::FetchWorkspaceStats,
+    ) -> Result<messaging::WorkspaceStats, Error> {
+        let workspace = workspace_id(&asked.workspace_id)?;
+        let view = self
+            .directory
+            .membership(workspace, principal)
+            .await
+            .map_err(unavailable)?
+            .ok_or(Error::Forbidden(contract::NOT_A_MEMBER))?;
+        if !self.manages(principal, workspace).await {
+            return Err(Error::Forbidden(stats::NO_STATS));
+        }
+        let ((messages, as_of_ms), channels) = tokio::try_join!(
+            async {
+                activity::messages_in(&self.pool, workspace, stats::WEEK_DAYS)
+                    .await
+                    .map_err(unavailable)
+            },
+            async {
+                self.conversation
+                    .channel_count(workspace)
+                    .await
+                    .map_err(unavailable)
+            },
+        )?;
+        Ok(messaging::WorkspaceStats {
+            workspace_id: workspace.as_bytes().to_vec(),
+            messages_this_week: u64::try_from(messages).unwrap_or(0),
+            channel_count: u32::try_from(channels).unwrap_or(u32::MAX),
+            member_count: u32::try_from(view.member_count).unwrap_or(0),
+            as_of_ms,
+        })
     }
 
     /// The owner, `principal`, hands the asked workspace to another member

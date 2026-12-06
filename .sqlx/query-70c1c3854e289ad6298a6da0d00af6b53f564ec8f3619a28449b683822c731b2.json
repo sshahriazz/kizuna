@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT coalesce(sum(messages), 0)::bigint\n                   FROM messaging.workspace_activity_daily\n                   WHERE workspace_id = $1\n                     AND day > (now() AT TIME ZONE 'UTC')::date - $2::int) AS \"messages!\",\n                  (SELECT (extract(epoch FROM counted_to) * 1000)::bigint\n                   FROM messaging.activity_counted) AS \"as_of_ms!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "messages!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "as_of_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "70c1c3854e289ad6298a6da0d00af6b53f564ec8f3619a28449b683822c731b2"
+}

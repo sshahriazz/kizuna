@@ -40,6 +40,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
+pub mod activity;
 pub mod deltas;
 pub mod drafts;
 pub mod edits;

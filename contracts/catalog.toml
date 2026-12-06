@@ -210,7 +210,7 @@ context = "messaging"
 store = "WorkspaceStore"
 slice = "4.6"
 fields = ["workspace_id", "messages_this_week", "channel_count", "member_count", "as_of"]
-notes = "Overview's 'Messages this week': the last 7 days of messages posted, from daily counts the server keeps (messaging.workspace_activity_daily); never counted on the client."
+notes = "Overview's 'Messages this week': the last 7 days of messages posted, from daily counts the server keeps (messaging.workspace_activity_daily); never counted on the client. Built 4.6: counted in the background from the channel event log in settled steps (new messages and replies, not system messages; deletes still count); as_of says how far."
 
 [[entity]]
 name = "Invite"
@@ -1928,6 +1928,7 @@ context = "messaging"
 slice = "4.6"
 returns = ["WorkspaceStats"]
 paging = "none (one workspace)"
+notes = "Built 4.6 (contracts/messaging stats.proto, docs/02 §9.23): FetchWorkspaceStats {workspace_id} → WorkspaceStats {messages_this_week (last 7 UTC days, today included), channel_count (not archived, no threads), member_count, as_of_ms}; needs manage_workspace (NO_STATS)."
 
 [[query]]
 name = "directory.fetch_invites"

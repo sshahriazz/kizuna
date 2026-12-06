@@ -1,8 +1,10 @@
 //! Workspace settings on the wire (slice 4.6): Ada (the owner) renames the
 //! workspace; Bo, a member, hears `directory.workspace_updated` with the
-//! new name (without a membership: he keeps his own).
+//! new name (without a membership: he keeps his own). Ada reads the
+//! workspace's numbers.
 
 use kizuna_contract_directory::{self as directory, Message as _};
+use kizuna_contract_messaging as messaging;
 
 use super::*;
 
@@ -53,4 +55,25 @@ async fn a_rename_reaches_every_member() {
     );
     assert!(heard.me.is_none(), "each member keeps their own");
     assert_eq!(heard.id, made.id);
+
+    // The numbers, for the owner.
+    send(
+        &mut as_ada,
+        &identity_command(
+            2,
+            messaging::stats::FETCH_WORKSPACE_STATS,
+            messaging::FetchWorkspaceStats {
+                workspace_id: made.id.clone(),
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut as_ada).await.result else {
+        panic!("stats")
+    };
+    assert_eq!(any.type_url, messaging::stats::WORKSPACE_STATS_TYPE);
+    let numbers = messaging::WorkspaceStats::decode(any.value.as_slice()).unwrap();
+    assert_eq!(numbers.member_count, 2);
+    assert!(numbers.channel_count >= 1);
 }
