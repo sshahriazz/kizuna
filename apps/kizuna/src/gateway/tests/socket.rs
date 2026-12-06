@@ -13,6 +13,7 @@ mod inbox;
 mod mentions;
 mod messages;
 mod presence;
+mod profiles;
 mod reactions;
 mod replies;
 mod resume;

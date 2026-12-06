@@ -74,7 +74,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 
 | Status | Slice | The server gains | Sample parts it feeds |
 |---|---|---|---|
-| ⬜ | 3.4 | Profile editing; common channels; roles of a person | Profile popover, page and panel; local time |
+| ✅ | 3.4 | Profile editing; common channels; roles of a person. Done 2026-12-06 (docs/02 §9.16): `identity.update_profile` (display name, pronouns, title, IANA time zone, colour; checked by the contract, one statement), `identity.profile_updated` to the person's other sessions and their presence watchers, `fetch_profiles` carries the new fields, `conversation.fetch_common_channels`, `directory.fetch_members` by `principal_ids` for a card's role | Profile popover, page and panel; local time |
 | ⬜ | 3.5 | Audit foundation | Security activity |
 | ⬜ | 3.6 | Preferences and layout sync | Appearance, accessibility, keybindings, pane sizes |
 | ⬜ | 3.7 | Coarse session places (city, country) | Sessions list |

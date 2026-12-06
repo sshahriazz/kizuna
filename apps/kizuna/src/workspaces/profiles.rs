@@ -1,7 +1,9 @@
 //! Profiles by id (slice 6.1, `identity.fetch_profiles`): who wrote a
 //! message. Directory says who shares a workspace with the asker; identity
 //! has their names. Anyone else is left out, the same as an unknown id, so
-//! an id can't be probed.
+//! an id can't be probed. And your own profile changed (slice 3.4,
+//! `identity.update_profile`): checked by the contract's rules, kept in
+//! one statement; the caller tells those who see it.
 
 use std::collections::HashSet;
 
@@ -78,4 +80,29 @@ impl Workspaces {
         found.sort_by_key(at);
         Ok(contract::Profiles { profiles: found })
     }
+
+    /// Changes `principal`'s own profile as `asked` says: the profile as
+    /// it is now.
+    ///
+    /// # Errors
+    /// `Invalid` for a field that breaks its rule (what to show), or
+    /// nothing to change; `NotFound` when the person is gone; `Unavailable`
+    /// when identity fails.
+    pub async fn update_profile(
+        &self,
+        principal: Uuid,
+        asked: &contract::UpdateProfile,
+    ) -> Result<contract::Profile, Error> {
+        let change = contract::checked(asked).map_err(|why| Error::Invalid(why.into()))?;
+        self.identity
+            .store()
+            .update_profile(principal, &change)
+            .await
+            .map_err(unavailable)?
+            .ok_or_else(|| Error::NotFound("Your account isn't here any more.".into()))
+    }
 }
+
+#[cfg(test)]
+#[path = "profiles_tests.rs"]
+mod tests;

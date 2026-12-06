@@ -49,6 +49,7 @@ use uuid::Uuid;
 
 mod alerts;
 mod channels;
+mod common;
 mod deltas;
 mod dms;
 mod drafts;

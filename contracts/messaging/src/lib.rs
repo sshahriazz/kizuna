@@ -80,43 +80,8 @@ pub const TOO_MANY_CHANNELS: &str = "Too many channels at once.";
 /// The answer without post in the channel (or it doesn't exist for them).
 pub const CANNOT_POST: &str = "You can't post in this channel.";
 
-/// Whether `c` is an invisible format character (Unicode category Cf) a
-/// body may not carry. Refused: the bidi embeddings, overrides and
-/// isolates (U+202A–202E, U+2066–2069, U+061C), which can make text read
-/// differently from what it says, and the other invisible ones (zero-width
-/// space, word joiner, soft hyphen, BOM, interlinear annotation, …),
-/// which hide differences between look-alike text. Allowed, because real
-/// text needs them: ZWNJ and ZWJ (U+200C, U+200D: emoji sequences, Indic
-/// and Persian scripts), the left-to-right and right-to-left marks (U+200E,
-/// U+200F: mixed-direction text; they reorder nothing beyond themselves),
-/// and the tag characters (U+E0020–E007F: subdivision flags such as
-/// Scotland's).
-#[must_use]
-pub fn hidden_format(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{0600}'..='\u{0605}'
-            | '\u{061C}'
-            | '\u{06DD}'
-            | '\u{070F}'
-            | '\u{0890}'..='\u{0891}'
-            | '\u{08E2}'
-            | '\u{180E}'
-            | '\u{200B}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{206F}'
-            | '\u{FEFF}'
-            | '\u{FFF9}'..='\u{FFFB}'
-            | '\u{110BD}'
-            | '\u{110CD}'
-            | '\u{13430}'..='\u{1343F}'
-            | '\u{1BCA0}'..='\u{1BCA3}'
-            | '\u{1D173}'..='\u{1D17A}'
-            | '\u{E0001}'
-    )
-}
+/// The invisible characters a body may not carry (shared with names).
+pub use kizuna_contract_envelope::text::hidden_format;
 
 /// A body as it is kept: trimmed of surrounding whitespace, 1 to
 /// [`BODY_MAX`] characters, no control characters but newlines and tabs,

@@ -95,6 +95,7 @@ impl Store {
                         String::new()
                     },
                     display_name: r.display_name?,
+                    ..Profile::default()
                 })
             })
             .collect();

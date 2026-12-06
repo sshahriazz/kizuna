@@ -250,6 +250,10 @@ CREATE TABLE identity.profiles (
   status_expires_at timestamptz,
   updated_at        timestamptz NOT NULL DEFAULT now()
 );
+-- Built 3.4 (modules/identity/src/store_profiles.rs): the owner changes display_name,
+-- pronouns, title, timezone and picture_colour in one UPDATE … RETURNING (each field
+-- asked changed, the rest kept; NULL removes). The contract checks the fields first
+-- (kizuna_contract_identity::profiles::checked); these constraints hold regardless.
 
 CREATE TABLE identity.devices (
   id            uuid   PRIMARY KEY,

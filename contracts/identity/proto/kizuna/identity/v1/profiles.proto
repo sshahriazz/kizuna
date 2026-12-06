@@ -1,11 +1,19 @@
-// Profiles (slice 6.1, from the catalog's identity.fetch_profiles; docs/03
-// §5.2): who wrote a message, by id, in batches.
+// Profiles (slice 6.1, from the catalog's identity.fetch_profiles; editing
+// slice 3.4; docs/03 §5.2): who someone is, by id, in batches, and your
+// own profile changed.
 //
 // | Command.type             | Payload        | Reply ok  | Needs                              |
 // |--------------------------|----------------|-----------|------------------------------------|
 // | identity.fetch_profiles  | FetchProfiles  | Profiles  | signed in; each person shares a    |
 // |                          |                |           | workspace with the asker (or is    |
 // |                          |                |           | the asker)                         |
+// | identity.update_profile  | UpdateProfile  | Profile   | signed in: your own                |
+//
+// | Event.type               | Payload        | Sent to                                  |
+// |--------------------------|----------------|------------------------------------------|
+// | identity.profile_updated | ProfileUpdated | your other sessions, and the connections |
+// |                          |                | watching you (identity.subscribe_presence:|
+// |                          |                | member lists, DMs, profile cards)        |
 //
 // Profiles only: no email, no memberships. Ids the asker may not see are
 // left out of the answer, the same as unknown ids, so an id can't be probed.
@@ -28,5 +36,39 @@ message Profile {
   // Fixed once chosen; empty until the person picks one.
   string username = 2;
   string display_name = 3;
-  // Later: picture colour and pronouns (3.4), status (8.4), avatar (11.5).
+  // Empty: not given.
+  string pronouns = 4;
+  // What they do ("Product designer"); empty: not given.
+  string title = 5;
+  // An IANA time zone ("Asia/Taipei"); empty: not given. The apps work out
+  // the local time and its offset from the viewer's.
+  string timezone = 6;
+  // The picture's colour, 0 to 15 of the palette; unset: the app picks
+  // one from the id.
+  optional uint32 picture_colour = 7;
+  // Later: status (8.4), avatar (11.5).
+}
+
+// Changes your profile: each field set is changed, the rest kept. An empty
+// pronouns, title or timezone removes it. The username can't be changed
+// here (it is fixed once chosen).
+message UpdateProfile {
+  // 1 to DISPLAY_NAME_MAX characters, trimmed; one line.
+  optional string display_name = 1;
+  // At most PRONOUNS_MAX characters.
+  optional string pronouns = 2;
+  // At most TITLE_MAX characters.
+  optional string title = 3;
+  // An IANA time zone name ("Area/Location", or "UTC"), at most
+  // TIMEZONE_MAX characters.
+  optional string timezone = 4;
+  // 0 to 15.
+  optional uint32 picture_colour = 5;
+  // Removes the chosen colour (the app picks one from the id again).
+  bool clear_picture_colour = 6;
+}
+
+// Someone's profile as it is now.
+message ProfileUpdated {
+  Profile profile = 1;
 }

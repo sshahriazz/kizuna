@@ -1611,6 +1611,7 @@ fn profiles_are_read_from_the_wire() {
                 principal_id: ada.to_vec(),
                 username: "ada".into(),
                 display_name: "Ada Okafor".into(),
+                ..profiles::Profile::default()
             },
             profiles::Profile {
                 principal_id: vec![1],

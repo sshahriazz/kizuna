@@ -14,6 +14,8 @@ pub mod v1 {
     include!(concat!(env!("OUT_DIR"), "/kizuna.v1.rs"));
 }
 
+pub mod text;
+
 pub use prost::Message;
 /// The `ok` of a [`Reply`] (a well-known type).
 pub use prost_types::Any;

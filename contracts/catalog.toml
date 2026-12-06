@@ -741,7 +741,7 @@ slice = "3.4"
 changes = ["Profile"]
 emits = ["identity.profile_updated"]
 idempotent = true
-notes = "display_name, pronouns, title, timezone, picture colour; avatar upload from 11.5. Not the username: it is fixed once chosen."
+notes = "display_name, pronouns, title, timezone, picture colour; avatar upload from 11.5. Not the username: it is fixed once chosen. Built 3.4 (profiles.proto): UpdateProfile with optional fields (set: changed; empty pronouns, title or timezone: removed; clear_picture_colour), checked by the contract (profiles::checked: display name 1-64, pronouns 32, title 64, one line, no control or hidden characters; an IANA-shaped time zone; colour 0-15) and kept in one statement → the Profile now. Rate class profile (1/s, burst 5)."
 
 [[command]]
 name = "identity.update_preferences"
@@ -1426,6 +1426,7 @@ name = "identity.profile_updated"
 context = "identity"
 slice = "3.4"
 updates = "Profile"
+notes = "Built 3.4: ProfileUpdated {Profile} to the person's other sessions and to the connections watching them (identity.subscribe_presence: member lists, DMs, profile cards, already checked to share a workspace); never to the one that changed it (it has the reply)."
 
 [[event]]
 name = "identity.preferences_updated"
@@ -1861,7 +1862,7 @@ context = "identity"
 slice = "6.1"
 returns = ["Profile"]
 paging = "by ids (batch)"
-notes = "Up to 100 ids; only people who share a workspace with the asker (or the asker), others left out like unknown ids so ids can't be probed. Profiles only: username (empty until chosen) and display name. Built in 6.1 for message authors. A workspace's admins also get the profiles of its former members and of people in its audit log and bans (10.4, 10.5)."
+notes = "Up to 100 ids; only people who share a workspace with the asker (or the asker), others left out like unknown ids so ids can't be probed. Profiles only: username (empty until chosen) and display name. Built in 6.1 for message authors; 3.4 adds pronouns, title, timezone and picture_colour. A workspace's admins also get the profiles of its former members and of people in its audit log and bans (10.4, 10.5)."
 
 [[query]]
 name = "identity.fetch_sessions"
@@ -1938,7 +1939,7 @@ context = "directory"
 slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). Role groups and their totals come with the member list (4.3). Returns each role group's total with the first page (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
+notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). 3.4: principal_ids names the people wanted (at most 100; non-members left out), for a profile card's role. Role groups and their totals come with the member list (4.3). Returns each role group's total with the first page (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
 
 [[query]]
 name = "conversation.fetch_channels"
@@ -1969,7 +1970,7 @@ context = "conversation"
 slice = "3.4"
 returns = ["Channel"]
 paging = "none"
-notes = "'Channels with Mei and you' on the full profile."
+notes = "'Channels with Mei and you' on the full profile. Built 3.4: FetchCommonChannels {workspace_id, principal_id} → CommonChannels {channel_ids in the sidebar's order}; the asker must be a member (NOT_A_MEMBER); the asker's visible channels kept where the other's check (decision cache) says they see them too; a non-member has none; yourself: your channels."
 
 [[query]]
 name = "conversation.fetch_followed_threads"

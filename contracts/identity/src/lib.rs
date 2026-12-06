@@ -33,24 +33,7 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/kizuna.identity.v1.rs"));
 }
 
-/// Profiles by id (slice 6.1): the protobuf payloads of
-/// `identity.fetch_profiles`, from `proto/kizuna/identity/v1/profiles.proto`.
-pub mod profiles {
-    use super::generated;
-
-    pub use generated::{FetchProfiles, Profile, Profiles};
-    pub use prost::Message;
-
-    /// `Command.type`: [`FetchProfiles`] → [`Profiles`].
-    pub const FETCH_PROFILES: &str = "identity.fetch_profiles";
-    /// The `Any` type of a [`Profiles`] reply.
-    pub const PROFILES_TYPE: &str = "type.googleapis.com/kizuna.identity.v1.Profiles";
-    /// The most ids one [`FetchProfiles`] may ask for (a history page's
-    /// authors fit easily).
-    pub const PROFILES_MAX: usize = 100;
-    /// Asked for more than [`PROFILES_MAX`] ids.
-    pub const TOO_MANY_PROFILES: &str = "Too many people at once.";
-}
+pub mod profiles;
 
 /// Presence (slice 8.1): the protobuf payloads of `identity.set_presence`,
 /// `identity.subscribe_presence` and `identity.presence_changed`, from

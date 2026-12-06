@@ -8,6 +8,8 @@
 // | conversation.fetch_channels      | FetchChannels   | Channels  | a member of the workspace     |
 // | conversation.create_channel      | CreateChannel   | Channel   | create_channels in it         |
 // | conversation.create_category     | CreateCategory  | Category  | manage_channels in it         |
+// | conversation.fetch_common_channels | FetchCommonChannels | CommonChannels | a member of the  |
+// |                                  |                 |           | workspace (3.4)               |
 //
 // | Event.type                       | Payload          | Sent to                                          |
 // |----------------------------------|------------------|--------------------------------------------------|
@@ -124,4 +126,17 @@ message ChannelCreated {
 
 message CategoryCreated {
   Category category = 1;
+}
+
+// The channels of a workspace that both you and another member can see
+// (3.4: "Channels with Mei and you" on a full profile; asked about
+// yourself: your channels). Someone who isn't a member has none in common.
+message FetchCommonChannels {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+}
+
+message CommonChannels {
+  // In the sidebar's order; the app has their names from fetch_channels.
+  repeated bytes channel_ids = 1;
 }

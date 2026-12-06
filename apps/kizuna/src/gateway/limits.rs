@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 23] = [
+pub const CLASSES: [(&str, Class); 24] = [
     (
         "gateway.ping",
         Class {
@@ -211,6 +211,16 @@ pub const CLASSES: [(&str, Class); 23] = [
             name: "conversation",
             per_second: 2,
             burst: 10,
+        },
+    ),
+    // Profile edits (slice 3.4): a Save now and then, told to everyone
+    // watching the person.
+    (
+        "identity.update_profile",
+        Class {
+            name: "profile",
+            per_second: 1,
+            burst: 5,
         },
     ),
     // Who wrote what (slice 6.1): one batch of up to PROFILES_MAX ids per

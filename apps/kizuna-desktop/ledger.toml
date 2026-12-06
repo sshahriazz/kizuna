@@ -406,7 +406,7 @@ sends = []
 queries = ["conversation.fetch_common_channels", "access.fetch_roles"]
 endpoints = []
 status = "mock"
-notes = "The full profile in the panel. Presence (8.1) and status (8.4) join via the extras."
+notes = "The full profile in the panel. Presence (8.1) and status (8.4) join via the extras. Server built 3.4: profiles carry pronouns, title, time zone and colour; fetch_common_channels; fetch_members by principal_ids gives the role."
 
 [[item]]
 key = "Status bar"
@@ -922,7 +922,7 @@ sends = ["conversation.open_dm"]
 queries = ["access.fetch_roles"]
 endpoints = []
 status = "mock"
-notes = "Name, @username · pronouns, role badge, title, local time and offset; Message (opens the DM) or 'Set a status' for yourself; View full profile."
+notes = "Name, @username · pronouns, role badge, title, local time and offset; Message (opens the DM) or 'Set a status' for yourself; View full profile. Server built 3.4: the fields in fetch_profiles, the role from fetch_members by principal_ids, changes live (profile_updated to watchers)."
 
 [[item]]
 key = "Full profile"
@@ -932,7 +932,7 @@ sends = ["conversation.open_dm"]
 queries = ["conversation.fetch_common_channels", "access.fetch_roles"]
 endpoints = []
 status = "mock"
-notes = "Facts: username, local time, time zone, role; 'Channels with X and you'."
+notes = "Facts: username, local time, time zone, role; 'Channels with X and you'. Server built 3.4 (fetch_common_channels)."
 
 [[item]]
 key = "Custom status editor"
@@ -1098,7 +1098,7 @@ sends = ["identity.update_profile"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Display name (1-64, changes freely), @username read-only (fixed once chosen; owner decision 2026-12-04), pronouns, title, time zone (12 fixed), picture colour (upload 11.5)."
+notes = "Display name (1-64, changes freely), @username read-only (fixed once chosen; owner decision 2026-12-04), pronouns, title, time zone (12 fixed), picture colour (upload 11.5). Server built 3.4: identity.update_profile, profile_updated to the person's other devices and watchers; the app maps its time zones to IANA names."
 
 [[item]]
 key = "Sessions and devices"

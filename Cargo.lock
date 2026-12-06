@@ -4052,6 +4052,7 @@ dependencies = [
 name = "kizuna-contract-identity"
 version = "0.1.0"
 dependencies = [
+ "kizuna-contract-envelope",
  "prost",
  "prost-build",
  "protox",
@@ -4074,6 +4075,7 @@ dependencies = [
 name = "kizuna-contract-messaging"
 version = "0.1.0"
 dependencies = [
+ "kizuna-contract-envelope",
  "prost",
  "prost-build",
  "protox",

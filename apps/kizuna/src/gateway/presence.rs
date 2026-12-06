@@ -328,6 +328,13 @@ impl Presence {
             })
     }
 
+    /// The connections watching `who` (not their own): those told when
+    /// their profile changes too (3.4).
+    #[must_use]
+    pub fn watchers_of(&self, who: Uuid) -> Vec<Uuid> {
+        listed(self.state().watchers.get(&who))
+    }
+
     /// `connection` (`me`'s) watches exactly `people` from now on (those
     /// the caller checked `me` may see); their presence now.
     #[must_use]

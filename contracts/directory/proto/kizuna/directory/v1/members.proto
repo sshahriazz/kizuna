@@ -25,6 +25,9 @@ message FetchMembers {
   uint32 offset = 3;
   // 1 to MEMBERS_PAGE_MAX; 0 means MEMBERS_PAGE_DEFAULT.
   uint32 limit = 4;
+  // Only these people (at most MEMBERS_PAGE_MAX; 3.4: a profile card's
+  // role); those who aren't members are left out. Empty: everyone.
+  repeated bytes principal_ids = 5;
 }
 
 message Members {

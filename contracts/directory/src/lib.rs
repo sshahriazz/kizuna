@@ -38,6 +38,8 @@ pub const MEMBER_QUERY_MAX: usize = 64;
 pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
 /// A search longer than [`MEMBER_QUERY_MAX`].
 pub const QUERY_TOO_LONG: &str = "Search for at most 64 characters.";
+/// More than [`MEMBERS_PAGE_MAX`] people named in `FetchMembers.principal_ids`.
+pub const TOO_MANY_MEMBERS: &str = "Too many people at once.";
 
 /// `Command.type`: [`CreateInvite`] → [`Invite`] (needs manage_invites).
 pub const CREATE_INVITE: &str = "directory.create_invite";

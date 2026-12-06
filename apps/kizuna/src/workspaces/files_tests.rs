@@ -27,7 +27,24 @@ pub(in crate::workspaces) struct Team {
     pub w: Workspaces,
     pub ada: Uuid,
     pub bo: Uuid,
+    pub workspace: Vec<u8>,
     pub general: Vec<u8>,
+}
+
+/// `who` signed in once: a person with a profile.
+async fn signed_in(w: &Workspaces, who: &str) -> Uuid {
+    let device = kizuna_contract_identity::DeviceInfo {
+        name: "Test Mac".into(),
+        platform: kizuna_contract_identity::Platform::Macos,
+        app_version: "0.1.0".into(),
+        device_id: None,
+    };
+    let s = w
+        .identity
+        .exchange(&format!("fake:{who}:{who}@example.com"), &device)
+        .await
+        .unwrap();
+    Uuid::parse_str(&s.principal.id).unwrap()
 }
 
 impl Team {
@@ -51,7 +68,8 @@ impl Team {
                 Arc::new(NoScanner),
                 uploads_at_once,
             )));
-        let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+        // Signed in, so they have profiles (3.4).
+        let (ada, bo) = (signed_in(&w, "ada").await, signed_in(&w, "bo").await);
         let made = w.create(ada, "Studio", directory::Kind::Team).await.ok()?;
         join(&w, &access, &made, &[bo]).await;
         let general = made.default_channel.as_ref()?.id.clone();
@@ -61,6 +79,7 @@ impl Team {
             w,
             ada,
             bo,
+            workspace: made.id.clone(),
             general,
         })
     }

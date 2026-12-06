@@ -10,9 +10,11 @@
 //!   page holds (one statement). Three reads, whatever the page; modules
 //!   never read each other's tables. At the design point (100k members)
 //!   typeahead moves to the people search index (docs/03 §9).
+//! - **Some members by id** (3.4: a profile card's role): the same, among
+//!   the people named only.
 //! - **Roles:** one statement, most senior first.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use kizuna_contract_access as roles;
 use kizuna_contract_directory as directory;
@@ -64,7 +66,18 @@ impl Workspaces {
             .member_rows(workspace)
             .await
             .map_err(unavailable)?;
-        let ids: Vec<Uuid> = rows.iter().map(|r| r.principal_id).collect();
+        let mut ids: Vec<Uuid> = rows.iter().map(|r| r.principal_id).collect();
+        if !asked.principal_ids.is_empty() {
+            if asked.principal_ids.len() > directory::MEMBERS_PAGE_MAX as usize {
+                return Err(Error::Invalid(directory::TOO_MANY_MEMBERS.into()));
+            }
+            let only = asked
+                .principal_ids
+                .iter()
+                .map(|raw| Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into())))
+                .collect::<Result<HashSet<Uuid>, Error>>()?;
+            ids.retain(|id| only.contains(id));
+        }
         let found = self
             .identity
             .store()

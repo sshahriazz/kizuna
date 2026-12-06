@@ -812,3 +812,74 @@ async fn server_admins_follow_the_token_then_the_re_check() {
     assert!(!other.is_server_admin(bo_id).await.unwrap());
     db.drop().await;
 }
+
+/// A profile changes field by field in one statement, the rest kept; the
+/// table's limits hold even past the contract; nobody isn't changed.
+#[tokio::test]
+async fn a_profile_changes_field_by_field() {
+    use kizuna_contract_identity::profiles::ProfileChange;
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let id = db.identity();
+    let store = id.store();
+    let a = id
+        .exchange("fake:a:ana@example.com", &device(None))
+        .await
+        .unwrap();
+    let a_id = uuid::Uuid::parse_str(&a.principal.id).unwrap();
+    let change = ProfileChange {
+        pronouns: Some(Some("she/her".into())),
+        timezone: Some(Some("Asia/Taipei".into())),
+        picture_colour: Some(Some(15)),
+        ..ProfileChange::default()
+    };
+    let now = store.update_profile(a_id, &change).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            now.pronouns.as_str(),
+            now.timezone.as_str(),
+            now.picture_colour
+        ),
+        ("she/her", "Asia/Taipei", Some(15))
+    );
+    let name = now.display_name.clone();
+    let later = store
+        .update_profile(
+            a_id,
+            &ProfileChange {
+                display_name: Some("Ana K".into()),
+                pronouns: Some(None),
+                picture_colour: Some(None),
+                ..ProfileChange::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_ne!(later.display_name, name);
+    assert_eq!(
+        (
+            later.display_name.as_str(),
+            later.pronouns.as_str(),
+            later.timezone.as_str(),
+            later.picture_colour
+        ),
+        ("Ana K", "", "Asia/Taipei", None)
+    );
+    assert_eq!(store.profiles(&[a_id]).await.unwrap(), vec![later]);
+    // The table refuses what the contract would have.
+    let too_long = ProfileChange {
+        title: Some(Some("x".repeat(65))),
+        ..ProfileChange::default()
+    };
+    assert!(store.update_profile(a_id, &too_long).await.is_err());
+    assert_eq!(
+        store
+            .update_profile(uuid::Uuid::now_v7(), &change)
+            .await
+            .unwrap(),
+        None
+    );
+    db.drop().await;
+}

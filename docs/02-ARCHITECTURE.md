@@ -724,6 +724,16 @@ The composer's draft, one per person and conversation, follows the person from d
 - **Live:** `messaging.draft_updated` (the update as sent, or that it was cleared) goes to the person's other sessions, never back to the one that wrote it. An app applies each update once and keeps the newest number; an event that skips a number (not a snapshot) means one was missed, and `fetch_draft` fills the gap. A `cleared_seq` above what it applied means: drop the local copy, then apply. Sending a message clears its draft (the app sends `clear`).
 - **Cost:** one statement per update (two for a snapshot or clear), rate class `draft` (5 a second, bursts of 20; the app coalesces keystrokes) and `draft_fetch` (2 a second, bursts of 10).
 
+### 9.16 Profiles (slice 3.4)
+
+Your profile changed, and what a profile card shows. Code: `apps/kizuna/src/workspaces/profiles.rs`, `apps/kizuna/src/workspaces/common.rs`, `modules/identity/src/store_profiles.rs`, `apps/kizuna/src/gateway/commands_profiles.rs`.
+
+- **Edit** (`identity.update_profile`): display name, pronouns, title, time zone (an IANA name; the apps carry the time zone database and work out local time and its offset) and picture colour, each field asked changed and the rest kept, in one statement. The rules live in the contract (`profiles::checked`), so the apps check the same way; the table's constraints back them. The username never changes here.
+- **Live:** `identity.profile_updated` goes to the person's other sessions and to every connection **watching** them (the presence watch list: member list rows, DMs, profile cards, already checked to share a workspace), so nobody is told about someone they can't see and nothing goes to every member of a large workspace.
+- **Reading:** `identity.fetch_profiles` carries the new fields. A card's role comes from `directory.fetch_members` with `principal_ids` (the same query, among the people named), its role names from `access.fetch_roles`.
+- **Channels in common** (`conversation.fetch_common_channels`, in a workspace): the asker's visible channels kept where the other person's check says they see them too, one decision-cache lookup each, so only channels the asker sees can appear.
+- **Cost:** one statement per edit, rate class `profile` (1 a second, bursts of 5); common channels two lookups per channel, cached.
+
 ---
 
 ## 10. Failure model

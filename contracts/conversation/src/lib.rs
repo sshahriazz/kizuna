@@ -17,7 +17,8 @@ mod generated {
 
 pub use generated::{
     Category, CategoryCreated, Channel, ChannelCreated, ChannelKind, ChannelList, Channels,
-    CreateCategory, CreateChannel, Dm, Dms, FetchChannels, FetchDms, LastMessage, OpenDm,
+    CommonChannels, CreateCategory, CreateChannel, Dm, Dms, FetchChannels, FetchCommonChannels,
+    FetchDms, LastMessage, OpenDm,
 };
 pub use prost::Message;
 
@@ -47,6 +48,10 @@ pub const DM_QUERY_TOO_LONG: &str = "Keep the search to 64 characters or fewer."
 
 /// `Command.type`: [`FetchChannels`] → [`Channels`] (a member).
 pub const FETCH_CHANNELS: &str = "conversation.fetch_channels";
+/// `Command.type`: [`FetchCommonChannels`] → [`CommonChannels`] (3.4).
+pub const FETCH_COMMON_CHANNELS: &str = "conversation.fetch_common_channels";
+/// The `Any` type of a [`CommonChannels`] reply.
+pub const COMMON_CHANNELS_TYPE: &str = "type.googleapis.com/kizuna.conversation.v1.CommonChannels";
 /// `Command.type`: [`CreateChannel`] → [`Channel`] (needs create_channels).
 pub const CREATE_CHANNEL: &str = "conversation.create_channel";
 /// `Command.type`: [`CreateCategory`] → [`Category`] (needs manage_channels).

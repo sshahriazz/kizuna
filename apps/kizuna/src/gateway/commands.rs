@@ -34,6 +34,8 @@ mod files;
 mod people;
 #[path = "commands_presence.rs"]
 mod presence;
+#[path = "commands_profiles.rs"]
+mod profile;
 #[path = "commands_reactions.rs"]
 mod reactions;
 #[path = "commands_readstate.rs"]
@@ -112,6 +114,7 @@ fn handler_name(command_type: &str) -> &'static str {
         readstate::FETCH_NOTIFICATIONS => "ws.readstate.fetch_notifications",
         readstate::SET_NOTIFICATIONS_READ => "ws.readstate.set_notifications_read",
         conversation::FETCH_CHANNELS => "ws.conversation.fetch_channels",
+        conversation::FETCH_COMMON_CHANNELS => "ws.conversation.fetch_common_channels",
         conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
         conversation::OPEN_DM => "ws.conversation.open_dm",
@@ -133,6 +136,7 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_media::CANCEL_UPLOAD => "ws.media.cancel_upload",
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => "ws.media.authorize_downloads",
         profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
+        profiles::UPDATE_PROFILE => "ws.identity.update_profile",
         kizuna_contract_identity::presence::SET_PRESENCE => "ws.identity.set_presence",
         kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => "ws.identity.subscribe_presence",
         _ => "ws.unknown",
@@ -164,6 +168,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         readstate::FETCH_NOTIFICATIONS => read::fetch_notifications(command, commands).await,
         readstate::SET_NOTIFICATIONS_READ => read::set_notifications_read(command, commands).await,
         conversation::FETCH_CHANNELS => fetch_channels(command, commands).await,
+        conversation::FETCH_COMMON_CHANNELS => {
+            profile::fetch_common_channels(command, commands).await
+        }
         conversation::CREATE_CHANNEL => create_channel(command, commands).await,
         conversation::CREATE_CATEGORY => create_category(command, commands).await,
         conversation::OPEN_DM => dms::open_dm(command, commands).await,
@@ -188,7 +195,8 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => {
             files::authorize_downloads(command, commands).await
         }
-        profiles::FETCH_PROFILES => fetch_profiles(command, commands).await,
+        profiles::FETCH_PROFILES => profile::fetch_profiles(command, commands).await,
+        profiles::UPDATE_PROFILE => profile::update_profile(command, commands).await,
         kizuna_contract_identity::presence::SET_PRESENCE => {
             presence::set_presence(command, commands)
         }
@@ -812,26 +820,6 @@ async fn fetch_channel_deltas(command: &Command, commands: &Commands) -> reply::
             metrics::resync(outcome, started.elapsed(), (0, 0, 0));
             refused(&err)
         }
-    }
-}
-
-/// `identity.fetch_profiles`: the profiles of the people asked for who
-/// share a workspace with the caller (and the caller's own).
-async fn fetch_profiles(command: &Command, commands: &Commands) -> reply::Result {
-    let caller = match signed_in(commands) {
-        Ok(caller) => caller,
-        Err(refused) => return refused,
-    };
-    let Ok(asked) = profiles::FetchProfiles::decode(command.payload.as_slice()) else {
-        return invalid(workspaces::MALFORMED);
-    };
-    match commands
-        .workspaces
-        .fetch_profiles(caller.principal, &asked.principal_ids)
-        .await
-    {
-        Ok(found) => ok(profiles::PROFILES_TYPE, found.encode_to_vec()),
-        Err(err) => refused(&err),
     }
 }
 
