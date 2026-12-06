@@ -4,7 +4,7 @@
 //! |---|---|---|
 //! | `kizuna.gateway.handshakes` | counter | `outcome`: welcome, update_required, refused, timeout, draining, full, panicked |
 //! | `kizuna.gateway.sessions` | up-down counter: open sessions | — |
-//! | `kizuna.gateway.closed` | counter | `reason`: client, idle, flood, protocol, operator, draining |
+//! | `kizuna.gateway.closed` | counter | `reason`: client, idle, flood, protocol, operator, killed (chaos tooling), signed_out, draining |
 //! | `kizuna.gateway.rate_limited` | counter | `class` (a command class, or `ip_connects`, `ip_sessions`) |
 //! | `kizuna.messaging.sends` | counter | `outcome`: sent, replayed, invalid, refused, down, failed |
 //! | `kizuna.messaging.send.duration` | histogram, seconds: a send from its command to the commit | `outcome` |

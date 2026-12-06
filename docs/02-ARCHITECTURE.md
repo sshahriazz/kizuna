@@ -173,7 +173,7 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 | Voice SFU (optional) | str0m | MIT/Apache-2.0 | n/a | n/a |
 | MCP (agents) | rmcp (official Rust MCP SDK) | Apache-2.0 | n/a | n/a |
 | Analytics (later) | Postgres views + DuckDB (MIT) offline; ClickHouse (Apache-2.0) only if ever needed | MIT | n/a | n/a |
-| Load testing / chaos | our `loadgen` + goose · Toxiproxy (dev machine only) | Apache-2.0 · MIT | n/a | n/a |
+| Load testing / chaos | our `loadgen` + goose · Toxiproxy (dev machines and the nightly Chaos CI job; never on a deployed node) | Apache-2.0 · MIT | n/a | n/a |
 | Deployment | **One binary** (also shipped as a ~25 MB distroless OCI image), deployed on our existing **Dokploy** server. No Kubernetes, no compose stack | n/a | plain systemd | Nomad (BSL) |
 | Supply chain | cargo-deny · cargo-audit · cargo-vet · cargo-cyclonedx · cargo-about · cosign · Trivy · squawk | MIT/Apache-2.0 | n/a | n/a |
 
@@ -237,7 +237,7 @@ kizuna/
 │  ├─ kizuna/                 # server binary (composition root)
 │  └─ kizuna-desktop/         # desktop binary (composition root)
 ├─ xtask/                     # cargo xtask check-boundaries | new-module <name> | …
-├─ tools/                     # loadgen, chaos (later phases)
+├─ tools/                     # loadgen, chaos (slice 2.6)
 ├─ deploy/                    # Dokploy compose services + scripts
 └─ docs/
 ```
@@ -306,10 +306,28 @@ It does not apply to dependencies. A dependency failing is the common case (a Po
 ### 5.3 Kernel guarantees (tested)
 
 1. A panic in a handler never kills the process, another session or another task (an HTTP handler's panic is a 500 for that request).
-2. A failing dependency never restarts the gateway or closes sockets: its breaker opens and requests fail fast with `UNAVAILABLE`. Checked by `just chaos-pg-restart` (`tools/chaos/pg_restart_check.py`), which stops a throwaway Postgres for 6 s under a running node; first run 2026-12-04: one kept-alive client socket answered all 150 requests, `/readyz` went 503 and back, the Postgres breaker opened once and closed within 0.5 s of Postgres returning, and no task restarted.
+2. A failing dependency never restarts the gateway or closes sockets: its breaker opens and requests fail fast with `UNAVAILABLE`. Checked by `just chaos-pg-restart` (`tools/chaos/pg_restart_check.py`), which stops a throwaway Postgres for 6 s under a running node; first run 2026-12-04: one kept-alive client socket answered all 150 requests, `/readyz` went 503 and back, the Postgres breaker opened once and closed within 0.5 s of Postgres returning, and no task restarted. Since slice 2.6 the nightly chaos suite (§5.4) checks it under load for Postgres and SpiceDB.
 3. A panicking long-lived task is back within 50 ms; a restart storm is bounded by its restart limit (the task stays down, `kizuna.task.down` fires the `kizuna-task-down` alert) instead of looping forever.
 4. Every queue is bounded; a full queue rejects instead of growing memory.
 5. Shutdown is ordered (reverse start order), and grace periods are respected; a task that is already down never holds it up.
+
+### 5.4 Chaos tooling (slice 2.6)
+
+The chaos suite breaks one thing at a time under load and checks the guarantees above:
+
+- **Run it:** `just chaos` locally, or the **Chaos** workflow nightly. The report goes to `target/chaos/report.md` and the job summary.
+- **The stack:** a throwaway one on loopback ports of its own (`tools/chaos/stack.py`). It has its own Postgres, SpiceDB on that Postgres, OpenBao in dev mode, Toxiproxy between the clients and the server, and the release server with `[server] chaos = true`.
+- **The load:** `loadgen soak` keeps sessions sending through the proxy. Its clients reconnect and catch up as the desktop does, and its ledger proves that nothing was lost, duplicated or reordered.
+
+| Scenario | What breaks | What must hold |
+|---|---|---|
+| `postgres-restart`, `spicedb-restart` | Postgres stopped for 10 s, SpiceDB for 6 s (a stopped Postgres takes about 6 s to open its breaker: each probe waits out its 1 s call timeout while the pool retries, and probes run 1 s apart) | no socket drops, no task restarts, sends wait and retry; the Postgres breaker opens and closes again; with SpiceDB down, sends go on from cached decisions (ADR 028) and its breaker is closed at the end |
+| `task-kill` | every long-lived task killed in turn (`kizuna ops kill-task`) | each is restarted on its own; no socket drops |
+| `session-kill` | a quarter of the sessions dropped with no close frame (`kizuna ops kill-session`), as a crashed session task would leave them | they reconnect and catch up; the rest never notice |
+| `network-cut` | Toxiproxy resets every connection and refuses new ones for 5 s | every session reconnects; from 2.4 it resumes |
+| `latency` | 200 ± 50 ms each way for 20 s | nothing drops |
+
+In every scenario nothing may be lost, duplicated or reordered, and the server must keep running. The kill routes (`POST /opsz/tasks/{name}/kill`, `POST /opsz/sessions/{id}/kill`) exist only with `[server] chaos = true`, which config refuses in the prod environment. Each use is logged as a warning with the caller's address.
 6. Every lifecycle event, panic and breaker change is emitted to metrics and logs.
 
 ### 5.4 Deferred to clustering (15.5)
@@ -501,7 +519,7 @@ sequenceDiagram
 
 1. The client opens `wss://` and sends `Hello{session_token, device, client_version, protocol v, resume_token?, last_session_seq?}`.
 2. If the client is older than the minimum supported version (`[clients] min_version`, compared on major.minor.patch, so `0.2.0-dev.3` counts as 0.2.0), or speaks an older protocol, the server answers `Control.UpdateRequired{min_client_version, release_url}` (`[clients] release_url`) and closes; the client shows "Update Kizuna" and stops there. A newer protocol than the server's is refused (close 1002). While the node drains, the answer is `Control.Reconnect`. Until the first tester build the protocol is v0 and may break; after that, N and N-1 are supported. **Built in slice 2.2** (`apps/kizuna/src/gateway/`, `client/core/src/gateway.rs`): steps 1–2; metric `kizuna.gateway.handshakes{outcome}`. **Slice 2.3** keeps the socket open as the session: `Welcome{session_id, heartbeat_interval_ms: 25 000, resync: true}`, one task per session, heartbeats both ways (a side silent for 2½ intervals is gone: the server closes 1001, the client reconnects), `gateway.ping` answered, every other command `UNAVAILABLE` until its slice. Sessions are anonymous until sign-in (3.1); operators list and close them (`kizuna ops sessions`, `kizuna ops close-session`, close 1012). Steps 3–7 arrive with 3.1 (authentication), 2.4 (resume, resync) and the channel slices.
-3. The gateway authenticates (token hash lookup with a small cache) and starts a session task.
+3. The gateway authenticates (token hash lookup with a small cache) and starts a session task. The task runs the session's commands one at a time, in the order sent (the socket isn't read again until a reply is out), while its events and heartbeats keep going out: a command waiting on a slow dependency never makes its own session fall behind on events (found by the chaos suite, slice 2.6). A reply goes before the events its command caused.
 4. If the resume token is valid and the buffer still covers `last_session_seq`, the server **replays** the buffer and the client shows "Resumed".
 5. Otherwise it sends `Welcome{resync: true}`, and resync takes **one round trip**. The client sends all its channel cursors (`channel_id`, `last_seq`) in one request. The server compares them with `channel_heads` (held in memory) and returns deltas from `messaging.channel_events` (7-day window), or "reload" for older gaps, **only for channels that changed**. Off-screen channels get just their head and load when opened. The client shows "Resynced".
 6. The session subscribes to `user:{me}` and `ws:{id}:activity` for each workspace, and to open channels. Each channel subscription checks the decision cache (SpiceDB on a miss).
@@ -856,7 +874,7 @@ flowchart LR
 | **Logs** | `tracing` events. Stdout: compact text (ANSI only on a terminal). OpenObserve: OTLP log records carrying the active `trace_id` and `span_id`, so OpenObserve's "View trace" / "View logs" links work in both directions |
 | **Redaction** | By field name (`password`, `pin`, `secret`, `token`, `authorization`, `cookie`, `email`, `phone`, `api_key`, …; whole words, so `pin_hash` is caught and `spinner` is not), applied on **all three paths**: the stdout formatter, a span processor (span and span-event attributes) and a log processor (log attributes). `kizuna_config::Secret` prints `[redacted]`. Message text is not inspected: secrets must never be interpolated into messages |
 | **Dashboards and alerts** | OpenObserve dashboards and alerts, **kept as code** in `deploy/openobserve/` (`dashboards/`, `destinations/`, `alerts/`) and applied by `kizuna doctor --apply-observability` (matched by title or name; UI edits are overwritten). Alerts are emailed to `[openobserve] alert_email`, else to the OpenObserve account kizuna signs in with (OpenObserve only emails members of its organisation). In dev OpenObserve sends through Mailpit, so alert mail shows at `mail-dev.bitbound.app` and never leaves the server; prod's SMTP stays off until the relay is chosen (ADR 027). SLO burn-rate alerts: delivery p99 < 100 ms, send success ≥ 99.9 %, connect success ≥ 99.9 % |
-| **`kizuna` CLI** (operators, audited) | The *live* view and actions: `kizuna doctor` (`--apply-observability` applies the dashboards and alerts), `kizuna ops tree` / `events` (`nodes` once clustered), `kizuna jobs …`, `kizuna dlq replay`. It works even if OpenObserve is down, because it reads in-process state and ring buffers (and the NATS ops stream once clustered). The live state is served as JSON at `/opsz` on a separate **admin listener bound to loopback only** (`[server] admin_listen`, default `127.0.0.1:7401`; config refuses any other address), never on the public listener; every read is logged. An operator runs the CLI on the node, or in its container (`docker exec … kizuna ops tree`). Chaos is not here: it stays dev/staging tooling (`tools/chaos` + Toxiproxy) |
+| **`kizuna` CLI** (operators, audited) | The *live* view and actions: `kizuna doctor` (`--apply-observability` applies the dashboards and alerts), `kizuna ops tree` / `events` (`nodes` once clustered), `kizuna jobs …`, `kizuna dlq replay`. It works even if OpenObserve is down, because it reads in-process state and ring buffers (and the NATS ops stream once clustered). The live state is served as JSON at `/opsz` on a separate **admin listener bound to loopback only** (`[server] admin_listen`, default `127.0.0.1:7401`; config refuses any other address), never on the public listener; every read is logged. An operator runs the CLI on the node, or in its container (`docker exec … kizuna ops tree`). Chaos stays dev and staging tooling: `tools/chaos` with Toxiproxy, and `kizuna ops kill-task` and `kill-session` only on a node with `[server] chaos = true` (§5.4) |
 | **Health and diagnostics** | `/livez` (the process is up; the container health check uses it, so a dependency outage never restarts kizuna), `/readyz` (**Postgres reachable and not draining**, nothing else, ADR 034; it gates deploys and new connections; while draining it answers 503 with `"draining": true`; state *changes* are logged, steady state is silent), `/diagz` (version, uptime, live CPU/RSS, telemetry link template; shown in the desktop Diagnostics panel) |
 | **Host-level monitoring** | Infrastructure metrics sampled by kizuna vanish exactly when kizuna is down or crash-looping. So host alerts (OOM kills, disk space, container restarts, `pg_stat_archiver` failures, since WAL archiving to a down SeaweedFS fills the app node's disk) come from the Dokploy side or an OpenObserve agent, not from kizuna |
 | **Resilience** | Exporters use bounded batch queues (2,048 spans / 2,048 log records) and a 5 s HTTP timeout; when full, new telemetry is dropped. If OpenObserve is unreachable, requests are unaffected (verified: sub-millisecond `/readyz` with OpenObserve down) and shutdown stays bounded (3 s). Telemetry never blocks or slows the app |

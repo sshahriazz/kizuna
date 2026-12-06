@@ -7,14 +7,24 @@
 //! loadgen seed --database-url … --people 5000 --workspace-size 50
 //! loadgen run --connections 5000 --rate 200 --duration 60 --json target/loadgen/report.json
 //! loadgen two-clients                 # the human check: two sessions, one channel
+//! loadgen soak --connections 20 --rate 5 --duration 60 --settle 10 --json target/loadgen/soak.json
 //! ```
 //!
+//! `soak` is `run` with sessions that come back after a fault (slice 2.6's
+//! chaos scenarios, [`soak`]) and a gate of its own: nothing lost,
+//! duplicated or out of order, no error but lost connections, and every
+//! session connected again at the end.
+//!
 //! Seeding writes only to a database on this machine unless told
-//! `--i-know-this-is-a-test-database` ([`safety`]). `run` and
-//! `two-clients` exit 1 when the run breaks its budget ([`report`]) and 2
-//! when it can't run at all.
+//! `--i-know-this-is-a-test-database` ([`safety`]). `run`, `two-clients`
+//! and `soak` exit 1 when the run fails its gate ([`report`]) and 2 when
+//! it can't run at all.
 
+mod backoff;
+mod layout;
 mod ledger;
+mod live;
+mod phases;
 mod population;
 mod report;
 mod run;
@@ -23,6 +33,7 @@ mod seed;
 mod server;
 mod session;
 mod shared;
+mod soak;
 mod stats;
 
 use std::path::PathBuf;
@@ -59,6 +70,12 @@ enum Command {
     /// The human check: two sessions in one channel (the first two people
     /// of the population, so seed with --workspace-size of 2 or more).
     TwoClients(TwoArgs),
+    /// As `run`, with sessions that survive faults: each comes back when
+    /// its connection goes (reconnect, subscribe, catch up from history,
+    /// resend under the same keys). Passes when nothing was lost,
+    /// duplicated or out of order, nothing failed but connections, and
+    /// every session is connected at the end.
+    Soak(SoakArgs),
 }
 
 #[derive(Debug, Args)]
@@ -96,8 +113,9 @@ struct SeedArgs {
     out: PathBuf,
 }
 
+/// Where the server and the population are, and what to measure.
 #[derive(Debug, Args)]
-struct Common {
+struct Reach {
     /// The server, plain HTTP (`ws://…/ws` is derived).
     #[arg(long, default_value = "http://127.0.0.1:7450")]
     server: String,
@@ -107,9 +125,6 @@ struct Common {
     /// refused (a fresh seed waits for the server's authz relay).
     #[arg(long, default_value_t = 120)]
     subscribe_for: u64,
-    /// Seconds to wait, after sending, for the last deliveries and replies.
-    #[arg(long, default_value_t = 15)]
-    drain: u64,
     /// Read the server's memory and CPU from this process id (Linux
     /// `/proc`, macOS) instead of its `/diagz`.
     #[arg(long)]
@@ -120,6 +135,27 @@ struct Common {
     /// Also write the report as JSON here.
     #[arg(long)]
     json: Option<PathBuf>,
+}
+
+impl Reach {
+    fn sampling(&self) -> Option<server::Source> {
+        if self.no_sampling {
+            None
+        } else if let Some(pid) = self.server_pid {
+            Some(server::Source::Pid(pid))
+        } else {
+            Some(server::Source::Diagz(self.server.clone()))
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+struct Common {
+    #[command(flatten)]
+    reach: Reach,
+    /// Seconds to wait, after sending, for the last deliveries and replies.
+    #[arg(long, default_value_t = 15)]
+    drain: u64,
     /// The budget: delivery p99 must be under this.
     #[arg(long, default_value_t = 100.0)]
     max_p99_ms: f64,
@@ -154,6 +190,31 @@ struct RunArgs {
 }
 
 #[derive(Debug, Args)]
+struct SoakArgs {
+    #[command(flatten)]
+    reach: Reach,
+    /// Sessions (the first N people of the population).
+    #[arg(long, default_value_t = 5_000)]
+    connections: usize,
+    /// Messages a second, across all channels.
+    #[arg(long, default_value_t = 200.0)]
+    rate: f64,
+    /// Seconds of sending.
+    #[arg(long, default_value_t = 60)]
+    duration: u64,
+    /// New connections a second.
+    #[arg(long, default_value_t = 500)]
+    ramp: u32,
+    /// Channels of each workspace used (from #general).
+    #[arg(long, default_value_t = 2)]
+    channels_per_workspace: usize,
+    /// Seconds of grace after sending, for late catch-up: until every
+    /// message is heard and answered and every session is back.
+    #[arg(long, default_value_t = 10)]
+    settle: u64,
+}
+
+#[derive(Debug, Args)]
 struct TwoArgs {
     #[command(flatten)]
     common: Common,
@@ -167,20 +228,14 @@ struct TwoArgs {
 
 impl Common {
     fn options(self, run: run::Options) -> run::Options {
-        let sampling = if self.no_sampling {
-            None
-        } else if let Some(pid) = self.server_pid {
-            Some(server::Source::Pid(pid))
-        } else {
-            Some(server::Source::Diagz(self.server.clone()))
-        };
+        let sampling = self.reach.sampling();
         run::Options {
-            server: self.server,
-            population: self.population,
-            subscribe_for: Duration::from_secs(self.subscribe_for),
+            server: self.reach.server,
+            population: self.reach.population,
+            subscribe_for: Duration::from_secs(self.reach.subscribe_for),
             drain: Duration::from_secs(self.drain),
             sampling,
-            json: self.json,
+            json: self.reach.json,
             budget: report::Budget {
                 max_p99_ms: self.max_p99_ms,
                 max_errors: self.max_errors,
@@ -263,6 +318,24 @@ fn main() -> ExitCode {
                     ..base(2, a.rate, a.duration)
                 });
                 judged(run::run(options).await?)
+            }
+            Command::Soak(a) => {
+                let options = soak::Options {
+                    sampling: a.reach.sampling(),
+                    server: a.reach.server,
+                    population: a.reach.population,
+                    connections: a.connections,
+                    rate: a.rate,
+                    duration: Duration::from_secs(a.duration),
+                    ramp: a.ramp,
+                    channels_per_workspace: a.channels_per_workspace,
+                    subscribe_for: Duration::from_secs(a.reach.subscribe_for),
+                    settle: Duration::from_secs(a.settle),
+                    json: a.reach.json,
+                };
+                let report = soak::soak(options).await?;
+                print!("{}", report.summary());
+                Ok(report.passed)
             }
         }
     });

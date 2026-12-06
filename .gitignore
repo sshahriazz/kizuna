@@ -87,3 +87,6 @@ Desktop.ini
 # ───────────────────────── Claude Code (personal settings) ─────────────────────────
 .claude/settings.local.json
 .claude/*.local.*
+
+# Python bytecode (tools/chaos, tools/loadgen)
+__pycache__/

@@ -56,8 +56,10 @@ pub struct Shape {
     pub connect_seconds: f64,
 }
 
+/// What a run measured and found, judged by `run`'s budget ([`Report`])
+/// or by `soak`'s gate (`crate::soak::report`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Report {
+pub struct Findings {
     pub shape: Shape,
     /// Send → each subscriber's `message_posted` (the budget's number).
     pub delivery: Summary,
@@ -71,6 +73,13 @@ pub struct Report {
     pub verdict: Verdict,
     pub memory: Memory,
     pub cpu: CpuUse,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Report {
+    /// Its fields sit at the top of the JSON, as they always have.
+    #[serde(flatten)]
+    pub found: Findings,
     pub budget: Budget,
     /// Why the run failed its budget (empty: it passed).
     pub failures: Vec<String>,
@@ -82,15 +91,55 @@ impl Report {
     pub fn judge(&mut self) {
         let mut f = Vec::new();
         let b = self.budget;
-        if self.delivery.count == 0 {
+        let found = &self.found;
+        if found.delivery.count == 0 {
             f.push("no message was delivered".to_owned());
-        } else if self.delivery.p99_ms >= b.max_p99_ms {
+        } else if found.delivery.p99_ms >= b.max_p99_ms {
             f.push(format!(
                 "p99 {:.2} ms is not under {:.0} ms",
-                self.delivery.p99_ms, b.max_p99_ms
+                found.delivery.p99_ms, b.max_p99_ms
             ));
         }
+        f.extend(found.ledger_failures());
+        let c = &found.counts;
+        let errors = c.refused + c.failed + c.dropped + c.backlogged + found.unanswered;
+        if errors > b.max_errors {
+            f.push(format!(
+                "{errors} errors (refused {}, failed connections {}, dropped {}, loadgen backlog {}, unanswered {}) over the {} allowed",
+                c.refused, c.failed, c.dropped, c.backlogged, found.unanswered, b.max_errors
+            ));
+        }
+        self.passed = f.is_empty();
+        self.failures = f;
+    }
+
+    /// The human summary.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        use std::fmt::Write as _;
+        let mut out = self.found.lines();
+        if self.passed {
+            let _ = writeln!(
+                out,
+                "✓ within budget (p99 < {:.0} ms, nothing lost or duplicated, one order per channel)",
+                self.budget.max_p99_ms
+            );
+        } else {
+            for why in &self.failures {
+                let _ = writeln!(out, "✗ {why}");
+            }
+        }
+        out
+    }
+}
+
+impl Findings {
+    /// What the ledger found wrong: lost, duplicated, out of order, seq
+    /// collisions, unacknowledged.
+    #[must_use]
+    pub fn ledger_failures(&self) -> Vec<String> {
         let v = &self.verdict;
+        let mut f = Vec::new();
         for (n, what) in [
             (v.lost, "lost"),
             (v.duplicated, "duplicated"),
@@ -105,21 +154,12 @@ impl Report {
                 f.push(format!("{n} {what}"));
             }
         }
-        let c = &self.counts;
-        let errors = c.refused + c.failed + c.dropped + c.backlogged + self.unanswered;
-        if errors > b.max_errors {
-            f.push(format!(
-                "{errors} errors (refused {}, failed connections {}, dropped {}, loadgen backlog {}, unanswered {}) over the {} allowed",
-                c.refused, c.failed, c.dropped, c.backlogged, self.unanswered, b.max_errors
-            ));
-        }
-        self.passed = f.is_empty();
-        self.failures = f;
+        f
     }
 
-    /// The human summary.
+    /// The human summary's measurements, a line each (no verdict).
     #[must_use]
-    pub fn summary(&self) -> String {
+    pub fn lines(&self) -> String {
         use std::fmt::Write as _;
         let mib = |b: Option<u64>| {
             b.map_or_else(
@@ -193,17 +233,76 @@ impl Report {
             cpu(self.cpu.idle),
             cpu(self.cpu.sending)
         );
-        if self.passed {
-            let _ = writeln!(
-                out,
-                "✓ within budget (p99 < {:.0} ms, nothing lost or duplicated, one order per channel)",
-                self.budget.max_p99_ms
-            );
-        } else {
-            for why in &self.failures {
-                let _ = writeln!(out, "✗ {why}");
-            }
-        }
         out
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::stats::Latencies;
+
+    /// Findings of a run that delivered nothing.
+    pub(crate) fn findings() -> Findings {
+        let none = Summary::of(&Latencies::default().merged());
+        Findings {
+            shape: Shape {
+                server: "http://127.0.0.1:7450".into(),
+                connections: 2,
+                workspaces: 1,
+                channels: 1,
+                subscribers_per_channel: 2.0,
+                target_rate: 1.0,
+                achieved_rate: 1.0,
+                send_seconds: 1.0,
+                connect_seconds: 0.1,
+            },
+            delivery: none,
+            fanout: none,
+            ack: none,
+            counts: crate::shared::Shared::new("t".into(), 0).counts(),
+            unanswered: 0,
+            verdict: Verdict::default(),
+            memory: Memory::default(),
+            cpu: CpuUse::default(),
+        }
+    }
+
+    /// CI reads `run`'s JSON: its top-level fields and their order stay.
+    #[test]
+    fn the_run_report_keeps_its_json_shape() {
+        let mut report = Report {
+            found: findings(),
+            budget: Budget {
+                max_p99_ms: 100.0,
+                max_errors: 0,
+            },
+            failures: Vec::new(),
+            passed: false,
+        };
+        report.judge();
+        assert_eq!(report.failures, ["no message was delivered"]);
+        let json = serde_json::to_string_pretty(&report).unwrap();
+        let keys: Vec<&str> = json
+            .lines()
+            .filter_map(|l| l.strip_prefix("  \"")?.split('"').next())
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "shape",
+                "delivery",
+                "fanout",
+                "ack",
+                "counts",
+                "unanswered",
+                "verdict",
+                "memory",
+                "cpu",
+                "budget",
+                "failures",
+                "passed"
+            ]
+        );
     }
 }

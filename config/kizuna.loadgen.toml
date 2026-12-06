@@ -21,6 +21,9 @@ fake_auth = false
 [server]
 listen = "127.0.0.1:7450"
 admin_listen = "127.0.0.1:7451"
+# Chaos tooling (tools/chaos): the admin listener may kill a task or drop a
+# session on purpose. Dev and test stacks only; refused in prod.
+chaos = true
 
 # Nothing is read from disk (every secret is in the environment).
 [secrets]

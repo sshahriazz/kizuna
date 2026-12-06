@@ -16,7 +16,13 @@
 //!
 //! Commands: rate-limited per class first ([`limits`]), then run under the
 //! kernel's handler wrapper (a panic answers `INTERNAL` and the session
-//! carries on). So far: `gateway.ping`, and for a signed-in person
+//! carries on). One runs at a time, in the order sent: the socket isn't
+//! read again until its reply is out. Meanwhile events and heartbeats keep
+//! going out, so a command waiting on a slow dependency (a Postgres
+//! restart: up to the pool's 3 s) never makes its own session fall behind
+//! on events and get closed (slice 2.6's chaos suite found that). Its
+//! reply goes before the events it caused, as when commands ran inline,
+//! and the session ends only after it has finished. So far: `gateway.ping`, and for a signed-in person
 //! `identity.fetch_sessions` and `identity.revoke_session` (slice 3.3),
 //! `directory.fetch_my_workspaces` and `directory.create_workspace` (slice
 //! 4.1), the invites (4.2), and `conversation.fetch_channels`,
@@ -35,6 +41,8 @@
 //! get the first answer, and nobody hears of it again
 //! (`crate::workspaces::Done`, `kizuna.gateway.replays`).
 
+use std::future::Future;
+use std::pin::Pin;
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, close_code};
@@ -56,7 +64,7 @@ use tokio::time::Instant;
 
 use super::channels;
 use super::limits::{self, SessionLimits};
-use super::registry::{Caller, Sessions, Signals};
+use super::registry::{Caller, Ending, Sessions, Signals};
 use super::{close, metrics, reply as send};
 
 /// The client is gone when it has sent nothing for this long (it sends a
@@ -116,10 +124,19 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last_heard = Instant::now();
     let mut limits = SessionLimits::default();
+    // The command running now, if any (see the module docs).
+    let mut running: Option<Running<'_>> = None;
 
     let reason = loop {
         tokio::select! {
+            // The reply first, then the events its command caused.
+            biased;
+            answer = async { running.as_mut().expect("guarded").await }, if running.is_some() => {
+                running = None;
+                send(&mut socket, frame(Body::Reply(answer))).await;
+            }
             () = &mut stopping => {
+                finish(&mut socket, running.take()).await;
                 let reconnect = Control {
                     action: Some(control::Action::Reconnect(Reconnect { after_ms: DRAIN_SPREAD_MS })),
                 };
@@ -127,13 +144,26 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
                 close(socket, close_code::AWAY, "draining").await;
                 break "draining";
             }
-            _ = &mut closed => {
+            how = &mut closed => {
+                if how == Ok(Ending::Drop) {
+                    // Chaos tooling: the connection gone with no close
+                    // frame, as when it breaks. A command already running
+                    // still finishes (its delivery to others must not
+                    // depend on the sender's socket); its reply is lost.
+                    if let Some(running) = running.take() {
+                        running.await;
+                    }
+                    drop(socket);
+                    break "killed";
+                }
+                finish(&mut socket, running.take()).await;
                 close(socket, SERVICE_RESTART, "closed by an operator").await;
                 break "operator";
             }
             told = &mut signed_out, if may_sign_out => {
                 may_sign_out = false;
                 let Ok(reason) = told else { continue };
+                finish(&mut socket, running.take()).await;
                 let control = Control {
                     action: Some(control::Action::SignedOut(SignedOut { reason: reason.into() })),
                 };
@@ -158,7 +188,7 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
                 }
                 send(&mut socket, frame(Body::Heartbeat(Heartbeat::default()))).await;
             }
-            message = socket.recv() => {
+            message = socket.recv(), if running.is_none() => {
                 let bytes = match message {
                     None | Some(Err(_) | Ok(Message::Close(_))) => break "client",
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => {
@@ -178,10 +208,10 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
                 }
                 match decode(&bytes).map(|f| f.body) {
                     Ok(Some(Body::Heartbeat(_))) => {}
-                    Ok(Some(Body::Command(command))) => {
-                        let answer = handle(&mut limits, command, &commands).await;
-                        send(&mut socket, frame(Body::Reply(answer))).await;
-                    }
+                    Ok(Some(Body::Command(command))) => match admit(&mut limits, &command) {
+                        Ok(()) => running = Some(Box::pin(execute(command, &commands))),
+                        Err(refused) => send(&mut socket, frame(Body::Reply(refused))).await,
+                    },
                     Ok(_) => {
                         close(socket, close_code::PROTOCOL, "unexpected frame").await;
                         break "protocol";
@@ -198,19 +228,35 @@ pub async fn run(mut socket: WebSocket, cx: Context) -> &'static str {
     reason
 }
 
-/// Answers one command: rate limit, then the handler.
-async fn handle(limits: &mut SessionLimits, command: Command, commands: &Commands) -> Reply {
-    let req_id = command.req_id;
+/// A command running in the session (see the module docs).
+type Running<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
+
+/// Sends the reply of the command still running, if one is, before the
+/// session ends: the person gets the answer to what they asked.
+async fn finish(socket: &mut WebSocket, running: Option<Running<'_>>) {
+    if let Some(running) = running {
+        let answer = running.await;
+        send(socket, frame(Body::Reply(answer))).await;
+    }
+}
+
+/// The rate limit: `Err` is the reply when the command's class is over it.
+fn admit(limits: &mut SessionLimits, command: &Command) -> Result<(), Reply> {
     let class = limits::class_of(&command.r#type);
-    if let Err(wait) = limits.command(class) {
+    limits.command(class).map_err(|wait| {
         metrics::rate_limited(class.name);
-        return error(
-            req_id,
+        error(
+            command.req_id,
             ErrorCode::RateLimited,
             "Slow down",
             limits::retry_ms(wait),
-        );
-    }
+        )
+    })
+}
+
+/// Runs an admitted command under the kernel's handler wrapper.
+async fn execute(command: Command, commands: &Commands) -> Reply {
+    let req_id = command.req_id;
     let handler = handler_name(&command.r#type);
     let ran = kizuna_kernel::handler::run(handler, dispatch(&command, commands)).await;
     match ran {

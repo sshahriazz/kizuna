@@ -1,0 +1,108 @@
+name: Chaos
+
+# Slice 2.6's nightly chaos suite (tools/chaos, docs/02 §8). On a throwaway
+# stack on the runner (its own Postgres 18, SpiceDB on that Postgres,
+# OpenBao in dev mode, Toxiproxy, the release server with `[server] chaos =
+# true`), `loadgen soak` keeps sessions sending while each scenario breaks
+# one thing:
+# - Postgres stopped for 10 s;
+# - SpiceDB stopped for 6 s;
+# - every long-lived task killed in turn;
+# - a quarter of the sessions dropped;
+# - the network cut for 5 s;
+# - 200 ms of latency.
+# It fails if anything is lost, duplicated or reordered, if a socket drops
+# that shouldn't, if a breaker doesn't close again, or if the server dies.
+# The report is in the job summary and the `chaos` artifact. Every
+# credential is made up for the run and exists only on the runner.
+on:
+  schedule:
+    - cron: "17 3 * * *" # nightly, 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Scenarios, comma-separated (empty: all)"
+        type: string
+        default: ""
+
+concurrency:
+  group: chaos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Pinned as the deployed stack (deploy/dokploy/*.compose.yml) and checked
+  # against each project's published checksums.
+  SPICEDB_VERSION: "1.57.1"
+  SPICEDB_SHA256: 2dcce08149b432448fe4d0093e630c360134c289ac824a34b3023acbe28f4c61
+  OPENBAO_VERSION: "2.7.3"
+  OPENBAO_SHA256: 131df9a21cf3dd2dff47107110b369c9974cbdaa482bcbc723b81b3403c68ecd
+  TOXIPROXY_VERSION: "2.13.0"
+  TOXIPROXY_SHA256: bf529e8bb9a05cd293f45a3f1d0aa66ff9469680dcdca7e0ebeae21f1b83de89
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: chaos
+      - name: Build the server and loadgen (release, as shipped)
+        run: cargo build --release --locked -p kizuna-server -p kizuna-loadgen
+
+      - name: Postgres 18 (PGDG), SpiceDB, OpenBao and Toxiproxy
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-18 >/dev/null
+          echo "PG_BIN=/usr/lib/postgresql/18/bin" >>"$GITHUB_ENV"
+
+          mkdir -p "$HOME/.local/bin" /tmp/chaos-tools && cd /tmp/chaos-tools
+          fetch() { # url sha256 file
+            curl -fsSL -o "$3" "$1"
+            echo "$2  $3" | sha256sum -c --quiet
+          }
+          fetch "https://github.com/authzed/spicedb/releases/download/v${SPICEDB_VERSION}/spicedb_${SPICEDB_VERSION}_linux_amd64.tar.gz" \
+            "$SPICEDB_SHA256" spicedb.tgz
+          tar -xzf spicedb.tgz spicedb && install spicedb "$HOME/.local/bin/"
+          fetch "https://github.com/openbao/openbao/releases/download/v${OPENBAO_VERSION}/openbao_${OPENBAO_VERSION}_linux_amd64.tar.gz" \
+            "$OPENBAO_SHA256" openbao.tgz
+          tar -xzf openbao.tgz bao && install bao "$HOME/.local/bin/"
+          fetch "https://github.com/Shopify/toxiproxy/releases/download/v${TOXIPROXY_VERSION}/toxiproxy-server-linux-amd64" \
+            "$TOXIPROXY_SHA256" toxiproxy-server
+          install toxiproxy-server "$HOME/.local/bin/"
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+
+      - name: The suite
+        id: suite
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          set +e
+          python3 -I tools/chaos/chaos.py suite --report target/chaos ${ONLY:+--only "$ONLY"}
+          echo "status=$?" >>"$GITHUB_OUTPUT"
+      - name: Report
+        if: always()
+        run: cat target/chaos/report.md >>"$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "no report" >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chaos
+          path: |
+            target/chaos/
+            /tmp/kizuna-chaos-*/*.log
+          if-no-files-found: ignore
+      - name: Every scenario passed
+        run: test "${{ steps.suite.outputs.status }}" = 0

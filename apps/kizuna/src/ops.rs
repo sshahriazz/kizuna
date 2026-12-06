@@ -13,6 +13,14 @@
 //! sessions`) and `POST /opsz/sessions/{id}/close` (`kizuna ops
 //! close-session`, which makes that app reconnect).
 //!
+//! Slice 2.6 adds chaos tooling, served only with `[server] chaos = true`
+//! (dev and staging; config refuses it in prod), else not found:
+//! `POST /opsz/tasks/{name}/kill` (`kizuna ops kill-task`) fails a
+//! long-lived task as a panic would, and `POST /opsz/sessions/{id}/kill`
+//! (`kizuna ops kill-session`) drops a session with no close frame. Each is
+//! logged as a warning with the caller's address (the audit record until
+//! the audit foundation, slice 3.5). `tools/chaos` drives them.
+//!
 //! `/opsz` is the kernel's [`OpsTree`] as JSON. It is not a public contract:
 //! only the `kizuna` binary reads it, and the CLI in the container is the
 //! same build as the server in it.
@@ -43,12 +51,19 @@ struct OpsState {
     sessions: Sessions,
 }
 
-/// The admin listener's routes (with the permission routes, [`crate::authz`]).
-pub fn router(tree: Tree, sessions: Sessions, authz: crate::authz::Authz) -> Router {
-    Router::new()
+/// The admin listener's routes (with the permission routes, [`crate::authz`]);
+/// the chaos routes only with `chaos` (`[server] chaos`).
+pub fn router(tree: Tree, sessions: Sessions, authz: crate::authz::Authz, chaos: bool) -> Router {
+    let mut routes = Router::new()
         .route(OPS_PATH, get(ops_tree))
         .route(SESSIONS_PATH, get(list_sessions))
-        .route("/opsz/sessions/{id}/close", post(close_session))
+        .route("/opsz/sessions/{id}/close", post(close_session));
+    if chaos {
+        routes = routes
+            .route("/opsz/tasks/{name}/kill", post(kill_task))
+            .route("/opsz/sessions/{id}/kill", post(kill_session));
+    }
+    routes
         .with_state(OpsState { tree, sessions })
         .merge(crate::authz::router(authz))
 }
@@ -81,6 +96,39 @@ async fn close_session(
     let closed = state.sessions.close(id);
     tracing::warn!(peer = %peer, session = %id, closed, "operator closed a session");
     if closed {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+/// Chaos tooling: fails task `name` on purpose; its supervisor restarts it.
+async fn kill_task(
+    State(state): State<OpsState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(name): Path<String>,
+) -> StatusCode {
+    let killed = state.tree.kill(&name);
+    tracing::warn!(peer = %peer, task = %name, killed, "chaos: operator killed a task");
+    if killed {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+/// Chaos tooling: drops session `id` with no close frame.
+async fn kill_session(
+    State(state): State<OpsState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(id): Path<String>,
+) -> StatusCode {
+    let Ok(id) = uuid::Uuid::parse_str(&id) else {
+        return StatusCode::BAD_REQUEST;
+    };
+    let killed = state.sessions.kill(id);
+    tracing::warn!(peer = %peer, session = %id, killed, "chaos: operator dropped a session");
+    if killed {
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
@@ -145,6 +193,51 @@ pub async fn close(admin: SocketAddr, id: &str) -> Result<bool> {
         reqwest::StatusCode::BAD_REQUEST => anyhow::bail!("{id} is not a session id"),
         other => anyhow::bail!("{url} answered {other}"),
     }
+}
+
+/// `kizuna ops kill-task <name>` / `kill-session <id>` (chaos tooling): asks
+/// the node to fail a task or drop a session on purpose.
+pub async fn chaos(admin: SocketAddr, what: Chaos<'_>) -> Result<bool> {
+    let (url, done, missing) = match what {
+        Chaos::Task(name) => (
+            format!("http://{admin}/opsz/tasks/{name}/kill"),
+            format!("killed task {name}; its supervisor restarts it"),
+            format!("no running task {name} (see `kizuna ops tree`)"),
+        ),
+        Chaos::Session(id) => (
+            format!("http://{admin}/opsz/sessions/{id}/kill"),
+            format!("dropped session {id}; its app reconnects"),
+            format!("no open session {id}"),
+        ),
+    };
+    let status = admin_client()?
+        .post(&url)
+        .send()
+        .await
+        .with_context(|| unreachable(admin))?
+        .status();
+    match status {
+        reqwest::StatusCode::NO_CONTENT => {
+            println!("{done}");
+            Ok(true)
+        }
+        // Without `[server] chaos = true` the route isn't there at all.
+        reqwest::StatusCode::NOT_FOUND => {
+            println!("{missing}, or chaos tooling is off on this node ([server] chaos)");
+            Ok(false)
+        }
+        reqwest::StatusCode::BAD_REQUEST => anyhow::bail!("not a session id"),
+        other => anyhow::bail!("{url} answered {other}"),
+    }
+}
+
+/// What [`chaos`] breaks.
+#[derive(Debug, Clone, Copy)]
+pub enum Chaos<'a> {
+    /// A long-lived task, by name (`kizuna ops tree`).
+    Task(&'a str),
+    /// A session, by id (`kizuna ops sessions`).
+    Session(&'a str),
 }
 
 /// The sessions as `kizuna ops sessions` prints them.
@@ -421,6 +514,7 @@ breaker open (dependency failing; calls fail fast): nats
             kernel.tree().clone(),
             Sessions::default(),
             crate::authz::unreachable_authz(),
+            false,
         )
         .oneshot(request)
         .await
@@ -442,6 +536,7 @@ breaker open (dependency failing; calls fail fast): nats
             kernel.tree().clone(),
             sessions.clone(),
             crate::authz::unreachable_authz(),
+            false,
         );
         let peer = ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000)));
         let call = |method: &str, path: String| {
@@ -483,5 +578,86 @@ breaker open (dependency failing; calls fail fast): nats
             status(app.oneshot(close("nope".into())).await.unwrap()),
             StatusCode::BAD_REQUEST
         );
+    }
+
+    /// Never turns; killing it is the test.
+    struct Idle;
+
+    impl kizuna_kernel::LongLived for Idle {
+        async fn step(&mut self) -> kizuna_kernel::Pace {
+            kizuna_kernel::Pace::After(Duration::from_secs(3600))
+        }
+    }
+
+    #[tokio::test]
+    async fn chaos_routes_exist_only_when_asked_for_and_kill_what_they_name() {
+        let kernel = kizuna_kernel::Kernel::start();
+        kernel
+            .supervise(kizuna_kernel::TaskSpec::new("test.idle"), || Idle)
+            .await;
+        let sessions = Sessions::default();
+        let (registered, mut signals) =
+            sessions.register("203.0.113.9".parse().unwrap(), "0.1.0", "macos", None);
+        let peer = ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 50_000)));
+        let post = |path: String| {
+            Request::post(path)
+                .extension(peer)
+                .body(Body::empty())
+                .unwrap()
+        };
+        let app = |chaos| {
+            router(
+                kernel.tree().clone(),
+                sessions.clone(),
+                crate::authz::unreachable_authz(),
+                chaos,
+            )
+        };
+        let id = registered.id().to_string();
+        let status = |r: axum::response::Response| r.status();
+
+        // Off (the default): the routes aren't there.
+        for path in [
+            "/opsz/tasks/test.idle/kill".to_owned(),
+            format!("/opsz/sessions/{id}/kill"),
+        ] {
+            assert_eq!(
+                status(app(false).oneshot(post(path)).await.unwrap()),
+                StatusCode::NOT_FOUND
+            );
+        }
+        assert!(signals.closed.try_recv().is_err(), "nothing happened");
+
+        // On: each kills what it names, once.
+        let kill_task = |name: &str| post(format!("/opsz/tasks/{name}/kill"));
+        while kernel.tree().snapshot().tasks[0].state != TaskState::Running {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!(
+            status(app(true).oneshot(kill_task("test.idle")).await.unwrap()),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            status(app(true).oneshot(kill_task("test.nobody")).await.unwrap()),
+            StatusCode::NOT_FOUND
+        );
+        let kill_session = |id: &str| post(format!("/opsz/sessions/{id}/kill"));
+        assert_eq!(
+            status(app(true).oneshot(kill_session(&id)).await.unwrap()),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            signals.closed.try_recv(),
+            Ok(crate::gateway::registry::Ending::Drop)
+        );
+        assert_eq!(
+            status(app(true).oneshot(kill_session(&id)).await.unwrap()),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            status(app(true).oneshot(kill_session("nope")).await.unwrap()),
+            StatusCode::BAD_REQUEST
+        );
+        kernel.shutdown().run().await;
     }
 }

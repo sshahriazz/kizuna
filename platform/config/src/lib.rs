@@ -205,6 +205,10 @@ pub struct ServerConfig {
     /// a loopback address, so only someone on the machine (or in the
     /// container) can reach it.
     pub admin_listen: std::net::SocketAddr,
+    /// Chaos tooling (slice 2.6, `tools/chaos`): the admin listener also
+    /// kills a task or drops a session on purpose. For dev and staging
+    /// only; refused when the environment is `prod`.
+    pub chaos: bool,
 }
 
 /// Where the operators' listener binds unless `[server] admin_listen` says otherwise.
@@ -540,6 +544,8 @@ struct RawServer {
     listen: String,
     #[serde(default = "default_admin_listen")]
     admin_listen: String,
+    #[serde(default)]
+    chaos: bool,
 }
 
 fn default_admin_listen() -> String {
@@ -1023,6 +1029,7 @@ impl Config {
             server: ServerConfig {
                 listen: raw.server.listen,
                 admin_listen,
+                chaos: raw.server.chaos,
             },
             postgres: PostgresConfig {
                 url: raw.postgres.url,
@@ -1114,6 +1121,17 @@ impl Config {
 
     /// Prod-mode guards: every violation at once, so one boot attempt shows them all.
     fn checked(self) -> Result<Self> {
+        // Whatever the mode: chaos tooling never runs where real people are.
+        if self.server.chaos
+            && ["prod", "production"]
+                .iter()
+                .any(|p| self.deployment.environment.eq_ignore_ascii_case(p))
+        {
+            bail!(
+                "[server] chaos = true in the {} environment: chaos tooling (killing tasks, dropping sessions) is for dev and staging only",
+                self.deployment.environment
+            );
+        }
         if self.deployment.mode != DeploymentMode::Prod {
             return Ok(self);
         }
@@ -1529,6 +1547,26 @@ mod tests {
         assert_eq!(with("[::1]:9401").unwrap().server.admin_listen.port(), 9401);
         for refused in ["0.0.0.0:7401", "10.0.0.5:7401", "localhost:7401"] {
             assert!(with(refused).is_err(), "{refused} must be refused");
+        }
+    }
+
+    #[test]
+    fn chaos_tooling_is_off_by_default_and_never_in_prod() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert!(!c.server.chaos, "off unless asked for");
+        let with = |environment: &str| {
+            let text = SAMPLE.replacen("[server]\n", "[server]\nchaos = true\n", 1);
+            assert_ne!(text, SAMPLE, "the sample has a [server] section");
+            Config::from_str_with(
+                &format!("{text}\n[deployment]\nenvironment = \"{environment}\"\n"),
+                &secrets(),
+            )
+        };
+        assert!(with("dev").unwrap().server.chaos);
+        assert!(with("staging").unwrap().server.chaos);
+        for refused in ["prod", "production"] {
+            let err = with(refused).unwrap_err().to_string();
+            assert!(err.contains("chaos"), "{refused}: {err}");
         }
     }
 

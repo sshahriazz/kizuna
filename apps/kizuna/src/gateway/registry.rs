@@ -46,9 +46,19 @@ pub struct Caller {
 }
 
 /// What a session task listens to.
+/// How a session is ended from outside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    /// Closed properly (close code 1012): the app reconnects.
+    Close,
+    /// Dropped with no close frame, as a crashed session task would leave
+    /// it (chaos tooling, slice 2.6; never in prod).
+    Drop,
+}
+
 pub struct Signals {
-    /// An operator closed it.
-    pub closed: oneshot::Receiver<()>,
+    /// An operator closed it, or (chaos tooling) killed it.
+    pub closed: oneshot::Receiver<Ending>,
     /// Its sign-in ended (revoked, signed out, account turned off).
     pub signed_out: oneshot::Receiver<SignedOutReason>,
     pub events: mpsc::Receiver<Push>,
@@ -87,7 +97,7 @@ struct Entry {
     caller: Option<Caller>,
     opened_unix_ms: u64,
     opened: Instant,
-    close: Option<oneshot::Sender<()>>,
+    close: Option<oneshot::Sender<Ending>>,
     signed_out: Option<oneshot::Sender<SignedOutReason>>,
     events: mpsc::Sender<Push>,
     /// The channels it hears messages of (slice 6.1; at most
@@ -101,7 +111,7 @@ impl Entry {
         if self.events.try_send(push.clone()).is_err()
             && let Some(close) = self.close.take()
         {
-            let _ = close.send(());
+            let _ = close.send(Ending::Close);
             metrics::rate_limited("event_queue");
         }
     }
@@ -330,12 +340,22 @@ impl Sessions {
     /// Asks session `id` to close (the client reconnects); false if there
     /// is no such session or it is already closing.
     pub fn close(&self, id: Uuid) -> bool {
+        self.end(id, Ending::Close)
+    }
+
+    /// Drops session `id` without closing it (chaos tooling): the app sees
+    /// the connection vanish, as if the session task had crashed.
+    pub fn kill(&self, id: Uuid) -> bool {
+        self.end(id, Ending::Drop)
+    }
+
+    fn end(&self, id: Uuid, how: Ending) -> bool {
         let close = self
             .table()
             .sessions
             .get_mut(&id)
             .and_then(|e| e.close.take());
-        close.is_some_and(|c| c.send(()).is_ok())
+        close.is_some_and(|c| c.send(how).is_ok())
     }
 }
 

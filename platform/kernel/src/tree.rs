@@ -132,6 +132,19 @@ impl Tree {
         lock(&self.inner).tasks.clone()
     }
 
+    /// Kills the running task `name` on purpose (chaos tooling, slice 2.6):
+    /// it fails at once, as if it had panicked, and its supervisor restarts
+    /// it with the usual backoff, counting the failure towards its restart
+    /// limit. `false`: no such task, or it isn't running.
+    pub fn kill(&self, name: &str) -> bool {
+        let entry = lock(&self.inner)
+            .tasks
+            .iter()
+            .find(|t| t.name() == name)
+            .cloned();
+        entry.is_some_and(|t| t.kill())
+    }
+
     /// Registers a reader; it is dropped once it returns `None` (its owner is gone).
     pub(crate) fn queue(&self, read: impl Fn() -> Option<QueueInfo> + Send + Sync + 'static) {
         lock(&self.inner).queues.push(Box::new(read));
@@ -176,6 +189,8 @@ pub(crate) struct TaskEntry {
     inner: Arc<Mutex<TaskRecord>>,
     /// Set when the running instance has stopped normally (shutdown).
     finished: tokio::sync::watch::Sender<bool>,
+    /// Wakes the running instance early when it is killed on purpose.
+    wake: Arc<tokio::sync::Notify>,
 }
 
 struct TaskRecord {
@@ -187,6 +202,8 @@ struct TaskRecord {
     /// When it failed, recently: sets the backoff.
     recent_failures: VecDeque<Instant>,
     actor: Option<kameo::actor::ActorId>,
+    /// Killed on purpose: the running instance fails at its next turn.
+    killed: bool,
 }
 
 impl TaskEntry {
@@ -200,8 +217,10 @@ impl TaskEntry {
                 last_failure: None,
                 recent_failures: VecDeque::new(),
                 actor: None,
+                killed: false,
             })),
             finished: tokio::sync::watch::Sender::new(false),
+            wake: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -272,6 +291,29 @@ impl TaskEntry {
 
     pub(crate) fn is(&self, actor: kameo::actor::ActorId) -> bool {
         lock(&self.inner).actor == Some(actor)
+    }
+
+    /// Marks the running instance killed and wakes it; `false` unless it is
+    /// running.
+    fn kill(&self) -> bool {
+        let mut r = lock(&self.inner);
+        if r.state != TaskState::Running {
+            return false;
+        }
+        r.killed = true;
+        drop(r);
+        self.wake.notify_one();
+        true
+    }
+
+    /// Whether it was killed (and forgets it): the instance then fails.
+    pub(crate) fn take_killed(&self) -> bool {
+        std::mem::take(&mut lock(&self.inner).killed)
+    }
+
+    /// Resolves when the instance is killed (its next turn comes early).
+    pub(crate) async fn woken(&self) {
+        self.wake.notified().await;
     }
 
     pub(crate) fn state(&self) -> TaskState {

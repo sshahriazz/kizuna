@@ -41,7 +41,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 |---|---|---|
 | ✅ | 0.a | Field-by-field audit: every field and behaviour of the mock data (`client/core/src/mock.rs`, `features/*/src/model.rs`) against the catalog |
 | ✅ | 0.b | Add every gap the audit finds to the catalog, the ledger and ROADMAP, each in its owning module and slice (2026-12-06: 17 gaps and the hydration and count gaps folded in; 5.2 gets minimal channel access, 8.3 gets mute) |
-| ⬜ | 0.c | Owner decision: the sample's "Delete channel" says it deletes for good, but the plan archives. Delete for real, or change the words to archive? |
+| ✅ | 0.c | Owner decision (2026-12-06): channels are archived, never deleted; the sample's "Delete channel" now says "Archive channel" |
 
 ## 1. Close Milestone A (server side done; checks left)
 
@@ -56,8 +56,8 @@ This file is the checklist. It gives the order and status of the server work. Th
 
 | Status | Slice | The server gains | Sample parts it feeds |
 |---|---|---|---|
-| ⬜ | 2.6 | Chaos tooling: Toxiproxy between client and server, scripted cuts | (the 2.4 test needs it) |
-| ⬜ | 2.4 | Resume (replay buffer, resume token) and one-round-trip resync (`channel_events`, deltas for changed channels only, heads in the heartbeat, slow client → resync) | "Resumed" / "Resynced", nothing lost after a blip |
+| ✅ | 2.6 | Chaos tooling: `tools/chaos` (`just chaos`, nightly **Chaos** workflow): Postgres and SpiceDB outages, every task killed, sessions dropped, a 5 s network cut and latency through Toxiproxy, all under `loadgen soak` (reconnects, catches up, resends under the same keys). Kill switches only with `[server] chaos = true`, refused in prod. Found and fixed: a command waiting on Postgres held up its session's events, so the session was closed as too slow | (the 2.4 test needs it) |
+| ⬜ | 2.4 | Resume (replay buffer, resume token) and one-round-trip resync (`channel_events`, deltas for changed channels only, heads in the heartbeat, slow client → resync). **Mind (found by 2.6):** two sends to one channel can be *published* out of seq order (each delivers after its own commit), so a seq one above the cursor is not guaranteed to come first: gap detection waits for the heartbeat's head, or the slice makes publishing per channel follow seq | "Resumed" / "Resynced", nothing lost after a blip |
 | ⬜ | 7.2 | Replies: `reply_to` on messages | Reply quote, reply mode |
 | ⬜ | 7.4 | Mentions (people), member search for the picker | Mention highlight, `@` picker |
 | ⬜ | 8.3 | Read state: read markers, unread and mention counts, `@everyone` / `@role` counted on read; channel mute | Unread dots and badges, "New messages" divider |

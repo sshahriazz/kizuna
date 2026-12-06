@@ -104,6 +104,24 @@ enum OpsCommand {
         #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
         admin: SocketAddr,
     },
+    /// Chaos tooling (dev and staging, `[server] chaos = true`): fail a
+    /// long-lived task as a panic would; its supervisor restarts it. Exit 1
+    /// if no such task is running.
+    KillTask {
+        /// The task's name (from `kizuna ops tree`).
+        name: String,
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+    },
+    /// Chaos tooling (dev and staging, `[server] chaos = true`): drop one
+    /// session with no close frame, as a crash would. Exit 1 if there is no
+    /// such session.
+    KillSession {
+        /// The session id (from `kizuna ops sessions`).
+        id: String,
+        #[arg(long, env = "KIZUNA__SERVER__ADMIN_LISTEN", default_value = kizuna_config::DEFAULT_ADMIN_LISTEN)]
+        admin: SocketAddr,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -196,6 +214,12 @@ fn main() -> ExitCode {
                             ops::print_sessions(admin, json).await
                         }
                         OpsCommand::CloseSession { id, admin } => ops::close(admin, &id).await,
+                        OpsCommand::KillTask { name, admin } => {
+                            ops::chaos(admin, ops::Chaos::Task(&name)).await
+                        }
+                        OpsCommand::KillSession { id, admin } => {
+                            ops::chaos(admin, ops::Chaos::Session(&id)).await
+                        }
                     }
                 })
             }),
@@ -679,6 +703,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
                 kernel.tree().clone(),
                 gateway.sessions().clone(),
                 authz::Authz { access, facts },
+                config.server.chaos,
             )
             .into_make_service_with_connect_info::<SocketAddr>(),
         )

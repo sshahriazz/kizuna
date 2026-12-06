@@ -1612,6 +1612,132 @@ mod tests {
             node.stop().await;
         }
 
+        /// Slice 2.6's chaos suite found it: a command waiting on the
+        /// database (here a send queued behind a locked channel head, as in
+        /// a Postgres restart) must not hold up the session's events, or the
+        /// session falls behind and is closed. Events go out meanwhile; the
+        /// next command waits its turn; the reply comes when the wait ends.
+        #[tokio::test]
+        async fn events_keep_coming_while_a_command_waits() {
+            use kizuna_contract_directory::{self as directory, Message as _};
+            use kizuna_contract_messaging as messaging;
+            let Some(node) = DbNode::start_for_messages().await else {
+                return;
+            };
+            let ada = node.sign_in_admin("ada", "Ada's Mac").await;
+            let (mut waiting, _) = node.open_as(&ada.token).await;
+            let (mut other, _) = node.open_as(&ada.token).await;
+            send(
+                &mut other,
+                &identity_command(
+                    1,
+                    directory::CREATE_WORKSPACE,
+                    directory::CreateWorkspace {
+                        name: "Studio".into(),
+                        kind: directory::Kind::Team.into(),
+                    }
+                    .encode_to_vec(),
+                ),
+            )
+            .await;
+            let Some(reply::Result::Ok(any)) = next_reply(&mut other).await.result else {
+                panic!("the workspace")
+            };
+            let made = directory::Workspace::decode(any.value.as_slice()).unwrap();
+            let general = made.default_channel.as_ref().unwrap().id.clone();
+            let random: uuid::Uuid = sqlx::query_scalar(
+                "SELECT id FROM conversation.channels WHERE workspace_id = $1 AND name = 'random'",
+            )
+            .bind(uuid::Uuid::from_slice(&made.id).unwrap())
+            .fetch_one(&node.pool)
+            .await
+            .unwrap();
+            node.relay_all().await;
+            let say = |req_id: u64, channel: Vec<u8>, text: &str| {
+                identity_command(
+                    req_id,
+                    messaging::SEND_MESSAGE,
+                    messaging::SendMessage {
+                        channel_id: channel,
+                        body: Some(messaging::Body { text: text.into() }),
+                    }
+                    .encode_to_vec(),
+                )
+            };
+            // #general has a head to lock once it has a message.
+            send(&mut other, &say(2, general.clone(), "first")).await;
+            assert!(matches!(
+                next_reply(&mut other).await.result,
+                Some(reply::Result::Ok(_))
+            ));
+            for ws in [&mut waiting, &mut other] {
+                assert_eq!(
+                    next_event(ws).await.r#type,
+                    messaging::CHANNEL_HEAD_ADVANCED
+                );
+            }
+
+            // The head is held: `waiting`'s send queues behind it.
+            let mut hold = node.pool.begin().await.unwrap();
+            sqlx::query("SELECT 1 FROM messaging.channel_heads WHERE channel_id = $1 FOR UPDATE")
+                .bind(uuid::Uuid::from_slice(&general).unwrap())
+                .execute(&mut *hold)
+                .await
+                .unwrap();
+            send(&mut waiting, &say(3, general.clone(), "stuck")).await;
+            send(&mut waiting, &command(4, "gateway.ping")).await;
+            let mut queued = false;
+            for _ in 0..500 {
+                let n: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM pg_stat_activity
+                     WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                )
+                .fetch_one(&node.pool)
+                .await
+                .unwrap();
+                if n > 0 {
+                    queued = true;
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert!(queued, "the send waits on the lock");
+
+            // Meanwhile #random moves on: the waiting session hears it
+            // before any reply (its ping waits its turn).
+            send(&mut other, &say(5, random.as_bytes().to_vec(), "meanwhile")).await;
+            assert!(matches!(
+                next_reply(&mut other).await.result,
+                Some(reply::Result::Ok(_))
+            ));
+            let heard = next_event(&mut waiting).await;
+            assert_eq!(heard.r#type, messaging::CHANNEL_HEAD_ADVANCED);
+            let head = messaging::ChannelHeadAdvanced::decode(heard.payload.as_slice()).unwrap();
+            assert_eq!(head.channel_id, random.as_bytes().to_vec());
+
+            // The lock goes: the send is answered, then its head, then the
+            // ping; nothing was closed.
+            hold.rollback().await.unwrap();
+            let answered = next_reply(&mut waiting).await;
+            assert_eq!(answered.req_id, 3);
+            let Some(reply::Result::Ok(any)) = answered.result else {
+                panic!("sent")
+            };
+            assert_eq!(
+                messaging::MessageSent::decode(any.value.as_slice())
+                    .unwrap()
+                    .seq,
+                2
+            );
+            assert_eq!(
+                next_event(&mut waiting).await.r#type,
+                messaging::CHANNEL_HEAD_ADVANCED
+            );
+            assert_eq!(next_reply(&mut waiting).await.req_id, 4);
+            assert_eq!(node.gateway.sessions().len(), 2);
+            node.stop().await;
+        }
+
         /// Slice 6.3 on the wire: a command sent again with its key is
         /// answered as the first time and does nothing again: a workspace
         /// (the other devices hear of it once), a message whose reply was
@@ -2266,6 +2392,23 @@ mod tests {
             let id = uuid::Uuid::from_slice(&w.session_id).unwrap();
             assert!(node.gateway.sessions().close(id));
             assert_eq!(rest(&mut ws).await.1, Some(CloseCode::Restart));
+        }
+
+        /// Chaos tooling (slice 2.6): a killed session vanishes with no
+        /// close frame, as a crashed session task would leave it, and
+        /// leaves the registry; the others are untouched.
+        #[tokio::test]
+        async fn a_killed_session_vanishes_without_a_close_frame() {
+            let node = serve("0.1.0").await;
+            let (mut ws, w) = open(&node.url).await;
+            let (mut other, _) = open(&node.url).await;
+            let id = uuid::Uuid::from_slice(&w.session_id).unwrap();
+            assert!(node.gateway.sessions().kill(id));
+            assert!(!node.gateway.sessions().kill(id), "only once");
+            assert_eq!(rest(&mut ws).await.1, None, "no close frame");
+            eventually("the session leaves", || node.gateway.sessions().len() == 1).await;
+            send(&mut other, &command(1, "gateway.ping")).await;
+            assert!(next_reply(&mut other).await.result.is_some());
         }
 
         #[tokio::test]

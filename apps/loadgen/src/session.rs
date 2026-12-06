@@ -3,9 +3,13 @@
 //! `messaging.subscribe_channels` (retried while the server's permissions
 //! catch up with a fresh seed), heartbeats at the interval the server asked
 //! for, and `messaging.send_message` whenever the run says so. Everything
-//! heard is noted for the verdict ([`crate::ledger`]).
+//! heard is noted for the verdict ([`crate::ledger`]) by [`Live`].
+//!
+//! The pieces here (opening, a request, serving an open connection) are
+//! shared with `soak`'s sessions, which come back when the connection
+//! goes ([`crate::soak`]).
 
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -13,8 +17,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result, anyhow, bail};
 use futures_util::{SinkExt as _, StreamExt as _};
 use kizuna_contract_envelope::{
-    Body, Command, Control, Device, ErrorCode, Frame, Heartbeat, Hello, Reply, decode, encode,
-    frame, v1::control, v1::reply,
+    Body, Command, Control, Device, Frame, Heartbeat, Hello, Reply, decode, encode, frame,
+    v1::control, v1::reply,
 };
 use kizuna_contract_messaging::{self as messaging, Message as _};
 use tokio::net::TcpStream;
@@ -24,9 +28,10 @@ use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
 use crate::ledger::{Entry, Receipts};
+use crate::live::{Live, Next};
 use crate::shared::Shared;
 
-type Socket = WebSocketStream<TcpStream>;
+pub type Socket = WebSocketStream<TcpStream>;
 
 /// How long one request (hello, subscribe) may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -78,6 +83,76 @@ pub struct Outcome {
     pub unanswered: u64,
 }
 
+/// The run's side of a session: what to send, and when to stop. Sends
+/// that come while the session is away (`soak`) wait in `queued`.
+pub struct Inbox {
+    pub commands: mpsc::Receiver<Cmd>,
+    /// False once the run has nothing more to send.
+    pub listening: bool,
+    pub stop: watch::Receiver<bool>,
+    pub queued: VecDeque<Cmd>,
+}
+
+impl Inbox {
+    #[must_use]
+    pub fn new(commands: mpsc::Receiver<Cmd>, stop: watch::Receiver<bool>) -> Self {
+        Self {
+            commands,
+            listening: true,
+            stop,
+            queued: VecDeque::new(),
+        }
+    }
+
+    /// Whether the run asked to stop.
+    #[must_use]
+    pub fn stopping(&self) -> bool {
+        *self.stop.borrow()
+    }
+
+    /// Runs `work`, queueing sends meanwhile; `None` if the run stops first.
+    pub async fn during<T>(&mut self, work: impl Future<Output = T>) -> Option<T> {
+        if self.stopping() {
+            return None;
+        }
+        tokio::pin!(work);
+        loop {
+            tokio::select! {
+                done = &mut work => return Some(done),
+                changed = self.stop.changed() => {
+                    if changed.is_err() || *self.stop.borrow() {
+                        return None;
+                    }
+                }
+                cmd = self.commands.recv(), if self.listening => match cmd {
+                    Some(cmd) => self.queued.push_back(cmd),
+                    None => self.listening = false,
+                },
+            }
+        }
+    }
+}
+
+/// Why a connection ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ended {
+    /// The run asked it to.
+    Stopped,
+    /// It was lost before the end: closed, reset, broken, silent, or the
+    /// server said to go (`told`).
+    Lost {
+        why: String,
+        told: Option<control::Action>,
+    },
+}
+
+fn lost(why: impl Into<String>) -> Ended {
+    Ended::Lost {
+        why: why.into(),
+        told: None,
+    }
+}
+
 /// Runs one session until `stop` turns true (or the connection goes).
 pub async fn run(
     plan: Plan,
@@ -85,210 +160,139 @@ pub async fn run(
     shared: Arc<Shared>,
     subscribe_for: Duration,
     ready: mpsc::UnboundedSender<Ready>,
-    mut commands: mpsc::Receiver<Cmd>,
-    mut stop: watch::Receiver<bool>,
+    commands: mpsc::Receiver<Cmd>,
+    stop: watch::Receiver<bool>,
 ) -> Outcome {
     let index = plan.index;
-    let (mut ws, heartbeat) = match open(&plan, &target, &shared, subscribe_for).await {
-        Ok(open) => open,
-        Err(e) => {
-            shared.counters.failed.fetch_add(1, Ordering::Relaxed);
-            let _ = ready.send(Ready::Failed {
-                index,
-                why: format!("{e:#}"),
-            });
-            return Outcome::default();
-        }
-    };
+    let (mut ws, heartbeat) =
+        match open(&plan, &target, &shared, subscribe_for, &mut |_| Ok(())).await {
+            Ok(open) => open,
+            Err(e) => {
+                shared.counters.failed.fetch_add(1, Ordering::Relaxed);
+                let _ = ready.send(Ready::Failed {
+                    index,
+                    why: format!("{e:#}"),
+                });
+                return Outcome::default();
+            }
+        };
     shared.counters.subscribed.fetch_add(1, Ordering::Relaxed);
     let _ = ready.send(Ready::Subscribed { index });
-
-    let mut live = Live::new(&plan, &shared);
-    let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
-    let beat = encode(&frame(Body::Heartbeat(Heartbeat::default())));
-    let mut next_req = 1_000_u64;
-    let mut listening = true;
-    loop {
-        tokio::select! {
-            changed = stop.changed() => {
-                if changed.is_err() || *stop.borrow() {
-                    let _ = ws.close(None).await;
-                    break;
-                }
-            }
-            cmd = commands.recv(), if listening => match cmd {
-                Some(Cmd::Send { message, channel, subscribers }) => {
-                    next_req += 1;
-                    let Some(&id) = live.ids.get(&channel) else { continue };
-                    let payload = messaging::SendMessage {
-                        channel_id: id.as_bytes().to_vec(),
-                        body: Some(messaging::Body { text: shared.body(message) }),
-                    };
-                    let bytes = command(next_req, messaging::SEND_MESSAGE, payload.encode_to_vec());
-                    live.pending.insert(next_req, (message, channel, Instant::now()));
-                    shared.sending(message, subscribers);
-                    if ws.send(Message::Binary(bytes.into())).await.is_err() {
-                        shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
-                        break;
-                    }
-                }
-                None => listening = false,
-            },
-            _ = tick.tick() => {
-                if ws.send(Message::Binary(beat.clone().into())).await.is_err() {
-                    shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
-                    break;
-                }
-            }
-            incoming = ws.next() => {
-                let going = match incoming {
-                    Some(Ok(Message::Binary(bytes))) => match decode(&bytes) {
-                        Ok(f) => live.frame(f),
-                        Err(_) => false,
-                    },
-                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => true,
-                    Some(Ok(_)) => false,
-                };
-                if going {
-                    if !*stop.borrow() {
-                        shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
-                    }
-                    break;
-                }
-            }
-        }
-    }
+    let mut live = Live::new(&plan, &shared, false);
+    let mut inbox = Inbox::new(commands, stop);
+    serve(&mut ws, heartbeat, &mut live, &mut inbox, None).await;
     live.finish()
 }
 
-/// What a live session keeps.
-struct Live<'a> {
-    index: usize,
-    shared: &'a Shared,
-    /// Channel id → the run's channel number, and back.
-    numbers: HashMap<Uuid, usize>,
-    ids: HashMap<usize, Uuid>,
-    heard: HashMap<usize, Vec<Entry>>,
-    /// Sends awaiting their reply: req_id → (message, channel, when).
-    pending: HashMap<u64, (u64, usize, Instant)>,
-    acknowledged: Vec<(usize, Entry)>,
-}
-
-impl<'a> Live<'a> {
-    fn new(plan: &Plan, shared: &'a Shared) -> Self {
-        Self {
-            index: plan.index,
-            shared,
-            numbers: plan.channels.iter().map(|(n, id)| (*id, *n)).collect(),
-            ids: plan.channels.iter().copied().collect(),
-            heard: HashMap::new(),
-            pending: HashMap::new(),
-            acknowledged: Vec::new(),
+/// Serves an open, subscribed connection: sends what the run asks (those
+/// queued while away first), retries refused sends when due, heartbeats,
+/// and hands what it hears to `live`, until the run stops or the
+/// connection is lost (counted `dropped`). `silence`: how long nothing may
+/// come from the server before the connection counts as lost (the server
+/// heartbeats every interval); `None` waits for the socket to say so.
+pub async fn serve(
+    ws: &mut Socket,
+    heartbeat: Duration,
+    live: &mut Live<'_>,
+    inbox: &mut Inbox,
+    silence: Option<Duration>,
+) -> Ended {
+    let dropped = |live: &Live<'_>, why: &str| {
+        live.shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
+        lost(why)
+    };
+    while let Some(Cmd::Send {
+        message,
+        channel,
+        subscribers,
+    }) = inbox.queued.pop_front()
+    {
+        let Some(bytes) = live.send(message, channel, subscribers) else {
+            continue;
+        };
+        if ws.send(Message::Binary(bytes.into())).await.is_err() {
+            return dropped(live, "sending failed");
         }
     }
-
-    /// Handles a frame; true when the session must end.
-    fn frame(&mut self, f: Frame) -> bool {
-        match f.body {
-            Some(Body::Event(event)) => {
-                if event.r#type == messaging::MESSAGE_POSTED {
-                    self.posted(&event.payload);
-                } else if event.r#type == messaging::CHANNEL_HEAD_ADVANCED {
-                    self.shared.counters.heads.fetch_add(1, Ordering::Relaxed);
+    let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
+    let beat = encode(&frame(Body::Heartbeat(Heartbeat::default())));
+    let mut last_heard = Instant::now();
+    loop {
+        let due = live.next_due();
+        let wake = tokio::time::Instant::from_std(due.unwrap_or_else(Instant::now));
+        tokio::select! {
+            changed = inbox.stop.changed() => {
+                if changed.is_err() || *inbox.stop.borrow() {
+                    let _ = ws.close(None).await;
+                    return Ended::Stopped;
                 }
-                false
             }
-            Some(Body::Reply(r)) => {
-                self.replied(r);
-                false
-            }
-            Some(Body::Control(Control {
-                action: Some(action),
-            })) => !matches!(action, control::Action::RateLimited(_)),
-            _ => false,
-        }
-    }
-
-    fn posted(&mut self, payload: &[u8]) {
-        let Some(m) = messaging::MessagePosted::decode(payload)
-            .ok()
-            .and_then(|p| p.message)
-        else {
-            return;
-        };
-        let Some(n) = m
-            .body
-            .as_ref()
-            .and_then(|b| self.shared.message_of(&b.text))
-        else {
-            return;
-        };
-        let Some(&channel) = Uuid::from_slice(&m.channel_id)
-            .ok()
-            .and_then(|id| self.numbers.get(&id))
-        else {
-            return;
-        };
-        self.shared.heard(self.index, n);
-        self.heard.entry(channel).or_default().push(Entry {
-            seq: m.seq,
-            message: n,
-        });
-    }
-
-    fn replied(&mut self, r: Reply) {
-        let Some((message, channel, sent)) = self.pending.remove(&r.req_id) else {
-            return;
-        };
-        match r.result {
-            Some(reply::Result::Ok(any)) => {
-                match messaging::MessageSent::decode(any.value.as_slice()) {
-                    Ok(ok) => {
-                        self.shared.ack.record(self.index, sent.elapsed());
-                        self.shared
-                            .counters
-                            .acknowledged
-                            .fetch_add(1, Ordering::Relaxed);
-                        self.acknowledged.push((
-                            channel,
-                            Entry {
-                                seq: ok.seq,
-                                message,
-                            },
-                        ));
+            cmd = inbox.commands.recv(), if inbox.listening => match cmd {
+                Some(Cmd::Send { message, channel, subscribers }) => {
+                    let Some(bytes) = live.send(message, channel, subscribers) else { continue };
+                    if ws.send(Message::Binary(bytes.into())).await.is_err() {
+                        return dropped(live, "sending failed");
                     }
-                    Err(_) => self.shared.refused("MALFORMED_REPLY"),
+                }
+                None => inbox.listening = false,
+            },
+            () = tokio::time::sleep_until(wake), if due.is_some() => {
+                for bytes in live.due(Instant::now()) {
+                    if ws.send(Message::Binary(bytes.into())).await.is_err() {
+                        return dropped(live, "sending failed");
+                    }
                 }
             }
-            Some(reply::Result::Error(e)) => {
-                let code = ErrorCode::try_from(e.code).unwrap_or(ErrorCode::Unspecified);
-                self.shared.refused(code.as_str_name());
+            _ = tick.tick() => {
+                if silence.is_some_and(|s| last_heard.elapsed() > s) {
+                    return dropped(live, "heartbeat silence");
+                }
+                if ws.send(Message::Binary(beat.clone().into())).await.is_err() {
+                    return dropped(live, "heartbeat failed");
+                }
             }
-            None => self.shared.refused("EMPTY_REPLY"),
-        }
-    }
-
-    fn finish(self) -> Outcome {
-        Outcome {
-            receipts: self
-                .ids
-                .keys()
-                .map(|&channel| Receipts {
-                    channel,
-                    entries: self.heard.get(&channel).cloned().unwrap_or_default(),
-                })
-                .collect(),
-            acknowledged: self.acknowledged,
-            unanswered: self.pending.len() as u64,
+            incoming = ws.next() => {
+                last_heard = Instant::now();
+                let going = match incoming {
+                    Some(Ok(Message::Binary(bytes))) => match decode(&bytes) {
+                        Ok(f) => match live.frame(f) {
+                            Next::Carry => None,
+                            Next::Go(action) => Some(Ended::Lost {
+                                why: format!("told to go: {action:?}"),
+                                told: Some(action),
+                            }),
+                        },
+                        Err(_) => None,
+                    },
+                    Some(Ok(Message::Close(c))) => Some(lost(format!("closed: {c:?}"))),
+                    Some(Err(e)) => Some(lost(format!("{e}"))),
+                    None => Some(lost("the connection ended")),
+                    Some(Ok(_)) => None,
+                };
+                if let Some(ended) = going {
+                    if inbox.stopping() {
+                        return Ended::Stopped;
+                    }
+                    live.shared.counters.dropped.fetch_add(1, Ordering::Relaxed);
+                    return ended;
+                }
+            }
         }
     }
 }
 
-/// A command frame's bytes.
-fn command(req_id: u64, kind: &str, payload: Vec<u8>) -> Vec<u8> {
+/// A command frame's bytes, under a random idempotency key.
+#[must_use]
+pub fn command(req_id: u64, kind: &str, payload: Vec<u8>) -> Vec<u8> {
+    keyed(req_id, kind, payload, fastrand_key())
+}
+
+/// A command frame's bytes, under idempotency key `key`.
+#[must_use]
+pub fn keyed(req_id: u64, kind: &str, payload: Vec<u8>, key: Vec<u8>) -> Vec<u8> {
     encode(&frame(Body::Command(Command {
         req_id,
-        idempotency_key: fastrand_key(),
+        idempotency_key: key,
         r#type: kind.to_owned(),
         payload,
         ..Command::default()
@@ -300,13 +304,40 @@ fn fastrand_key() -> Vec<u8> {
     (0..16).map(|_| fastrand::u8(..)).collect()
 }
 
+/// The server wouldn't take the hello.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Refused {
+    /// It answered with a control (`SignedOut`, `UpdateRequired`, or
+    /// `Reconnect` when it can't check the token now).
+    Told(Control),
+    /// It took the hello, but not the session token.
+    SignedOut,
+    /// Later, while a request waited: it told the session to go.
+    Gone(control::Action),
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Told(c) => write!(f, "refused at hello: {c:?}"),
+            Self::SignedOut => f.write_str("the server didn't take the session token (signed out)"),
+            Self::Gone(a) => write!(f, "told to go: {a:?}"),
+        }
+    }
+}
+
+impl std::error::Error for Refused {}
+
 /// Connects, says hello and subscribes; returns the socket and the
 /// heartbeat interval.
-async fn open(
+/// Frames other than the reply waited for go to `other` (`soak` hands them
+/// to the session: events may come once a channel is subscribed).
+pub async fn open(
     plan: &Plan,
     target: &Target,
     shared: &Shared,
     subscribe_for: Duration,
+    other: &mut (dyn FnMut(Frame) -> Result<()> + Send),
 ) -> Result<(Socket, Duration)> {
     let tcp = TcpStream::connect(&target.addr)
         .await
@@ -329,12 +360,12 @@ async fn open(
     let welcome = loop {
         match next_frame(&mut ws).await?.body {
             Some(Body::Welcome(w)) => break w,
-            Some(Body::Control(c)) => bail!("refused at hello: {c:?}"),
+            Some(Body::Control(c)) => return Err(Refused::Told(c).into()),
             _ => {}
         }
     };
     if welcome.principal_id.is_empty() {
-        bail!("the server didn't take the session token (signed out)");
+        return Err(Refused::SignedOut.into());
     }
     shared.counters.connected.fetch_add(1, Ordering::Relaxed);
     let heartbeat = Duration::from_millis(welcome.heartbeat_interval_ms.max(1_000).into());
@@ -358,6 +389,7 @@ async fn open(
             &mut ws,
             req_id,
             command(req_id, messaging::SUBSCRIBE_CHANNELS, payload),
+            other,
         )
         .await?;
         let wait = match reply.result {
@@ -383,14 +415,19 @@ async fn open(
 }
 
 /// Sends `bytes` (a command numbered `req_id`) and waits for its reply,
-/// skipping anything else.
-async fn request(ws: &mut Socket, req_id: u64, bytes: Vec<u8>) -> Result<Reply> {
+/// handing anything else to `other`.
+pub async fn request(
+    ws: &mut Socket,
+    req_id: u64,
+    bytes: Vec<u8>,
+    other: &mut (dyn FnMut(Frame) -> Result<()> + Send),
+) -> Result<Reply> {
     ws.send(Message::Binary(bytes.into())).await?;
     loop {
-        if let Some(Body::Reply(r)) = next_frame(ws).await?.body
-            && r.req_id == req_id
-        {
-            return Ok(r);
+        let f = next_frame(ws).await?;
+        match f.body {
+            Some(Body::Reply(r)) if r.req_id == req_id => return Ok(r),
+            _ => other(f)?,
         }
     }
 }

@@ -261,6 +261,9 @@ impl<T: LongLived> Message<Turn> for Worker<T> {
     type Reply = ();
 
     async fn handle(&mut self, _: Turn, ctx: &mut Context<Self, Self::Reply>) {
+        // Killed on purpose (chaos tooling): fail as a panic would, so the
+        // supervisor restarts it the usual way.
+        assert!(!self.entry.take_killed(), "killed on purpose (chaos)");
         let pace = self.task.step().await;
         // A strong reference: after a restart kameo gives the new instance
         // a fresh `ActorRef`, so a weak one could not be upgraded. The timer
@@ -271,8 +274,13 @@ impl<T: LongLived> Message<Turn> for Worker<T> {
                 let _ = me.tell(Turn).try_send();
             }
             Pace::After(delay) => {
+                let entry = self.entry.clone();
                 self.next = Some(tokio::spawn(async move {
-                    tokio::time::sleep(delay).await;
+                    tokio::select! {
+                        () = tokio::time::sleep(delay) => {}
+                        // Killed: the next turn comes now, and fails.
+                        () = entry.woken() => {}
+                    }
                     let _ = me.tell(Turn).await;
                 }));
             }
@@ -470,6 +478,70 @@ mod tests {
                 .unwrap()
                 .contains("fails on purpose")
         );
+        kernel.shutdown().run().await;
+    }
+
+    /// A long sleeper: one turn, then an hour until the next.
+    struct Sleeper {
+        turns: Arc<AtomicU32>,
+    }
+
+    impl LongLived for Sleeper {
+        async fn step(&mut self) -> Pace {
+            self.turns.fetch_add(1, Ordering::SeqCst);
+            Pace::After(Duration::from_secs(3600))
+        }
+    }
+
+    /// Chaos tooling (slice 2.6): a task killed on purpose fails at once,
+    /// even while it waits for its next turn, and is restarted like any
+    /// failed task; its neighbours carry on.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_killed_task_is_restarted_at_once_and_alone() {
+        let kernel = Kernel::start();
+        let turns = Arc::new(AtomicU32::new(0));
+        let t = Arc::clone(&turns);
+        kernel
+            .supervise(TaskSpec::new("test.sleeper"), move || Sleeper {
+                turns: Arc::clone(&t),
+            })
+            .await;
+        let other = Arc::new(AtomicU32::new(0));
+        let o = Arc::clone(&other);
+        kernel
+            .supervise(TaskSpec::new("test.steady"), move || Counter {
+                turns: Arc::clone(&o),
+                fail_from: u32::MAX,
+            })
+            .await;
+        until("its first turn", || turns.load(Ordering::SeqCst) == 1).await;
+        until("running", || {
+            task(&kernel, "test.sleeper").state == TaskState::Running
+        })
+        .await;
+
+        assert!(!kernel.tree().kill("test.nobody"), "no such task");
+        let killed_at = std::time::Instant::now();
+        assert!(kernel.tree().kill("test.sleeper"));
+        until("the restart", || {
+            let t = task(&kernel, "test.sleeper");
+            t.state == TaskState::Running && t.restarts == 1
+        })
+        .await;
+        let took = killed_at.elapsed();
+        assert!(
+            took < Duration::from_millis(500),
+            "restarted after {took:?}"
+        );
+        // The new instance took its first turn; the failure says why.
+        until("a turn after the restart", || {
+            turns.load(Ordering::SeqCst) == 2
+        })
+        .await;
+        let t = task(&kernel, "test.sleeper");
+        assert!(t.last_failure.unwrap().contains("killed on purpose"));
+        let steady = task(&kernel, "test.steady");
+        assert_eq!((steady.state, steady.restarts), (TaskState::Running, 0));
         kernel.shutdown().run().await;
     }
 

@@ -135,6 +135,18 @@ impl Shared {
         }
     }
 
+    /// Session `index` caught up on message `n` from history (soak): it
+    /// counts as delivered, but its time isn't a live delivery's latency,
+    /// so neither histogram records it.
+    pub fn caught_up(&self, n: u64) {
+        self.counters.delivered.fetch_add(1, Ordering::Relaxed);
+        if let Some(slot) = usize::try_from(n).ok().and_then(|i| self.slots.get(i)) {
+            let _ = slot
+                .waiting
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |w| w.checked_sub(1));
+        }
+    }
+
     /// A send failed with `code`.
     pub fn refused(&self, code: &str) {
         self.counters.refused.fetch_add(1, Ordering::Relaxed);
@@ -238,6 +250,10 @@ mod tests {
         s.counters.acknowledged.fetch_add(1, Ordering::Relaxed);
         assert!(s.settled());
         s.heard(0, 99); // out of range: counted only
+        let delivered = s.counts().deliveries;
+        s.caught_up(1); // by catch-up: delivered, no latency
+        assert_eq!(s.counts().deliveries, delivered + 1);
+        assert_eq!(s.delivery.merged().len(), 3);
         s.refused("RATE_LIMITED");
         assert_eq!(s.counts().errors.get("RATE_LIMITED"), Some(&1));
     }

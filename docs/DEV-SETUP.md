@@ -47,6 +47,7 @@ echo 'export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH
 
 brew install gh git nats-server valkey          # NATS + Valkey for running the server locally
 brew install just cargo-nextest cargo-deny      # task runner, test runner, licence/advisory gate
+brew install authzed/tap/spicedb openbao toxiproxy   # throwaway stacks: `just loadgen`, `just chaos` (slice 2.6)
 cargo install cargo-about --locked --features cli --version 0.9.3   # third-party notices (version pinned: it is written into licenses.json)
 brew install node                               # or use nvm; needed for the Dokploy CLI
 npm install -g @dokploy/cli                     # Dokploy CLI (tested with 0.30.7)

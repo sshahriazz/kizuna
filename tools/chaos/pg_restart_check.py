@@ -23,23 +23,13 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from stack import pg_bin  # noqa: E402
+
 PG_PORT = int(os.environ.get("CHAOS_PG_PORT", "15432"))
 HTTP_PORT = int(os.environ.get("CHAOS_HTTP_PORT", "17400"))
 ADMIN_PORT = int(os.environ.get("CHAOS_ADMIN_PORT", "17401"))
 OUTAGE_AT, OUTAGE_FOR, RUN_FOR = 3.0, 6.0, 17.0
-
-
-def pg_bin():
-    if os.environ.get("PG_BIN"):
-        return os.environ["PG_BIN"]
-    if shutil.which("pg_config"):
-        out = subprocess.run(["pg_config", "--bindir"], capture_output=True, text=True)
-        if out.returncode == 0:
-            return out.stdout.strip()
-    app = "/Applications/Postgres.app/Contents/Versions/latest/bin"
-    if os.path.isdir(app):
-        return app
-    sys.exit("no Postgres binaries: set PG_BIN to the directory holding pg_ctl and initdb")
 
 
 def get(port, path, conn=None):

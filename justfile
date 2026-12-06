@@ -116,6 +116,18 @@ chaos-pg-restart:
     cargo build -q -p kizuna-server
     python3 -I tools/chaos/pg_restart_check.py
 
+# Slice 2.6's chaos suite (the nightly `Chaos` workflow runs the same): a
+# throwaway stack (its own Postgres, SpiceDB, OpenBao, Toxiproxy and a release
+# server with chaos tooling on), `loadgen soak` sending through the proxy, and
+# each scenario breaking one thing: Postgres or SpiceDB stopped, every task
+# killed, sessions dropped, the network cut, latency. Passes if nothing is
+# lost, duplicated or reordered and everything recovers; the report is in
+# target/chaos/report.md. `just chaos network-cut,latency` runs some. Needs
+# spicedb, bao and toxiproxy-server on PATH, and Postgres binaries.
+chaos only="":
+    CARGO_BUILD_JOBS=4 cargo build -q --release -p kizuna-server -p kizuna-loadgen
+    python3 -I tools/chaos/chaos.py suite {{ if only == "" { "" } else { "--only " + only } }}
+
 # A fresh local node with its per-IP limits raised (it all comes from
 # 127.0.0.1); macOS allows 10240 open files per process, just enough.
 # Slice 2.3's done-checks: N sessions (10k) held 70 s, none dropped; a closed session reconnects by itself.
