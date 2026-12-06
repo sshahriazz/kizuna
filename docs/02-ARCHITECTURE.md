@@ -887,6 +887,12 @@ What each person's sidebar lists ([workspace kinds](design/workspace-kinds.md) ย
 - **Unread counts** follow the sidebar: a channel not joined, or hidden, doesn't count (`fetch_read_states`).
 - **Leaving the workspace** drops the person's joined and hidden channels in the leave's transaction (ยง9.22).
 - **Older teams:** teams made before 5.2 had every channel in every sidebar. `kizuna migrate` joins their members to their public channels, once per workspace (`access.backfills`, `5.2-joined-channels`). Teams made after `conversation.joining_began` aren't touched.
+- **Private channels** (part 2; code `apps/kizuna/src/workspaces/channel_access.rs`, `modules/access/src/store_channels.rs`). Being in one is its access list, not `channel_members`:
+  - `conversation.create_channel` with `private` and `member_ids` (members of the workspace, at most 50): the creator manages it, those named post in it, the base role can't see it. Its rows, its relationships and the authz outbox commit with the channel; only its people hear `channel_created`.
+  - In a private channel are those its access list names, or a role it names that they hold (`Store::channels_of`); its member count is theirs (`Store::people_counts`). Seeing it because one manages every channel (Admins, the owner) isn't being in it: it shows in their browser, not their sidebar, and joining it says "ask to be added".
+  - `access.set_channel_access` puts a member in at a level (see, post, manage) or changes theirs; `access.remove_channel_access` takes them out by name. Both need manage on the channel, refuse public channels (their access is 10.2's editor) and people who aren't members. Someone new to the channel hears `conversation.channel_created` with the channel as they will see it, so their sidebar needn't wait for SpiceDB; someone already in it hears `access.channel_access_set`; someone taken out hears `access.channel_access_removed`, and loses it at once in every check (revokes are immediate).
+  - Leaving one (`conversation.leave_channel`, team or community) removes the leaver's own entries; access through a role stays.
+  - A new community starts with a private **#moderators** in Text channels: Moderators and Admins see it and post in it (`Posters::ModeratorsOnly`).
 
 ---
 

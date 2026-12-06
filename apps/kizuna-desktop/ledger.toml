@@ -1744,7 +1744,7 @@ sends = ["conversation.join_channel", "conversation.leave_channel", "conversatio
 queries = ["conversation.browse_channels", "conversation.fetch_channels"]
 endpoints = []
 status = "mock"
-notes = "Not in the sample: the team sidebar shows every channel and nothing is joined, left or hidden. Server built 5.2 part 1: browse_channels, join_channel, leave_channel, hide_channel, Channel.joined and .hidden, Workspace.default_channel_ids; a team's fetch_channels lists only what the person joined."
+notes = "Not in the sample: the team sidebar shows every channel and nothing is joined, left or hidden. Server built 5.2 part 1: browse_channels, join_channel, leave_channel, hide_channel, Channel.joined and .hidden, Workspace.default_channel_ids; a team's fetch_channels lists only what the person joined. Part 2: private channels (CreateChannel.member_ids; access.set_channel_access / remove_channel_access, people only; a new community's private #moderators): the sample's private lock and 'add members' map to these; its create dialog keeps Private 'Coming soon' until the desktop wires it."
 
 [[extra]]
 key = "Invite by username: search people on the server, Send invites, the invitee joins from their Inbox"

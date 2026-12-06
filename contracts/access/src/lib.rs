@@ -1,6 +1,7 @@
-//! Contract for roles (docs/03 §5.3; ADR 028): the protobuf payloads of
-//! the access commands on the WebSocket gateway, from
-//! `proto/kizuna/access/v1/roles.proto` (the op table is there). First
+//! Contract for roles and channel access (docs/03 §5.3; ADR 028): the
+//! protobuf payloads of the access commands on the WebSocket gateway, from
+//! `proto/kizuna/access/v1/roles.proto` and `channel_access.proto` (5.2;
+//! the op tables are there). First
 //! used by the `@` picker (slice 7.4); Settings → Roles extends it (3.4,
 //! 10.1).
 
@@ -10,7 +11,10 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/kizuna.access.v1.rs"));
 }
 
-pub use generated::{FetchRoles, Role, Roles};
+pub use generated::{
+    AccessLevel, ChannelAccessChanged, FetchRoles, RemoveChannelAccess, Role, Roles,
+    SetChannelAccess,
+};
 pub use prost::Message;
 
 /// `Command.type`: [`FetchRoles`] → [`Roles`] (an active member).
@@ -20,6 +24,26 @@ pub const ROLES_TYPE: &str = "type.googleapis.com/kizuna.access.v1.Roles";
 /// Asked about a workspace the caller isn't an active member of (or that
 /// doesn't exist: the same answer).
 pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
+
+/// `Command.type`: [`SetChannelAccess`] → [`ChannelAccessChanged`] (5.2:
+/// manage the channel; a private channel's people).
+pub const SET_CHANNEL_ACCESS: &str = "access.set_channel_access";
+/// `Command.type`: [`RemoveChannelAccess`] → [`ChannelAccessChanged`].
+pub const REMOVE_CHANNEL_ACCESS: &str = "access.remove_channel_access";
+/// `Event.type`: [`ChannelAccessChanged`], to someone whose level changed.
+pub const CHANNEL_ACCESS_SET: &str = "access.channel_access_set";
+/// `Event.type`: [`ChannelAccessChanged`], to someone taken out.
+pub const CHANNEL_ACCESS_REMOVED: &str = "access.channel_access_removed";
+/// [`ChannelAccessChanged`] as the reply's `Any`.
+pub const CHANNEL_ACCESS_CHANGED_TYPE: &str =
+    "type.googleapis.com/kizuna.access.v1.ChannelAccessChanged";
+/// Without manage on the channel.
+pub const NO_MANAGE_CHANNEL: &str = "Only the channel's managers can change who is in it.";
+/// Setting people on a public channel (everyone is in it; 10.2 edits
+/// public channels' access).
+pub const PUBLIC_CHANNEL: &str = "Everyone is in a public channel already.";
+/// Someone who isn't a member of the workspace, or is banned from it.
+pub const NOT_THEIR_WORKSPACE: &str = "Only members of the workspace can be added.";
 
 #[cfg(test)]
 mod tests {

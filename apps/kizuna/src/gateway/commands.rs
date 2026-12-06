@@ -129,6 +129,8 @@ fn handler_name(command_type: &str) -> &'static str {
             "ws.messaging.fetch_workspace_stats"
         }
         kizuna_contract_access::FETCH_ROLES => "ws.access.fetch_roles",
+        kizuna_contract_access::SET_CHANNEL_ACCESS => "ws.access.set_channel_access",
+        kizuna_contract_access::REMOVE_CHANNEL_ACCESS => "ws.access.remove_channel_access",
         readstate::MARK_READ => "ws.readstate.mark_read",
         readstate::FETCH_READ_STATES => "ws.readstate.fetch_read_states",
         readstate::SET_NOTIFICATION_PREFS => "ws.readstate.set_notification_prefs",
@@ -205,6 +207,12 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
             overview::fetch_workspace_stats(command, commands).await
         }
         kizuna_contract_access::FETCH_ROLES => people::fetch_roles(command, commands).await,
+        kizuna_contract_access::SET_CHANNEL_ACCESS => {
+            joining::set_channel_access(command, commands).await
+        }
+        kizuna_contract_access::REMOVE_CHANNEL_ACCESS => {
+            joining::remove_channel_access(command, commands).await
+        }
         readstate::MARK_READ => read::mark_read(command, commands).await,
         readstate::FETCH_READ_STATES => read::fetch_read_states(command, commands).await,
         readstate::SET_NOTIFICATION_PREFS => read::set_notification_prefs(command, commands).await,
@@ -670,8 +678,9 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
             replayed(command, made.replayed);
             // Others haven't joined it (a team, 5.2): the event says so;
             // the creator's other sessions also hear they're in it.
+            // A private channel's audience is its people: in it.
             let mut theirs = made.value.clone();
-            theirs.joined = false;
+            theirs.joined = made.value.is_private && made.value.joined;
             let payload: Arc<[u8]> = conversation::ChannelCreated {
                 channel: Some(theirs),
             }
@@ -687,7 +696,7 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
                     at: None,
                 },
             );
-            if made.value.joined && !made.replayed {
+            if made.value.joined && !made.value.is_private && !made.replayed {
                 commands.sessions.push_to(
                     caller.principal,
                     caller.session,

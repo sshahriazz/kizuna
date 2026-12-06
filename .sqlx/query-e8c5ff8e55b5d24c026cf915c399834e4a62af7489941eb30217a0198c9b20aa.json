@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT a.channel_id AS \"id!\" FROM access.channel_access a\n               WHERE a.workspace_id = $1 AND (a.until IS NULL OR a.until > now())\n                 AND ((a.subject_kind = 1 AND a.subject_id = $2)\n                      OR (a.subject_kind = 0 AND a.subject_id IN (\n                            SELECT role_id FROM access.member_roles\n                            WHERE workspace_id = $1 AND principal_id = $2\n                              AND (until IS NULL OR until > now()))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.channel_access",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e8c5ff8e55b5d24c026cf915c399834e4a62af7489941eb30217a0198c9b20aa"
+}

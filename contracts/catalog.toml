@@ -950,9 +950,9 @@ name = "access.set_channel_access"
 context = "access"
 slice = "5.2"
 changes = ["ChannelAccess"]
-emits = ["access.channel_access_set"]
+emits = ["access.channel_access_set", "conversation.channel_created"]
 idempotent = true
-notes = "Adds a role or a person to a channel, or changes their level: Can see, Can post or Can manage, for good or until a time."
+notes = "Adds a role or a person to a channel, or changes their level: Can see, Can post or Can manage, for good or until a time. Built 5.2 part 2 for the minimal list (contracts/access channel_access.proto, docs/02 §9.25): SetChannelAccess {channel_id, principal_id, level} → ChannelAccessChanged {workspace_id, channel_id, principal_id, level, member_count}, people only and private channels only (PUBLIC_CHANNEL); needs manage on the channel (NO_MANAGE_CHANNEL; admins manage every channel); the person must be a member (NOT_THEIR_WORKSPACE). Someone new to it hears conversation.channel_created (the channel as they will see it); someone already in it hears channel_access_set. Same level again: nothing changes. Roles, ends and public channels are 10.2's editor."
 
 [[command]]
 name = "access.remove_channel_access"
@@ -961,6 +961,7 @@ slice = "5.2"
 changes = ["ChannelAccess"]
 emits = ["access.channel_access_removed"]
 idempotent = true
+notes = "Built 5.2 part 2: RemoveChannelAccess {channel_id, principal_id} → ChannelAccessChanged (level unspecified): takes a person out of a private channel by name, at once in every check; access through a role stays. Same checks as access.set_channel_access; not in it by name: nothing changes. The person hears channel_access_removed."
 
 [[command]]
 name = "access.mute_member"
@@ -1028,7 +1029,7 @@ slice = "5.1"
 changes = ["Channel"]
 emits = ["conversation.channel_created"]
 idempotent = true
-notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2); kinds the server doesn't offer yet are refused (5.1: the contract's OFFERED_KINDS; ServerInfo.features once apps and servers may differ). Needs create_channels (a team's members, a community's Admins; workspace kinds §5); the creator manages the new channel. Reaches every member who can see it (conversation.channel_created)."
+notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2); kinds the server doesn't offer yet are refused (5.1: the contract's OFFERED_KINDS; ServerInfo.features once apps and servers may differ). Needs create_channels (a team's members, a community's Admins; workspace kinds §5); the creator manages the new channel. Reaches every member who can see it (conversation.channel_created). Private (5.2 part 2): CreateChannel.member_ids (members of the workspace, at most PRIVATE_MEMBERS_MAX = 50, else BAD_PRIVATE_MEMBERS) can post in it, the creator manages it, the base role can't see it; only its people hear of it. A new community starts with a private #moderators (Moderators and Admins)."
 
 [[command]]
 name = "conversation.create_category"
@@ -1064,7 +1065,7 @@ slice = "5.2"
 changes = ["ChannelMember"]
 emits = ["conversation.channel_member_removed"]
 idempotent = true
-notes = "Group DMs (9.2), and private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead). Built 5.2 part 1 (contracts/conversation joining.proto, docs/02 §9.25): LeaveChannel {channel_id} → Channel (joined false) for a team's public channel; not the default channel (DEFAULT_STAYS), not in a community (EVERY_CHANNEL_LISTED); not joined: nothing changes. The leaver's other sessions hear channel_member_removed. Rate class conversation."
+notes = "Group DMs (9.2), and private channels you were added to by name (5.2: removes your own access entries; access through a role stays, hide the channel instead). Built 5.2 part 1 (contracts/conversation joining.proto, docs/02 §9.25): LeaveChannel {channel_id} → Channel (joined false) for a team's public channel; not the default channel (DEFAULT_STAYS), not in a community (EVERY_CHANNEL_LISTED); not joined: nothing changes. The leaver's other sessions hear channel_member_removed. Rate class conversation. Part 2: a private channel (team or community) removes the leaver's own access entries in one transaction with the authz outbox; access through a role stays."
 
 [[command]]
 name = "conversation.hide_channel"

@@ -1249,6 +1249,7 @@ fn channels_are_read_from_the_wire() {
             category_id: text.to_vec(),
             private: false,
             topic: "Next year".into(),
+            member_ids: Vec::new(),
         }
     );
     // No category: empty bytes.

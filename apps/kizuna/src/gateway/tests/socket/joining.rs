@@ -80,3 +80,110 @@ async fn joining_a_channel_reaches_the_joiners_other_sessions() {
         left
     );
 }
+
+/// A private channel's people on the wire (5.2 part 2): Ada makes #secret
+/// by herself and adds Bo: he hears it appear; she lowers him to seeing and
+/// he hears his level; she takes him out and he hears that too.
+#[tokio::test]
+async fn a_private_channels_people_hear_their_access() {
+    use kizuna_contract_access as roles;
+
+    let Some(node) = DbNode::start_for_messages().await else {
+        return;
+    };
+    let ada = node.sign_in_admin("ada", "Ada's Mac").await;
+    let bo = node.sign_in("bo", "Bo's Mac").await;
+    let ada_id = uuid::Uuid::parse_str(&ada.principal.id).unwrap();
+    let bo_id = uuid::Uuid::parse_str(&bo.principal.id).unwrap();
+    let (mut as_ada, _) = node.open_as(&ada.token).await;
+    let (mut as_bo, _) = node.open_as(&bo.token).await;
+    let made = team_of_two(&node, ada_id, &mut as_ada, &mut as_bo).await;
+    node.relay_all().await;
+
+    send(
+        &mut as_ada,
+        &identity_command(
+            1,
+            conv::CREATE_CHANNEL,
+            conv::CreateChannel {
+                workspace_id: made.id.clone(),
+                name: "secret".into(),
+                private: true,
+                ..conv::CreateChannel::default()
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut as_ada).await.result else {
+        panic!("made")
+    };
+    let secret = conv::Channel::decode(any.value.as_slice()).unwrap();
+    assert!(secret.is_private && secret.joined);
+    assert_eq!(secret.member_count, 1);
+    node.relay_all().await;
+
+    let set = |req_id, level: roles::AccessLevel| {
+        identity_command(
+            req_id,
+            roles::SET_CHANNEL_ACCESS,
+            roles::SetChannelAccess {
+                channel_id: secret.id.clone(),
+                principal_id: bo_id.as_bytes().to_vec(),
+                level: level.into(),
+            }
+            .encode_to_vec(),
+        )
+    };
+    send(&mut as_ada, &set(2, roles::AccessLevel::Post)).await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut as_ada).await.result else {
+        panic!("added")
+    };
+    let added = roles::ChannelAccessChanged::decode(any.value.as_slice()).unwrap();
+    assert_eq!(added.member_count, 2);
+    let heard = next_of(&mut as_bo, conv::CHANNEL_CREATED).await;
+    let appeared = conv::ChannelCreated::decode(heard.payload.as_slice())
+        .unwrap()
+        .channel
+        .unwrap();
+    assert_eq!(
+        (
+            appeared.name.as_str(),
+            appeared.is_private,
+            appeared.can_post
+        ),
+        ("secret", true, true)
+    );
+
+    send(&mut as_ada, &set(3, roles::AccessLevel::See)).await;
+    let Some(reply::Result::Ok(_)) = reply_past_events(&mut as_ada).await.result else {
+        panic!("lowered")
+    };
+    let heard = next_of(&mut as_bo, roles::CHANNEL_ACCESS_SET).await;
+    let level = roles::ChannelAccessChanged::decode(heard.payload.as_slice()).unwrap();
+    assert_eq!(level.level, i32::from(roles::AccessLevel::See));
+
+    send(
+        &mut as_ada,
+        &identity_command(
+            4,
+            roles::REMOVE_CHANNEL_ACCESS,
+            roles::RemoveChannelAccess {
+                channel_id: secret.id.clone(),
+                principal_id: bo_id.as_bytes().to_vec(),
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut as_ada).await.result else {
+        panic!("removed")
+    };
+    let removed = roles::ChannelAccessChanged::decode(any.value.as_slice()).unwrap();
+    assert_eq!(removed.member_count, 1);
+    let heard = next_of(&mut as_bo, roles::CHANNEL_ACCESS_REMOVED).await;
+    assert_eq!(
+        roles::ChannelAccessChanged::decode(heard.payload.as_slice()).unwrap(),
+        removed
+    );
+}

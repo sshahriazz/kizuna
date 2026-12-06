@@ -49,6 +49,7 @@ use uuid::Uuid;
 
 mod alerts;
 pub mod audit;
+mod channel_access;
 mod channels;
 mod common;
 mod deltas;
@@ -78,6 +79,7 @@ mod transfer;
 mod unread;
 
 pub use alerts::alert_of;
+pub use channel_access::AccessChange;
 pub use edits::{MessageChange, MessageChanged};
 pub use files::Files;
 pub use invites::Joined;
@@ -164,6 +166,7 @@ fn posters(p: conv::Posters) -> kizuna_module_access::Posters {
         conv::Posters::Everyone => kizuna_module_access::Posters::Everyone,
         conv::Posters::Moderators => kizuna_module_access::Posters::Moderators,
         conv::Posters::Admins => kizuna_module_access::Posters::Admins,
+        conv::Posters::ModeratorsOnly => kizuna_module_access::Posters::ModeratorsOnly,
     }
 }
 
@@ -1001,10 +1004,16 @@ mod tests {
         assert_eq!(list.channel_list(), conv::ChannelList::All);
         assert!(!list.may_create_channels && !list.may_create_categories);
         // A Moderator also posts in #announcements, not #rules.
+        // They see the private #moderators (5.2) too.
         let list = workspaces.fetch_channels(mo, &made.id).await.unwrap();
         assert_eq!(
             posting(&list),
-            [("rules", false), ("announcements", true), ("general", true)]
+            [
+                ("rules", false),
+                ("announcements", true),
+                ("general", true),
+                ("moderators", true)
+            ]
         );
         assert!(!list.may_create_channels);
         // An Admin and the owner post everywhere and make the structure.
@@ -1012,7 +1021,12 @@ mod tests {
             let list = workspaces.fetch_channels(who, &made.id).await.unwrap();
             assert_eq!(
                 posting(&list),
-                [("rules", true), ("announcements", true), ("general", true)]
+                [
+                    ("rules", true),
+                    ("announcements", true),
+                    ("general", true),
+                    ("moderators", true)
+                ]
             );
             assert!(list.may_create_channels && list.may_create_categories);
         }
@@ -1053,7 +1067,8 @@ mod tests {
             .unwrap();
         assert_eq!(
             (art.value.position, art.value.category_id.clone()),
-            (1, text.id.clone())
+            (2, text.id.clone()),
+            "after #general and #moderators"
         );
         let mut heard = art.audience.clone();
         heard.sort_unstable();
@@ -1223,6 +1238,7 @@ mod tests {
                 conv::channel_name("").unwrap_err().to_owned()
             ))
         );
+        // A private channel (5.2) is made; its people must be members.
         assert_eq!(
             refused(
                 workspaces
@@ -1230,12 +1246,13 @@ mod tests {
                         cy,
                         &conv::CreateChannel {
                             private: true,
+                            member_ids: vec![Uuid::now_v7().as_bytes().to_vec()],
                             ..create(&made.id, "secret")
                         }
                     )
                     .await
             ),
-            Err(Error::Invalid(conv::NO_PRIVATE_YET.into()))
+            Err(Error::Invalid(conv::BAD_PRIVATE_MEMBERS.into()))
         );
         for kind in [conv::ChannelKind::Forum, conv::ChannelKind::Announcement] {
             assert_eq!(
@@ -1334,7 +1351,9 @@ mod tests {
                     )
                     .await
             ),
-            Err(Error::Invalid(conv::NO_PRIVATE_YET.into()))
+            Err(Error::Invalid(
+                conv::channel_name("Bad Name").unwrap_err().to_owned()
+            ))
         );
         assert_eq!(
             refused(

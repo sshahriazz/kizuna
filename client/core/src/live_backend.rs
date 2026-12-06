@@ -687,6 +687,8 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
                 category_id: category.as_deref().and_then(uuid_bytes).unwrap_or_default(),
                 private: *private,
                 topic: topic.clone(),
+                // Who to add arrives with the desktop's private channels (5.2).
+                member_ids: Vec::new(),
             }
             .encode_to_vec(),
         ),

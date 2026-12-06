@@ -17,8 +17,9 @@
 //!   member (a category). The session sends it, but not to the creator's
 //!   own connection, which has the reply.
 //!
-//! Every channel is public until 5.2's part 2 brings private ones, so
-//! everyone hears of a new channel. What each sidebar lists (a team's
+//! A private channel (5.2) is seen by its creator (who manages it), the
+//! people it starts with (who post) and admins (who manage every channel);
+//! its creator and people hear of it, not everyone. What each sidebar lists (a team's
 //! joined channels, a community's all) is [`super::joining`]'s.
 
 use futures_util::future::join_all;
@@ -257,8 +258,8 @@ impl Workspaces {
     ///
     /// # Errors
     /// `Forbidden` without create_channels; `Invalid` for a bad or taken
-    /// name, a kind not offered yet, a private channel (5.2), a long topic
-    /// or a key used for another command; `NotFound` for a category of
+    /// name, a kind not offered yet, a private channel's people who aren't
+    /// all members, a long topic or a key used for another command; `NotFound` for a category of
     /// another workspace; `Unavailable` when a module fails.
     pub async fn create_channel_once(
         &self,
@@ -282,9 +283,12 @@ impl Workspaces {
             Ok(kind) if OFFERED_KINDS.contains(&kind) => kind,
             _ => return Err(Error::Invalid(conv::KIND_NOT_YET.into())),
         };
-        if asked.private {
-            return Err(Error::Invalid(conv::NO_PRIVATE_YET.into()));
-        }
+        // A private channel's first people: members of the workspace.
+        let private = if asked.private {
+            Some(self.first_people(principal, ws, &asked.member_ids).await?)
+        } else {
+            None
+        };
         let name = conv::channel_name(&asked.name).map_err(|why| Error::Invalid(why.into()))?;
         let topic = asked.topic.trim();
         if topic.chars().count() > TOPIC_MAX {
@@ -302,9 +306,13 @@ impl Workspaces {
         // Who hears of it, read first: every member (it's public), and how
         // many see it is part of the answer stored with the key. In a team
         // (a JOINED list) its creator is in it, and others join (5.2).
-        let audience = self.audience(ws, None).await;
+        // A private channel's (5.2): its creator and first people.
+        let audience = match &private {
+            Some(people) => people.clone(),
+            None => self.audience(ws, None).await,
+        };
         let joins = channel_list(w.kind, w.channel_list.as_deref()) == conv::ChannelList::Joined;
-        let count = if joins {
+        let count = if joins && private.is_none() {
             1
         } else {
             u32::try_from(audience.len()).unwrap_or(u32::MAX)
@@ -333,11 +341,15 @@ impl Workspaces {
         })?;
         let mut changes = vec![Change::touch(fact)];
         changes.extend(
-            Store::new_channel(&mut tx, ws, channel.id, principal)
-                .await
-                .map_err(unavailable)?,
+            match &private {
+                Some(people) => {
+                    Store::new_private_channel(&mut tx, ws, channel.id, principal, people).await
+                }
+                None => Store::new_channel(&mut tx, ws, channel.id, principal).await,
+            }
+            .map_err(unavailable)?,
         );
-        if joins {
+        if joins && private.is_none() {
             Conversation::join_all_in(&mut tx, &[channel.id], &[principal])
                 .await
                 .map_err(unavailable)?;
@@ -352,7 +364,7 @@ impl Workspaces {
         // mention_everyone differs (the creator manages it; a base-role
         // holder may not have it): false here, the real answer comes with
         // the next channel list.
-        let mut value = to_contract_channel(channel, count, false, (true, false));
+        let mut value = to_contract_channel(channel, count, private.is_some(), (true, false));
         // The creator's answer; the event says false (others haven't
         // joined), and the creator's other sessions also hear they joined.
         value.joined = joins;
@@ -365,6 +377,39 @@ impl Workspaces {
             audience,
             replayed: false,
         })
+    }
+
+    /// A private channel's first people: `principal` and the members of
+    /// `ws` named (each once).
+    ///
+    /// # Errors
+    /// `Invalid` for a malformed id, too many, or someone who isn't an
+    /// active member; `Unavailable` when directory fails.
+    async fn first_people(
+        &self,
+        principal: Uuid,
+        ws: Uuid,
+        named: &[Vec<u8>],
+    ) -> Result<Vec<Uuid>, Error> {
+        let mut people = vec![principal];
+        for raw in named {
+            let id = Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into()))?;
+            if !people.contains(&id) {
+                people.push(id);
+            }
+        }
+        if people.len() > conv::PRIVATE_MEMBERS_MAX + 1 {
+            return Err(Error::Invalid(conv::BAD_PRIVATE_MEMBERS.into()));
+        }
+        let members = self
+            .directory
+            .members_among(ws, &people)
+            .await
+            .map_err(unavailable)?;
+        if members.len() != people.len() {
+            return Err(Error::Invalid(conv::BAD_PRIVATE_MEMBERS.into()));
+        }
+        Ok(people)
     }
 
     /// [`Workspaces::create_category_once`] without a key.

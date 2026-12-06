@@ -1,0 +1,59 @@
+// A private channel's people (slice 5.2; docs/03 §5.3): the minimal
+// access list, people only. Roles, public channels, ends ("until") and
+// the full editor arrive with 10.2. A channel is private when the base
+// role can't see it; who is in it is its access list, never stored
+// anywhere else.
+//
+// | Command.type                 | Payload             | Reply ok             | Needs                    |
+// |------------------------------|---------------------|----------------------|--------------------------|
+// | access.set_channel_access    | SetChannelAccess    | ChannelAccessChanged | manage the channel       |
+// | access.remove_channel_access | RemoveChannelAccess | ChannelAccessChanged | manage the channel       |
+//
+// | Event.type                     | Payload              | Sent to                              |
+// |--------------------------------|----------------------|--------------------------------------|
+// | access.channel_access_set      | ChannelAccessChanged | the person, when they were in it     |
+// |                                | (their new level)    | already (someone new to it hears     |
+// |                                |                      | conversation.channel_created)        |
+// | access.channel_access_removed  | ChannelAccessChanged | the person taken out                 |
+//
+// Leaving a private channel yourself is conversation.leave_channel. Ids
+// are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.access.v1;
+
+// What someone may do in a channel; each level includes the ones before.
+enum AccessLevel {
+  ACCESS_LEVEL_UNSPECIFIED = 0;
+  // Can see: read, react.
+  ACCESS_LEVEL_SEE = 1;
+  // Can post.
+  ACCESS_LEVEL_POST = 2;
+  // Can manage: its settings and who is in it.
+  ACCESS_LEVEL_MANAGE = 3;
+}
+
+// Puts a member of the workspace in a private channel at a level, or
+// changes their level.
+message SetChannelAccess {
+  bytes channel_id = 1;
+  bytes principal_id = 2;
+  // Unspecified means POST.
+  AccessLevel level = 3;
+}
+
+// Takes someone out of a private channel (access through a role stays).
+message RemoveChannelAccess {
+  bytes channel_id = 1;
+  bytes principal_id = 2;
+}
+
+message ChannelAccessChanged {
+  bytes workspace_id = 1;
+  bytes channel_id = 2;
+  bytes principal_id = 3;
+  // Unspecified: taken out.
+  AccessLevel level = 4;
+  // People in the channel now (by name or through a role).
+  uint32 member_count = 5;
+}

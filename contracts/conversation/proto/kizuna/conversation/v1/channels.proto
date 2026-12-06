@@ -14,7 +14,8 @@
 // | Event.type                       | Payload          | Sent to                                          |
 // |----------------------------------|------------------|--------------------------------------------------|
 // | conversation.channel_created     | ChannelCreated   | every member who can see it, but the creator's   |
-// |                                  |                  | own connection                                   |
+// |                                  |                  | own connection; someone added to a private one   |
+// |                                  |                  | (5.2)                                            |
 // | conversation.category_created    | CategoryCreated  | every member, but the creator's own connection   |
 //
 // Ids are UUIDs as 16 bytes (empty: none); times are Unix milliseconds.
@@ -117,10 +118,14 @@ message CreateChannel {
   ChannelKind kind = 3;
   // Empty: no category.
   bytes category_id = 4;
-  // Refused until private channels arrive (5.2, part 2).
+  // Only the creator (who manages it) and `member_ids` see it (5.2);
+  // admins too, who manage every channel.
   bool private = 5;
   // ≤ 1024 characters.
   string topic = 6;
+  // A private channel's first people (members of the workspace, at most
+  // PRIVATE_MEMBERS_MAX), who can post. Ignored for a public channel.
+  repeated bytes member_ids = 7;
 }
 
 message CreateCategory {

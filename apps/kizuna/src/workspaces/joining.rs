@@ -24,7 +24,7 @@ use kizuna_contract_conversation::joining::{
     LEAVE_INSTEAD, NO_SUCH_CHANNEL,
 };
 use kizuna_contract_conversation::{self as conv, ChannelList};
-use kizuna_module_access::{Decision, Resource};
+use kizuna_module_access::{Decision, Resource, Store, outbox};
 use kizuna_module_conversation::{self as conversation, Conversation};
 use kizuna_module_directory::Workspace;
 use sqlx::PgConnection;
@@ -45,19 +45,29 @@ pub(super) struct Listing {
     hidden: HashSet<Uuid>,
     /// How many people joined each public channel (a JOINED list).
     counts: HashMap<Uuid, i64>,
+    /// The private channels the person is in by their access list (by
+    /// name or a role; not by managing every channel).
+    mine: HashSet<Uuid>,
+    /// How many people each private channel has by its access list.
+    people: HashMap<Uuid, i64>,
     everyone: u32,
 }
 
 impl Listing {
-    fn is_private(&self, id: Uuid) -> bool {
+    pub(super) fn is_private(&self, id: Uuid) -> bool {
         !self.public.contains(&id)
     }
 
-    /// In a JOINED list by joining, or always (the default channel; a
-    /// private one, by its access list).
+    /// In a JOINED list by joining, or always (the default channel); a
+    /// private one when its access list names them (or a role of theirs).
     fn joined(&self, id: Uuid) -> bool {
         self.list == ChannelList::Joined
-            && (self.default == Some(id) || self.is_private(id) || self.joined.contains(&id))
+            && (self.default == Some(id)
+                || if self.is_private(id) {
+                    self.mine.contains(&id)
+                } else {
+                    self.joined.contains(&id)
+                })
     }
 
     fn hidden(&self, id: Uuid) -> bool {
@@ -74,12 +84,16 @@ impl Listing {
         self.in_sidebar(id) && !self.hidden(id)
     }
 
-    /// How many people have it: a JOINED list's public channel, those who
-    /// joined; the default channel or an ALL list's public one, everyone;
-    /// a private one, 0 until its access list is counted (5.2 part 2).
-    fn member_count(&self, id: Uuid) -> u32 {
+    /// How many people have it: a private channel, those its access list
+    /// names (or a role of theirs); a JOINED list's public channel, those
+    /// who joined; the default channel or an ALL list's public one,
+    /// everyone.
+    pub(super) fn member_count(&self, id: Uuid) -> u32 {
         if self.is_private(id) {
-            0
+            self.people
+                .get(&id)
+                .and_then(|n| u32::try_from(*n).ok())
+                .unwrap_or(0)
         } else if self.list == ChannelList::Joined && self.default != Some(id) {
             self.counts
                 .get(&id)
@@ -127,7 +141,7 @@ impl Workspaces {
     pub(super) async fn listing(&self, principal: Uuid, w: &Workspace) -> Result<Listing, Error> {
         let list = channel_list(w.kind, w.channel_list.as_deref());
         let store = self.access.store();
-        let (public, joined, hidden) = tokio::join!(
+        let (public, joined, hidden, mine, people) = tokio::join!(
             store.public_channels(w.id),
             async {
                 if list == ChannelList::Joined {
@@ -143,6 +157,14 @@ impl Workspaces {
                     Ok(HashSet::new())
                 }
             },
+            async {
+                if list == ChannelList::Joined {
+                    store.channels_of(w.id, principal).await
+                } else {
+                    Ok(HashSet::new())
+                }
+            },
+            store.people_counts(w.id),
         );
         let public = public.map_err(unavailable)?;
         let counts = if list == ChannelList::Joined {
@@ -165,6 +187,8 @@ impl Workspaces {
             joined: joined.map_err(unavailable)?,
             hidden: hidden.map_err(unavailable)?,
             counts,
+            mine: mine.map_err(unavailable)?,
+            people: people.map_err(unavailable)?,
             everyone: u32::try_from(w.member_count).unwrap_or(0),
         })
     }
@@ -231,7 +255,7 @@ impl Workspaces {
 
     /// The channel `raw` names when `principal` is a member of its
     /// workspace and can see it; "no such channel" otherwise (one answer).
-    async fn visible_channel(
+    pub(super) async fn visible_channel(
         &self,
         principal: Uuid,
         raw: &[u8],
@@ -285,6 +309,11 @@ impl Workspaces {
             return Err(Error::Invalid(EVERY_CHANNEL_LISTED.into()));
         }
         let id = channel.id;
+        if listing.is_private(id) && !listing.joined(id) {
+            // Seen because they manage every channel: being in it is the
+            // access list's (a manager adds them).
+            return Err(Error::Invalid(contract::ASK_TO_BE_ADDED.into()));
+        }
         if listing.joined(id) {
             return Ok(SidebarChange {
                 channel: listing.to_contract(channel, d),
@@ -318,12 +347,14 @@ impl Workspaces {
         })
     }
 
-    /// `principal` leaves a channel of a team (a JOINED list). Not joined:
-    /// nothing changes.
+    /// `principal` leaves a channel: a team's public channel they joined,
+    /// or a private channel they were added to by name (their own access
+    /// entries go; access through a role stays). Not in it: nothing
+    /// changes.
     ///
     /// # Errors
-    /// `NotFound` for a channel they can't see; `Invalid` in a community,
-    /// for the default channel, or a private one (5.2 part 2);
+    /// `NotFound` for a channel they can't see; `Invalid` for the default
+    /// channel, or a community's public channel (hide it instead);
     /// `Unavailable` when a module fails.
     pub async fn leave_channel(
         &self,
@@ -332,21 +363,29 @@ impl Workspaces {
     ) -> Result<SidebarChange, Error> {
         let (channel, w, d) = self.visible_channel(principal, &asked.channel_id).await?;
         let listing = self.listing(principal, &w).await?;
-        if listing.list != ChannelList::Joined {
-            return Err(Error::Invalid(EVERY_CHANNEL_LISTED.into()));
-        }
         let id = channel.id;
         if listing.default == Some(id) {
             return Err(Error::Invalid(DEFAULT_STAYS.into()));
         }
-        if listing.is_private(id) {
-            return Err(Error::Invalid(conv::NO_PRIVATE_YET.into()));
-        }
-        let left = self
-            .conversation
-            .leave(id, principal)
-            .await
-            .map_err(unavailable)?;
+        let left = if listing.is_private(id) {
+            let mut tx = self.pool.begin().await.map_err(unavailable)?;
+            let changes = Store::remove_person_in(&mut tx, id, principal)
+                .await
+                .map_err(unavailable)?;
+            let pending = outbox::record(&mut tx, w.id, &changes)
+                .await
+                .map_err(unavailable)?;
+            tx.commit().await.map_err(unavailable)?;
+            self.access.committed(&pending);
+            !changes.is_empty()
+        } else if listing.list == ChannelList::Joined {
+            self.conversation
+                .leave(id, principal)
+                .await
+                .map_err(unavailable)?
+        } else {
+            return Err(Error::Invalid(EVERY_CHANNEL_LISTED.into()));
+        };
         let listing = self.listing(principal, &w).await?;
         if left {
             tracing::info!(channel = %id, member = %principal, "channel left");

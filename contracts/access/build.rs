@@ -1,7 +1,10 @@
 //! Compiles `proto/kizuna/access/v1/*.proto` with protox (pure Rust: no protoc).
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let protos = ["proto/kizuna/access/v1/roles.proto"];
+    let protos = [
+        "proto/kizuna/access/v1/roles.proto",
+        "proto/kizuna/access/v1/channel_access.proto",
+    ];
     for p in &protos {
         println!("cargo:rerun-if-changed={p}");
     }

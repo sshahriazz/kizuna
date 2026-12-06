@@ -32,7 +32,9 @@ mod joining;
 pub use dms::{Dm, Opened, Place};
 
 use kizuna_contract_authz::tuple::{self, Tuple};
-use kizuna_contract_conversation::{COMMUNITY_CATEGORIES, ChannelKind, Posters, TEAM_CHANNELS};
+use kizuna_contract_conversation::{
+    COMMUNITY_CATEGORIES, COMMUNITY_PRIVATE, ChannelKind, Posters, TEAM_CHANNELS,
+};
 use kizuna_contract_directory::Kind;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -216,10 +218,12 @@ impl Conversation {
         };
         match kind {
             Kind::Community => {
-                for (c, (category, list)) in COMMUNITY_CATEGORIES.iter().enumerate() {
+                for (c, (category_name, list)) in COMMUNITY_CATEGORIES.iter().enumerate() {
                     let category =
-                        insert_category(&mut *conn, workspace, category, position(c)).await?;
-                    for (i, (name, posters)) in list.iter().enumerate() {
+                        insert_category(&mut *conn, workspace, category_name, position(c)).await?;
+                    let (private_in, private) = COMMUNITY_PRIVATE;
+                    let extra = (*category_name == private_in).then_some(&private);
+                    for (i, (name, posters)) in list.iter().chain(extra).enumerate() {
                         let id = insert_template_channel(
                             &mut *conn,
                             workspace,

@@ -80,8 +80,14 @@ pub const TOPIC_MAX: usize = 1024;
 pub const NO_CHANNELS: &str = "You can't create channels in this workspace.";
 /// The answer without manage_channels (categories).
 pub const NO_CATEGORIES: &str = "Only admins can create categories in this workspace.";
-/// Asked for a private channel before 5.2.
+/// What the apps show for private channels until their screens use the
+/// server's (5.2 built them on the server).
 pub const NO_PRIVATE_YET: &str = "Private channels are coming soon.";
+/// The most people a private channel starts with (besides its creator).
+pub const PRIVATE_MEMBERS_MAX: usize = 50;
+/// A private channel's first people who aren't all members of the
+/// workspace, or too many.
+pub const BAD_PRIVATE_MEMBERS: &str = "Add up to 50 members of the workspace.";
 /// Asked for a kind the server doesn't offer yet.
 pub const KIND_NOT_YET: &str = "Only text channels can be created for now.";
 /// The answer to someone who isn't a member.
@@ -103,6 +109,9 @@ pub enum Posters {
     Moderators,
     /// Admins only.
     Admins,
+    /// Only Moderators and Admins see it and post in it: a private channel
+    /// (5.2: a community's #moderators).
+    ModeratorsOnly,
 }
 
 /// A channel a template makes: name, who posts.
@@ -125,6 +134,12 @@ pub const COMMUNITY_CATEGORIES: [(&str, &[TemplateChannel]); 2] = [
     ),
     ("Text channels", &[("general", Posters::Everyone)]),
 ];
+
+/// A community's private channel for its moderators (5.2), at the end of
+/// the category named, for new communities. Kept apart from
+/// [`COMMUNITY_CATEGORIES`], which the apps' sample also draws.
+pub const COMMUNITY_PRIVATE: (&str, TemplateChannel) =
+    ("Text channels", ("moderators", Posters::ModeratorsOnly));
 
 /// The channel new members land in: #general in both templates.
 pub const GENERAL: &str = "general";

@@ -45,7 +45,7 @@ pub use outbox::{Change, Op};
 pub use reconcile::{FactSource, Facts, NoFacts, Reconciler, Report};
 pub use relay::Relay;
 pub use spicedb::{Checker, Sink, SpiceDb};
-pub use store::{EXTERNAL, MentionRole, NewRole, Posters, RoleRow, Store, Template};
+pub use store::{EXTERNAL, Level, MentionRole, NewRole, Posters, RoleRow, Store, Template};
 pub use watch::Watcher;
 
 use live::Live;

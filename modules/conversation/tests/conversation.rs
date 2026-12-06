@@ -131,7 +131,10 @@ async fn templates_follow_the_kind() {
         [("Information", 0), ("Text channels", 1)]
     );
     let listed = conversation.channels(club).await.unwrap();
-    assert_eq!(names(&listed), ["rules", "announcements", "general"]);
+    assert_eq!(
+        names(&listed),
+        ["rules", "announcements", "general", "moderators"]
+    );
     assert_eq!(
         listed
             .iter()
@@ -140,7 +143,8 @@ async fn templates_follow_the_kind() {
         [
             (Some(cats[0].id), 0),
             (Some(cats[0].id), 1),
-            (Some(cats[1].id), 0)
+            (Some(cats[1].id), 0),
+            (Some(cats[1].id), 1)
         ]
     );
     assert_eq!(c.general, listed[2].id);
@@ -149,14 +153,15 @@ async fn templates_follow_the_kind() {
         vec![
             (listed[0].id, Posters::Admins),
             (listed[1].id, Posters::Moderators),
-            (listed[2].id, Posters::Everyone)
+            (listed[2].id, Posters::Everyone),
+            (listed[3].id, Posters::ModeratorsOnly)
         ]
     );
 
     // The reconcile sees each workspace's own channels.
     let facts = conversation.facts(club).await.unwrap();
-    assert_eq!(facts.channels.len(), 3);
-    assert_eq!(facts.tuples.len(), 3);
+    assert_eq!(facts.channels.len(), 4);
+    assert_eq!(facts.tuples.len(), 4);
     assert_eq!(
         conversation.facts(Uuid::now_v7()).await.unwrap(),
         ChannelFacts::default()
@@ -238,7 +243,8 @@ async fn channels_and_categories_are_made_in_order_with_unique_names() {
     .unwrap();
     assert_eq!(
         (design.position, design.category_id, design.topic.as_str()),
-        (1, Some(text), "Pixels")
+        (2, Some(text), "Pixels"),
+        "after #general and #moderators"
     );
     assert!(design.created_at_ms > 0);
     let loose = create(&db, &new("lobby", None)).await.unwrap();
@@ -248,9 +254,16 @@ async fn channels_and_categories_are_made_in_order_with_unique_names() {
     let listed = conversation.channels(club).await.unwrap();
     assert_eq!(
         names(&listed),
-        ["lobby", "rules", "announcements", "general", "design"]
+        [
+            "lobby",
+            "rules",
+            "announcements",
+            "general",
+            "moderators",
+            "design"
+        ]
     );
-    assert_eq!(listed[4], design);
+    assert_eq!(listed[5], design);
 
     // Taken in this workspace (a template's name too), free in another.
     assert_eq!(

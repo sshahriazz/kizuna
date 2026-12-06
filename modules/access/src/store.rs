@@ -25,6 +25,9 @@ use crate::{Error, Who, now_ms};
 
 #[path = "store_backfills.rs"]
 mod backfills;
+#[path = "store_channels.rs"]
+mod channels;
+pub use channels::Level;
 #[path = "store_reads.rs"]
 mod reads;
 pub use reads::{MentionRole, RoleRow};
@@ -74,6 +77,8 @@ pub enum Posters {
     Moderators,
     /// Admins only (#rules).
     Admins,
+    /// Only Moderators and Admins see and post: private (#moderators, 5.2).
+    ModeratorsOnly,
 }
 
 /// A role every new workspace starts with ([`Store::new_workspace`]).
@@ -956,13 +961,16 @@ impl Store {
             return Err(Error::NotFound("default roles"));
         };
         for &(channel, posters) in channels {
-            let posting: &[Who] = match posters {
-                Posters::Everyone => &[everyone],
-                Posters::Moderators => &[moderators, admins],
-                Posters::Admins => &[admins],
+            let (seeing, posting): (&[Who], &[Who]) = match posters {
+                Posters::Everyone => (&[everyone], &[everyone]),
+                Posters::Moderators => (&[everyone], &[moderators, admins]),
+                Posters::Admins => (&[everyone], &[admins]),
+                Posters::ModeratorsOnly => (&[moderators, admins], &[moderators, admins]),
             };
-            changes
-                .push(insert_access(conn, workspace, channel, Rule::Viewer, everyone, by).await?);
+            for who in seeing {
+                changes
+                    .push(insert_access(conn, workspace, channel, Rule::Viewer, *who, by).await?);
+            }
             for who in posting {
                 changes
                     .push(insert_access(conn, workspace, channel, Rule::Poster, *who, by).await?);

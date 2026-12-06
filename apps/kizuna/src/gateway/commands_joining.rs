@@ -1,8 +1,9 @@
-//! Browsing, joining, leaving and hiding channels (slice 5.2): what each
-//! person's sidebar lists. The person's other sessions hear what changed;
-//! "joined" reaches those who can see the channel. Split from [`super`]
-//! to keep it small.
+//! Browsing, joining, leaving and hiding channels, and a private channel's
+//! people (slice 5.2): what each person's sidebar lists. The person's
+//! other sessions hear what changed; "joined" reaches those who can see the
+//! channel. Split from [`super`] to keep it small.
 
+use kizuna_contract_access as roles;
 use kizuna_contract_conversation::joining as contract;
 use kizuna_contract_conversation::{self as conv, Message as _};
 use kizuna_contract_envelope::{Command, v1::reply};
@@ -104,4 +105,68 @@ pub(super) async fn hide_channel(command: &Command, commands: &Commands) -> repl
         .hide_channel(caller.principal, &asked)
         .await;
     told(commands, &caller, contract::CHANNEL_HIDDEN, done).await
+}
+
+/// Tells the person whose access changed (all their sessions): someone
+/// new to the channel hears `conversation.channel_created`, someone in it
+/// already their new level, someone taken out so.
+fn told_access(
+    commands: &Commands,
+    done: Result<workspaces::AccessChange, workspaces::Error>,
+    event: &'static str,
+) -> reply::Result {
+    match done {
+        Ok(access) => {
+            let payload = access.change.encode_to_vec();
+            if access.changed {
+                let push = match access.appeared {
+                    Some(channel) => Push::new(
+                        conv::CHANNEL_CREATED,
+                        conv::ChannelCreated {
+                            channel: Some(channel),
+                        }
+                        .encode_to_vec(),
+                    ),
+                    None => Push::new(event, payload.clone()),
+                };
+                commands
+                    .sessions
+                    .push_to(access.to, uuid::Uuid::nil(), &push);
+            }
+            ok(roles::CHANNEL_ACCESS_CHANGED_TYPE, payload)
+        }
+        Err(err) => refused(&err),
+    }
+}
+
+/// `access.set_channel_access` (5.2): a private channel's people.
+pub(super) async fn set_channel_access(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = roles::SetChannelAccess::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    let done = commands
+        .workspaces
+        .set_channel_access(caller.principal, &asked)
+        .await;
+    told_access(commands, done, roles::CHANNEL_ACCESS_SET)
+}
+
+/// `access.remove_channel_access` (5.2).
+pub(super) async fn remove_channel_access(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = roles::RemoveChannelAccess::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    let done = commands
+        .workspaces
+        .remove_channel_access(caller.principal, &asked)
+        .await;
+    told_access(commands, done, roles::CHANNEL_ACCESS_REMOVED)
 }

@@ -41,6 +41,8 @@ pub const EVERY_CHANNEL_LISTED: &str =
 pub const LEAVE_INSTEAD: &str = "Leave the channel instead.";
 /// Leaving or hiding the default channel.
 pub const DEFAULT_STAYS: &str = "Everyone stays in the workspace's default channel.";
+/// Joining a private channel one isn't in (a manager adds people).
+pub const ASK_TO_BE_ADDED: &str = "Ask one of the channel's managers to add you.";
 /// A browser query past [`BROWSE_QUERY_MAX`].
 pub const BROWSE_QUERY_TOO_LONG: &str = "Keep the search to 80 characters or fewer.";
 /// Default channels that aren't the workspace's public channels, or too many.

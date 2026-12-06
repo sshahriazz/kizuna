@@ -242,6 +242,7 @@ fn posters(p: Posters) -> kizuna_module_access::Posters {
         Posters::Everyone => kizuna_module_access::Posters::Everyone,
         Posters::Moderators => kizuna_module_access::Posters::Moderators,
         Posters::Admins => kizuna_module_access::Posters::Admins,
+        Posters::ModeratorsOnly => kizuna_module_access::Posters::ModeratorsOnly,
     }
 }
 
