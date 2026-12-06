@@ -32,6 +32,8 @@ mod drafts;
 mod edits;
 #[path = "commands_media.rs"]
 mod files;
+#[path = "commands_invitees.rs"]
+mod invitees;
 #[path = "commands_overview.rs"]
 mod overview;
 #[path = "commands_people.rs"]
@@ -111,6 +113,10 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::FETCH_INVITES => "ws.directory.fetch_invites",
         directory::REVOKE_INVITE => "ws.directory.revoke_invite",
         directory::ACCEPT_INVITE => "ws.directory.accept_invite",
+        directory::INVITE_MEMBERS => "ws.directory.invite_members",
+        directory::FETCH_MY_INVITES => "ws.directory.fetch_my_invites",
+        directory::DECLINE_INVITE => "ws.directory.decline_invite",
+        kizuna_contract_identity::people::SEARCH_PEOPLE => "ws.identity.search_people",
         directory::FETCH_MEMBERS => "ws.directory.fetch_members",
         directory::REORDER_WORKSPACES => "ws.directory.reorder_workspaces",
         directory::LEAVE_WORKSPACE => "ws.directory.leave_workspace",
@@ -177,6 +183,12 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         directory::FETCH_INVITES => fetch_invites(command, commands).await,
         directory::REVOKE_INVITE => revoke_invite(command, commands).await,
         directory::ACCEPT_INVITE => accept_invite(command, commands).await,
+        directory::INVITE_MEMBERS => invitees::invite_members(command, commands).await,
+        directory::FETCH_MY_INVITES => invitees::fetch_my_invites(command, commands).await,
+        directory::DECLINE_INVITE => invitees::decline_invite(command, commands).await,
+        kizuna_contract_identity::people::SEARCH_PEOPLE => {
+            invitees::search_people(command, commands).await
+        }
         directory::FETCH_MEMBERS => people::fetch_members(command, commands).await,
         directory::REORDER_WORKSPACES => people::reorder_workspaces(command, commands).await,
         directory::LEAVE_WORKSPACE => people::leave_workspace(command, commands).await,

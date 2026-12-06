@@ -9,10 +9,20 @@
 // | directory.fetch_invites  | FetchInvites  | Invites    | manage_invites            |
 // | directory.revoke_invite  | RevokeInvite  | Invite     | manage_invites            |
 // | directory.accept_invite  | AcceptInvite  | Workspace  | signed in, not banned     |
+// | directory.invite_members | InviteMembers | InvitesSent | manage_invites           |
+// | directory.fetch_my_invites | FetchMyInvites | MyInvites | signed in: your own     |
+// | directory.decline_invite | DeclineInvite | MyInvites  | signed in: your own       |
 //
 // | Event.type               | Payload       | Sent to                           |
 // |--------------------------|---------------|-----------------------------------|
 // | directory.member_joined  | MemberJoined  | the joiner's other connections    |
+// | directory.invite_received | PersonalInvite | every session of the invitee    |
+//
+// Personal invites (4.7, invite by username): for one person found with
+// identity.search_people, used once, for 30 days. Only that person can
+// accept one (anyone else gets UNKNOWN, as for no invite); it shows in
+// their Inbox (fetch_my_invites, invite_received) until they join, decline
+// or it expires.
 //
 // Before signing in, `GET /v1/invites/{code}` (no session, limited per IP)
 // previews an invite as JSON (InvitePreview in the crate, not protobuf).
@@ -76,4 +86,51 @@ message Invite {
 
 message MemberJoined {
   Workspace workspace = 1;
+}
+
+// Invites the people named (found with identity.search_people) to the
+// workspace, each with a personal invite.
+message InviteMembers {
+  bytes workspace_id = 1;
+  // At most INVITE_MEMBERS_MAX; repeats are counted once.
+  repeated bytes principal_ids = 2;
+}
+
+// What became of each person named.
+message InvitesSent {
+  // Invited now (each told in their Inbox).
+  repeated bytes invited = 1;
+  // In the workspace already.
+  repeated bytes members = 2;
+  // Holding a personal invite already (not sent again).
+  repeated bytes invited_before = 3;
+  // Banned from the workspace, or no such person: not invited.
+  repeated bytes not_invited = 4;
+}
+
+// An invite to you, as your Inbox shows it.
+message PersonalInvite {
+  string code = 1;
+  bytes workspace_id = 2;
+  string workspace_name = 3;
+  Kind kind = 4;
+  uint32 member_count = 5;
+  optional uint32 icon_colour = 6;
+  bytes invited_by = 7;
+  string invited_by_name = 8;
+  int64 created_at_ms = 9;
+  int64 expires_at_ms = 10;
+}
+
+message FetchMyInvites {}
+
+message MyInvites {
+  // Newest first; those you can still accept.
+  repeated PersonalInvite invites = 1;
+}
+
+// Turns down a personal invite to you (it stops working). Declining one
+// gone already is fine. The answer is what's left.
+message DeclineInvite {
+  string code = 1;
 }

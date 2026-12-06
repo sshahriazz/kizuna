@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE directory.invites SET revoked_at = now()\n             WHERE code = $1 AND invitee_id = $2 AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19a5aaaf063c6c042a8cd99e17755482ce5aa72ac1b7125f2f218147ab3aebd9"
+}

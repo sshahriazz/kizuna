@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT invitee_id AS \"id!\" FROM directory.invites\n               WHERE invitee_id = ANY($2) AND revoked_at IS NULL AND workspace_id = $1\n                 AND uses < max_uses AND (expires_at IS NULL OR expires_at > now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.invites",
+            "name": "invitee_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a3561cc4a5b2ab82691ae9b6762760d8535236172402d627a5450e2ee0c8daff"
+}

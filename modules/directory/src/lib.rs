@@ -19,6 +19,8 @@
 //! 5.1 have neither; they read as their kind's starting values.
 //! - Invites (slice 4.2): see [`invites`](crate::Invite).
 //! - Leaving and kicks (slice 4.5): [`Directory::leave_in`].
+//! - Personal invites (slice 4.7): [`Directory::invite_person_in`],
+//!   [`Directory::my_invites`], [`Directory::decline`].
 //! - Settings and ownership (slice 4.6): [`Directory::update_in`],
 //!   [`Directory::transfer_in`].
 //!
@@ -27,10 +29,12 @@
 
 mod invites;
 mod leave;
+mod personal;
 mod rail;
 mod settings;
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 pub use leave::Gone;
+pub use personal::PersonalInvite;
 pub use settings::Changes;
 
 use kizuna_contract_authz::tuple::{self, Tuple};

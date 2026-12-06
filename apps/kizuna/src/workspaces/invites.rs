@@ -49,7 +49,7 @@ pub(super) fn workspace_id(bytes: &[u8]) -> Result<Uuid, Error> {
     Uuid::from_slice(bytes).map_err(|_| Error::Invalid(MALFORMED.into()))
 }
 
-fn canonical(code: &str) -> Result<String, Error> {
+pub(super) fn canonical(code: &str) -> Result<String, Error> {
     match codes::parse(code) {
         codes::Parsed::Code(c) => Ok(c),
         codes::Parsed::Incomplete(why) | codes::Parsed::Wrong(why) => {
@@ -77,7 +77,11 @@ fn to_contract_invite(
 
 impl Workspaces {
     /// Refuses unless `principal` may manage invites in `workspace`.
-    async fn manages_invites(&self, principal: Uuid, workspace: Uuid) -> Result<(), Error> {
+    pub(super) async fn manages_invites(
+        &self,
+        principal: Uuid,
+        workspace: Uuid,
+    ) -> Result<(), Error> {
         let allowed = self
             .access
             .authorizer()
@@ -97,7 +101,7 @@ impl Workspaces {
     }
 
     /// Display names of `ids` (missing ones are left out).
-    async fn names(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, Error> {
+    pub(super) async fn names(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, Error> {
         let mut names = HashMap::new();
         for &id in ids {
             if names.contains_key(&id) {

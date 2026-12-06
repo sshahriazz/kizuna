@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 27] = [
+pub const CLASSES: [(&str, Class); 28] = [
     (
         "gateway.ping",
         Class {
@@ -210,6 +210,18 @@ pub const CLASSES: [(&str, Class); 27] = [
         Class {
             name: "conversation",
             per_second: 2,
+            burst: 10,
+        },
+    ),
+    // People search (slice 4.7): the invite modal asks as the person
+    // types, so a few a second; each is two short index ranges across the
+    // server, then the profiles found (at most PEOPLE_MAX). Tighter than
+    // the member picker: it looks past the asker's workspaces.
+    (
+        "identity.search_people",
+        Class {
+            name: "people",
+            per_second: 3,
             burst: 10,
         },
     ),
@@ -455,6 +467,8 @@ mod tests {
         assert_eq!(class_of("messaging.delete_message").name, "edit");
         assert_eq!(class_of("messaging.fetch_revisions").name, "other");
         assert_eq!(class_of("directory.fetch_members").name, "members");
+        assert_eq!(class_of("identity.search_people").name, "people");
+        assert_eq!(class_of("directory.invite_members").name, "directory");
         assert_eq!(class_of("readstate.mark_read").name, "readstate");
         assert_eq!(class_of("directory.fetch_invites").name, "directory");
         assert_eq!(class_of("identity.fetch_sessions").name, "other");

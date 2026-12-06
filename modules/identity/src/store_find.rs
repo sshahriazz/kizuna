@@ -38,7 +38,7 @@ pub struct Ranks<'a> {
 
 /// `query` as a `LIKE` prefix: trimmed, lowercased, with `\`, `%` and `_`
 /// escaped (`\` is Postgres's default `LIKE` escape).
-fn like_prefix(query: &str) -> String {
+pub(super) fn like_prefix(query: &str) -> String {
     let mut out = String::with_capacity(query.len() + 1);
     for c in query.trim().to_lowercase().chars() {
         if matches!(c, '\\' | '%' | '_') {

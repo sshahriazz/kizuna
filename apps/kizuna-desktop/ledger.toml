@@ -1740,11 +1740,11 @@ notes = "Owner decision 2026-12-04: collapsed categories persist. Not kept betwe
 key = "Invite by username: search people on the server, Send invites, the invitee joins from their Inbox"
 slice = "4.7"
 reads = ["Profile", "Invite"]
-sends = ["directory.invite_members"]
-queries = ["identity.search_people"]
+sends = ["directory.invite_members", "directory.decline_invite"]
+queries = ["identity.search_people", "directory.fetch_my_invites"]
 endpoints = []
 status = "mock"
-notes = "In the invite modal (mock: search and Send invites toast). Owner decision 2026-12-04: kept."
+notes = "In the invite modal (mock: search and Send invites toast). Owner decision 2026-12-04: kept. Server built 4.7: identity.search_people, directory.invite_members, directory.fetch_my_invites, directory.decline_invite and the directory.invite_received event."
 
 [[extra]]
 key = "Sessions and security activity show a coarse place (city, country)"

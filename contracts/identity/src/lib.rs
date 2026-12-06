@@ -33,6 +33,7 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/kizuna.identity.v1.rs"));
 }
 
+pub mod people;
 pub mod preferences;
 pub mod profiles;
 

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH hits AS (\n                 (SELECT p.id FROM identity.principals p\n                  WHERE p.username_confirmed_at IS NOT NULL AND p.status = 'active'\n                    AND p.username LIKE $1\n                  ORDER BY p.username LIMIT $2)\n                 UNION\n                 (SELECT f.principal_id FROM identity.profiles f\n                  WHERE lower(f.display_name) LIKE $1\n                  ORDER BY lower(f.display_name) LIMIT $2)\n               )\n               SELECT p.id AS \"id!\"\n               FROM hits\n               JOIN identity.principals p ON p.id = hits.id\n               JOIN identity.profiles f ON f.principal_id = p.id\n               WHERE p.status = 'active' AND p.kind = 'human' AND p.id <> $3\n               ORDER BY (p.username_confirmed_at IS NOT NULL AND p.username = $4) DESC,\n                        lower(f.display_name), p.id\n               LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.principals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fafc3221cb9c9724dfa2c4ba9cb104dfbea7280a7d2146ee85bd2076f16b2b4e"
+}

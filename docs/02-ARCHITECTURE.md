@@ -845,6 +845,27 @@ Workspace settings → Overview. Code: `apps/kizuna/src/workspaces/overview.rs`,
   - A BRIN index on `channel_events.created_at` serves the step at almost no cost to sends. Days older than 35 go.
 - **Not yet:** updating and transferring in the workspace's audit log (10.5).
 
+### 9.24 Invite by username (slice 4.7)
+
+The invite modal's "invite by username", and the invitee's Inbox. Code: `apps/kizuna/src/workspaces/people.rs`, `modules/identity/src/store_search.rs`, `modules/directory/src/personal.rs`.
+
+- **Searching** (`identity.search_people`) needs a signed-in person. The query is 2 to 64 characters; a leading `@` is ignored.
+  - It matches the start of a confirmed @username or of the display name, ignoring case. Words inside a name aren't matched: no index serves that across the server.
+  - It finds active people only, never the asker. An exact @username comes first, then the rest by name. At most 20 come back.
+  - Two index ranges serve it (identity `0005_people_search.sql`), each cut at the limit, then the profiles found. Only profiles come back, never an email.
+  - Asked about a workspace (the asker must be a member), each person found says whether they are in it or hold a personal invite to it.
+  - Rate class `people` (3 a second, burst 10): the modal asks as the person types.
+- **Inviting** (`directory.invite_members`) needs `manage_invites`. It names 1 to 20 people; a repeat counts once. The answer sorts them:
+  - in the workspace already;
+  - holding a personal invite already (nothing is sent again, so naming them twice is safe);
+  - banned there, or no such person: not invited;
+  - invited now.
+
+  The new invites commit in one transaction. Each is a row in `directory.invites` with `invitee_id`: one use, for 30 days.
+- **Only the invitee can use one.** Accepting someone else's code answers as if there were no such invite. Joining is the usual `directory.accept_invite` (§9.6): the ban check, the member count and the relationship work the same way.
+- **Live:** each invitee's sessions hear `directory.invite_received` with the invite (workspace name, kind, member count, icon colour, who invited them, expiry), so the Inbox shows it at once.
+- **Your invites** (`directory.fetch_my_invites`) are the personal invites to you that still work, to workspaces that exist and you aren't in, newest first. **Declining** (`directory.decline_invite`) stops one of your own and answers with what's left. Declining one gone already, or someone else's, changes nothing.
+
 ---
 
 ## 10. Failure model

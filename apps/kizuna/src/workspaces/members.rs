@@ -284,7 +284,7 @@ fn identity_ranks<'a>(group: &'a [i32], presence: &'a [i16]) -> kizuna_module_id
 
 #[cfg(test)]
 #[path = "members_tests.rs"]
-mod members_tests;
+pub(super) mod members_tests;
 
 #[cfg(test)]
 #[path = "members_groups_tests.rs"]

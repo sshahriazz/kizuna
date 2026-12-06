@@ -1,0 +1,41 @@
+// People search (slice 4.7; owner decision 2026-12-04): the invite modal's
+// "invite by username" finds people on this server who aren't in the
+// workspace yet. It matches the start of a confirmed @username or of the
+// display name, ignoring case; active people only, never the asker.
+// Profiles only: no email, no memberships beyond the workspace asked about.
+//
+// | Command.type           | Payload      | Reply ok | Needs                              |
+// |------------------------|--------------|----------|------------------------------------|
+// | identity.search_people | SearchPeople | People   | signed in; with workspace_id, a    |
+// |                        |              |          | member of it (else NOT_A_MEMBER)   |
+//
+// Rate limited per session (class "people"). Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.identity.v1;
+
+import "kizuna/identity/v1/profiles.proto";
+
+message SearchPeople {
+  // PEOPLE_QUERY_MIN to PEOPLE_QUERY_MAX characters, trimmed; a leading
+  // "@" is ignored.
+  string query = 1;
+  // The workspace being invited to: each person found says whether they are
+  // in it or invited already. Empty: neither is said.
+  bytes workspace_id = 2;
+  // 1 to PEOPLE_MAX; 0 means PEOPLE_DEFAULT.
+  uint32 limit = 3;
+}
+
+message People {
+  // An exact @username first, then by display name ignoring case.
+  repeated PersonFound people = 1;
+}
+
+message PersonFound {
+  Profile profile = 1;
+  // In the workspace asked about.
+  bool member = 2;
+  // Holds a personal invite to it, not yet used, declined or expired.
+  bool invited = 3;
+}

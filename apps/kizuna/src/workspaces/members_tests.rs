@@ -12,7 +12,7 @@ use super::super::{Error, Workspaces};
 
 /// Signs `who` in and gives them `name` (and, if `Some`, a confirmed
 /// username).
-pub(super) async fn person(
+pub(in crate::workspaces) async fn person(
     w: &Workspaces,
     world: &World,
     who: &str,

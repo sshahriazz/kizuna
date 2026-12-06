@@ -845,9 +845,18 @@ name = "directory.invite_members"
 context = "directory"
 slice = "4.7"
 changes = ["Invite"]
-emits = ["directory.invite_created"]
+emits = ["directory.invite_received"]
 idempotent = true
-notes = "The invite modal's 'invite by username': personal invites to people on the server who aren't in the workspace (4.7; owner decision 2026-12-04: kept). Each invitee gets it in their Inbox."
+notes = "The invite modal's 'invite by username': personal invites to people on the server who aren't in the workspace (4.7; owner decision 2026-12-04: kept). Each invitee gets it in their Inbox. Built 4.7 (contracts/directory invites.proto, docs/02 §9.24): InviteMembers {workspace_id, principal_ids (1 to 20, repeats once)} → InvitesSent {invited, members, invited_before, not_invited (banned or no such person)}; needs manage_invites. Each invite is one use, the invitee's alone (invitee_id; anyone else gets UNKNOWN), for 30 days; all commit in one transaction. Naming someone already invited sends nothing again (idempotent without a key). Rate class directory."
+
+[[command]]
+name = "directory.decline_invite"
+context = "directory"
+slice = "4.7"
+changes = ["Invite"]
+emits = []
+idempotent = true
+notes = "Built 4.7: DeclineInvite {code} → MyInvites (what's left). Only the invitee's own personal invite; it stops working (revoked). Declining one gone already, or someone else's, changes nothing."
 
 [[command]]
 name = "directory.reorder_workspaces"
@@ -1492,6 +1501,13 @@ updates = "Invite"
 notes = "4.2 answers the creator; other managers see it when the Invites page fetches again (no fan-out yet)."
 
 [[event]]
+name = "directory.invite_received"
+context = "directory"
+slice = "4.7"
+updates = "Invite"
+notes = "Built 4.7: PersonalInvite to every session of the invitee when directory.invite_members invites them (the Inbox shows it at once)."
+
+[[event]]
 name = "directory.invite_updated"
 context = "directory"
 slice = "4.2"
@@ -1889,7 +1905,15 @@ context = "identity"
 slice = "4.7"
 returns = ["Profile"]
 paging = "first N matches by username or name"
-notes = "Server-wide people search for the invite modal's 'invite by username' (4.7; owner decision 2026-12-04: kept). Matches username prefix and display name; rate limited per session; returns profiles only (no email), each marked already a member or already invited for the workspace asked about."
+notes = "Server-wide people search for the invite modal's 'invite by username' (4.7; owner decision 2026-12-04: kept). Matches username prefix and display name; rate limited per session; returns profiles only (no email), each marked already a member or already invited for the workspace asked about. Built 4.7 (contracts/identity people.proto, docs/02 §9.24): SearchPeople {query (2 to 64 characters, a leading @ ignored), workspace_id (optional; then a member of it), limit (0 → 10, at most 20)} → People {PersonFound {profile, member, invited}}; the start of a confirmed @username or of the display name ignoring case, two index ranges (identity 0005_people_search.sql); active people, never the asker; an exact @username first. Rate class people (3/s, burst 10)."
+
+[[query]]
+name = "directory.fetch_my_invites"
+context = "directory"
+slice = "4.7"
+returns = ["Invite"]
+paging = "none (at most 200, newest first)"
+notes = "Built 4.7: FetchMyInvites {} → MyInvites {PersonalInvite {code, workspace (id, name, kind, member count, icon colour), invited_by and name, created_at_ms, expires_at_ms}}: personal invites to the caller that still work, to workspaces that exist and they aren't in. The Inbox lists them; joining is directory.accept_invite with the code."
 
 [[query]]
 name = "audit.fetch_audit_events"

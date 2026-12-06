@@ -67,6 +67,7 @@ mod mutes;
 mod once;
 mod opening;
 mod overview;
+mod people;
 mod profiles;
 mod rail;
 mod reactions;

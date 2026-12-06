@@ -15,11 +15,12 @@ mod generated {
 }
 
 pub use generated::{
-    AcceptInvite, Channel, CreateInvite, CreateWorkspace, Departure, FetchInvites, FetchMembers,
-    FetchMyWorkspaces, Invite, Invites, KickMember, Kind, LeaveWorkspace, Member, MemberGroup,
-    MemberJoined, MemberLeft, Members, Membership, MyWorkspaces, Policy, ReorderWorkspaces,
-    RevokeInvite, TransferOwnership, UpdateWorkspace, Visibility, Workspace, WorkspaceCreated,
-    WorkspaceCreation, WorkspaceOrder, WorkspaceUpdated,
+    AcceptInvite, Channel, CreateInvite, CreateWorkspace, DeclineInvite, Departure, FetchInvites,
+    FetchMembers, FetchMyInvites, FetchMyWorkspaces, Invite, InviteMembers, Invites, InvitesSent,
+    KickMember, Kind, LeaveWorkspace, Member, MemberGroup, MemberJoined, MemberLeft, Members,
+    Membership, MyInvites, MyWorkspaces, PersonalInvite, Policy, ReorderWorkspaces, RevokeInvite,
+    TransferOwnership, UpdateWorkspace, Visibility, Workspace, WorkspaceCreated, WorkspaceCreation,
+    WorkspaceOrder, WorkspaceUpdated,
 };
 pub use prost::Message;
 
@@ -123,6 +124,26 @@ pub const REORDER_MAX: usize = 500;
 pub const TOO_MANY_WORKSPACES: &str = "Too many workspaces at once.";
 /// A workspace named twice in one reorder.
 pub const NAMED_TWICE: &str = "A workspace is named twice.";
+
+/// `Command.type`: [`InviteMembers`] → [`InvitesSent`] (4.7: needs
+/// manage_invites).
+pub const INVITE_MEMBERS: &str = "directory.invite_members";
+/// `Command.type`: [`FetchMyInvites`] → [`MyInvites`] (your own).
+pub const FETCH_MY_INVITES: &str = "directory.fetch_my_invites";
+/// `Command.type`: [`DeclineInvite`] → [`MyInvites`] (your own).
+pub const DECLINE_INVITE: &str = "directory.decline_invite";
+/// `Event.type`: [`PersonalInvite`], to every session of the invitee.
+pub const INVITE_RECEIVED: &str = "directory.invite_received";
+/// The `Any` type of an [`InvitesSent`] reply.
+pub const INVITES_SENT_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.InvitesSent";
+/// The `Any` type of a [`MyInvites`] reply.
+pub const MY_INVITES_TYPE: &str = "type.googleapis.com/kizuna.directory.v1.MyInvites";
+/// The most people one [`InviteMembers`] names.
+pub const INVITE_MEMBERS_MAX: usize = 20;
+/// How long a personal invite works, in seconds (30 days).
+pub const PERSONAL_INVITE_S: u32 = 30 * 86_400;
+/// More than [`INVITE_MEMBERS_MAX`] people at once, or none.
+pub const BAD_INVITEES: &str = "Invite 1 to 20 people at a time.";
 
 /// `Command.type`: [`CreateInvite`] → [`Invite`] (needs manage_invites).
 pub const CREATE_INVITE: &str = "directory.create_invite";
