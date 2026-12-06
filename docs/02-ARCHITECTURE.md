@@ -930,6 +930,15 @@ Rename a channel, set its topic, move it, archive it. Code: `apps/kizuna/src/wor
   - It also says who is in it. For the default channel and a community's public channels that is "everyone". Otherwise it lists a private channel's people (from access) or a team channel's joined members (from conversation), at most 500; `member_count` is the whole number.
   - Who is in it and the creator's name are read at the same time, after the sidebar's own reads.
 
+### 9.27 Typing (slice 8.2)
+
+"Mei Chen is typing…". Code: `apps/kizuna/src/workspaces/typing.rs`, `apps/kizuna/src/gateway/commands_typing.rs`. Contract: `contracts/messaging/proto/kizuna/messaging/v1/typing.proto`.
+
+- **Never stored.** `messaging.start_typing` reads nothing from the database: the channel's place comes from the place cache, and post permission from the decision cache (fail closed). No channel and no permission get the same answer.
+- **Throttled:** the app sends a start at most every 3 s while the person types. The server passes on at most one per person and channel in that window, kept in an in-memory cache on this node, and answers and drops the rest.
+- **Who hears** `messaging.typing_started`: the channel's subscribers on this node who can see it now (decision cache), never the typer. A listener shows the typer for `expires_in_ms` (6 s) unless another start or a message from them arrives.
+- **Cost:** one cache check per start and one decision per subscriber. Rate class `typing` (1 a second, bursts of 3).
+
 ---
 
 ## 10. Failure model

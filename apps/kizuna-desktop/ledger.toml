@@ -698,7 +698,7 @@ sends = ["messaging.start_typing"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Mock: a fixed list per conversation."
+notes = "Mock: a fixed list per conversation. Server built 8.2: messaging.start_typing, messaging.typing_started (expires_in_ms 6 s; throttled to one per 3 s per person and channel)."
 
 [[item]]
 key = "Composer"

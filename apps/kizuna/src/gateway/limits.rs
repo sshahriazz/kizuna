@@ -157,7 +157,7 @@ pub const CLASSES: [(&str, Class); 28] = [
         },
     ),
     (
-        "messaging.typing",
+        "messaging.start_typing",
         Class {
             name: "typing",
             per_second: 1,

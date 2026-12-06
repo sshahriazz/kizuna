@@ -1215,7 +1215,7 @@ slice = "8.2"
 changes = ["TypingState"]
 emits = ["messaging.typing_started"]
 idempotent = true
-notes = "Throttled to one per 3 s per user and conversation; never persisted."
+notes = "Throttled to one per 3 s per user and conversation; never persisted. Built 8.2 (contracts/messaging typing.proto, docs/02 §9.27): StartTyping {channel_id} → Empty; needs post (CANNOT_POST, also for no such channel) or to be in the DM; one start per person and channel per TYPING_THROTTLE_MS (3 s) is passed on, the rest are answered and dropped; TypingStarted {channel_id, principal_id, expires_in_ms (6 s)} goes to the channel's subscribers here who can see it, never the typer. No database read or write. Rate class typing (1/s, burst 3)."
 
 [[command]]
 name = "messaging.update_draft"

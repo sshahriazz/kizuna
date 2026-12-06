@@ -26,6 +26,7 @@ mod reactions;
 mod replies;
 mod resume;
 mod sign_in;
+mod typing;
 mod unread;
 mod workspaces;
 

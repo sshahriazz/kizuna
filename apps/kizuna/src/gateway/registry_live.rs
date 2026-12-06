@@ -62,6 +62,20 @@ impl Sessions {
         }
     }
 
+    /// The people here with a connection subscribed to `channel` (typing,
+    /// 8.2: who might hear it), each once.
+    #[must_use]
+    pub fn subscribers(&self, channel: Uuid) -> Vec<Uuid> {
+        let who: HashSet<Uuid> = self
+            .table()
+            .sessions
+            .values()
+            .filter(|e| e.channels.contains(&channel))
+            .filter_map(|e| e.caller.map(|c| c.principal))
+            .collect();
+        who.into_iter().collect()
+    }
+
     /// Sends `push` to each of `connections` still here.
     pub fn push_to_connections(&self, connections: &[Uuid], push: &Push) {
         if connections.is_empty() {

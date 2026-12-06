@@ -31,6 +31,7 @@ pub mod formatting;
 pub mod mentions;
 pub mod reactions;
 pub mod stats;
+pub mod typing;
 pub use mentions::{Asked, MENTIONS_MAX, TOO_MANY_MENTIONS, mentions};
 
 /// `Command.type`: [`SubscribeChannels`] → [`Subscribed`] (signed in).

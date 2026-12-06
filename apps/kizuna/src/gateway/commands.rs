@@ -52,6 +52,8 @@ mod profile;
 mod reactions;
 #[path = "commands_readstate.rs"]
 mod read;
+#[path = "commands_typing.rs"]
+mod typing;
 
 use super::registry::{Caller, Sessions};
 use kizuna_contract_readstate as readstate;
@@ -157,6 +159,7 @@ fn handler_name(command_type: &str) -> &'static str {
         messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
         messaging::FETCH_CHANNEL_DELTAS => "ws.messaging.fetch_channel_deltas",
         messaging::reactions::ADD_REACTION => "ws.messaging.add_reaction",
+        messaging::typing::START_TYPING => "ws.messaging.start_typing",
         messaging::reactions::REMOVE_REACTION => "ws.messaging.remove_reaction",
         messaging::reactions::FETCH_REACTIONS => "ws.messaging.fetch_reactions",
         messaging::edits::EDIT_MESSAGE => "ws.messaging.edit_message",
@@ -252,6 +255,7 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         messaging::FETCH_HISTORY => fetch_history(command, commands).await,
         messaging::FETCH_CHANNEL_DELTAS => fetch_channel_deltas(command, commands).await,
         messaging::reactions::ADD_REACTION => reactions::react(command, commands, true).await,
+        messaging::typing::START_TYPING => typing::start_typing(command, commands).await,
         messaging::reactions::REMOVE_REACTION => reactions::react(command, commands, false).await,
         messaging::reactions::FETCH_REACTIONS => {
             reactions::fetch_reactions(command, commands).await

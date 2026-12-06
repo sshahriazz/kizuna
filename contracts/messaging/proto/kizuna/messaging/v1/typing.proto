@@ -1,0 +1,30 @@
+// Typing (slice 8.2): "Mei Chen is typing…". Ephemeral: never stored.
+//
+// | Command.type             | Payload     | Reply ok | Needs                      |
+// |--------------------------|-------------|----------|----------------------------|
+// | messaging.start_typing   | StartTyping | Empty    | may post in the channel    |
+//
+// | Event.type               | Payload       | Sent to                                     |
+// |--------------------------|---------------|---------------------------------------------|
+// | messaging.typing_started | TypingStarted | the channel's subscribers who can see it    |
+// |                          |               | (not the typer)                             |
+//
+// The app sends start_typing while the person types, at most once every
+// TYPING_THROTTLE_MS per conversation; the server passes on at most one
+// per person and conversation in that time. A listener shows the typer
+// until expires_in_ms passes without another, or a message from them
+// arrives. Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+message StartTyping {
+  bytes channel_id = 1;
+}
+
+message TypingStarted {
+  bytes channel_id = 1;
+  bytes principal_id = 2;
+  // Show them as typing this long unless they start again.
+  uint32 expires_in_ms = 3;
+}

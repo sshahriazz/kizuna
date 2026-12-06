@@ -78,6 +78,7 @@ mod reactions;
 mod send;
 mod sessions;
 mod transfer;
+mod typing;
 mod unread;
 
 pub use alerts::alert_of;
@@ -197,6 +198,8 @@ pub struct Workspaces {
     files: Option<Files>,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
+    /// Who started typing where lately (8.2), to throttle.
+    typing: typing::Throttle,
     config: DirectoryConfig,
 }
 
@@ -214,6 +217,7 @@ impl Workspaces {
             files: None,
             keys: None,
             places: messages::Places::default(),
+            typing: typing::Throttle::default(),
             pool,
             identity,
             access,
