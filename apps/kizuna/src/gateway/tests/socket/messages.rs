@@ -115,6 +115,7 @@ async fn a_message_reaches_subscribers_and_members_hear_the_head() {
             messaging::SendMessage {
                 channel_id: general.clone(),
                 body: Some(messaging::Body { text: text.into() }),
+                reply_to_id: Vec::new(),
             }
             .encode_to_vec(),
         )

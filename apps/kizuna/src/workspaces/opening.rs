@@ -1,0 +1,199 @@
+//! Opening stored messages for a reader (history 6.2, resync 2.4, replies
+//! 7.2): history, resync and a reply's quote all come through here.
+//!
+//! - **Keys load together:** one query and one Transit batch call for
+//!   those not cached (`Keys::load`); cached keys never reach OpenBao.
+//!   OpenBao down with a key not cached refuses the whole lot as
+//!   unavailable; never part of it in the clear and part missing.
+//! - **Each body** opens with its row's AAD (channel, id, author, kind,
+//!   key: `kizuna_module_messaging::body_aad`), then decodes as the
+//!   contract's `Body` (default and reply) or `SystemEvent`. A message
+//!   whose key is gone (destroyed, docs/03 §11.4) comes back `unreadable`,
+//!   in its place. So does one that fails to open or decode, which also
+//!   means the row was altered or is broken: that is logged as an error,
+//!   and the rest is unaffected.
+//! - **Quotes** ([`Workspaces::open_with_quoted`]): the originals a page's
+//!   replies quote that aren't in it are read by `(channel, id)` in one
+//!   statement and opened with the page, in the same key load.
+
+use std::collections::HashSet;
+
+use kizuna_contract_messaging::{self as contract, Message as _};
+use kizuna_module_crypto::DataKey;
+use kizuna_module_messaging::{BODY_FORMAT_PROTO, Kind, Stored, body_aad};
+use uuid::Uuid;
+
+use super::messages::{CANT_READ_NOW, bytes};
+use super::{Error, Workspaces, unavailable};
+
+/// `m` as the contract carries it: opened with `key`, or unreadable.
+fn opened(m: Stored, key: Option<&DataKey>) -> contract::ChatMessage {
+    let kind = match m.kind {
+        Kind::Default => contract::MessageKind::Default,
+        Kind::Reply => contract::MessageKind::Reply,
+        Kind::System => contract::MessageKind::System,
+    };
+    let mut out = contract::ChatMessage {
+        channel_id: bytes(m.channel_id),
+        id: bytes(m.id),
+        seq: u64::try_from(m.seq).unwrap_or(0),
+        author_id: bytes(m.author_id),
+        kind: kind.into(),
+        created_at_ms: m.created_at_ms,
+        reply_to_id: m.reply_to.map(bytes).unwrap_or_default(),
+        ..contract::ChatMessage::default()
+    };
+    let Some(key) = key else {
+        // Its key is destroyed (or missing): kept in its place, unreadable.
+        out.unreadable = true;
+        return out;
+    };
+    let aad = body_aad(m.channel_id, m.id, m.author_id, m.kind, m.key_id);
+    let decoded = key
+        .open(&m.body_ct, &m.body_nonce, &aad)
+        .ok()
+        .filter(|_| m.body_format == BODY_FORMAT_PROTO)
+        .and_then(|plain| {
+            if m.kind.has_body() {
+                contract::Body::decode(plain.as_slice())
+                    .ok()
+                    .map(|b| out.body = Some(b))
+            } else {
+                contract::SystemEvent::decode(plain.as_slice())
+                    .ok()
+                    .map(|e| out.system = Some(e))
+            }
+        });
+    if decoded.is_none() {
+        tracing::error!(
+            channel = %m.channel_id,
+            message = %m.id,
+            seq = m.seq,
+            key = %m.key_id,
+            "a stored message failed its integrity check or doesn't decode: altered or broken"
+        );
+        out.unreadable = true;
+    }
+    out
+}
+
+/// The originals `stored`'s replies quote that aren't among them, each
+/// once, as `(channel, id)`.
+fn missing_quotes(stored: &[Stored]) -> Vec<(Uuid, Uuid)> {
+    let have: HashSet<(Uuid, Uuid)> = stored.iter().map(|m| (m.channel_id, m.id)).collect();
+    let mut wanted: Vec<(Uuid, Uuid)> = stored
+        .iter()
+        .filter_map(|m| m.reply_to.map(|to| (m.channel_id, to)))
+        .filter(|pair| !have.contains(pair))
+        .collect();
+    wanted.sort_unstable();
+    wanted.dedup();
+    wanted
+}
+
+impl Workspaces {
+    /// `stored` opened, in order: their keys loaded together (one query
+    /// and one Transit batch call for those not cached), each body opened
+    /// or marked unreadable.
+    ///
+    /// # Errors
+    /// `Down` when keys can't be had (not set up, or OpenBao down and a key
+    /// not cached); `Unavailable` when a module fails.
+    pub(super) async fn open_all(
+        &self,
+        stored: Vec<Stored>,
+    ) -> Result<Vec<contract::ChatMessage>, Error> {
+        if stored.is_empty() {
+            return Ok(Vec::new());
+        }
+        let vault = self
+            .keys
+            .as_ref()
+            .ok_or_else(|| Error::Down(CANT_READ_NOW, "no [openbao] transit_key".into()))?;
+        let mut ids: Vec<Uuid> = stored.iter().map(|m| m.key_id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let keys = vault.load(&ids).await.map_err(|e| match e {
+            kizuna_module_crypto::Error::Kek(why) => Error::Down(CANT_READ_NOW, why),
+            other => unavailable(other),
+        })?;
+        Ok(stored
+            .into_iter()
+            .map(|m| {
+                let key = keys.get(&m.key_id);
+                opened(m, key)
+            })
+            .collect())
+    }
+
+    /// `stored` opened, in order, and the originals their replies quote
+    /// that aren't among them (in no particular order): read in one
+    /// statement, opened in the same key load.
+    ///
+    /// # Errors
+    /// As [`Workspaces::open_all`].
+    pub(super) async fn open_with_quoted(
+        &self,
+        stored: Vec<Stored>,
+    ) -> Result<(Vec<contract::ChatMessage>, Vec<contract::ChatMessage>), Error> {
+        let wanted = missing_quotes(&stored);
+        let quoted = self.messaging.quoted(&wanted).await.map_err(unavailable)?;
+        let n = stored.len();
+        let mut all = stored;
+        all.extend(quoted);
+        let mut opened = self.open_all(all).await?;
+        let quoted = opened.split_off(n);
+        Ok((opened, quoted))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stored(channel: Uuid, id: Uuid, reply_to: Option<Uuid>) -> Stored {
+        Stored {
+            channel_id: channel,
+            id,
+            seq: 1,
+            author_id: Uuid::nil(),
+            kind: if reply_to.is_some() {
+                Kind::Reply
+            } else {
+                Kind::Default
+            },
+            reply_to,
+            key_id: Uuid::nil(),
+            body_ct: Vec::new(),
+            body_nonce: Vec::new(),
+            body_format: BODY_FORMAT_PROTO,
+            created_at_ms: 0,
+        }
+    }
+
+    #[test]
+    fn only_quotes_outside_the_page_are_read_and_each_once() {
+        let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+        let (inside, outside, other) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let page = [
+            stored(a, inside, None),
+            stored(a, Uuid::now_v7(), Some(inside)),
+            stored(a, Uuid::now_v7(), Some(outside)),
+            stored(a, Uuid::now_v7(), Some(outside)),
+            stored(b, Uuid::now_v7(), Some(other)),
+        ];
+        let mut expected = vec![(a, outside), (b, other)];
+        expected.sort_unstable();
+        assert_eq!(missing_quotes(&page), expected);
+        assert!(missing_quotes(&[]).is_empty());
+    }
+
+    #[test]
+    fn without_a_key_a_message_keeps_its_place_and_its_reply_to() {
+        let (c, id, to) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let out = opened(stored(c, id, Some(to)), None);
+        assert!(out.unreadable && out.body.is_none());
+        assert_eq!(out.kind(), contract::MessageKind::Reply);
+        assert_eq!(out.reply_to_id, bytes(to));
+    }
+}

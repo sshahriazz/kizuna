@@ -71,6 +71,7 @@ fn posted(shared: &Shared, channel: Uuid, seq: u64, n: u64) -> Frame {
         r#type: messaging::MESSAGE_POSTED.into(),
         payload: messaging::MessagePosted {
             message: Some(message(shared, channel, seq, n)),
+            quoted: None,
         }
         .encode_to_vec(),
         ..Event::default()
@@ -285,4 +286,62 @@ fn a_resumed_session_follows_on_and_a_resync_is_asked_in_place() {
     assert_eq!(live.frame(resync), Next::Carry, "the connection stays");
     assert!(live.resumption.take_resync());
     assert!(!live.resumption.take_resync(), "once");
+}
+
+/// Slice 7.2 on the message path: every [`REPLY_EVERY`]th send replies to
+/// the session's last acknowledged message in that channel; a reply heard
+/// without its original (`MessagePosted.quoted`) is an error.
+#[test]
+fn every_fourth_send_replies_and_a_reply_must_carry_its_quote() {
+    let channel = Uuid::now_v7();
+    let shared = Shared::new("t".into(), 8);
+    let mut live = Live::new(&plan(channel), &shared, true);
+    let reply_of = |bytes: &[u8]| {
+        messaging::SendMessage::decode(command_of(bytes).payload.as_slice())
+            .unwrap()
+            .reply_to_id
+    };
+    let first = command_of(&live.send(0, 0, 2).unwrap());
+    let original = vec![7; 16];
+    live.frame(frame(Body::Reply(Reply {
+        req_id: first.req_id,
+        result: Some(reply::Result::Ok(Any {
+            type_url: messaging::MESSAGE_SENT_TYPE.into(),
+            value: messaging::MessageSent {
+                id: original.clone(),
+                seq: 1,
+                ..messaging::MessageSent::default()
+            }
+            .encode_to_vec(),
+        })),
+    })));
+    for n in 1..REPLY_EVERY - 1 {
+        assert!(reply_of(&live.send(n, 0, 2).unwrap()).is_empty());
+    }
+    assert_eq!(
+        reply_of(&live.send(REPLY_EVERY - 1, 0, 2).unwrap()),
+        original
+    );
+
+    let reply = |quoted: Option<messaging::ChatMessage>| {
+        frame(Body::Event(Event {
+            r#type: messaging::MESSAGE_POSTED.into(),
+            payload: messaging::MessagePosted {
+                message: Some(messaging::ChatMessage {
+                    reply_to_id: original.clone(),
+                    ..message(&shared, channel, 2, 1)
+                }),
+                quoted,
+            }
+            .encode_to_vec(),
+            ..Event::default()
+        }))
+    };
+    live.frame(reply(Some(messaging::ChatMessage {
+        id: original.clone(),
+        ..messaging::ChatMessage::default()
+    })));
+    assert_eq!(shared.counts().refused, 0, "quoted: fine");
+    live.frame(reply(None));
+    assert_eq!(shared.counts().refused, 1, "a reply without its quote");
 }

@@ -27,8 +27,8 @@ use kizuna_module_conversation::Conversation;
 use kizuna_module_directory::{AcceptError, Directory, NewInvite};
 use uuid::Uuid;
 
-use super::messages::{Posted, published};
 use super::once::{self, Done, Key};
+use super::send::{Posted, published};
 use super::{Error, MALFORMED, Workspaces, to_contract, unavailable};
 
 /// An accepted invite.

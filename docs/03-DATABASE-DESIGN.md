@@ -649,7 +649,9 @@ CREATE TABLE messaging.messages (
   kind                  smallint NOT NULL DEFAULT 0,  -- 0 default · 1 reply · 2 system · 3 thread_starter
   flags                 integer  NOT NULL DEFAULT 0,  -- bit0 edited · bit1 pinned · bit2 has_thread
                                                       -- bit3 suppress_embeds · bit4 also_sent_from_thread
-  reply_to_id           uuid  ,
+  reply_to_id           uuid  ,                -- kind 1 (7.2): a message of the SAME channel, checked in the send's statement
+                                               -- (no FK across hash partitions); rows are never removed (a delete tombstones),
+                                               -- so a quote always resolves, to a tombstone after 7.1
   thread_id             uuid  ,                -- → conversation.channels (kind=thread); set once, at thread creation
   key_id                uuid     NOT NULL,     -- → crypto.data_keys: DEK (workspace, author)
   body_ct               bytea    NOT NULL,     -- empty after delete (tombstone)
@@ -1285,6 +1287,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | 4a | Broad-mention count (`@everyone` / `@role`), only where `last_broad_mention_seq > last_read_seq` | `messages WHERE channel_id=$1 AND seq > $2 AND (mention_everyone OR mention_role_ids && $3)` | `messages_broad_mentions` (partial) | < 3 ms per channel |
 | 5 | **History page** | `messages WHERE channel_id=$1 AND seq < $2 ORDER BY seq DESC LIMIT 50`, then its keys (#16) and thread summaries (`channel_heads WHERE channel_id = ANY($thread_ids)`) | PK `(channel_id, seq)` in one hash partition | < 5 ms (+ one Transit batch call on a KeyCache miss) |
 | 6 | Jump to message | `(channel_id, id)` → `seq`, then two `seq` ranges around it | `UNIQUE (channel_id, id)` + PK | < 8 ms |
+| 6a | **Quotes** (7.2): the originals a page's (or a resync's) replies quote that aren't in it | `unnest($channels, $ids) JOIN messages ON (channel_id, id)`, one statement per page; their keys join the page's one key load (#16). A send reads its reply's original in its own statement (the existence check), so delivery adds no read | `UNIQUE (channel_id, id)` | < 2 ms |
 | 7 | **Resync** (2.4: one statement for every open channel) | heads `channel_heads WHERE channel_id = ANY($1)`, then `unnest(cursors) CROSS JOIN LATERAL (channel_events WHERE channel_id = c AND seq > after ORDER BY seq LIMIT 121) LEFT JOIN messages USING (channel_id, seq)`, in one REPEATABLE READ READ ONLY snapshot; keys of every message in one load (#16) | PK of each (per partition) | < 5 ms + 1 ms per open channel |
 | 8 | Thread list | `channels WHERE parent_id=$1 AND kind='thread' ORDER BY id DESC` + their `channel_heads` (reply count, last reply) | `channels_threads`, PK | < 5 ms |
 | 9 | Reactions who-list | `reactions WHERE channel_id=$1 AND message_id=$2 AND emoji=$3` | PK prefix | < 3 ms |

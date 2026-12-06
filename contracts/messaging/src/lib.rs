@@ -50,7 +50,8 @@ pub const DELTAS_CURSORS_MAX: usize = 500;
 pub const HISTORY_PAGE_MAX: u32 = 120;
 /// The answer without see in the channel (or it doesn't exist for them).
 pub const CANNOT_READ: &str = "You can't read this channel.";
-/// `around_id` names no message in the channel.
+/// `around_id`, or a reply's `reply_to_id` (7.2), names no message in the
+/// channel.
 pub const NO_SUCH_MESSAGE: &str = "That message isn't here any more.";
 
 /// The longest body, in characters (docs/01 §2.3).
@@ -197,6 +198,7 @@ mod tests {
         let sent = SendMessage {
             channel_id: vec![7; 16],
             body: Some(Body { text: "hi".into() }),
+            reply_to_id: vec![9; 16],
         };
         assert_eq!(
             SendMessage::decode(sent.encode_to_vec().as_slice()).unwrap(),

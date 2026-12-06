@@ -11,11 +11,14 @@
 //!   [`body_aad`] and hands over the ciphertext, nonce and key id; the body
 //!   is the contract's protobuf ([`BODY_FORMAT_PROTO`]).
 //!
-//! - **History pages** ([`Messaging::page`], slice 6.2) read a channel in
-//!   `seq` order on its primary key `(channel_id, seq)`: the newest, before
-//!   or after a seq, or around a seq or a message id (`UNIQUE (channel_id,
-//!   id)` gives its seq). At most two index range scans of `limit + 1`
-//!   rows and the head's row, whatever the channel's length.
+//! - **History pages** ([`Messaging::page`], slice 6.2; [`history`]) read
+//!   a channel in `seq` order on its primary key; [`Messaging::quoted`]
+//!   reads the originals replies quote (7.2).
+//! - **Replies** (slice 7.2): a message may reply to one earlier message of
+//!   its channel (`reply_to_id`, kind `Reply`). [`Messaging::post`] writes
+//!   it only if that message is there, in the same statement, and returns
+//!   it with the head, sealed, so the reply can be delivered with its
+//!   quote at no extra read.
 //!
 //! - **The event log** ([`events`], slice 2.4) records every change with
 //!   its seq for 7 days, and [`Messaging::deltas`] ([`deltas`]) answers a
@@ -30,9 +33,11 @@ use uuid::Uuid;
 
 pub mod deltas;
 pub mod events;
+pub mod history;
 
 pub use deltas::{Cursor, Delta, Since};
 pub use events::EventKind;
+pub use history::{Anchor, Page};
 
 /// The most messages one [`Messaging::page`] returns (the app's page is
 /// smaller: the contract's `HISTORY_PAGE_MAX`).
@@ -47,12 +52,15 @@ pub const BODY_FORMAT_PROTO: i16 = 1;
 pub enum Error {
     /// Postgres failed; details for the log.
     Database(String),
+    /// The message replied to isn't in the channel (nothing was written).
+    NoSuchReply,
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Database(e) => write!(f, "database: {e}"),
+            Self::NoSuchReply => f.write_str("the message replied to isn't in the channel"),
         }
     }
 }
@@ -70,6 +78,8 @@ impl From<sqlx::Error> for Error {
 pub enum Kind {
     /// Written by a person.
     Default,
+    /// Written by a person in reply to an earlier message (7.2).
+    Reply,
     /// Written by the server about something that happened.
     System,
 }
@@ -79,6 +89,7 @@ impl Kind {
     pub const fn as_db(self) -> i16 {
         match self {
             Self::Default => 0,
+            Self::Reply => 1,
             Self::System => 2,
         }
     }
@@ -88,18 +99,25 @@ impl Kind {
     pub const fn as_byte(self) -> u8 {
         match self {
             Self::Default => 0,
+            Self::Reply => 1,
             Self::System => 2,
         }
     }
 
-    /// Replies (1) and thread starters (3) come later; they read as
-    /// default until then.
+    /// Thread starters (3) come with 9.3; they read as default until then.
     #[must_use]
     pub const fn from_db(code: i16) -> Self {
         match code {
+            1 => Self::Reply,
             2 => Self::System,
             _ => Self::Default,
         }
+    }
+
+    /// A person's words (a `Body`), as opposed to a system event.
+    #[must_use]
+    pub const fn has_body(self) -> bool {
+        matches!(self, Self::Default | Self::Reply)
     }
 }
 
@@ -120,7 +138,7 @@ pub const BODY_AAD_LEN: usize = BODY_AAD_TAG.len() + 16 * 4 + 1;
 /// | 26..42 | channel id |
 /// | 42..58 | message id |
 /// | 58..74 | author id |
-/// | 74 | kind (`messaging.messages.kind`: 0 default, 2 system) |
+/// | 74 | kind (`messaging.messages.kind`: 0 default, 1 reply, 2 system) |
 /// | 75..91 | key id |
 ///
 /// UUIDs are their 16 bytes in RFC 9562 order. A body copied to another
@@ -155,9 +173,20 @@ pub struct NewMessage<'a> {
     pub id: Uuid,
     pub author: Uuid,
     pub kind: Kind,
+    /// The earlier message of the channel this one replies to (kind
+    /// `Reply`).
+    pub reply_to: Option<Uuid>,
     pub key_id: Uuid,
     pub body_ct: &'a [u8],
     pub body_nonce: &'a [u8],
+}
+
+/// A message just written: the head after it, and the message it replies
+/// to, if it does (sealed, as stored).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Posted {
+    pub head: Head,
+    pub quoted: Option<Stored>,
 }
 
 /// A channel's head: where its sequence is.
@@ -181,41 +210,14 @@ pub struct Stored {
     pub seq: i64,
     pub author_id: Uuid,
     pub kind: Kind,
+    /// The message it replies to (7.2).
+    pub reply_to: Option<Uuid>,
     pub key_id: Uuid,
     pub body_ct: Vec<u8>,
     pub body_nonce: Vec<u8>,
     pub body_format: i16,
     /// From the id (UUIDv7).
     pub created_at_ms: i64,
-}
-
-/// Where a page of history is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Anchor {
-    /// The newest messages.
-    Latest,
-    /// Messages with a smaller seq.
-    Before(i64),
-    /// Messages with a larger seq.
-    After(i64),
-    /// That seq and the messages either side (half before, the rest from
-    /// it on; a side that runs out gives its room to the other).
-    Around(i64),
-    /// That message and the messages either side.
-    AroundId(Uuid),
-}
-
-/// A page of a channel's messages, oldest first.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Page {
-    pub messages: Vec<Stored>,
-    /// Older messages exist before the first.
-    pub more_before: bool,
-    /// Newer messages (up to `last_seq`) exist after the last.
-    pub more_after: bool,
-    /// The channel's newest seq when the page was read (0: none yet).
-    /// Every message returned, and every flag, is as of it.
-    pub last_seq: i64,
 }
 
 /// A stored row as the page queries read it.
@@ -225,6 +227,7 @@ struct Row {
     seq: i64,
     author_id: Uuid,
     kind: i16,
+    reply_to_id: Option<Uuid>,
     key_id: Uuid,
     body_ct: Vec<u8>,
     body_nonce: Vec<u8>,
@@ -240,6 +243,7 @@ impl From<Row> for Stored {
             seq: r.seq,
             author_id: r.author_id,
             kind: Kind::from_db(r.kind),
+            reply_to: r.reply_to_id,
             key_id: r.key_id,
             body_ct: r.body_ct,
             body_nonce: r.body_nonce,
@@ -247,14 +251,6 @@ impl From<Row> for Stored {
             created_at_ms: r.created_ms,
         }
     }
-}
-
-/// How many of each side an around page keeps: (before, from the anchor
-/// on), given how many each side has (`have_*`, at most `n + 1`).
-fn around_split(n: usize, have_before: usize, have_after: usize) -> (usize, usize) {
-    let after = have_after.min((n - n / 2).max(n.saturating_sub(have_before)));
-    let before = have_before.min(n - after);
-    (before, after)
 }
 
 #[derive(Clone)]
@@ -272,20 +268,29 @@ impl Messaging {
     /// transaction: the head is bumped (made by the first message) and its
     /// row stays locked until commit, so concurrent posts to one channel
     /// queue there and get dense, ordered `seq`s. The change goes into the
-    /// event log too (`channel_events`, for resync: [`Messaging::deltas`]). Returns the head after
-    /// it (the message's seq is its `last_seq`).
+    /// event log too (`channel_events`, for resync: [`Messaging::deltas`]).
+    /// A reply is written only if the message it replies to is in the
+    /// channel, read in the same statement and returned with the head.
     ///
     /// The idempotency row of slice 6.3 goes first in this transaction.
     ///
     /// # Errors
-    /// The database failed (a repeated id included).
-    pub async fn post(conn: &mut PgConnection, new: &NewMessage<'_>) -> Result<Head, Error> {
+    /// [`Error::NoSuchReply`] (nothing written); the database failed (a
+    /// repeated id included).
+    pub async fn post(conn: &mut PgConnection, new: &NewMessage<'_>) -> Result<Posted, Error> {
         let row = sqlx::query!(
-            r#"WITH head AS (
+            r#"WITH target AS (
+                 SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
+                        body_nonce, body_format,
+                        (extract(epoch FROM created_at) * 1000)::bigint AS created_ms
+                 FROM messaging.messages
+                 WHERE channel_id = $1 AND id = $11
+               ), head AS (
                  INSERT INTO messaging.channel_heads AS h
                    (channel_id, workspace_id, last_seq, last_message_seq, last_message_id,
                     message_count)
-                 VALUES ($1, $2, 1, 1, $3, 1)
+                 SELECT $1, $2, 1, 1, $3, 1
+                 WHERE $11::uuid IS NULL OR EXISTS (SELECT 1 FROM target)
                  ON CONFLICT (channel_id) DO UPDATE
                    SET last_seq         = h.last_seq + 1,
                        last_message_seq = h.last_seq + 1,
@@ -295,8 +300,9 @@ impl Messaging {
                  RETURNING h.workspace_id, h.last_seq, h.last_message_seq, h.message_count
                ), msg AS (
                  INSERT INTO messaging.messages
-                   (channel_id, id, seq, author_id, kind, key_id, body_ct, body_nonce, body_format)
-                 SELECT $1, $3, head.last_seq, $4, $5, $6, $7, $8, $9 FROM head
+                   (channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
+                    body_nonce, body_format)
+                 SELECT $1, $3, head.last_seq, $4, $5, $11, $6, $7, $8, $9 FROM head
                  RETURNING seq
                ), ev AS (
                  INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)
@@ -304,8 +310,14 @@ impl Messaging {
                )
                SELECT head.workspace_id, head.last_seq AS "last_seq!",
                       head.last_message_seq AS "last_message_seq!",
-                      head.message_count AS "message_count!"
-               FROM head JOIN msg ON msg.seq = head.last_seq"#,
+                      head.message_count AS "message_count!",
+                      t.id AS "q_id?", t.seq AS "q_seq?", t.author_id AS "q_author_id?",
+                      t.kind AS "q_kind?", t.reply_to_id AS "q_reply_to_id?",
+                      t.key_id AS "q_key_id?", t.body_ct AS "q_body_ct?",
+                      t.body_nonce AS "q_body_nonce?", t.body_format AS "q_body_format?",
+                      t.created_ms AS "q_created_ms?"
+               FROM head JOIN msg ON msg.seq = head.last_seq
+               LEFT JOIN target t ON true"#,
             new.channel,
             new.workspace,
             new.id,
@@ -315,17 +327,58 @@ impl Messaging {
             new.body_ct,
             new.body_nonce,
             BODY_FORMAT_PROTO,
-            EventKind::Created.as_db()
+            EventKind::Created.as_db(),
+            new.reply_to
         )
-        .fetch_one(&mut *conn)
-        .await?;
-        Ok(Head {
-            channel_id: new.channel,
-            workspace_id: row.workspace_id,
-            last_seq: row.last_seq,
-            last_message_seq: row.last_message_seq,
-            last_message_id: Some(new.id),
-            message_count: row.message_count,
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(Error::NoSuchReply)?;
+        let quoted = match (
+            row.q_id,
+            row.q_seq,
+            row.q_author_id,
+            row.q_kind,
+            row.q_key_id,
+            row.q_body_ct,
+            row.q_body_nonce,
+            row.q_body_format,
+            row.q_created_ms,
+        ) {
+            (
+                Some(id),
+                Some(seq),
+                Some(author_id),
+                Some(kind),
+                Some(key_id),
+                Some(body_ct),
+                Some(body_nonce),
+                Some(body_format),
+                Some(created_ms),
+            ) => Some(Stored::from(Row {
+                channel_id: new.channel,
+                id,
+                seq,
+                author_id,
+                kind,
+                reply_to_id: row.q_reply_to_id,
+                key_id,
+                body_ct,
+                body_nonce,
+                body_format,
+                created_ms,
+            })),
+            _ => None,
+        };
+        Ok(Posted {
+            head: Head {
+                channel_id: new.channel,
+                workspace_id: row.workspace_id,
+                last_seq: row.last_seq,
+                last_message_seq: row.last_message_seq,
+                last_message_id: Some(new.id),
+                message_count: row.message_count,
+            },
+            quoted,
         })
     }
 
@@ -365,165 +418,6 @@ impl Messaging {
         )
         .fetch_optional(&self.pool)
         .await?)
-    }
-
-    /// A page of `channel`'s history at `anchor`, at most `limit` messages
-    /// (clamped to 1..=[`PAGE_MAX`]), oldest first, bodies sealed. `None`:
-    /// [`Anchor::AroundId`] names no message of the channel.
-    ///
-    /// Consistent without a transaction: the head is read first, and every
-    /// message up to its `last_seq` committed with it (a message and its
-    /// head bump commit together), so the page is bounded by it.
-    ///
-    /// # Errors
-    /// The database failed.
-    pub async fn page(
-        &self,
-        channel: Uuid,
-        anchor: Anchor,
-        limit: usize,
-    ) -> Result<Option<Page>, Error> {
-        let n = limit.clamp(1, PAGE_MAX);
-        let last = self.head(channel).await?.map_or(0, |h| h.last_seq);
-        let empty = Page {
-            messages: Vec::new(),
-            more_before: false,
-            more_after: false,
-            last_seq: last,
-        };
-        let at = match anchor {
-            Anchor::AroundId(id) => {
-                let found = sqlx::query_scalar!(
-                    "SELECT seq FROM messaging.messages
-                     WHERE channel_id = $1 AND id = $2 AND seq <= $3",
-                    channel,
-                    id,
-                    last
-                )
-                .fetch_optional(&self.pool)
-                .await?;
-                match found {
-                    Some(seq) => Anchor::Around(seq),
-                    None => return Ok(None),
-                }
-            }
-            other => other,
-        };
-        if last == 0 {
-            return Ok(Some(empty));
-        }
-        let page = match at {
-            // (An id was resolved to its seq above.)
-            Anchor::Latest | Anchor::AroundId(_) => {
-                let mut older = self.older(channel, last + 1, n + 1).await?;
-                let more_before = older.len() > n;
-                older.truncate(n);
-                older.reverse();
-                Page {
-                    messages: older,
-                    more_before,
-                    more_after: false,
-                    ..empty
-                }
-            }
-            Anchor::Before(seq) => {
-                let below = seq.clamp(1, last + 1);
-                let mut older = self.older(channel, below, n + 1).await?;
-                let more_before = older.len() > n;
-                older.truncate(n);
-                older.reverse();
-                let more_after =
-                    below <= last && !self.newer(channel, below - 1, last, 1).await?.is_empty();
-                Page {
-                    messages: older,
-                    more_before,
-                    more_after,
-                    ..empty
-                }
-            }
-            Anchor::After(seq) => {
-                let above = seq.clamp(0, last);
-                let mut newer = self.newer(channel, above, last, n + 1).await?;
-                let more_after = newer.len() > n;
-                newer.truncate(n);
-                let more_before =
-                    above >= 1 && !self.older(channel, above + 1, 1).await?.is_empty();
-                Page {
-                    messages: newer,
-                    more_before,
-                    more_after,
-                    ..empty
-                }
-            }
-            Anchor::Around(seq) => {
-                let from = seq.clamp(1, last);
-                let mut older = self.older(channel, from, n + 1).await?;
-                let mut newer = self.newer(channel, from - 1, last, n + 1).await?;
-                let (before, after) = around_split(n, older.len(), newer.len());
-                let more_before = older.len() > before;
-                let more_after = newer.len() > after;
-                older.truncate(before);
-                older.reverse();
-                newer.truncate(after);
-                older.append(&mut newer);
-                Page {
-                    messages: older,
-                    more_before,
-                    more_after,
-                    ..empty
-                }
-            }
-        };
-        Ok(Some(page))
-    }
-
-    /// Up to `take` of `channel`'s messages with a seq below `below`,
-    /// newest first (a backward range scan of the primary key).
-    async fn older(&self, channel: Uuid, below: i64, take: usize) -> Result<Vec<Stored>, Error> {
-        let rows = sqlx::query_as!(
-            Row,
-            r#"SELECT channel_id, id, seq, author_id, kind, key_id, body_ct, body_nonce,
-                      body_format,
-                      (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!"
-               FROM messaging.messages
-               WHERE channel_id = $1 AND seq < $2
-               ORDER BY seq DESC
-               LIMIT $3"#,
-            channel,
-            below,
-            i64::try_from(take).unwrap_or(i64::MAX)
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows.into_iter().map(Stored::from).collect())
-    }
-
-    /// Up to `take` of `channel`'s messages with a seq above `above` and up
-    /// to `upto`, oldest first.
-    async fn newer(
-        &self,
-        channel: Uuid,
-        above: i64,
-        upto: i64,
-        take: usize,
-    ) -> Result<Vec<Stored>, Error> {
-        let rows = sqlx::query_as!(
-            Row,
-            r#"SELECT channel_id, id, seq, author_id, kind, key_id, body_ct, body_nonce,
-                      body_format,
-                      (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!"
-               FROM messaging.messages
-               WHERE channel_id = $1 AND seq > $2 AND seq <= $3
-               ORDER BY seq
-               LIMIT $4"#,
-            channel,
-            above,
-            upto,
-            i64::try_from(take).unwrap_or(i64::MAX)
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows.into_iter().map(Stored::from).collect())
     }
 }
 
@@ -596,36 +490,26 @@ mod tests {
         assert_ne!(body_aad(m, c, a, Kind::System, k), aad, "order matters");
         assert_ne!(body_aad(c, m, a, Kind::Default, k), aad, "the kind counts");
         assert_ne!(body_aad(c, m, k, Kind::System, k), aad, "the author counts");
-        for kind in [Kind::Default, Kind::System] {
+        assert_ne!(
+            body_aad(c, m, a, Kind::Reply, k),
+            aad,
+            "a reply is its own kind"
+        );
+        for kind in [Kind::Default, Kind::Reply, Kind::System] {
             assert_eq!(i16::from(kind.as_byte()), kind.as_db());
         }
     }
 
     #[test]
-    fn an_around_page_is_split_and_a_short_side_gives_its_room_away() {
-        // (n, have before, have from the anchor on) → (before, after)
-        assert_eq!(around_split(10, 11, 11), (5, 5));
-        assert_eq!(
-            around_split(9, 10, 10),
-            (4, 5),
-            "the anchor's side gets the odd one"
-        );
-        assert_eq!(around_split(10, 2, 11), (2, 8));
-        assert_eq!(around_split(10, 11, 1), (9, 1));
-        assert_eq!(around_split(10, 3, 4), (3, 4));
-        assert_eq!(around_split(1, 5, 5), (0, 1), "the anchor itself");
-        assert_eq!(around_split(10, 0, 0), (0, 0));
-    }
-
-    #[test]
     fn kinds_round_trip_through_their_codes() {
-        for k in [Kind::Default, Kind::System] {
+        for k in [Kind::Default, Kind::Reply, Kind::System] {
             assert_eq!(Kind::from_db(k.as_db()), k);
         }
         assert_eq!(
-            Kind::from_db(1),
+            Kind::from_db(3),
             Kind::Default,
-            "replies read as default until 7.2"
+            "thread starters read as default until 9.3"
         );
+        assert!(Kind::Default.has_body() && Kind::Reply.has_body() && !Kind::System.has_body());
     }
 }

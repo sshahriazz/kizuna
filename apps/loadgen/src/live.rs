@@ -1,7 +1,9 @@
 //! What one session keeps while it runs, across reconnects: the messages
 //! it heard per channel, its sends awaiting a reply (each with its
 //! idempotency key and payload, so it can go again unchanged), the
-//! answers it got, and, for `soak`, how far it has every channel
+//! answers it got, the last message it sent per channel (every
+//! [`REPLY_EVERY`]th send replies to it, 7.2: a reply heard without its
+//! quote is an error), and, for `soak`, how far it has every channel
 //! (its cursor), which messages came by catch-up, and what it needs to
 //! resume ([`Resumption`]).
 
@@ -18,6 +20,11 @@ use crate::ledger::{self, Entry, Receipts};
 use crate::resumption::Resumption;
 use crate::session::{Outcome, Plan, keyed};
 use crate::shared::Shared;
+
+/// Every this many sends of a session, one replies to the last message
+/// it sent in that channel (slice 7.2), so the message path carries
+/// replies and their quotes.
+pub const REPLY_EVERY: u64 = 4;
 
 /// A send that has no answer yet.
 #[derive(Debug, Clone)]
@@ -88,6 +95,11 @@ pub struct Live<'a> {
     /// Sends awaiting their reply, by `req_id`.
     pending: HashMap<u64, Pending>,
     acknowledged: Vec<(usize, Entry)>,
+    /// Per channel, the id of the last of its own messages acknowledged:
+    /// what its next reply answers.
+    last_sent: HashMap<usize, Vec<u8>>,
+    /// Sends so far (every [`REPLY_EVERY`]th is a reply).
+    sends: u64,
     /// The last `req_id` used on this session.
     pub req: u64,
     /// Retry retryable refusals (`soak`); `run` counts every refusal.
@@ -115,6 +127,8 @@ impl<'a> Live<'a> {
             heard: HashMap::new(),
             pending: HashMap::new(),
             acknowledged: Vec::new(),
+            last_sent: HashMap::new(),
+            sends: 0,
             req: 1_000,
             retry_refusals,
             deferred: Vec::new(),
@@ -175,11 +189,18 @@ impl<'a> Live<'a> {
     pub fn send(&mut self, message: u64, channel: usize, subscribers: u32) -> Option<Vec<u8>> {
         let req = self.next_req();
         let &id = self.ids.get(&channel)?;
+        self.sends += 1;
+        let reply_to_id = if self.sends.is_multiple_of(REPLY_EVERY) {
+            self.last_sent.get(&channel).cloned().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let payload = messaging::SendMessage {
             channel_id: id.as_bytes().to_vec(),
             body: Some(messaging::Body {
                 text: self.shared.body(message),
             }),
+            reply_to_id,
         }
         .encode_to_vec();
         let key: Vec<u8> = (0..16).map(|_| fastrand::u8(..)).collect();
@@ -254,12 +275,15 @@ impl<'a> Live<'a> {
     }
 
     fn posted(&mut self, payload: &[u8]) {
-        let Some(m) = messaging::MessagePosted::decode(payload)
+        let Some((m, quoted)) = messaging::MessagePosted::decode(payload)
             .ok()
-            .and_then(|p| p.message)
+            .and_then(|p| Some((p.message?, p.quoted)))
         else {
             return;
         };
+        if !m.reply_to_id.is_empty() && quoted.is_none_or(|q| q.id != m.reply_to_id) {
+            self.shared.refused("REPLY_WITHOUT_ITS_QUOTE");
+        }
         let Some(n) = m
             .body
             .as_ref()
@@ -296,6 +320,7 @@ impl<'a> Live<'a> {
             Some(reply::Result::Ok(any)) => {
                 match messaging::MessageSent::decode(any.value.as_slice()) {
                     Ok(ok) => {
+                        self.last_sent.insert(p.channel, ok.id.clone());
                         if !p.again {
                             self.shared.ack.record(self.index, p.sent.elapsed());
                         }

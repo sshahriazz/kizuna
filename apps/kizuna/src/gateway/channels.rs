@@ -44,6 +44,7 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
         payload: Arc::from(
             messaging::MessagePosted {
                 message: Some(posted.message.clone()),
+                quoted: posted.quoted.clone(),
             }
             .encode_to_vec(),
         ),

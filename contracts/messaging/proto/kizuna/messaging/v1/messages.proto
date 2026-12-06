@@ -6,7 +6,8 @@
 // | Command.type                  | Payload           | Reply ok     | Needs                          |
 // |-------------------------------|-------------------|--------------|--------------------------------|
 // | messaging.subscribe_channels  | SubscribeChannels | Subscribed   | signed in; see on each channel |
-// | messaging.send_message        | SendMessage       | MessageSent  | post in the channel            |
+// | messaging.send_message        | SendMessage       | MessageSent  | post in the channel (a reply:  |
+// |                               |                   |              | to a message of that channel)  |
 // | messaging.fetch_history       | FetchHistory      | History      | see the channel (6.2)          |
 // | messaging.fetch_channel_deltas| FetchChannelDeltas| ChannelDeltas| signed in; see on each channel |
 // |                               |                   |              | (2.4: resync in one round trip)|
@@ -34,7 +35,10 @@ enum MessageKind {
   MESSAGE_KIND_DEFAULT = 1;
   // Written by the server about something that happened (`system` says what).
   MESSAGE_KIND_SYSTEM = 2;
-  // Replies (7.2) and thread starters (9.3) come later.
+  // Written by a person in reply to an earlier message of the channel
+  // (`reply_to_id`; 7.2). Has a `body`, as DEFAULT does.
+  MESSAGE_KIND_REPLY = 3;
+  // Thread starters (9.3) come later.
 }
 
 // What a person wrote. 6.1: plain text; the formatted body (the markdown
@@ -71,6 +75,10 @@ message Message {
   // The body's key is gone (erased, docs/03 §11.4): the message is kept
   // in its place, without body or system event.
   bool unreadable = 9;
+  // MESSAGE_KIND_REPLY: the message it replies to, in the same channel
+  // (7.2). Where it is shown, the original comes with it: in
+  // MessagePosted.quoted, History.quoted or ChannelDelta.quoted.
+  bytes reply_to_id = 10;
 }
 
 // Live delivery of these channels' messages to this session, replacing the
@@ -90,6 +98,10 @@ message Subscribed {
 message SendMessage {
   bytes channel_id = 1;
   Body body = 2;
+  // Reply to this message of the channel (7.2); empty: not a reply. One
+  // that isn't in the channel is refused NOT_FOUND (NO_SUCH_MESSAGE) and
+  // nothing is sent.
+  bytes reply_to_id = 3;
 }
 
 message MessageSent {
@@ -100,6 +112,9 @@ message MessageSent {
 
 message MessagePosted {
   Message message = 1;
+  // A reply's original, opened, so the quote shows without another
+  // request (7.2); unset for a message that isn't a reply.
+  Message quoted = 2;
 }
 
 // A channel moved on; the body isn't included (it goes to subscribers).
@@ -147,6 +162,9 @@ message History {
   bool more_after = 3;
   // The channel's newest seq when the page was read (0: no messages yet).
   uint64 last_seq = 4;
+  // The originals this page's replies quote that aren't in `messages`
+  // (7.2), in no particular order; each at most once.
+  repeated Message quoted = 5;
 }
 
 // Resync in one round trip (2.4, ADR 035): after a reconnect that couldn't
@@ -186,4 +204,7 @@ message ChannelDelta {
   // An open channel whose gap can't be filled (older than the 7-day event
   // log, or longer than HISTORY_PAGE_MAX): load its newest page afresh.
   bool reload = 3;
+  // The originals `messages`' replies quote that aren't among them (7.2),
+  // as History.quoted.
+  repeated Message quoted = 4;
 }

@@ -51,14 +51,16 @@ mod history;
 mod invites;
 mod messages;
 mod once;
+mod opening;
 mod profiles;
+mod send;
 mod sessions;
 
 pub use invites::Joined;
-pub use messages::{Posted, Sent};
 #[cfg(test)]
 pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};
+pub use send::{Posted, Sent};
 
 /// The answer to a request that doesn't decode, or whose ids aren't ids
 /// (every module's commands; the client sent something it shouldn't).

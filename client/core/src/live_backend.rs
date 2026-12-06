@@ -713,6 +713,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             messaging::SendMessage {
                 channel_id: uuid_bytes(channel).unwrap_or_default(),
                 body: Some(messaging::Body { text: text.clone() }),
+                reply_to_id: Vec::new(),
             }
             .encode_to_vec(),
         ),
@@ -875,7 +876,11 @@ fn workspace_channels(list: conversation::Channels) -> Option<WorkspaceChannels>
 fn chat_message(m: messaging::ChatMessage) -> Option<ChatMessage> {
     let kind = match m.kind() {
         _ if m.unreadable => MessageKind::Unreadable,
-        messaging::MessageKind::Default => MessageKind::Text(m.body?.text),
+        // A reply shows as its text until the client has the quote chip
+        // (7.2's client side); nothing is dropped meanwhile.
+        messaging::MessageKind::Default | messaging::MessageKind::Reply => {
+            MessageKind::Text(m.body?.text)
+        }
         messaging::MessageKind::System => match m.system?.event? {
             messaging::system_event::Event::Joined(_) => MessageKind::Joined,
         },

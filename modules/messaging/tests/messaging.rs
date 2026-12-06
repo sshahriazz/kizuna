@@ -67,6 +67,7 @@ async fn post(pool: &PgPool, channel: Uuid, workspace: Uuid, body: &[u8]) -> (Uu
             id,
             author: Uuid::now_v7(),
             kind: Kind::Default,
+            reply_to: None,
             key_id: Uuid::now_v7(),
             body_ct: &body,
             body_nonce: &[0; 12],
@@ -75,7 +76,7 @@ async fn post(pool: &PgPool, channel: Uuid, workspace: Uuid, body: &[u8]) -> (Uu
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    (id, head.last_seq)
+    (id, head.head.last_seq)
 }
 
 #[tokio::test]
@@ -363,6 +364,7 @@ async fn a_rolled_back_post_leaves_no_gap() {
             id: Uuid::now_v7(),
             author: Uuid::now_v7(),
             kind: Kind::System,
+            reply_to: None,
             key_id: Uuid::now_v7(),
             body_ct: b"lost",
             body_nonce: &[0; 12],
@@ -370,7 +372,7 @@ async fn a_rolled_back_post_leaves_no_gap() {
     )
     .await
     .unwrap();
-    assert_eq!(head.last_seq, 2);
+    assert_eq!(head.head.last_seq, 2);
     tx.rollback().await.unwrap();
     let (_, seq) = post(&db.pool, channel, ws, b"two").await;
     assert_eq!(seq, 2);
@@ -384,6 +386,7 @@ async fn a_rolled_back_post_leaves_no_gap() {
             id: Uuid::now_v7(),
             author: Uuid::now_v7(),
             kind: Kind::Default,
+            reply_to: None,
             key_id: Uuid::now_v7(),
             body_ct: b"x",
             body_nonce: &[0; 8],
@@ -526,5 +529,107 @@ async fn deltas_cover_only_what_changed_or_say_reload() {
     let fits = m.deltas(&[cursor(busy, 0, true)], 5).await.unwrap();
     assert!(matches!(&fits[0].since, Some(Since::Messages(v)) if v.len() == 5));
     assert!(m.deltas(&[], 10).await.unwrap().is_empty());
+    db.drop().await;
+}
+
+/// A reply (7.2) is written only to a message of its own channel, read in
+/// the same statement and returned with the head; a reply to a message
+/// elsewhere, or to none, writes nothing (the head doesn't move). Pages,
+/// deltas and `quoted` carry `reply_to`.
+#[tokio::test]
+async fn a_reply_is_written_only_to_a_message_of_its_channel() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let (channel, other, ws) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let (original, _) = post(&db.pool, channel, ws, b"original").await;
+    let (elsewhere, _) = post(&db.pool, other, ws, b"elsewhere").await;
+    let reply = |to: Option<Uuid>, id: Uuid| NewMessage {
+        channel,
+        workspace: ws,
+        id,
+        author: Uuid::now_v7(),
+        kind: Kind::Reply,
+        reply_to: to,
+        key_id: Uuid::now_v7(),
+        body_ct: b"reply",
+        body_nonce: &[0; 12],
+    };
+
+    let id = Uuid::now_v7();
+    let mut tx = db.pool.begin().await.unwrap();
+    let posted = Messaging::post(&mut tx, &reply(Some(original), id))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(posted.head.last_seq, 2);
+    let quoted = posted.quoted.expect("the original, with the head");
+    assert_eq!(
+        (
+            quoted.id,
+            quoted.seq,
+            quoted.kind,
+            quoted.body_ct.as_slice()
+        ),
+        (original, 1, Kind::Default, &b"original"[..])
+    );
+
+    for missing in [elsewhere, Uuid::now_v7()] {
+        let mut tx = db.pool.begin().await.unwrap();
+        let refused = Messaging::post(&mut tx, &reply(Some(missing), Uuid::now_v7())).await;
+        assert_eq!(refused, Err(kizuna_module_messaging::Error::NoSuchReply));
+        tx.rollback().await.unwrap();
+    }
+    let m = Messaging::new(db.pool.clone());
+    assert_eq!(
+        m.head(channel).await.unwrap().unwrap().last_seq,
+        2,
+        "nothing written"
+    );
+
+    let page = m.page(channel, Anchor::Latest, 10).await.unwrap().unwrap();
+    let read: Vec<(i64, Kind, Option<Uuid>)> = page
+        .messages
+        .iter()
+        .map(|s| (s.seq, s.kind, s.reply_to))
+        .collect();
+    assert_eq!(
+        read,
+        [(1, Kind::Default, None), (2, Kind::Reply, Some(original))]
+    );
+    let deltas = m
+        .deltas(
+            &[kizuna_module_messaging::Cursor {
+                channel,
+                after: 1,
+                open: true,
+            }],
+            10,
+        )
+        .await
+        .unwrap();
+    let Some(kizuna_module_messaging::Since::Messages(since)) = &deltas[0].since else {
+        panic!("messages since 1")
+    };
+    assert_eq!(since[0].reply_to, Some(original));
+
+    // By (channel, id): only what is there, and only in its own channel.
+    let mut found = m
+        .quoted(&[
+            (channel, original),
+            (channel, elsewhere),
+            (other, elsewhere),
+            (channel, id),
+        ])
+        .await
+        .unwrap();
+    found.sort_by_key(|s| s.seq);
+    let found: Vec<(Uuid, Uuid)> = found.iter().map(|s| (s.channel_id, s.id)).collect();
+    assert_eq!(found.len(), 3);
+    for pair in [(channel, original), (other, elsewhere), (channel, id)] {
+        assert!(found.contains(&pair), "{pair:?}");
+    }
+    assert!(m.quoted(&[]).await.unwrap().is_empty());
     db.drop().await;
 }

@@ -6,8 +6,10 @@
 //!   Unknown, malformed and unseen channels are refused alike.
 //! - **What comes back** is messaging's ([`Messaging::deltas`]): for each
 //!   channel past its cursor its head; for an open one the messages since
-//!   (opened as history opens them, keys loaded together), or `reload`
-//!   when the event log can't cover the gap.
+//!   (opened as history opens them, keys loaded together, with the
+//!   originals their replies quote that aren't among them: 7.2,
+//!   `ChannelDelta.quoted`), or `reload` when the event log can't cover
+//!   the gap.
 //! - **Bounds:** at most `DELTAS_CURSORS_MAX` cursors, of which at most
 //!   `SUBSCRIBE_MAX` open, and at most `HISTORY_PAGE_MAX` messages per
 //!   channel: one reply never holds more than an open page per open
@@ -103,9 +105,20 @@ impl Workspaces {
             }
             channels.push(out);
         }
-        let mut opened = self.open_all(stored).await?.into_iter();
+        let (opened, quoted) = self.open_with_quoted(stored).await?;
+        let mut opened = opened.into_iter();
         for (out, n) in channels.iter_mut().zip(counts) {
             out.messages = opened.by_ref().take(n).collect();
+        }
+        // Each original goes with its channel's delta.
+        for q in quoted {
+            if let Some(out) = channels.iter_mut().find(|d| {
+                d.head
+                    .as_ref()
+                    .is_some_and(|h| h.channel_id == q.channel_id)
+            }) {
+                out.quoted.push(q);
+            }
         }
         Ok(contract::ChannelDeltas { channels, refused })
     }

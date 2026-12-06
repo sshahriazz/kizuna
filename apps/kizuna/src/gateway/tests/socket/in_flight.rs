@@ -50,6 +50,7 @@ async fn events_keep_coming_while_a_command_waits() {
             messaging::SendMessage {
                 channel_id: channel,
                 body: Some(messaging::Body { text: text.into() }),
+                reply_to_id: Vec::new(),
             }
             .encode_to_vec(),
         )
@@ -212,6 +213,7 @@ async fn a_command_sent_again_with_its_key_runs_once() {
         body: Some(messaging::Body {
             text: "hello".into(),
         }),
+        reply_to_id: Vec::new(),
     }
     .encode_to_vec();
     let k2 = [2u8; 16];
@@ -254,6 +256,7 @@ async fn a_command_sent_again_with_its_key_runs_once() {
         body: Some(messaging::Body {
             text: "hello?".into(),
         }),
+        reply_to_id: Vec::new(),
     }
     .encode_to_vec();
     send(&mut mac, &keyed(14, &k2, messaging::SEND_MESSAGE, edited)).await;

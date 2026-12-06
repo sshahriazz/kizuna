@@ -1336,6 +1336,7 @@ fn messages_are_read_from_the_wire() {
             body: Some(messaging::Body {
                 text: "hello\nthere".into()
             }),
+            reply_to_id: Vec::new(),
         }
     );
     let sent = messaging::MessageSent {
@@ -1379,7 +1380,11 @@ fn messages_are_read_from_the_wire() {
     let posted = |m: messaging::ChatMessage| {
         pushed(
             messaging::MESSAGE_POSTED,
-            &messaging::MessagePosted { message: Some(m) }.encode_to_vec(),
+            &messaging::MessagePosted {
+                message: Some(m),
+                quoted: None,
+            }
+            .encode_to_vec(),
         )
     };
     let wire_message = messaging::ChatMessage {
@@ -1392,6 +1397,7 @@ fn messages_are_read_from_the_wire() {
         system: None,
         created_at_ms: 1_700,
         unreadable: false,
+        reply_to_id: Vec::new(),
     };
     assert_eq!(
         posted(wire_message.clone()),
@@ -1519,6 +1525,7 @@ fn history_is_asked_for_and_read_from_the_wire() {
         system: None,
         created_at_ms: 1_700,
         unreadable: false,
+        reply_to_id: Vec::new(),
     };
     let page = messaging::History {
         messages: vec![
@@ -1538,6 +1545,7 @@ fn history_is_asked_for_and_read_from_the_wire() {
         more_before: true,
         more_after: false,
         last_seq: 9,
+        quoted: Vec::new(),
     };
     let ok = |type_url: &str, value: Vec<u8>| {
         Some(reply::Result::Ok(Any {

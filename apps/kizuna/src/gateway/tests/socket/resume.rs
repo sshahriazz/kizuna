@@ -62,6 +62,7 @@ fn say(req_id: u64, channel: &[u8], text: &str) -> Frame {
         messaging::SendMessage {
             channel_id: channel.to_vec(),
             body: Some(messaging::Body { text: text.into() }),
+            reply_to_id: Vec::new(),
         }
         .encode_to_vec(),
     )

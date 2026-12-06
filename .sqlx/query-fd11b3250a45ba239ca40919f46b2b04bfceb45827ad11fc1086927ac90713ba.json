@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.seq = e.seq\n                   ORDER BY c.id, e.seq",
+  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.seq = e.seq\n                   ORDER BY c.id, e.seq",
   "describe": {
     "columns": [
       {
@@ -66,6 +66,17 @@
       },
       {
         "ordinal": 6,
+        "name": "reply_to_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "reply_to_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "key_id?",
         "type_info": "Uuid",
         "origin": {
@@ -76,7 +87,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "body_ct?",
         "type_info": "Bytea",
         "origin": {
@@ -87,7 +98,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "body_nonce?",
         "type_info": "Bytea",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "body_format?",
         "type_info": "Int2",
         "origin": {
@@ -109,7 +120,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "created_ms?",
         "type_info": "Int8",
         "origin": "Expression"
@@ -129,6 +140,7 @@
       false,
       false,
       false,
+      true,
       false,
       false,
       false,
@@ -136,5 +148,5 @@
       null
     ]
   },
-  "hash": "66f0f83c711bb86fdff72ec475f46514a0338c5cd470658bf66bfcbb3fa69abe"
+  "hash": "fd11b3250a45ba239ca40919f46b2b04bfceb45827ad11fc1086927ac90713ba"
 }

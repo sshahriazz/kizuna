@@ -116,6 +116,7 @@ impl Messaging {
             let rows = sqlx::query!(
                 r#"SELECT c.id AS "channel_id!", e.seq AS "seq!", e.kind AS "kind!",
                           m.id AS "id?", m.author_id AS "author_id?", m.kind AS "message_kind?",
+                          m.reply_to_id AS "reply_to_id?",
                           m.key_id AS "key_id?", m.body_ct AS "body_ct?",
                           m.body_nonce AS "body_nonce?", m.body_format AS "body_format?",
                           (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms?"
@@ -160,6 +161,7 @@ impl Messaging {
                         seq: r.seq,
                         author_id,
                         kind,
+                        reply_to_id: r.reply_to_id,
                         key_id,
                         body_ct,
                         body_nonce,
@@ -232,6 +234,7 @@ mod tests {
                 seq,
                 author_id: Uuid::nil(),
                 kind: 0,
+                reply_to_id: None,
                 key_id: Uuid::nil(),
                 body_ct: Vec::new(),
                 body_nonce: Vec::new(),

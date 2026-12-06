@@ -1,0 +1,336 @@
+//! Sending (slice 6.1; replies 7.2; docs/02 §9.1, docs/03 §5.5).
+//!
+//! - **Checked first:** the body (`kizuna_contract_messaging::body`), the
+//!   reply's id if it is one, then `post` (decision cache; fail closed; no
+//!   channel and no permission get the same answer).
+//! - **The key before the transaction:** the author's data key is got
+//!   ready with no transaction open (OpenBao slow or down never holds a
+//!   connection).
+//! - **One transaction:** the idempotency key first (6.3,
+//!   [`super::once`]: a retry gets the first message's id and seq, and
+//!   nothing is written or delivered again), the data key if new, then the
+//!   head bump and the message, its body (the contract's `Body`) sealed
+//!   with AAD tag ‖ channel ‖ message ‖ author ‖ kind ‖ key
+//!   (`kizuna_module_messaging::body_aad`). A reply is written only if
+//!   its original is in the channel (checked in the same statement; else
+//!   `NO_SUCH_MESSAGE` and nothing is written).
+//! - **After the commit** the caller replies and delivers it ([`Posted`]):
+//!   a reply goes out with its original opened (`MessagePosted.quoted`),
+//!   read in the send's own statement, so subscribers show the quote
+//!   without asking.
+
+use kizuna_contract_authz::ChannelPermission;
+use kizuna_contract_messaging::{self as contract, Message as _};
+use kizuna_module_access::Question;
+use kizuna_module_crypto::{Keys, Owner, Prepared};
+use kizuna_module_messaging::{Head, Kind, Messaging, NewMessage, Stored, body_aad};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::messages::{CANT_SEND_NOW, NOT_SET_UP, bytes, created_ms};
+use super::once::{self, Key};
+use super::{Error, MALFORMED, Workspaces, unavailable};
+
+/// A message just committed, as the contract carries it, and where.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Posted {
+    pub message: contract::ChatMessage,
+    /// A reply's original, opened (7.2); `None` for a message that isn't a
+    /// reply, or whose original couldn't be opened just now (the app then
+    /// reads it by `reply_to_id`).
+    pub quoted: Option<contract::ChatMessage>,
+    pub head: contract::ChannelHeadAdvanced,
+    pub workspace: Uuid,
+    pub channel: Uuid,
+}
+
+impl Posted {
+    /// The sender's reply.
+    #[must_use]
+    pub fn sent(&self) -> contract::MessageSent {
+        contract::MessageSent {
+            id: self.message.id.clone(),
+            seq: self.message.seq,
+            created_at_ms: self.message.created_at_ms,
+        }
+    }
+}
+
+/// What a send did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sent {
+    /// Committed now; the caller delivers it.
+    New(Box<Posted>),
+    /// Sent before with this idempotency key: its answer again, and
+    /// nothing to deliver.
+    Again(contract::MessageSent),
+}
+
+/// What a message says, before it is sealed.
+pub(super) enum Content {
+    /// A person's words; a reply to that message if `Some`.
+    Body(contract::Body, Option<Uuid>),
+    System(contract::SystemEvent),
+}
+
+/// A message written in a transaction that hasn't committed yet.
+pub(super) struct Written {
+    workspace: Uuid,
+    channel: Uuid,
+    id: Uuid,
+    author: Uuid,
+    content: Content,
+    head: Head,
+    /// A reply's original, sealed, as the send's statement read it.
+    quoted: Option<Stored>,
+}
+
+/// A data-key failure as the sender sees it.
+fn key_error(e: kizuna_module_crypto::Error) -> Error {
+    match e {
+        kizuna_module_crypto::Error::Kek(why) => Error::Down(CANT_SEND_NOW, why),
+        other => unavailable(other),
+    }
+}
+
+/// Seals `content` with `key` (got ready before the transaction) and
+/// writes it as `channel`'s next message `id`, in the caller's transaction
+/// (`conn`): the key first if new, then the head and the message.
+///
+/// # Errors
+/// `NotFound` (`NO_SUCH_MESSAGE`) for a reply whose original isn't in the
+/// channel; `Down` or `Unavailable` as [`key_error`] and the database.
+pub(super) async fn write(
+    keys: &Keys,
+    conn: &mut PgConnection,
+    key: Prepared,
+    (workspace, channel, id): (Uuid, Uuid, Uuid),
+    author: Uuid,
+    content: Content,
+) -> Result<Written, Error> {
+    let key = keys.settle(&mut *conn, key).await.map_err(key_error)?;
+    let (kind, reply_to, plain) = match &content {
+        Content::Body(b, None) => (Kind::Default, None, b.encode_to_vec()),
+        Content::Body(b, Some(to)) => (Kind::Reply, Some(*to), b.encode_to_vec()),
+        Content::System(e) => (Kind::System, None, e.encode_to_vec()),
+    };
+    let sealed = key
+        .seal(&plain, &body_aad(channel, id, author, kind, key.id()))
+        .map_err(unavailable)?;
+    let posted = Messaging::post(
+        conn,
+        &NewMessage {
+            channel,
+            workspace,
+            id,
+            author,
+            kind,
+            reply_to,
+            key_id: key.id(),
+            body_ct: &sealed.ciphertext,
+            body_nonce: &sealed.nonce,
+        },
+    )
+    .await
+    .map_err(|e| match e {
+        kizuna_module_messaging::Error::NoSuchReply => {
+            Error::NotFound(contract::NO_SUCH_MESSAGE.into())
+        }
+        other => unavailable(other),
+    })?;
+    Ok(Written {
+        workspace,
+        channel,
+        id,
+        author,
+        content,
+        head: posted.head,
+        quoted: posted.quoted,
+    })
+}
+
+/// A reply's id from the wire: empty is none.
+fn reply_to(raw: &[u8]) -> Result<Option<Uuid>, Error> {
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    Uuid::from_slice(raw)
+        .map(Some)
+        .map_err(|_| Error::Invalid(MALFORMED.into()))
+}
+
+impl Workspaces {
+    /// [`Workspaces::send_message_once`] without a key.
+    #[cfg(test)]
+    pub async fn send_message(
+        &self,
+        principal: Uuid,
+        asked: &contract::SendMessage,
+    ) -> Result<Posted, Error> {
+        match self.send_message_once(principal, asked, None).await? {
+            Sent::New(posted) => Ok(*posted),
+            Sent::Again(_) => Err(Error::Unavailable("replayed without a key".into())),
+        }
+    }
+
+    /// Sends `asked` as `principal`: checked, sealed with their data key
+    /// and committed as the channel's next message. Delivering it is the
+    /// caller's, after this returns.
+    ///
+    /// Once for `key` (docs/03 §5.5): its row goes first in the
+    /// transaction, and the message only for a new key; a retry gets the
+    /// first message's id and seq ([`Sent::Again`]) and nothing is written
+    /// or delivered again.
+    ///
+    /// # Errors
+    /// `Invalid` for a bad body or id, or a key used for another command;
+    /// `Forbidden` (`CANNOT_POST`) without post or for no such channel;
+    /// `NotFound` (`NO_SUCH_MESSAGE`) for a reply to a message not in the
+    /// channel; `Down` when messages can't be sealed (not set up, or
+    /// OpenBao down and the key not cached); `Unavailable` when a module
+    /// fails.
+    pub async fn send_message_once(
+        &self,
+        principal: Uuid,
+        asked: &contract::SendMessage,
+        idem: Option<Key>,
+    ) -> Result<Sent, Error> {
+        const COMMAND: &str = contract::SEND_MESSAGE;
+        if let Some(sent) = self.replay_send(principal, idem, COMMAND).await? {
+            return self.sent_before(sent).await;
+        }
+        let channel =
+            Uuid::from_slice(&asked.channel_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
+        let text = contract::body(asked.body.as_ref().map_or("", |b| b.text.as_str()))
+            .map_err(|why| Error::Invalid(why.into()))?;
+        let reply_to = reply_to(&asked.reply_to_id)?;
+        let Some(&ws) = self.places(&[channel]).await?.get(&channel) else {
+            return Err(Error::Forbidden(contract::CANNOT_POST));
+        };
+        let may = self
+            .access
+            .authorizer()
+            .check(
+                principal,
+                Question::Channel {
+                    workspace: Some(ws),
+                    channel,
+                    permission: ChannelPermission::Post,
+                },
+            )
+            .await;
+        if !may {
+            return Err(Error::Forbidden(contract::CANNOT_POST));
+        }
+        let keys = self
+            .keys
+            .as_ref()
+            .ok_or_else(|| Error::Down(NOT_SET_UP, "no [openbao] transit_key".into()))?;
+        // Before the transaction: OpenBao is never waited on with a
+        // connection held.
+        let key = keys
+            .prepare(Owner::Author {
+                workspace: ws,
+                principal,
+            })
+            .await
+            .map_err(key_error)?;
+        let id = Uuid::now_v7();
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        // The key first: the message only for a new one (docs/03 §5.5).
+        if let Some(sent) =
+            once::claimed_send(&mut tx, principal, idem, COMMAND, channel, id).await?
+        {
+            drop(tx);
+            return self.sent_before(sent).await;
+        }
+        let mut written = write(
+            keys,
+            &mut tx,
+            key,
+            (ws, channel, id),
+            principal,
+            Content::Body(contract::Body { text }, reply_to),
+        )
+        .await?;
+        tx.commit().await.map_err(unavailable)?;
+        let quoted = self.quote(written.quoted.take()).await;
+        let mut posted = published(written);
+        posted.quoted = quoted;
+        Ok(Sent::New(Box::new(posted)))
+    }
+
+    /// A reply's original, opened; `None` if there is none or its key
+    /// can't be had now (logged: the reply is sent regardless, and the app
+    /// reads the original by its id).
+    async fn quote(&self, original: Option<Stored>) -> Option<contract::ChatMessage> {
+        let original = original?;
+        let id = original.id;
+        match self.open_all(vec![original]).await {
+            Ok(mut opened) => opened.pop(),
+            Err(e) => {
+                tracing::warn!(message = %id, error = ?e, "a reply's original couldn't be opened: sent without its quote");
+                None
+            }
+        }
+    }
+
+    /// The answer to a send that ran before with its key: message
+    /// `(channel, id)`, read again.
+    async fn sent_before(&self, (channel, id): (Uuid, Uuid)) -> Result<Sent, Error> {
+        let seq = self
+            .messaging
+            .seq_of(channel, id)
+            .await
+            .map_err(unavailable)?
+            .ok_or_else(|| Error::NotFound(contract::NO_SUCH_MESSAGE.into()))?;
+        Ok(Sent::Again(contract::MessageSent {
+            id: bytes(id),
+            seq: u64::try_from(seq).unwrap_or(0),
+            created_at_ms: created_ms(id),
+        }))
+    }
+}
+
+/// A committed message as the contract carries it (its quote, if a reply,
+/// is the caller's to add: [`Workspaces::send_message_once`]).
+pub(super) fn published(w: Written) -> Posted {
+    let created_at_ms = created_ms(w.id);
+    let (kind, body, system, reply_to_id) = match w.content {
+        Content::Body(b, None) => (contract::MessageKind::Default, Some(b), None, Vec::new()),
+        Content::Body(b, Some(to)) => (contract::MessageKind::Reply, Some(b), None, bytes(to)),
+        Content::System(e) => (contract::MessageKind::System, None, Some(e), Vec::new()),
+    };
+    let seq = u64::try_from(w.head.last_seq).unwrap_or(0);
+    let message = contract::ChatMessage {
+        channel_id: bytes(w.channel),
+        id: bytes(w.id),
+        seq,
+        author_id: bytes(w.author),
+        kind: kind.into(),
+        body,
+        system,
+        created_at_ms,
+        unreadable: false,
+        reply_to_id,
+    };
+    let head = contract::ChannelHeadAdvanced {
+        workspace_id: bytes(w.workspace),
+        channel_id: bytes(w.channel),
+        last_seq: seq,
+        last_message_seq: u64::try_from(w.head.last_message_seq).unwrap_or(0),
+        last_message_id: bytes(w.id),
+        last_message_at_ms: created_at_ms,
+    };
+    Posted {
+        message,
+        quoted: None,
+        head,
+        workspace: w.workspace,
+        channel: w.channel,
+    }
+}
+
+#[cfg(test)]
+#[path = "replies_tests.rs"]
+mod replies_tests;
