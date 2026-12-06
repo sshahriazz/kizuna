@@ -1,5 +1,6 @@
-//! Who is in a workspace (slice 7.4: the `@` picker): its members found
-//! by name, and its roles. Split from [`super`] to keep it small.
+//! Who is in a workspace (slice 7.4: the `@` picker; 4.3: the member
+//! list, ordered by presence as the asker sees it): its members found by
+//! name, and its roles. Split from [`super`] to keep it small.
 
 use kizuna_contract_access as roles;
 use kizuna_contract_directory::{self as directory, Message as _};
@@ -17,9 +18,10 @@ pub(super) async fn fetch_members(command: &Command, commands: &Commands) -> rep
     let Ok(asked) = directory::FetchMembers::decode(command.payload.as_slice()) else {
         return invalid(workspaces::MALFORMED);
     };
+    let me = caller.principal;
     match commands
         .workspaces
-        .fetch_members(caller.principal, &asked)
+        .fetch_members_seen(me, &asked, |ids| commands.presence.ranks(me, ids))
         .await
     {
         Ok(found) => ok(directory::MEMBERS_TYPE, found.encode_to_vec()),

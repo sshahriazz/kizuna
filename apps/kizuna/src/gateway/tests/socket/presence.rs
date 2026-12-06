@@ -122,3 +122,84 @@ async fn members_watch_each_other_and_strangers_are_left_out() {
     ));
     node.stop().await;
 }
+
+/// The member list (4.3) orders a group by presence as the asker sees it:
+/// Ada in do not disturb comes after Bo online, though "Ada" sorts first
+/// by name; the group's total comes with the page.
+#[tokio::test]
+async fn the_member_list_puts_those_online_first() {
+    use kizuna_contract_directory as directory;
+
+    let Some(node) = DbNode::start_for_messages().await else {
+        return;
+    };
+    let ada = node.sign_in_admin("ada", "Ada's Mac").await;
+    let bo = node.sign_in("bo", "Bo's Mac").await;
+    let id =
+        |s: &kizuna_module_identity::NewSession| uuid::Uuid::parse_str(&s.principal.id).unwrap();
+    let (ada_id, bo_id) = (id(&ada), id(&bo));
+    let (mut as_ada, _) = node.open_as(&ada.token).await;
+    let (mut as_bo, _) = node.open_as(&bo.token).await;
+    let made = team_of_two(&node, ada_id, &mut as_ada, &mut as_bo).await;
+    send(
+        &mut as_ada,
+        &identity_command(
+            1,
+            presence::SET_PRESENCE,
+            presence::SetPresence {
+                state: PresenceState::Dnd.into(),
+                ..presence::SetPresence::default()
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    assert!(matches!(
+        reply_past_events(&mut as_ada).await.result,
+        Some(reply::Result::Ok(_))
+    ));
+    let list = |by_group| {
+        identity_command(
+            2,
+            directory::FETCH_MEMBERS,
+            directory::FetchMembers {
+                workspace_id: made.id.clone(),
+                by_group,
+                ..directory::FetchMembers::default()
+            }
+            .encode_to_vec(),
+        )
+    };
+    let members = |result| {
+        let Some(reply::Result::Ok(any)) = result else {
+            panic!("the members")
+        };
+        directory::Members::decode(any.value.as_slice()).unwrap()
+    };
+    let ids = |m: &directory::Members| -> Vec<Vec<u8>> {
+        m.members.iter().map(|x| x.principal_id.clone()).collect()
+    };
+
+    send(&mut as_bo, &list(true)).await;
+    let grouped = members(reply_past_events(&mut as_bo).await.result);
+    let everyone = grouped.groups.last().unwrap();
+    assert!(everyone.role_id.is_empty());
+    assert_eq!(
+        ids(&grouped)[grouped.members.len() - 2..],
+        [bo_id.as_bytes().to_vec(), ada_id.as_bytes().to_vec()],
+        "{grouped:?}"
+    );
+    assert_eq!(
+        grouped.groups.iter().map(|g| g.total).sum::<u32>(),
+        grouped.total
+    );
+
+    // Not grouped: by name.
+    send(&mut as_bo, &list(false)).await;
+    let plain = members(reply_past_events(&mut as_bo).await.result);
+    assert_eq!(
+        ids(&plain),
+        [ada_id.as_bytes().to_vec(), bo_id.as_bytes().to_vec()]
+    );
+    assert!(plain.groups.is_empty());
+}

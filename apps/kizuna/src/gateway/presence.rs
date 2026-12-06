@@ -328,6 +328,28 @@ impl Presence {
             })
     }
 
+    /// How `me` sees each of `people` now, as the member list orders them
+    /// (4.3): 0 online, 1 idle, 2 do not disturb, 3 offline (invisible to
+    /// others). One lock for them all.
+    #[must_use]
+    pub fn ranks(&self, me: Uuid, people: &[Uuid]) -> Vec<i16> {
+        let state = self.state();
+        people
+            .iter()
+            .map(|p| {
+                let shown = state.people.get(p).map_or(Shown::OFFLINE, |x| {
+                    if *p == me { x.shown } else { x.shown.public() }
+                });
+                match shown.state {
+                    PresenceState::Online => 0,
+                    PresenceState::Idle => 1,
+                    PresenceState::Dnd => 2,
+                    PresenceState::Offline | PresenceState::Unspecified => 3,
+                }
+            })
+            .collect()
+    }
+
     /// The connections watching `who` (not their own): those told when
     /// their profile changes too (3.4).
     #[must_use]

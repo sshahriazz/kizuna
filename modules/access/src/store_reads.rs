@@ -74,6 +74,33 @@ impl Store {
         .await?)
     }
 
+    /// The member list's groups (4.3): for each member of `workspace` who
+    /// holds a hoisted role now, the most senior one, with its position.
+    /// Members without one aren't listed. One query on the primary key's
+    /// workspace prefix.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn hoisted_roles(
+        &self,
+        workspace: Uuid,
+    ) -> Result<HashMap<Uuid, (Uuid, i32)>, Error> {
+        let rows = sqlx::query!(
+            "SELECT DISTINCT ON (m.principal_id) m.principal_id, m.role_id, r.position
+             FROM access.member_roles m JOIN access.roles r ON r.id = m.role_id
+             WHERE m.workspace_id = $1 AND r.hoist AND NOT r.is_base
+               AND (m.until IS NULL OR m.until > now())
+             ORDER BY m.principal_id, r.position DESC, r.id",
+            workspace
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| (r.principal_id, (r.role_id, r.position)))
+            .collect())
+    }
+
     /// The roles each of `people` holds in `workspace` now (not expired),
     /// most senior first; the base role, which everyone holds, isn't
     /// stored per person. One query on the primary key.

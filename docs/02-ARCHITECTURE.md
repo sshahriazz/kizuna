@@ -638,7 +638,7 @@ Presence is never stored (docs/03 §1). Each node holds it in memory (`apps/kizu
 - **Deferred:**
   - Shards by person and `rt.presence.*` come with clustering (15.5).
   - Someone removed from a workspace keeps hearing its members until their app watches again.
-  - Sorting the member list by presence comes with its role groups (4.3).
+  - The member list is ordered by presence within its role groups (4.3, §9.20).
 
 ### 9.9 Direct messages (slice 9.1)
 
@@ -765,6 +765,23 @@ Sessions and Security activity show a coarse place ("Lagos, Nigeria"). Code: `mo
 - **When:** at sign-in (the address the exchange came from) and when a signed-in session connects to the gateway (in a task of its own, off the handshake; written only when the place changed). The address itself is never stored on the session. Private, local and unknown addresses have no place; the apps say "Unknown place".
 - **Where it shows:** `Session.place` (`identity.fetch_sessions`, `identity.session_opened`) and `AuditEvent.place` on sign-ins.
 - **Cost:** a lookup is microseconds in memory; one conditional UPDATE per connect.
+
+### 9.20 The member list (slice 4.3)
+
+The right panel's member list: everyone in groups, lazy loaded. It is `directory.fetch_members` with `by_group` (contracts/directory members.proto). Code: `apps/kizuna/src/workspaces/members.rs`.
+
+- **Groups:** each member is under the most senior hoisted role they hold (by position, then id; "Admins", "Moderators"), and everyone else under "Members", last. Other roles they hold don't move them. The owner is a person, not a group (`Workspace.owner_id`; the apps mark them).
+- **Order within a group:** online, idle, do not disturb, offline, as the asker sees them (someone invisible is offline, except to themselves), then display name ignoring case, then id.
+- **Totals:** every page carries each group with a match and how many match in it (`Members.groups`). With a query, only the matches are counted.
+- **Paging:** offset and limit (at most 100). Presence is read when each page is asked for, so someone who changes between pages can be listed twice or missed. The apps keep rows by id and move them on `identity.presence_changed`, which they get for the rows on screen (`identity.subscribe_presence`).
+- **Reads:** four, whatever the page:
+  - the asker's membership;
+  - directory's members and access's hoisted roles, at once (one index range each);
+  - identity's one statement, which matches names, orders by the group and presence handed to it, counts each group and cuts the page;
+  - the roles held by the people on the page.
+
+  Presence comes from the gateway's map, under one lock.
+- **Cost at the design point:** about 10k members keep each page to a few milliseconds. At 100k the list and typeahead move to the people search index (docs/03 §9), as the `@` picker does.
 
 ---
 

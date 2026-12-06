@@ -12,7 +12,7 @@ use super::super::{Error, Workspaces};
 
 /// Signs `who` in and gives them `name` (and, if `Some`, a confirmed
 /// username).
-async fn person(
+pub(super) async fn person(
     w: &Workspaces,
     world: &World,
     who: &str,
@@ -50,6 +50,7 @@ fn ask(ws: &[u8], query: &str, offset: u32, limit: u32) -> directory::FetchMembe
         offset,
         limit,
         principal_ids: Vec::new(),
+        by_group: false,
     }
 }
 

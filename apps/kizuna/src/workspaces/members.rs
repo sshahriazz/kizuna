@@ -1,5 +1,5 @@
 //! Members and roles as a member reads them (slice 7.4: the `@` picker;
-//! `directory.fetch_members`, `access.fetch_roles`).
+//! 4.3: the member list; `directory.fetch_members`, `access.fetch_roles`).
 //!
 //! - **Who may ask:** an active member of the workspace; anyone else (and
 //!   an unknown workspace) gets `NOT_A_MEMBER`, so workspaces can't be
@@ -12,6 +12,11 @@
 //!   typeahead moves to the people search index (docs/03 §9).
 //! - **Some members by id** (3.4: a profile card's role): the same, among
 //!   the people named only.
+//! - **The member list** (4.3, `by_group`): access also gives each
+//!   member's most senior hoisted role (one statement, alongside
+//!   directory's), the gateway how the asker sees each one, and identity
+//!   orders by group, presence, then name, with each group's total, in
+//!   its one statement. Still four reads.
 //! - **Roles:** one statement, most senior first.
 
 use std::collections::{HashMap, HashSet};
@@ -39,16 +44,34 @@ impl Workspaces {
         Ok(workspace)
     }
 
-    /// The members of the asked workspace matching its query, a page of
-    /// them with the total, as `principal` (a member) reads them.
+    /// [`Workspaces::fetch_members_seen`] with everyone offline (the tests
+    /// that don't look at presence).
     ///
     /// # Errors
-    /// `Invalid` for a malformed id or a query that's too long;
-    /// `Forbidden` (`NOT_A_MEMBER`); `Unavailable` when a module fails.
+    /// As [`Workspaces::fetch_members_seen`].
+    #[cfg(test)]
     pub async fn fetch_members(
         &self,
         principal: Uuid,
         asked: &directory::FetchMembers,
+    ) -> Result<directory::Members, Error> {
+        self.fetch_members_seen(principal, asked, |ids| vec![OFFLINE; ids.len()])
+            .await
+    }
+
+    /// As [`Workspaces::fetch_members`], with `presence` giving, for a
+    /// grouped list, how `principal` sees each of the people asked about
+    /// (0 online, 1 idle, 2 do not disturb, 3 offline; it lives in the
+    /// gateway).
+    ///
+    /// # Errors
+    /// `Invalid` for a malformed id or a query that's too long;
+    /// `Forbidden` (`NOT_A_MEMBER`); `Unavailable` when a module fails.
+    pub async fn fetch_members_seen(
+        &self,
+        principal: Uuid,
+        asked: &directory::FetchMembers,
+        presence: impl FnOnce(&[Uuid]) -> Vec<i16>,
     ) -> Result<directory::Members, Error> {
         let query = asked.query.trim();
         if query.chars().count() > directory::MEMBER_QUERY_MAX {
@@ -61,27 +84,53 @@ impl Workspaces {
         let workspace = self
             .member_of(principal, &asked.workspace_id, directory::NOT_A_MEMBER)
             .await?;
-        let rows = self
-            .directory
-            .member_rows(workspace)
-            .await
-            .map_err(unavailable)?;
-        let mut ids: Vec<Uuid> = rows.iter().map(|r| r.principal_id).collect();
-        if !asked.principal_ids.is_empty() {
+        let only = if asked.principal_ids.is_empty() {
+            None
+        } else {
             if asked.principal_ids.len() > directory::MEMBERS_PAGE_MAX as usize {
                 return Err(Error::Invalid(directory::TOO_MANY_MEMBERS.into()));
             }
-            let only = asked
-                .principal_ids
-                .iter()
-                .map(|raw| Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into())))
-                .collect::<Result<HashSet<Uuid>, Error>>()?;
+            Some(
+                asked
+                    .principal_ids
+                    .iter()
+                    .map(|raw| Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into())))
+                    .collect::<Result<HashSet<Uuid>, Error>>()?,
+            )
+        };
+        let (rows, hoisted) = tokio::try_join!(
+            async {
+                self.directory
+                    .member_rows(workspace)
+                    .await
+                    .map_err(unavailable)
+            },
+            async {
+                if asked.by_group {
+                    self.access
+                        .store()
+                        .hoisted_roles(workspace)
+                        .await
+                        .map_err(unavailable)
+                } else {
+                    Ok(HashMap::new())
+                }
+            },
+        )?;
+        let mut ids: Vec<Uuid> = rows.iter().map(|r| r.principal_id).collect();
+        if let Some(only) = &only {
             ids.retain(|id| only.contains(id));
         }
+        let groups = asked.by_group.then(|| Groups::new(&hoisted, &ids));
+        let seen = groups.as_ref().map(|_| presence(&ids));
+        let ranks = groups
+            .as_ref()
+            .zip(seen.as_deref())
+            .map(|(g, p)| identity_ranks(&g.of, p));
         let found = self
             .identity
             .store()
-            .find_among(&ids, query, asked.offset, limit)
+            .find_ranked(&ids, ranks, query, asked.offset, limit)
             .await
             .map_err(unavailable)?;
         let page: Vec<Uuid> = found
@@ -96,10 +145,16 @@ impl Workspaces {
             .await
             .map_err(unavailable)?;
         let rows: HashMap<Uuid, _> = rows.into_iter().map(|r| (r.principal_id, r)).collect();
+        let role_of = |group: i32| {
+            groups
+                .as_ref()
+                .map_or_else(Vec::new, |g| g.role_bytes(group))
+        };
         let members = found
             .profiles
             .into_iter()
-            .filter_map(|p| {
+            .zip(found.group_of)
+            .filter_map(|(p, group)| {
                 let id = Uuid::from_slice(&p.principal_id).ok()?;
                 let row = rows.get(&id)?;
                 Some(directory::Member {
@@ -114,12 +169,26 @@ impl Workspaces {
                         .into_iter()
                         .map(|r| r.as_bytes().to_vec())
                         .collect(),
+                    group_role_id: role_of(group),
                 })
             })
             .collect();
+        let groups = if asked.by_group {
+            found
+                .groups
+                .into_iter()
+                .map(|(group, total)| directory::MemberGroup {
+                    role_id: role_of(group),
+                    total,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Ok(directory::Members {
             members,
             total: found.total,
+            groups,
         })
     }
 
@@ -161,6 +230,62 @@ impl Workspaces {
     }
 }
 
+/// How the asker sees someone offline (the presence order's last).
+#[cfg(test)]
+pub const OFFLINE: i16 = 3;
+
+/// The member list's groups (4.3): the hoisted roles held, most senior
+/// first (by position, then id), then everyone else.
+struct Groups {
+    /// The hoisted roles in group order.
+    roles: Vec<Uuid>,
+    /// Each id's group (an index into `roles`; `roles.len()`: everyone
+    /// else).
+    of: Vec<i32>,
+}
+
+impl Groups {
+    fn new(hoisted: &HashMap<Uuid, (Uuid, i32)>, ids: &[Uuid]) -> Self {
+        let mut held: Vec<(i32, Uuid)> = hoisted
+            .values()
+            .map(|(role, position)| (*position, *role))
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        held.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        let roles: Vec<Uuid> = held.into_iter().map(|(_, role)| role).collect();
+        let index: HashMap<Uuid, i32> = roles.iter().zip(0..).map(|(role, i)| (*role, i)).collect();
+        let rest = i32::try_from(roles.len()).unwrap_or(i32::MAX);
+        let of = ids
+            .iter()
+            .map(|id| {
+                hoisted
+                    .get(id)
+                    .and_then(|(role, _)| index.get(role))
+                    .copied()
+                    .unwrap_or(rest)
+            })
+            .collect();
+        Self { roles, of }
+    }
+
+    /// The group's role as on the wire; empty for everyone else.
+    fn role_bytes(&self, group: i32) -> Vec<u8> {
+        usize::try_from(group)
+            .ok()
+            .and_then(|i| self.roles.get(i))
+            .map_or_else(Vec::new, |role| role.as_bytes().to_vec())
+    }
+}
+
+fn identity_ranks<'a>(group: &'a [i32], presence: &'a [i16]) -> kizuna_module_identity::Ranks<'a> {
+    kizuna_module_identity::Ranks { group, presence }
+}
+
 #[cfg(test)]
 #[path = "members_tests.rs"]
 mod members_tests;
+
+#[cfg(test)]
+#[path = "members_groups_tests.rs"]
+mod members_groups_tests;

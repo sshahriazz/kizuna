@@ -3,6 +3,8 @@
 // `@` picker (7.4) and, as their slices extend it, the member list (4.3:
 // role groups and their totals), the DM picker (9.1), the channel access
 // pickers (10.2: who can see a private channel) and search's From filter.
+// The member list's groups (4.3) are hoisted roles; the owner, a person,
+// is Workspace.owner_id.
 //
 // | Command.type             | Payload      | Reply ok | Needs                          |
 // |--------------------------|--------------|----------|--------------------------------|
@@ -28,12 +30,32 @@ message FetchMembers {
   // Only these people (at most MEMBERS_PAGE_MAX; 3.4: a profile card's
   // role); those who aren't members are left out. Empty: everyone.
   repeated bytes principal_ids = 5;
+  // The member list (4.3): in groups, each member under the most senior
+  // hoisted role they hold, the groups most senior first and everyone else
+  // last; within a group online, idle, do not disturb, then offline (as
+  // the asker sees them), then by name. Members.groups gives each group's
+  // total and Member.group_role_id the group of each. Presence moves
+  // people between pages: a list keeps the rows it has by id and moves
+  // them on identity.presence_changed.
+  bool by_group = 6;
 }
 
 message Members {
-  // By display name ignoring case, then id.
+  // By display name ignoring case, then id; with by_group, by group,
+  // presence, then name.
   repeated Member members = 1;
   // How many members match in all (this page is part of them).
+  uint32 total = 2;
+  // With by_group: every group with a match, in list order, and how many
+  // match in it (with a query, only the matches; "Admins — 3").
+  repeated MemberGroup groups = 3;
+}
+
+// A heading of the member list.
+message MemberGroup {
+  // The hoisted role (its name and colour from access.fetch_roles); empty:
+  // everyone without one ("Members").
+  bytes role_id = 1;
   uint32 total = 2;
 }
 
@@ -49,4 +71,7 @@ message Member {
   // The roles they hold now, most senior first; the base role, which
   // every member holds, isn't listed.
   repeated bytes role_ids = 6;
+  // With by_group: the group they are listed in (MemberGroup.role_id;
+  // empty: "Members").
+  bytes group_role_id = 7;
 }

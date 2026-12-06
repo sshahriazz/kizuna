@@ -38,7 +38,7 @@ pub use directory::{
     AccountDirectory, EventQuery, FakeDirectory, IdpEvent, ServiceKey, ZitadelDirectory,
 };
 pub use places::{FakePlaces, PlaceFinder};
-pub use store::{Ended, Found, NewSession, Resolved, RevokeTarget, SessionEnd, Store};
+pub use store::{Ended, Found, NewSession, Ranks, Resolved, RevokeTarget, SessionEnd, Store};
 pub use verifier::{FakeVerifier, OidcVerifier, TokenVerifier, Verified, VerifyError};
 
 /// The identity server's project role that makes a server admin (made by

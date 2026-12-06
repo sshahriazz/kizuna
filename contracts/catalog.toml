@@ -555,7 +555,7 @@ name = "member_list_groups"
 store = "WorkspaceStore"
 inputs = ["Member", "member_top_role", "Role"]
 slice = "4.3"
-definition = "members grouped under hoisted roles in position order ('Admins — 3'), others under their top role or 'Members'; within a group by presence (online, idle, dnd, offline; from 8.1) then display_name. Group counts come from the server, not from loaded rows: directory.fetch_members returns each group's total with the first page"
+definition = "members grouped under the most senior hoisted role they hold, groups in position order ('Admins — 3'), everyone else under 'Members' last; within a group by presence as the asker sees it (online, idle, dnd, offline; from 8.1) then display_name. Group counts come from the server, not from loaded rows: directory.fetch_members with by_group returns each group's total (of the matches) with every page. Built 4.3 (docs/02 §9.20)."
 
 [[derived]]
 name = "allowed_actions"
@@ -1939,7 +1939,7 @@ context = "directory"
 slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). 3.4: principal_ids names the people wanted (at most 100; non-members left out), for a profile card's role. Role groups and their totals come with the member list (4.3). Returns each role group's total with the first page (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
+notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). 3.4: principal_ids names the people wanted (at most 100; non-members left out), for a profile card's role. 4.3: by_group orders by group (the most senior hoisted role held; everyone else last), presence as the asker sees it, then name; Members.groups gives each group's total (of the matches) with every page, Member.group_role_id each member's group (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
 
 [[query]]
 name = "conversation.fetch_channels"

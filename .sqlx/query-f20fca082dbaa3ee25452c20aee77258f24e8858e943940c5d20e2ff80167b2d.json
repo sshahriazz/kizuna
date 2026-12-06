@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (m.principal_id) m.principal_id, m.role_id, r.position\n             FROM access.member_roles m JOIN access.roles r ON r.id = m.role_id\n             WHERE m.workspace_id = $1 AND r.hoist AND NOT r.is_base\n               AND (m.until IS NULL OR m.until > now())\n             ORDER BY m.principal_id, r.position DESC, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.member_roles",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.member_roles",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f20fca082dbaa3ee25452c20aee77258f24e8858e943940c5d20e2ff80167b2d"
+}

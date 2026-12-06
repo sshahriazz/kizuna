@@ -16,8 +16,9 @@ mod generated {
 
 pub use generated::{
     AcceptInvite, Channel, CreateInvite, CreateWorkspace, FetchInvites, FetchMembers,
-    FetchMyWorkspaces, Invite, Invites, Kind, Member, MemberJoined, Members, Membership,
-    MyWorkspaces, Policy, RevokeInvite, Visibility, Workspace, WorkspaceCreated, WorkspaceCreation,
+    FetchMyWorkspaces, Invite, Invites, Kind, Member, MemberGroup, MemberJoined, Members,
+    Membership, MyWorkspaces, Policy, RevokeInvite, Visibility, Workspace, WorkspaceCreated,
+    WorkspaceCreation,
 };
 pub use prost::Message;
 
@@ -240,6 +241,45 @@ mod tests {
         assert_eq!(
             Visibility::from_db(Some(Visibility::Public.as_db())),
             Visibility::Public
+        );
+    }
+
+    /// The member list's page (4.3): groups with their totals, each member
+    /// with theirs.
+    #[test]
+    fn grouped_members_round_trip() {
+        let page = Members {
+            members: vec![Member {
+                principal_id: vec![1; 16],
+                username: "ada".into(),
+                display_name: "Ada".into(),
+                nickname: String::new(),
+                joined_at_ms: 1,
+                role_ids: vec![vec![2; 16]],
+                group_role_id: vec![2; 16],
+            }],
+            total: 4,
+            groups: vec![
+                MemberGroup {
+                    role_id: vec![2; 16],
+                    total: 1,
+                },
+                MemberGroup {
+                    role_id: Vec::new(),
+                    total: 3,
+                },
+            ],
+        };
+        let back = Members::decode(page.encode_to_vec().as_slice()).unwrap();
+        assert_eq!(back, page);
+        let asked = FetchMembers {
+            by_group: true,
+            ..FetchMembers::default()
+        };
+        assert!(
+            FetchMembers::decode(asked.encode_to_vec().as_slice())
+                .unwrap()
+                .by_group
         );
     }
 }

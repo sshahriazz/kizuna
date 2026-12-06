@@ -21,7 +21,7 @@ mod find;
 pub mod prefs;
 #[path = "store_profiles.rs"]
 mod profiles;
-pub use find::Found;
+pub use find::{Found, Ranks};
 
 /// A session lasts this long after it was last used…
 pub const IDLE_DAYS: i32 = 90;
