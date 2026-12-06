@@ -93,7 +93,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ⬜ | 2.7 | Durable jobs (before 7.5) | (pins' reminders and scheduled messages need it) |
 | ⬜ | 7.5 | Pins, saved items, reminders, scheduled messages | Pins panel and button, saved |
 | ✅ | 8.2 | Typing. **Done 2026-12-07** (docs/02 §9.27): `messaging.start_typing` (post; no database read or write), throttled to one per 3 s per person and channel in memory, `typing_started` to the channel's subscribers who can see it, not the typer | Typing indicator |
-| ⬜ | 8.4 | Custom status with expiry | Status editor, status everywhere |
+| ✅ | 8.4 | Custom status with expiry. **Done 2026-12-07** (docs/02 §9.28): `identity.set_status` (text sealed with the person's key, expiry ≤ 8 days or never), `Profile.status` on every profile read and `profile_updated`, an expired status left out at read time (no job) | Status editor, status everywhere |
 | ⬜ | 9.2 | Group DMs | Group DM picker and header |
 | ⬜ | 9.3 | Threads (threads are channels), thread summaries | Thread panel, "12 replies · last 3m ago" |
 | ⬜ | 9.4 | Followed threads, unread | Threads inbox |

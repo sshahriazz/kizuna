@@ -1,13 +1,15 @@
-//! Profiles (slices 6.1 and 3.4): read by id, your own changed, and the
-//! channels you have in common with someone. Split from [`super`] to keep
+//! Profiles (slices 6.1 and 3.4): read by id, your own changed (your
+//! custom status too, slice 8.4), and the channels you have in common
+//! with someone. Split from [`super`] to keep
 //! it small.
 
 use kizuna_contract_conversation as conversation;
 use kizuna_contract_envelope::{Command, v1::reply};
 use kizuna_contract_identity::profiles::{self, Message as _};
+use kizuna_contract_identity::status;
 
 use super::{Commands, invalid, ok, refused, signed_in};
-use crate::gateway::registry::Push;
+use crate::gateway::registry::{Caller, Push};
 use crate::workspaces;
 
 /// `identity.fetch_profiles`: the profiles of the people asked for who
@@ -42,11 +44,38 @@ pub(super) async fn update_profile(command: &Command, commands: &Commands) -> re
     let Ok(asked) = profiles::UpdateProfile::decode(command.payload.as_slice()) else {
         return invalid(workspaces::MALFORMED);
     };
-    match commands
+    let now = commands
         .workspaces
         .update_profile(caller.principal, &asked)
-        .await
-    {
+        .await;
+    tell_profile(commands, caller, now)
+}
+
+/// `identity.set_status`: your custom status kept (empty clears it),
+/// answered and told as [`update_profile`].
+pub(super) async fn set_status(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = status::SetStatus::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    let now = commands
+        .workspaces
+        .set_status(caller.principal, &asked)
+        .await;
+    tell_profile(commands, caller, now)
+}
+
+/// The caller's profile as it is `now`, answered; their other sessions and
+/// the connections watching them hear `identity.profile_updated`.
+fn tell_profile(
+    commands: &Commands,
+    caller: Caller,
+    now: Result<profiles::Profile, workspaces::Error>,
+) -> reply::Result {
+    match now {
         Ok(now) => {
             let push = Push::new(
                 profiles::PROFILE_UPDATED,

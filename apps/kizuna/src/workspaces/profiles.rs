@@ -3,7 +3,8 @@
 //! has their names. Anyone else is left out, the same as an unknown id, so
 //! an id can't be probed. And your own profile changed (slice 3.4,
 //! `identity.update_profile`): checked by the contract's rules, kept in
-//! one statement; the caller tells those who see it.
+//! one statement; the caller tells those who see it. Each profile comes
+//! with its custom status ([`super::status`], slice 8.4).
 
 use std::collections::HashSet;
 
@@ -66,12 +67,13 @@ impl Workspaces {
             .co_members(principal, &ids)
             .await
             .map_err(unavailable)?;
-        let mut found = self
+        let rows = self
             .identity
             .store()
-            .profiles(&visible)
+            .profile_rows(&visible)
             .await
             .map_err(unavailable)?;
+        let mut found = self.with_statuses(rows).await;
         let at = |p: &contract::Profile| {
             ids.iter()
                 .position(|id| id.as_bytes()[..] == p.principal_id[..])
@@ -94,12 +96,15 @@ impl Workspaces {
         asked: &contract::UpdateProfile,
     ) -> Result<contract::Profile, Error> {
         let change = contract::checked(asked).map_err(|why| Error::Invalid(why.into()))?;
-        self.identity
+        let row = self
+            .identity
             .store()
             .update_profile(principal, &change)
             .await
             .map_err(unavailable)?
-            .ok_or_else(|| Error::NotFound("Your account isn't here any more.".into()))
+            .ok_or_else(|| Error::NotFound("Your account isn't here any more.".into()))?;
+        let mut now = self.with_statuses(vec![row]).await;
+        Ok(now.pop().unwrap_or_default())
     }
 }
 

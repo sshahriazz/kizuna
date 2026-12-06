@@ -1,10 +1,12 @@
 //! Profile editing on the wire (slice 3.4): Ada changes her profile on her
 //! Mac; her phone and Bo, who has her on screen (watching her presence),
 //! hear it as it is now; Cy, who shares no workspace with her and so can't
-//! watch her, hears nothing. A bad field is refused and nobody hears.
+//! watch her, hears nothing. A bad field is refused and nobody hears. A
+//! custom status (slice 8.4) is told the same way, on the profile.
 
 use kizuna_contract_identity::presence;
 use kizuna_contract_identity::profiles::{self, Message as _};
+use kizuna_contract_identity::status;
 
 use super::*;
 
@@ -74,6 +76,34 @@ async fn a_profile_change_reaches_those_who_see_it() {
         ("Founder", "Africa/Lagos")
     );
     assert!(own.iter().all(|e| e.r#type != profiles::PROFILE_UPDATED));
+    assert_eq!(next_profile(&mut on_phone).await, now);
+    assert_eq!(next_profile(&mut as_bo).await, now);
+
+    let in_a_day = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap()
+        + 24 * 60 * 60 * 1000;
+    let holiday = status::SetStatus {
+        emoji: "🌴".into(),
+        text: "On holiday".into(),
+        expires_at_ms: in_a_day,
+    };
+    let frame = identity_command(5, status::SET_STATUS, holiday.encode_to_vec());
+    send(&mut on_mac, &frame).await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut on_mac).await.result else {
+        panic!("status set")
+    };
+    let now = profiles::Profile::decode(any.value.as_slice()).unwrap();
+    let shown = status::CustomStatus {
+        emoji: holiday.emoji,
+        text: holiday.text,
+        expires_at_ms: in_a_day,
+    };
+    assert_eq!(now.status.as_ref(), Some(&shown));
     assert_eq!(next_profile(&mut on_phone).await, now);
     assert_eq!(next_profile(&mut as_bo).await, now);
 

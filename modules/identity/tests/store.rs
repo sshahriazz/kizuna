@@ -386,7 +386,7 @@ async fn migrations_run_twice_and_report_nothing_pending() {
         .unwrap();
     assert_eq!(
         pending_migrations(&db.pool).await.unwrap(),
-        vec![1, 2, 3, 4, 5]
+        vec![1, 2, 3, 4, 5, 6]
     );
     db.drop().await;
 }
@@ -837,7 +837,12 @@ async fn a_profile_changes_field_by_field() {
         picture_colour: Some(Some(15)),
         ..ProfileChange::default()
     };
-    let now = store.update_profile(a_id, &change).await.unwrap().unwrap();
+    let now = store
+        .update_profile(a_id, &change)
+        .await
+        .unwrap()
+        .unwrap()
+        .profile;
     assert_eq!(
         (
             now.pronouns.as_str(),
@@ -859,7 +864,8 @@ async fn a_profile_changes_field_by_field() {
         )
         .await
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .profile;
     assert_ne!(later.display_name, name);
     assert_eq!(
         (

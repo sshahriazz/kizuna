@@ -942,7 +942,7 @@ sends = ["identity.set_status"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "12 emoji, text ≤ 100 with counter, Clear after (never, 30 min, 1 h, 4 h, today, this week), 5 presets, Clear status."
+notes = "12 emoji, text ≤ 100 with counter, Clear after (never, 30 min, 1 h, 4 h, today, this week), 5 presets, Clear status. Server built 8.4: identity.set_status (expires_at_ms worked out by the app; empty clears)."
 
 [[item]]
 key = "Presence picker"
@@ -1814,7 +1814,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Expired statuses disappear (the mock never clears them)."
+notes = "Expired statuses disappear (the mock never clears them). Server built 8.4: Profile.status on every profile read and identity.profile_updated; an expired one is left out."
 
 [[extra]]
 key = "Muting quiets a conversation everywhere: dimmed, never unread on the rail or switcher, no OS notification"

@@ -23,6 +23,8 @@ pub mod prefs;
 mod profiles;
 #[path = "store_search.rs"]
 mod search;
+#[path = "store_status.rs"]
+pub mod status;
 pub use find::{Found, Ranks};
 
 /// A session lasts this long after it was last used…

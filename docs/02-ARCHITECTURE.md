@@ -939,6 +939,16 @@ Rename a channel, set its topic, move it, archive it. Code: `apps/kizuna/src/wor
 - **Who hears** `messaging.typing_started`: the channel's subscribers on this node who can see it now (decision cache), never the typer. A listener shows the typer for `expires_in_ms` (6 s) unless another start or a message from them arrives.
 - **Cost:** one cache check per start and one decision per subscriber. Rate class `typing` (1 a second, bursts of 3).
 
+### 9.28 Custom status (slice 8.4)
+
+An emoji and a line of text on your profile ("🌴 On holiday"), cleared at a time you pick. Code: `apps/kizuna/src/workspaces/status.rs`, `modules/identity/src/store_status.rs`, `apps/kizuna/src/gateway/commands_profiles.rs`. Contract: `Profile.status` and `SetStatus` in `contracts/identity/proto/kizuna/identity/v1/profiles.proto`, rules in `contracts/identity/src/status.rs`.
+
+- **Set** (`identity.set_status`): replaces the status; an empty emoji and text clear it. The apps turn "30 minutes … this week" into `expires_at_ms` (today and this week end in the person's time zone, which only the apps work out); the server checks it is in the future and at most 8 days away, or 0 for never.
+- **Sealed:** the text is Restricted content, sealed with the person's own data key (as drafts are) under its own `status_key_id`, with AAD `identity.profiles.status_text_ct ‖ principal ‖ key_id`; the emoji is kept plain. OpenBao is asked before the transaction, never with a connection held; an emoji-only status needs no key.
+- **Expiry needs no job:** every read compares `status_expires_at` with the database's clock and leaves an expired status out; the apps drop it at `expires_at_ms` themselves. The row keeps it until the next set.
+- **Who sees it:** whoever may see the profile. It rides on `Profile.status` in `identity.fetch_profiles` and `identity.update_profile`, and a change is told as a profile change (`identity.profile_updated` to the other sessions and the watchers, §9.16). Texts are opened with one key load per batch; a text that can't be opened (OpenBao down, key not cached) is left out and the profile still shows.
+- **Cost:** one statement (plus a key the first time), rate class `profile` (shared with profile edits).
+
 ---
 
 ## 10. Failure model

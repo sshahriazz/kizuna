@@ -154,7 +154,7 @@ context = "identity"
 store = "PeopleStore"
 slice = "3.1"
 fields = ["principal_id", "kind", "username", "display_name", "avatar_asset_id", "picture_colour", "pronouns", "title", "timezone", "status_emoji", "status_text", "status_expires_at"]
-notes = "First sign-in creates it (display name from the ID token). Editing at 3.4 (display name, pronouns, title, time zone, picture colour); status at 8.4; avatar upload at 11.5. username is fixed once chosen; display_name changes freely (owner decision 2026-12-04)."
+notes = "First sign-in creates it (display name from the ID token). Editing at 3.4 (display name, pronouns, title, time zone, picture colour); status at 8.4 (on the wire Profile.status: CustomStatus {emoji, text, expires_at_ms}, unset when none or past its time); avatar upload at 11.5. username is fixed once chosen; display_name changes freely (owner decision 2026-12-04)."
 
 [[entity]]
 name = "Preferences"
@@ -527,7 +527,7 @@ name = "status_line"
 store = "PeopleStore"
 inputs = ["Profile"]
 slice = "8.4"
-definition = "status_emoji + status_text while status_expires_at is in the future, with 'until HH:MM / tonight / Sunday'; nothing once it has expired"
+definition = "status_emoji + status_text while status_expires_at is in the future, with 'until HH:MM / tonight / Sunday'; nothing once it has expired (the server leaves an expired status out; the apps also drop it at expires_at_ms)"
 
 [[derived]]
 name = "presence_indicator"
@@ -777,7 +777,7 @@ slice = "8.4"
 changes = ["Profile"]
 emits = ["identity.profile_updated"]
 idempotent = true
-notes = "emoji, text (≤ 100), expiry (30 min, 1 h, 4 h, today, this week, never); empty clears."
+notes = "emoji, text (≤ 100), expiry (30 min, 1 h, 4 h, today, this week, never); empty clears. Built 8.4 (contracts/identity profiles.proto, status.rs; docs/02 §9.28): SetStatus {emoji, text, expires_at_ms (0 never)} → Profile; the apps turn the choices into a time (today and this week end in the person's time zone), which must be in the future and at most STATUS_EXPIRY_MAX_DAYS (8) away (BAD_STATUS_EXPIRY); the emoji is one emoji or :shortcode: (≤ 32 characters, BAD_STATUS_EMOJI); the text is sealed with the person's own data key. Told as identity.update_profile (other sessions and watchers). Rate class profile, shared with update_profile."
 
 [[command]]
 name = "identity.subscribe_presence"

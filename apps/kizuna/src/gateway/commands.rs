@@ -173,6 +173,7 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => "ws.media.authorize_downloads",
         profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
         profiles::UPDATE_PROFILE => "ws.identity.update_profile",
+        kizuna_contract_identity::status::SET_STATUS => "ws.identity.set_status",
         kizuna_contract_identity::presence::SET_PRESENCE => "ws.identity.set_presence",
         kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => "ws.identity.subscribe_presence",
         kizuna_contract_audit::FETCH_AUDIT_EVENTS => "ws.audit.fetch_audit_events",
@@ -273,6 +274,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         profiles::FETCH_PROFILES => profile::fetch_profiles(command, commands).await,
         profiles::UPDATE_PROFILE => profile::update_profile(command, commands).await,
+        kizuna_contract_identity::status::SET_STATUS => {
+            profile::set_status(command, commands).await
+        }
         kizuna_contract_identity::presence::SET_PRESENCE => {
             presence::set_presence(command, commands)
         }

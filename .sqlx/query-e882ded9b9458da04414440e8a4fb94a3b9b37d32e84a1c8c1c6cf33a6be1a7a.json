@@ -1,0 +1,169 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.username, p.username_confirmed_at IS NOT NULL AS \"confirmed!\",\n                      f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour,\n                      f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,\n                      (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,\n                      COALESCE(f.status_expires_at <= now(), false) AS \"status_expired!\"\n               FROM identity.principals p JOIN identity.profiles f ON f.principal_id = p.id\n               WHERE p.id = ANY($1) AND p.status <> 'erased'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.principals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.principals",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "confirmed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "pronouns",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "pronouns"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "timezone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "timezone"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "picture_colour",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "picture_colour"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "status_emoji",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "status_emoji"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "status_key_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "status_key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "status_text_ct",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "status_text_ct"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "status_text_nonce",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "status_text_nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "status_expires_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "status_expired!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "e882ded9b9458da04414440e8a4fb94a3b9b37d32e84a1c8c1c6cf33a6be1a7a"
+}

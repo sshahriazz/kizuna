@@ -77,6 +77,7 @@ mod rail;
 mod reactions;
 mod send;
 mod sessions;
+mod status;
 mod transfer;
 mod typing;
 mod unread;

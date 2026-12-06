@@ -247,9 +247,17 @@ CREATE TABLE identity.profiles (
   status_emoji      text,
   status_text_ct    bytea,
   status_text_nonce bytea,
+  status_key_id     uuid,                      -- → crypto.data_keys (personal scope); the status text's own key (8.4)
   status_expires_at timestamptz,
-  updated_at        timestamptz NOT NULL DEFAULT now()
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT profiles_status_text_sealed CHECK ((status_text_ct IS NULL) = (status_text_nonce IS NULL)
+    AND (status_text_ct IS NULL) = (status_key_id IS NULL)),
+  CONSTRAINT profiles_status_emoji_check CHECK (char_length(status_emoji) <= 32)
 );
+-- Built 8.4 (modules/identity/src/store_status.rs, migration 0006): a custom status is set
+-- in one UPDATE in the caller's transaction (where the data key was settled); reads leave
+-- it out once status_expires_at <= now(), so nothing runs at expiry. The text's AAD is
+-- identity.profiles.status_text_ct ‖ principal_id ‖ status_key_id.
 -- Built 3.4 (modules/identity/src/store_profiles.rs): the owner changes display_name,
 -- pronouns, title, timezone and picture_colour in one UPDATE … RETURNING (each field
 -- asked changed, the rest kept; NULL removes). The contract checks the fields first

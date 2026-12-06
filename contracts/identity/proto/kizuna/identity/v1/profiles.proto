@@ -8,6 +8,7 @@
 // |                          |                |           | workspace with the asker (or is    |
 // |                          |                |           | the asker)                         |
 // | identity.update_profile  | UpdateProfile  | Profile   | signed in: your own                |
+// | identity.set_status      | SetStatus      | Profile   | signed in: your own (slice 8.4)    |
 //
 // | Event.type               | Payload        | Sent to                                  |
 // |--------------------------|----------------|------------------------------------------|
@@ -46,7 +47,21 @@ message Profile {
   // The picture's colour, 0 to 15 of the palette; unset: the app picks
   // one from the id.
   optional uint32 picture_colour = 7;
-  // Later: status (8.4), avatar (11.5).
+  // Their custom status (slice 8.4); unset when none, or once it expired.
+  CustomStatus status = 8;
+  // Later: avatar (11.5).
+}
+
+// A custom status: an emoji, a line of text, or both.
+message CustomStatus {
+  // One emoji (or :shortcode:); empty: none.
+  string emoji = 1;
+  // At most STATUS_TEXT_MAX characters; empty: none.
+  string text = 2;
+  // When it clears itself, in milliseconds since the Unix epoch; 0: never.
+  // The apps show nothing once it has passed (their clock may lead the
+  // server's).
+  int64 expires_at_ms = 3;
 }
 
 // Changes your profile: each field set is changed, the rest kept. An empty
@@ -66,6 +81,17 @@ message UpdateProfile {
   optional uint32 picture_colour = 5;
   // Removes the chosen colour (the app picks one from the id again).
   bool clear_picture_colour = 6;
+}
+
+// Sets your custom status, replacing the one you had; an empty emoji and
+// text clear it. The apps turn "30 minutes", "1 hour", "4 hours", "today"
+// and "this week" into a time (today and this week end in your time zone);
+// it must be in the future and at most STATUS_EXPIRY_MAX_DAYS away.
+message SetStatus {
+  string emoji = 1;
+  string text = 2;
+  // 0: never clears.
+  int64 expires_at_ms = 3;
 }
 
 // Someone's profile as it is now.
