@@ -7,6 +7,7 @@
 //! | `kizuna.authz.relay.applied` | counter: changes applied to SpiceDB | |
 //! | `kizuna.authz.decisions` | counter | `source` (`cache`, `spicedb`, `stale`, `revoked`, `unavailable`) |
 //! | `kizuna.authz.spicedb.duration` | histogram (s) | `call` |
+//! | `kizuna.authz.spicedb.busy` | counter: reads answered "busy" after waiting their turn too long | `call` |
 //! | `kizuna.authz.reconcile.fixed` | counter: relationships the reconcile repaired | `op` (`touch`, `delete`) |
 //! | `kizuna.authz.watch.gaps` | counter: Watch couldn't resume (whole cache dropped) | |
 //!
@@ -19,11 +20,12 @@ use opentelemetry::KeyValue;
 use opentelemetry::metrics::{Counter, Gauge, Histogram};
 
 /// Every metric above, by name (the dashboard is checked against it).
-pub const METRICS: [&str; 6] = [
+pub const METRICS: [&str; 7] = [
     "kizuna.authz.outbox.pending",
     "kizuna.authz.relay.applied",
     "kizuna.authz.decisions",
     "kizuna.authz.spicedb.duration",
+    "kizuna.authz.spicedb.busy",
     "kizuna.authz.reconcile.fixed",
     "kizuna.authz.watch.gaps",
 ];
@@ -33,6 +35,7 @@ struct Instruments {
     applied: Counter<u64>,
     decisions: Counter<u64>,
     duration: Histogram<f64>,
+    busy: Counter<u64>,
     fixed: Counter<u64>,
     gaps: Counter<u64>,
 }
@@ -61,6 +64,12 @@ fn instruments() -> &'static Instruments {
                 .with_boundaries(vec![
                     0.000_5, 0.001, 0.002_5, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5,
                 ])
+                .build(),
+            busy: m
+                .u64_counter("kizuna.authz.spicedb.busy")
+                .with_description(
+                    "SpiceDB reads answered busy: they waited too long for a turn (SpiceDB overloaded)",
+                )
                 .build(),
             fixed: m
                 .u64_counter("kizuna.authz.reconcile.fixed")
@@ -94,6 +103,10 @@ pub(crate) fn spicedb_call(call: &'static str, took: Duration) {
     instruments()
         .duration
         .record(took.as_secs_f64(), &[KeyValue::new("call", call)]);
+}
+
+pub(crate) fn spicedb_busy(call: &'static str) {
+    instruments().busy.add(1, &[KeyValue::new("call", call)]);
 }
 
 pub(crate) fn fixed(op: &'static str, n: u64) {

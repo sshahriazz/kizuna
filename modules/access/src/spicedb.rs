@@ -1,7 +1,20 @@
 //! SpiceDB itself (ADR 028), every call through the kernel's circuit breaker
 //! and timed. [`Sink`] (where the relay writes) and [`Checker`] (what the
 //! authorizer asks) are ports so tests can make SpiceDB fail on cue.
+//!
+//! **Reads take turns.** Checks, lookups and relationship reads wait for one
+//! of [`READS_IN_FLIGHT`] places before they go to SpiceDB, first come first
+//! served. SpiceDB doesn't queue: when its connection pool or memory budget
+//! runs out it refuses at once (`ResourceExhausted`), and a call cut off by
+//! the breaker's timeout has already cost it the work. Unpaced, 5,000
+//! sessions connecting at once sent ~14,500 checks together; 45 were
+//! answered (Loadgen, 2026-12-06). Paced, SpiceDB works through them at the
+//! rate it can. A read that waits longer than [`READ_WAIT`] is answered
+//! "busy": not an outage (SpiceDB is working), so not counted by the
+//! breaker, and not cached. Writes (the relay, the schema) and Watch's
+//! revision don't wait: they are few and must not queue behind a burst.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
@@ -17,6 +30,7 @@ use kizuna_contract_authz::{
     object, subject,
 };
 use kizuna_kernel::Breaker;
+use tokio::sync::Semaphore;
 use tonic::transport::{ClientTlsConfig, Endpoint};
 use uuid::Uuid;
 
@@ -41,11 +55,46 @@ pub trait Checker: Send + Sync + 'static {
     ) -> BoxFuture<'_, Result<u16, String>>;
 }
 
+/// How many reads go to SpiceDB at once: twice its read connection pool
+/// (4 on dev and prod, `deploy/dokploy/kizuna-authz.compose.yml`), so each
+/// connection has the next request ready while it answers one.
+pub const READS_IN_FLIGHT: usize = 8;
+
+/// How long a read waits for its turn before it is answered "busy". Short
+/// enough that the person is still there; long enough to ride out a burst.
+pub const READ_WAIT: Duration = Duration::from_secs(2);
+
 /// SpiceDB over gRPC with the preshared key.
 #[derive(Clone)]
 pub struct SpiceDb {
     clients: Clients,
     breaker: Breaker,
+    reads: Turns,
+}
+
+/// Places in line to SpiceDB, first come first served (module doc).
+#[derive(Clone)]
+struct Turns {
+    places: Arc<Semaphore>,
+    wait: Duration,
+}
+
+impl Turns {
+    fn new(places: usize, wait: Duration) -> Self {
+        Self {
+            places: Arc::new(Semaphore::new(places)),
+            wait,
+        }
+    }
+
+    /// Runs `work` once a place is free, holding it until `work` is done;
+    /// `None` if no place frees up within the wait.
+    async fn take<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        let Ok(Ok(_place)) = tokio::time::timeout(self.wait, self.places.acquire()).await else {
+            return None;
+        };
+        Some(work.await)
+    }
 }
 
 fn minimize_latency() -> spicedb::Consistency {
@@ -77,7 +126,19 @@ fn status(s: &tonic::Status) -> String {
 impl SpiceDb {
     #[must_use]
     pub fn new(clients: Clients, breaker: Breaker) -> Self {
-        Self { clients, breaker }
+        Self {
+            clients,
+            breaker,
+            reads: Turns::new(READS_IN_FLIGHT, READ_WAIT),
+        }
+    }
+
+    /// The same client with `in_flight` reads at once, each waiting at most
+    /// `wait` for its turn (tests; the defaults fit dev and prod).
+    #[must_use]
+    pub fn with_reads(mut self, in_flight: usize, wait: Duration) -> Self {
+        self.reads = Turns::new(in_flight, wait);
+        self
     }
 
     /// Connects lazily to `endpoint` (`http://` or `https://`): building it
@@ -133,6 +194,22 @@ impl SpiceDb {
         answer
     }
 
+    /// A read: waits its turn (module doc), then [`Self::call`]. The
+    /// breaker's timeout starts only once it goes to SpiceDB.
+    async fn read_call<T, F>(&self, name: &'static str, call: F) -> Result<T, String>
+    where
+        F: Future<Output = Result<T, tonic::Status>>,
+    {
+        if let Some(answer) = self.reads.take(self.call(name, call)).await {
+            return answer;
+        }
+        metrics::spicedb_busy(name);
+        Err(format!(
+            "busy: waited {} ms for a turn to ask SpiceDB",
+            self.reads.wait.as_millis()
+        ))
+    }
+
     /// Loads `schema.zed` (at `kizuna migrate`, and the rebuild).
     ///
     /// # Errors
@@ -181,7 +258,7 @@ impl SpiceDb {
     /// SpiceDB failed or is unreachable.
     pub async fn read(&self, filter: RelationshipFilter) -> Result<Vec<Tuple>, String> {
         let mut c = self.clients.permissions.clone();
-        self.call("read", async move {
+        self.read_call("read", async move {
             let mut stream = c
                 .read_relationships(ReadRelationshipsRequest {
                     consistency: Some(fully_consistent()),
@@ -212,7 +289,7 @@ impl SpiceDb {
         permission: ChannelPermission,
     ) -> Result<Vec<Uuid>, String> {
         let mut c = self.clients.permissions.clone();
-        self.call("lookup", async move {
+        self.read_call("lookup", async move {
             let mut stream = c
                 .lookup_resources(LookupResourcesRequest {
                     consistency: Some(minimize_latency()),
@@ -302,7 +379,7 @@ impl Checker for SpiceDb {
                 with_tracing: false,
             };
             let answer = self
-                .call(
+                .read_call(
                     "check",
                     async move { c.check_bulk_permissions(request).await },
                 )
@@ -330,5 +407,53 @@ impl Checker for SpiceDb {
             }
             Ok(bits)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// Work that takes `ms` and records the most running at once.
+    async fn work(open: &AtomicUsize, most: &AtomicUsize, ms: u64) {
+        let now = open.fetch_add(1, Ordering::SeqCst) + 1;
+        most.fetch_max(now, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        open.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    #[tokio::test]
+    async fn a_burst_takes_turns_and_every_call_gets_through() {
+        let turns = Turns::new(4, Duration::from_secs(5));
+        let (open, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let started = Instant::now();
+        let done =
+            futures_util::future::join_all((0..40).map(|_| turns.take(work(&open, &most, 20))))
+                .await;
+        assert!(done.iter().all(Option::is_some), "every call had its turn");
+        assert_eq!(most.load(Ordering::SeqCst), 4, "never more than 4 at once");
+        // 40 calls of 20 ms, 4 at a time: ten rounds.
+        assert!(started.elapsed() >= Duration::from_millis(200));
+    }
+
+    #[tokio::test]
+    async fn a_call_that_waits_too_long_for_its_turn_is_turned_away_unstarted() {
+        let turns = Turns::new(1, Duration::from_millis(50));
+        let (open, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let started = AtomicUsize::new(0);
+        let late = async {
+            started.fetch_add(1, Ordering::SeqCst);
+        };
+        let (first, second) = tokio::join!(turns.take(work(&open, &most, 300)), async {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            turns.take(late).await
+        });
+        assert!(first.is_some());
+        assert!(second.is_none(), "no place freed up within 50 ms");
+        assert_eq!(started.load(Ordering::SeqCst), 0, "it never ran");
+        // The place is free again afterwards.
+        assert!(turns.take(async {}).await.is_some());
     }
 }

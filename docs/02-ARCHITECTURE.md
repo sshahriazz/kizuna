@@ -830,6 +830,7 @@ flowchart LR
 2. **Revoked permissions never linger.** Revocations reach the decision cache at commit, before SpiceDB has them; Watch invalidates everything else; each decision also has a maximum age. Once clustered, revocations also go to other nodes over NATS, and a lost one is still bounded by the maximum age.
 3. **Stampede protection:** moka `get_with` coalesces concurrent misses; with Valkey, fills take a short lock key (`SET NX PX 2000`); TTLs get ±10 % jitter.
 4. **Data caches fail open to the database; permissions fail closed.** If Valkey is down, reads go L1 → Postgres and rate limits fall back to per-node buckets. If SpiceDB is down, uncached checks are denied (§10).
+5. **SpiceDB reads take turns.** SpiceDB refuses rather than queues when its connection pool or memory runs out, so each node sends at most 8 checks/lookups at once (twice SpiceDB's read pool), first come first served; the breaker's timeout starts only when a call reaches SpiceDB. A read that waits more than 2 s is answered busy: denied, not cached, not counted as an outage (`kizuna.authz.spicedb.busy`). Writes and Watch don't wait in line.
 5. **Observable:** hit ratio, evictions, fill latency and memory for every cache kind (including the decision cache) feed the OpenObserve **Cache** dashboard.
 
 ## 13. Observability

@@ -351,6 +351,48 @@
             "h": 16,
             "i": 8
           }
+        },
+        {
+          "id": "spicedb_busy",
+          "type": "line",
+          "title": "SpiceDB reads answered busy (per 5 min)",
+          "description": "Checks and lookups that waited more than 2 s for one of the 8 places in line to SpiceDB and were answered busy (denied, not cached). Above zero: SpiceDB can't keep up with the load.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (call) (increase(kizuna_authz_spicedb_busy[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_authz_spicedb_busy",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{call}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 64,
+            "w": 48,
+            "h": 16,
+            "i": 9
+          }
         }
       ]
     }

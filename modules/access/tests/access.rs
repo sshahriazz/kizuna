@@ -25,8 +25,8 @@ use kizuna_contract_authz::tuple::{self, Tuple};
 use kizuna_contract_authz::{Capability, ChannelPermission, Rule};
 use kizuna_kernel::{BreakerConfig, Kernel, LongLived as _};
 use kizuna_module_access::{
-    Access, CacheConfig, Change, FactSource, Facts, NewRole, NoFacts, Resource, Sink, Source,
-    SpiceDb, Who, migrate,
+    Access, CacheConfig, Change, Checker as _, FactSource, Facts, NewRole, NoFacts, Resource, Sink,
+    Source, SpiceDb, Who, migrate,
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{ConnectOptions as _, Executor as _, PgPool};
@@ -1090,5 +1090,74 @@ async fn refusals_don_t_open_the_breaker_so_a_rebuild_can_load_the_schema() {
     }
     spicedb.write_schema().await.expect("the schema loads");
     spicedb.revision().await.expect("answers now");
+    world.finish().await;
+}
+
+/// The server's breaker (apps/kizuna/src/authz.rs).
+fn server_breaker(kernel: &Kernel) -> kizuna_kernel::Breaker {
+    kernel.breaker(
+        "spicedb",
+        BreakerConfig {
+            failures_to_open: 3,
+            open_for: Duration::from_secs(1),
+            call_timeout: Duration::from_millis(500),
+        },
+    )
+}
+
+#[tokio::test]
+async fn a_burst_of_checks_takes_turns_and_every_one_is_answered() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let clients = kizuna_contract_authz::Clients::new(
+        world.endpoint.clone(),
+        kizuna_contract_authz::Bearer::new("burst").unwrap(),
+    );
+    let spicedb =
+        SpiceDb::new(clients, server_breaker(&world.kernel)).with_reads(2, Duration::from_secs(30));
+    spicedb.write_schema().await.expect("schema");
+    let ws = Uuid::now_v7();
+    // As sessions connecting at once: 300 people, nothing cached.
+    let answers = futures_util::future::join_all(
+        (0..300).map(|_| spicedb.permissions(Uuid::now_v7(), Resource::Workspace(ws), None)),
+    )
+    .await;
+    let failed: Vec<_> = answers.iter().filter_map(|a| a.as_ref().err()).collect();
+    assert!(
+        failed.is_empty(),
+        "{} unanswered, e.g. {:?}",
+        failed.len(),
+        failed.first()
+    );
+    assert!(
+        answers.iter().all(|a| a == &Ok(0)),
+        "strangers may do nothing"
+    );
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn busy_isn_t_an_outage_so_the_breaker_stays_closed() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let clients = kizuna_contract_authz::Clients::new(
+        world.endpoint.clone(),
+        kizuna_contract_authz::Bearer::new("busy").unwrap(),
+    );
+    // No places at all: every read waits 20 ms and is turned away.
+    let spicedb = SpiceDb::new(clients, server_breaker(&world.kernel))
+        .with_reads(0, Duration::from_millis(20));
+    spicedb.write_schema().await.expect("schema");
+    for _ in 0..10 {
+        let busy = spicedb
+            .permissions(Uuid::now_v7(), Resource::Workspace(Uuid::now_v7()), None)
+            .await
+            .expect_err("no place in line");
+        assert!(busy.starts_with("busy"), "{busy}");
+    }
+    // Ten turned away, three would open it: the breaker never saw them.
+    spicedb.revision().await.expect("the breaker is closed");
     world.finish().await;
 }
