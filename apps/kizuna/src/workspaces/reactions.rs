@@ -10,8 +10,12 @@
 //!   with its event, so resync carries it (`ChannelDelta.updated`). At
 //!   most `REACTIONS_MAX` emoji on a message. Doing it twice changes
 //!   nothing and takes no seq.
+//! - **The author is told** (13.1, [`super::inbox`]) in the same
+//!   transaction, once per person and emoji; taken back, the notification
+//!   goes too. Never for one's own message.
 //! - **After the commit** the caller delivers [`ReactionChanged`] to the
-//!   channel's subscribers who may see it now.
+//!   channel's subscribers who may see it now, and the author's inbox
+//!   change to the author.
 //! - **Reading:** counts come with every message (the summary on its
 //!   row); whether the reader is among them ([`Workspaces::mark_mine`])
 //!   is one read of the reader's reactions for the messages that have any.
@@ -24,6 +28,7 @@ use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging::{self as contract, reactions as r};
 use kizuna_module_access::Question;
 use kizuna_module_messaging::{Messaging, Reaction};
+use kizuna_module_readstate::{Notification, NotificationKind, ReadStates, notifications};
 use uuid::Uuid;
 
 use super::messages::bytes;
@@ -39,6 +44,11 @@ pub struct ReactionChanged {
     pub seq: u64,
     pub added: bool,
     pub event: contract::ReactionChanged,
+    /// The message's author, and their inbox's change (13.1): told of it,
+    /// or the notification taken away.
+    pub author: Uuid,
+    pub told: Option<Notification>,
+    pub untold: Option<Uuid>,
 }
 
 /// What `asked` names: channel, message, emoji.
@@ -152,10 +162,35 @@ impl Workspaces {
             }
             other => unavailable(other),
         })?;
-        tx.commit().await.map_err(unavailable)?;
         let Some(done) = done else {
             return Ok((contract::Reacted::default(), None));
         };
+        let (mut told, mut untold) = (None, None);
+        if done.author != principal {
+            if add {
+                let new = notifications::New {
+                    principal: done.author,
+                    kind: NotificationKind::Reaction,
+                    workspace: done.workspace,
+                    channel,
+                    message,
+                    actor: principal,
+                    emoji: Some(emoji.to_owned()),
+                };
+                told = ReadStates::notify_reaction_in(&mut tx, &new)
+                    .await
+                    .map_err(unavailable)?;
+            } else {
+                untold = ReadStates::unnotify_reaction_in(
+                    &mut tx,
+                    done.author,
+                    (message, principal, emoji),
+                )
+                .await
+                .map_err(unavailable)?;
+            }
+        }
+        tx.commit().await.map_err(unavailable)?;
         debug_assert_eq!(done.workspace, workspace);
         let seq = u64::try_from(done.seq).unwrap_or(0);
         let changed = ReactionChanged {
@@ -170,6 +205,9 @@ impl Workspaces {
                 principal_id: bytes(principal),
                 count: done.count,
             },
+            author: done.author,
+            told,
+            untold,
         };
         let reply = contract::Reacted {
             changed: true,

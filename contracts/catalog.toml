@@ -406,7 +406,7 @@ context = "readstate"
 store = "NotificationStore"
 slice = "13.1"
 fields = ["id", "kind", "workspace_id", "channel_id", "message_id", "actor_id", "emoji", "created_at", "read_at"]
-notes = "kind: mention (7.4), reply (7.2), thread_reply (9.3), reaction (7.3), invite (an invite by username, 4.7), system."
+notes = "kind: mention (7.4), reply (7.2), thread_reply (9.3), reaction (7.3), invite (an invite by username, 4.7), system. Built 13.1 (contracts/readstate notifications.proto) for mention, reply and reaction: written in the transaction of the send or reaction, one per person and message (a mention wins over a reply), one per reactor and emoji (taken away with the reaction), never to the author; on the wire with the message's text opened for the reader (unreadable when its key is destroyed or it is gone); kept 90 days."
 
 [[entity]]
 name = "NotificationPref"
@@ -1203,7 +1203,7 @@ slice = "13.1"
 changes = ["Notification"]
 emits = ["readstate.notification_updated"]
 idempotent = true
-notes = "Some ids, all, or all of one conversation (opening a channel or thread, or an OS notification, reads its notifications), read or unread (the inbox's M key toggles)."
+notes = "Some ids, all, or all of one conversation (opening a channel or thread, or an OS notification, reads its notifications), read or unread (the inbox's M key toggles). Built 13.1: exactly one target (else ONE_TARGET), at most 100 ids; answered NotificationsUpdated with the counts now, which the other sessions hear as notification_updated."
 
 [[command]]
 name = "readstate.set_notification_prefs"
@@ -1723,12 +1723,14 @@ name = "readstate.notification_created"
 context = "readstate"
 slice = "13.1"
 updates = "Notification"
+notes = "Built 13.1: to every session of the person told, if they can see the channel now, with the text."
 
 [[event]]
 name = "readstate.notification_updated"
 context = "readstate"
 slice = "13.1"
 updates = "Notification"
+notes = "Built 13.1: NotificationsUpdated: a read change (to the other sessions) or removed_ids (a reaction taken back, to every session), with the counts now."
 
 [[event]]
 name = "readstate.notification_prefs_updated"
@@ -2020,7 +2022,7 @@ context = "readstate"
 slice = "13.1"
 returns = ["Notification", "Message", "Channel"]
 paging = "newest first, cursor; filter by kind (all, mentions, replies, reactions)"
-notes = "Each reply carries the unread total per kind (the tabs' counts) and the thread channels its rows point at."
+notes = "Each reply carries the unread total per kind (the tabs' counts) and the thread channels its rows point at. Built 13.1: kind filter (unspecified = All), before_id cursor, 50 by default and at most 100; each with its message's text opened; only channels the person can see now are listed or counted. Thread channels come with 9.3."
 
 [[query]]
 name = "readstate.fetch_notification_prefs"

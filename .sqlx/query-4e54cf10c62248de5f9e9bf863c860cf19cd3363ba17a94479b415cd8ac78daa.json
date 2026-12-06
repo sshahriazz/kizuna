@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO readstate.notifications\n                 (principal_id, id, kind, workspace_id, channel_id, message_id, actor_id, emoji)\n               SELECT $1, $2, 3, $3, $4, $5, $6, $7\n               WHERE NOT EXISTS (\n                 SELECT 1 FROM readstate.notifications\n                 WHERE principal_id = $1 AND message_id = $5 AND kind = 3\n                   AND actor_id = $6 AND emoji = $7)\n               RETURNING principal_id, id, kind, workspace_id, channel_id, message_id,\n                         actor_id, emoji, read_at IS NOT NULL AS \"read!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "actor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "emoji",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "emoji"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "read!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "4e54cf10c62248de5f9e9bf863c860cf19cd3363ba17a94479b415cd8ac78daa"
+}

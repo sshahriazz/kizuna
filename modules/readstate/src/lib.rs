@@ -13,6 +13,8 @@
 //!   (`last_read_seq < seq`), so a late count for a message already read is
 //!   dropped. `@channel` and role mentions are never written here: the app
 //!   counts them when read.
+//! - **The inbox** ([`notifications`], 13.1): mentions, replies and
+//!   reactions, written with what caused them.
 //! - **Mute** ([`prefs`]) per channel, workspace or everywhere, until a time
 //!   or until unmuted.
 //!
@@ -25,8 +27,10 @@ use std::collections::HashMap;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+pub mod notifications;
 pub mod prefs;
 
+pub use notifications::{Kind as NotificationKind, Notification, Which};
 pub use prefs::{Muted, Pref, Scope};
 
 /// A request that failed.

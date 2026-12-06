@@ -14,7 +14,9 @@
 //!   (`kizuna_module_messaging::body_aad`). A reply is written only if
 //!   its original is in the channel (checked in the same statement; else
 //!   `NO_SUCH_MESSAGE` and nothing is written). Its mentions are those
-//!   the sender may ping ([`super::mentions`]), stored with it.
+//!   the sender may ping ([`super::mentions`]), stored with it, and the
+//!   people it mentions or replies to are told in the inbox (13.1,
+//!   [`super::inbox`]) in the same transaction.
 //! - **After the commit** the caller replies and delivers it ([`Posted`]):
 //!   a reply goes out with its original opened (`MessagePosted.quoted`),
 //!   read in the send's own statement, so subscribers show the quote
@@ -26,7 +28,7 @@ use kizuna_module_access::Question;
 use kizuna_module_conversation::Place;
 use kizuna_module_crypto::{Keys, Owner, Prepared};
 use kizuna_module_messaging::{Head, Kind, Mentions, Messaging, NewMessage, Stored, body_aad};
-use kizuna_module_readstate::ReadStates;
+use kizuna_module_readstate::{NotificationKind, ReadStates, notifications};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -50,6 +52,9 @@ pub struct Posted {
     /// (8.3), with their state now: told on every session, if they can
     /// still see the channel.
     pub mentioned: Vec<(Uuid, kizuna_contract_readstate::ReadState)>,
+    /// Who was told in the inbox (13.1), and what: told live if they can
+    /// still see the channel.
+    pub told: Vec<(Uuid, kizuna_contract_readstate::Notification)>,
 }
 
 impl Posted {
@@ -119,6 +124,38 @@ impl Written {
         people.sort_unstable();
         people.dedup();
         people
+    }
+
+    /// Whom the inbox tells (13.1): those it mentions, and the author of
+    /// the message it replies to if not mentioned too; never its author.
+    fn told(&self) -> Vec<notifications::New> {
+        let Content::Body { mentions, .. } = &self.content else {
+            return Vec::new();
+        };
+        let new = |principal, kind| notifications::New {
+            principal,
+            kind,
+            workspace: self.workspace,
+            channel: self.channel,
+            message: self.id,
+            actor: self.author,
+            emoji: None,
+        };
+        let mut people: Vec<Uuid> = mentions.users.clone();
+        people.retain(|p| *p != self.author);
+        people.sort_unstable();
+        people.dedup();
+        let mut out: Vec<notifications::New> = people
+            .iter()
+            .map(|p| new(*p, NotificationKind::Mention))
+            .collect();
+        if let Some(original) = &self.quoted
+            && original.author_id != self.author
+            && !people.contains(&original.author_id)
+        {
+            out.push(new(original.author_id, NotificationKind::Reply));
+        }
+        out
     }
 }
 
@@ -331,6 +368,9 @@ impl Workspaces {
             ReadStates::count_mentions(&mut tx, &counted, (channel, ws), written.head.last_seq)
                 .await
                 .map_err(unavailable)?;
+        let told = ReadStates::notify_in(&mut tx, &written.told())
+            .await
+            .map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)?;
         let quoted = self.quote(written.quoted.take()).await;
         let mut posted = published(written);
@@ -338,6 +378,11 @@ impl Workspaces {
         posted.mentioned = mentioned
             .iter()
             .map(|(p, s)| (*p, super::unread::stored_to_contract(s)))
+            .collect();
+        let text = posted.message.body.as_ref().map(|b| b.text.clone());
+        posted.told = told
+            .iter()
+            .map(|n| (n.principal, super::inbox::to_contract(n, text.clone())))
             .collect();
         Ok(Sent::New(Box::new(posted)))
     }
@@ -432,6 +477,7 @@ pub(super) fn published(w: Written) -> Posted {
         workspace: w.workspace,
         channel: w.channel,
         mentioned: Vec::new(),
+        told: Vec::new(),
     }
 }
 

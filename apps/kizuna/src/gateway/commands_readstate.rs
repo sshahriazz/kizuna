@@ -1,7 +1,7 @@
 //! Read state (slice 8.3): marking read, every conversation's position and
-//! mention count, and mute. A mark or a mute change is told to the
-//! person's other sessions, so read on A clears the badge on B. Split from
-//! [`super`] to keep it small.
+//! mention count, and mute; and the inbox (13.1). A mark, a mute change or
+//! an inbox read change is told to the person's other sessions, so read on
+//! A clears the badge on B. Split from [`super`] to keep it small.
 
 use std::sync::Arc;
 
@@ -125,6 +125,58 @@ pub(super) async fn fetch_notification_prefs(
         .await
     {
         Ok(prefs) => ok(readstate::NOTIFICATION_PREFS_TYPE, prefs.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `readstate.fetch_notifications` (13.1): a page of the inbox, with the
+/// unread counts per tab.
+pub(super) async fn fetch_notifications(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = readstate::FetchNotifications::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .fetch_notifications(caller.principal, &asked)
+        .await
+    {
+        Ok(page) => ok(readstate::NOTIFICATIONS_TYPE, page.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `readstate.set_notifications_read` (13.1): some, all or one
+/// conversation's notifications read or unread; the other sessions hear.
+pub(super) async fn set_notifications_read(
+    command: &Command,
+    commands: &Commands,
+) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = readstate::SetNotificationsRead::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .set_notifications_read(caller.principal, &asked)
+        .await
+    {
+        Ok(updated) => {
+            let bytes = updated.encode_to_vec();
+            tell_others(
+                commands,
+                caller,
+                readstate::NOTIFICATION_UPDATED,
+                bytes.clone(),
+            );
+            ok(readstate::NOTIFICATIONS_UPDATED_TYPE, bytes)
+        }
         Err(err) => refused(&err),
     }
 }

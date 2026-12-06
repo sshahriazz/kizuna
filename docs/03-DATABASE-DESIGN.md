@@ -870,14 +870,20 @@ CREATE TABLE readstate.notification_prefs (
 CREATE TABLE readstate.notifications (          -- in-app inbox
   principal_id  uuid   NOT NULL,
   id            uuid   NOT NULL,
-  kind          smallint NOT NULL,              -- mention · reply · thread_reply · reaction · system
-  workspace_id  uuid  ,
+  kind          smallint NOT NULL,              -- 1 mention · 2 reply · 3 reaction (thread_reply, system later)
+  workspace_id  uuid  ,                         -- none: a DM
   channel_id    uuid   NOT NULL,
-  message_id    uuid  ,
-  actor_id      uuid  ,
+  message_id    uuid   NOT NULL,
+  actor_id      uuid   NOT NULL,
+  emoji         text  ,                         -- a reaction's
   read_at       timestamptz,
   PRIMARY KEY (principal_id, id)
 ) PARTITION BY RANGE (id);                      -- monthly, kept 90 days; DEFAULT partition + alert (§7)
+CREATE INDEX notifications_by_message ON readstate.notifications (principal_id, message_id);
+CREATE INDEX notifications_unread ON readstate.notifications (principal_id, channel_id) WHERE read_at IS NULL;
+-- Built in slice 13.1 (modules/readstate/migrations/0002_notifications.sql): monthly partitions bounded by
+-- readstate.uuidv7_floor(month start), made two months ahead and dropped once wholly older than 90 days by
+-- readstate.maintain_notifications (SECURITY DEFINER), run hourly by the kernel task readstate.notifications.
 ```
 
 **Unread and mentions** (ADR 036):
@@ -908,7 +914,11 @@ CREATE TABLE readstate.notifications (          -- in-app inbox
   ```
 
 - **`@everyone` and `@role` mentions are computed when read, never written per member.** A message with them sets `channel_heads.last_broad_mention_seq`. Only for channels where that is newer than the reader's `last_read_seq` (or join), the server counts `messages WHERE channel_id = $1 AND seq > $last_read AND (mention_everyone OR cardinality(mention_role_ids) > 0) AND (mention_everyone OR mention_role_ids && $my_roles)` on the partial index `messages_broad_mentions`. The query repeats the index's predicate: `&&` alone doesn't imply `cardinality(…) > 0` to the planner, which would then not use the index (found by 7.4's store test). No `read_states` or `notifications` row is written per member for them; push notifications for them are decided per online recipient at delivery.
-- `notifications` (the inbox) holds direct mentions, replies, thread replies, reactions to your messages and system notices: one row per actual recipient, never a fan-out to a whole workspace or role.
+- `notifications` (the inbox) holds direct mentions, replies, thread replies, reactions to your messages and system notices: one row per actual recipient, never a fan-out to a whole workspace or role. Built in 13.1, written **in the transaction of their cause**, not by a consumer, so a notification exists exactly when its message or reaction does:
+  - a send writes its mentions and its reply in one `unnest` statement, one per person and message (a mention wins over a reply; never the author);
+  - a reaction writes its author's notification once per reactor and emoji (the reaction's transaction holds the message row, so this can't race), and taking it back deletes it.
+  
+  Listing (`id DESC`, by kind, a cursor) and the unread counts (grouped per channel and kind on the partial index) keep only channels the reader can see now, checked by the app. The text is never copied: the row points at its message, opened for the reader.
 
 ### 5.7 Media
 

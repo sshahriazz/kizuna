@@ -50,6 +50,7 @@ mod channels;
 mod deltas;
 mod dms;
 mod history;
+mod inbox;
 mod invites;
 mod members;
 mod mentions;

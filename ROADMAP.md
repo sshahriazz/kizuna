@@ -218,7 +218,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 13.1 | Inbox | Mentions, replies, reactions to me | Notify actor, inbox table | Survives restart; dedupes |
+| 🚧 In progress | 13.1 | Inbox | Mentions, replies, reactions to me | Notify actor, inbox table. **Server built 2026-12-06** (docs/02 §9.11): notifications written in the transaction of the send or reaction (so they survive a restart and dedupe: one per person and message, one per reactor and emoji), kept 90 days in monthly partitions; `readstate.fetch_notifications` (tabs, cursor, text, unread counts) and `set_notifications_read`; live created/updated events. **Left:** the desktop's inbox on real data (parked by server-first) | Survives restart; dedupes |
 | ⬜ To do | 13.2 | OS notifications | Native notifications, click → deep link | Push via the `user:` subscription | Respects focus (no notification if the channel is open and focused) |
 | ⬜ To do | 13.3 | Preferences | Per workspace/channel: all / mentions / none, mute, DND schedule | Prefs evaluation at fan-out | Matrix tests over all preference combinations |
 | ⬜ To do | 13.4 | Email digest | Settings → Notifications: email digest never / daily / weekly | A durable digest job per person (2.7) summarises unread mentions and DMs; sent over SMTP (Mailpit in dev; the prod relay is chosen later), with an unsubscribe link | A daily digest with the unread mentions arrives in Mailpit; "never" sends nothing |

@@ -23,6 +23,8 @@ pub struct Reacted {
     pub count: u32,
     /// The channel's workspace (none: a DM).
     pub workspace: Option<Uuid>,
+    /// Who wrote the message (whom the inbox tells, 13.1).
+    pub author: Uuid,
 }
 
 /// One reaction to add or remove.
@@ -49,7 +51,7 @@ impl Messaging {
         max_emojis: usize,
     ) -> Result<Option<Reacted>, Error> {
         let at = sqlx::query!(
-            r#"SELECT reaction_summary ? $3 AS "has!",
+            r#"SELECT author_id, reaction_summary ? $3 AS "has!",
                       (SELECT count(*) FROM jsonb_object_keys(reaction_summary)) AS "kinds!"
                FROM messaging.messages
                WHERE channel_id = $1 AND id = $2
@@ -135,6 +137,7 @@ impl Messaging {
             seq: head.last_seq,
             count: u32::try_from(count).unwrap_or(0),
             workspace: head.workspace_id,
+            author: at.author_id,
         }))
     }
 

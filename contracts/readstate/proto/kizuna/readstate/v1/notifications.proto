@@ -1,0 +1,94 @@
+// The inbox (slice 13.1; docs/03-DATABASE-DESIGN.md §5.6): direct
+// mentions, replies to your messages and reactions to them, newest first.
+//
+// | Command.type                      | Payload              | Reply ok             | Needs     |
+// |-----------------------------------|----------------------|----------------------|-----------|
+// | readstate.fetch_notifications     | FetchNotifications   | Notifications        | signed in |
+// | readstate.set_notifications_read  | SetNotificationsRead | NotificationsUpdated | signed in |
+//
+// | Event.type                       | Payload              | Sent to                                     |
+// |----------------------------------|----------------------|---------------------------------------------|
+// | readstate.notification_created   | Notification         | the person told, every session, if they     |
+// |                                  |                      | can see the channel                         |
+// | readstate.notification_updated   | NotificationsUpdated | the person's other sessions (a read change) |
+// |                                  |                      | or every session (one taken away)           |
+//
+// Only notifications in channels the person can see now are listed or
+// counted. Kept 90 days. Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.readstate.v1;
+
+enum NotificationKind {
+  NOTIFICATION_KIND_UNSPECIFIED = 0;  // in a fetch: all kinds
+  NOTIFICATION_KIND_MENTION = 1;
+  NOTIFICATION_KIND_REPLY = 2;
+  NOTIFICATION_KIND_REACTION = 3;
+}
+
+message Notification {
+  bytes id = 1;
+  NotificationKind kind = 2;
+  // Empty: a DM.
+  bytes workspace_id = 3;
+  bytes channel_id = 4;
+  // The message that mentions or replies, or yours that was reacted to.
+  bytes message_id = 5;
+  // Who mentioned, replied or reacted.
+  bytes actor_id = 6;
+  // A reaction's emoji.
+  string emoji = 7;
+  int64 created_at_ms = 8;
+  bool read = 9;
+  // The message's text, opened for you (as the inbox shows it).
+  string text = 10;
+  // Its key is destroyed, or it is gone: no text.
+  bool unreadable = 11;
+}
+
+// Unread notifications per inbox tab.
+message InboxCounts {
+  uint32 all = 1;
+  uint32 mentions = 2;
+  uint32 replies = 3;
+  uint32 reactions = 4;
+}
+
+message FetchNotifications {
+  // Unspecified: all kinds (the All tab).
+  NotificationKind kind = 1;
+  // The next page: older than this one (empty: the newest).
+  bytes before_id = 2;
+  // At most NOTIFICATIONS_PAGE_MAX; 0: NOTIFICATIONS_PAGE_DEFAULT.
+  uint32 limit = 3;
+}
+
+message Notifications {
+  repeated Notification notifications = 1;
+  bool more = 2;
+  InboxCounts unread = 3;
+}
+
+// Exactly one of ids, all, channel_id.
+message SetNotificationsRead {
+  // At most NOTIFICATION_IDS_MAX (the M key: one).
+  repeated bytes ids = 1;
+  // Mark all read (or unread).
+  bool all = 2;
+  // Every notification of one conversation (opening it reads them).
+  bytes channel_id = 3;
+  // True: read; false: unread.
+  bool read = 4;
+}
+
+message NotificationsUpdated {
+  // As asked (SetNotificationsRead's ids, all or channel_id, and read).
+  repeated bytes ids = 1;
+  bool all = 2;
+  bytes channel_id = 3;
+  bool read = 4;
+  // Taken away (a reaction taken back).
+  repeated bytes removed_ids = 5;
+  // The counts now.
+  InboxCounts unread = 6;
+}

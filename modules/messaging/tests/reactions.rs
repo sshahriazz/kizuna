@@ -114,6 +114,7 @@ async fn concurrent_reactions_count_right_and_take_seqs() {
     react(&db.pool, at, "🎉", ada, true).await.unwrap().unwrap();
     let third = react(&db.pool, at, "❤️", ada, true).await.unwrap().unwrap();
     assert_eq!((third.count, third.workspace), (1, Some(ws)));
+    assert_ne!(third.author, ada, "the message's author, not the reactor");
     assert!(matches!(
         react(&db.pool, at, "🔥", ada, true).await,
         Err(Error::TooManyReactions)

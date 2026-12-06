@@ -5,6 +5,7 @@ mod admin;
 mod basics;
 mod dms;
 mod in_flight;
+mod inbox;
 mod mentions;
 mod messages;
 mod presence;

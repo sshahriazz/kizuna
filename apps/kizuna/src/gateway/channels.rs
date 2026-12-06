@@ -18,6 +18,10 @@
 //! - Best effort, like all realtime fan-out: a connection too far behind
 //!   is closed, reconnects and catches up by `seq`.
 //!
+//! - The inbox (13.1): whoever a message or a reaction told hears
+//!   `readstate.notification_created` on every session, if they can see
+//!   the channel now.
+//!
 //! One node for now; across nodes each node delivers to its own
 //! connections (through NATS later).
 
@@ -69,6 +73,16 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
             sessions.push_to(*person, uuid::Uuid::nil(), &push);
         }
     }
+    // Their inbox (13.1), on every session, to those who can see it now.
+    for (person, told) in &posted.told {
+        if listeners.contains(person) {
+            let push = Push::new(
+                kizuna_contract_readstate::NOTIFICATION_CREATED,
+                told.encode_to_vec(),
+            );
+            sessions.push_to(*person, uuid::Uuid::nil(), &push);
+        }
+    }
 }
 
 /// Tells the connections here about a reaction just added or removed
@@ -97,4 +111,40 @@ pub async fn deliver_reaction(
         payload: Arc::from(changed.event.encode_to_vec()),
     };
     sessions.publish_to_subscribed(changed.channel, &listeners, &push);
+    // The author's inbox (13.1), if they are here and can see it now.
+    if listeners.contains(&changed.author) {
+        tell_author(sessions, workspaces, changed).await;
+    }
+}
+
+/// The message's author hears their inbox change: a new notification
+/// (its text opened), or one taken away (with the counts now).
+async fn tell_author(sessions: &Sessions, workspaces: &Workspaces, changed: &ReactionChanged) {
+    use kizuna_contract_readstate as readstate;
+    let push = if let Some(told) = &changed.told {
+        match workspaces.inbox_item(told).await {
+            Ok(item) => Push::new(readstate::NOTIFICATION_CREATED, item.encode_to_vec()),
+            Err(e) => {
+                tracing::warn!(error = %e, "a reaction's notification couldn't be opened: not told live");
+                return;
+            }
+        }
+    } else if let Some(id) = changed.untold {
+        let unread = match workspaces.inbox_counts(changed.author).await {
+            Ok(counts) => Some(counts),
+            Err(e) => {
+                tracing::warn!(error = %e, "inbox counts not readable: told without them");
+                None
+            }
+        };
+        let updated = readstate::NotificationsUpdated {
+            removed_ids: vec![id.as_bytes().to_vec()],
+            unread,
+            ..readstate::NotificationsUpdated::default()
+        };
+        Push::new(readstate::NOTIFICATION_UPDATED, updated.encode_to_vec())
+    } else {
+        return;
+    };
+    sessions.push_to(changed.author, uuid::Uuid::nil(), &push);
 }

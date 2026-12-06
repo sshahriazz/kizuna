@@ -666,7 +666,18 @@ An emoji on a message. The counts travel on every message (`Message.reactions`);
 - **Live:** `messaging.reaction_added` / `_removed` (`ReactionChanged`: who, which emoji, the count now) go to the channel's **subscribers** who may see it now, the reactor's own connections included, with the channel's `seq`. Nobody else hears, and the head isn't pushed: a reaction never makes a channel unread (`last_message_seq` doesn't move). Heartbeat heads include it, so a subscriber that missed one sees the gap.
 - **Reading:** history and deltas carry each message's counts in the order the emoji first came, with `me` set for the reader's own (one read of the reader's reactions, only for messages that have any). Resync returns older messages whose reactions changed in `ChannelDelta.updated`, each once, as they are now.
 - **Who reacted** (`messaging.fetch_reactions`): a page of people in id order (25 by default, at most 100), for those who see the channel.
-- **Cost:** one short transaction per click, rate class `react` (4 a second, bursts of 10). Notifying the author ("reacted to your message") comes with the notifications inbox (13.x).
+- **Cost:** one short transaction per click, rate class `react` (4 a second, bursts of 10). The author is told in their inbox (§9.11).
+
+### 9.11 The inbox (slice 13.1)
+
+Mentions, replies to your messages and reactions to them, newest first, with a tab per kind. Code: `apps/kizuna/src/workspaces/inbox.rs` and `modules/readstate/src/notifications.rs`.
+
+- **Written with its cause** (docs/03 §5.6), in the same transaction: the send's for mentions and replies, the reaction's for reactions. So it survives a restart, and a retried send (idempotency key) tells nobody twice. One per person and message for mentions and replies; one per reactor and emoji, taken away with the reaction. Never the author themselves. `@channel` and role mentions are not written per member.
+- **Live:** `readstate.notification_created` goes to every session of the person told, if they can see the channel now, with the message's text (the send's own opened text; a reaction's message opened once, only when its author is connected). A reaction taken back sends `notification_updated` with `removed_ids` and the counts.
+- **`readstate.fetch_notifications`:** a page (50 by default, at most 100) by kind with an id cursor, the texts opened in one batch, and the unread counts per tab. Notifications in channels the person can't see now are neither listed nor counted (one cached check per channel), so a lost permission hides them; a page reads past them a few rounds at most.
+- **`readstate.set_notifications_read`:** some ids (at most 100), all, or one conversation's, read or unread (the M key). The other sessions hear `notification_updated` with the counts now. Both commands are in the `readstate` rate class.
+- **Kept 90 days** in monthly partitions, kept up by the kernel task `readstate.notifications`.
+- **Deferred:** thread replies (9.3), invites by username (4.7), whether to raise an OS notification (13.2).
 
 ---
 

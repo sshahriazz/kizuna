@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE readstate.notifications\n             SET read_at = CASE WHEN $5 THEN now() END\n             WHERE principal_id = $1\n               AND ($2 OR id = ANY($3) OR channel_id = $4)\n               AND (read_at IS NULL) = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cb9e714a538311c7c6701dfc122d17f06f9188c53c15ed86fb47d34c27f3ed31"
+}

@@ -92,6 +92,8 @@ fn handler_name(command_type: &str) -> &'static str {
         readstate::FETCH_READ_STATES => "ws.readstate.fetch_read_states",
         readstate::SET_NOTIFICATION_PREFS => "ws.readstate.set_notification_prefs",
         readstate::FETCH_NOTIFICATION_PREFS => "ws.readstate.fetch_notification_prefs",
+        readstate::FETCH_NOTIFICATIONS => "ws.readstate.fetch_notifications",
+        readstate::SET_NOTIFICATIONS_READ => "ws.readstate.set_notifications_read",
         conversation::FETCH_CHANNELS => "ws.conversation.fetch_channels",
         conversation::CREATE_CHANNEL => "ws.conversation.create_channel",
         conversation::CREATE_CATEGORY => "ws.conversation.create_category",
@@ -133,6 +135,8 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         readstate::FETCH_NOTIFICATION_PREFS => {
             read::fetch_notification_prefs(command, commands).await
         }
+        readstate::FETCH_NOTIFICATIONS => read::fetch_notifications(command, commands).await,
+        readstate::SET_NOTIFICATIONS_READ => read::set_notifications_read(command, commands).await,
         conversation::FETCH_CHANNELS => fetch_channels(command, commands).await,
         conversation::CREATE_CHANNEL => create_channel(command, commands).await,
         conversation::CREATE_CATEGORY => create_category(command, commands).await,

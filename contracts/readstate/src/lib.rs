@@ -1,17 +1,19 @@
-//! Contract for read state (slice 8.3; docs/03 §5.6, ADR 036): the
-//! protobuf payloads of the readstate commands and events on the WebSocket
-//! gateway, from `proto/kizuna/readstate/v1/readstate.proto` (the op
-//! tables are there).
+//! Contract for read state (slice 8.3; docs/03 §5.6, ADR 036) and the
+//! inbox (13.1): the protobuf payloads of the readstate commands and
+//! events on the WebSocket gateway, from `proto/kizuna/readstate/v1/*.proto`
+//! (the op tables are there).
 
-/// Generated from `proto/kizuna/readstate/v1/readstate.proto`.
+/// Generated from `proto/kizuna/readstate/v1/*.proto`.
 #[allow(clippy::all, missing_docs)]
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/kizuna.readstate.v1.rs"));
 }
 
 pub use generated::{
-    FetchNotificationPrefs, FetchReadStates, MarkRead, NotificationPref, NotificationPrefs,
-    ReadMark, ReadState, ReadStates, ScopeKind, SetNotificationPrefs,
+    FetchNotificationPrefs, FetchNotifications, FetchReadStates, InboxCounts, MarkRead,
+    Notification, NotificationKind, NotificationPref, NotificationPrefs, Notifications,
+    NotificationsUpdated, ReadMark, ReadState, ReadStates, ScopeKind, SetNotificationPrefs,
+    SetNotificationsRead,
 };
 pub use prost::Message;
 
@@ -32,6 +34,31 @@ pub const READ_STATES_TYPE: &str = "type.googleapis.com/kizuna.readstate.v1.Read
 /// [`NotificationPrefs`] as the reply's `Any`.
 pub const NOTIFICATION_PREFS_TYPE: &str =
     "type.googleapis.com/kizuna.readstate.v1.NotificationPrefs";
+
+/// `Command.type`: [`FetchNotifications`] → [`Notifications`] (13.1).
+pub const FETCH_NOTIFICATIONS: &str = "readstate.fetch_notifications";
+/// `Command.type`: [`SetNotificationsRead`] → [`NotificationsUpdated`].
+pub const SET_NOTIFICATIONS_READ: &str = "readstate.set_notifications_read";
+/// `Event.type`: a new [`Notification`].
+pub const NOTIFICATION_CREATED: &str = "readstate.notification_created";
+/// `Event.type`: [`NotificationsUpdated`].
+pub const NOTIFICATION_UPDATED: &str = "readstate.notification_updated";
+/// [`Notifications`] as the reply's `Any`.
+pub const NOTIFICATIONS_TYPE: &str = "type.googleapis.com/kizuna.readstate.v1.Notifications";
+/// [`NotificationsUpdated`] as the reply's `Any`.
+pub const NOTIFICATIONS_UPDATED_TYPE: &str =
+    "type.googleapis.com/kizuna.readstate.v1.NotificationsUpdated";
+/// The most notifications one page gives.
+pub const NOTIFICATIONS_PAGE_MAX: u32 = 100;
+/// A page when none is asked for.
+pub const NOTIFICATIONS_PAGE_DEFAULT: u32 = 50;
+/// The most ids one [`SetNotificationsRead`] names.
+pub const NOTIFICATION_IDS_MAX: usize = 100;
+/// [`SetNotificationsRead`] names none, or more than one, of ids, all and
+/// a conversation.
+pub const ONE_TARGET: &str = "Choose which notifications.";
+/// More than [`NOTIFICATION_IDS_MAX`] ids.
+pub const TOO_MANY_NOTIFICATIONS: &str = "Too many notifications at once.";
 
 /// The most marks one [`MarkRead`] carries.
 pub const MARKS_MAX: usize = 200;

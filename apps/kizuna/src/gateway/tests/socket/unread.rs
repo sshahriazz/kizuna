@@ -1,5 +1,6 @@
 //! Read state on the wire (slice 8.3): a mention reaches every session of
-//! the person mentioned, and read on A clears the badge on B.
+//! the person mentioned (and their inbox, 13.1), and read on A clears the
+//! badge on B.
 
 use kizuna_contract_directory::Message as _;
 use kizuna_contract_messaging::{self as messaging, mentions::user_token};
@@ -63,6 +64,15 @@ async fn a_mention_reaches_every_session_and_read_on_one_clears_the_others() {
             (s.channel_id.as_slice(), s.mention_count),
             (general.as_slice(), 1)
         );
+        // And her inbox (13.1), with the message's text.
+        let e = next_event(ws).await;
+        assert_eq!(e.r#type, readstate::NOTIFICATION_CREATED);
+        let told = readstate::Notification::decode(e.payload.as_slice()).unwrap();
+        assert_eq!(
+            (told.kind(), told.message_id.as_slice()),
+            (readstate::NotificationKind::Mention, sent.id.as_slice())
+        );
+        assert_eq!(told.text, format!("{} look", user_token(ada_id.as_bytes())));
     }
 
     // Read on the Mac: its reply, and the phone hears it, cleared.
