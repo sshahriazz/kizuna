@@ -37,6 +37,7 @@ pub mod channels;
 pub mod commands;
 pub mod limits;
 pub mod metrics;
+pub mod presence;
 pub mod registry;
 pub mod replay;
 pub mod session;
@@ -106,6 +107,7 @@ struct Inner {
     client_ip_header: Option<String>,
     ip: IpLimits,
     sessions: Sessions,
+    presence: presence::Presence,
     heartbeat: Duration,
     idle_timeout: Duration,
 }
@@ -114,13 +116,15 @@ impl Gateway {
     #[must_use]
     pub fn new(policy: Policy, config: &kizuna_config::GatewayConfig) -> Self {
         metrics::init();
+        let sessions = Sessions::default();
         Self(Arc::new(Inner {
             policy,
             max_sessions: config.max_sessions as usize,
             ip_max_sessions: config.ip_max_sessions as usize,
             client_ip_header: config.client_ip_header.clone(),
             ip: IpLimits::new(config.ip_connects_per_minute, config.ip_connect_burst),
-            sessions: Sessions::default(),
+            presence: presence::Presence::new(sessions.clone()),
+            sessions,
             heartbeat: Duration::from_millis(HEARTBEAT_INTERVAL_MS.into()),
             idle_timeout: session::IDLE_TIMEOUT,
         }))
@@ -153,6 +157,12 @@ impl Gateway {
     #[must_use]
     pub fn sessions(&self) -> &Sessions {
         &self.0.sessions
+    }
+
+    /// Everyone's presence here (slice 8.1).
+    #[must_use]
+    pub fn presence(&self) -> &presence::Presence {
+        &self.0.presence
     }
 
     /// The client's address (the configured proxy header, else the peer).
@@ -446,6 +456,9 @@ async fn handshake(mut socket: WebSocket, state: AppState, ip: IpAddr) {
                 ),
                 None => tracing::info!(session = %id, "session opened (signed out)"),
             }
+            if let Some(c) = caller {
+                gw.presence().connections_changed(c.principal);
+            }
             let started = tokio::time::Instant::now();
             let reason = session::run(
                 socket,
@@ -458,6 +471,7 @@ async fn handshake(mut socket: WebSocket, state: AppState, ip: IpAddr) {
                         caller,
                         identity: state.identity.clone(),
                         sessions: gw.sessions().clone(),
+                        presence: gw.presence().clone(),
                         workspaces: state.workspaces.clone(),
                         connection: registered.id(),
                     },
@@ -476,6 +490,9 @@ async fn handshake(mut socket: WebSocket, state: AppState, ip: IpAddr) {
                 registered.detach();
             } else {
                 drop(registered);
+            }
+            if let Some(c) = caller {
+                gw.presence().connections_changed(c.principal);
             }
         }
         Admission::UpdateRequired(update) => {

@@ -52,6 +52,35 @@ pub mod profiles {
     pub const TOO_MANY_PROFILES: &str = "Too many people at once.";
 }
 
+/// Presence (slice 8.1): the protobuf payloads of `identity.set_presence`,
+/// `identity.subscribe_presence` and `identity.presence_changed`, from
+/// `proto/kizuna/identity/v1/presence.proto`.
+pub mod presence {
+    use super::generated;
+
+    pub use generated::{Presence, PresenceState, Presences, SetPresence, SubscribePresence};
+    pub use prost::Message;
+
+    /// `Command.type`: [`SetPresence`] → [`Presence`] (yours).
+    pub const SET_PRESENCE: &str = "identity.set_presence";
+    /// `Command.type`: [`SubscribePresence`] → [`Presences`].
+    pub const SUBSCRIBE_PRESENCE: &str = "identity.subscribe_presence";
+    /// `Event.type`: [`Presence`].
+    pub const PRESENCE_CHANGED: &str = "identity.presence_changed";
+    /// The `Any` type of a [`Presence`] reply.
+    pub const PRESENCE_TYPE: &str = "type.googleapis.com/kizuna.identity.v1.Presence";
+    /// The `Any` type of a [`Presences`] reply.
+    pub const PRESENCES_TYPE: &str = "type.googleapis.com/kizuna.identity.v1.Presences";
+    /// The most people one connection watches (a long member list's
+    /// visible rows, its DMs and a few profile cards fit).
+    pub const WATCH_MAX: usize = 500;
+    /// Asked to watch more than [`WATCH_MAX`].
+    pub const TOO_MANY_PEOPLE: &str = "Too many people at once.";
+    /// `SetPresence.state` OFFLINE: appearing offline is `invisible`.
+    pub const NOT_A_CHOICE: &str =
+        "Choose online, idle or do not disturb; to appear offline, use invisible.";
+}
+
 /// Sessions and devices (slice 3.3): the protobuf payloads of the
 /// identity commands and events on the gateway, from
 /// `proto/kizuna/identity/v1/sessions.proto`.

@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 15] = [
+pub const CLASSES: [(&str, Class); 17] = [
     (
         "gateway.ping",
         Class {
@@ -171,6 +171,26 @@ pub const CLASSES: [(&str, Class); 15] = [
         "identity.fetch_profiles",
         Class {
             name: "profiles",
+            per_second: 5,
+            burst: 20,
+        },
+    ),
+    // Presence (slice 8.1): a choice now and then, auto-idle on and off,
+    // and a new watch list as a member list scrolls (a burst while it
+    // flings). Each watch is one co-member query. One bucket for both (by
+    // name).
+    (
+        "identity.set_presence",
+        Class {
+            name: "presence",
+            per_second: 5,
+            burst: 20,
+        },
+    ),
+    (
+        "identity.subscribe_presence",
+        Class {
+            name: "presence",
             per_second: 5,
             burst: 20,
         },
@@ -329,6 +349,7 @@ mod tests {
                 > u32::try_from(kizuna_contract_messaging::SUBSCRIBE_MAX).unwrap()
         );
         assert_eq!(class_of("identity.fetch_profiles").name, "profiles");
+        assert_eq!(class_of("identity.subscribe_presence").name, "presence");
         assert_eq!(class_of("directory.fetch_members").name, "members");
         assert_eq!(class_of("readstate.mark_read").name, "readstate");
         assert_eq!(class_of("directory.fetch_invites").name, "directory");

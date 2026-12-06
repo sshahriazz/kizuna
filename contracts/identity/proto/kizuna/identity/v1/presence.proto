@@ -1,0 +1,71 @@
+// Presence (slice 8.1, from the catalog's identity.set_presence,
+// identity.subscribe_presence and identity.presence_changed; docs/02 §9.8):
+// who is online, idle, do not disturb or offline. Never stored: the server
+// holds it in memory and works it out from the person's open connections
+// and their choice.
+//
+// | Command.type                | Payload           | Reply ok  | Needs                               |
+// |-----------------------------|-------------------|-----------|-------------------------------------|
+// | identity.set_presence       | SetPresence       | Presence  | signed in                           |
+// | identity.subscribe_presence | SubscribePresence | Presences | signed in; people who share a       |
+// |                             |                   |           | workspace with the asker (others    |
+// |                             |                   |           | left out, as unknown ids)           |
+//
+// | Event.type                | Payload  | Sent to                                          |
+// |---------------------------|----------|--------------------------------------------------|
+// | identity.presence_changed | Presence | the connections watching that person: as others  |
+// |                           |          | see it, or, to the person's own connections that |
+// |                           |          | watch themselves, as they see it (invisible      |
+// |                           |          | included). Nothing unasked                       |
+//
+// How it is worked out: no connection open (for 10 s, so a reconnect
+// doesn't flicker) → offline; else the person's choice (do not disturb
+// until dnd_until_ms, or idle); else idle when every open device is away
+// (auto-idle), online otherwise. Invisible ("Appear offline") shows as
+// offline to everyone else. Ids are UUIDs as 16 bytes; times are Unix
+// milliseconds.
+syntax = "proto3";
+
+package kizuna.identity.v1;
+
+enum PresenceState {
+  PRESENCE_STATE_UNSPECIFIED = 0;
+  PRESENCE_STATE_ONLINE = 1;
+  PRESENCE_STATE_IDLE = 2;
+  PRESENCE_STATE_DND = 3;
+  PRESENCE_STATE_OFFLINE = 4;
+}
+
+// Changes what is set; the rest stays. The choice and invisible are the
+// person's, on every device; away is this device's.
+message SetPresence {
+  // ONLINE, IDLE or DND (OFFLINE: use invisible); UNSPECIFIED: unchanged.
+  PresenceState state = 1;
+  // With DND: back to online then; 0: until changed.
+  int64 dnd_until_ms = 2;
+  // "Appear offline".
+  optional bool invisible = 3;
+  // This device is away (no input for a while: auto-idle).
+  optional bool away = 4;
+}
+
+message Presence {
+  bytes principal_id = 1;
+  PresenceState state = 2;
+  // DND only: when it ends; 0: until changed.
+  int64 dnd_until_ms = 3;
+  // The person's own view only: they appear offline to others.
+  bool invisible = 4;
+}
+
+// Watch exactly these people from now on, on this connection (the visible
+// rows of a member list, DM partners, open profile cards); empty: nobody.
+message SubscribePresence {
+  // At most WATCH_MAX; duplicates count once.
+  repeated bytes principal_ids = 1;
+}
+
+message Presences {
+  // Each watched person's presence now (yourself as you see it).
+  repeated Presence presences = 1;
+}

@@ -3,12 +3,50 @@
 //! has their names. Anyone else is left out, the same as an unknown id, so
 //! an id can't be probed.
 
+use std::collections::HashSet;
+
 use kizuna_contract_identity::profiles as contract;
 use uuid::Uuid;
 
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
+/// `asked` as ids, each once in the order asked, at most `max.0` (else
+/// `Invalid(max.1)`).
+fn distinct(asked: &[Vec<u8>], max: (usize, &str)) -> Result<Vec<Uuid>, Error> {
+    if asked.len() > max.0 {
+        return Err(Error::Invalid(max.1.into()));
+    }
+    let mut seen = HashSet::with_capacity(asked.len());
+    let mut ids = Vec::with_capacity(asked.len());
+    for raw in asked {
+        let id = Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into()))?;
+        if seen.insert(id) {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
 impl Workspaces {
+    /// Which of `asked` `principal` may see (co-members and themselves;
+    /// presence, slice 8.1), each once, at most `max.0`.
+    ///
+    /// # Errors
+    /// `Invalid` past the limit (`max.1`) or for an id that isn't one;
+    /// `Unavailable` when directory fails.
+    pub async fn people_seen(
+        &self,
+        principal: Uuid,
+        asked: &[Vec<u8>],
+        max: (usize, &str),
+    ) -> Result<Vec<Uuid>, Error> {
+        let ids = distinct(asked, max)?;
+        self.directory
+            .co_members(principal, &ids)
+            .await
+            .map_err(unavailable)
+    }
+
     /// The profiles of `asked` that `principal` may see (co-members and
     /// themselves), in the order asked, each once.
     ///
@@ -20,16 +58,7 @@ impl Workspaces {
         principal: Uuid,
         asked: &[Vec<u8>],
     ) -> Result<contract::Profiles, Error> {
-        if asked.len() > contract::PROFILES_MAX {
-            return Err(Error::Invalid(contract::TOO_MANY_PROFILES.into()));
-        }
-        let mut ids = Vec::with_capacity(asked.len());
-        for raw in asked {
-            let id = Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into()))?;
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
+        let ids = distinct(asked, (contract::PROFILES_MAX, contract::TOO_MANY_PROFILES))?;
         let visible = self
             .directory
             .co_members(principal, &ids)

@@ -590,6 +590,17 @@ impl LongLived for ResumeSweep {
     }
 }
 
+/// Ends presence grace periods and do-not-disturb that ran out (slice
+/// 8.1), every [`gateway::presence::TICK`].
+struct PresenceTick(gateway::presence::Presence);
+
+impl LongLived for PresenceTick {
+    async fn step(&mut self) -> Pace {
+        self.0.tick();
+        Pace::After(gateway::presence::TICK)
+    }
+}
+
 /// How often the channel event log's daily partitions are kept up (made a
 /// week ahead, dropped after a week; ADR 035).
 const CHANNEL_EVENTS_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -745,6 +756,12 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     kernel
         .supervise(TaskSpec::new("gateway.resume_sweep"), move || {
             ResumeSweep(sweeping.clone())
+        })
+        .await;
+    let ticking = gateway.presence().clone();
+    kernel
+        .supervise(TaskSpec::new("gateway.presence"), move || {
+            PresenceTick(ticking.clone())
         })
         .await;
     let rechecking = identity.clone();

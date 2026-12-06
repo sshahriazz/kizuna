@@ -178,7 +178,7 @@ context = "identity"
 store = "PresenceStore"
 slice = "8.1"
 fields = ["principal_id", "state", "dnd_until", "invisible"]
-notes = "state: online / idle / dnd / offline, merged over devices by the server. 'Appear offline' is invisible = true (others see offline)."
+notes = "state: online / idle / dnd / offline, merged over devices by the server. 'Appear offline' is invisible = true (others see offline; only the person is told invisible). On the wire dnd_until is dnd_until_ms (0: until changed)."
 
 [[entity]]
 name = "Workspace"
@@ -759,7 +759,7 @@ slice = "8.1"
 changes = ["Presence"]
 emits = ["identity.presence_changed"]
 idempotent = true
-notes = "online / idle / dnd with an optional until (30 min, 1 h, tomorrow, off) / invisible ('Appear offline'). Auto-idle sends it too."
+notes = "online / idle / dnd with an optional until (30 min, 1 h, tomorrow, off) / invisible ('Appear offline'). Auto-idle sends it too. Built 8.1 (contracts/identity presence.proto): the choice and invisible are the person's, on every device; away is the sending device's (idle only when every open device is away); offline isn't a choice. The reply is the person's own presence; never stored (docs/02 §9.8)."
 
 [[command]]
 name = "identity.set_status"
@@ -776,7 +776,7 @@ context = "identity"
 slice = "8.1"
 idempotent = true
 protocol = true
-notes = "presence:{ws}:{range}: the visible slice of a member list, DM partners and open profile cards."
+notes = "presence:{ws}:{range}: the visible slice of a member list, DM partners and open profile cards. Built 8.1 as a list of people (at most 500, replaced each time, the app's own id for its avatar) rather than a range: only those who share a workspace with the asker are kept; the reply is their presence now."
 
 [[command]]
 name = "directory.create_workspace"
@@ -1424,6 +1424,7 @@ name = "identity.presence_changed"
 context = "identity"
 slice = "8.1"
 updates = "Presence"
+notes = "Only to the connections watching that person (identity.subscribe_presence): the view everyone sees, or the person's own (invisible included) to their own connections that watch themselves."
 
 [[event]]
 name = "directory.workspace_created"

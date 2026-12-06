@@ -622,6 +622,24 @@ sequenceDiagram
 - **Drift repair.** A nightly reconcile compares Postgres with `ReadRelationships` and repairs differences; `rebuild_spicedb` rebuilds SpiceDB from scratch, also after any Postgres restore. SpiceDB's own Postgres therefore needs no backup.
 - The role-position rule (you can't edit a role at or above your own) stays in application code.
 
+### 9.8 Presence (slice 8.1)
+
+Presence is never stored (docs/03 §1). Each node holds it in memory (`apps/kizuna/src/gateway/presence.rs`) and works it out from the person's open connections and their choice:
+
+- **No connection open** for 10 s (the grace period, so a reconnect doesn't flicker) → offline. Otherwise the person's **choice** wins: do not disturb (until a time, or until changed) or idle. With no choice, the person is **idle when every open device is away** (auto-idle), and online otherwise. **Invisible** ("Appear offline") shows as offline to everyone else, while the person sees what they chose.
+- **`identity.set_presence`** sets the choice and invisible (the person's, for every device) and this device's away flag. Offline isn't a choice.
+- **`identity.subscribe_presence`** replaces what a connection watches: the visible rows of a member list, DM partners, open profile cards, and itself (its own avatar). It can name at most 500 people. Only people who share a workspace with the asker are kept, and the rest are left out like unknown ids. That is one co-member query per subscribe. The reply gives each watched person's presence now.
+- **`identity.presence_changed`** goes only to the connections watching that person. Others get the view everyone sees; the person's own watching connections get their own view, invisible included. Nothing is sent unasked, so connections that watch nobody pay nothing.
+- **A tick every 2 s** (a kernel task) ends grace periods and do-not-disturb that ran out. It also lets go of what belonged to connections that are gone, and of people who are offline with nothing chosen. A choice is kept for 24 h with nothing open, and apps send theirs again when they connect.
+- **Cost:**
+  - a change touches one person and their watchers;
+  - the tick walks the people held, under one lock, and tells nobody while holding it;
+  - commands share a `presence` rate class (5 a second, bursts of 20).
+- **Deferred:**
+  - Shards by person and `rt.presence.*` come with clustering (15.5).
+  - Someone removed from a workspace keeps hearing its members until their app watches again.
+  - Sorting the member list by presence comes with its role groups (4.3).
+
 ---
 
 ## 10. Failure model

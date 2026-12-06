@@ -6,6 +6,7 @@ mod basics;
 mod in_flight;
 mod mentions;
 mod messages;
+mod presence;
 mod replies;
 mod resume;
 mod sign_in;
@@ -305,6 +306,64 @@ impl DbNode {
         .await
         .unwrap();
     }
+}
+
+/// `owner` (on `owner_ws`) makes a Team; the person on `joiner_ws` joins
+/// it by invite (req ids 9001 and 9002). The workspace, as made.
+async fn team_of_two(
+    node: &DbNode,
+    owner: uuid::Uuid,
+    owner_ws: &mut Client,
+    joiner_ws: &mut Client,
+) -> kizuna_contract_directory::Workspace {
+    use kizuna_contract_directory::{self as directory, Message as _};
+    send(
+        owner_ws,
+        &identity_command(
+            9001,
+            directory::CREATE_WORKSPACE,
+            directory::CreateWorkspace {
+                name: "Studio".into(),
+                kind: directory::Kind::Team.into(),
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = next_reply(owner_ws).await.result else {
+        panic!("the workspace")
+    };
+    let made = directory::Workspace::decode(any.value.as_slice()).unwrap();
+    node.relay_all().await;
+    kizuna_module_directory::Directory::new(node.pool.clone())
+        .create_invite(&kizuna_module_directory::NewInvite {
+            code: "8XK2PQ7M4D9R",
+            workspace: uuid::Uuid::from_slice(&made.id).unwrap(),
+            by: owner,
+            expires_in_s: Some(3_600),
+            max_uses: Some(5),
+        })
+        .await
+        .unwrap()
+        .expect("made");
+    send(
+        joiner_ws,
+        &identity_command(
+            9002,
+            directory::ACCEPT_INVITE,
+            directory::AcceptInvite {
+                code: "8XK2PQ7M4D9R".into(),
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    assert!(matches!(
+        next_reply(joiner_ws).await.result,
+        Some(reply::Result::Ok(_))
+    ));
+    node.relay_all().await;
+    made
 }
 
 fn identity_command(req_id: u64, kind: &str, payload: Vec<u8>) -> Frame {

@@ -24,6 +24,8 @@ use super::metrics;
 
 #[path = "commands_people.rs"]
 mod people;
+#[path = "commands_presence.rs"]
+mod presence;
 #[path = "commands_readstate.rs"]
 mod read;
 
@@ -41,6 +43,8 @@ pub struct Commands {
     pub caller: Option<Caller>,
     pub identity: Identity,
     pub sessions: Sessions,
+    /// Everyone's presence here (slice 8.1).
+    pub presence: super::presence::Presence,
     pub workspaces: Workspaces,
     /// This connection (its place in [`Sessions`]): what it subscribes to.
     pub connection: uuid::Uuid,
@@ -92,6 +96,8 @@ fn handler_name(command_type: &str) -> &'static str {
         messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
         messaging::FETCH_CHANNEL_DELTAS => "ws.messaging.fetch_channel_deltas",
         profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
+        kizuna_contract_identity::presence::SET_PRESENCE => "ws.identity.set_presence",
+        kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => "ws.identity.subscribe_presence",
         _ => "ws.unknown",
     }
 }
@@ -126,6 +132,12 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         messaging::FETCH_HISTORY => fetch_history(command, commands).await,
         messaging::FETCH_CHANNEL_DELTAS => fetch_channel_deltas(command, commands).await,
         profiles::FETCH_PROFILES => fetch_profiles(command, commands).await,
+        kizuna_contract_identity::presence::SET_PRESENCE => {
+            presence::set_presence(command, commands)
+        }
+        kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => {
+            presence::subscribe_presence(command, commands).await
+        }
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
             tracing::info!(

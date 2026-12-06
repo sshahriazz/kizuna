@@ -1,7 +1,7 @@
 //! Read state on the wire (slice 8.3): a mention reaches every session of
 //! the person mentioned, and read on A clears the badge on B.
 
-use kizuna_contract_directory::{self as directory, Message as _};
+use kizuna_contract_directory::Message as _;
 use kizuna_contract_messaging::{self as messaging, mentions::user_token};
 use kizuna_contract_readstate as readstate;
 
@@ -33,53 +33,8 @@ async fn a_mention_reaches_every_session_and_read_on_one_clears_the_others() {
     let (mut on_phone, _) = node.open_as(&ada_phone.token).await;
     let (mut as_bo, _) = node.open_as(&bo.token).await;
 
-    send(
-        &mut on_mac,
-        &identity_command(
-            1,
-            directory::CREATE_WORKSPACE,
-            directory::CreateWorkspace {
-                name: "Studio".into(),
-                kind: directory::Kind::Team.into(),
-            }
-            .encode_to_vec(),
-        ),
-    )
-    .await;
-    let Some(reply::Result::Ok(any)) = next_reply(&mut on_mac).await.result else {
-        panic!("the workspace")
-    };
-    let made = directory::Workspace::decode(any.value.as_slice()).unwrap();
+    let made = team_of_two(&node, ada_id, &mut on_mac, &mut as_bo).await;
     let general = made.default_channel.as_ref().unwrap().id.clone();
-    node.relay_all().await;
-    kizuna_module_directory::Directory::new(node.pool.clone())
-        .create_invite(&kizuna_module_directory::NewInvite {
-            code: "8XK2PQ7M4D9R",
-            workspace: uuid::Uuid::from_slice(&made.id).unwrap(),
-            by: ada_id,
-            expires_in_s: Some(3_600),
-            max_uses: Some(5),
-        })
-        .await
-        .unwrap()
-        .expect("made");
-    send(
-        &mut as_bo,
-        &identity_command(
-            2,
-            directory::ACCEPT_INVITE,
-            directory::AcceptInvite {
-                code: "8XK2PQ7M4D9R".into(),
-            }
-            .encode_to_vec(),
-        ),
-    )
-    .await;
-    assert!(matches!(
-        next_reply(&mut as_bo).await.result,
-        Some(reply::Result::Ok(_))
-    ));
-    node.relay_all().await;
 
     // Bo mentions Ada: both of her sessions hear her count.
     send(

@@ -724,6 +724,9 @@ impl SessionListener for Sessions {
     }
 }
 
+#[path = "registry_live.rs"]
+mod live;
+
 #[cfg(test)]
 #[path = "registry_tests.rs"]
 mod tests;
