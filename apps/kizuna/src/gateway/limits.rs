@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 25] = [
+pub const CLASSES: [(&str, Class); 27] = [
     (
         "gateway.ping",
         Class {
@@ -282,6 +282,25 @@ pub const CLASSES: [(&str, Class); 25] = [
             burst: 12,
         },
     ),
+    // Preferences and layout (slice 3.6): a click per setting, a drag sends
+    // once it ends, a category collapsed now and then; the app coalesces.
+    // Each is one short transaction on the person's row.
+    (
+        "identity.update_preferences",
+        Class {
+            name: "prefs",
+            per_second: 2,
+            burst: 10,
+        },
+    ),
+    (
+        "identity.update_layout",
+        Class {
+            name: "prefs",
+            per_second: 2,
+            burst: 10,
+        },
+    ),
     // Security activity (slice 3.5): opened now and then, a page per
     // scroll; each page is one index range read and a capped count.
     (
@@ -439,6 +458,8 @@ mod tests {
         assert_eq!(class_of("readstate.mark_read").name, "readstate");
         assert_eq!(class_of("directory.fetch_invites").name, "directory");
         assert_eq!(class_of("identity.fetch_sessions").name, "other");
+        assert_eq!(class_of("identity.update_layout").name, "prefs");
+        assert_eq!(class_of("audit.fetch_audit_events").name, "audit");
         assert_eq!(class_of("search.messages").name, "search");
         assert_eq!(class_of("media.begin_upload").name, "media");
         assert_eq!(

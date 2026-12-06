@@ -34,6 +34,8 @@ mod edits;
 mod files;
 #[path = "commands_people.rs"]
 mod people;
+#[path = "commands_prefs.rs"]
+mod prefs;
 #[path = "commands_presence.rs"]
 mod presence;
 #[path = "commands_profiles.rs"]
@@ -142,6 +144,11 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_identity::presence::SET_PRESENCE => "ws.identity.set_presence",
         kizuna_contract_identity::presence::SUBSCRIBE_PRESENCE => "ws.identity.subscribe_presence",
         kizuna_contract_audit::FETCH_AUDIT_EVENTS => "ws.audit.fetch_audit_events",
+        kizuna_contract_identity::preferences::FETCH_PREFERENCES => "ws.identity.fetch_preferences",
+        kizuna_contract_identity::preferences::UPDATE_PREFERENCES => {
+            "ws.identity.update_preferences"
+        }
+        kizuna_contract_identity::preferences::UPDATE_LAYOUT => "ws.identity.update_layout",
         _ => "ws.unknown",
     }
 }
@@ -208,6 +215,15 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_audit::FETCH_AUDIT_EVENTS => {
             audit::fetch_audit_events(command, commands).await
+        }
+        kizuna_contract_identity::preferences::FETCH_PREFERENCES => {
+            prefs::fetch_preferences(command, commands).await
+        }
+        kizuna_contract_identity::preferences::UPDATE_PREFERENCES => {
+            prefs::update_preferences(command, commands).await
+        }
+        kizuna_contract_identity::preferences::UPDATE_LAYOUT => {
+            prefs::update_layout(command, commands).await
         }
         other => {
             let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);

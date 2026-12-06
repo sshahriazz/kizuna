@@ -293,10 +293,13 @@ CREATE TABLE identity.user_preferences (
   principal_id  uuid   NOT NULL REFERENCES identity.principals(id) ON DELETE CASCADE,
   kind          text   NOT NULL CHECK (kind IN ('appearance','layout')),
   value         jsonb  NOT NULL CHECK (pg_column_size(value) <= 16384),
-  version       bigint NOT NULL DEFAULT 1,     -- bumped per write; pushed with the event
+  version       bigint NOT NULL DEFAULT 0,     -- bumped per change (0: never changed); pushed with the event
   updated_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (principal_id, kind)
 );
+-- Built 3.6 (modules/identity/src/store_prefs.rs): a patch locks the row (made empty
+-- first if missing), is applied in Rust by the contract's rules
+-- (kizuna_contract_identity::preferences::apply_*) and written only if it changed.
 
 -- ───────────────────────────────────────────────────────────────────────────
 CREATE SCHEMA directory;
@@ -357,7 +360,7 @@ CREATE INDEX invites_by_invitee ON directory.invites (invitee_id) WHERE invitee_
 
 **Creating a workspace** (4.1) is one transaction across three modules, orchestrated by the app (modules never call each other): `conversation.channels` gets #general, `directory.workspaces` the workspace (slug from the name, `-2`… on a clash; `settings.default_channel_id` → #general; `member_count` 1) and `directory.members` the owner, `access` the default roles (Member, the base role every member holds; Moderator; Admin) with their grants and #general's access list (Member: can post), and `access.authz_outbox` every relationship that implies (owner, member, channel in workspace, the roles'). The outbox entry of the `directory.workspace_created` event commits with it; the relay then writes SpiceDB. Who may create one is the server's `[directory] workspace_creation` (everyone, the default, or admins only, checked against `external_identities.server_admin`) inside the request; one person owns at most 100.
 
-**`identity.user_preferences` is JSONB on purpose.** The keys are defined by the client (protobuf messages `Preferences` and `LayoutState` validate them), the rows are read and written whole by their one owner, and the server never queries inside them. A patch merges field by field (`value || $patch`), so two devices changing different settings don't overwrite each other.
+**`identity.user_preferences` is JSONB on purpose.** The keys are defined by the client (protobuf messages `Preferences` and `LayoutState` validate them), the rows are read and written whole by their one owner, and the server never queries inside them. A patch merges field by field (under the row's lock, by the contract's rules: built 3.6), so two devices changing different settings don't overwrite each other.
 
 **Who may create workspaces** is a server setting, not a table: `[directory] workspace_creation = "everyone"` (the default: whoever signs up may start a workspace and owns it; owner decision 2026-12-05) or `"admins"` in the server config; server admins hold the `kizuna_admin` role in ZITADEL.
 

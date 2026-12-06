@@ -384,7 +384,10 @@ async fn migrations_run_twice_and_report_nothing_pending() {
         .execute(&db.pool)
         .await
         .unwrap();
-    assert_eq!(pending_migrations(&db.pool).await.unwrap(), vec![1, 2, 3]);
+    assert_eq!(
+        pending_migrations(&db.pool).await.unwrap(),
+        vec![1, 2, 3, 4]
+    );
     db.drop().await;
 }
 

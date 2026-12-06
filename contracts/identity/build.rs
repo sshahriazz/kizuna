@@ -5,6 +5,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "proto/kizuna/identity/v1/sessions.proto",
         "proto/kizuna/identity/v1/profiles.proto",
         "proto/kizuna/identity/v1/presence.proto",
+        "proto/kizuna/identity/v1/preferences.proto",
     ];
     for p in &protos {
         println!("cargo:rerun-if-changed={p}");

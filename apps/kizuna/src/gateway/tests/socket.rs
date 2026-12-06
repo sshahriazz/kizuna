@@ -13,6 +13,7 @@ mod in_flight;
 mod inbox;
 mod mentions;
 mod messages;
+mod preferences;
 mod presence;
 mod profiles;
 mod reactions;

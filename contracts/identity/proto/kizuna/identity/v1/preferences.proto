@@ -1,0 +1,94 @@
+// Preferences that follow the person to every device (slice 3.6; owner
+// decision 2026-12-04): appearance, accessibility and rebound shortcuts,
+// and the layout (pane sizes, what is collapsed). Window position and size
+// stay on the device.
+//
+// Changes are patches: only the fields set change, so two devices changing
+// different settings don't overwrite each other (field by field, the last
+// writer wins, in the order the server takes them). Every change is pushed
+// whole to the person's other sessions.
+syntax = "proto3";
+
+package kizuna.identity.v1;
+
+enum Theme {
+  THEME_UNSPECIFIED = 0;
+  THEME_SYSTEM = 1;
+  THEME_LIGHT = 2;
+  THEME_DARK = 3;
+  THEME_HIGH_CONTRAST = 4;
+}
+
+enum Density {
+  DENSITY_UNSPECIFIED = 0;
+  DENSITY_COMFORTABLE = 1;
+  DENSITY_COMPACT = 2;
+}
+
+// Appearance, accessibility and shortcuts. A field not set: the app's
+// default (an OS setting, where the app follows one).
+message Preferences {
+  optional Theme theme = 1;
+  optional Density density = 2;
+  // 90 to 130.
+  optional uint32 text_size_percent = 3;
+  optional bool reduce_motion = 4;
+  optional bool focus_rings = 5;
+  optional bool underline_links = 6;
+  optional bool increase_contrast = 7;
+  optional bool announce_new_messages = 8;
+  // Shortcut id → its keys (GPUI keystrokes, e.g. "secondary-k"; "" for
+  // none): only the shortcuts changed from their defaults.
+  map<string, string> keybindings = 9;
+  // Bumped by every change; 0: never changed.
+  int64 version = 10;
+}
+
+// `identity.update_preferences` → Preferences (all of them, now).
+message UpdatePreferences {
+  // The fields set are changed; each keybinding given is set.
+  Preferences set = 1;
+  // Shortcuts back to their defaults.
+  repeated string reset_keybindings = 2;
+}
+
+// Pane sizes and what is collapsed. A field not set: the app's default.
+message LayoutState {
+  // Points: 220 to 360.
+  optional uint32 sidebar_width = 1;
+  // Points: 320 to 520.
+  optional uint32 right_panel_width = 2;
+  optional bool sidebar_collapsed = 3;
+  optional bool right_panel_open = 4;
+  // Communities' categories collapsed in the sidebar (oldest first).
+  repeated bytes collapsed_category_ids = 5;
+  optional bool dms_collapsed = 6;
+  int64 version = 7;
+}
+
+// `identity.update_layout` → LayoutState (all of it, now).
+message UpdateLayout {
+  // The fields set are changed (its collapsed_category_ids aren't read:
+  // use collapse and expand, so two devices don't undo each other).
+  LayoutState set = 1;
+  repeated bytes collapse_categories = 2;
+  repeated bytes expand_categories = 3;
+}
+
+// `identity.fetch_preferences` → SyncedPreferences.
+message FetchPreferences {}
+
+message SyncedPreferences {
+  Preferences preferences = 1;
+  LayoutState layout = 2;
+}
+
+// `identity.preferences_updated`, to the person's other sessions.
+message PreferencesUpdated {
+  Preferences preferences = 1;
+}
+
+// `identity.layout_updated`, to the person's other sessions.
+message LayoutUpdated {
+  LayoutState layout = 1;
+}

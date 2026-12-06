@@ -747,6 +747,16 @@ An append-only record of security-relevant events, kizuna's and the identity ser
 - **Upkeep:** monthly partitions, three months back (the identity server's recent past) and one ahead, made at migration and hourly by `audit.events` (nothing dropped: kept 6 years, archived in 14.3). Not yet: anchoring chain heads to object-locked storage, the 90-day IP scrub, grouping repeats into one event (`count` is there).
 - **Cost:** one locked row and one insert per event; the query one index range on the person's events and a capped count; rate class `audit` (1 a second, bursts of 5).
 
+### 9.18 Preferences and layout (slice 3.6)
+
+Appearance, accessibility, rebound shortcuts and the layout follow the person to every device (owner decision 2026-12-04); window position and size stay on the device. Code: `contracts/identity/src/preferences.rs` (the patch rules), `modules/identity/src/store_prefs.rs`, `apps/kizuna/src/gateway/commands_prefs.rs`.
+
+- **Reading** (`identity.fetch_preferences`): both, after sign-in and on resync; fields never set are the app's defaults (version 0). The app keeps the last values so it opens with them, offline too.
+- **Changing** (`identity.update_preferences`, `identity.update_layout`): a patch of only the fields changed. The server locks the person's row, applies the patch with the contract's rules (`apply_preferences`, `apply_layout`, the same the apps use), writes it if anything changed and bumps the version: field by field, the last writer wins, so two devices changing different settings both count. Shortcuts are set or reset one by one; collapsed categories are collapsed and expanded one by one (a set, oldest forgotten past 500), never sent whole, so devices don't undo each other.
+- **Live:** a change goes whole to the person's other sessions (`identity.preferences_updated`, `identity.layout_updated`); one that changes nothing tells nobody.
+- **Stored:** `identity.user_preferences`, one JSONB row per kind, the contract's field names; nothing queries inside it.
+- **Cost:** one locked row per change; rate class `prefs` (2 a second, bursts of 10; the app coalesces drags and clicks).
+
 ---
 
 ## 10. Failure model

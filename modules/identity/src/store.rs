@@ -17,6 +17,8 @@ use crate::verifier::Verified;
 
 #[path = "store_find.rs"]
 mod find;
+#[path = "store_prefs.rs"]
+pub mod prefs;
 #[path = "store_profiles.rs"]
 mod profiles;
 pub use find::Found;

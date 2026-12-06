@@ -33,6 +33,7 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/kizuna.identity.v1.rs"));
 }
 
+pub mod preferences;
 pub mod profiles;
 
 /// Presence (slice 8.1): the protobuf payloads of `identity.set_presence`,

@@ -1138,7 +1138,7 @@ sends = ["identity.update_preferences"]
 queries = ["identity.fetch_preferences"]
 endpoints = []
 status = "mock"
-notes = "Appearance, accessibility and keybindings are saved and synced to every device (owner decision 2026-12-04). Not kept between runs today."
+notes = "Appearance, accessibility and keybindings are saved and synced to every device (owner decision 2026-12-04). Not kept between runs today. Server built 3.6: identity.fetch_preferences / update_preferences (patches), preferences_updated to the other devices."
 
 [[item]]
 key = "Appearance › theme"
@@ -1734,7 +1734,7 @@ sends = ["identity.update_layout"]
 queries = ["identity.fetch_preferences"]
 endpoints = []
 status = "mock"
-notes = "Owner decision 2026-12-04: collapsed categories persist. Not kept between runs today. A deleted category's id drops out of collapsed_category_ids."
+notes = "Owner decision 2026-12-04: collapsed categories persist. Not kept between runs today. A deleted category's id drops out of collapsed_category_ids. Server built 3.6: identity.update_layout collapses and expands one by one; past 500 the oldest are forgotten."
 
 [[extra]]
 key = "Invite by username: search people on the server, Send invites, the invitee joins from their Inbox"

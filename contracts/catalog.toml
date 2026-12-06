@@ -750,7 +750,7 @@ slice = "3.6"
 changes = ["Preferences"]
 emits = ["identity.preferences_updated"]
 idempotent = true
-notes = "A partial patch (only the fields changed), field-level last writer wins; applied at once on this device, pushed to the person's other sessions."
+notes = "A partial patch (only the fields changed), field-level last writer wins; applied at once on this device, pushed to the person's other sessions. Built 3.6 (preferences.proto): UpdatePreferences {set: Preferences (the fields set change; keybindings given are set), reset_keybindings} → Preferences now; the rules are the contract's (apply_preferences: theme and density from the list, text size 90-130, shortcut ids and keys ≤ 64 ASCII, ≤ 300 rebound). A patch that changes nothing writes and pushes nothing. Rate class prefs (2/s, burst 10)."
 
 [[command]]
 name = "identity.update_layout"
@@ -759,7 +759,7 @@ slice = "3.6"
 changes = ["LayoutState"]
 emits = ["identity.layout_updated"]
 idempotent = true
-notes = "A partial patch, sent debounced (a drag sends once it ends); field-level last writer wins."
+notes = "A partial patch, sent debounced (a drag sends once it ends); field-level last writer wins. Built 3.6: UpdateLayout {set: LayoutState (widths: sidebar 220-360, right panel 320-520; switches), collapse_categories, expand_categories (≤ 100 each; a set, oldest forgotten past 500)} → LayoutState now (apply_layout). Rate class prefs."
 
 [[command]]
 name = "identity.set_presence"
@@ -1433,14 +1433,14 @@ name = "identity.preferences_updated"
 context = "identity"
 slice = "3.6"
 updates = "Preferences"
-notes = "Pushed on user:{me} to the person's other sessions."
+notes = "Pushed on user:{me} to the person's other sessions. Built 3.6: PreferencesUpdated {Preferences, whole} to the person's other sessions, not the one that changed it."
 
 [[event]]
 name = "identity.layout_updated"
 context = "identity"
 slice = "3.6"
 updates = "LayoutState"
-notes = "Pushed on user:{me} to the person's other sessions."
+notes = "Pushed on user:{me} to the person's other sessions. Built 3.6: LayoutUpdated {LayoutState, whole} to the person's other sessions, not the one that changed it."
 
 [[event]]
 name = "identity.presence_changed"
@@ -1878,7 +1878,7 @@ context = "identity"
 slice = "3.6"
 returns = ["Preferences", "LayoutState"]
 paging = "none (the person's own two rows)"
-notes = "After sign-in and on resync; the LocalCache keeps the last values so the app opens with them."
+notes = "After sign-in and on resync; the LocalCache keeps the last values so the app opens with them. Built 3.6: FetchPreferences {} → SyncedPreferences {preferences, layout}; never changed: defaults at version 0."
 
 [[query]]
 name = "identity.search_people"

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.user_preferences\n         SET value = $3::text::jsonb, version = version + 1, updated_at = now()\n         WHERE principal_id = $1 AND kind = $2 RETURNING version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "identity.user_preferences",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "11799dfa0b8c60d2cdb862d19c1c2f90f5038e31e9e3277c7341014369867403"
+}

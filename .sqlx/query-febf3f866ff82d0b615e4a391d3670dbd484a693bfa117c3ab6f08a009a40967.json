@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.user_preferences (principal_id, kind, value)\n         VALUES ($1, $2, '{}') ON CONFLICT (principal_id, kind) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "febf3f866ff82d0b615e4a391d3670dbd484a693bfa117c3ab6f08a009a40967"
+}
