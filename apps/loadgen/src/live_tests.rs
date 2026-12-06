@@ -62,6 +62,7 @@ fn message(shared: &Shared, channel: Uuid, seq: u64, n: u64) -> messaging::ChatM
         seq,
         body: Some(messaging::Body {
             text: shared.body(n),
+            rich: None,
         }),
         ..messaging::ChatMessage::default()
     }
@@ -376,7 +377,10 @@ fn every_fifth_send_mentions_its_sender_and_it_must_be_kept() {
             r#type: messaging::MESSAGE_POSTED.into(),
             payload: messaging::MessagePosted {
                 message: Some(messaging::ChatMessage {
-                    body: Some(messaging::Body { text: text.clone() }),
+                    body: Some(messaging::Body {
+                        text: text.clone(),
+                        rich: None,
+                    }),
                     mention_user_ids,
                     ..message(&shared, channel, 1, n)
                 }),

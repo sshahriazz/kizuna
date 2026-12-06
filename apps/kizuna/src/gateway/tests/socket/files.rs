@@ -98,6 +98,7 @@ async fn a_file_goes_up_over_http_and_comes_back_to_the_channel() {
                 channel_id: general.clone(),
                 body: Some(messaging::Body {
                     text: String::new(),
+                    rich: None,
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: vec![file.id.clone()],

@@ -63,7 +63,10 @@ async fn a_subscriber_hears_whom_a_message_mentions() {
             messaging::SEND_MESSAGE,
             messaging::SendMessage {
                 channel_id: general.clone(),
-                body: Some(messaging::Body { text: text.clone() }),
+                body: Some(messaging::Body {
+                    text: text.clone(),
+                    rich: None,
+                }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
             }

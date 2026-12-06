@@ -42,7 +42,10 @@ async fn send(w: &Workspaces, who: Uuid, channel: Uuid, text: &str) {
         who,
         &contract::SendMessage {
             channel_id: bytes(channel),
-            body: Some(contract::Body { text: text.into() }),
+            body: Some(contract::Body {
+                text: text.into(),
+                rich: None,
+            }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
         },
@@ -434,6 +437,7 @@ async fn a_long_channel_pages_in_milliseconds() {
             let id = Uuid::now_v7();
             let body = contract::Body {
                 text: format!("message {seq}: a line of about the usual length"),
+                rich: None,
             }
             .encode_to_vec();
             let sealed = key

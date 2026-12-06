@@ -712,7 +712,10 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             messaging::SEND_MESSAGE,
             messaging::SendMessage {
                 channel_id: uuid_bytes(channel).unwrap_or_default(),
-                body: Some(messaging::Body { text: text.clone() }),
+                body: Some(messaging::Body {
+                    text: text.clone(),
+                    rich: None,
+                }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
             }

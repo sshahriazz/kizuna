@@ -48,7 +48,10 @@ async fn subscribers_hear_a_reaction_in_the_channels_order() {
             messaging::SEND_MESSAGE,
             messaging::SendMessage {
                 channel_id: general.clone(),
-                body: Some(messaging::Body { text: "hi".into() }),
+                body: Some(messaging::Body {
+                    text: "hi".into(),
+                    rich: None,
+                }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
             }

@@ -31,7 +31,10 @@ async fn say(w: &Workspaces, who: Uuid, channel: &[u8], text: &str) -> super::su
         who,
         &messaging::SendMessage {
             channel_id: channel.to_vec(),
-            body: Some(messaging::Body { text: text.into() }),
+            body: Some(messaging::Body {
+                text: text.into(),
+                rich: None,
+            }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
         },
@@ -159,6 +162,7 @@ async fn a_dm_is_two_peoples_and_opens_once() {
                 channel_id: dm.channel_id.clone(),
                 body: Some(messaging::Body {
                     text: "me too".into(),
+                    rich: None,
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),

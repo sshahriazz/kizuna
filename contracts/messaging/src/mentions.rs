@@ -18,8 +18,9 @@
 //! only if it may ping (a person who is a member, a role of the workspace
 //! that is mentionable, or anything with the channel's `mention_everyone`)
 //! and sends what it kept in `Message.mention_*`. Those fields, not the
-//! tokens, say whom a message mentions. From 6.4 the formatted body's
-//! mention nodes replace the tokens.
+//! tokens, say whom a message mentions. A formatted body (6.4) carries
+//! mention nodes; the server writes them into the text as these tokens
+//! (`formatting::checked`), so both read the same mentions.
 
 /// Distinct people and roles one message may mention.
 pub const MENTIONS_MAX: usize = 50;
@@ -145,7 +146,7 @@ fn hex(c: u8) -> Option<u8> {
     }
 }
 
-fn hyphenated(id: &[u8; 16]) -> String {
+pub(crate) fn hyphenated(id: &[u8; 16]) -> String {
     let mut s = String::with_capacity(36);
     for (i, byte) in id.iter().enumerate() {
         if matches!(i, 4 | 6 | 8 | 10) {

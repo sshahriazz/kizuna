@@ -28,6 +28,7 @@ async fn a_mention_alerts_unless_do_not_disturb() {
                 channel_id: general.clone(),
                 body: Some(messaging::Body {
                     text: format!("{} {text}", user_token(ada_id.as_bytes())),
+                    rich: None,
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),

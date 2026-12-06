@@ -280,7 +280,10 @@ mod tests {
     fn say(channel: Uuid, text: &str) -> messaging::SendMessage {
         messaging::SendMessage {
             channel_id: channel.as_bytes().to_vec(),
-            body: Some(messaging::Body { text: text.into() }),
+            body: Some(messaging::Body {
+                text: text.into(),
+                rich: None,
+            }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
         }

@@ -2,6 +2,7 @@
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let protos = [
+        "proto/kizuna/messaging/v1/formatting.proto",
         "proto/kizuna/messaging/v1/messages.proto",
         "proto/kizuna/messaging/v1/reactions.proto",
         "proto/kizuna/messaging/v1/edits.proto",

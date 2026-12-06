@@ -50,7 +50,10 @@ async fn subscribers_hear_edits_and_deletes_in_the_channels_order() {
             messaging::SEND_MESSAGE,
             messaging::SendMessage {
                 channel_id: general.clone(),
-                body: Some(messaging::Body { text: text.clone() }),
+                body: Some(messaging::Body {
+                    text: text.clone(),
+                    rich: None,
+                }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
             }
@@ -77,6 +80,7 @@ async fn subscribers_hear_edits_and_deletes_in_the_channels_order() {
                 message_id: hi.id.clone(),
                 body: Some(messaging::Body {
                     text: format!("{text}!"),
+                    rich: None,
                 }),
             }
             .encode_to_vec(),

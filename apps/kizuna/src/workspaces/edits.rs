@@ -101,7 +101,6 @@ impl Workspaces {
         asked: &contract::EditMessage,
     ) -> Result<(contract::Edited, Option<MessageChanged>), Error> {
         let (channel, id) = named(&asked.channel_id, &asked.message_id)?;
-        let raw = asked.body.as_ref().map_or("", |b| b.text.as_str());
         let Some(place) = self.places(&[channel]).await?.remove(&channel) else {
             return Err(Error::Forbidden(e::CANNOT_EDIT));
         };
@@ -119,14 +118,13 @@ impl Workspaces {
         if stored.author_id != principal || !stored.kind.has_body() {
             return Err(Error::Forbidden(e::CANNOT_EDIT));
         }
-        // With files, the words may be left out (as on send).
-        let text = if stored.attachments.is_empty() || !raw.trim().is_empty() {
-            contract::body(raw).map_err(|why| Error::Invalid(why.into()))?
-        } else {
-            String::new()
-        };
+        // Checked as on send; with files, the words may be left out.
+        let body =
+            contract::formatting::checked(asked.body.as_ref(), !stored.attachments.is_empty())
+                .map_err(|why| Error::Invalid(why.into()))?;
+        let text = body.text.clone();
         contract::mentions(&text).map_err(|why| Error::Invalid(why.into()))?;
-        if self.words_of(&stored).await.as_deref() == Some(text.as_str()) {
+        if self.words_of(&stored).await.as_ref() == Some(&body) {
             return Ok((contract::Edited::default(), None));
         }
         let ws = place.workspace();
@@ -150,7 +148,7 @@ impl Workspaces {
         let key = keys.prepare(owner).await.map_err(key_error)?;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let key = keys.settle(&mut tx, key).await.map_err(key_error)?;
-        let plain = contract::Body { text }.encode_to_vec();
+        let plain = body.encode_to_vec();
         let sealed = key
             .seal(
                 &plain,
@@ -205,13 +203,12 @@ impl Workspaces {
         Ok((reply, Some(changed)))
     }
 
-    /// `m`'s words now, if they open (to see whether an edit changes them).
-    async fn words_of(&self, m: &Stored) -> Option<String> {
+    /// `m`'s body now, if it opens (to see whether an edit changes it).
+    async fn words_of(&self, m: &Stored) -> Option<contract::Body> {
         let mut bare = m.clone();
         // Only the words are compared: its files needn't be read.
         bare.attachments.clear();
-        let opened = self.open_all(vec![bare]).await.ok()?.pop()?;
-        opened.body.map(|b| b.text)
+        self.open_all(vec![bare]).await.ok()?.pop()?.body
     }
 
     /// Deletes `asked`'s message for `principal`: the reply, and what to

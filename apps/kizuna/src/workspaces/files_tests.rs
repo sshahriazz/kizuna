@@ -117,7 +117,10 @@ impl Team {
                 who,
                 &contract::SendMessage {
                     channel_id: self.general.clone(),
-                    body: Some(contract::Body { text: text.into() }),
+                    body: Some(contract::Body {
+                        text: text.into(),
+                        rich: None,
+                    }),
                     reply_to_id: Vec::new(),
                     attachment_ids: files.iter().map(|f| f.to_vec()).collect(),
                 },

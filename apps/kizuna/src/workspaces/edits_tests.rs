@@ -22,7 +22,10 @@ async fn edit(w: &Workspaces, who: Uuid, (channel, id): (&[u8], &[u8]), text: &s
         &contract::EditMessage {
             channel_id: channel.to_vec(),
             message_id: id.to_vec(),
-            body: Some(contract::Body { text: text.into() }),
+            body: Some(contract::Body {
+                text: text.into(),
+                rich: None,
+            }),
         },
     )
     .await
@@ -233,6 +236,7 @@ async fn deletes_leave_a_tombstone_and_take_what_it_caused() {
                 channel_id: g.to_vec(),
                 body: Some(contract::Body {
                     text: "nice".into(),
+                    rich: None,
                 }),
                 reply_to_id: sent.id.clone(),
                 attachment_ids: Vec::new(),
@@ -321,7 +325,10 @@ async fn deletes_leave_a_tombstone_and_take_what_it_caused() {
             t.bo,
             &contract::SendMessage {
                 channel_id: g.to_vec(),
-                body: Some(contract::Body { text: "?".into() }),
+                body: Some(contract::Body {
+                    text: "?".into(),
+                    rich: None
+                }),
                 reply_to_id: sent.id.clone(),
                 attachment_ids: Vec::new(),
             },
@@ -351,6 +358,7 @@ async fn deletes_leave_a_tombstone_and_take_what_it_caused() {
                 channel_id: dm.channel_id.clone(),
                 body: Some(contract::Body {
                     text: "psst".into(),
+                    rich: None,
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),

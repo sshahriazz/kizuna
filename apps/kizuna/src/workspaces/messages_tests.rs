@@ -53,7 +53,10 @@ async fn send(w: &Workspaces, who: Uuid, channel: Uuid, text: &str) -> Result<Po
         who,
         &contract::SendMessage {
             channel_id: bytes(channel),
-            body: Some(contract::Body { text: text.into() }),
+            body: Some(contract::Body {
+                text: text.into(),
+                rich: None,
+            }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
         },
@@ -390,7 +393,10 @@ async fn who_cannot_post_is_refused_and_nothing_is_written() {
             bo,
             &contract::SendMessage {
                 channel_id: vec![9; 3],
-                body: Some(contract::Body { text: "hi".into() }),
+                body: Some(contract::Body {
+                    text: "hi".into(),
+                    rich: None
+                }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
             },

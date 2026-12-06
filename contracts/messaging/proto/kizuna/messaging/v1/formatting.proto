@@ -1,0 +1,84 @@
+// Formatted bodies (slice 6.4; docs/01 §6.5): Kizuna markdown AST v1, the
+// composer's document as it is sent. Never HTML; the apps render the
+// nodes directly.
+//
+// Line-based, as the composer's document is: a body is a list of blocks,
+// one per line, each a paragraph, a list item (nested 0 to 2, three
+// levels), a quote line or a code line (consecutive code lines form one
+// code block). A block holds inlines: text runs with marks, and mentions.
+//
+// The server checks every body (`kizuna_contract_messaging::formatting`):
+// only these nodes; a list item's indent at most 2 and only on list items;
+// code lines hold plain text only; links http, https or mailto, at most
+// 2,048 characters; no line breaks, control or hidden characters inside a
+// run; at most 500 blocks and 2,000 inlines; the plain text at most
+// BODY_MAX characters. It then writes `Body.text` itself from the blocks
+// (each block's text, mentions as their tokens, lines joined by "\n"), so
+// search, notifications and mentions read the same words. A body that is
+// only plain paragraphs is stored without `rich`.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+message RichText {
+  repeated Block blocks = 1;
+}
+
+enum BlockKind {
+  BLOCK_KIND_UNSPECIFIED = 0;
+  BLOCK_KIND_PARAGRAPH = 1;
+  BLOCK_KIND_BULLET = 2;
+  BLOCK_KIND_ORDERED = 3;
+  BLOCK_KIND_QUOTE = 4;
+  BLOCK_KIND_CODE = 5;
+}
+
+message Block {
+  BlockKind kind = 1;
+  // List items only: 0 to 2.
+  uint32 indent = 2;
+  // Code lines only: the language for highlighting (may be empty; at most
+  // 32 characters of a-z, 0-9, "+", "#", "-", ".", "_").
+  string lang = 3;
+  repeated Inline inlines = 4;
+}
+
+message Inline {
+  oneof node {
+    Run run = 1;
+    MentionNode mention = 2;
+  }
+}
+
+// Text with its formatting.
+message Run {
+  // Not empty; no line breaks.
+  string text = 1;
+  bool bold = 2;
+  bool italic = 3;
+  bool strike = 4;
+  bool code = 5;
+  bool spoiler = 6;
+  // http, https or mailto; empty: not a link.
+  string link = 7;
+}
+
+enum MentionKind {
+  MENTION_KIND_UNSPECIFIED = 0;
+  // A person (`id`): `<@id>` in the text.
+  MENTION_KIND_USER = 1;
+  // A role (`id`): `<@&id>`.
+  MENTION_KIND_ROLE = 2;
+  // A channel link (`id`): `<#id>`; it pings nobody.
+  MENTION_KIND_CHANNEL = 3;
+  // `<!here>`.
+  MENTION_KIND_HERE = 4;
+  // `<!channel>`.
+  MENTION_KIND_EVERYONE = 5;
+}
+
+message MentionNode {
+  MentionKind kind = 1;
+  // A UUID as 16 bytes (user, role and channel; empty otherwise).
+  bytes id = 2;
+}

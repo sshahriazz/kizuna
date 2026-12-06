@@ -1335,7 +1335,8 @@ fn messages_are_read_from_the_wire() {
         messaging::SendMessage {
             channel_id: general.to_vec(),
             body: Some(messaging::Body {
-                text: "hello\nthere".into()
+                text: "hello\nthere".into(),
+                rich: None,
             }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
@@ -1395,7 +1396,10 @@ fn messages_are_read_from_the_wire() {
         seq: 42,
         author_id: ada.to_vec(),
         kind: messaging::MessageKind::Default.into(),
-        body: Some(messaging::Body { text: "hi".into() }),
+        body: Some(messaging::Body {
+            text: "hi".into(),
+            rich: None,
+        }),
         system: None,
         created_at_ms: 1_700,
         unreadable: false,
@@ -1523,7 +1527,10 @@ fn history_is_asked_for_and_read_from_the_wire() {
         seq: 7,
         author_id: ada.to_vec(),
         kind: messaging::MessageKind::Default.into(),
-        body: Some(messaging::Body { text: "hi".into() }),
+        body: Some(messaging::Body {
+            text: "hi".into(),
+            rich: None,
+        }),
         system: None,
         created_at_ms: 1_700,
         unreadable: false,

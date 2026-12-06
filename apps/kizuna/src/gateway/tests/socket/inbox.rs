@@ -30,7 +30,10 @@ async fn the_inbox_lists_a_mention_and_read_on_one_device_tells_the_other() {
             messaging::SEND_MESSAGE,
             messaging::SendMessage {
                 channel_id: general.clone(),
-                body: Some(messaging::Body { text: text.clone() }),
+                body: Some(messaging::Body {
+                    text: text.clone(),
+                    rich: None,
+                }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
             }

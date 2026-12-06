@@ -29,6 +29,8 @@ syntax = "proto3";
 
 package kizuna.messaging.v1;
 
+import "kizuna/messaging/v1/formatting.proto";
+
 enum MessageKind {
   MESSAGE_KIND_UNSPECIFIED = 0;
   // Written by a person (or, later, an agent).
@@ -41,12 +43,16 @@ enum MessageKind {
   // Thread starters (9.3) come later.
 }
 
-// What a person wrote. 6.1: plain text; the formatted body (the markdown
-// AST) arrives with the composer in 6.4 as another field. Mentions are
-// tokens in the text (7.4: `<@id>`, `<@&id>`, `<!here>`, `<!channel>`).
+// What a person wrote: plain text, or (6.4) a formatted body whose plain
+// text the server writes. Mentions are tokens in the text (7.4: `<@id>`,
+// `<@&id>`, `<!here>`, `<!channel>`), mention nodes in the formatted body.
 message Body {
-  // 1 to 8,000 characters, kept trimmed of surrounding whitespace.
+  // 1 to 8,000 characters, kept trimmed of surrounding whitespace. With
+  // `rich`, ignored when sent: the server writes it from the blocks.
   string text = 1;
+  // The formatted body (formatting.proto; Kizuna markdown AST v1); unset
+  // for plain text.
+  RichText rich = 2;
 }
 
 // What a system message says happened.

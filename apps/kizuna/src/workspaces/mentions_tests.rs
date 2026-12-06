@@ -21,7 +21,10 @@ async fn say(w: &Workspaces, who: Uuid, channel: Uuid, text: &str) -> Result<Pos
         who,
         &contract::SendMessage {
             channel_id: bytes(channel),
-            body: Some(contract::Body { text: text.into() }),
+            body: Some(contract::Body {
+                text: text.into(),
+                rich: None,
+            }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
         },

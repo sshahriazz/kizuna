@@ -49,7 +49,10 @@ async fn events_keep_coming_while_a_command_waits() {
             messaging::SEND_MESSAGE,
             messaging::SendMessage {
                 channel_id: channel,
-                body: Some(messaging::Body { text: text.into() }),
+                body: Some(messaging::Body {
+                    text: text.into(),
+                    rich: None,
+                }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
             }
@@ -213,6 +216,7 @@ async fn a_command_sent_again_with_its_key_runs_once() {
         channel_id: general.clone(),
         body: Some(messaging::Body {
             text: "hello".into(),
+            rich: None,
         }),
         reply_to_id: Vec::new(),
         attachment_ids: Vec::new(),
@@ -257,6 +261,7 @@ async fn a_command_sent_again_with_its_key_runs_once() {
         channel_id: general.clone(),
         body: Some(messaging::Body {
             text: "hello?".into(),
+            rich: None,
         }),
         reply_to_id: Vec::new(),
         attachment_ids: Vec::new(),

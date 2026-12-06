@@ -305,18 +305,16 @@ impl Workspaces {
         }
         let channel =
             Uuid::from_slice(&asked.channel_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
-        let raw = asked.body.as_ref().map_or("", |b| b.text.as_str());
         let attachments = super::files::ids(
             &asked.attachment_ids,
             media::ATTACHMENTS_MAX,
             media::TOO_MANY_ATTACHMENTS,
         )?;
-        // With files, the words may be left out.
-        let text = if attachments.is_empty() || !raw.trim().is_empty() {
-            contract::body(raw).map_err(|why| Error::Invalid(why.into()))?
-        } else {
-            String::new()
-        };
+        // Checked, its plain text written from its blocks if formatted
+        // (6.4); with files, the words may be left out.
+        let body = contract::formatting::checked(asked.body.as_ref(), !attachments.is_empty())
+            .map_err(|why| Error::Invalid(why.into()))?;
+        let text = body.text.clone();
         let reply_to = reply_to(&asked.reply_to_id)?;
         // Counted before anything is read: too many is refused alike.
         contract::mentions(&text).map_err(|why| Error::Invalid(why.into()))?;
@@ -376,7 +374,7 @@ impl Workspaces {
             (ws, channel, id),
             principal,
             Content::Body {
-                body: contract::Body { text },
+                body,
                 reply_to,
                 mentions,
                 attachments: attachments.clone(),
@@ -530,3 +528,7 @@ pub(super) fn published(w: Written) -> Posted {
 #[cfg(test)]
 #[path = "replies_tests.rs"]
 mod replies_tests;
+
+#[cfg(test)]
+#[path = "rich_tests.rs"]
+mod rich_tests;

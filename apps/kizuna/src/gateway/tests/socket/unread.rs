@@ -47,6 +47,7 @@ async fn a_mention_reaches_every_session_and_read_on_one_clears_the_others() {
                 channel_id: general.clone(),
                 body: Some(messaging::Body {
                     text: format!("{} look", user_token(ada_id.as_bytes())),
+                    rich: None,
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),

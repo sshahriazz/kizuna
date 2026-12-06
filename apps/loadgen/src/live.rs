@@ -211,7 +211,7 @@ impl<'a> Live<'a> {
         }
         let payload = messaging::SendMessage {
             channel_id: id.as_bytes().to_vec(),
-            body: Some(messaging::Body { text }),
+            body: Some(messaging::Body { text, rich: None }),
             reply_to_id,
             attachment_ids: Vec::new(),
         }

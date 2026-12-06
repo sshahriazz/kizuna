@@ -14,16 +14,18 @@ mod generated {
 }
 
 pub use generated::{
-    AddReaction, Attachment, Body, ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHeadAdvanced,
-    DeleteMessage, Deleted, EditMessage, Edited, FetchChannelDeltas, FetchHistory, FetchReactions,
-    FetchRevisions, History, Joined, Latest, Message as ChatMessage, MessageDeleted, MessageEdited,
-    MessageKind, MessagePosted, MessageSent, Reacted, ReactionChanged, ReactionCount, Reactors,
-    RemoveReaction, Revision, Revisions, SendMessage, SubscribeChannels, Subscribed, SystemEvent,
-    fetch_history, system_event,
+    AddReaction, Attachment, Block, BlockKind, Body, ChannelCursor, ChannelDelta, ChannelDeltas,
+    ChannelHeadAdvanced, DeleteMessage, Deleted, EditMessage, Edited, FetchChannelDeltas,
+    FetchHistory, FetchReactions, FetchRevisions, History, Inline, Joined, Latest, MentionKind,
+    MentionNode, Message as ChatMessage, MessageDeleted, MessageEdited, MessageKind, MessagePosted,
+    MessageSent, Reacted, ReactionChanged, ReactionCount, Reactors, RemoveReaction, Revision,
+    Revisions, RichText, Run, SendMessage, SubscribeChannels, Subscribed, SystemEvent,
+    fetch_history, inline, system_event,
 };
 pub use prost::Message;
 
 pub mod edits;
+pub mod formatting;
 pub mod mentions;
 pub mod reactions;
 pub use mentions::{Asked, MENTIONS_MAX, TOO_MANY_MENTIONS, mentions};
@@ -204,7 +206,10 @@ mod tests {
     fn payloads_round_trip() {
         let sent = SendMessage {
             channel_id: vec![7; 16],
-            body: Some(Body { text: "hi".into() }),
+            body: Some(Body {
+                text: "hi".into(),
+                rich: None,
+            }),
             reply_to_id: vec![9; 16],
             attachment_ids: vec![vec![3; 16]],
         };

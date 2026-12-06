@@ -47,6 +47,7 @@ async fn a_dm_reaches_the_other_person_who_finds_it_in_their_list() {
                 channel_id: dm.channel_id.clone(),
                 body: Some(messaging::Body {
                     text: "hi bo".into(),
+                    rich: None,
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),

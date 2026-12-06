@@ -30,7 +30,10 @@ async fn say(
         who,
         &contract::SendMessage {
             channel_id: bytes(channel),
-            body: Some(contract::Body { text: text.into() }),
+            body: Some(contract::Body {
+                text: text.into(),
+                rich: None,
+            }),
             reply_to_id: reply_to,
             attachment_ids: Vec::new(),
         },
