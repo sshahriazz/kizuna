@@ -128,7 +128,8 @@ async fn files_move_one_way_and_attach_only_when_ready_and_theirs() {
 
 /// Cancelling is the uploader's, for an unsent file; the sweep takes the
 /// unsent (marking them before their bytes go), never a sent one, and
-/// tries a deleted file's bytes again until they're forgotten.
+/// tries a deleted file's bytes again until they're forgotten. A sent
+/// file discarded with its message (7.1) is swept at once.
 #[tokio::test]
 async fn cancel_and_the_sweep_take_only_unsent_files() {
     let Some(db) = TestDb::new().await else {
@@ -156,8 +157,16 @@ async fn cancel_and_the_sweep_take_only_unsent_files() {
     assert_eq!(a.cancel(kept.id, ada).await.unwrap(), None, "once");
     assert_eq!(attach(&db, &[kept.id], ada, general).await, 0);
 
-    // Nothing is a day old yet.
-    assert!(a.sweep(86_400, 100).await.unwrap().is_empty());
+    // Nothing is a day old yet; the cancelled file's bytes are still to
+    // go, at any age.
+    let early: Vec<Uuid> = a
+        .sweep(86_400, 100)
+        .await
+        .unwrap()
+        .iter()
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(early, [kept.id]);
     // As if it were: the unsent, and the cancelled one whose bytes remain.
     let mut swept = a.sweep(-1, 100).await.unwrap();
     swept.sort_by_key(|s| s.id);
@@ -179,6 +188,23 @@ async fn cancel_and_the_sweep_take_only_unsent_files() {
     let again = a.sweep(-1, 100).await.unwrap();
     assert!(again.is_empty(), "{again:?}");
     assert_eq!(a.get(&[sent.id]).await.unwrap()[0].state, State::Ready);
+
+    // Its message deleted: discarded in that transaction, then swept.
+    let mut tx = db.pool.begin().await.unwrap();
+    let dropped = Attachments::discard_in(&mut tx, &[sent.id, kept.id])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(dropped.len(), 1, "the cancelled one was deleted already");
+    assert_eq!(dropped[0].object_key.as_deref(), Some("files/s"));
+    let swept: Vec<Uuid> = a
+        .sweep(86_400, 100)
+        .await
+        .unwrap()
+        .iter()
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(swept, [sent.id]);
     db.drop().await;
 }
 

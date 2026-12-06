@@ -583,12 +583,12 @@ notes = "Quick reactions (8) + More emoji…; Reply (7.2); Reply in thread (9.3)
 [[item]]
 key = "Message list › edited marker"
 slice = "7.1"
-reads = ["Message"]
+reads = ["Message", "MessageRevision"]
 sends = []
-queries = []
+queries = ["messaging.fetch_revisions"]
 endpoints = []
 status = "mock"
-notes = "'(edited)'. 7.1 also promises an edit-history popover the mock lacks."
+notes = "'(edited)'. 7.1 also promises an edit-history popover the mock lacks; fetch_revisions serves it."
 
 [[item]]
 key = "Message list › deleted tombstone"

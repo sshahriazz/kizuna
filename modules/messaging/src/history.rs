@@ -168,6 +168,8 @@ impl Messaging {
                       body_nonce, body_format, mention_user_ids, mention_role_ids,
                       mention_everyone, mention_here, attachment_ids,
                       (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!",
+                      (extract(epoch FROM edited_at) * 1000)::bigint AS "edited_ms?",
+                      deleted_at IS NOT NULL AS "deleted!",
                       messaging.reaction_emojis(reaction_summary) AS "reaction_emojis!",
                       messaging.reaction_counts(reaction_summary) AS "reaction_counts!"
                FROM messaging.messages
@@ -198,6 +200,8 @@ impl Messaging {
                       body_nonce, body_format, mention_user_ids, mention_role_ids,
                       mention_everyone, mention_here, attachment_ids,
                       (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!",
+                      (extract(epoch FROM edited_at) * 1000)::bigint AS "edited_ms?",
+                      deleted_at IS NOT NULL AS "deleted!",
                       messaging.reaction_emojis(reaction_summary) AS "reaction_emojis!",
                       messaging.reaction_counts(reaction_summary) AS "reaction_counts!"
                FROM messaging.messages
@@ -237,6 +241,8 @@ impl Messaging {
                       m.mention_here AS "mention_here!",
                       m.attachment_ids AS "attachment_ids!",
                       (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms!",
+                      (extract(epoch FROM m.edited_at) * 1000)::bigint AS "edited_ms?",
+                      m.deleted_at IS NOT NULL AS "deleted!",
                       messaging.reaction_emojis(m.reaction_summary) AS "reaction_emojis!",
                       messaging.reaction_counts(m.reaction_summary) AS "reaction_counts!"
                FROM unnest($1::uuid[], $2::uuid[]) AS w(channel_id, id)

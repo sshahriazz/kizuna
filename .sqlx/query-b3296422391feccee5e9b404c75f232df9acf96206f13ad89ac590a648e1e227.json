@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE readstate.read_states r\n               SET mention_count = r.mention_count - 1, updated_at = now()\n               WHERE r.principal_id = ANY($1) AND r.channel_id = $2\n                 AND r.mention_count > 0\n                 AND (r.last_read_seq IS NULL OR r.last_read_seq < $3)\n               RETURNING principal_id, channel_id, workspace_id, last_read_seq,\n                         last_read_message_id, mention_count, last_mention_seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_read_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "last_read_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_read_message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "last_read_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "mention_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "mention_count"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_mention_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "readstate.read_states",
+            "name": "last_mention_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "b3296422391feccee5e9b404c75f232df9acf96206f13ad89ac590a648e1e227"
+}

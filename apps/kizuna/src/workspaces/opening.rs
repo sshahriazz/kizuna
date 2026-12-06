@@ -12,6 +12,9 @@
 //!   in its place. So does one that fails to open or decode, which also
 //!   means the row was altered or is broken: that is logged as an error,
 //!   and the rest is unaffected.
+//! - **Tombstones** (7.1): a deleted message keeps its place (id, seq,
+//!   author, kind, reply_to) with `deleted` set and nothing to open; an
+//!   edited one carries `edited_at_ms`.
 //! - **Files** (11.1): a page's files are read in one query and their
 //!   names opened in the same key load ([`super::files::shown`]).
 //! - **Quotes** ([`Workspaces::open_with_quoted`]): the originals a page's
@@ -43,8 +46,14 @@ fn opened(m: Stored, key: Option<&DataKey>) -> contract::ChatMessage {
         kind: kind.into(),
         created_at_ms: m.created_at_ms,
         reply_to_id: m.reply_to.map(bytes).unwrap_or_default(),
+        edited_at_ms: m.edited_at_ms.unwrap_or(0),
         ..contract::ChatMessage::default()
     };
+    if m.deleted {
+        // A tombstone (7.1): its place, nothing of what it said.
+        out.deleted = true;
+        return out;
+    }
     super::mentions::set(&mut out, &m.mentions);
     // Their counts (7.3); whose they are is the reader's (`mark_mine`).
     out.reactions = m
@@ -134,7 +143,12 @@ impl Workspaces {
         } else {
             self.media.get(&file_ids).await.map_err(unavailable)?
         };
-        let mut ids: Vec<Uuid> = stored.iter().map(|m| m.key_id).collect();
+        // A tombstone has nothing to open.
+        let mut ids: Vec<Uuid> = stored
+            .iter()
+            .filter(|m| !m.deleted)
+            .map(|m| m.key_id)
+            .collect();
         ids.extend(files.iter().map(|f| f.key_id));
         ids.sort_unstable();
         ids.dedup();
@@ -206,6 +220,8 @@ mod tests {
             body_nonce: Vec::new(),
             body_format: BODY_FORMAT_PROTO,
             created_at_ms: 0,
+            edited_at_ms: None,
+            deleted: false,
             reactions: Vec::new(),
         }
     }
@@ -225,6 +241,19 @@ mod tests {
         expected.sort_unstable();
         assert_eq!(missing_quotes(&page), expected);
         assert!(missing_quotes(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_tombstone_opens_without_a_key_and_says_nothing() {
+        let (c, id, to) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let mut m = stored(c, id, Some(to));
+        m.deleted = true;
+        m.edited_at_ms = Some(7);
+        m.reactions = vec![("👍".into(), 1)];
+        let out = opened(m, None);
+        assert!(out.deleted && !out.unreadable);
+        assert!(out.body.is_none() && out.reactions.is_empty());
+        assert_eq!((out.reply_to_id, out.edited_at_ms), (bytes(to), 7));
     }
 
     #[test]

@@ -54,7 +54,7 @@ impl Messaging {
             r#"SELECT author_id, reaction_summary ? $3 AS "has!",
                       (SELECT count(*) FROM jsonb_object_keys(reaction_summary)) AS "kinds!"
                FROM messaging.messages
-               WHERE channel_id = $1 AND id = $2
+               WHERE channel_id = $1 AND id = $2 AND deleted_at IS NULL
                FOR UPDATE"#,
             r.channel,
             r.message,

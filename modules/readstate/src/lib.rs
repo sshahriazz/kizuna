@@ -243,6 +243,56 @@ impl ReadStates {
     }
 }
 
+impl ReadStates {
+    /// In the deleting transaction (`conn`, 7.1): message `seq` of
+    /// `channel`, counted for each of `people`, was deleted; each count
+    /// goes down by one if they haven't read past it (never below zero).
+    /// Returns the states that changed.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn uncount_mentions(
+        conn: &mut PgConnection,
+        people: &[Uuid],
+        channel: Uuid,
+        seq: i64,
+    ) -> Result<Vec<(Uuid, ReadState)>, Error> {
+        if people.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            r#"UPDATE readstate.read_states r
+               SET mention_count = r.mention_count - 1, updated_at = now()
+               WHERE r.principal_id = ANY($1) AND r.channel_id = $2
+                 AND r.mention_count > 0
+                 AND (r.last_read_seq IS NULL OR r.last_read_seq < $3)
+               RETURNING principal_id, channel_id, workspace_id, last_read_seq,
+                         last_read_message_id, mention_count, last_mention_seq"#,
+            people,
+            channel,
+            seq
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                (
+                    r.principal_id,
+                    ReadState {
+                        channel_id: r.channel_id,
+                        workspace_id: r.workspace_id,
+                        last_read_seq: r.last_read_seq,
+                        last_read_message_id: r.last_read_message_id,
+                        mention_count: r.mention_count,
+                        last_mention_seq: r.last_mention_seq,
+                    },
+                )
+            })
+            .collect())
+    }
+}
+
 /// The table recording which of this module's migrations ran.
 pub const MIGRATIONS_TABLE: &str = "readstate._sqlx_migrations";
 

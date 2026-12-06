@@ -694,14 +694,15 @@ CREATE TABLE messaging.channel_events (
 CREATE TABLE messaging.message_revisions (     -- edit history (retained per policy); not partitioned
   channel_id  uuid   NOT NULL,
   message_id  uuid   NOT NULL,
-  revision    integer NOT NULL,
+  revision    integer NOT NULL CHECK (revision >= 1),   -- 1: the words as first sent
   editor_id   uuid   NOT NULL,
-  key_id      uuid   NOT NULL,
+  key_id      uuid   NOT NULL,                         -- the key it was sealed with (the message's AAD)
   body_ct     bytea  NOT NULL,
-  body_nonce  bytea  NOT NULL,
-  created_at  timestamptz NOT NULL DEFAULT now(),
+  body_nonce  bytea  NOT NULL CHECK (octet_length(body_nonce) = 12),
+  created_at  timestamptz NOT NULL DEFAULT now(),      -- when these words were replaced
   PRIMARY KEY (channel_id, message_id, revision)
 );
+-- Built in slice 7.1 (modules/messaging/migrations/0005_revisions.sql).
 
 CREATE TABLE messaging.reactions (             -- not partitioned
   channel_id    uuid   NOT NULL,
@@ -836,6 +837,11 @@ SELECT channel_id, id, $6, $7, key_id, body_ct, body_nonce FROM prev;
 ```
 
 **Delete** sets `deleted_at`, empties `body_ct`, **deletes the message's `message_revisions` rows** (old bodies must not outlive the delete), decrements `message_count` and bumps `last_seq` (not `last_message_seq`), all in one transaction. *(Phase 14 decides how deletes behave under a legal hold.)*
+
+*Built in 7.1* (`modules/messaging/src/edits.rs`; the app's side in `apps/kizuna/src/workspaces/edits.rs`):
+
+- **Edit.** The message row is locked first in its own statement (`SELECT … FOR UPDATE`), so concurrent edits of one message take turns and the next statement's snapshot sees every revision committed before it; `revision` is then `max + 1`, numbered without gaps. One statement (as above, with the new mentions and `RETURNING old`) moves the replaced body to `message_revisions` sealed as it was, writes the new body, bumps the head (and `last_broad_mention_seq` to the message's seq if the new words mention `@channel` or a role, so on-read counting stays exact) and logs a `channel_events` row of kind 3. The new body is sealed with the author's key as it is now under the message's own AAD (author and kind never change), and a revision opens with its own `key_id` under the same AAD. Only the author edits, with `post`; an edit tells nobody new and takes nothing back (no notification, count or alert).
+- **Delete.** One statement: `deleted_at = now()`, `body_ct = ''`, the mention columns, `attachment_ids` and `reaction_summary` emptied (so on-read mention counting and the partial index skip it), its `message_revisions` and `reactions` rows deleted, `message_count - 1` and `last_seq + 1` on the head, a `channel_events` row of kind 4. In the same transaction the app marks its files `deleted` (`media.attachments`; bytes deleted after the commit, else by `media.sweep`, which now also takes deleted files whose bytes remain at any age, §5.7), deletes the `readstate.notifications` about it (index on `message_id`) and takes back the `mention_count` it added for those who hadn't read past it: the people its mention and reply notifications were for, or every other participant of a DM. The row stays as a tombstone, so replies' quotes and history keep their places; a deleted message can't be edited, reacted to or replied to. Own messages need `see`; others' `manage_messages` in a workspace channel (never in a DM).
 
 **Thread summaries are read, not written** (review finding 18). The root message stores only `thread_id`. The reply count and last reply come from the thread's own head: `SELECT channel_id, message_count, last_message_id FROM messaging.channel_heads WHERE channel_id = ANY($thread_ids)`, one PK lookup per history page. A reply therefore writes only to the thread's channel, and nothing has to keep the parent's message in step. Clients learn of new replies from the thread's own events and from resync, which compares thread heads like any other channel heads (ADR 035).
 
@@ -982,7 +988,7 @@ CREATE TABLE media.unfurls (                    -- shared link-preview cache
 2. The client POSTs the bytes to `/v1/media/uploads/{id}` with the token. The token is claimed once (any node can take it: it's on the row). At most a few uploads stream at once per node (more are `busy`). As the bytes stream, they are cut into **64 KiB chunks**; the first chunk's magic bytes give the real type (**programs refused**: PE, ELF, Mach-O, `#!` scripts, WebAssembly), every chunk is hashed (SHA-256), shown to the **scanner port** (no-op until a ClamAV adapter), and **sealed with the uploader's DEK** (AES-256-GCM; AAD = tag ‖ attachment ‖ key ‖ chunk index ‖ last flag, so chunks can't be swapped, reordered, moved or cut off), stored as `nonce ‖ ciphertext+tag`. Up to 5 MiB goes up in one PUT, more as a multipart upload (5 MiB parts, two in flight). More or fewer bytes than begun with, or any failure, stores nothing and marks it `failed`. Clean: `ready`; infected: `quarantined` (kept, never served).
 3. The send transaction puts the sender's own `ready` files of that channel on the message (`message_id`; `messaging.messages.attachment_ids` keeps their order), all or nothing (§5.5).
 4. `media.authorize_downloads` grants a token (10 min) for the files the person may see now: sent ones in a channel they can see, and their own unsent ones. `GET /v1/media/files/{id}?token=` streams the frames from the bucket and opens each in place; a frame that doesn't open ends the stream. Only image, video and audio types the app shows are served inline; everything else is `application/octet-stream` as an attachment, always with `nosniff`, a sandboxing CSP and `no-store`.
-5. **Sweep** (`media.sweep`, hourly, every node, `SKIP LOCKED`): files unsent a day after they were begun are marked `deleted` first (so a send can't take one mid-sweep), then their bytes go; a deleted row keeps its `object_key` until the delete succeeds, so a failed one is retried. Expired grants go too. Cancel (`media.cancel_upload`, the uploader's unsent file) does the same at once.
+5. **Sweep** (`media.sweep`, hourly, every node, `SKIP LOCKED`): files unsent a day after they were begun are marked `deleted` first (so a send can't take one mid-sweep), then their bytes go; a deleted row keeps its `object_key` until the delete succeeds, so a failed one is retried. Expired grants go too. Cancel (`media.cancel_upload`, the uploader's unsent file) does the same at once, and so does deleting a message (7.1) for its files, marked `deleted` in the delete's transaction (`attachments_unswept` index); the sweep also takes any deleted file whose bytes remain, at any age.
 
 Because no file ever sits at rest in plaintext, crypto-shredding covers files too.
 

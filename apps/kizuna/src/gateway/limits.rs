@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 20] = [
+pub const CLASSES: [(&str, Class); 21] = [
     (
         "gateway.ping",
         Class {
@@ -117,8 +117,18 @@ pub const CLASSES: [(&str, Class); 20] = [
             burst: 10,
         },
     ),
+    // Edit and delete (slice 7.1) share one bucket: each is one
+    // transaction on the message's row and a seq.
     (
         "messaging.edit",
+        Class {
+            name: "edit",
+            per_second: 2,
+            burst: 5,
+        },
+    ),
+    (
+        "messaging.delete",
         Class {
             name: "edit",
             per_second: 2,
@@ -381,6 +391,9 @@ mod tests {
         assert_eq!(class_of("messaging.add_reaction").name, "react");
         assert_eq!(class_of("messaging.remove_reaction").name, "react");
         assert_eq!(class_of("messaging.fetch_reactions").name, "other");
+        assert_eq!(class_of("messaging.edit_message").name, "edit");
+        assert_eq!(class_of("messaging.delete_message").name, "edit");
+        assert_eq!(class_of("messaging.fetch_revisions").name, "other");
         assert_eq!(class_of("directory.fetch_members").name, "members");
         assert_eq!(class_of("readstate.mark_read").name, "readstate");
         assert_eq!(class_of("directory.fetch_invites").name, "directory");

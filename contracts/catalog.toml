@@ -344,7 +344,7 @@ context = "messaging"
 store = "MessageStore"
 slice = "6.1"
 fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "mention_here", "urgent", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
-notes = "urgent (13.3): the author marks a mention urgent so it passes DND when allowed. Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4, built: mention_* are those the server kept from the body's tokens, see send_message), pinned (7.5), thread_id (9.3), attachment_ids (11.1), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
+notes = "urgent (13.3): the author marks a mention urgent so it passes DND when allowed. Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4, built: mention_* are those the server kept from the body's tokens, see send_message), pinned (7.5), thread_id (9.3), attachment_ids (11.1), edited_at and deleted_at (7.1, built: Message.edited_at_ms, and deleted for a tombstone that keeps its place without body, mentions, reactions or files), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
 
 [[entity]]
 name = "Reaction"
@@ -353,6 +353,14 @@ store = "MessageStore"
 slice = "7.3"
 fields = ["channel_id", "message_id", "emoji", "principal_id"]
 notes = "Who reacted (the tooltip); counts live in Message.reaction_summary. Built 7.3: on the wire as Message.reactions (ReactionCount: emoji, count, me), in the order the emoji first came; 'me' set for the reader in history and deltas (false in events: the app knows its own)."
+
+[[entity]]
+name = "MessageRevision"
+context = "messaging"
+store = "MessageStore"
+slice = "7.1"
+fields = ["channel_id", "message_id", "revision", "editor_id", "body", "replaced_at"]
+notes = "Built 7.1: a message's replaced words, sealed as they were (their own key, the message's AAD), numbered 1 (as first sent), 2, … without gaps; deleted with the message. Kept as long as the message until retention policies (14.x) say otherwise."
 
 [[entity]]
 name = "Draft"
@@ -1104,9 +1112,10 @@ notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7).
 name = "messaging.edit_message"
 context = "messaging"
 slice = "7.1"
-changes = ["Message"]
+changes = ["Message", "MessageRevision"]
 emits = ["messaging.message_edited"]
 idempotent = true
+notes = "Built 7.1 (contracts/messaging edits.proto): its author's, with post in the channel still; never a system message (else CANNOT_EDIT, the same for no channel); a deleted or missing message is NOT_FOUND NO_SUCH_MESSAGE. The body follows the send rules, empty only for a message with files. Mentions are taken from the new words as on send and replace the old ones, but an edit tells nobody new (no inbox item, count or alert) and takes nothing back. The same words again: Edited {changed false}, no seq, no event. One transaction, the message row locked first: the replaced body moves to message_revisions sealed as it was (numbered 1, 2, … without gaps), the new one is sealed with the author's key under the message's AAD, and the edit takes the channel's next seq and a channel_events row (kind 3); never unread. Edited {changed, seq, edited_at_ms}."
 
 [[command]]
 name = "messaging.delete_message"
@@ -1115,7 +1124,8 @@ slice = "7.1"
 changes = ["Message"]
 emits = ["messaging.message_deleted"]
 idempotent = true
-notes = "Own messages (7.1); others' with permission and an optional reason, kept in the audit entry (10.4)."
+notes = "Built 7.1: your own (with see), or anyone's in a workspace channel with manage_messages; in a DM only your own (else CANNOT_DELETE, the same for no channel); a missing message is NOT_FOUND. One transaction: the message emptied to a tombstone (body, mentions, reactions, files; the row stays, so replies' quotes resolve to it), its revisions and reactions deleted, its files marked deleted (bytes deleted after the commit, else by media.sweep), the inbox items about it removed, and the mention counts it added taken back for those who hadn't read it; the channel's next seq and a channel_events row (kind 4); message_count goes down, never unread. Again: Deleted {changed false}. Later: an optional reason kept in the audit entry for others' messages (10.4)."
+
 
 [[command]]
 name = "messaging.review_held_message"
@@ -1656,12 +1666,14 @@ name = "messaging.message_edited"
 context = "messaging"
 slice = "7.1"
 updates = "Message"
+notes = "Built 7.1: MessageEdited {the message as it is now: body, mentions, edited_at_ms, files, reactions with me false}, with the channel's seq, to the channel's subscribers who may see it now (the editor's own connections included); no head."
 
 [[event]]
 name = "messaging.message_deleted"
 context = "messaging"
 slice = "7.1"
 updates = "Message"
+notes = "Built 7.1: MessageDeleted {channel, message}, with the channel's seq, to the channel's subscribers who may see it now; no head. Those whose inbox items it removed hear readstate.notification_updated (removed_ids, counts), and those whose mention count went down readstate.read_state_updated."
 
 [[event]]
 name = "messaging.held_message_updated"
@@ -1996,6 +2008,14 @@ slice = "7.3"
 returns = ["Reaction"]
 paging = "per message and emoji, first N"
 notes = "Built 7.3: Reactors {principal_ids, more} in id order, after_principal_id as the cursor, 25 by default and at most 100; for those who see the channel (else CANNOT_READ)."
+
+[[query]]
+name = "messaging.fetch_revisions"
+context = "messaging"
+slice = "7.1"
+returns = ["MessageRevision"]
+paging = "per message, newest first, before_revision"
+notes = "Built 7.1: the '(edited)' popover. Revisions {revisions newest first: revision, body, replaced_at_ms, unreadable; more}, 20 by default and at most 50, before_revision as the cursor; for those who see the channel (else CANNOT_READ); a deleted message has none (NOT_FOUND). Each opens with its own key under the message's AAD, in one key load."
 
 [[query]]
 name = "messaging.fetch_pins"

@@ -24,6 +24,8 @@ use super::metrics;
 
 #[path = "commands_dms.rs"]
 mod dms;
+#[path = "commands_edits.rs"]
+mod edits;
 #[path = "commands_media.rs"]
 mod files;
 #[path = "commands_people.rs"]
@@ -119,6 +121,9 @@ fn handler_name(command_type: &str) -> &'static str {
         messaging::reactions::ADD_REACTION => "ws.messaging.add_reaction",
         messaging::reactions::REMOVE_REACTION => "ws.messaging.remove_reaction",
         messaging::reactions::FETCH_REACTIONS => "ws.messaging.fetch_reactions",
+        messaging::edits::EDIT_MESSAGE => "ws.messaging.edit_message",
+        messaging::edits::DELETE_MESSAGE => "ws.messaging.delete_message",
+        messaging::edits::FETCH_REVISIONS => "ws.messaging.fetch_revisions",
         kizuna_contract_media::BEGIN_UPLOAD => "ws.media.begin_upload",
         kizuna_contract_media::CANCEL_UPLOAD => "ws.media.cancel_upload",
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => "ws.media.authorize_downloads",
@@ -167,6 +172,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         messaging::reactions::FETCH_REACTIONS => {
             reactions::fetch_reactions(command, commands).await
         }
+        messaging::edits::EDIT_MESSAGE => edits::edit_message(command, commands).await,
+        messaging::edits::DELETE_MESSAGE => edits::delete_message(command, commands).await,
+        messaging::edits::FETCH_REVISIONS => edits::fetch_revisions(command, commands).await,
         kizuna_contract_media::BEGIN_UPLOAD => files::begin_upload(command, commands).await,
         kizuna_contract_media::CANCEL_UPLOAD => files::cancel_upload(command, commands).await,
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => {

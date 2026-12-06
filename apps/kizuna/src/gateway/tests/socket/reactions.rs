@@ -3,33 +3,10 @@
 //! inbox is told (13.1); doing it twice is heard by nobody; someone
 //! outside is refused.
 
-use kizuna_contract_envelope::Event;
 use kizuna_contract_messaging::{self as messaging, Message as _, reactions as r};
 use kizuna_contract_readstate as readstate;
 
 use super::*;
-
-/// The next reply, and the events that came before it (the channel's
-/// events may overtake the reactor's reply).
-async fn reply_keeping_events(ws: &mut Client) -> (Reply, Vec<Event>) {
-    let mut events = Vec::new();
-    loop {
-        match next(ws).await {
-            Some(Body::Reply(r)) => return (r, events),
-            Some(Body::Event(e)) => events.push(e),
-            Some(Body::Heartbeat(_)) => {}
-            other => panic!("reply, got {other:?}"),
-        }
-    }
-}
-
-/// The next event of `kind`, from `early` (taken out) or past others.
-async fn next_of_or(ws: &mut Client, early: &mut Vec<Event>, kind: &str) -> Event {
-    if let Some(i) = early.iter().position(|e| e.r#type == kind) {
-        return early.remove(i);
-    }
-    next_of(ws, kind).await
-}
 
 #[tokio::test]
 async fn subscribers_hear_a_reaction_in_the_channels_order() {

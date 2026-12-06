@@ -24,6 +24,11 @@
 //!   `last_broad_mention_seq`, so they are counted on read, never written
 //!   per member (ADR 036).
 //!
+//! - **Edit and delete** (slice 7.1; [`edits`]): an edit keeps the
+//!   replaced words as a revision (sealed as they were); a delete leaves
+//!   a tombstone in the message's place and takes its revisions,
+//!   reactions, mentions and files with it.
+//!
 //! - **The event log** ([`events`], slice 2.4) records every change with
 //!   its seq for 7 days, and [`Messaging::deltas`] ([`deltas`]) answers a
 //!   reconnecting client's cursors from it in one round trip.
@@ -36,6 +41,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub mod deltas;
+pub mod edits;
 pub mod events;
 pub mod history;
 mod post;
@@ -43,6 +49,7 @@ pub mod reactions;
 pub mod unread;
 
 pub use deltas::{Cursor, Delta, Since};
+pub use edits::{Deleted, Edit, Edited, Revision};
 pub use events::EventKind;
 pub use history::{Anchor, Page};
 pub use reactions::{Reacted, Reaction};
@@ -67,6 +74,8 @@ pub enum Error {
     NoSuchMessage,
     /// A new emoji past the most a message may have (7.3).
     TooManyReactions,
+    /// Someone else's message, or a system message, to edit (7.1).
+    NotTheAuthor,
 }
 
 impl std::fmt::Display for Error {
@@ -76,6 +85,7 @@ impl std::fmt::Display for Error {
             Self::NoSuchReply => f.write_str("the message replied to isn't in the channel"),
             Self::NoSuchMessage => f.write_str("the message isn't in the channel"),
             Self::TooManyReactions => f.write_str("the message has as many reactions as it may"),
+            Self::NotTheAuthor => f.write_str("only its author edits a message"),
         }
     }
 }
@@ -270,6 +280,11 @@ pub struct Stored {
     pub body_format: i16,
     /// From the id (UUIDv7).
     pub created_at_ms: i64,
+    /// When it was last edited (7.1); `None`: never.
+    pub edited_at_ms: Option<i64>,
+    /// Deleted (7.1): a tombstone in its place, its body, mentions, files
+    /// and reactions gone.
+    pub deleted: bool,
     /// Its reactions (7.3): each emoji and how many, in the order they
     /// first came.
     pub reactions: Vec<(String, u32)>,
@@ -293,6 +308,8 @@ struct Row {
     mention_here: bool,
     attachment_ids: Vec<Uuid>,
     created_ms: i64,
+    edited_ms: Option<i64>,
+    deleted: bool,
     reaction_emojis: Vec<String>,
     reaction_counts: Vec<i32>,
 }
@@ -318,6 +335,8 @@ impl From<Row> for Stored {
             body_nonce: r.body_nonce,
             body_format: r.body_format,
             created_at_ms: r.created_ms,
+            edited_at_ms: r.edited_ms,
+            deleted: r.deleted,
             reactions: r
                 .reaction_emojis
                 .into_iter()

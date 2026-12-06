@@ -51,6 +51,7 @@ mod alerts;
 mod channels;
 mod deltas;
 mod dms;
+mod edits;
 mod files;
 mod history;
 mod inbox;
@@ -69,6 +70,7 @@ mod transfer;
 mod unread;
 
 pub use alerts::alert_of;
+pub use edits::{MessageChange, MessageChanged};
 pub use files::Files;
 pub use invites::Joined;
 #[cfg(test)]

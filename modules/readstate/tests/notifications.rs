@@ -160,6 +160,47 @@ async fn the_inbox_tells_once_lists_counts_and_reads() {
 
 /// Monthly partitions are made ahead, so nothing lands in the default
 /// partition; old months go; upkeep is idempotent.
+/// A deleted message (7.1) takes every notification about it, whoever
+/// had it, and nothing else.
+#[tokio::test]
+async fn a_deleted_message_takes_its_notifications() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let (ada, bo, cy) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let (general, msg, other) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    notify(
+        &db.pool,
+        &[
+            new(bo, Kind::Mention, general, msg, ada),
+            new(cy, Kind::Reply, general, msg, ada),
+            new(bo, Kind::Mention, general, other, ada),
+        ],
+    )
+    .await;
+    react(&db.pool, &new(ada, Kind::Reaction, general, msg, bo), true).await;
+    let mut tx = db.pool.begin().await.expect("begin");
+    let mut gone = ReadStates::unnotify_message_in(&mut tx, msg)
+        .await
+        .expect("untold");
+    tx.commit().await.expect("commit");
+    gone.sort_by_key(|(p, _, _)| *p);
+    let mut want = vec![
+        (ada, Kind::Reaction),
+        (bo, Kind::Mention),
+        (cy, Kind::Reply),
+    ];
+    want.sort_by_key(|(p, _)| *p);
+    assert_eq!(
+        gone.iter().map(|(p, _, k)| (*p, *k)).collect::<Vec<_>>(),
+        want
+    );
+    let r = ReadStates::new(db.pool.clone());
+    let left = r.notifications(bo, None, None, 10).await.expect("listed");
+    assert_eq!(left.len(), 1, "the other message's stays");
+    db.drop().await;
+}
+
 #[tokio::test]
 async fn monthly_partitions_are_kept_up() {
     let Some(db) = TestDb::new().await else {

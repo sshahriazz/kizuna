@@ -7,7 +7,8 @@
 //!   what caused it committed, survives a restart, and is never written
 //!   twice. One per person and message for mentions and replies; a
 //!   reaction taken back takes its notification with it
-//!   ([`ReadStates::unnotify_reaction_in`]).
+//!   ([`ReadStates::unnotify_reaction_in`]), and a deleted message all of
+//!   its own ([`ReadStates::unnotify_message_in`], 7.1).
 //! - **The text isn't here:** a row points at its message, which stays
 //!   sealed; the app opens it for the reader.
 //! - **Who may see the channel** is the app's to check when it lists or
@@ -272,6 +273,28 @@ impl ReadStates {
         )
         .fetch_optional(&mut *conn)
         .await?)
+    }
+
+    /// Takes away every notification about `message` (it was deleted,
+    /// 7.1), in the caller's transaction: who had one, its id and kind.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn unnotify_message_in(
+        conn: &mut PgConnection,
+        message: Uuid,
+    ) -> Result<Vec<(Uuid, Uuid, Kind)>, Error> {
+        let rows = sqlx::query!(
+            "DELETE FROM readstate.notifications WHERE message_id = $1
+             RETURNING principal_id, id, kind",
+            message
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| Some((r.principal_id, r.id, Kind::from_db(r.kind)?)))
+            .collect())
     }
 
     /// `principal`'s notifications newest first, of `kind` (none: all),

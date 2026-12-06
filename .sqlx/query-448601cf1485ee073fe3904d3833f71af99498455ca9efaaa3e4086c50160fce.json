@@ -1,0 +1,69 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH prev AS (\n                 UPDATE messaging.messages m\n                 SET key_id = $3, body_ct = $4, body_nonce = $5,\n                     edited_at = now(), flags = m.flags | 1,\n                     mention_user_ids = $6, mention_role_ids = $7,\n                     mention_everyone = $8, mention_here = $9\n                 WHERE m.channel_id = $1 AND m.id = $2\n                 RETURNING old.key_id AS old_key, old.body_ct AS old_ct,\n                           old.body_nonce AS old_nonce, m.seq, m.edited_at\n               ), rev AS (\n                 INSERT INTO messaging.message_revisions\n                   (channel_id, message_id, revision, editor_id, key_id, body_ct, body_nonce)\n                 SELECT $1, $2,\n                        COALESCE((SELECT max(revision) FROM messaging.message_revisions\n                                  WHERE channel_id = $1 AND message_id = $2), 0) + 1,\n                        $10, prev.old_key, prev.old_ct, prev.old_nonce\n                 FROM prev\n                 RETURNING revision\n               ), head AS (\n                 UPDATE messaging.channel_heads h\n                 SET last_seq = h.last_seq + 1,\n                     last_broad_mention_seq =\n                       CASE WHEN $8 OR cardinality($7::uuid[]) > 0\n                            THEN GREATEST(h.last_broad_mention_seq, (SELECT seq FROM prev))\n                            ELSE h.last_broad_mention_seq END,\n                     updated_at = now()\n                 WHERE h.channel_id = $1 AND EXISTS (SELECT 1 FROM prev)\n                 RETURNING h.workspace_id, h.last_seq\n               ), logged AS (\n                 INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)\n                 SELECT $1, head.last_seq, $11, $2 FROM head\n               )\n               SELECT head.workspace_id, head.last_seq AS \"seq!\", rev.revision AS \"revision!\",\n                      (extract(epoch FROM prev.edited_at) * 1000)::bigint AS \"edited_ms!\"\n               FROM head, rev, prev",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "last_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revision!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.message_revisions",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "edited_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Bytea",
+        "UuidArray",
+        "UuidArray",
+        "Bool",
+        "Bool",
+        "Uuid",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "448601cf1485ee073fe3904d3833f71af99498455ca9efaaa3e4086c50160fce"
+}

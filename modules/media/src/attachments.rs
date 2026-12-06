@@ -327,25 +327,62 @@ impl Attachments {
         Ok(usize::try_from(done.rows_affected()).unwrap_or(usize::MAX))
     }
 
-    /// Sweeps up to `limit` files: unsent and begun more than `age_secs`
-    /// ago (now `deleted`, so no send can take them any more), and deleted
-    /// ones whose bytes are still to go (a delete that failed or was cut
-    /// off). The answer says where their bytes are; [`Self::forget`] them
+    /// In the transaction deleting their message (7.1): files `ids` are
+    /// `deleted` (no download is granted any more), with where their bytes
+    /// are, to delete them after the commit.
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn discard_in(
+        conn: &mut PgConnection,
+        ids: &[Uuid],
+    ) -> Result<Vec<Sweepable>, Error> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            "UPDATE media.attachments SET state = 'deleted', deleted_at = now()
+             WHERE id = ANY($1) AND state <> 'deleted'
+             RETURNING id, object_key",
+            ids,
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Sweepable {
+                id: r.id,
+                object_key: r.object_key,
+            })
+            .collect())
+    }
+
+    /// Sweeps up to `limit` files of each sort: unsent and begun more than
+    /// `age_secs` ago (now `deleted`, so no send can take them any more),
+    /// and deleted ones whose bytes are still to go (cancelled, their
+    /// message deleted (7.1), or a delete that failed or was cut off). The answer says where their bytes are; [`Self::forget`] them
     /// once gone.
     ///
     /// # Errors
     /// `Database` when Postgres fails.
     pub async fn sweep(&self, age_secs: i64, limit: i64) -> Result<Vec<Sweepable>, Error> {
         let rows = sqlx::query!(
-            "UPDATE media.attachments a
+            "WITH orphans AS (
+               SELECT id FROM media.attachments
+               WHERE message_id IS NULL
+                 AND created_at < now() - $1::bigint * interval '1 second'
+                 AND (state <> 'deleted' OR object_key IS NOT NULL)
+               ORDER BY created_at LIMIT $2
+               FOR UPDATE SKIP LOCKED
+             ), dropped AS (
+               SELECT id FROM media.attachments
+               WHERE state = 'deleted' AND object_key IS NOT NULL
+               ORDER BY deleted_at LIMIT $2
+               FOR UPDATE SKIP LOCKED
+             )
+             UPDATE media.attachments a
              SET state = 'deleted', deleted_at = coalesce(a.deleted_at, now())
-             FROM (SELECT id FROM media.attachments
-                   WHERE message_id IS NULL
-                     AND created_at < now() - $1::bigint * interval '1 second'
-                     AND (state <> 'deleted' OR object_key IS NOT NULL)
-                   ORDER BY created_at LIMIT $2
-                   FOR UPDATE SKIP LOCKED) due
-             WHERE a.id = due.id
+             WHERE a.id IN (SELECT id FROM orphans UNION SELECT id FROM dropped)
              RETURNING a.id, a.object_key",
             age_secs,
             limit,

@@ -23,6 +23,7 @@ use super::Files;
 /// A team with Ada (its owner) and Bo, files kept in memory.
 pub(in crate::workspaces) struct Team {
     pub world: World,
+    pub access: kizuna_module_access::Access,
     pub w: Workspaces,
     pub ada: Uuid,
     pub bo: Uuid,
@@ -56,6 +57,7 @@ impl Team {
         let general = made.default_channel.as_ref()?.id.clone();
         Some(Self {
             world,
+            access,
             w,
             ada,
             bo,

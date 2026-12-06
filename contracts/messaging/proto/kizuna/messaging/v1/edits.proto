@@ -1,0 +1,100 @@
+// Edit and delete (slice 7.1; docs/03-DATABASE-DESIGN.md §5.5, docs/02
+// §9.1): a message's words replaced, with the earlier words kept as its
+// revisions, or the message deleted, leaving a tombstone in its place.
+//
+// | Command.type               | Payload        | Reply ok  | Needs                                  |
+// |----------------------------|----------------|-----------|----------------------------------------|
+// | messaging.edit_message     | EditMessage    | Edited    | its author, with post in the channel   |
+// | messaging.delete_message   | DeleteMessage  | Deleted   | its author (see), or manage_messages   |
+// |                            |                |           | in a workspace channel                 |
+// | messaging.fetch_revisions  | FetchRevisions | Revisions | see the channel                        |
+//
+// | Event.type                | Payload        | Sent to                                     |
+// |---------------------------|----------------|---------------------------------------------|
+// | messaging.message_edited  | MessageEdited  | every session subscribed to the channel     |
+// | messaging.message_deleted | MessageDeleted | whose person can still see it, with its     |
+// |                           |                | channel_seq (the editor's own included)     |
+//
+// Each takes the channel's next seq (never making it unread) and is in the
+// event log, so resync brings it back (ChannelDelta.updated, as the message
+// is now). Editing to the same words, or deleting what is already deleted,
+// changes nothing (changed false). Ids are UUIDs as 16 bytes; times are
+// Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+import "kizuna/messaging/v1/messages.proto";
+
+// New words for one of your messages (not a system message). The body
+// follows the send rules (1 to BODY_MAX characters, trimmed); empty is
+// allowed only for a message with files. Mentions are taken from the new
+// words as on send and replace the old ones; an edit tells nobody new
+// (no inbox item, no count, no alert), and takes back nothing already
+// told.
+message EditMessage {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  Body body = 3;
+}
+
+message Edited {
+  // False: the words were already these; nothing happened.
+  bool changed = 1;
+  // The seq it took (0 when unchanged).
+  uint64 seq = 2;
+  int64 edited_at_ms = 3;
+}
+
+// Deletes a message: your own, or (in a workspace channel, with
+// manage_messages) anyone's. Its body, mentions, reactions, files and
+// revisions go; the inbox items it caused go too.
+message DeleteMessage {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+}
+
+message Deleted {
+  // False: it was already deleted; nothing happened.
+  bool changed = 1;
+  // The seq it took (0 when unchanged).
+  uint64 seq = 2;
+}
+
+// A message's words changed.
+message MessageEdited {
+  // The message as it is now (reactions' `me` false, as in events).
+  Message message = 1;
+}
+
+// A message was deleted: show its tombstone (or nothing) in its place.
+message MessageDeleted {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+}
+
+// A message's earlier words (the "(edited)" popover), newest first.
+message FetchRevisions {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  // The next page: revisions below this one (0: from the newest).
+  uint32 before_revision = 3;
+  // At most REVISIONS_PAGE_MAX; 0: REVISIONS_PAGE_DEFAULT.
+  uint32 limit = 4;
+}
+
+message Revision {
+  // 1: the words as first sent; each edit adds the next.
+  uint32 revision = 1;
+  Body body = 2;
+  // When these words were replaced by the next.
+  int64 replaced_at_ms = 3;
+  // Its key is gone, or it failed its check: kept in its place without
+  // the body.
+  bool unreadable = 4;
+}
+
+message Revisions {
+  repeated Revision revisions = 1;
+  bool more = 2;
+}

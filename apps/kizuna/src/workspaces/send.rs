@@ -168,7 +168,7 @@ impl Written {
 }
 
 /// A data-key failure as the sender sees it.
-fn key_error(e: kizuna_module_crypto::Error) -> Error {
+pub(super) fn key_error(e: kizuna_module_crypto::Error) -> Error {
     match e {
         kizuna_module_crypto::Error::Kek(why) => Error::Down(CANT_SEND_NOW, why),
         other => unavailable(other),

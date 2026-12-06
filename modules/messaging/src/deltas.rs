@@ -32,8 +32,8 @@ pub struct Cursor {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Since {
     /// Every change after the cursor: the new messages in seq order, and
-    /// older ones whose reactions changed (7.3), each once, as they are
-    /// now.
+    /// older ones whose reactions changed (7.3), edited or deleted (7.1:
+    /// a tombstone), each once, as they are now.
     Messages {
         created: Vec<Stored>,
         updated: Vec<Stored>,
@@ -131,6 +131,8 @@ impl Messaging {
                           m.mention_here AS "mention_here?",
                           m.attachment_ids AS "attachment_ids?",
                           (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms?",
+                          (extract(epoch FROM m.edited_at) * 1000)::bigint AS "edited_ms?",
+                          m.deleted_at IS NOT NULL AS "deleted?",
                           messaging.reaction_emojis(m.reaction_summary) AS "reaction_emojis?",
                           messaging.reaction_counts(m.reaction_summary) AS "reaction_counts?"
                    FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)
@@ -187,6 +189,8 @@ impl Messaging {
                         mention_here: r.mention_here.unwrap_or_default(),
                         attachment_ids: r.attachment_ids.unwrap_or_default(),
                         created_ms,
+                        edited_ms: r.edited_ms,
+                        deleted: r.deleted.unwrap_or_default(),
                         reaction_emojis: r.reaction_emojis.unwrap_or_default(),
                         reaction_counts: r.reaction_counts.unwrap_or_default(),
                     }),
@@ -236,13 +240,13 @@ fn since(after: i64, last_seq: i64, events: Option<Vec<EventRow>>, per_channel: 
             (Some(EventKind::Created), Some(m)) => created.push(Stored::from(m)),
             // Its row as it is now; once per message, and not if it is
             // new here too (that row is as new).
-            (Some(EventKind::Reacted), Some(m)) => {
+            (Some(EventKind::Reacted | EventKind::Edited | EventKind::Deleted), Some(m)) => {
                 if !updated.iter().any(|u| u.id == m.id) {
                     updated.push(Stored::from(m));
                 }
             }
-            // Reacted to, since gone: nothing to show.
-            (Some(EventKind::Reacted), None) => {}
+            // Changed, since gone: nothing to show.
+            (Some(EventKind::Reacted | EventKind::Edited | EventKind::Deleted), None) => {}
             // A kind this build doesn't know, or a created message that is
             // gone: the client can't apply it, so it loads afresh.
             _ => return Since::Reload,
@@ -278,6 +282,8 @@ mod tests {
                 mention_here: false,
                 attachment_ids: Vec::new(),
                 created_ms: 0,
+                edited_ms: None,
+                deleted: false,
                 reaction_emojis: Vec::new(),
                 reaction_counts: Vec::new(),
             }),

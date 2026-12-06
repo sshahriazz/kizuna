@@ -99,6 +99,13 @@ message Message {
   // Its files (11.1), in the order sent. Read one with
   // media.authorize_downloads.
   repeated Attachment attachments = 16;
+  // When its words were last edited (7.1; "(edited)"); 0: never. Its
+  // earlier words: messaging.fetch_revisions.
+  int64 edited_at_ms = 17;
+  // Deleted (7.1): a tombstone in its place (id, seq, author, kind,
+  // reply_to_id and created_at_ms kept), without body, mentions,
+  // reactions or files.
+  bool deleted = 18;
 }
 
 // A file on a message (11.1): media's attachment as a message shows it.
@@ -168,7 +175,7 @@ message MessagePosted {
 message ChannelHeadAdvanced {
   bytes workspace_id = 1;
   bytes channel_id = 2;
-  // Every channel event (later: edits, deletes, reactions).
+  // Every channel event (new messages, reactions, edits, deletes).
   uint64 last_seq = 3;
   // New messages only: what unread compares against (ADR 036).
   uint64 last_message_seq = 4;
@@ -254,7 +261,8 @@ message ChannelDelta {
   // The originals `messages`' replies quote that aren't among them (7.2),
   // as History.quoted.
   repeated Message quoted = 4;
-  // Older messages whose reactions changed after the cursor (7.3), each
-  // once, as they are now: the app replaces its copy's reactions.
+  // Older messages that changed after the cursor, each once, as they
+  // are now: reactions (7.3), edited or deleted (7.1, a tombstone). The
+  // app replaces its copy.
   repeated Message updated = 5;
 }

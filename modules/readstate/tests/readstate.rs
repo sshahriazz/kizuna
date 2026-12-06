@@ -146,3 +146,37 @@ async fn mutes_last_until_unmuted_or_their_time() {
     );
     db.drop().await;
 }
+
+/// A deleted message (7.1) takes back the count it added, only from those
+/// who hadn't read it, never below zero.
+#[tokio::test]
+async fn a_deleted_mention_is_counted_out_only_while_unread() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let r = ReadStates::new(db.pool.clone());
+    let (ada, bo, cy) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let general = Uuid::now_v7();
+    mention(&db.pool, &[ada, bo], general, 4).await;
+    mention(&db.pool, &[ada], general, 6).await;
+    // Bo read past it; Cy was never counted.
+    r.mark(bo, &[mark(general, 5)]).await.unwrap();
+    let mut tx = db.pool.begin().await.unwrap();
+    let changed = ReadStates::uncount_mentions(&mut tx, &[ada, bo, cy], general, 4)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(changed.len(), 1);
+    assert_eq!((changed[0].0, changed[0].1.mention_count), (ada, 1));
+    // Again for the other: down to none, and no further.
+    for left in [0, 0] {
+        let mut tx = db.pool.begin().await.unwrap();
+        ReadStates::uncount_mentions(&mut tx, &[ada], general, 6)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let s = r.states(ada, &[general]).await.unwrap();
+        assert_eq!(s[0].mention_count, left);
+    }
+    db.drop().await;
+}

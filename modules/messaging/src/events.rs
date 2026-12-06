@@ -7,8 +7,9 @@
 //! Today every change is a new message ([`EventKind::Created`]), written by
 //! [`Messaging::post`](crate::Messaging::post) in its statement; its row
 //! carries no payload, as the message row (same channel and seq) holds the
-//! content, so the ciphertext isn't written twice. Edits, deletes,
-//! reactions, pins and threads add their kinds with their slices.
+//! content, so the ciphertext isn't written twice. Reactions (7.3), edits
+//! and deletes (7.1) point at the message they changed, whose row is as
+//! it is now; pins and threads add their kinds with their slices.
 //!
 //! The partitions are made ahead and dropped after `keep_days` by
 //! [`maintain`], which the server runs every hour (the app role may not
@@ -27,6 +28,10 @@ pub enum EventKind {
     /// A message's reactions changed (7.3): its row (by `message_id`) has
     /// the counts now.
     Reacted,
+    /// A message's words changed (7.1): its row has them now.
+    Edited,
+    /// A message was deleted (7.1): its row is a tombstone now.
+    Deleted,
 }
 
 impl EventKind {
@@ -35,6 +40,8 @@ impl EventKind {
         match self {
             Self::Created => 1,
             Self::Reacted => 2,
+            Self::Edited => 3,
+            Self::Deleted => 4,
         }
     }
 
@@ -44,6 +51,8 @@ impl EventKind {
         match code {
             1 => Some(Self::Created),
             2 => Some(Self::Reacted),
+            3 => Some(Self::Edited),
+            4 => Some(Self::Deleted),
             _ => None,
         }
     }
@@ -94,10 +103,14 @@ mod tests {
 
     #[test]
     fn kinds_round_trip_and_unknown_ones_are_none() {
-        assert_eq!(
-            EventKind::from_db(EventKind::Created.as_db()),
-            Some(EventKind::Created)
-        );
+        for k in [
+            EventKind::Created,
+            EventKind::Reacted,
+            EventKind::Edited,
+            EventKind::Deleted,
+        ] {
+            assert_eq!(EventKind::from_db(k.as_db()), Some(k));
+        }
         assert_eq!(EventKind::from_db(0), None);
         assert_eq!(EventKind::from_db(99), None);
     }

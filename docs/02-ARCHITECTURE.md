@@ -703,6 +703,17 @@ Files on messages, up to 100 MB each and 10 per message. They go **through the s
 - **Cost:** a node holds at most a few MiB per upload (64 KiB chunks, 5 MiB parts, two in flight), so 8 at once fit a 2 GB node. Rate class `media` (2 a second, bursts of 12, for a drop of 10 files). Uploads skip the slow-handler watchdog (they take as long as the link); downloads answer at once and stream.
 - **Later:** previews, thumbnails, durations and `Range` requests with 11.2; link previews with 11.3; a ClamAV adapter behind the scanner port; `media.attachment_updated` when a scanner runs after the fact.
 
+### 9.14 Edit and delete (slice 7.1)
+
+A message's words replaced, with the earlier words kept, or the message deleted, leaving a tombstone in its place. Code: `apps/kizuna/src/workspaces/edits.rs` and `modules/messaging/src/edits.rs`; tables in docs/03 §5.5.
+
+- **Who:** editing is the author's, with `post` in the channel still; a system message isn't edited. Deleting your own needs only `see`; anyone's needs `manage_messages` in a workspace channel; in a DM only your own. No channel and no permission get the same answer.
+- **Edit** (`messaging.edit_message`): the body follows the send rules (empty only for a message with files). The same words again change nothing. One transaction, the message's row locked first: the replaced body moves to its revisions sealed as it was, the new one is sealed with the author's key under the message's AAD, and the edit takes the channel's next `seq` with its event. Mentions are taken from the new words and replace the old ones, but an edit **tells nobody new and takes nothing back**: what pinged, pinged.
+- **Delete** (`messaging.delete_message`): one transaction empties the message (body, mentions, reactions, files) and keeps its row as a tombstone, so history keeps its place and a reply's quote resolves to it; its revisions and reactions go, its files are marked deleted (their bytes go after the commit, or with `media.sweep`), the inbox items about it are removed, and the mention counts it added are taken back for those who hadn't read it. Deleting again changes nothing. A deleted message can't be edited, reacted to or replied to.
+- **Live:** `messaging.message_edited` (the message as it is now) and `messaging.message_deleted` go to the channel's **subscribers** who may see it now, the actor's own connections included, with the channel's `seq`; never a head (neither makes a channel unread). A delete also tells those whose inbox or mention count it changed (`readstate.notification_updated`, `readstate.read_state_updated`).
+- **Reading:** messages carry `edited_at_ms` and `deleted`. Resync returns edited and deleted messages in `ChannelDelta.updated`, each once, as they are now. `messaging.fetch_revisions` gives the earlier words newest first (20 by default, at most 50) to those who see the channel.
+- **Cost:** two statements per edit, one per delete, plus the inbox and count updates; rate class `edit` (2 a second, bursts of 5) shared by both. A moderator's reason, kept in the audit log, comes with 10.4.
+
 ---
 
 ## 10. Failure model

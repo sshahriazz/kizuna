@@ -35,9 +35,10 @@ impl Messaging {
                  SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
                         body_nonce, body_format, mention_user_ids, mention_role_ids,
                         mention_everyone, mention_here, attachment_ids,
-                        (extract(epoch FROM created_at) * 1000)::bigint AS created_ms
+                        (extract(epoch FROM created_at) * 1000)::bigint AS created_ms,
+                        (extract(epoch FROM edited_at) * 1000)::bigint AS edited_ms
                  FROM messaging.messages
-                 WHERE channel_id = $1 AND id = $11
+                 WHERE channel_id = $1 AND id = $11 AND deleted_at IS NULL
                ), head AS (
                  INSERT INTO messaging.channel_heads AS h
                    (channel_id, workspace_id, last_seq, last_message_seq, last_message_id,
@@ -80,7 +81,8 @@ impl Messaging {
                       t.mention_everyone AS "q_mention_everyone?",
                       t.mention_here AS "q_mention_here?",
                       t.attachment_ids AS "q_attachment_ids?",
-                      t.created_ms AS "q_created_ms?"
+                      t.created_ms AS "q_created_ms?",
+                      t.edited_ms AS "q_edited_ms?"
                FROM head JOIN msg ON msg.seq = head.last_seq
                LEFT JOIN target t ON true"#,
             new.channel,
@@ -123,6 +125,9 @@ impl Messaging {
                 mention_here: row.q_mention_here.unwrap_or_default(),
                 attachment_ids: row.q_attachment_ids.unwrap_or_default(),
                 created_ms: row.q_created_ms.unwrap_or_default(),
+                edited_ms: row.q_edited_ms,
+                // Only a message not deleted can be replied to.
+                deleted: false,
                 // A quote shows the words, not the reactions.
                 reaction_emojis: Vec::new(),
                 reaction_counts: Vec::new(),

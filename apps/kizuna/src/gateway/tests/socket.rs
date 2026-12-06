@@ -5,6 +5,7 @@ mod admin;
 mod alerts;
 mod basics;
 mod dms;
+mod edits;
 mod files;
 mod in_flight;
 mod inbox;
@@ -471,6 +472,32 @@ async fn next_of(ws: &mut Client, kind: &str) -> kizuna_contract_envelope::Event
         }
     }
     panic!("no {kind}");
+}
+
+/// The next reply, and the events that came before it (the channel's
+/// events may overtake the sender's reply).
+async fn reply_keeping_events(ws: &mut Client) -> (Reply, Vec<kizuna_contract_envelope::Event>) {
+    let mut events = Vec::new();
+    loop {
+        match next(ws).await {
+            Some(Body::Reply(r)) => return (r, events),
+            Some(Body::Event(e)) => events.push(e),
+            Some(Body::Heartbeat(_)) => {}
+            other => panic!("reply, got {other:?}"),
+        }
+    }
+}
+
+/// The next event of `kind`, from `early` (taken out) or past others.
+async fn next_of_or(
+    ws: &mut Client,
+    early: &mut Vec<kizuna_contract_envelope::Event>,
+    kind: &str,
+) -> kizuna_contract_envelope::Event {
+    if let Some(i) = early.iter().position(|e| e.r#type == kind) {
+        return early.remove(i);
+    }
+    next_of(ws, kind).await
 }
 
 /// Every frame until the close, and the close code.

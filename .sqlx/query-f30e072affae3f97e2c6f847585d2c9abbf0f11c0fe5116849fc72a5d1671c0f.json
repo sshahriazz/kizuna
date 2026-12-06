@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH orphans AS (\n               SELECT id FROM media.attachments\n               WHERE message_id IS NULL\n                 AND created_at < now() - $1::bigint * interval '1 second'\n                 AND (state <> 'deleted' OR object_key IS NOT NULL)\n               ORDER BY created_at LIMIT $2\n               FOR UPDATE SKIP LOCKED\n             ), dropped AS (\n               SELECT id FROM media.attachments\n               WHERE state = 'deleted' AND object_key IS NOT NULL\n               ORDER BY deleted_at LIMIT $2\n               FOR UPDATE SKIP LOCKED\n             )\n             UPDATE media.attachments a\n             SET state = 'deleted', deleted_at = coalesce(a.deleted_at, now())\n             WHERE a.id IN (SELECT id FROM orphans UNION SELECT id FROM dropped)\n             RETURNING a.id, a.object_key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "object_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "f30e072affae3f97e2c6f847585d2c9abbf0f11c0fe5116849fc72a5d1671c0f"
+}

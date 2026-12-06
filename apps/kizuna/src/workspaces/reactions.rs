@@ -69,7 +69,7 @@ fn named<'a>(
 impl Workspaces {
     /// Whether `principal` has `permission` in `channel`; `None` for no
     /// such channel.
-    async fn may_in(
+    pub(super) async fn may_in(
         &self,
         principal: Uuid,
         channel: Uuid,

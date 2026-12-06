@@ -15,13 +15,15 @@ mod generated {
 
 pub use generated::{
     AddReaction, Attachment, Body, ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHeadAdvanced,
-    FetchChannelDeltas, FetchHistory, FetchReactions, History, Joined, Latest,
-    Message as ChatMessage, MessageKind, MessagePosted, MessageSent, Reacted, ReactionChanged,
-    ReactionCount, Reactors, RemoveReaction, SendMessage, SubscribeChannels, Subscribed,
-    SystemEvent, fetch_history, system_event,
+    DeleteMessage, Deleted, EditMessage, Edited, FetchChannelDeltas, FetchHistory, FetchReactions,
+    FetchRevisions, History, Joined, Latest, Message as ChatMessage, MessageDeleted, MessageEdited,
+    MessageKind, MessagePosted, MessageSent, Reacted, ReactionChanged, ReactionCount, Reactors,
+    RemoveReaction, Revision, Revisions, SendMessage, SubscribeChannels, Subscribed, SystemEvent,
+    fetch_history, system_event,
 };
 pub use prost::Message;
 
+pub mod edits;
 pub mod mentions;
 pub mod reactions;
 pub use mentions::{Asked, MENTIONS_MAX, TOO_MANY_MENTIONS, mentions};

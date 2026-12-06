@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.seq AS \"message_seq?\",\n                          m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          m.mention_user_ids AS \"mention_user_ids?\",\n                          m.mention_role_ids AS \"mention_role_ids?\",\n                          m.mention_everyone AS \"mention_everyone?\",\n                          m.mention_here AS \"mention_here?\",\n                          m.attachment_ids AS \"attachment_ids?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\",\n                          messaging.reaction_emojis(m.reaction_summary) AS \"reaction_emojis?\",\n                          messaging.reaction_counts(m.reaction_summary) AS \"reaction_counts?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind, message_id FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.id = e.message_id\n                   ORDER BY c.id, e.seq",
+  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.seq AS \"message_seq?\",\n                          m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          m.mention_user_ids AS \"mention_user_ids?\",\n                          m.mention_role_ids AS \"mention_role_ids?\",\n                          m.mention_everyone AS \"mention_everyone?\",\n                          m.mention_here AS \"mention_here?\",\n                          m.attachment_ids AS \"attachment_ids?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\",\n                          (extract(epoch FROM m.edited_at) * 1000)::bigint AS \"edited_ms?\",\n                          m.deleted_at IS NOT NULL AS \"deleted?\",\n                          messaging.reaction_emojis(m.reaction_summary) AS \"reaction_emojis?\",\n                          messaging.reaction_counts(m.reaction_summary) AS \"reaction_counts?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind, message_id FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.id = e.message_id\n                   ORDER BY c.id, e.seq",
   "describe": {
     "columns": [
       {
@@ -193,12 +193,24 @@
       },
       {
         "ordinal": 18,
+        "name": "edited_ms?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "deleted?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
         "name": "reaction_emojis?",
         "type_info": "TextArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 19,
+        "ordinal": 21,
         "name": "reaction_counts?",
         "type_info": "Int4Array",
         "origin": "Expression"
@@ -231,8 +243,10 @@
       false,
       null,
       null,
+      null,
+      null,
       null
     ]
   },
-  "hash": "738d7c432080baf504fb6c9f63cad52bf8d671de1ddf4283d287f2e6dc8fe7eb"
+  "hash": "b0bc943a4ea27298236afd1708ad3c6d9a37e54f7d0eb376c21946f5d697284e"
 }

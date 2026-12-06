@@ -18,6 +18,10 @@
 //! - Best effort, like all realtime fan-out: a connection too far behind
 //!   is closed, reconnects and catches up by `seq`.
 //!
+//! - An edit or a delete (7.1, [`deliver_change`]) goes to the same
+//!   subscribed listeners in the channel's order, without a head (it is
+//!   never unread); a delete also tells those whose inbox items it took
+//!   away, and whose mention counts went down.
 //! - The inbox (13.1): whoever a message or a reaction told hears
 //!   `readstate.notification_created` on every session, if they can see
 //!   the channel now; and `readstate.alert` (13.2) unless they muted it
@@ -30,7 +34,7 @@ use std::sync::Arc;
 
 use super::presence::Presence;
 use super::registry::{At, Push, Sessions};
-use crate::workspaces::{Posted, ReactionChanged, Workspaces};
+use crate::workspaces::{MessageChange, MessageChanged, Posted, ReactionChanged, Workspaces};
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
 /// Who delivers: the connections here, the workspaces, and presence (for
@@ -192,4 +196,78 @@ async fn tell_author(here: Here<'_>, changed: &ReactionChanged) {
         return;
     };
     sessions.push_to(changed.author, uuid::Uuid::nil(), &push);
+}
+
+/// Tells the connections here about an edit or a delete just committed
+/// (7.1): those subscribed to the channel whose person may see it now,
+/// in the channel's order; a delete's inbox and count changes to those
+/// people, on every session.
+pub async fn deliver_change(here: Here<'_>, changed: &MessageChanged) {
+    use kizuna_contract_readstate as readstate;
+    let Here {
+        sessions,
+        workspaces,
+        ..
+    } = here;
+    let listeners = workspaces
+        .listeners(changed.workspace, changed.channel, &sessions.principals())
+        .await;
+    let (kind, payload) = match &changed.change {
+        MessageChange::Edited(event) => (messaging::edits::MESSAGE_EDITED, event.encode_to_vec()),
+        MessageChange::Deleted { event, .. } => {
+            (messaging::edits::MESSAGE_DELETED, event.encode_to_vec())
+        }
+    };
+    let push = Push {
+        at: Some(At {
+            workspace: changed.workspace,
+            channel: changed.channel,
+            seq: changed.seq,
+        }),
+        kind,
+        payload: Arc::from(payload),
+    };
+    sessions.publish_to_subscribed(changed.channel, &listeners, &push);
+    let MessageChange::Deleted {
+        untold, uncounted, ..
+    } = &changed.change
+    else {
+        return;
+    };
+    for (person, state) in uncounted {
+        if listeners.contains(person) {
+            let push = Push::new(
+                readstate::READ_STATE_UPDATED,
+                readstate::ReadStates {
+                    states: vec![state.clone()],
+                }
+                .encode_to_vec(),
+            );
+            sessions.push_to(*person, uuid::Uuid::nil(), &push);
+        }
+    }
+    let mut people: Vec<uuid::Uuid> = untold.iter().map(|(p, _)| *p).collect();
+    people.sort_unstable();
+    people.dedup();
+    for person in people.into_iter().filter(|p| listeners.contains(p)) {
+        let removed_ids = untold
+            .iter()
+            .filter(|(p, _)| *p == person)
+            .map(|(_, id)| id.as_bytes().to_vec())
+            .collect();
+        let unread = match workspaces.inbox_counts(person).await {
+            Ok(counts) => Some(counts),
+            Err(e) => {
+                tracing::warn!(error = %e, "inbox counts not readable: told without them");
+                None
+            }
+        };
+        let updated = readstate::NotificationsUpdated {
+            removed_ids,
+            unread,
+            ..readstate::NotificationsUpdated::default()
+        };
+        let push = Push::new(readstate::NOTIFICATION_UPDATED, updated.encode_to_vec());
+        sessions.push_to(person, uuid::Uuid::nil(), &push);
+    }
 }
