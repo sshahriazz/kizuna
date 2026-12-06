@@ -169,8 +169,8 @@ name = "LayoutState"
 context = "identity"
 store = "PrefsStore"
 slice = "3.6"
-fields = ["sidebar_width", "right_panel_width", "sidebar_collapsed", "right_panel_open", "collapsed_category_ids", "dms_collapsed", "version"]
-notes = "Synced to every device (owner decision 2026-12-04); collapsed categories persist. Window position and size stay on the device."
+fields = ["sidebar_width", "right_panel_width", "sidebar_collapsed", "right_panel_open", "collapsed_category_ids", "dms_collapsed", "sections", "version"]
+notes = "Synced to every device (owner decision 2026-12-04); collapsed categories persist. Window position and size stay on the device. sections (5.5): personal sidebar sections, every workspace's (SidebarSection {id, workspace_id, name, starred, channel_ids}); a workspace's Starred has the workspace's id and comes first."
 
 [[entity]]
 name = "Presence"
@@ -759,7 +759,7 @@ slice = "3.6"
 changes = ["LayoutState"]
 emits = ["identity.layout_updated"]
 idempotent = true
-notes = "A partial patch, sent debounced (a drag sends once it ends); field-level last writer wins. Built 3.6: UpdateLayout {set: LayoutState (widths: sidebar 220-360, right panel 320-520; switches), collapse_categories, expand_categories (≤ 100 each; a set, oldest forgotten past 500)} → LayoutState now (apply_layout). Rate class prefs."
+notes = "A partial patch, sent debounced (a drag sends once it ends); field-level last writer wins. Built 3.6: UpdateLayout {set: LayoutState (widths: sidebar 220-360, right panel 320-520; switches), collapse_categories, expand_categories (≤ 100 each; a set, oldest forgotten past 500)} → LayoutState now (apply_layout). Rate class prefs. 5.5: UpdateLayout.sections, SectionChange ops (add, rename, remove, move, place a channel, star) applied in order under the row's lock (contracts/identity sections.rs apply_sections, the same in the apps); one naming a section that is gone changes nothing, so two devices' changes both count; at most 50 sections per workspace, 500 in all, 250 channels per section, 50 changes per patch."
 
 [[command]]
 name = "identity.set_presence"

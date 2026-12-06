@@ -7,6 +7,7 @@
 use kizuna_contract_identity::preferences::{
     self as contract, Density, LayoutState, Preferences, Theme, UpdateLayout, UpdatePreferences,
 };
+use kizuna_contract_identity::sections::SidebarSection;
 use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -153,7 +154,50 @@ pub fn layout_json(l: &LayoutState) -> Value {
             .collect();
         m.insert("collapsed_category_ids".to_owned(), Value::Array(ids));
     }
+    if !l.sections.is_empty() {
+        m.insert(
+            "sections".to_owned(),
+            Value::Array(l.sections.iter().map(section_json).collect()),
+        );
+    }
     Value::Object(m)
+}
+
+fn uuid_text(b: &[u8]) -> Value {
+    Uuid::from_slice(b).map_or(Value::Null, |u| json!(u.to_string()))
+}
+
+fn uuid_bytes(v: &Value) -> Option<Vec<u8>> {
+    Uuid::parse_str(v.as_str()?)
+        .ok()
+        .map(|u| u.as_bytes().to_vec())
+}
+
+/// A sidebar section (5.5) as stored.
+fn section_json(s: &SidebarSection) -> Value {
+    json!({
+        "id": uuid_text(&s.id),
+        "workspace_id": uuid_text(&s.workspace_id),
+        "name": s.name,
+        "starred": s.starred,
+        "channel_ids": s.channel_ids.iter().map(|c| uuid_text(c)).collect::<Vec<_>>(),
+    })
+}
+
+/// As stored, back (one that can't be read is left out).
+fn section_of(v: &Value) -> Option<SidebarSection> {
+    Some(SidebarSection {
+        id: uuid_bytes(v.get("id")?)?,
+        workspace_id: uuid_bytes(v.get("workspace_id")?)?,
+        name: v.get("name")?.as_str()?.to_owned(),
+        starred: bool_at(v, "starred").unwrap_or(false),
+        channel_ids: v
+            .get("channel_ids")?
+            .as_array()?
+            .iter()
+            .filter_map(uuid_bytes)
+            .collect(),
+    })
 }
 
 /// As stored, back.
@@ -174,6 +218,11 @@ pub fn layout_of(v: &Value, version: i64) -> LayoutState {
                     .map(|u| u.as_bytes().to_vec())
                     .collect()
             })
+            .unwrap_or_default(),
+        sections: v
+            .get("sections")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(section_of).collect())
             .unwrap_or_default(),
         version,
     }
@@ -339,9 +388,17 @@ mod tests {
             right_panel_open: Some(true),
             collapsed_category_ids: vec![Uuid::from_u128(5).as_bytes().to_vec()],
             dms_collapsed: Some(true),
+            sections: vec![SidebarSection {
+                id: Uuid::from_u128(7).as_bytes().to_vec(),
+                workspace_id: Uuid::from_u128(1).as_bytes().to_vec(),
+                name: "Clients".into(),
+                starred: false,
+                channel_ids: vec![Uuid::from_u128(9).as_bytes().to_vec()],
+            }],
             version: 2,
         };
         let v = layout_json(&l);
+        assert_eq!(v["sections"][0]["name"], "Clients");
         assert_eq!(
             v["collapsed_category_ids"][0],
             Uuid::from_u128(5).to_string()

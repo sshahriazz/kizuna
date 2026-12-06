@@ -133,7 +133,8 @@ pub fn apply_preferences(
 
 /// Applies `patch` to `now`, as [`apply_preferences`]. Collapsed
 /// categories are a set kept oldest first; past [`COLLAPSED_MAX`] the
-/// oldest are forgotten (likely deleted).
+/// oldest are forgotten (likely deleted). Sidebar sections change by
+/// [`super::sections::apply_sections`] (5.5).
 ///
 /// # Errors
 /// What is wrong with the patch; `now` is then unchanged.
@@ -186,6 +187,7 @@ pub fn apply_layout(now: &mut LayoutState, patch: &UpdateLayout) -> Result<bool,
         .len()
         .saturating_sub(COLLAPSED_MAX);
     next.collapsed_category_ids.drain(..over);
+    super::sections::apply_sections(&mut next.sections, &patch.sections)?;
     let changed = next != *now;
     *now = next;
     Ok(changed)
@@ -340,6 +342,7 @@ mod tests {
             }),
             collapse_categories: vec![id(1), id(2), id(1)],
             expand_categories: vec![],
+            sections: vec![],
         };
         assert_eq!(apply_layout(&mut now, &patch), Ok(true));
         assert_eq!(
@@ -353,6 +356,7 @@ mod tests {
             set: None,
             collapse_categories: vec![id(3)],
             expand_categories: vec![id(1)],
+            sections: vec![],
         };
         assert_eq!(apply_layout(&mut now, &other), Ok(true));
         assert_eq!(now.collapsed_category_ids, [id(2), id(3)]);

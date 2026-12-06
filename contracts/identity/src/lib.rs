@@ -36,6 +36,7 @@ mod generated {
 pub mod people;
 pub mod preferences;
 pub mod profiles;
+pub mod sections;
 
 /// Presence (slice 8.1): the protobuf payloads of `identity.set_presence`,
 /// `identity.subscribe_presence` and `identity.presence_changed`, from

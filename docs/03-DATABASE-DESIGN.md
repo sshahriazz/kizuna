@@ -288,7 +288,8 @@ CREATE INDEX sessions_active_by_principal ON identity.sessions (principal_id) WH
 
 -- Preferences that follow the person to every device (3.6; owner decision 2026-12-04):
 -- 'appearance' = theme, density, text size, accessibility, rebound keybindings;
--- 'layout' = pane widths, collapsed sidebar, open right panel, collapsed categories and DMs.
+-- 'layout' = pane widths, collapsed sidebar, open right panel, collapsed categories and DMs,
+--            personal sidebar sections (5.5).
 CREATE TABLE identity.user_preferences (
   principal_id  uuid   NOT NULL REFERENCES identity.principals(id) ON DELETE CASCADE,
   kind          text   NOT NULL CHECK (kind IN ('appearance','layout')),

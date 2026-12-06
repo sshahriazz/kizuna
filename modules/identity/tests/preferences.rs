@@ -7,6 +7,7 @@ use common::{TestDb, device};
 use kizuna_contract_identity::preferences::{
     self as contract, Density, LayoutState, Preferences, Theme, UpdateLayout, UpdatePreferences,
 };
+use kizuna_contract_identity::sections::{Change, PlaceChannel, SectionChange, SidebarSection};
 use kizuna_module_identity::Error;
 
 fn set(p: Preferences) -> UpdatePreferences {
@@ -144,6 +145,7 @@ async fn the_layout_follows_the_person() {
                 }),
                 collapse_categories: vec![cat(1), cat(2)],
                 expand_categories: Vec::new(),
+                sections: Vec::new(),
             },
         )
         .await
@@ -156,6 +158,33 @@ async fn the_layout_follows_the_person() {
                 set: None,
                 collapse_categories: vec![cat(3)],
                 expand_categories: vec![cat(1)],
+                // A personal section (5.5) with a channel, and a star.
+                sections: vec![
+                    SectionChange {
+                        change: Some(Change::Add(SidebarSection {
+                            id: cat(10),
+                            workspace_id: cat(20),
+                            name: "Clients".into(),
+                            ..SidebarSection::default()
+                        })),
+                    },
+                    SectionChange {
+                        change: Some(Change::Place(PlaceChannel {
+                            workspace_id: cat(20),
+                            channel_id: cat(30),
+                            section_id: cat(10),
+                            ..PlaceChannel::default()
+                        })),
+                    },
+                    SectionChange {
+                        change: Some(Change::Place(PlaceChannel {
+                            workspace_id: cat(20),
+                            channel_id: cat(31),
+                            starred: true,
+                            ..PlaceChannel::default()
+                        })),
+                    },
+                ],
             },
         )
         .await
@@ -170,6 +199,18 @@ async fn the_layout_follows_the_person() {
             read.version
         ),
         (Some(280), Some(true), vec![cat(2), cat(3)], 2)
+    );
+    let sections: Vec<(String, bool, Vec<Vec<u8>>)> = read
+        .sections
+        .into_iter()
+        .map(|s| (s.name, s.starred, s.channel_ids))
+        .collect();
+    assert_eq!(
+        sections,
+        [
+            (String::new(), true, vec![cat(31)]),
+            ("Clients".to_owned(), false, vec![cat(30)])
+        ]
     );
     assert!(matches!(
         store

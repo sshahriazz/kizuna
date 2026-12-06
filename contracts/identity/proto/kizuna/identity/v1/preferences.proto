@@ -64,6 +64,64 @@ message LayoutState {
   repeated bytes collapsed_category_ids = 5;
   optional bool dms_collapsed = 6;
   int64 version = 7;
+  // Personal sidebar sections (5.5), every workspace's, each workspace's
+  // in order (its Starred first).
+  repeated SidebarSection sections = 8;
+}
+
+// A personal sidebar section (slice 5.5): channels grouped in one
+// person's sidebar of one workspace. Nobody else's sidebar changes.
+message SidebarSection {
+  // Made by the app (a UUID), so a retried add is the same section. A
+  // workspace's Starred section has the workspace's id.
+  bytes id = 1;
+  bytes workspace_id = 2;
+  // 1 to SECTION_NAME_MAX characters; empty for Starred.
+  string name = 3;
+  // The workspace's Starred section: made by the first star, always first.
+  bool starred = 4;
+  // In order; a channel is in at most one section of a workspace. Ids the
+  // person can't see (left, archived) are the app's to skip.
+  repeated bytes channel_ids = 5;
+}
+
+// One change to the sections, applied in order under the row's lock, so
+// two devices' changes both count. A change naming a section that is gone
+// (another device removed it) changes nothing.
+message SectionChange {
+  oneof change {
+    // A new section (id, workspace_id, name), last among the workspace's.
+    // Its id again: nothing changes.
+    SidebarSection add = 1;
+    RenameSection rename = 2;
+    // A section's id: its channels go back to their usual place.
+    bytes remove = 3;
+    MoveSection move = 4;
+    PlaceChannel place = 5;
+  }
+}
+
+message RenameSection {
+  bytes id = 1;
+  string name = 2;
+}
+
+// To a place among the workspace's sections (Starred stays first).
+message MoveSection {
+  bytes id = 1;
+  uint32 position = 2;
+}
+
+// Puts a channel in a section, or takes it out of any.
+message PlaceChannel {
+  bytes workspace_id = 1;
+  bytes channel_id = 2;
+  // The section; empty with starred false: out of every section.
+  bytes section_id = 3;
+  // To Starred (made if there is none); section_id is then not read.
+  bool starred = 4;
+  // 0 first; past the end: last.
+  uint32 position = 5;
 }
 
 // `identity.update_layout` → LayoutState (all of it, now).
@@ -73,6 +131,8 @@ message UpdateLayout {
   LayoutState set = 1;
   repeated bytes collapse_categories = 2;
   repeated bytes expand_categories = 3;
+  // Personal sidebar sections (5.5; set.sections isn't read).
+  repeated SectionChange sections = 4;
 }
 
 // `identity.fetch_preferences` → SyncedPreferences.

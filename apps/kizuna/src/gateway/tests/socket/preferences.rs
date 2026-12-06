@@ -1,9 +1,10 @@
 //! Preferences on the wire (slice 3.6): Ada's Mac changes her theme and
-//! collapses a category; her phone hears each change whole, the Mac only
+//! collapses a category (and adds a sidebar section, 5.5); her phone hears each change whole, the Mac only
 //! gets the reply; the phone reads both back. A change that changes
 //! nothing tells nobody; a bad one is refused.
 
 use kizuna_contract_identity::preferences::{self as prefs, Message as _};
+use kizuna_contract_identity::sections;
 
 use super::*;
 
@@ -51,6 +52,15 @@ async fn a_change_on_one_device_reaches_the_others() {
         set: None,
         collapse_categories: vec![category.clone()],
         expand_categories: Vec::new(),
+        // And a personal sidebar section (5.5).
+        sections: vec![sections::SectionChange {
+            change: Some(sections::Change::Add(sections::SidebarSection {
+                id: uuid::Uuid::now_v7().as_bytes().to_vec(),
+                workspace_id: uuid::Uuid::now_v7().as_bytes().to_vec(),
+                name: "Clients".into(),
+                ..Default::default()
+            })),
+        }],
     };
     send(
         &mut on_mac,
@@ -62,6 +72,7 @@ async fn a_change_on_one_device_reaches_the_others() {
         layout.collapsed_category_ids,
         std::slice::from_ref(&category)
     );
+    assert_eq!(layout.sections[0].name, "Clients");
     let heard = next_of(&mut on_phone, prefs::LAYOUT_UPDATED).await;
     assert_eq!(
         prefs::LayoutUpdated::decode(heard.payload.as_slice())

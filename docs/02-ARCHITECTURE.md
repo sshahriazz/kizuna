@@ -756,6 +756,15 @@ Appearance, accessibility, rebound shortcuts and the layout follow the person to
 - **Live:** a change goes whole to the person's other sessions (`identity.preferences_updated`, `identity.layout_updated`); one that changes nothing tells nobody.
 - **Stored:** `identity.user_preferences`, one JSONB row per kind, the contract's field names; nothing queries inside it.
 - **Cost:** one locked row per change; rate class `prefs` (2 a second, bursts of 10; the app coalesces drags and clicks).
+- **Personal sidebar sections** (5.5, `contracts/identity/src/sections.rs`):
+  - `LayoutState.sections` holds every workspace's sections, each workspace's in its order. A workspace's Starred section has the workspace's id and is always first.
+  - Sections change through `UpdateLayout.sections` operations: add, rename, remove, move a section, and place a channel in a section, in Starred, or out of every section.
+  - The operations apply in order under the row's lock (`apply_sections`, the same in the apps). Sections are never sent whole, so devices don't undo each other.
+  - An operation naming a section another device removed changes nothing. An add with an id already there is a retry and changes nothing.
+  - A channel is in at most one section of its workspace. Starred is made by the first star and dropped when its last channel leaves it.
+  - Limits: 50 sections per workspace and 500 in all; 250 channels per section; 50 operations per patch.
+  - Channel ids aren't checked against access. The app shows only the channels the person can see, and a left or archived channel stays in the section, unseen.
+  - Only the person's sidebar changes, and their other devices hear `identity.layout_updated`.
 
 ### 9.19 Session places (slice 3.7)
 
