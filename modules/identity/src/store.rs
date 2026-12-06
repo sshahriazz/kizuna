@@ -116,7 +116,12 @@ impl Store {
     ///
     /// # Errors
     /// `AccountDisabled`, or `Unavailable` when the database fails.
-    pub async fn sign_in(&self, who: &Verified, device: &DeviceInfo) -> Result<NewSession, Error> {
+    pub async fn sign_in(
+        &self,
+        who: &Verified,
+        device: &DeviceInfo,
+        place: Option<&str>,
+    ) -> Result<NewSession, Error> {
         let (principal_id, created) = self.find_or_create(who).await?;
         let principal = self.principal(principal_id).await?.ok_or_else(|| {
             Error::Unavailable("the principal vanished during sign-in".to_owned())
@@ -128,9 +133,9 @@ impl Store {
         sqlx::query!(
             "INSERT INTO identity.sessions
                (id, principal_id, device_id, token_hash, idle_expires_at, absolute_expires_at,
-                idp_issuer, idp_subject)
+                idp_issuer, idp_subject, place)
              VALUES ($1, $2, $3, $4, now() + make_interval(days => $5),
-                     now() + make_interval(days => $6), $7, $8)",
+                     now() + make_interval(days => $6), $7, $8, $9)",
             session_id,
             principal_id,
             device_id,
@@ -139,6 +144,7 @@ impl Store {
             ABSOLUTE_DAYS,
             who.issuer,
             who.subject,
+            place,
         )
         .execute(&self.pool)
         .await

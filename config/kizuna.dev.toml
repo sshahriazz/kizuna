@@ -111,3 +111,9 @@ log = "info"
 export = true
 sample_ratio = 1.0
 metrics_interval_secs = 10
+
+# Session places (slice 3.7): name a DB-IP Lite file (CC BY 4.0) to see
+# places locally; `download = true` fetches it (about 60 MB) monthly.
+# [geoip]
+# database = "~/.kizuna/geoip/dbip-city-lite.mmdb"
+# download = true

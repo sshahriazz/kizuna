@@ -169,10 +169,11 @@ async fn exchange(
     client: Option<Extension<ClientIp>>,
     body: Result<Json<ExchangeRequest>, JsonRejection>,
 ) -> Result<Response, Failure> {
+    let from = client.as_ref().map(|Extension(ClientIp(ip))| *ip);
     Limits::take(&identity.0.limits.exchange, ip(client))?;
     let Json(request) = body?;
     let session = identity
-        .exchange(&request.id_token, &request.device)
+        .exchange_from(&request.id_token, &request.device, from)
         .await?;
     tracing::info!(
         principal = %session.principal.id,

@@ -22,6 +22,7 @@
 pub mod directory;
 pub mod http;
 mod idp_events;
+pub mod places;
 pub mod store;
 pub mod token;
 pub mod verifier;
@@ -36,6 +37,7 @@ use uuid::Uuid;
 pub use directory::{
     AccountDirectory, EventQuery, FakeDirectory, IdpEvent, ServiceKey, ZitadelDirectory,
 };
+pub use places::{FakePlaces, PlaceFinder};
 pub use store::{Ended, Found, NewSession, Resolved, RevokeTarget, SessionEnd, Store};
 pub use verifier::{FakeVerifier, OidcVerifier, TokenVerifier, Verified, VerifyError};
 
@@ -157,6 +159,7 @@ struct Inner {
     limits: http::Limits,
     listener: OnceLock<Arc<dyn SessionListener>>,
     directory: OnceLock<Arc<dyn AccountDirectory>>,
+    places: OnceLock<Arc<dyn places::PlaceFinder>>,
 }
 
 impl Identity {
@@ -169,6 +172,7 @@ impl Identity {
             limits: http::Limits::default(),
             listener: OnceLock::new(),
             directory: OnceLock::new(),
+            places: OnceLock::new(),
         }))
     }
 
@@ -219,8 +223,23 @@ impl Identity {
         id_token: &str,
         device: &kizuna_contract_identity::DeviceInfo,
     ) -> Result<NewSession, Error> {
+        self.exchange_from(id_token, device, None).await
+    }
+
+    /// As [`Identity::exchange`], from `ip` (the session's place, slice
+    /// 3.7).
+    ///
+    /// # Errors
+    /// `InvalidToken`, `AccountDisabled`, `Unavailable`.
+    pub async fn exchange_from(
+        &self,
+        id_token: &str,
+        device: &kizuna_contract_identity::DeviceInfo,
+        ip: Option<std::net::IpAddr>,
+    ) -> Result<NewSession, Error> {
         let who = self.0.verifier.verify(id_token).await?;
-        let new = self.0.store.sign_in(&who, device).await?;
+        let place = ip.and_then(|ip| self.place_of(ip)).flatten();
+        let new = self.0.store.sign_in(&who, device, place.as_deref()).await?;
         if let Some(listener) = self.0.listener.get()
             && let Ok(principal) = Uuid::parse_str(&new.principal.id)
         {

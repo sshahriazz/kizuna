@@ -757,6 +757,15 @@ Appearance, accessibility, rebound shortcuts and the layout follow the person to
 - **Stored:** `identity.user_preferences`, one JSONB row per kind, the contract's field names; nothing queries inside it.
 - **Cost:** one locked row per change; rate class `prefs` (2 a second, bursts of 10; the app coalesces drags and clicks).
 
+### 9.19 Session places (slice 3.7)
+
+Sessions and Security activity show a coarse place ("Lagos, Nigeria"). Code: `modules/identity/src/places.rs` (the `PlaceFinder` port, when a place is looked up), `apps/kizuna/src/geoip.rs` (the database).
+
+- **Data:** DB-IP's IP to City Lite (CC BY 4.0, monthly; owner decision 2026-12-06), credited in the apps ("IP geolocation by DB-IP") and in `deploy/licence-register.toml`. `[geoip] database` names the `.mmdb` file; without it every place is unknown. It is read whole into memory (about 130 MB: the workspace forbids `unsafe`, so no memory map) and read again when the file changes (checked hourly; the old copy is dropped first so there are never two). With `[geoip] download = true` the server fetches the month's file from DB-IP's fixed address when it is missing or a month old (streamed to disk, unpacked with size limits, opened to check it, then renamed into place).
+- **When:** at sign-in (the address the exchange came from) and when a signed-in session connects to the gateway (in a task of its own, off the handshake; written only when the place changed). The address itself is never stored on the session. Private, local and unknown addresses have no place; the apps say "Unknown place".
+- **Where it shows:** `Session.place` (`identity.fetch_sessions`, `identity.session_opened`) and `AuditEvent.place` on sign-ins.
+- **Cost:** a lookup is microseconds in memory; one conditional UPDATE per connect.
+
 ---
 
 ## 10. Failure model

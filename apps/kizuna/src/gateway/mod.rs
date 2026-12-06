@@ -394,10 +394,20 @@ async fn handshake(mut socket: WebSocket, state: AppState, ip: IpAddr) {
         Admission::Welcome(mut welcome) => {
             let caller = match sign_in(&state.identity, &hello.session_token).await {
                 SignIn::SignedOut => None,
-                SignIn::Person(resolved) => Some(Caller {
-                    principal: resolved.principal_id,
-                    session: resolved.session_id,
-                }),
+                SignIn::Person(resolved) => {
+                    // Its place follows where it connects from (slice 3.7),
+                    // off the handshake's path.
+                    let identity = state.identity.clone();
+                    tokio::spawn(async move {
+                        if let Err(err) = identity.seen_at(resolved.session_id, ip).await {
+                            tracing::warn!(error = %err, "session place not updated");
+                        }
+                    });
+                    Some(Caller {
+                        principal: resolved.principal_id,
+                        session: resolved.session_id,
+                    })
+                }
                 SignIn::Ended(reason) => {
                     let control = Control {
                         action: Some(control::Action::SignedOut(SignedOut {

@@ -36,7 +36,7 @@ message Session {
   string device_name = 3;
   Platform platform = 4;
   string app_version = 5;
-  // "Lagos, Nigeria"; empty until places arrive (slice 3.7).
+  // "Lagos, Nigeria" (slice 3.7: DB-IP Lite); empty when unknown.
   string place = 6;
   int64 created_at_ms = 7;
   int64 last_seen_at_ms = 8;

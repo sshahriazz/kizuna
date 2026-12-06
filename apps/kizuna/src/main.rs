@@ -10,6 +10,7 @@ mod authz;
 mod database;
 mod doctor;
 mod gateway;
+mod geoip;
 mod http;
 mod invite_preview;
 mod media_http;
@@ -684,6 +685,25 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     // Modules, on the request pool; it closes after the listeners stop.
     let pool = database::request_pool(&config.postgres)?;
     let identity = identity(&config, pool.clone())?;
+    // Session places (slice 3.7), when a database is named.
+    if let Some(path) = config.geoip.database.clone() {
+        let geo = geoip::GeoIp::new(path);
+        identity.find_places_with(geo.clone());
+        let http = reqwest::Client::builder()
+            .user_agent(concat!("kizuna/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .context("building the place database's HTTP client")?;
+        let download = config.geoip.download;
+        kernel
+            .supervise(TaskSpec::new("geoip.refresh"), move || geoip::GeoIpLoop {
+                geo: geo.clone(),
+                download,
+                http: http.clone(),
+            })
+            .await;
+    } else {
+        tracing::info!("[geoip] no database: session places are unknown");
+    }
     let access = kizuna_module_access::Access::new(
         pool.clone(),
         authz::spicedb(&config.spicedb, &kernel)?,

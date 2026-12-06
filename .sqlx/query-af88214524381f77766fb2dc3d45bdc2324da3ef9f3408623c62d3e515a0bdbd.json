@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.sessions SET place = $2\n             WHERE id = $1 AND revoked_at IS NULL AND place IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af88214524381f77766fb2dc3d45bdc2324da3ef9f3408623c62d3e515a0bdbd"
+}

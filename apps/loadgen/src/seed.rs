@@ -199,7 +199,7 @@ async fn sign_in_everyone(pool: &PgPool, tag: &str, plan: &Plan) -> Result<Vec<P
                 device_id: None,
             };
             let session = store
-                .sign_in(&who, &device)
+                .sign_in(&who, &device, None)
                 .await
                 .map_err(|e| anyhow!("signing in {}: {e}", who.subject))?;
             Ok::<_, anyhow::Error>((

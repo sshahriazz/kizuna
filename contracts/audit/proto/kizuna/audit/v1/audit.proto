@@ -68,6 +68,9 @@ message AuditEvent {
   string detail = 8;
   // The session it concerns (sign-ins, ended sessions); empty otherwise.
   bytes session_id = 9;
+  // Where it happened, coarse ("Lagos, Nigeria"; slice 3.7): sign-ins;
+  // empty when unknown.
+  string place = 10;
 }
 
 message AuditEvents {

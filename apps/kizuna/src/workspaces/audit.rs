@@ -16,6 +16,8 @@ struct Facts {
     device: String,
     #[serde(default)]
     detail: String,
+    #[serde(default)]
+    place: String,
 }
 
 /// `row` as the contract shows it.
@@ -39,6 +41,7 @@ pub fn event_of(row: &Row) -> contract::AuditEvent {
             .target
             .map(|t| t.as_bytes().to_vec())
             .unwrap_or_default(),
+        place: facts.place,
     }
 }
 

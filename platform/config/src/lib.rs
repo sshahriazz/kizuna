@@ -79,6 +79,7 @@ pub struct Config {
     pub clients: ClientsConfig,
     pub gateway: GatewayConfig,
     pub directory: DirectoryConfig,
+    pub geoip: GeoIpConfig,
     /// Where each secret came from (names only, never values).
     pub secret_origins: BTreeMap<String, SecretOrigin>,
     /// Non-fatal problems found while loading (dev fallbacks). Log them once
@@ -170,6 +171,16 @@ pub struct DirectoryConfig {
     /// The cell new workspaces' data lives in (`directory.workspaces.
     /// data_region`); one cell until multi-region.
     pub data_region: String,
+}
+
+/// Session places (slice 3.7): an IP-location database (DB-IP Lite, CC BY
+/// 4.0; owner decision 2026-12-06), read whole into memory (about 130 MB).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GeoIpConfig {
+    /// The `.mmdb` file; `None`: no places ("Unknown place").
+    pub database: Option<PathBuf>,
+    /// Download it monthly from DB-IP when missing or a month old.
+    pub download: bool,
 }
 
 /// The release page apps are sent to when they must update.
@@ -390,6 +401,15 @@ struct RawConfig {
     gateway: RawGateway,
     #[serde(default)]
     directory: RawDirectory,
+    #[serde(default)]
+    geoip: RawGeoIp,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct RawGeoIp {
+    database: String,
+    download: bool,
 }
 
 #[derive(Deserialize)]
@@ -995,6 +1015,12 @@ impl Config {
         {
             bail!("[directory] data_region must be a short cell name, e.g. main or eu-1");
         }
+        let geoip_database = Some(raw.geoip.database.trim())
+            .filter(|p| !p.is_empty())
+            .map(expand_home);
+        if raw.geoip.download && geoip_database.is_none() {
+            bail!("[geoip] download needs a database path to write to");
+        }
         let min_version = semver::Version::parse(&raw.clients.min_version)
             .context("[clients] min_version must be a version like 0.1.0")?;
         if !raw.clients.release_url.starts_with("https://") {
@@ -1108,6 +1134,10 @@ impl Config {
             directory: DirectoryConfig {
                 workspace_creation: raw.directory.workspace_creation,
                 data_region,
+            },
+            geoip: GeoIpConfig {
+                database: geoip_database,
+                download: raw.geoip.download,
             },
             clients: ClientsConfig {
                 min_version,
@@ -1496,6 +1526,25 @@ mod tests {
         assert!(with("workspace_creation = \"owners\"").is_err());
         assert!(with("data_region = \"\"").is_err());
         assert!(with("data_region = \"EU 1\"").is_err());
+        assert!(with("typo = 1").is_err());
+    }
+
+    #[test]
+    fn places_are_off_unless_a_database_is_named() {
+        let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
+        assert_eq!(c.geoip, GeoIpConfig::default());
+        let with = |extra: &str| {
+            Config::from_str_with(&format!("{SAMPLE}\n[geoip]\n{extra}\n"), &secrets())
+        };
+        let c = with("database = \"/data/geoip/dbip-city-lite.mmdb\"\ndownload = true").unwrap();
+        assert_eq!(
+            c.geoip,
+            GeoIpConfig {
+                database: Some("/data/geoip/dbip-city-lite.mmdb".into()),
+                download: true,
+            }
+        );
+        assert!(with("download = true").is_err(), "nowhere to write");
         assert!(with("typo = 1").is_err());
     }
 

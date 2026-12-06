@@ -91,6 +91,12 @@ client_ip_header = "x-forwarded-for"
 [directory]
 workspace_creation = "everyone"
 
+# Session places (slice 3.7): DB-IP Lite (CC BY 4.0), about 130 MB in
+# memory. Off until the compose gives it a volume at /data/geoip.
+# [geoip]
+# database = "/data/geoip/dbip-city-lite.mmdb"
+# download = true
+
 [telemetry]
 log = "info"
 export = true

@@ -1754,7 +1754,7 @@ sends = []
 queries = ["identity.fetch_sessions"]
 endpoints = []
 status = "mock"
-notes = "From an open-licence IP-location database (e.g. DB-IP Lite, CC BY 4.0; to be chosen). Owner decision 2026-12-04: kept."
+notes = "From an open-licence IP-location database. Owner decision 2026-12-04: kept; 2026-12-06: DB-IP Lite (CC BY 4.0). Server built 3.7: Session.place (fetch_sessions, session_opened) and AuditEvent.place on sign-ins; empty = 'Unknown place'. The app must credit 'IP geolocation by DB-IP' (https://db-ip.com) in About / the licences screen."
 
 [[extra]]
 key = "Email digest (never, daily, weekly) of unread mentions and DMs"
@@ -1874,7 +1874,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Embedded at build time (0.5); no server."
+notes = "Embedded at build time (0.5); no server. From 3.7 it also credits the place data: 'IP geolocation by DB-IP' (https://db-ip.com), CC BY 4.0."
 
 [[extra]]
 key = "Developer menu: simulate offline, latency, errors, server restart; force a screen state"

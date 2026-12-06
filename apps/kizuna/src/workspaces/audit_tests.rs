@@ -70,9 +70,13 @@ async fn sign_ins_and_sign_outs_are_recorded_and_read_by_their_person() {
     let w = service(&world, &access);
     w.identity
         .listen(Audited::new(Sessions::default(), w.audit().clone()));
+    let places = Arc::new(kizuna_module_identity::FakePlaces::default());
+    let lagos: std::net::IpAddr = "102.89.1.1".parse().unwrap();
+    places.set(lagos, "Lagos, Nigeria");
+    w.identity.find_places_with(places);
     let first = w
         .identity
-        .exchange("fake:ada:ada@example.com", &device(None))
+        .exchange_from("fake:ada:ada@example.com", &device(None), Some(lagos))
         .await
         .unwrap();
     let ada = Uuid::parse_str(&first.principal.id).unwrap();
@@ -120,15 +124,21 @@ async fn sign_ins_and_sign_outs_are_recorded_and_read_by_their_person() {
             new.source(),
             new.device.as_str(),
             new.detail.as_str(),
-            new.count
+            new.count,
+            new.place.as_str()
         ),
         (
             contract::SecurityKind::NewDevice,
             contract::Source::Kizuna,
             "Ada's Mac",
             "macOS · 0.1.0",
-            1
+            1,
+            "Lagos, Nigeria"
         )
+    );
+    assert!(
+        all.events[1].place.is_empty(),
+        "signed in from nowhere known"
     );
 
     // By kind; a page at a time, from where the last ended.

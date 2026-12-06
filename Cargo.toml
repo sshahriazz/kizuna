@@ -192,6 +192,8 @@ anyhow = "1"
 # Deflate (pure Rust; already in the tree through png): fonts and licence
 # texts are packed at build time and unpacked when used.
 flate2 = "1.1"
+# Session places (3.7): reads the DB-IP Lite database (MaxMind DB format; ISC).
+maxminddb = "0.33"
 # Icon and version in the Windows .exe (desktop build script, Windows hosts only).
 winresource = "0.1"
 # Screenshot baselines (`just shots`): read and write PNGs only.

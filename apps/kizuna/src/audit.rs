@@ -109,6 +109,16 @@ fn facts(device: &str, detail: &str) -> String {
     serde_json::json!({ "device": device, "detail": detail }).to_string()
 }
 
+/// A sign-in's facts: the device, what it runs, and where (slice 3.7).
+fn sign_in_facts(session: &Session) -> String {
+    serde_json::json!({
+        "device": session.device_name,
+        "detail": format!("{} · {}", session.platform().label(), session.app_version),
+        "place": session.place,
+    })
+    .to_string()
+}
+
 /// What a person is shown for a session ending; `None`: not recorded.
 fn ended_detail(why: SessionEnd) -> Option<&'static str> {
     match why {
@@ -178,10 +188,7 @@ impl SessionListener for Audited {
         self.sessions.opened(principal, session, new_device);
         let (audit, sessions) = (self.audit.clone(), self.sessions.clone());
         let target = Uuid::from_slice(&session.id).ok();
-        let details = facts(
-            &session.device_name,
-            &format!("{} · {}", session.platform().label(), session.app_version),
-        );
+        let details = sign_in_facts(session);
         tokio::spawn(async move {
             let action = if new_device {
                 contract::SIGNED_IN_NEW_DEVICE

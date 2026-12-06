@@ -273,7 +273,7 @@ CREATE TABLE identity.sessions (
   token_hash     bytea  NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32), -- SHA-256
   created_at     timestamptz NOT NULL DEFAULT now(),
   last_seen_at   timestamptz NOT NULL DEFAULT now(),
-  place          text,                         -- coarse "City, Country" from an open-licence IP-location DB (3.7); the IP is not stored here
+  place          text,                         -- coarse "City, Country" from DB-IP Lite (3.7, built: set at sign-in, followed on connect); the IP is not stored here
   idle_expires_at     timestamptz NOT NULL,    -- 90 days after last use (moved on as it is used)
   absolute_expires_at timestamptz NOT NULL,    -- a year after sign-in, never extended (owner decision 2026-12-05)
   -- IdP re-check (ADR 027): the user is re-checked against ZITADEL every 10 min.

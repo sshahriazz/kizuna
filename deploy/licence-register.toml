@@ -158,3 +158,12 @@ images = ["ghcr.io/sshahriazz/kizuna-offsite"]
 licence = "MIT"
 source = "https://github.com/sshahriazz/kizuna/tree/main/deploy/backup/offsite"
 notes = "Our image: the official rclone image (MIT, Alpine base) plus jq (MIT) and curl (curl licence, MIT-style) from apk, and our scripts. Unmodified components only."
+
+# ── Data Kizuna reads (not services; listed for attribution) ───────────────
+
+[[data]]
+name = "DB-IP IP to City Lite"
+role = "session places (slice 3.7): city and country of a sign-in's address"
+licence = "CC-BY-4.0"
+source = "https://db-ip.com/db/download/ip-to-city-lite"
+notes = "Owner decision 2026-12-06. Open data, monthly; downloaded by the server when [geoip] download = true. Attribution required: 'IP geolocation by DB-IP' (https://db-ip.com) in the apps' About."
