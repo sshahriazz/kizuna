@@ -343,8 +343,8 @@ name = "Message"
 context = "messaging"
 store = "MessageStore"
 slice = "6.1"
-fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "urgent", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
-notes = "urgent (13.3): the author marks a mention urgent so it passes DND when allowed. Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4), pinned (7.5), thread_id (9.3), attachment_ids (11.1), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
+fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "mention_here", "urgent", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
+notes = "urgent (13.3): the author marks a mention urgent so it passes DND when allowed. Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4, built: mention_* are those the server kept from the body's tokens, see send_message), pinned (7.5), thread_id (9.3), attachment_ids (11.1), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
 
 [[entity]]
 name = "Reaction"
@@ -1098,7 +1098,7 @@ slice = "6.1"
 changes = ["Message", "ChannelHead"]
 emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Extended: mentions (7.4), attachments (11.1), also-send-to-channel for threads and replying follows the thread (9.3), next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Extended: attachments (11.1), also-send-to-channel for threads and replying follows the thread (9.3), next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
 
 [[command]]
 name = "messaging.edit_message"

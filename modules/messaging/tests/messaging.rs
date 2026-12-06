@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
 
 use kizuna_module_messaging::{
-    Anchor, BODY_FORMAT_PROTO, Kind, Messaging, NewMessage, PAGE_MAX, Page, migrate,
+    Anchor, BODY_FORMAT_PROTO, Kind, Mentions, Messaging, NewMessage, PAGE_MAX, Page, migrate,
     pending_migrations,
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -68,6 +68,7 @@ async fn post(pool: &PgPool, channel: Uuid, workspace: Uuid, body: &[u8]) -> (Uu
             author: Uuid::now_v7(),
             kind: Kind::Default,
             reply_to: None,
+            mentions: Mentions::default(),
             key_id: Uuid::now_v7(),
             body_ct: &body,
             body_nonce: &[0; 12],
@@ -365,6 +366,7 @@ async fn a_rolled_back_post_leaves_no_gap() {
             author: Uuid::now_v7(),
             kind: Kind::System,
             reply_to: None,
+            mentions: Mentions::default(),
             key_id: Uuid::now_v7(),
             body_ct: b"lost",
             body_nonce: &[0; 12],
@@ -387,6 +389,7 @@ async fn a_rolled_back_post_leaves_no_gap() {
             author: Uuid::now_v7(),
             kind: Kind::Default,
             reply_to: None,
+            mentions: Mentions::default(),
             key_id: Uuid::now_v7(),
             body_ct: b"x",
             body_nonce: &[0; 8],
@@ -552,6 +555,7 @@ async fn a_reply_is_written_only_to_a_message_of_its_channel() {
         author: Uuid::now_v7(),
         kind: Kind::Reply,
         reply_to: to,
+        mentions: Mentions::default(),
         key_id: Uuid::now_v7(),
         body_ct: b"reply",
         body_nonce: &[0; 12],
@@ -631,5 +635,140 @@ async fn a_reply_is_written_only_to_a_message_of_its_channel() {
         assert!(found.contains(&pair), "{pair:?}");
     }
     assert!(m.quoted(&[]).await.unwrap().is_empty());
+    db.drop().await;
+}
+
+/// Mentions (7.4) are stored as given and read back by pages, deltas and
+/// `quoted`, and a reply's original comes back with its own. Only
+/// `@channel` and roles move `last_broad_mention_seq` (counted on read);
+/// people and `@here` don't. A partial index serves the broad ones.
+#[tokio::test]
+async fn mentions_are_kept_and_only_broad_ones_move_the_head() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    migrate(&db.pool).await.unwrap();
+    let (channel, ws) = (Uuid::now_v7(), Uuid::now_v7());
+    let (person, role) = (Uuid::now_v7(), Uuid::now_v7());
+    let write = |mentions: Mentions, reply_to: Option<Uuid>| {
+        let pool = db.pool.clone();
+        async move {
+            let id = Uuid::now_v7();
+            let mut tx = pool.begin().await.unwrap();
+            let posted = Messaging::post(
+                &mut tx,
+                &NewMessage {
+                    channel,
+                    workspace: ws,
+                    id,
+                    author: Uuid::now_v7(),
+                    kind: if reply_to.is_some() {
+                        Kind::Reply
+                    } else {
+                        Kind::Default
+                    },
+                    reply_to,
+                    mentions,
+                    key_id: Uuid::now_v7(),
+                    body_ct: b"sealed",
+                    body_nonce: &[0; 12],
+                },
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            (id, posted)
+        }
+    };
+    let m = Messaging::new(db.pool.clone());
+    let broad = || async { m.last_broad_mention(channel).await.unwrap() };
+    assert_eq!(broad().await, None, "no head yet");
+
+    let people = Mentions {
+        users: vec![person],
+        here: true,
+        ..Mentions::default()
+    };
+    let (first, _) = write(people.clone(), None).await;
+    assert_eq!(broad().await, Some(0), "people and @here aren't broad");
+    let roles = Mentions {
+        roles: vec![role],
+        ..Mentions::default()
+    };
+    write(roles.clone(), None).await;
+    assert_eq!(broad().await, Some(2));
+    write(Mentions::default(), None).await;
+    assert_eq!(broad().await, Some(2), "a plain message leaves it");
+    let everyone = Mentions {
+        everyone: true,
+        ..Mentions::default()
+    };
+    let (_, reply) = write(everyone.clone(), Some(first)).await;
+    assert_eq!(broad().await, Some(4));
+    assert_eq!(
+        reply.quoted.unwrap().mentions,
+        people,
+        "the original with its own"
+    );
+
+    let page = m.page(channel, Anchor::Latest, 10).await.unwrap().unwrap();
+    let read: Vec<Mentions> = page.messages.iter().map(|s| s.mentions.clone()).collect();
+    assert_eq!(
+        read,
+        [people.clone(), roles, Mentions::default(), everyone.clone()]
+    );
+    let deltas = m
+        .deltas(
+            &[kizuna_module_messaging::Cursor {
+                channel,
+                after: 3,
+                open: true,
+            }],
+            10,
+        )
+        .await
+        .unwrap();
+    let Some(kizuna_module_messaging::Since::Messages(since)) = &deltas[0].since else {
+        panic!("messages since 3")
+    };
+    assert_eq!(since[0].mentions, everyone);
+    let quoted = m.quoted(&[(channel, first)]).await.unwrap();
+    assert_eq!(quoted[0].mentions, people);
+
+    // Counting on read (8.3) uses the partial index, on a channel of
+    // mostly plain messages, when the query repeats the index's predicate
+    // (`&&` alone doesn't imply `cardinality(…) > 0` to the planner).
+    sqlx::query(
+        "INSERT INTO messaging.messages (channel_id, id, seq, author_id, key_id, body_ct, body_nonce)
+         SELECT $1, uuidv7(), g, uuidv7(), uuidv7(), '\\x00', '\\x000000000000000000000000'
+         FROM generate_series(100, 5099) g",
+    )
+    .bind(channel)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    sqlx::query("ANALYZE messaging.messages")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let plan: Vec<String> = sqlx::query_scalar(
+        "EXPLAIN SELECT count(*) FROM messaging.messages
+         WHERE channel_id = $1 AND seq > $2
+           AND (mention_everyone OR cardinality(mention_role_ids) > 0)
+           AND (mention_everyone OR mention_role_ids && $3::uuid[])",
+    )
+    .bind(channel)
+    .bind(0_i64)
+    .bind(vec![role])
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    let plan = plan.join("\n");
+    // Each partition's copy of messages_broad_mentions is named
+    // messages_pNN_channel_id_seq_idx (the primary key's is _pkey).
+    assert!(
+        plan.contains("_channel_id_seq_idx") && !plan.contains("Seq Scan"),
+        "{plan}"
+    );
     db.drop().await;
 }

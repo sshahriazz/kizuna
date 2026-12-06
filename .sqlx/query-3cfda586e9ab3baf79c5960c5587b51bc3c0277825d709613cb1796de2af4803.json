@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,\n                      body_nonce, body_format,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\"\n               FROM messaging.messages\n               WHERE channel_id = $1 AND seq < $2\n               ORDER BY seq DESC\n               LIMIT $3",
+  "query": "SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,\n                      body_nonce, body_format, mention_user_ids, mention_role_ids,\n                      mention_everyone, mention_here,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\"\n               FROM messaging.messages\n               WHERE channel_id = $1 AND seq < $2\n               ORDER BY seq DESC\n               LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -115,6 +115,50 @@
       },
       {
         "ordinal": 10,
+        "name": "mention_user_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_user_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "mention_role_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_role_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "mention_everyone",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_everyone"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "mention_here",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_here"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -138,8 +182,12 @@
       false,
       false,
       false,
+      false,
+      false,
+      false,
+      false,
       null
     ]
   },
-  "hash": "123a33a9702c1a66b65a8aa144e97d84530730f2f0a6ed1c5d978d6044444448"
+  "hash": "3cfda586e9ab3baf79c5960c5587b51bc3c0277825d709613cb1796de2af4803"
 }

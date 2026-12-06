@@ -17,6 +17,7 @@ use crate::shared::Shared;
 fn plan(channel: Uuid) -> Plan {
     Plan {
         index: 0,
+        principal: Uuid::now_v7(),
         token: String::new(),
         channels: vec![(0, channel)],
     }
@@ -344,4 +345,49 @@ fn every_fourth_send_replies_and_a_reply_must_carry_its_quote() {
     assert_eq!(shared.counts().refused, 0, "quoted: fine");
     live.frame(reply(None));
     assert_eq!(shared.counts().refused, 1, "a reply without its quote");
+}
+
+/// Slice 7.4 on the message path: every [`MENTION_EVERY`]th send mentions
+/// its sender; a mention heard that the server didn't keep is an error.
+#[test]
+fn every_fifth_send_mentions_its_sender_and_it_must_be_kept() {
+    let channel = Uuid::now_v7();
+    let shared = Shared::new("t".into(), 8);
+    let p = plan(channel);
+    let mut live = Live::new(&p, &shared, true);
+    let text_of = |bytes: &[u8]| {
+        messaging::SendMessage::decode(command_of(bytes).payload.as_slice())
+            .unwrap()
+            .body
+            .unwrap()
+            .text
+    };
+    let token = messaging::mentions::user_token(p.principal.as_bytes());
+    for n in 0..MENTION_EVERY - 1 {
+        assert_eq!(text_of(&live.send(n, 0, 2).unwrap()), shared.body(n));
+    }
+    let n = MENTION_EVERY - 1;
+    let text = text_of(&live.send(n, 0, 2).unwrap());
+    assert_eq!(text, format!("{} {token}", shared.body(n)));
+    assert_eq!(shared.message_of(&text), Some(n), "still this run's");
+
+    let heard = |mention_user_ids: Vec<Vec<u8>>| {
+        frame(Body::Event(Event {
+            r#type: messaging::MESSAGE_POSTED.into(),
+            payload: messaging::MessagePosted {
+                message: Some(messaging::ChatMessage {
+                    body: Some(messaging::Body { text: text.clone() }),
+                    mention_user_ids,
+                    ..message(&shared, channel, 1, n)
+                }),
+                quoted: None,
+            }
+            .encode_to_vec(),
+            ..Event::default()
+        }))
+    };
+    live.frame(heard(vec![p.principal.as_bytes().to_vec()]));
+    assert_eq!(shared.counts().refused, 0, "kept: fine");
+    live.frame(heard(Vec::new()));
+    assert_eq!(shared.counts().refused, 1, "a mention not kept");
 }

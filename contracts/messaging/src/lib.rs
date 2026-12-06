@@ -21,6 +21,9 @@ pub use generated::{
 };
 pub use prost::Message;
 
+pub mod mentions;
+pub use mentions::{Asked, MENTIONS_MAX, TOO_MANY_MENTIONS, mentions};
+
 /// `Command.type`: [`SubscribeChannels`] → [`Subscribed`] (signed in).
 pub const SUBSCRIBE_CHANNELS: &str = "messaging.subscribe_channels";
 /// `Command.type`: [`SendMessage`] → [`MessageSent`] (needs post).

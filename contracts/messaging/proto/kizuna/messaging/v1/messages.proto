@@ -42,7 +42,8 @@ enum MessageKind {
 }
 
 // What a person wrote. 6.1: plain text; the formatted body (the markdown
-// AST) arrives with the composer in 6.4 as another field.
+// AST) arrives with the composer in 6.4 as another field. Mentions are
+// tokens in the text (7.4: `<@id>`, `<@&id>`, `<!here>`, `<!channel>`).
 message Body {
   // 1 to 8,000 characters, kept trimmed of surrounding whitespace.
   string text = 1;
@@ -79,6 +80,20 @@ message Message {
   // (7.2). Where it is shown, the original comes with it: in
   // MessagePosted.quoted, History.quoted or ChannelDelta.quoted.
   bytes reply_to_id = 10;
+  // Whom it mentions (7.4), as the server kept them: the text's tokens
+  // (`<@id>`, `<@&id>`, `<!here>`, `<!channel>`; the contract crate's
+  // `mentions`) that may ping. A person who is a member of the workspace;
+  // a role of the workspace that is mentionable, or any role with the
+  // channel's mention_everyone; @here and @channel only with it. A token
+  // not kept here is shown as plain text and pings nobody.
+  repeated bytes mention_user_ids = 11;
+  repeated bytes mention_role_ids = 12;
+  // @channel or @everyone: everyone who can see the channel; counts as
+  // a mention for each of them when read (ADR 036).
+  bool mention_everyone = 13;
+  // @here: the channel's people online when it is delivered; it doesn't
+  // count later.
+  bool mention_here = 14;
 }
 
 // Live delivery of these channels' messages to this session, replacing the

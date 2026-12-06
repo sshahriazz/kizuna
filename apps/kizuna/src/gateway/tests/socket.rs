@@ -4,6 +4,7 @@
 mod admin;
 mod basics;
 mod in_flight;
+mod mentions;
 mod messages;
 mod replies;
 mod resume;

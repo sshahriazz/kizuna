@@ -43,6 +43,7 @@ fn opened(m: Stored, key: Option<&DataKey>) -> contract::ChatMessage {
         reply_to_id: m.reply_to.map(bytes).unwrap_or_default(),
         ..contract::ChatMessage::default()
     };
+    super::mentions::set(&mut out, &m.mentions);
     let Some(key) = key else {
         // Its key is destroyed (or missing): kept in its place, unreadable.
         out.unreadable = true;
@@ -163,6 +164,7 @@ mod tests {
                 Kind::Default
             },
             reply_to,
+            mentions: kizuna_module_messaging::Mentions::default(),
             key_id: Uuid::nil(),
             body_ct: Vec::new(),
             body_nonce: Vec::new(),

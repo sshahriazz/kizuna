@@ -1397,7 +1397,7 @@ fn messages_are_read_from_the_wire() {
         system: None,
         created_at_ms: 1_700,
         unreadable: false,
-        reply_to_id: Vec::new(),
+        ..messaging::ChatMessage::default()
     };
     assert_eq!(
         posted(wire_message.clone()),
@@ -1525,7 +1525,7 @@ fn history_is_asked_for_and_read_from_the_wire() {
         system: None,
         created_at_ms: 1_700,
         unreadable: false,
-        reply_to_id: Vec::new(),
+        ..messaging::ChatMessage::default()
     };
     let page = messaging::History {
         messages: vec![

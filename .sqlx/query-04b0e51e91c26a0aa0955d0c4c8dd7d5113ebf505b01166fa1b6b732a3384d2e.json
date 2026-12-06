@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_broad_mention_seq FROM messaging.channel_heads WHERE channel_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_broad_mention_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "last_broad_mention_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "04b0e51e91c26a0aa0955d0c4c8dd7d5113ebf505b01166fa1b6b732a3384d2e"
+}

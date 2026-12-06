@@ -165,7 +165,8 @@ impl Messaging {
         let rows = sqlx::query_as!(
             Row,
             r#"SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
-                      body_nonce, body_format,
+                      body_nonce, body_format, mention_user_ids, mention_role_ids,
+                      mention_everyone, mention_here,
                       (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!"
                FROM messaging.messages
                WHERE channel_id = $1 AND seq < $2
@@ -192,7 +193,8 @@ impl Messaging {
         let rows = sqlx::query_as!(
             Row,
             r#"SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
-                      body_nonce, body_format,
+                      body_nonce, body_format, mention_user_ids, mention_role_ids,
+                      mention_everyone, mention_here,
                       (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!"
                FROM messaging.messages
                WHERE channel_id = $1 AND seq > $2 AND seq <= $3
@@ -225,6 +227,10 @@ impl Messaging {
                       m.author_id AS "author_id!", m.kind AS "kind!", m.reply_to_id,
                       m.key_id AS "key_id!", m.body_ct AS "body_ct!",
                       m.body_nonce AS "body_nonce!", m.body_format AS "body_format!",
+                      m.mention_user_ids AS "mention_user_ids!",
+                      m.mention_role_ids AS "mention_role_ids!",
+                      m.mention_everyone AS "mention_everyone!",
+                      m.mention_here AS "mention_here!",
                       (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms!"
                FROM unnest($1::uuid[], $2::uuid[]) AS w(channel_id, id)
                JOIN messaging.messages m ON m.channel_id = w.channel_id AND m.id = w.id"#,

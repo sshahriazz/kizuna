@@ -39,6 +39,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// Who this session is and what it listens to.
 pub struct Plan {
     pub index: usize,
+    /// Who this session is (its mentions name them, 7.4).
+    pub principal: Uuid,
     pub token: String,
     /// (the run's channel number, its id).
     pub channels: Vec<(usize, Uuid)>,

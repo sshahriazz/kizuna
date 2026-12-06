@@ -3,7 +3,8 @@
 //! idempotency key and payload, so it can go again unchanged), the
 //! answers it got, the last message it sent per channel (every
 //! [`REPLY_EVERY`]th send replies to it, 7.2: a reply heard without its
-//! quote is an error), and, for `soak`, how far it has every channel
+//! quote is an error; every [`MENTION_EVERY`]th mentions its sender, 7.4:
+//! a mention the server didn't keep is an error), and, for `soak`, how far it has every channel
 //! (its cursor), which messages came by catch-up, and what it needs to
 //! resume ([`Resumption`]).
 
@@ -25,6 +26,11 @@ use crate::shared::Shared;
 /// it sent in that channel (slice 7.2), so the message path carries
 /// replies and their quotes.
 pub const REPLY_EVERY: u64 = 4;
+
+/// Every this many sends of a session, one mentions its sender (a member,
+/// so the server keeps it; slice 7.4), so the message path carries the
+/// mention checks.
+pub const MENTION_EVERY: u64 = 5;
 
 /// A send that has no answer yet.
 #[derive(Debug, Clone)]
@@ -87,6 +93,8 @@ pub fn retryable(code: ErrorCode) -> bool {
 
 pub struct Live<'a> {
     pub index: usize,
+    /// Who this session is.
+    me: Uuid,
     pub shared: &'a Shared,
     /// Channel id → the run's channel number, and back.
     numbers: HashMap<Uuid, usize>,
@@ -121,6 +129,7 @@ impl<'a> Live<'a> {
     pub fn new(plan: &Plan, shared: &'a Shared, retry_refusals: bool) -> Self {
         Self {
             index: plan.index,
+            me: plan.principal,
             shared,
             numbers: plan.channels.iter().map(|(n, id)| (*id, *n)).collect(),
             ids: plan.channels.iter().copied().collect(),
@@ -195,11 +204,14 @@ impl<'a> Live<'a> {
         } else {
             Vec::new()
         };
+        let mut text = self.shared.body(message);
+        if self.sends.is_multiple_of(MENTION_EVERY) {
+            text.push(' ');
+            text.push_str(&messaging::mentions::user_token(self.me.as_bytes()));
+        }
         let payload = messaging::SendMessage {
             channel_id: id.as_bytes().to_vec(),
-            body: Some(messaging::Body {
-                text: self.shared.body(message),
-            }),
+            body: Some(messaging::Body { text }),
             reply_to_id,
         }
         .encode_to_vec();
@@ -283,6 +295,9 @@ impl<'a> Live<'a> {
         };
         if !m.reply_to_id.is_empty() && quoted.is_none_or(|q| q.id != m.reply_to_id) {
             self.shared.refused("REPLY_WITHOUT_ITS_QUOTE");
+        }
+        if m.body.as_ref().is_some_and(|b| b.text.contains("<@")) && m.mention_user_ids.len() != 1 {
+            self.shared.refused("MENTION_NOT_KEPT");
         }
         let Some(n) = m
             .body

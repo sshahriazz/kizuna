@@ -119,6 +119,10 @@ impl Messaging {
                           m.reply_to_id AS "reply_to_id?",
                           m.key_id AS "key_id?", m.body_ct AS "body_ct?",
                           m.body_nonce AS "body_nonce?", m.body_format AS "body_format?",
+                          m.mention_user_ids AS "mention_user_ids?",
+                          m.mention_role_ids AS "mention_role_ids?",
+                          m.mention_everyone AS "mention_everyone?",
+                          m.mention_here AS "mention_here?",
                           (extract(epoch FROM m.created_at) * 1000)::bigint AS "created_ms?"
                    FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)
                    CROSS JOIN LATERAL (
@@ -166,6 +170,10 @@ impl Messaging {
                         body_ct,
                         body_nonce,
                         body_format,
+                        mention_user_ids: r.mention_user_ids.unwrap_or_default(),
+                        mention_role_ids: r.mention_role_ids.unwrap_or_default(),
+                        mention_everyone: r.mention_everyone.unwrap_or_default(),
+                        mention_here: r.mention_here.unwrap_or_default(),
                         created_ms,
                     }),
                     _ => None,
@@ -239,6 +247,10 @@ mod tests {
                 body_ct: Vec::new(),
                 body_nonce: Vec::new(),
                 body_format: 1,
+                mention_user_ids: Vec::new(),
+                mention_role_ids: Vec::new(),
+                mention_everyone: false,
+                mention_here: false,
                 created_ms: 0,
             }),
         }

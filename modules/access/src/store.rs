@@ -23,6 +23,10 @@ use crate::live::Live;
 use crate::outbox::{self, Change};
 use crate::{Error, Who, now_ms};
 
+#[path = "store_mentions.rs"]
+mod mentions;
+pub use mentions::MentionRole;
+
 /// A new role (not the base role).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewRole {

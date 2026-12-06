@@ -95,6 +95,12 @@ impl Shared {
         let mut words = body.split(' ');
         match (words.next(), words.next(), words.next(), words.next()) {
             (Some("lg"), Some(tag), Some(n), None) if tag == self.tag => n.parse().ok(),
+            // With a mention (7.4).
+            (Some("lg"), Some(tag), Some(n), Some(m))
+                if tag == self.tag && m.starts_with("<@") && words.next().is_none() =>
+            {
+                n.parse().ok()
+            }
             _ => None,
         }
     }
@@ -228,6 +234,8 @@ mod tests {
         assert_eq!(s.message_of(&s.body(3)), Some(3));
         assert_eq!(s.message_of("lg zz99 3"), None, "another run's");
         assert_eq!(s.message_of("lg ab12 3 extra"), None);
+        assert_eq!(s.message_of("lg ab12 3 <@x>"), Some(3), "with a mention");
+        assert_eq!(s.message_of("lg ab12 3 <@x> more"), None);
         assert_eq!(s.message_of("hello"), None);
     }
 

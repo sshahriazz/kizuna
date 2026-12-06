@@ -168,6 +168,7 @@ pub async fn connect<T>(s: &Stage, ramp: u32, spawn: &mut Spawn<'_, T>) -> Resul
         senders.push(tx);
         let plan = Plan {
             index,
+            principal: person.principal,
             token: person.token.clone(),
             channels: s.layout.per_session[index].clone(),
         };

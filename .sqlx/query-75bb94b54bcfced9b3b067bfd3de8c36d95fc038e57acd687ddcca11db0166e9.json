@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.seq = e.seq\n                   ORDER BY c.id, e.seq",
+  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          m.mention_user_ids AS \"mention_user_ids?\",\n                          m.mention_role_ids AS \"mention_role_ids?\",\n                          m.mention_everyone AS \"mention_everyone?\",\n                          m.mention_here AS \"mention_here?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.seq = e.seq\n                   ORDER BY c.id, e.seq",
   "describe": {
     "columns": [
       {
@@ -121,6 +121,50 @@
       },
       {
         "ordinal": 11,
+        "name": "mention_user_ids?",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_user_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "mention_role_ids?",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_role_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "mention_everyone?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_everyone"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "mention_here?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_here"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
         "name": "created_ms?",
         "type_info": "Int8",
         "origin": "Expression"
@@ -145,8 +189,12 @@
       false,
       false,
       false,
+      false,
+      false,
+      false,
+      false,
       null
     ]
   },
-  "hash": "fd11b3250a45ba239ca40919f46b2b04bfceb45827ad11fc1086927ac90713ba"
+  "hash": "75bb94b54bcfced9b3b067bfd3de8c36d95fc038e57acd687ddcca11db0166e9"
 }

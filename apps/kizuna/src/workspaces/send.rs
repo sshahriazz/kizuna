@@ -13,7 +13,8 @@
 //!   with AAD tag ‖ channel ‖ message ‖ author ‖ kind ‖ key
 //!   (`kizuna_module_messaging::body_aad`). A reply is written only if
 //!   its original is in the channel (checked in the same statement; else
-//!   `NO_SUCH_MESSAGE` and nothing is written).
+//!   `NO_SUCH_MESSAGE` and nothing is written). Its mentions are those
+//!   the sender may ping ([`super::mentions`]), stored with it.
 //! - **After the commit** the caller replies and delivers it ([`Posted`]):
 //!   a reply goes out with its original opened (`MessagePosted.quoted`),
 //!   read in the send's own statement, so subscribers show the quote
@@ -23,7 +24,7 @@ use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging::{self as contract, Message as _};
 use kizuna_module_access::Question;
 use kizuna_module_crypto::{Keys, Owner, Prepared};
-use kizuna_module_messaging::{Head, Kind, Messaging, NewMessage, Stored, body_aad};
+use kizuna_module_messaging::{Head, Kind, Mentions, Messaging, NewMessage, Stored, body_aad};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -68,8 +69,14 @@ pub enum Sent {
 
 /// What a message says, before it is sealed.
 pub(super) enum Content {
-    /// A person's words; a reply to that message if `Some`.
-    Body(contract::Body, Option<Uuid>),
+    /// A person's words.
+    Body {
+        body: contract::Body,
+        /// A reply to that message of the channel.
+        reply_to: Option<Uuid>,
+        /// Whom it may ping, checked.
+        mentions: Mentions,
+    },
     System(contract::SystemEvent),
 }
 
@@ -109,10 +116,22 @@ pub(super) async fn write(
     content: Content,
 ) -> Result<Written, Error> {
     let key = keys.settle(&mut *conn, key).await.map_err(key_error)?;
-    let (kind, reply_to, plain) = match &content {
-        Content::Body(b, None) => (Kind::Default, None, b.encode_to_vec()),
-        Content::Body(b, Some(to)) => (Kind::Reply, Some(*to), b.encode_to_vec()),
-        Content::System(e) => (Kind::System, None, e.encode_to_vec()),
+    let (kind, reply_to, mentions, plain) = match &content {
+        Content::Body {
+            body,
+            reply_to,
+            mentions,
+        } => (
+            if reply_to.is_some() {
+                Kind::Reply
+            } else {
+                Kind::Default
+            },
+            *reply_to,
+            mentions.clone(),
+            body.encode_to_vec(),
+        ),
+        Content::System(e) => (Kind::System, None, Mentions::default(), e.encode_to_vec()),
     };
     let sealed = key
         .seal(&plain, &body_aad(channel, id, author, kind, key.id()))
@@ -126,6 +145,7 @@ pub(super) async fn write(
             author,
             kind,
             reply_to,
+            mentions,
             key_id: key.id(),
             body_ct: &sealed.ciphertext,
             body_nonce: &sealed.nonce,
@@ -204,6 +224,8 @@ impl Workspaces {
         let text = contract::body(asked.body.as_ref().map_or("", |b| b.text.as_str()))
             .map_err(|why| Error::Invalid(why.into()))?;
         let reply_to = reply_to(&asked.reply_to_id)?;
+        // Counted before anything is read: too many is refused alike.
+        contract::mentions(&text).map_err(|why| Error::Invalid(why.into()))?;
         let Some(&ws) = self.places(&[channel]).await?.get(&channel) else {
             return Err(Error::Forbidden(contract::CANNOT_POST));
         };
@@ -222,6 +244,7 @@ impl Workspaces {
         if !may {
             return Err(Error::Forbidden(contract::CANNOT_POST));
         }
+        let mentions = self.kept_mentions(principal, (ws, channel), &text).await?;
         let keys = self
             .keys
             .as_ref()
@@ -250,7 +273,11 @@ impl Workspaces {
             key,
             (ws, channel, id),
             principal,
-            Content::Body(contract::Body { text }, reply_to),
+            Content::Body {
+                body: contract::Body { text },
+                reply_to,
+                mentions,
+            },
         )
         .await?;
         tx.commit().await.map_err(unavailable)?;
@@ -296,13 +323,32 @@ impl Workspaces {
 /// is the caller's to add: [`Workspaces::send_message_once`]).
 pub(super) fn published(w: Written) -> Posted {
     let created_at_ms = created_ms(w.id);
-    let (kind, body, system, reply_to_id) = match w.content {
-        Content::Body(b, None) => (contract::MessageKind::Default, Some(b), None, Vec::new()),
-        Content::Body(b, Some(to)) => (contract::MessageKind::Reply, Some(b), None, bytes(to)),
-        Content::System(e) => (contract::MessageKind::System, None, Some(e), Vec::new()),
+    let (kind, body, system, reply_to_id, mentions) = match w.content {
+        Content::Body {
+            body,
+            reply_to,
+            mentions,
+        } => (
+            if reply_to.is_some() {
+                contract::MessageKind::Reply
+            } else {
+                contract::MessageKind::Default
+            },
+            Some(body),
+            None,
+            reply_to.map(bytes).unwrap_or_default(),
+            mentions,
+        ),
+        Content::System(e) => (
+            contract::MessageKind::System,
+            None,
+            Some(e),
+            Vec::new(),
+            Mentions::default(),
+        ),
     };
     let seq = u64::try_from(w.head.last_seq).unwrap_or(0);
-    let message = contract::ChatMessage {
+    let mut message = contract::ChatMessage {
         channel_id: bytes(w.channel),
         id: bytes(w.id),
         seq,
@@ -313,7 +359,9 @@ pub(super) fn published(w: Written) -> Posted {
         created_at_ms,
         unreadable: false,
         reply_to_id,
+        ..contract::ChatMessage::default()
     };
+    super::mentions::set(&mut message, &mentions);
     let head = contract::ChannelHeadAdvanced {
         workspace_id: bytes(w.workspace),
         channel_id: bytes(w.channel),

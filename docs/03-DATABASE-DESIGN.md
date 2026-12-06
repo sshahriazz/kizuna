@@ -659,7 +659,8 @@ CREATE TABLE messaging.messages (
   body_format           smallint NOT NULL DEFAULT 1,  -- 1 = contract protobuf: Body (kind 0) or SystemEvent (kind 2); the AST arrives in Body (6.4)
   mention_user_ids      uuid[]   NOT NULL DEFAULT '{}',
   mention_role_ids      uuid[]   NOT NULL DEFAULT '{}',
-  mention_everyone      boolean  NOT NULL DEFAULT false,
+  mention_everyone      boolean  NOT NULL DEFAULT false,  -- @channel / @everyone (counted on read)
+  mention_here          boolean  NOT NULL DEFAULT false,  -- @here (7.4): online at delivery, not counted on read
   attachment_ids        uuid[]   NOT NULL DEFAULT '{}',
   reaction_summary      jsonb    NOT NULL DEFAULT '{}'::jsonb,  -- {"👍":3,"c:9123":1}
   edited_at             timestamptz,
@@ -899,7 +900,7 @@ CREATE TABLE readstate.notifications (          -- in-app inbox
    WHERE principal_id = $1 AND channel_id = $2;      -- INSERT … ON CONFLICT if the row is missing
   ```
 
-- **`@everyone` and `@role` mentions are computed when read, never written per member.** A message with them sets `channel_heads.last_broad_mention_seq`. Only for channels where that is newer than the reader's `last_read_seq` (or join), the server counts `messages WHERE channel_id = $1 AND seq > $last_read AND (mention_everyone OR mention_role_ids && $my_roles)` on the partial index `messages_broad_mentions`. No `read_states` or `notifications` row is written per member for them; push notifications for them are decided per online recipient at delivery.
+- **`@everyone` and `@role` mentions are computed when read, never written per member.** A message with them sets `channel_heads.last_broad_mention_seq`. Only for channels where that is newer than the reader's `last_read_seq` (or join), the server counts `messages WHERE channel_id = $1 AND seq > $last_read AND (mention_everyone OR cardinality(mention_role_ids) > 0) AND (mention_everyone OR mention_role_ids && $my_roles)` on the partial index `messages_broad_mentions`. The query repeats the index's predicate: `&&` alone doesn't imply `cardinality(…) > 0` to the planner, which would then not use the index (found by 7.4's store test). No `read_states` or `notifications` row is written per member for them; push notifications for them are decided per online recipient at delivery.
 - `notifications` (the inbox) holds direct mentions, replies, thread replies, reactions to your messages and system notices: one row per actual recipient, never a fan-out to a whole workspace or role.
 
 ### 5.7 Media
@@ -1284,7 +1285,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | 2 | Login (after the OIDC code exchange with ZITADEL) | `external_identities WHERE issuer = $1 AND subject = $2`; first login inserts principal + mapping (§5.2) | PK | < 2 ms in Postgres; ID-token check against cached JWKS. No password hashing in kizuna |
 | 3 | Sidebar bootstrap | channels by workspace + `channel_heads` by IDs + `read_states` by principal + the member's `joined_at` | `channels_sidebar`, PKs | < 20 ms |
 | 4 | Unread computation | `channel_heads.last_message_seq > read_states.last_read_seq`; no row → `uuid_extract_timestamp(last_message_id) > joined_at` (§5.6) | in memory (heads cached per node) | < 1 ms |
-| 4a | Broad-mention count (`@everyone` / `@role`), only where `last_broad_mention_seq > last_read_seq` | `messages WHERE channel_id=$1 AND seq > $2 AND (mention_everyone OR mention_role_ids && $3)` | `messages_broad_mentions` (partial) | < 3 ms per channel |
+| 4a | Broad-mention count (`@everyone` / `@role`), only where `last_broad_mention_seq > last_read_seq` | `messages WHERE channel_id=$1 AND seq > $2 AND (mention_everyone OR cardinality(mention_role_ids) > 0) AND (mention_everyone OR mention_role_ids && $3)` (the index's predicate repeated, so the planner can use it) | `messages_broad_mentions` (partial) | < 3 ms per channel |
 | 5 | **History page** | `messages WHERE channel_id=$1 AND seq < $2 ORDER BY seq DESC LIMIT 50`, then its keys (#16) and thread summaries (`channel_heads WHERE channel_id = ANY($thread_ids)`) | PK `(channel_id, seq)` in one hash partition | < 5 ms (+ one Transit batch call on a KeyCache miss) |
 | 6 | Jump to message | `(channel_id, id)` → `seq`, then two `seq` ranges around it | `UNIQUE (channel_id, id)` + PK | < 8 ms |
 | 6a | **Quotes** (7.2): the originals a page's (or a resync's) replies quote that aren't in it | `unnest($channels, $ids) JOIN messages ON (channel_id, id)`, one statement per page; their keys join the page's one key load (#16). A send reads its reply's original in its own statement (the existence check), so delivery adds no read | `UNIQUE (channel_id, id)` | < 2 ms |

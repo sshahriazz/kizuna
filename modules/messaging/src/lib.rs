@@ -19,6 +19,10 @@
 //!   it only if that message is there, in the same statement, and returns
 //!   it with the head, sealed, so the reply can be delivered with its
 //!   quote at no extra read.
+//! - **Mentions** (slice 7.4; [`Mentions`]): stored as the app checked
+//!   them; `@channel` and role mentions also move the head's
+//!   `last_broad_mention_seq`, so they are counted on read, never written
+//!   per member (ADR 036).
 //!
 //! - **The event log** ([`events`], slice 2.4) records every change with
 //!   its seq for 7 days, and [`Messaging::deltas`] ([`deltas`]) answers a
@@ -28,12 +32,13 @@
 //! each other. Queries are checked against the schema at compile time
 //! (`sqlx::query!`, metadata in `.sqlx/`).
 
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 pub mod deltas;
 pub mod events;
 pub mod history;
+mod post;
 
 pub use deltas::{Cursor, Delta, Since};
 pub use events::EventKind;
@@ -176,9 +181,39 @@ pub struct NewMessage<'a> {
     /// The earlier message of the channel this one replies to (kind
     /// `Reply`).
     pub reply_to: Option<Uuid>,
+    /// Whom it mentions, as the app checked them (7.4).
+    pub mentions: Mentions,
     pub key_id: Uuid,
     pub body_ct: &'a [u8],
     pub body_nonce: &'a [u8],
+}
+
+/// Whom a message mentions (7.4): only those that may ping, as the app
+/// checked them; the body's tokens are the rest.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Mentions {
+    pub users: Vec<Uuid>,
+    pub roles: Vec<Uuid>,
+    /// `@channel` / `@everyone`: counted on read for everyone who sees
+    /// the channel.
+    pub everyone: bool,
+    /// `@here`: for whoever is online at delivery; not counted on read.
+    pub here: bool,
+}
+
+impl Mentions {
+    /// No mentions.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.users.is_empty() && self.roles.is_empty() && !self.everyone && !self.here
+    }
+
+    /// Counted on read (`@channel` or a role): moves the head's
+    /// `last_broad_mention_seq`.
+    #[must_use]
+    pub fn broad(&self) -> bool {
+        self.everyone || !self.roles.is_empty()
+    }
 }
 
 /// A message just written: the head after it, and the message it replies
@@ -212,6 +247,8 @@ pub struct Stored {
     pub kind: Kind,
     /// The message it replies to (7.2).
     pub reply_to: Option<Uuid>,
+    /// Whom it mentions (7.4).
+    pub mentions: Mentions,
     pub key_id: Uuid,
     pub body_ct: Vec<u8>,
     pub body_nonce: Vec<u8>,
@@ -232,6 +269,10 @@ struct Row {
     body_ct: Vec<u8>,
     body_nonce: Vec<u8>,
     body_format: i16,
+    mention_user_ids: Vec<Uuid>,
+    mention_role_ids: Vec<Uuid>,
+    mention_everyone: bool,
+    mention_here: bool,
     created_ms: i64,
 }
 
@@ -244,6 +285,12 @@ impl From<Row> for Stored {
             author_id: r.author_id,
             kind: Kind::from_db(r.kind),
             reply_to: r.reply_to_id,
+            mentions: Mentions {
+                users: r.mention_user_ids,
+                roles: r.mention_role_ids,
+                everyone: r.mention_everyone,
+                here: r.mention_here,
+            },
             key_id: r.key_id,
             body_ct: r.body_ct,
             body_nonce: r.body_nonce,
@@ -262,124 +309,6 @@ impl Messaging {
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
-    }
-
-    /// Writes `new` as the channel's next message, in the caller's
-    /// transaction: the head is bumped (made by the first message) and its
-    /// row stays locked until commit, so concurrent posts to one channel
-    /// queue there and get dense, ordered `seq`s. The change goes into the
-    /// event log too (`channel_events`, for resync: [`Messaging::deltas`]).
-    /// A reply is written only if the message it replies to is in the
-    /// channel, read in the same statement and returned with the head.
-    ///
-    /// The idempotency row of slice 6.3 goes first in this transaction.
-    ///
-    /// # Errors
-    /// [`Error::NoSuchReply`] (nothing written); the database failed (a
-    /// repeated id included).
-    pub async fn post(conn: &mut PgConnection, new: &NewMessage<'_>) -> Result<Posted, Error> {
-        let row = sqlx::query!(
-            r#"WITH target AS (
-                 SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
-                        body_nonce, body_format,
-                        (extract(epoch FROM created_at) * 1000)::bigint AS created_ms
-                 FROM messaging.messages
-                 WHERE channel_id = $1 AND id = $11
-               ), head AS (
-                 INSERT INTO messaging.channel_heads AS h
-                   (channel_id, workspace_id, last_seq, last_message_seq, last_message_id,
-                    message_count)
-                 SELECT $1, $2, 1, 1, $3, 1
-                 WHERE $11::uuid IS NULL OR EXISTS (SELECT 1 FROM target)
-                 ON CONFLICT (channel_id) DO UPDATE
-                   SET last_seq         = h.last_seq + 1,
-                       last_message_seq = h.last_seq + 1,
-                       last_message_id  = EXCLUDED.last_message_id,
-                       message_count    = h.message_count + 1,
-                       updated_at       = now()
-                 RETURNING h.workspace_id, h.last_seq, h.last_message_seq, h.message_count
-               ), msg AS (
-                 INSERT INTO messaging.messages
-                   (channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
-                    body_nonce, body_format)
-                 SELECT $1, $3, head.last_seq, $4, $5, $11, $6, $7, $8, $9 FROM head
-                 RETURNING seq
-               ), ev AS (
-                 INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)
-                 SELECT $1, msg.seq, $10, $3 FROM msg
-               )
-               SELECT head.workspace_id, head.last_seq AS "last_seq!",
-                      head.last_message_seq AS "last_message_seq!",
-                      head.message_count AS "message_count!",
-                      t.id AS "q_id?", t.seq AS "q_seq?", t.author_id AS "q_author_id?",
-                      t.kind AS "q_kind?", t.reply_to_id AS "q_reply_to_id?",
-                      t.key_id AS "q_key_id?", t.body_ct AS "q_body_ct?",
-                      t.body_nonce AS "q_body_nonce?", t.body_format AS "q_body_format?",
-                      t.created_ms AS "q_created_ms?"
-               FROM head JOIN msg ON msg.seq = head.last_seq
-               LEFT JOIN target t ON true"#,
-            new.channel,
-            new.workspace,
-            new.id,
-            new.author,
-            new.kind.as_db(),
-            new.key_id,
-            new.body_ct,
-            new.body_nonce,
-            BODY_FORMAT_PROTO,
-            EventKind::Created.as_db(),
-            new.reply_to
-        )
-        .fetch_optional(&mut *conn)
-        .await?
-        .ok_or(Error::NoSuchReply)?;
-        let quoted = match (
-            row.q_id,
-            row.q_seq,
-            row.q_author_id,
-            row.q_kind,
-            row.q_key_id,
-            row.q_body_ct,
-            row.q_body_nonce,
-            row.q_body_format,
-            row.q_created_ms,
-        ) {
-            (
-                Some(id),
-                Some(seq),
-                Some(author_id),
-                Some(kind),
-                Some(key_id),
-                Some(body_ct),
-                Some(body_nonce),
-                Some(body_format),
-                Some(created_ms),
-            ) => Some(Stored::from(Row {
-                channel_id: new.channel,
-                id,
-                seq,
-                author_id,
-                kind,
-                reply_to_id: row.q_reply_to_id,
-                key_id,
-                body_ct,
-                body_nonce,
-                body_format,
-                created_ms,
-            })),
-            _ => None,
-        };
-        Ok(Posted {
-            head: Head {
-                channel_id: new.channel,
-                workspace_id: row.workspace_id,
-                last_seq: row.last_seq,
-                last_message_seq: row.last_message_seq,
-                last_message_id: Some(new.id),
-                message_count: row.message_count,
-            },
-            quoted,
-        })
     }
 
     /// `channel`'s head; `None` before its first message.
