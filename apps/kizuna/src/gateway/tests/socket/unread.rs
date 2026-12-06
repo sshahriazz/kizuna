@@ -73,6 +73,8 @@ async fn a_mention_reaches_every_session_and_read_on_one_clears_the_others() {
             (readstate::NotificationKind::Mention, sent.id.as_slice())
         );
         assert_eq!(told.text, format!("{} look", user_token(ada_id.as_bytes())));
+        // And an alert for each device to show (13.2).
+        assert_eq!(next_event(ws).await.r#type, readstate::ALERT);
     }
 
     // Read on the Mac: its reply, and the phone hears it, cleared.

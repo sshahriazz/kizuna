@@ -113,6 +113,34 @@ fn set(presence: &Presence, who: Uuid, on: Uuid, asked: SetPresence) -> contract
     presence.set(who, on, &asked).unwrap()
 }
 
+/// Do not disturb holds alerts (13.2) until changed or its time.
+#[test]
+fn do_not_disturb_is_known_until_it_ends() {
+    let sessions = Sessions::default();
+    let presence = Presence::new(sessions.clone());
+    let ada = Uuid::now_v7();
+    let (mac, _signals, _) = open(&sessions, ada);
+    presence.connections_changed(ada);
+    assert!(!presence.in_dnd(ada));
+    let dnd = |until| SetPresence {
+        state: PresenceState::Dnd.into(),
+        dnd_until_ms: until,
+        ..SetPresence::default()
+    };
+    set(&presence, ada, mac.id(), dnd(0));
+    assert!(presence.in_dnd(ada), "until changed");
+    set(&presence, ada, mac.id(), dnd(1));
+    assert!(!presence.in_dnd(ada), "its time is past");
+    set(&presence, ada, mac.id(), dnd(0));
+    let online = SetPresence {
+        state: PresenceState::Online.into(),
+        ..SetPresence::default()
+    };
+    set(&presence, ada, mac.id(), online);
+    assert!(!presence.in_dnd(ada), "changed");
+    assert!(!presence.in_dnd(Uuid::now_v7()), "someone not here");
+}
+
 #[test]
 fn watchers_hear_what_others_see_and_the_person_what_they_chose() {
     let sessions = Sessions::default();

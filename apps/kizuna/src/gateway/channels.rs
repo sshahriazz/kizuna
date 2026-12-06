@@ -20,19 +20,47 @@
 //!
 //! - The inbox (13.1): whoever a message or a reaction told hears
 //!   `readstate.notification_created` on every session, if they can see
-//!   the channel now.
+//!   the channel now; and `readstate.alert` (13.2) unless they muted it
+//!   (decided by the workspaces) or chose do not disturb.
 //!
 //! One node for now; across nodes each node delivers to its own
 //! connections (through NATS later).
 
 use std::sync::Arc;
 
+use super::presence::Presence;
 use super::registry::{At, Push, Sessions};
 use crate::workspaces::{Posted, ReactionChanged, Workspaces};
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
+/// Who delivers: the connections here, the workspaces, and presence (for
+/// do not disturb, 13.2).
+#[derive(Clone, Copy)]
+pub struct Here<'a> {
+    pub sessions: &'a Sessions,
+    pub workspaces: &'a Workspaces,
+    pub presence: &'a Presence,
+}
+
+impl Here<'_> {
+    /// Alerts `person` on every session (13.2) unless they chose do not
+    /// disturb.
+    fn alert(&self, person: uuid::Uuid, alert: &kizuna_contract_readstate::Alert) {
+        if self.presence.in_dnd(person) {
+            return;
+        }
+        let push = Push::new(kizuna_contract_readstate::ALERT, alert.encode_to_vec());
+        self.sessions.push_to(person, uuid::Uuid::nil(), &push);
+    }
+}
+
 /// Tells the connections here about a message just committed.
-pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Posted) {
+pub async fn deliver(here: Here<'_>, posted: &Posted) {
+    let Here {
+        sessions,
+        workspaces,
+        ..
+    } = here;
     let listeners = workspaces
         .listeners(posted.workspace, posted.channel, &sessions.principals())
         .await;
@@ -83,17 +111,24 @@ pub async fn deliver(sessions: &Sessions, workspaces: &Workspaces, posted: &Post
             sessions.push_to(*person, uuid::Uuid::nil(), &push);
         }
     }
+    // OS notifications (13.2), decided per person.
+    for (person, alert) in &posted.alerts {
+        if listeners.contains(person) {
+            here.alert(*person, alert);
+        }
+    }
 }
 
 /// Tells the connections here about a reaction just added or removed
 /// (7.3): those subscribed to the channel whose person may see it now
 /// (the reactor's own included), in the channel's order. No head goes to
 /// the rest: a reaction is never unread.
-pub async fn deliver_reaction(
-    sessions: &Sessions,
-    workspaces: &Workspaces,
-    changed: &ReactionChanged,
-) {
+pub async fn deliver_reaction(here: Here<'_>, changed: &ReactionChanged) {
+    let Here {
+        sessions,
+        workspaces,
+        ..
+    } = here;
     let listeners = workspaces
         .listeners(changed.workspace, changed.channel, &sessions.principals())
         .await;
@@ -113,17 +148,27 @@ pub async fn deliver_reaction(
     sessions.publish_to_subscribed(changed.channel, &listeners, &push);
     // The author's inbox (13.1), if they are here and can see it now.
     if listeners.contains(&changed.author) {
-        tell_author(sessions, workspaces, changed).await;
+        tell_author(here, changed).await;
     }
 }
 
 /// The message's author hears their inbox change: a new notification
 /// (its text opened), or one taken away (with the counts now).
-async fn tell_author(sessions: &Sessions, workspaces: &Workspaces, changed: &ReactionChanged) {
+async fn tell_author(here: Here<'_>, changed: &ReactionChanged) {
     use kizuna_contract_readstate as readstate;
+    let Here {
+        sessions,
+        workspaces,
+        ..
+    } = here;
     let push = if let Some(told) = &changed.told {
         match workspaces.inbox_item(told).await {
-            Ok(item) => Push::new(readstate::NOTIFICATION_CREATED, item.encode_to_vec()),
+            Ok(item) => {
+                if changed.alert {
+                    here.alert(changed.author, &crate::workspaces::alert_of(&item, 0));
+                }
+                Push::new(readstate::NOTIFICATION_CREATED, item.encode_to_vec())
+            }
             Err(e) => {
                 tracing::warn!(error = %e, "a reaction's notification couldn't be opened: not told live");
                 return;

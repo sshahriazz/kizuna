@@ -54,6 +54,17 @@ pub struct Commands {
     pub connection: uuid::Uuid,
 }
 
+impl Commands {
+    /// What delivery needs.
+    fn here(&self) -> channels::Here<'_> {
+        channels::Here {
+            sessions: &self.sessions,
+            workspaces: &self.workspaces,
+            presence: &self.presence,
+        }
+    }
+}
+
 /// Runs an admitted command under the kernel's handler wrapper.
 pub(super) async fn execute(command: Command, commands: &Commands) -> Reply {
     let req_id = command.req_id;
@@ -511,7 +522,7 @@ async fn accept_invite(command: &Command, commands: &Commands) -> reply::Result 
             // "joined" in #general, after the joiner's own devices hear
             // they're in.
             if let Some(posted) = &posted {
-                channels::deliver(&commands.sessions, &commands.workspaces, posted).await;
+                channels::deliver(commands.here(), posted).await;
             }
             ok(directory::WORKSPACE_TYPE, workspace.encode_to_vec())
         }
@@ -678,7 +689,7 @@ async fn send_message(command: &Command, commands: &Commands) -> reply::Result {
     {
         Ok(workspaces::Sent::New(posted)) => {
             metrics::sent("sent", started.elapsed());
-            channels::deliver(&commands.sessions, &commands.workspaces, &posted).await;
+            channels::deliver(commands.here(), &posted).await;
             ok(messaging::MESSAGE_SENT_TYPE, posted.sent().encode_to_vec())
         }
         Ok(workspaces::Sent::Again(sent)) => {

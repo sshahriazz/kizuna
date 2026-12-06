@@ -31,17 +31,6 @@ async fn next_of_or(ws: &mut Client, early: &mut Vec<Event>, kind: &str) -> Even
     next_of(ws, kind).await
 }
 
-/// The next event of `kind`, past others.
-async fn next_of(ws: &mut Client, kind: &str) -> Event {
-    for _ in 0..10 {
-        let e = next_event(ws).await;
-        if e.r#type == kind {
-            return e;
-        }
-    }
-    panic!("no {kind}");
-}
-
 #[tokio::test]
 async fn subscribers_hear_a_reaction_in_the_channels_order() {
     let Some(node) = DbNode::start_for_messages().await else {

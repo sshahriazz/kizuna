@@ -315,6 +315,19 @@ impl Presence {
         Ok(mine)
     }
 
+    /// Whether `who` chose do not disturb, and it hasn't run out: no
+    /// alerts then (13.2).
+    #[must_use]
+    pub fn in_dnd(&self, who: Uuid) -> bool {
+        self.state()
+            .people
+            .get(&who)
+            .is_some_and(|p| match p.choice {
+                Choice::Dnd(until) => until == 0 || until > now_ms(),
+                _ => false,
+            })
+    }
+
     /// `connection` (`me`'s) watches exactly `people` from now on (those
     /// the caller checked `me` may see); their presence now.
     #[must_use]

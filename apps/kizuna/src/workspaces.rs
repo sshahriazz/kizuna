@@ -46,6 +46,7 @@ use kizuna_module_readstate::ReadStates;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+mod alerts;
 mod channels;
 mod deltas;
 mod dms;
@@ -64,6 +65,7 @@ mod send;
 mod sessions;
 mod unread;
 
+pub use alerts::alert_of;
 pub use invites::Joined;
 #[cfg(test)]
 pub use once::KEY_REUSED;

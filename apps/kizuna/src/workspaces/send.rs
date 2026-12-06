@@ -55,6 +55,9 @@ pub struct Posted {
     /// Who was told in the inbox (13.1), and what: told live if they can
     /// still see the channel.
     pub told: Vec<(Uuid, kizuna_contract_readstate::Notification)>,
+    /// Who should get an OS notification (13.2), not muted: alerted if
+    /// they can still see the channel and aren't in do not disturb.
+    pub alerts: Vec<(Uuid, kizuna_contract_readstate::Alert)>,
 }
 
 impl Posted {
@@ -384,6 +387,15 @@ impl Workspaces {
             .iter()
             .map(|n| (n.principal, super::inbox::to_contract(n, text.clone())))
             .collect();
+        let others: Vec<Uuid> = match &place {
+            Place::Dm(people) => people
+                .iter()
+                .filter(|p| **p != principal)
+                .copied()
+                .collect(),
+            Place::Workspace(_) => Vec::new(),
+        };
+        posted.alerts = self.post_alerts(&posted, &others).await;
         Ok(Sent::New(Box::new(posted)))
     }
 
@@ -478,6 +490,7 @@ pub(super) fn published(w: Written) -> Posted {
         channel: w.channel,
         mentioned: Vec::new(),
         told: Vec::new(),
+        alerts: Vec::new(),
     }
 }
 

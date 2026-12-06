@@ -677,7 +677,19 @@ Mentions, replies to your messages and reactions to them, newest first, with a t
 - **`readstate.fetch_notifications`:** a page (50 by default, at most 100) by kind with an id cursor, the texts opened in one batch, and the unread counts per tab. Notifications in channels the person can't see now are neither listed nor counted (one cached check per channel), so a lost permission hides them; a page reads past them a few rounds at most.
 - **`readstate.set_notifications_read`:** some ids (at most 100), all, or one conversation's, read or unread (the M key). The other sessions hear `notification_updated` with the counts now. Both commands are in the `readstate` rate class.
 - **Kept 90 days** in monthly partitions, kept up by the kernel task `readstate.notifications`.
-- **Deferred:** thread replies (9.3), invites by username (4.7), whether to raise an OS notification (13.2).
+- **Deferred:** thread replies (9.3), invites by username (4.7).
+
+### 9.12 Alerts: whether to notify (slice 13.2)
+
+The server decides, per person, what deserves an OS notification; each device decides only what it alone knows. Code: `apps/kizuna/src/workspaces/alerts.rs` and `apps/kizuna/src/gateway/channels.rs`.
+
+- **For whom:** whoever the inbox told (a direct mention, a reply to their message, a reaction to it) and, in a DM, the other people for every message (one alert when it also mentions them). Never the author.
+- **Unless:**
+  - they muted the channel, its workspace or everything (`readstate.notification_prefs`, one read for all of a message's candidates, after the commit; a failed read alerts nobody);
+  - they can't see the channel now (the delivery's listeners);
+  - they chose do not disturb (presence, 8.1).
+- **`readstate.alert`** goes to every session of the person, with what the notification shows (kind, who, text, emoji) and what "Mark as read" needs (the message's seq, the inbox notification's id). The device skips the conversation it has open and focused, and honours its own on/off and sound settings.
+- **Later:** the DND schedule, levels (all / mentions / none) and urgent mentions with 13.3; push to phones that aren't connected with 13.x mobile.
 
 ---
 

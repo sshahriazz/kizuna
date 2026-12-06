@@ -690,6 +690,7 @@ store = "NotificationStore"
 inputs = ["Notification", "Message", "FocusedConversation", "DeviceNotificationPrefs"]
 slice = "13.2"
 definition = "post an OS notification for a new Notification or a DM message from someone else, unless its conversation is open and focused or desktop notifications are off on this device; from 13.3 also unless channel_muted or dnd_active (urgent mentions may bypass)"
+notes = "Built 13.2 on the server's side: readstate.alert carries the per-person decision (seeing the channel, mute in force since 8.3, the do not disturb presence choice of 8.1); the device keeps focus and its own prefs. The DND schedule, levels and urgent bypass join with 13.3."
 
 [[derived]]
 name = "channel_muted"
@@ -1731,6 +1732,13 @@ context = "readstate"
 slice = "13.1"
 updates = "Notification"
 notes = "Built 13.1: NotificationsUpdated: a read change (to the other sessions) or removed_ids (a reaction taken back, to every session), with the counts now."
+
+[[event]]
+name = "readstate.alert"
+context = "readstate"
+slice = "13.2"
+updates = "Notification"
+notes = "Built 13.2 (contracts/readstate alerts.proto): the server's half of should_notify. To every session of the person, for a new Notification (mention, reply, reaction) or any DM message from someone else, if they can see the channel now, haven't muted it (channel, workspace or everywhere) and didn't choose do not disturb; with what the OS notification shows (kind, who, text, emoji) and what Mark as read needs (seq, notification id). The device then skips the focused conversation and honours its own DeviceNotificationPrefs."
 
 [[event]]
 name = "readstate.notification_prefs_updated"

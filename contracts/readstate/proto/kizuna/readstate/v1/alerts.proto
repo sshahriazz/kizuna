@@ -1,0 +1,49 @@
+// Alerts (slice 13.2): the server's decision, per person, that something
+// deserves an OS notification. Each device then decides for itself: not
+// for the conversation open and focused, nor when its desktop
+// notifications are off.
+//
+// | Event.type      | Payload | Sent to                                        |
+// |-----------------|---------|------------------------------------------------|
+// | readstate.alert | Alert   | every session of the person, when it is for    |
+// |                 |         | them (below) and they can see the channel now  |
+//
+// For them: a direct mention, a reply to their message, a reaction to it
+// (what the inbox is told, 13.1), or any message from someone else in a
+// DM; unless they muted the channel, its workspace or everything, or
+// chose do not disturb (presence). Never for one's own. Ids are UUIDs as
+// 16 bytes.
+syntax = "proto3";
+
+package kizuna.readstate.v1;
+
+enum AlertKind {
+  ALERT_KIND_UNSPECIFIED = 0;
+  ALERT_KIND_MENTION = 1;
+  ALERT_KIND_REPLY = 2;
+  ALERT_KIND_REACTION = 3;
+  ALERT_KIND_DIRECT_MESSAGE = 4;
+}
+
+message Alert {
+  AlertKind kind = 1;
+  // Empty: a DM.
+  bytes workspace_id = 2;
+  bytes channel_id = 3;
+  // The message (for a reaction: theirs that was reacted to).
+  bytes message_id = 4;
+  // Its seq in the channel ("Mark as read" marks up to it); 0 for a
+  // reaction (reading the inbox notification is enough).
+  uint64 seq = 5;
+  // Who wrote, replied or reacted.
+  bytes actor_id = 6;
+  // A reaction's emoji.
+  string emoji = 7;
+  // The message's text, opened for the person.
+  string text = 8;
+  bool unreadable = 9;
+  // The inbox's notification ("Mark as read" reads it too); empty for a
+  // DM message that mentions nobody.
+  bytes notification_id = 10;
+  int64 created_at_ms = 11;
+}

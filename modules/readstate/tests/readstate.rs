@@ -122,6 +122,20 @@ async fn mutes_last_until_unmuted_or_their_time() {
     assert_eq!(mutes[1].scope, Scope::Workspace(workspace));
     assert!(matches!(mutes[1].muted, Muted::Until(ms) if (ms - (now + 60_000)).abs() < 2));
 
+    // For alerts (13.2): muted by the channel, or by its workspace; not
+    // elsewhere, nor by the expired global mute; everywhere once global.
+    let (bo, elsewhere) = (Uuid::now_v7(), Uuid::now_v7());
+    let both = [ada, bo];
+    let among = |c, w| r.muted_among(&both, c, w);
+    assert_eq!(among(channel, None).await.unwrap(), [ada]);
+    assert_eq!(among(Uuid::now_v7(), Some(workspace)).await.unwrap(), [ada]);
+    assert!(among(elsewhere, None).await.unwrap().is_empty());
+    r.set_muted(bo, Scope::Global, Muted::Forever)
+        .await
+        .unwrap();
+    assert_eq!(among(elsewhere, None).await.unwrap(), [bo]);
+    r.set_muted(bo, Scope::Global, Muted::No).await.unwrap();
+
     r.set_muted(ada, Scope::Channel(channel), Muted::No)
         .await
         .unwrap();

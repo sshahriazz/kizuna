@@ -37,8 +37,7 @@ pub(super) async fn react(command: &Command, commands: &Commands, add: bool) -> 
     match done {
         Ok((reacted, changed)) => {
             if let Some(changed) = changed {
-                channels::deliver_reaction(&commands.sessions, &commands.workspaces, &changed)
-                    .await;
+                channels::deliver_reaction(commands.here(), &changed).await;
             }
             ok(r::REACTED_TYPE, reacted.encode_to_vec())
         }

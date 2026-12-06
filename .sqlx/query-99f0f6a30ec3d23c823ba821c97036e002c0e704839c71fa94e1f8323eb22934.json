@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT principal_id FROM readstate.notification_prefs\n             WHERE principal_id = ANY($1) AND muted_until > now()\n               AND (scope_kind = 0\n                    OR (scope_kind = 1 AND scope_id = $3)\n                    OR (scope_kind = 2 AND scope_id = $2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notification_prefs",
+            "name": "principal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "99f0f6a30ec3d23c823ba821c97036e002c0e704839c71fa94e1f8323eb22934"
+}

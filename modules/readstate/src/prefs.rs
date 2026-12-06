@@ -116,4 +116,33 @@ impl ReadStates {
             })
             .collect())
     }
+
+    /// Which of `people` have `channel` muted now: the channel, its
+    /// workspace (`workspace`; none for a DM) or everywhere. One read, for
+    /// deciding alerts (13.2).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn muted_among(
+        &self,
+        people: &[Uuid],
+        channel: Uuid,
+        workspace: Option<Uuid>,
+    ) -> Result<Vec<Uuid>, Error> {
+        if people.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_scalar!(
+            "SELECT DISTINCT principal_id FROM readstate.notification_prefs
+             WHERE principal_id = ANY($1) AND muted_until > now()
+               AND (scope_kind = 0
+                    OR (scope_kind = 1 AND scope_id = $3)
+                    OR (scope_kind = 2 AND scope_id = $2))",
+            people,
+            channel,
+            workspace
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
 }

@@ -7,17 +7,6 @@ use kizuna_contract_readstate::{self as readstate, Message as _};
 
 use super::*;
 
-/// The next event of `kind`, past others.
-async fn next_of(ws: &mut Client, kind: &str) -> kizuna_contract_envelope::Event {
-    for _ in 0..10 {
-        let e = next_event(ws).await;
-        if e.r#type == kind {
-            return e;
-        }
-    }
-    panic!("no {kind}");
-}
-
 #[tokio::test]
 async fn the_inbox_lists_a_mention_and_read_on_one_device_tells_the_other() {
     let Some(node) = DbNode::start_for_messages().await else {

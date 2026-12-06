@@ -10,8 +10,8 @@ mod generated {
 }
 
 pub use generated::{
-    FetchNotificationPrefs, FetchNotifications, FetchReadStates, InboxCounts, MarkRead,
-    Notification, NotificationKind, NotificationPref, NotificationPrefs, Notifications,
+    Alert, AlertKind, FetchNotificationPrefs, FetchNotifications, FetchReadStates, InboxCounts,
+    MarkRead, Notification, NotificationKind, NotificationPref, NotificationPrefs, Notifications,
     NotificationsUpdated, ReadMark, ReadState, ReadStates, ScopeKind, SetNotificationPrefs,
     SetNotificationsRead,
 };
@@ -41,6 +41,8 @@ pub const FETCH_NOTIFICATIONS: &str = "readstate.fetch_notifications";
 pub const SET_NOTIFICATIONS_READ: &str = "readstate.set_notifications_read";
 /// `Event.type`: a new [`Notification`].
 pub const NOTIFICATION_CREATED: &str = "readstate.notification_created";
+/// `Event.type`: an [`Alert`]: raise an OS notification (13.2).
+pub const ALERT: &str = "readstate.alert";
 /// `Event.type`: [`NotificationsUpdated`].
 pub const NOTIFICATION_UPDATED: &str = "readstate.notification_updated";
 /// [`Notifications`] as the reply's `Any`.

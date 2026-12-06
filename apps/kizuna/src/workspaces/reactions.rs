@@ -49,6 +49,9 @@ pub struct ReactionChanged {
     pub author: Uuid,
     pub told: Option<Notification>,
     pub untold: Option<Uuid>,
+    /// The author should get an OS notification for `told` (13.2): they
+    /// haven't muted the channel.
+    pub alert: bool,
 }
 
 /// What `asked` names: channel, message, emoji.
@@ -192,6 +195,13 @@ impl Workspaces {
         }
         tx.commit().await.map_err(unavailable)?;
         debug_assert_eq!(done.workspace, workspace);
+        let alert = match &told {
+            Some(_) => self
+                .muted(&[done.author], (channel, done.workspace))
+                .await
+                .is_some_and(|muted| muted.is_empty()),
+            None => false,
+        };
         let seq = u64::try_from(done.seq).unwrap_or(0);
         let changed = ReactionChanged {
             workspace: done.workspace,
@@ -208,6 +218,7 @@ impl Workspaces {
             author: done.author,
             told,
             untold,
+            alert,
         };
         let reply = contract::Reacted {
             changed: true,

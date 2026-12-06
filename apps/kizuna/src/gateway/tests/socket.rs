@@ -2,6 +2,7 @@
 //! and the session. The helpers live here; the tests, by topic, below.
 
 mod admin;
+mod alerts;
 mod basics;
 mod dms;
 mod in_flight;
@@ -452,6 +453,17 @@ async fn reply_past_events(ws: &mut Client) -> Reply {
             other => panic!("reply, got {other:?}"),
         }
     }
+}
+
+/// The next event of `kind`, past others.
+async fn next_of(ws: &mut Client, kind: &str) -> kizuna_contract_envelope::Event {
+    for _ in 0..10 {
+        let e = next_event(ws).await;
+        if e.r#type == kind {
+            return e;
+        }
+    }
+    panic!("no {kind}");
 }
 
 /// Every frame until the close, and the close code.
