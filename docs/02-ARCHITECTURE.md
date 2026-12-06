@@ -818,6 +818,21 @@ A member leaves a workspace, or is kicked out of it. Code: `apps/kizuna/src/work
   - a team's joined channels (5.2) and followed threads (9.3) going with the membership (their slices add them to this transaction);
   - an `access.permissions_changed` to the person (10.3).
 
+### 9.23 Workspace settings and ownership (slice 4.6)
+
+Workspace settings → Overview. Code: `apps/kizuna/src/workspaces/overview.rs`, `modules/directory/src/settings.rs`.
+
+- **Updating** (`directory.update_workspace`) needs `manage_workspace`. It sets only what is given:
+  - the name, 1 to 100 characters (the slug stays);
+  - the description, at most 500 characters (empty clears it);
+  - the icon colour, 0 to 7 of the palette, or back to the default;
+  - the default channel, which must be one every member can see (the base role views it).
+
+  It is one statement under the row's lock that merges the given settings over the stored ones. When nothing changed, nothing is written and nobody is told.
+- **Transferring** (`directory.transfer_ownership`) is the owner's, to another member who may manage the workspace (an admin). One transaction moves `owner_id`, deletes the old workspace#owner relationship and writes the new one (through the authz outbox). The old owner keeps their roles, and may then leave (§9.22).
+- **Live:** after either changes something, every member's sessions hear `directory.workspace_updated` with the workspace, except the session that changed it, which has the reply. The event's `me` is empty, since each member keeps their own. A rename shows on every rail at once.
+- **Not yet:** both in the workspace's audit log (10.5); the Overview's numbers (`messaging.fetch_workspace_stats`, the second part of 4.6).
+
 ---
 
 ## 10. Failure model

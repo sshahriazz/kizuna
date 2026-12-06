@@ -8,11 +8,18 @@
 // | directory.create_workspace    | CreateWorkspace    | Workspace     |
 // | directory.fetch_my_workspaces | FetchMyWorkspaces  | MyWorkspaces  |
 // | directory.reorder_workspaces  | ReorderWorkspaces  | WorkspaceOrder |
+// | directory.update_workspace    | UpdateWorkspace    | Workspace     |
+// | directory.transfer_ownership  | TransferOwnership  | Workspace     |
 //
 // | Event.type                   | Payload           | Sent to                         |
 // |------------------------------|-------------------|---------------------------------|
 // | directory.workspace_created  | WorkspaceCreated  | the creator's other connections |
 // | directory.workspaces_reordered | WorkspaceOrder  | the person's other sessions     |
+// | directory.workspace_updated  | WorkspaceUpdated  | every member (not the session   |
+// |                              |                   | that changed it)                |
+//
+// Updating (4.6) needs manage_workspace; transferring, the owner, to a
+// member who may manage the workspace (an admin).
 //
 // Creating needs a signed-in person the server lets create workspaces
 // (Policy); otherwise the reply is FORBIDDEN. Ids are UUIDs as 16 bytes;
@@ -92,6 +99,12 @@ message Workspace {
   Membership me = 8;
   int64 created_at_ms = 9;
   Visibility visibility = 10;
+  // What it is for (Overview, 4.6); empty: not given. At most
+  // DESCRIPTION_MAX characters.
+  string description = 11;
+  // The icon's colour behind its initials, 0 to ICON_COLOURS - 1 of the
+  // palette; unset: the default.
+  optional uint32 icon_colour = 12;
 }
 
 // The little of a channel the rail and the empty workspace need; the
@@ -107,6 +120,36 @@ message Membership {
 
 message WorkspaceCreated {
   Workspace workspace = 1;
+}
+
+// Workspace settings → Overview (4.6): what is set changes; the rest
+// stays. The answer is the workspace as the caller sees it.
+message UpdateWorkspace {
+  bytes workspace_id = 1;
+  // 1 to 100 characters, trimmed (as when made). The slug stays.
+  optional string name = 2;
+  // At most DESCRIPTION_MAX characters, trimmed; empty clears it.
+  optional string description = 3;
+  // 0 to ICON_COLOURS - 1.
+  optional uint32 icon_colour = 4;
+  // Back to the default colour.
+  bool clear_icon_colour = 5;
+  // Where new members land: one of the workspace's channels every member
+  // can see. Empty: unchanged.
+  bytes default_channel_id = 6;
+}
+
+// The workspace changed (renamed, a new colour, …): every member's rail
+// and sidebar show it. `workspace.me` is empty (each member has theirs).
+message WorkspaceUpdated {
+  Workspace workspace = 1;
+}
+
+// The owner hands the workspace to a member who may manage it (an admin);
+// at once. The old owner keeps their roles.
+message TransferOwnership {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
 }
 
 // The rail dragged into a new order (4.4), kept for the person and synced

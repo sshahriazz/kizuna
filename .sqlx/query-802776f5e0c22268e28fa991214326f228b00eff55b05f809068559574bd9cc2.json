@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                  (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                  w.settings ->> 'visibility' AS visibility,\n                  w.settings ->> 'channel_list' AS channel_list,\n                  (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                  (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n           FROM directory.members m\n           JOIN directory.workspaces w ON w.id = m.workspace_id\n           WHERE m.workspace_id = $1 AND m.principal_id = $2 AND m.status = 'active'\n             AND w.deleted_at IS NULL",
+  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                  (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                  w.settings ->> 'visibility' AS visibility,\n                  w.settings ->> 'channel_list' AS channel_list,\n                  w.settings ->> 'description' AS description,\n                  (w.settings ->> 'icon_colour')::int AS icon_colour,\n                  (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                  (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n           FROM directory.members m\n           JOIN directory.workspaces w ON w.id = m.workspace_id\n           WHERE m.workspace_id = $1 AND m.principal_id = $2 AND m.status = 'active'\n             AND w.deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -89,12 +89,24 @@
       },
       {
         "ordinal": 9,
+        "name": "description",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "icon_colour",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "joined_ms!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -117,8 +129,10 @@
       null,
       null,
       null,
+      null,
+      null,
       null
     ]
   },
-  "hash": "54ef59594f7f00543973ecc137838f19989c73086b07a2f55304f4c2363c4ef3"
+  "hash": "802776f5e0c22268e28fa991214326f228b00eff55b05f809068559574bd9cc2"
 }

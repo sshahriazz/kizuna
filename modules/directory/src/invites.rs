@@ -369,6 +369,8 @@ pub(crate) async fn member_view(
                   (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,
                   w.settings ->> 'visibility' AS visibility,
                   w.settings ->> 'channel_list' AS channel_list,
+                  w.settings ->> 'description' AS description,
+                  (w.settings ->> 'icon_colour')::int AS icon_colour,
                   (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                   (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
            FROM directory.members m
@@ -394,6 +396,8 @@ pub(crate) async fn member_view(
             joined_at_ms: r.joined_ms,
             visibility: crate::visibility(r.visibility.as_deref(), kind),
             channel_list: r.channel_list,
+            description: r.description.unwrap_or_default(),
+            icon_colour: r.icon_colour,
         }
     }))
 }

@@ -14,6 +14,7 @@ mod inbox;
 mod leave;
 mod mentions;
 mod messages;
+mod overview;
 mod preferences;
 mod presence;
 mod profiles;

@@ -1250,7 +1250,7 @@ sends = ["directory.update_workspace", "directory.transfer_ownership"]
 queries = ["messaging.fetch_workspace_stats"]
 endpoints = []
 status = "mock"
-notes = "Members / Channels / 'Messages this week' cards (Workspace.member_count, workspace_channels, WorkspaceStats), name, description, icon colour, default channel, Save. Owner (a person, Workspace.owner_id) with Transfer ownership to an admin (asks first, at once). 4.6 comes after 5.1 and 6.1 in delivery order, so channels and messages exist."
+notes = "Members / Channels / 'Messages this week' cards (Workspace.member_count, workspace_channels, WorkspaceStats), name, description, icon colour, default channel, Save. Owner (a person, Workspace.owner_id) with Transfer ownership to an admin (asks first, at once). 4.6 comes after 5.1 and 6.1 in delivery order, so channels and messages exist. Server built 4.6 (part 1): update_workspace (name, description, icon colour, default channel; manage_workspace) and transfer_ownership, workspace_updated to every member."
 
 [[item]]
 key = "Roles"

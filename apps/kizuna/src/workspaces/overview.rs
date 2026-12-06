@@ -1,0 +1,228 @@
+//! Workspace settings → Overview (slice 4.6; `directory.update_workspace`,
+//! `directory.transfer_ownership`).
+//!
+//! - **Updating** needs `manage_workspace`: name (the slug stays),
+//!   description, icon colour, and the default channel (one every member
+//!   can see: the base role views it). Only what changed is written; then
+//!   every member hears `directory.workspace_updated` (the gateway's), so
+//!   a rename shows on every rail live.
+//! - **Transferring** is the owner's: to another member who may manage the
+//!   workspace (an admin). One transaction moves `owner_id` and the
+//!   workspace#owner relationship (through the authz outbox). The old
+//!   owner keeps their roles; they may then leave (4.5).
+//!
+//! Both log to the workspace's audit log with 10.5.
+
+use kizuna_contract_authz::Capability;
+use kizuna_contract_directory as contract;
+use kizuna_module_access::{Change, Question, outbox};
+use kizuna_module_directory::{Changes, Directory};
+use uuid::Uuid;
+
+use super::invites::workspace_id;
+use super::{Error, MALFORMED, Workspaces, to_contract, unavailable};
+
+/// The workspace after an update or a transfer, who to tell, and whether
+/// anything changed (only then is anyone told).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Updated {
+    /// As the caller sees it.
+    pub workspace: contract::Workspace,
+    /// Every member now.
+    pub audience: Vec<Uuid>,
+    pub changed: bool,
+}
+
+/// What `asked` sets, checked as the contract says.
+fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
+    let name = asked
+        .name
+        .as_deref()
+        .map(contract::workspace_name)
+        .transpose()
+        .map_err(|why| Error::Invalid(why.into()))?;
+    let description = asked
+        .description
+        .as_deref()
+        .map(contract::workspace_description)
+        .transpose()
+        .map_err(|why| Error::Invalid(why.into()))?;
+    let icon_colour = match (asked.icon_colour, asked.clear_icon_colour) {
+        (Some(_), true) => return Err(Error::Invalid(contract::BAD_ICON_COLOUR.into())),
+        (Some(c), false) if c >= contract::ICON_COLOURS => {
+            return Err(Error::Invalid(contract::BAD_ICON_COLOUR.into()));
+        }
+        (Some(c), false) => i32::try_from(c).ok(),
+        (None, _) => None,
+    };
+    let default_channel = if asked.default_channel_id.is_empty() {
+        None
+    } else {
+        Some(
+            Uuid::from_slice(&asked.default_channel_id)
+                .map_err(|_| Error::Invalid(MALFORMED.into()))?,
+        )
+    };
+    Ok(Changes {
+        name,
+        description,
+        icon_colour,
+        clear_icon_colour: asked.clear_icon_colour,
+        default_channel,
+    })
+}
+
+impl Workspaces {
+    /// Whether `principal` may manage `workspace`.
+    async fn manages(&self, principal: Uuid, workspace: Uuid) -> bool {
+        self.access
+            .authorizer()
+            .check(
+                principal,
+                Question::Workspace {
+                    workspace,
+                    capability: Capability::ManageWorkspace,
+                },
+            )
+            .await
+    }
+
+    /// The workspace as `principal` sees it now, and its members.
+    async fn updated(
+        &self,
+        principal: Uuid,
+        workspace: Uuid,
+        changed: bool,
+    ) -> Result<Updated, Error> {
+        let view = self
+            .directory
+            .membership(workspace, principal)
+            .await
+            .map_err(unavailable)?
+            .ok_or(Error::Forbidden(contract::NOT_A_MEMBER))?;
+        let mut names = match view.default_channel_id {
+            Some(id) => self.conversation.names(&[id]).await.map_err(unavailable)?,
+            None => std::collections::HashMap::new(),
+        };
+        let channel = view.default_channel_id.and_then(|id| names.remove(&id));
+        let audience = if changed {
+            self.directory
+                .members(workspace)
+                .await
+                .map_err(unavailable)?
+        } else {
+            Vec::new()
+        };
+        Ok(Updated {
+            workspace: to_contract(view, channel),
+            audience,
+            changed,
+        })
+    }
+
+    /// `principal` changes the asked workspace's settings.
+    ///
+    /// # Errors
+    /// `Invalid` for a malformed id, a bad name, description or colour, or
+    /// a default channel not every member can see; `Forbidden` for someone
+    /// not a member (`NOT_A_MEMBER`) or without manage_workspace
+    /// (`NO_MANAGE`); `Unavailable` when a module fails.
+    pub async fn update_workspace(
+        &self,
+        principal: Uuid,
+        asked: &contract::UpdateWorkspace,
+    ) -> Result<Updated, Error> {
+        let workspace = workspace_id(&asked.workspace_id)?;
+        let changes = changes(asked)?;
+        self.directory
+            .membership(workspace, principal)
+            .await
+            .map_err(unavailable)?
+            .ok_or(Error::Forbidden(contract::NOT_A_MEMBER))?;
+        if !self.manages(principal, workspace).await {
+            return Err(Error::Forbidden(contract::NO_MANAGE));
+        }
+        if let Some(channel) = changes.default_channel {
+            let public = self
+                .access
+                .store()
+                .public_channels(workspace)
+                .await
+                .map_err(unavailable)?;
+            if !public.contains(&channel) {
+                return Err(Error::Invalid(contract::BAD_DEFAULT_CHANNEL.into()));
+            }
+        }
+        let mut conn = self.pool.acquire().await.map_err(unavailable)?;
+        let changed = Directory::update_in(&mut conn, workspace, &changes)
+            .await
+            .map_err(unavailable)?;
+        drop(conn);
+        if changed {
+            tracing::info!(%workspace, by = %principal, "workspace settings changed");
+        }
+        self.updated(principal, workspace, changed).await
+    }
+
+    /// The owner, `principal`, hands the asked workspace to another member
+    /// who may manage it.
+    ///
+    /// # Errors
+    /// `Invalid` for a malformed id, oneself (`TRANSFER_TO_YOURSELF`) or
+    /// someone who isn't a member who may manage it (`TRANSFER_TO_ADMIN`);
+    /// `Forbidden` for someone not a member (`NOT_A_MEMBER`) or not the
+    /// owner (`OWNER_ONLY`); `Unavailable` when a module fails.
+    pub async fn transfer_ownership(
+        &self,
+        principal: Uuid,
+        asked: &contract::TransferOwnership,
+    ) -> Result<Updated, Error> {
+        let workspace = workspace_id(&asked.workspace_id)?;
+        let to =
+            Uuid::from_slice(&asked.principal_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
+        let view = self
+            .directory
+            .membership(workspace, principal)
+            .await
+            .map_err(unavailable)?
+            .ok_or(Error::Forbidden(contract::NOT_A_MEMBER))?;
+        if view.owner_id != principal {
+            return Err(Error::Forbidden(contract::OWNER_ONLY));
+        }
+        if to == principal {
+            return Err(Error::Invalid(contract::TRANSFER_TO_YOURSELF.into()));
+        }
+        let member = self
+            .directory
+            .membership(workspace, to)
+            .await
+            .map_err(unavailable)?
+            .is_some();
+        if !member || !self.manages(to, workspace).await {
+            return Err(Error::Invalid(contract::TRANSFER_TO_ADMIN.into()));
+        }
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let Some((old, new)) = Directory::transfer_in(&mut tx, workspace, principal, to)
+            .await
+            .map_err(unavailable)?
+        else {
+            // Moved meanwhile: no longer theirs to give.
+            return Err(Error::Forbidden(contract::OWNER_ONLY));
+        };
+        let pending = outbox::record(
+            &mut tx,
+            workspace,
+            &[Change::delete(old), Change::touch(new)],
+        )
+        .await
+        .map_err(unavailable)?;
+        tx.commit().await.map_err(unavailable)?;
+        self.access.committed(&pending);
+        tracing::info!(%workspace, from = %principal, %to, "ownership transferred");
+        self.updated(principal, workspace, true).await
+    }
+}
+
+#[cfg(test)]
+#[path = "overview_tests.rs"]
+mod overview_tests;

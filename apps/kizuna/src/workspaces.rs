@@ -66,6 +66,7 @@ mod messages;
 mod mutes;
 mod once;
 mod opening;
+mod overview;
 mod profiles;
 mod rail;
 mod reactions;
@@ -82,6 +83,7 @@ pub use leave::Departed;
 #[cfg(test)]
 pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};
+pub use overview::Updated;
 pub use reactions::ReactionChanged;
 pub use send::{Posted, Sent};
 
@@ -424,6 +426,8 @@ fn to_contract(
         }),
         created_at_ms: w.created_at_ms,
         visibility: w.visibility.into(),
+        description: w.description,
+        icon_colour: w.icon_colour.and_then(|c| u32::try_from(c).ok()),
     }
 }
 

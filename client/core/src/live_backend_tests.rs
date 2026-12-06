@@ -764,6 +764,7 @@ fn workspaces_are_read_from_the_wire() {
         me: Some(directory::Membership { joined_at_ms: 42 }),
         created_at_ms: 41,
         visibility: directory::Visibility::Public.into(),
+        ..directory::Workspace::default()
     };
     let ok = |type_url: &str, value: Vec<u8>| {
         Some(reply::Result::Ok(Any {

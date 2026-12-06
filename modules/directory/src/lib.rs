@@ -14,11 +14,13 @@
 //!   (slice 6.1: whose profiles they may see).
 //!
 //! A workspace's settings (`directory.workspaces.settings`, JSONB) hold
-//! `default_channel_id`, and from slice 5.1 `visibility` and
-//! `channel_list` (docs/design/workspace-kinds.md). Workspaces made before
+//! `default_channel_id`, from slice 5.1 `visibility` and `channel_list`,
+//! and from 4.6 `description` and `icon_colour` (docs/design/workspace-kinds.md). Workspaces made before
 //! 5.1 have neither; they read as their kind's starting values.
 //! - Invites (slice 4.2): see [`invites`](crate::Invite).
 //! - Leaving and kicks (slice 4.5): [`Directory::leave_in`].
+//! - Settings and ownership (slice 4.6): [`Directory::update_in`],
+//!   [`Directory::transfer_in`].
 //!
 //! The owner is a person, not a role. Queries are checked against the
 //! schema at compile time (`sqlx::query!`, metadata in `.sqlx/`).
@@ -26,8 +28,10 @@
 mod invites;
 mod leave;
 mod rail;
+mod settings;
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 pub use leave::Gone;
+pub use settings::Changes;
 
 use kizuna_contract_authz::tuple::{self, Tuple};
 use kizuna_contract_directory::{Kind, Visibility, slug_base};
@@ -79,6 +83,10 @@ pub struct Workspace {
     /// How the sidebar lists channels (`joined`, `all`) as stored; `None`
     /// for a workspace made before slice 5.1 (the kind's default applies).
     pub channel_list: Option<String>,
+    /// What it is for (4.6); empty: not given.
+    pub description: String,
+    /// The icon's colour in the palette (4.6); `None`: the default.
+    pub icon_colour: Option<i32>,
 }
 
 /// The stored visibility, else where `kind` starts.
@@ -197,6 +205,8 @@ impl Directory {
                 joined_at_ms: joined,
                 visibility: new.visibility,
                 channel_list: Some(new.channel_list.to_owned()),
+                description: String::new(),
+                icon_colour: None,
             },
             facts,
         ))
@@ -214,6 +224,8 @@ impl Directory {
                       (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,
                       w.settings ->> 'visibility' AS visibility,
                       w.settings ->> 'channel_list' AS channel_list,
+                      w.settings ->> 'description' AS description,
+                      (w.settings ->> 'icon_colour')::int AS icon_colour,
                       (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                       (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
                FROM directory.members m
@@ -240,6 +252,8 @@ impl Directory {
                     joined_at_ms: r.joined_ms,
                     visibility: visibility(r.visibility.as_deref(), kind),
                     channel_list: r.channel_list,
+                    description: r.description.unwrap_or_default(),
+                    icon_colour: r.icon_colour,
                 }
             })
             .collect())

@@ -18,7 +18,8 @@ pub use generated::{
     AcceptInvite, Channel, CreateInvite, CreateWorkspace, Departure, FetchInvites, FetchMembers,
     FetchMyWorkspaces, Invite, Invites, KickMember, Kind, LeaveWorkspace, Member, MemberGroup,
     MemberJoined, MemberLeft, Members, Membership, MyWorkspaces, Policy, ReorderWorkspaces,
-    RevokeInvite, Visibility, Workspace, WorkspaceCreated, WorkspaceCreation, WorkspaceOrder,
+    RevokeInvite, TransferOwnership, UpdateWorkspace, Visibility, Workspace, WorkspaceCreated,
+    WorkspaceCreation, WorkspaceOrder, WorkspaceUpdated,
 };
 pub use prost::Message;
 
@@ -41,6 +42,46 @@ pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
 pub const QUERY_TOO_LONG: &str = "Search for at most 64 characters.";
 /// More than [`MEMBERS_PAGE_MAX`] people named in `FetchMembers.principal_ids`.
 pub const TOO_MANY_MEMBERS: &str = "Too many people at once.";
+
+/// `Command.type`: [`UpdateWorkspace`] → [`Workspace`] (4.6: needs
+/// manage_workspace).
+pub const UPDATE_WORKSPACE: &str = "directory.update_workspace";
+/// `Command.type`: [`TransferOwnership`] → [`Workspace`] (4.6: the owner,
+/// to a member who may manage the workspace).
+pub const TRANSFER_OWNERSHIP: &str = "directory.transfer_ownership";
+/// `Event.type`: [`WorkspaceUpdated`], to every member.
+pub const WORKSPACE_UPDATED: &str = "directory.workspace_updated";
+/// The longest description, in characters.
+pub const DESCRIPTION_MAX: usize = 500;
+/// The palette's size: icon colours 0 to 7.
+pub const ICON_COLOURS: u32 = 8;
+/// Changing the workspace without manage_workspace.
+pub const NO_MANAGE: &str = "You can't change this workspace's settings.";
+/// A description over [`DESCRIPTION_MAX`].
+pub const DESCRIPTION_TOO_LONG: &str = "Keep the description to 500 characters.";
+/// An icon colour outside the palette, or one set and cleared at once.
+pub const BAD_ICON_COLOUR: &str = "Choose a colour from the list.";
+/// A default channel that isn't one every member can see.
+pub const BAD_DEFAULT_CHANNEL: &str = "Choose a channel every member can see.";
+/// Someone other than the owner tried to transfer ownership.
+pub const OWNER_ONLY: &str = "Only the owner can transfer ownership.";
+/// Transferring to someone who isn't a member who may manage it.
+pub const TRANSFER_TO_ADMIN: &str =
+    "Ownership can go only to a member who can manage the workspace.";
+/// Transferring to oneself.
+pub const TRANSFER_TO_YOURSELF: &str = "You own this workspace already.";
+
+/// A description as stored: trimmed, at most [`DESCRIPTION_MAX`].
+///
+/// # Errors
+/// [`DESCRIPTION_TOO_LONG`].
+pub fn workspace_description(raw: &str) -> Result<String, &'static str> {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() > DESCRIPTION_MAX {
+        return Err(DESCRIPTION_TOO_LONG);
+    }
+    Ok(trimmed.to_owned())
+}
 
 /// `Command.type`: [`LeaveWorkspace`] → [`MemberLeft`] (4.5: a member,
 /// not the owner).
@@ -262,6 +303,8 @@ mod tests {
             me: Some(Membership { joined_at_ms: 1 }),
             created_at_ms: 1,
             visibility: Visibility::Public as i32,
+            description: "Books".into(),
+            icon_colour: Some(3),
         };
         let list = MyWorkspaces {
             workspaces: vec![ws.clone()],
@@ -282,6 +325,17 @@ mod tests {
         assert_eq!(
             Visibility::from_db(Some(Visibility::Public.as_db())),
             Visibility::Public
+        );
+    }
+
+    #[test]
+    fn descriptions_are_trimmed_and_bounded() {
+        assert_eq!(workspace_description("  Books  ").unwrap(), "Books");
+        assert_eq!(workspace_description("").unwrap(), "");
+        assert!(workspace_description(&"é".repeat(DESCRIPTION_MAX)).is_ok());
+        assert_eq!(
+            workspace_description(&"é".repeat(DESCRIPTION_MAX + 1)),
+            Err(DESCRIPTION_TOO_LONG)
         );
     }
 

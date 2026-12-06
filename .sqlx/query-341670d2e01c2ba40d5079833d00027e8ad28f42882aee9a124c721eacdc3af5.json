@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH next AS (\n               SELECT id, coalesce($2, name) AS name,\n                      (settings - CASE WHEN $5 THEN 'icon_colour' ELSE '' END)\n                        || jsonb_strip_nulls(jsonb_build_object(\n                             'description', $3::text,\n                             'icon_colour', $4::int,\n                             'default_channel_id', $6::uuid)) AS settings\n               FROM directory.workspaces\n               WHERE id = $1 AND deleted_at IS NULL\n               FOR UPDATE\n             )\n             UPDATE directory.workspaces w\n             SET name = next.name, settings = next.settings, updated_at = now()\n             FROM next\n             WHERE w.id = next.id AND (w.name, w.settings) IS DISTINCT FROM (next.name, next.settings)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "341670d2e01c2ba40d5079833d00027e8ad28f42882aee9a124c721eacdc3af5"
+}

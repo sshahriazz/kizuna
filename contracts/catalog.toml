@@ -186,7 +186,7 @@ context = "directory"
 store = "WorkspaceStore"
 slice = "4.1"
 fields = ["id", "slug", "name", "kind", "description", "icon_asset_id", "icon_colour", "default_channel_id", "owner_id", "member_count", "sensitivity", "visibility", "channel_list"]
-notes = "description, icon_colour and default_channel_id are shown by the Overview mock; they live in directory.workspaces.settings. member_count is server-maintained. visibility (private | public) and channel_list (joined | all) are settings since 5.1 whose starting and allowed values follow kind (docs/design/workspace-kinds.md): a team is private and lists joined channels, a community starts public and lists all; visibility takes effect with 4.8."
+notes = "description, icon_colour and default_channel_id are shown by the Overview mock; they live in directory.workspaces.settings (description and icon_colour on the wire since 4.6: Workspace.description, optional icon_colour 0–7). member_count is server-maintained. visibility (private | public) and channel_list (joined | all) are settings since 5.1 whose starting and allowed values follow kind (docs/design/workspace-kinds.md): a team is private and lists joined channels, a community starts public and lists all; visibility takes effect with 4.8."
 
 [[entity]]
 name = "Member"
@@ -803,7 +803,7 @@ slice = "4.1"
 changes = ["Workspace"]
 emits = ["directory.workspace_updated"]
 idempotent = true
-notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6)."
+notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6). Built 4.6 (contracts/directory workspaces.proto, docs/02 §9.23): UpdateWorkspace {workspace_id, optional name (1–100, the slug stays), optional description (≤ 500, empty clears), optional icon_colour (0–7) or clear_icon_colour, default_channel_id (a channel every member can see)} → Workspace; needs manage_workspace. One statement merging the settings under the row lock; nothing written or told when nothing changed."
 
 [[command]]
 name = "directory.transfer_ownership"
@@ -812,7 +812,7 @@ slice = "4.6"
 changes = ["Workspace"]
 emits = ["directory.workspace_updated"]
 idempotent = true
-notes = "Owner only, to another member who holds Admin (the menu offers admins); asks first. The owner is a person, not a role (owner decision 2026-12-05): Workspace.owner_id changes and, in the same transaction, the workspace#owner relationship moves through the authz outbox (access write_facts, 2.9). The old owner keeps their roles."
+notes = "Owner only, to another member who holds Admin (the menu offers admins); asks first. The owner is a person, not a role (owner decision 2026-12-05): Workspace.owner_id changes and, in the same transaction, the workspace#owner relationship moves through the authz outbox (access write_facts, 2.9). The old owner keeps their roles. Built 4.6: TransferOwnership {workspace_id, principal_id} → Workspace; the target must be a member who may manage the workspace (TRANSFER_TO_ADMIN); owner_id and the owner relationships (old deleted, new written) in one transaction with the outbox; every member hears workspace_updated."
 
 [[command]]
 name = "directory.accept_invite"
@@ -1461,6 +1461,7 @@ name = "directory.workspace_updated"
 context = "directory"
 slice = "4.1"
 updates = "Workspace"
+notes = "Built 4.6: WorkspaceUpdated {workspace (me empty: each member keeps theirs)} to every member's sessions but the one that changed it, after update_workspace or transfer_ownership changed something."
 
 [[event]]
 name = "directory.member_joined"
