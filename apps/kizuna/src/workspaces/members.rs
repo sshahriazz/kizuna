@@ -145,15 +145,27 @@ impl Workspaces {
             .held_roles(workspace, &page)
             .await
             .map_err(unavailable)?;
-        // Timeouts (10.4), for those who may time people out.
-        let timeouts: HashMap<Uuid, i64> = if self
-            .may(
+        // Timeouts (10.4), for those who may time people out; rules
+        // screening (10.6), for those who may kick or time people out.
+        let d = self
+            .access
+            .authorizer()
+            .decide(
                 principal,
-                workspace,
-                kizuna_contract_authz::Capability::TimeoutMembers,
+                kizuna_module_access::Resource::Workspace(workspace),
             )
-            .await
-        {
+            .await;
+        let times_out = d.can(kizuna_contract_authz::Capability::TimeoutMembers);
+        let agreements = if times_out || d.can(kizuna_contract_authz::Capability::KickMembers) {
+            self.access
+                .store()
+                .agreements(workspace, &page)
+                .await
+                .map_err(unavailable)?
+        } else {
+            HashMap::new()
+        };
+        let timeouts: HashMap<Uuid, i64> = if times_out {
             self.access
                 .store()
                 .timeouts(workspace)
@@ -192,6 +204,11 @@ impl Workspaces {
                         .collect(),
                     group_role_id: role_of(group),
                     timed_out_until_ms: timeouts.get(&id).copied().unwrap_or(0),
+                    awaiting_rules: agreements.get(&id).is_some_and(|a| a.waiting()),
+                    rules_agreed_at_ms: agreements
+                        .get(&id)
+                        .and_then(|a| a.agreed_at_ms)
+                        .unwrap_or(0),
                 })
             })
             .collect();

@@ -9,7 +9,8 @@
 //!   as the sidebar's), the caller's position, and their timeout and
 //!   mutes in force (two reads on indexes).
 //! - Why not: timed out (everything but seeing and reading), muted in the
-//!   channel (posting, reacting, pinning, @everyone), or not granted.
+//!   channel (posting, reacting, pinning, @everyone), not agreed to the
+//!   rules yet (the same as a mute, everywhere; 10.6), or not granted.
 //! - [`Affected`] is who a change may have changed things for; the gateway
 //!   tells them with `access.permissions_changed` once SpiceDB has it.
 
@@ -39,7 +40,8 @@ impl Affected {
     }
 }
 
-/// What mutes take in a channel.
+/// What mutes take in a channel (and waiting to agree to the rules, in
+/// every channel).
 const MUTED: [ChannelPermission; 4] = [
     ChannelPermission::Post,
     ChannelPermission::React,
@@ -55,15 +57,18 @@ fn denied(name: &str, because: Because, until_ms: Option<i64>) -> p::Denied {
     }
 }
 
-/// Why `permission` isn't allowed in a channel, given the caller's timeout
-/// and their mute there.
+/// Why `permission` isn't allowed in a channel, given the caller's timeout,
+/// whether they still have to agree to the rules, and their mute there.
 fn why_not(
     permission: ChannelPermission,
-    timed_out: Option<i64>,
+    (timed_out, awaiting): (Option<i64>, bool),
     muted: Option<i64>,
 ) -> (Because, Option<i64>) {
     if permission != ChannelPermission::View && timed_out.is_some() {
         return (Because::TimedOut, timed_out);
+    }
+    if awaiting && MUTED.contains(&permission) {
+        return (Because::RulesNotAgreed, None);
     }
     if muted.is_some() && MUTED.contains(&permission) {
         return (Because::Muted, muted);
@@ -86,14 +91,18 @@ impl Workspaces {
             Uuid::from_slice(&asked.workspace_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
         let standing = self.standing(principal, ws).await?;
         let a = self.access.authorizer();
-        let (d, channels, sanctions) = tokio::join!(
+        let store = self.access.store();
+        let (d, channels, sanctions, agreement) = tokio::join!(
             a.decide(principal, Resource::Workspace(ws)),
             self.seen_channels(principal, ws),
-            self.access.store().sanctions(ws, principal),
+            store.sanctions(ws, principal),
+            store.agreement(ws, principal),
         );
         let channels = channels?;
         let (timed_out, mutes) = sanctions.map_err(unavailable)?;
         let timed_out = timed_out.filter(|_| !standing.owner);
+        let awaiting =
+            !standing.owner && agreement.map_err(unavailable)?.is_some_and(|a| a.waiting());
         let cap_because = if timed_out.is_some() {
             (Because::TimedOut, timed_out)
         } else {
@@ -128,7 +137,7 @@ impl Workspaces {
                             .into_iter()
                             .filter(|x| !d.allows(*x))
                             .map(|x| {
-                                let (because, until) = why_not(x, timed_out, muted);
+                                let (because, until) = why_not(x, (timed_out, awaiting), muted);
                                 denied(x.name(), because, until)
                             })
                             .collect(),
@@ -167,19 +176,23 @@ mod tests {
     fn why_not_says_the_strongest_reason() {
         let (t, m) = (Some(1_000), Some(2_000));
         assert_eq!(
-            why_not(ChannelPermission::Post, t, m),
+            why_not(ChannelPermission::Post, (t, true), m),
             (Because::TimedOut, t)
         );
         assert_eq!(
-            why_not(ChannelPermission::Post, None, m),
+            why_not(ChannelPermission::Post, (None, true), m),
+            (Because::RulesNotAgreed, None)
+        );
+        assert_eq!(
+            why_not(ChannelPermission::Post, (None, false), m),
             (Because::Muted, m)
         );
         assert_eq!(
-            why_not(ChannelPermission::Manage, None, m),
+            why_not(ChannelPermission::Manage, (None, true), m),
             (Because::NotGranted, None)
         );
         assert_eq!(
-            why_not(ChannelPermission::View, t, None),
+            why_not(ChannelPermission::View, (t, false), None),
             (Because::NotGranted, None)
         );
     }

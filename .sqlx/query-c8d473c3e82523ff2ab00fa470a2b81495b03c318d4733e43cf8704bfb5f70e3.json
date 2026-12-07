@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.rules_screening (workspace_id, enabled, rules_channel_id, updated_by)\n             VALUES ($1, $2, $3, $4)\n             ON CONFLICT (workspace_id) DO UPDATE\n               SET enabled = EXCLUDED.enabled, rules_channel_id = EXCLUDED.rules_channel_id,\n                   updated_by = EXCLUDED.updated_by, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c8d473c3e82523ff2ab00fa470a2b81495b03c318d4733e43cf8704bfb5f70e3"
+}

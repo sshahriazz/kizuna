@@ -97,6 +97,7 @@ mod role_grants;
 mod roles;
 mod saved;
 mod scheduled;
+mod screening;
 mod send;
 mod sessions;
 #[cfg(test)]
@@ -781,6 +782,11 @@ mod tests {
         assert_eq!(joined.default_channel.as_ref().unwrap().name, "general");
         let again = workspaces.accept_invite(bo, &invite.code).await.unwrap();
         assert!(!again.joined, "in already: nothing changes");
+        // A community: he agrees to its rules first (10.6).
+        let agree = kizuna_contract_access::screening::AgreeToRules {
+            workspace_id: made.id.clone(),
+        };
+        assert!(workspaces.agree_to_rules(bo, &agree).await.unwrap().changed);
         relay_all(&access).await;
         let a = access.authorizer();
         let d = a
@@ -968,7 +974,8 @@ mod tests {
         )
     }
 
-    /// `people` join `made` with an invite from its owner.
+    /// `people` join `made` with an invite from its owner, and agree to
+    /// its rules where it screens (10.6): members ready to talk.
     pub(super) async fn join(
         workspaces: &Workspaces,
         access: &Access,
@@ -981,8 +988,12 @@ mod tests {
             .create_invite(owner, &made.id, 604_800, 0)
             .await
             .unwrap();
+        let agree = kizuna_contract_access::screening::AgreeToRules {
+            workspace_id: made.id.clone(),
+        };
         for p in people {
             workspaces.accept_invite(*p, &invite.code).await.unwrap();
+            workspaces.agree_to_rules(*p, &agree).await.unwrap();
         }
         relay_all(access).await;
     }

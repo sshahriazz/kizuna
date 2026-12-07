@@ -40,6 +40,9 @@ pub use reads::{MentionRole, RoleRow};
 #[path = "store_roles.rs"]
 mod roles;
 pub use roles::{GrantRow, Held, RoleEdit, RolesSet};
+#[path = "store_screening.rs"]
+mod screening;
+pub use screening::{Agreement, ScreeningRow};
 
 /// A new role (not the base role).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -693,6 +696,8 @@ impl Store {
         let person = tuple::Subject::User(p);
         changes
             .extend(Self::drop_subject(tx, workspace, &ws, Who::Person(principal), &person).await?);
+        // Rules screening (10.6): joining again asks again.
+        changes.extend(Self::forget_agreement(tx, workspace, principal).await?);
         Ok(changes)
     }
 

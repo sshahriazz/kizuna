@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT principal_id,\n                      (extract(epoch FROM asked_at) * 1000)::int8 AS \"asked_at_ms!\",\n                      (extract(epoch FROM agreed_at) * 1000)::int8 AS agreed_at_ms\n               FROM access.rules_agreements\n               WHERE workspace_id = $1 AND principal_id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.rules_agreements",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "asked_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "agreed_at_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "b809335e54154db87414a5fab9536f0f2c0c3b640cc01dd04b414df30407be0c"
+}

@@ -1,0 +1,55 @@
+// Rules screening (slice 10.6; docs/design/workspace-kinds.md): a
+// newcomer to a workspace that screens reads its rules and agrees before
+// they can post or react there, or open DMs with its members. They can
+// look and read meanwhile. On by default in communities, off in teams;
+// Admins (manage_workspace) turn it on or off. Turning it on asks those
+// who join from then on; turning it off lets in those still waiting.
+//
+// | Command.type                  | Payload              | Reply ok       | Needs            |
+// |-------------------------------|----------------------|----------------|------------------|
+// | access.fetch_rules_screening  | FetchRulesScreening  | RulesScreening | a member         |
+// | access.update_rules_screening | UpdateRulesScreening | RulesScreening | manage_workspace |
+// | access.agree_to_rules         | AgreeToRules         | RulesScreening | a member         |
+//
+// | Event.type                      | Payload        | Sent to                     |
+// |---------------------------------|----------------|-----------------------------|
+// | access.rules_screening_updated  | RulesScreening | the caller's other sessions |
+//
+// Whoever's permissions changed (the one who agreed; those let in when it
+// was turned off) also hears access.permissions_changed. The member list
+// shows who is still waiting and when each agreed (directory.Member) to
+// those who may kick or time people out.
+
+syntax = "proto3";
+
+package kizuna.access.v1;
+
+message FetchRulesScreening {
+  bytes workspace_id = 1;
+}
+
+// The workspace's setting, and the caller's own standing.
+message RulesScreening {
+  bytes workspace_id = 1;
+  bool enabled = 2;
+  // The channel with the rules: the one chosen, else the channel named
+  // "rules"; empty: none (screening still asks newcomers to agree).
+  bytes rules_channel_id = 3;
+  // The caller still has to agree: posting, reacting and new DMs wait.
+  bool awaiting = 4;
+  // When the caller agreed (Unix ms); 0: not asked, or not yet.
+  int64 agreed_at_ms = 5;
+}
+
+// Changes what is set; leaves the rest.
+message UpdateRulesScreening {
+  bytes workspace_id = 1;
+  optional bool enabled = 2;
+  // A channel of the workspace that everyone there can see; empty: the
+  // channel named "rules".
+  optional bytes rules_channel_id = 3;
+}
+
+message AgreeToRules {
+  bytes workspace_id = 1;
+}

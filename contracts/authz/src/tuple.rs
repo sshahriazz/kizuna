@@ -165,6 +165,13 @@ pub fn timed_out(workspace: &str, user: &str, until_ms: i64) -> Tuple {
     Tuple::new((WORKSPACE, workspace), "timed_out", (USER, user, None)).until(Some(until_ms))
 }
 
+/// `user` hasn't agreed to `workspace`'s rules yet (access.rules_agreements,
+/// 10.6).
+#[must_use]
+pub fn awaiting_rules(workspace: &str, user: &str) -> Tuple {
+    Tuple::new((WORKSPACE, workspace), "awaiting_rules", (USER, user, None))
+}
+
 /// `subject` may do `capability` in `workspace` (access.workspace_grants).
 #[must_use]
 pub fn grant(workspace: &str, capability: Capability, subject: &Subject) -> Tuple {

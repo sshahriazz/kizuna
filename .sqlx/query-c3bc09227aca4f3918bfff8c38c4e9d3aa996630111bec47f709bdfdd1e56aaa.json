@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT enabled, rules_channel_id FROM access.rules_screening\n             WHERE workspace_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "access.rules_screening",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rules_channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.rules_screening",
+            "name": "rules_channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "c3bc09227aca4f3918bfff8c38c4e9d3aa996630111bec47f709bdfdd1e56aaa"
+}

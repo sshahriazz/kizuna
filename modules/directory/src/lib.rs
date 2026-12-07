@@ -375,6 +375,21 @@ impl Directory {
     /// # Errors
     /// The database failed.
     pub async fn co_members(&self, principal: Uuid, people: &[Uuid]) -> Result<Vec<Uuid>, Error> {
+        self.co_members_except(principal, people, &[]).await
+    }
+
+    /// [`Directory::co_members`] counting only the workspaces not in
+    /// `except` (10.6: those where `principal` hasn't agreed to the rules
+    /// yet don't let them open DMs).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn co_members_except(
+        &self,
+        principal: Uuid,
+        people: &[Uuid],
+        except: &[Uuid],
+    ) -> Result<Vec<Uuid>, Error> {
         if people.is_empty() {
             return Ok(Vec::new());
         }
@@ -383,9 +398,11 @@ impl Directory {
                FROM directory.members m
                JOIN directory.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL
                JOIN directory.members o ON o.workspace_id = m.workspace_id AND o.status = 'active'
-               WHERE m.principal_id = $1 AND m.status = 'active' AND o.principal_id = ANY($2)"#,
+               WHERE m.principal_id = $1 AND m.status = 'active' AND o.principal_id = ANY($2)
+                 AND m.workspace_id <> ALL($3)"#,
             principal,
-            people
+            people,
+            except
         )
         .fetch_all(&self.pool)
         .await?

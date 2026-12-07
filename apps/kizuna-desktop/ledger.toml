@@ -1955,3 +1955,23 @@ queries = []
 endpoints = ["media.upload", "media.download"]
 status = "mock"
 notes = "Not in the mock (Overview shows the icon colour only). Server built 11.5: as a profile picture, kind icon with the workspace's id (needs manage_workspace), then UpdateWorkspace.icon_id (or clear_icon); Workspace.icon_id to every member (workspace_updated); read by its members."
+
+[[extra]]
+key = "Joining a community: read #rules and agree before posting (not in the mock)"
+slice = "10.6"
+reads = ["RulesScreening", "EffectivePermissions"]
+sends = ["access.agree_to_rules"]
+queries = ["access.fetch_rules_screening"]
+endpoints = []
+status = "mock"
+notes = "Not in the mock: added with 10.6, server first (the desktop UI is left unchanged). Server built 10.6 (docs/02 §9.40): a newcomer to a workspace that screens (communities by default) can read but not post, react or open DMs through it until they agree; RulesScreening.awaiting says so and rules_channel_id says where the rules are; the composer's refusal is AGREE_FIRST and effective permissions say rules_not_agreed. Agree sends access.agree_to_rules; they can post right after (permissions_changed). Moderators see 'Agreed to the rules' (Member.rules_agreed_at_ms) or still waiting (awaiting_rules) in the member list."
+
+[[extra]]
+key = "Workspace settings › Moderation: rules screening on or off, and the rules channel (not in the mock)"
+slice = "10.6"
+reads = ["RulesScreening"]
+sends = ["access.update_rules_screening"]
+queries = ["access.fetch_rules_screening"]
+endpoints = []
+status = "mock"
+notes = "Not in the mock: added with 10.6, server first. Admins (manage_workspace) turn screening on or off (on by default in communities) and may choose the rules channel (one everyone sees; else #rules). Turning it off lets in those still waiting; turning it on asks only those who join after. In the audit log; the admin's other sessions hear access.rules_screening_updated."

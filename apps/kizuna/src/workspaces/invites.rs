@@ -363,7 +363,9 @@ impl Workspaces {
                 .await
                 .map_err(unavailable)?;
             Self::join_defaults_in(&mut tx, &accepted.workspace, &public, principal).await?;
-            let changes: Vec<Change> = accepted.facts.into_iter().map(Change::touch).collect();
+            let mut changes: Vec<Change> = accepted.facts.into_iter().map(Change::touch).collect();
+            // Rules screening (10.6): asked to agree before posting.
+            changes.extend(Self::ask_newcomer_in(&mut tx, &accepted.workspace, principal).await?);
             pending = Some(
                 outbox::record(&mut tx, workspace, &changes)
                     .await

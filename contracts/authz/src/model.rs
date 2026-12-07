@@ -34,6 +34,8 @@ pub struct Workspace {
     pub banned: BTreeSet<String>,
     /// Timed out until (Unix ms).
     pub timed_out: BTreeMap<String, i64>,
+    /// Newcomers who haven't agreed to the rules yet (10.6).
+    pub awaiting_rules: BTreeSet<String>,
     pub roles: Vec<Role>,
     pub grants: Vec<(Capability, Entry)>,
 }
@@ -161,6 +163,8 @@ impl Model {
         let ws = ch.workspace.as_deref().and_then(|w| self.workspace(w));
         let active = ws.is_some_and(|w| w.active(user));
         let timed_out = ws.is_some_and(|w| w.timed_out(user, now_ms));
+        // Rules screening (10.6) takes what a timeout takes from a channel.
+        let awaiting = ws.is_some_and(|w| w.awaiting_rules.contains(user));
         let muted = ch.muted.get(user).is_some_and(|u| *u > now_ms);
         let can = |c| ws.is_some_and(|w| w.can(c, user, now_ms));
         let listed = |rule| {
@@ -180,11 +184,12 @@ impl Model {
         let post = from_parent(P::Post)
             || participant
             || manage
-            || (view && listed(Rule::Poster) && !timed_out && !muted);
+            || (view && listed(Rule::Poster) && !timed_out && !awaiting && !muted);
         // Members only: a thread's own (empty) mutes mustn't let a muted
         // member react there; its parent's answer covers it.
-        let react =
-            from_parent(P::React) || participant || (view && active && !timed_out && !muted);
+        let react = from_parent(P::React)
+            || participant
+            || (view && active && !timed_out && !awaiting && !muted);
         let manage_messages =
             from_parent(P::ManageMessages) || manage || (view && can(Capability::ManageMessages));
         let pin = from_parent(P::Pin)
@@ -222,6 +227,11 @@ impl Model {
                 ws.timed_out
                     .iter()
                     .map(|(u, until)| tuple::timed_out(&ws.id, u, *until)),
+            );
+            out.extend(
+                ws.awaiting_rules
+                    .iter()
+                    .map(|u| tuple::awaiting_rules(&ws.id, u)),
             );
             for role in &ws.roles {
                 if role.base {
@@ -298,6 +308,7 @@ mod tests {
                 members: ["olu", "ada", "bo", "cy", "lina"].map(String::from).into(),
                 banned: BTreeSet::new(),
                 timed_out: BTreeMap::from([("cy".into(), 2_000)]),
+                awaiting_rules: BTreeSet::new(),
                 roles: vec![
                     Role {
                         id: "member".into(),
@@ -415,6 +426,30 @@ mod tests {
         assert!(
             m.allowed("ada", P::Post, "dm", 0),
             "DMs aren't the workspace's"
+        );
+    }
+
+    #[test]
+    fn a_newcomer_reads_but_waits_to_post_until_they_agree() {
+        let mut m = model();
+        m.workspaces[0].awaiting_rules.insert("bo".into());
+        let has = |p| m.allowed("bo", p, "general", 0);
+        assert!(has(P::View));
+        assert!(!has(P::Post) && !has(P::React) && !has(P::Pin));
+        assert!(!m.allowed("bo", P::Post, "secret", 0));
+        assert!(m.allowed("bo", P::View, "secret", 0));
+        m.workspaces[0].awaiting_rules.clear();
+        assert!(m.allowed("bo", P::React, "general", 0));
+        let mut m = model();
+        m.workspaces[0].awaiting_rules.insert("ada".into());
+        assert!(
+            m.allowed("ada", P::Post, "dm", 0),
+            "DMs aren't the workspace's"
+        );
+        assert!(
+            m.tuples()
+                .iter()
+                .any(|t| t.to_string() == "workspace:w#awaiting_rules@user:ada")
         );
     }
 

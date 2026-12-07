@@ -52,6 +52,14 @@ pub(super) async fn model_of(pool: &PgPool, workspace: Uuid) -> Model {
     .fetch_all(pool)
     .await
     .unwrap();
+    let awaiting: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT principal_id FROM access.rules_agreements
+         WHERE workspace_id = $1 AND agreed_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap();
     let roles: Vec<(Uuid, bool)> =
         sqlx::query_as("SELECT id, is_base FROM access.roles WHERE workspace_id = $1")
             .bind(workspace)
@@ -158,6 +166,7 @@ pub(super) async fn model_of(pool: &PgPool, workspace: Uuid) -> Model {
                 .into_iter()
                 .map(|(p, until)| (p.to_string(), until))
                 .collect(),
+            awaiting_rules: ids(awaiting),
             roles,
             grants,
         }],

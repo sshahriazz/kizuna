@@ -285,6 +285,14 @@ fields = ["workspace_id", "block_links_from_new_members", "new_member_minutes", 
 notes = "In the Moderation mock; no table in docs/03 and no ROADMAP wording yet (see the report). 'Held until a moderator looks' implies a review queue nothing shows. Built 10.4 (access.automod_rules, migration access 0003): a stored row, else the kind's defaults (a community blocks links from members of less than 10 minutes, owner decision Q4; a team has none). AutomodRules {workspace_id, block_links_from_new_members, new_member_minutes (1 to 10,080), word_filter_enabled, words (at most 200, 1 to 64 characters, kept lowercase, matched as whole words)}."
 
 [[entity]]
+name = "RulesScreening"
+context = "access"
+store = "AccessStore"
+slice = "10.6"
+fields = ["workspace_id", "enabled", "rules_channel_id", "awaiting", "agreed_at_ms"]
+notes = "No mock screen yet (ledger extra, 10.6). Built 10.6 (docs/02 §9.40; access.rules_screening and access.rules_agreements, migration access 0004): a workspace's setting (a stored row, else the kind's default: a community screens, a team doesn't), its rules channel (the one chosen while it is a channel of the workspace, else the channel named 'rules'; empty: none), and the caller's own standing: awaiting (asked and not agreed: posting, reacting and opening DMs through the workspace wait) and agreed_at_ms. Someone joining while it is on is asked in the join's transaction (never the owner); leaving drops it (joining again asks again). Waiting is the awaiting_rules relationship (schema: post and react subtract it, like a timeout). The member list shows Member.awaiting_rules and rules_agreed_at_ms to those with kick_members or timeout_members."
+
+[[entity]]
 name = "HeldMessage"
 context = "messaging"
 store = "AccessStore"
@@ -298,7 +306,7 @@ context = "access"
 store = "AccessStore"
 slice = "10.3"
 fields = ["workspace_id", "channel_id", "permissions"]
-notes = "The session's own permissions per channel, as SpiceDB answers them. The client never computes them from roles, grants and channel access. Built 10.3 (docs/02 §9.37; contracts/access permissions.proto): EffectivePermissions {workspace_id, owner, my_position, capabilities, denied, channels: [{channel_id, allowed, denied}]}; each Denied {name, because: not_granted | timed_out | muted, until_ms}; computed on read from the decision cache (not stored)."
+notes = "The session's own permissions per channel, as SpiceDB answers them. The client never computes them from roles, grants and channel access. Built 10.3 (docs/02 §9.37; contracts/access permissions.proto): EffectivePermissions {workspace_id, owner, my_position, capabilities, denied, channels: [{channel_id, allowed, denied}]}; each Denied {name, because: not_granted | timed_out | muted, until_ms}; computed on read from the decision cache (not stored). 10.6: because rules_not_agreed (a newcomer who hasn't agreed to the workspace's rules: post, react, pin and @everyone in every channel there)."
 
 [[entity]]
 name = "Category"
@@ -442,7 +450,7 @@ context = "audit"
 store = "ComplianceStore"
 slice = "3.5"
 fields = ["id", "occurred_at", "actor_id", "actor_kind", "on_behalf_of", "grant_id", "workspace_id", "action", "target_kind", "target_id", "target_label", "count", "outcome", "changes", "device", "place", "source", "chain_verified"]
-notes = "target_label: the target's name when written (people and channels that are gone still read right); count: repeated events grouped ('3 failed sign-ins', ZITADEL's within 10 minutes). One entity for security activity (own events, 3.5), the workspace audit log (10.5) and the agent activity feed (19.5). source: kizuna, or idp for what happened at ZITADEL (sign-ins, failed sign-ins, passkey and password changes), read from ZITADEL's event API by kizuna's service user and written into the audit log (3.5; owner decision 2026-12-04). Built 3.5 (contracts/audit audit.proto): AuditEvent {id, occurred_at_ms, action, kind (SecurityKind), source, count, device, detail, session_id}; the actions are the contract's closed list (ACTIONS, kind_of). 3.7: AuditEvent.place on sign-ins. Built 10.5: AuditEvent gains actor_id, target_kind (person, role, channel, workspace), target_id, target_label (the name when written), changes (Change {field, before, after}, the action's fields in the contract's order; plain strings: Unix ms, #rrggbb, names), reason, chain_verified (the entry's hash checks out after its prev_hash and it follows the stored entry before it in its chain, checked as it is read). Workspace actions: role.created / updated / deleted / reordered, permission.granted / revoked, member.roles_changed, channel.access_set / access_removed, member.muted / unmuted / kicked / banned / unbanned / timed_out / timeout_ended, workspace.updated / ownership_transferred, channel.updated / slow_mode_changed / archived, automod.updated; each written in the change's own transaction."
+notes = "target_label: the target's name when written (people and channels that are gone still read right); count: repeated events grouped ('3 failed sign-ins', ZITADEL's within 10 minutes). One entity for security activity (own events, 3.5), the workspace audit log (10.5) and the agent activity feed (19.5). source: kizuna, or idp for what happened at ZITADEL (sign-ins, failed sign-ins, passkey and password changes), read from ZITADEL's event API by kizuna's service user and written into the audit log (3.5; owner decision 2026-12-04). Built 3.5 (contracts/audit audit.proto): AuditEvent {id, occurred_at_ms, action, kind (SecurityKind), source, count, device, detail, session_id}; the actions are the contract's closed list (ACTIONS, kind_of). 3.7: AuditEvent.place on sign-ins. Built 10.5: AuditEvent gains actor_id, target_kind (person, role, channel, workspace), target_id, target_label (the name when written), changes (Change {field, before, after}, the action's fields in the contract's order; plain strings: Unix ms, #rrggbb, names), reason, chain_verified (the entry's hash checks out after its prev_hash and it follows the stored entry before it in its chain, checked as it is read). Workspace actions: role.created / updated / deleted / reordered, permission.granted / revoked, member.roles_changed, channel.access_set / access_removed, member.muted / unmuted / kicked / banned / unbanned / timed_out / timeout_ended, workspace.updated / ownership_transferred, channel.updated / slow_mode_changed / archived, automod.updated; each written in the change's own transaction. 10.6: rules_screening.updated (enabled, rules_channel)."
 
 [[entity]]
 name = "DataRequest"
@@ -1043,6 +1051,24 @@ idempotent = true
 notes = "Built 10.4: UpdateAutomod {workspace_id, optional block_links_from_new_members, optional new_member_minutes, optional word_filter_enabled, set_words, words} → AutomodRules; needs manage_workspace (NO_AUTOMOD); BAD_WORDS, BAD_NEW_MEMBER_MINUTES. automod_updated to the caller's other sessions. Applied on send: a new member's link is refused NO_LINKS_YET; a listed word holds the message (moderators and the owner aren't screened; DMs aren't)."
 
 [[command]]
+name = "access.update_rules_screening"
+context = "access"
+slice = "10.6"
+changes = ["RulesScreening"]
+emits = ["access.rules_screening_updated", "access.permissions_changed"]
+idempotent = true
+notes = "Built 10.6: UpdateRulesScreening {workspace_id, optional enabled, optional rules_channel_id (empty: the channel named 'rules')} → RulesScreening; needs manage_workspace (NO_SCREENING, a non-member alike); a rules channel must be the workspace's and seen by everyone there (BAD_RULES_CHANNEL). Turning it on asks those who join from then on; turning it off lets in those still waiting (their rows and relationships go in the same transaction; they hear permissions_changed). In the workspace's audit log (rules_screening.updated: enabled, rules_channel). rules_screening_updated to the caller's other sessions. The same setting again changes nothing."
+
+[[command]]
+name = "access.agree_to_rules"
+context = "access"
+slice = "10.6"
+changes = ["RulesScreening"]
+emits = ["access.rules_screening_updated", "access.permissions_changed"]
+idempotent = true
+notes = "Built 10.6: AgreeToRules {workspace_id} → RulesScreening (awaiting false, agreed_at_ms); a member (NOT_A_MEMBER). One transaction: the agreement and the awaiting_rules relationship's removal; they can post and react as soon as access has it (permissions_changed to them; rules_screening_updated to their other sessions). Agreed already, or never asked: unchanged."
+
+[[command]]
 name = "conversation.create_channel"
 context = "conversation"
 slice = "5.1"
@@ -1128,7 +1154,7 @@ context = "conversation"
 slice = "9.1"
 changes = ["Channel", "ChannelMember"]
 idempotent = true
-notes = "Returns the existing DM for the same people (dedupes the pair); groups of up to 10 from 9.2. Built 9.1 (contracts/conversation dms.proto): with someone the caller shares a workspace with (else CANT_DM, the same for an unknown id); one transaction makes the pair, the channel and both participants, and their participant relationships (the DM is its own authz aggregate). No event: the other person learns of it with its first message (a channel_head_advanced with no workspace), as in Slack and Discord. Built 9.2 (docs/02 §9.29): more than one person opens a group DM (kind group_dm, Dm.group, Dm.name), at most GROUP_DM_PEOPLE_MAX (10) with the caller (TOO_MANY_PEOPLE), each sharing a workspace with the caller; the group with exactly these people is given if there is one (the set is locked while looked for, so two at once get the same one). Like a DM, the others learn of a new group with its first message."
+notes = "Returns the existing DM for the same people (dedupes the pair); groups of up to 10 from 9.2. Built 9.1 (contracts/conversation dms.proto): with someone the caller shares a workspace with (else CANT_DM, the same for an unknown id); one transaction makes the pair, the channel and both participants, and their participant relationships (the DM is its own authz aggregate). No event: the other person learns of it with its first message (a channel_head_advanced with no workspace), as in Slack and Discord. Built 9.2 (docs/02 §9.29): more than one person opens a group DM (kind group_dm, Dm.group, Dm.name), at most GROUP_DM_PEOPLE_MAX (10) with the caller (TOO_MANY_PEOPLE), each sharing a workspace with the caller; the group with exactly these people is given if there is one (the set is locked while looked for, so two at once get the same one). Like a DM, the others learn of a new group with its first message. 10.6: workspaces where the caller hasn't agreed to the rules yet don't count as shared; shared only there is FORBIDDEN AGREE_BEFORE_DM."
 
 [[command]]
 name = "conversation.add_to_group_dm"
@@ -1181,7 +1207,7 @@ slice = "6.1"
 changes = ["Message", "ChannelHead"]
 emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Threads (9.3, built): channel_id may be a thread (post in its parent); the reply is a message of the thread (its own seq and head; the parent's head and unread don't move), the replier follows the thread and has read their reply, and the root's author gets a reply notification. also_to_channel puts a copy in the parent channel in the same transaction (sealed with the reply's key, Message.sent_from_thread_id set, no mentions or files: they count once, in the thread), which moves the channel's head. The channel hears thread_updated. Forum posts (9.5, built): to a forum, only with new_post (NewForumPost {title, tag_ids}: the contract's post_title rules, at most 5 of the forum's tags), which makes the post (a thread of the forum, the author following it) and puts this message first in it, in the send's transaction and once per idempotency key; MessageSent.channel_id is the post's id (always the channel the message went in). A send to a forum without it is START_A_POST, new_post elsewhere NOT_A_FORUM, a tag not the forum's NO_SUCH_TAG; also_to_channel is ignored in a post. The forum hears conversation.thread_created. Extended: next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3). Built 10.4 (docs/02 §9.38): in a workspace channel, someone without manage or manage_messages there is slowed (a refusal RATE_LIMITED with retry_after_ms; MessageSent.next_post_at_ms) and screened by automod (a new member's link: NO_LINKS_YET; a listed word: held, MessageSent.held with the held message's id and seq 0, nothing delivered); a timed-out sender is refused TIMED_OUT. A listed word in a new forum post or a scheduled message is refused INVALID (messaging held::BLOCKED), not held: a held message carries neither a post's title and tags nor a schedule."
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Threads (9.3, built): channel_id may be a thread (post in its parent); the reply is a message of the thread (its own seq and head; the parent's head and unread don't move), the replier follows the thread and has read their reply, and the root's author gets a reply notification. also_to_channel puts a copy in the parent channel in the same transaction (sealed with the reply's key, Message.sent_from_thread_id set, no mentions or files: they count once, in the thread), which moves the channel's head. The channel hears thread_updated. Forum posts (9.5, built): to a forum, only with new_post (NewForumPost {title, tag_ids}: the contract's post_title rules, at most 5 of the forum's tags), which makes the post (a thread of the forum, the author following it) and puts this message first in it, in the send's transaction and once per idempotency key; MessageSent.channel_id is the post's id (always the channel the message went in). A send to a forum without it is START_A_POST, new_post elsewhere NOT_A_FORUM, a tag not the forum's NO_SUCH_TAG; also_to_channel is ignored in a post. The forum hears conversation.thread_created. Extended: next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3). Built 10.4 (docs/02 §9.38): in a workspace channel, someone without manage or manage_messages there is slowed (a refusal RATE_LIMITED with retry_after_ms; MessageSent.next_post_at_ms) and screened by automod (a new member's link: NO_LINKS_YET; a listed word: held, MessageSent.held with the held message's id and seq 0, nothing delivered); a timed-out sender is refused TIMED_OUT. A listed word in a new forum post or a scheduled message is refused INVALID (messaging held::BLOCKED), not held: a held message carries neither a post's title and tags nor a schedule. Rules screening (10.6): a newcomer who hasn't agreed to the workspace's rules is refused FORBIDDEN AGREE_FIRST (access screening), as they are refused reacting (CANNOT_REACT; effective permissions say rules_not_agreed)."
 
 [[command]]
 name = "messaging.edit_message"
@@ -1722,6 +1748,12 @@ slice = "10.4"
 updates = "AutomodRules"
 
 [[event]]
+name = "access.rules_screening_updated"
+context = "access"
+slice = "10.6"
+updates = "RulesScreening"
+
+[[event]]
 name = "access.permissions_changed"
 context = "access"
 slice = "10.3"
@@ -2134,7 +2166,7 @@ context = "directory"
 slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). 3.4: principal_ids names the people wanted (at most 100; non-members left out), for a profile card's role. 4.3: by_group orders by group (the most senior hoisted role held; everyone else last), presence as the asker sees it, then name; Members.groups gives each group's total (of the matches) with every page, Member.group_role_id each member's group (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3). Built 10.4: Member gains timed_out_until_ms, filled only for callers with timeout_members."
+notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). 3.4: principal_ids names the people wanted (at most 100; non-members left out), for a profile card's role. 4.3: by_group orders by group (the most senior hoisted role held; everyone else last), presence as the asker sees it, then name; Members.groups gives each group's total (of the matches) with every page, Member.group_role_id each member's group (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3). Built 10.4: Member gains timed_out_until_ms, filled only for callers with timeout_members. 10.6: Member.awaiting_rules and rules_agreed_at_ms (rules screening) for a caller with kick_members or timeout_members (else false and 0)."
 
 [[query]]
 name = "conversation.fetch_channels"
@@ -2343,6 +2375,14 @@ slice = "10.4"
 returns = ["AutomodRules"]
 paging = "none"
 notes = "Built 10.4: FetchAutomodRules {workspace_id} → AutomodRules (the stored rules, else the kind's defaults); needs manage_workspace or manage_messages (NO_AUTOMOD)."
+
+[[query]]
+name = "access.fetch_rules_screening"
+context = "access"
+slice = "10.6"
+returns = ["RulesScreening"]
+paging = "none"
+notes = "Built 10.6: FetchRulesScreening {workspace_id} → RulesScreening (the setting, the rules channel, the caller's awaiting and agreed_at_ms); a member (NOT_A_MEMBER). The app opens the screening step while awaiting is true."
 
 [[query]]
 name = "compliance.fetch_data_requests"

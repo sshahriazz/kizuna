@@ -200,13 +200,19 @@ impl Workspaces {
     }
 
     /// Why `principal` may not post (in `workspace`, if any): timed out
-    /// there (10.4), else the usual answer (no channel and no permission
-    /// alike).
+    /// there (10.4), not agreed to its rules yet (10.6), else the usual
+    /// answer (no channel and no permission alike).
     pub(super) async fn cannot_post(&self, principal: Uuid, workspace: Option<Uuid>) -> Error {
-        if let Some(ws) = workspace
-            && let Ok((Some(_), _)) = self.access.store().sanctions(ws, principal).await
-        {
-            return Error::Forbidden(contract::TIMED_OUT);
+        if let Some(ws) = workspace {
+            let store = self.access.store();
+            if let Ok((Some(_), _)) = store.sanctions(ws, principal).await {
+                return Error::Forbidden(contract::TIMED_OUT);
+            }
+            if let Ok(Some(a)) = store.agreement(ws, principal).await
+                && a.waiting()
+            {
+                return Error::Forbidden(kizuna_contract_access::screening::AGREE_FIRST);
+            }
         }
         Error::Forbidden(kizuna_contract_messaging::CANNOT_POST)
     }

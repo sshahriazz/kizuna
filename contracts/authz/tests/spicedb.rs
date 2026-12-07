@@ -154,6 +154,11 @@ fn generate(seed: u64, users: &[String], later: i64) -> Model {
             .filter(|u| **u != owner && pick(12))
             .map(|u| (u.clone(), later))
             .collect();
+        let awaiting_rules: BTreeSet<String> = users
+            .iter()
+            .filter(|u| **u != owner && pick(12))
+            .cloned()
+            .collect();
         let mut roles = vec![Role {
             id: format!("{id}-member"),
             base: true,
@@ -225,6 +230,7 @@ fn generate(seed: u64, users: &[String], later: i64) -> Model {
             members,
             banned,
             timed_out,
+            awaiting_rules,
             roles,
             grants,
         });
@@ -301,6 +307,7 @@ async fn shares_and_sanctions_end_on_time() {
             members: ["olu", "lina", "bo"].map(String::from).into(),
             banned: BTreeSet::new(),
             timed_out: BTreeMap::from([("bo".into(), soon)]),
+            awaiting_rules: BTreeSet::new(),
             roles: vec![Role {
                 id: "member".into(),
                 base: true,
@@ -434,6 +441,7 @@ async fn an_ended_share_stops_counting_well_within_the_settle_time() {
             members: ["olu", "lina"].map(String::from).into(),
             banned: BTreeSet::new(),
             timed_out: BTreeMap::new(),
+            awaiting_rules: BTreeSet::new(),
             roles: vec![],
             grants: vec![],
         }],

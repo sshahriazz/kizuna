@@ -89,6 +89,11 @@ message Member {
   // In a timeout until then (10.4, Unix ms); 0: not. Only for a caller
   // with timeout_members (else always 0).
   int64 timed_out_until_ms = 8;
+  // Rules screening (10.6), only for a caller with kick_members or
+  // timeout_members (else false and 0): still has to agree to the rules;
+  // when they agreed (Unix ms; 0: not asked, or not yet).
+  bool awaiting_rules = 9;
+  int64 rules_agreed_at_ms = 10;
 }
 
 // How someone stopped being a member.

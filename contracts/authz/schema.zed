@@ -34,6 +34,11 @@ definition workspace {
     relation banned: user
     /** Timeouts (access.timeouts): they can look and read, nothing else. */
     relation timed_out: user with expiration
+    /**
+     * Newcomers who haven't agreed to the rules yet (access.rules_agreements,
+     * 10.6): they can look and read; posting and reacting wait.
+     */
+    relation awaiting_rules: user
 
     /** Who can do what (access.workspace_grants): roles or people. */
     relation manage_workspace_grant: user | user with expiration | role#member | role#member with expiration
@@ -92,8 +97,8 @@ definition channel {
 
     permission manage = parent->manage + workspace->manage_channels + ((manager & workspace->active_member) - workspace->timed_out)
     permission view = parent->view + participant + manage + (viewer & workspace->active_member)
-    permission post = parent->post + participant + manage + (((view & poster) - workspace->timed_out) - muted)
-    permission react = parent->react + participant + (((view & workspace->active_member) - workspace->timed_out) - muted)
+    permission post = parent->post + participant + manage + ((((view & poster) - workspace->timed_out) - workspace->awaiting_rules) - muted)
+    permission react = parent->react + participant + ((((view & workspace->active_member) - workspace->timed_out) - workspace->awaiting_rules) - muted)
     permission manage_messages = parent->manage_messages + manage + (view & workspace->manage_messages)
     permission pin = parent->pin + participant + manage_messages + (post & workspace->pin_messages)
     permission mention_everyone = parent->mention_everyone + manage + (post & workspace->mention_everyone)

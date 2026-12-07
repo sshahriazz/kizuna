@@ -36,6 +36,9 @@ enum Because {
   BECAUSE_TIMED_OUT = 2;
   // Muted in the channel until `until_ms`.
   BECAUSE_MUTED = 3;
+  // A newcomer who hasn't agreed to the workspace's rules yet (10.6:
+  // access.agree_to_rules).
+  BECAUSE_RULES_NOT_AGREED = 4;
 }
 
 // One capability or permission they don't have, and why.

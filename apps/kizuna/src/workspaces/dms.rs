@@ -19,6 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use kizuna_contract_access::screening;
 use kizuna_contract_conversation as conv;
 use kizuna_contract_conversation::group_dms::{GROUP_DM_PEOPLE_MAX, TOO_MANY_PEOPLE};
 use kizuna_module_access::{Change, outbox};
@@ -134,12 +135,31 @@ impl Workspaces {
         if people.len() >= GROUP_DM_PEOPLE_MAX {
             return Err(Error::Invalid(TOO_MANY_PEOPLE.into()));
         }
+        // Workspaces where the caller hasn't agreed to the rules yet don't
+        // count (10.6).
+        let waiting = self
+            .access
+            .store()
+            .awaiting_rules(principal)
+            .await
+            .map_err(unavailable)?;
         let shared = self
             .directory
-            .co_members(principal, &people)
+            .co_members_except(principal, &people, &waiting)
             .await
             .map_err(unavailable)?;
         if people.iter().any(|p| !shared.contains(p)) {
+            // Shared only where they still have to agree: say so.
+            if !waiting.is_empty() {
+                let anywhere = self
+                    .directory
+                    .co_members(principal, &people)
+                    .await
+                    .map_err(unavailable)?;
+                if people.iter().all(|p| anywhere.contains(p)) {
+                    return Err(Error::Forbidden(screening::AGREE_BEFORE_DM));
+                }
+            }
             return Err(Error::Forbidden(conv::CANT_DM));
         }
         Ok(people)

@@ -69,8 +69,10 @@ impl Change {
         let takes = match self.op {
             Op::Delete => true,
             Op::Touch => {
-                matches!(t.relation.as_str(), "banned" | "timed_out" | "muted")
-                    || t.expires_at_ms.is_some()
+                matches!(
+                    t.relation.as_str(),
+                    "banned" | "timed_out" | "muted" | "awaiting_rules"
+                ) || t.expires_at_ms.is_some()
             }
         };
         if !takes {

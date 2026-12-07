@@ -4,7 +4,8 @@
 //! [`roles`]) and `channel_access.proto` (5.2; the editor and mutes 10.2,
 //! [`channel_access`]) and `permissions.proto` (10.3, effective
 //! permissions, [`permissions`]) and `moderation.proto` (10.4, bans,
-//! timeouts and automod, [`moderation`]); the op tables are there.
+//! timeouts and automod, [`moderation`]) and `screening.proto` (10.6, rules
+//! screening, [`screening`]); the op tables are there.
 //! First used by the `@` picker (slice 7.4); Settings → Roles extends it
 //! (10.1).
 
@@ -25,6 +26,7 @@ pub mod channel_access;
 pub mod moderation;
 pub mod permissions;
 pub mod roles;
+pub mod screening;
 
 /// `Command.type`: [`FetchRoles`] → [`Roles`] (an active member; with
 /// every grant, member counts and the caller's position from 10.1).

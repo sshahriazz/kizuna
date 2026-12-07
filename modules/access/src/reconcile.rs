@@ -4,7 +4,8 @@
 //! or ends at another time, delete what nothing in Postgres says.
 //!
 //! - Only relationships whose truth it can read are compared: access's own
-//!   (`role#member`; a workspace's grants, bans and timeouts; a channel's
+//!   (`role#member`; a workspace's grants, bans, timeouts and newcomers
+//!   awaiting its rules; a channel's
 //!   viewers, posters, managers and mutes), and those a [`FactSource`]
 //!   provides (directory's owners and members, conversation's channels,
 //!   threads and DM participants, from 4.1). Anything else is left alone.
@@ -83,7 +84,7 @@ impl Report {
 fn owned(resource_type: &str, relation: &str) -> bool {
     match resource_type {
         tuple::WORKSPACE => {
-            matches!(relation, "banned" | "timed_out")
+            matches!(relation, "banned" | "timed_out" | "awaiting_rules")
                 || relation
                     .strip_suffix("_grant")
                     .and_then(Capability::from_name)
@@ -197,6 +198,16 @@ async fn expected(
             &t.principal_id.to_string(),
             t.until_ms,
         ));
+    }
+    for p in sqlx::query_scalar!(
+        "SELECT principal_id FROM access.rules_agreements
+         WHERE workspace_id = $1 AND agreed_at IS NULL",
+        aggregate
+    )
+    .fetch_all(&mut *conn)
+    .await?
+    {
+        out.push(tuple::awaiting_rules(&ws, &p.to_string()));
     }
     for m in sqlx::query!(
         r#"SELECT channel_id, principal_id,
@@ -448,6 +459,7 @@ mod tests {
     fn only_access_s_own_relations_are_compared() {
         assert!(owned("workspace", "ban_members_grant"));
         assert!(owned("workspace", "timed_out"));
+        assert!(owned("workspace", "awaiting_rules"));
         assert!(owned("role", "member"));
         assert!(owned("channel", "muted"));
         assert!(!owned("workspace", "member"), "directory's");

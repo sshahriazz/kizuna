@@ -23,6 +23,7 @@ pub const fn explain(because: Because) -> &'static str {
     match because {
         Because::TimedOut => "You're timed out in this workspace.",
         Because::Muted => "You're muted in this channel.",
+        Because::RulesNotAgreed => "Agree to the rules first.",
         Because::NotGranted | Because::Unspecified => "Your roles don't allow this here.",
     }
 }
@@ -38,6 +39,7 @@ mod tests {
             Because::NotGranted,
             Because::TimedOut,
             Because::Muted,
+            Because::RulesNotAgreed,
         ] {
             assert!(explain(b).ends_with('.'));
         }

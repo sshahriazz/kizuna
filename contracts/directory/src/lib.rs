@@ -380,6 +380,7 @@ mod tests {
                 role_ids: vec![vec![2; 16]],
                 group_role_id: vec![2; 16],
                 timed_out_until_ms: 0,
+                ..Member::default()
             }],
             total: 4,
             groups: vec![

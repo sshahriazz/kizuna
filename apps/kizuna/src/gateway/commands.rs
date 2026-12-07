@@ -66,6 +66,8 @@ mod reactions;
 mod read;
 #[path = "commands_roles.rs"]
 mod roles;
+#[path = "commands_screening.rs"]
+mod screening;
 #[path = "commands_switcher.rs"]
 mod switcher;
 #[path = "commands_threads.rs"]
@@ -175,6 +177,13 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_access::moderation::FETCH_BANS => "ws.access.fetch_bans",
         kizuna_contract_access::moderation::FETCH_AUTOMOD_RULES => "ws.access.fetch_automod_rules",
         kizuna_contract_access::moderation::UPDATE_AUTOMOD => "ws.access.update_automod",
+        kizuna_contract_access::screening::FETCH_RULES_SCREENING => {
+            "ws.access.fetch_rules_screening"
+        }
+        kizuna_contract_access::screening::UPDATE_RULES_SCREENING => {
+            "ws.access.update_rules_screening"
+        }
+        kizuna_contract_access::screening::AGREE_TO_RULES => "ws.access.agree_to_rules",
         messaging::held::FETCH_HELD_MESSAGES => "ws.messaging.fetch_held_messages",
         messaging::held::REVIEW_HELD_MESSAGE => "ws.messaging.review_held_message",
         readstate::MARK_READ => "ws.readstate.mark_read",
@@ -329,6 +338,15 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_access::moderation::UPDATE_AUTOMOD => {
             moderation::update_automod(command, commands).await
+        }
+        kizuna_contract_access::screening::FETCH_RULES_SCREENING => {
+            screening::fetch_rules_screening(command, commands).await
+        }
+        kizuna_contract_access::screening::UPDATE_RULES_SCREENING => {
+            screening::update_rules_screening(command, commands).await
+        }
+        kizuna_contract_access::screening::AGREE_TO_RULES => {
+            screening::agree_to_rules(command, commands).await
         }
         messaging::held::FETCH_HELD_MESSAGES => {
             moderation::fetch_held_messages(command, commands).await
