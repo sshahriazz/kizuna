@@ -652,6 +652,7 @@ mod tests {
                     answers.push(posted.sent());
                 }
                 Sent::Again(sent) => answers.push(sent),
+                Sent::Held(_) => panic!("nothing is held here"),
             }
         }
         assert_eq!(new, 1, "one wrote it");

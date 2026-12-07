@@ -52,6 +52,7 @@ pub mod drafts;
 pub mod edits;
 pub mod events;
 pub mod history;
+pub mod moderation;
 pub mod pins;
 mod post;
 pub mod reactions;

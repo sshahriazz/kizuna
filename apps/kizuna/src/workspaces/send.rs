@@ -26,20 +26,25 @@
 
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_media as media;
-use kizuna_contract_messaging::{self as contract, Message as _};
-use kizuna_module_access::Question;
+use kizuna_contract_messaging as contract;
+use kizuna_module_access::{Resource, Store};
 use kizuna_module_conversation::{Place, Thread};
-use kizuna_module_crypto::{DataKey, Keys, Owner, Prepared};
-use kizuna_module_messaging::{Head, Kind, Mentions, Messaging, NewMessage, Stored, body_aad};
-use kizuna_module_readstate::{NotificationKind, ReadStates, notifications};
-use sqlx::PgConnection;
+use kizuna_module_crypto::Owner;
+use kizuna_module_messaging::{Mentions, Messaging, Stored};
+use kizuna_module_readstate::ReadStates;
 use uuid::Uuid;
 
-use super::messages::{CANT_SEND_NOW, NOT_SET_UP, bytes, created_ms};
+use super::automod::Screened;
+use super::held::Approval;
+use super::messages::{NOT_SET_UP, bytes, created_ms};
 use super::once::{self, Key};
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
 pub use super::posted::Posted;
+
+#[path = "send_write.rs"]
+mod write;
+pub(super) use write::{Content, Written, key_error, write};
 
 /// Where a send comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,193 +63,9 @@ pub enum Sent {
     /// Sent before with this idempotency key: its answer again, and
     /// nothing to deliver.
     Again(contract::MessageSent),
-}
-
-/// What a message says, before it is sealed.
-pub(super) enum Content {
-    /// A person's words.
-    Body {
-        body: contract::Body,
-        /// A reply to that message of the channel.
-        reply_to: Option<Uuid>,
-        /// Whom it may ping, checked.
-        mentions: Mentions,
-        /// Its files (11.1), attached in this transaction.
-        attachments: Vec<Uuid>,
-        /// A copy of a reply in this thread (9.3, `also_to_channel`).
-        from_thread: Option<Uuid>,
-    },
-    System(contract::SystemEvent),
-}
-
-/// A message written in a transaction that hasn't committed yet.
-pub(super) struct Written {
-    workspace: Option<Uuid>,
-    channel: Uuid,
-    id: Uuid,
-    author: Uuid,
-    content: Content,
-    head: Head,
-    /// A reply's original, sealed, as the send's statement read it.
-    quoted: Option<Stored>,
-    /// The key it was sealed with (a thread reply's copy is sealed with
-    /// it too, 9.3).
-    key: DataKey,
-}
-
-impl Written {
-    /// The message's seq and id.
-    pub(super) fn at(&self) -> (i64, Uuid) {
-        (self.head.last_seq, self.id)
-    }
-
-    pub(super) fn author(&self) -> Uuid {
-        self.author
-    }
-
-    pub(super) fn key(&self) -> &DataKey {
-        &self.key
-    }
-
-    /// Whom it mentions or replies to directly (not its author), each
-    /// once: what their mention counts go up for (8.3).
-    fn direct(&self) -> Vec<Uuid> {
-        let Content::Body { mentions, .. } = &self.content else {
-            return Vec::new();
-        };
-        let mut people: Vec<Uuid> = mentions.users.clone();
-        if let Some(original) = &self.quoted {
-            people.push(original.author_id);
-        }
-        people.retain(|p| *p != self.author);
-        people.sort_unstable();
-        people.dedup();
-        people
-    }
-
-    /// Whom the inbox tells (13.1): those it mentions, and the author of
-    /// the message it replies to if not mentioned too; never its author.
-    fn told(&self) -> Vec<notifications::New> {
-        let Content::Body { mentions, .. } = &self.content else {
-            return Vec::new();
-        };
-        let new = |principal, kind| notifications::New {
-            principal,
-            kind,
-            workspace: self.workspace,
-            channel: self.channel,
-            message: self.id,
-            actor: self.author,
-            emoji: None,
-        };
-        let mut people: Vec<Uuid> = mentions.users.clone();
-        people.retain(|p| *p != self.author);
-        people.sort_unstable();
-        people.dedup();
-        let mut out: Vec<notifications::New> = people
-            .iter()
-            .map(|p| new(*p, NotificationKind::Mention))
-            .collect();
-        if let Some(original) = &self.quoted
-            && original.author_id != self.author
-            && !people.contains(&original.author_id)
-        {
-            out.push(new(original.author_id, NotificationKind::Reply));
-        }
-        out
-    }
-}
-
-/// A data-key failure as the sender sees it.
-pub(super) fn key_error(e: kizuna_module_crypto::Error) -> Error {
-    match e {
-        kizuna_module_crypto::Error::Kek(why) => Error::Down(CANT_SEND_NOW, why),
-        other => unavailable(other),
-    }
-}
-
-/// Seals `content` with `key` (got ready before the transaction) and
-/// writes it as `channel`'s next message `id`, in the caller's transaction
-/// (`conn`): the key first if new, then the head and the message.
-///
-/// # Errors
-/// `NotFound` (`NO_SUCH_MESSAGE`) for a reply whose original isn't in the
-/// channel; `Down` or `Unavailable` as [`key_error`] and the database.
-pub(super) async fn write(
-    keys: &Keys,
-    conn: &mut PgConnection,
-    key: Prepared,
-    (workspace, channel, id): (Option<Uuid>, Uuid, Uuid),
-    author: Uuid,
-    content: Content,
-) -> Result<Written, Error> {
-    let key = keys.settle(&mut *conn, key).await.map_err(key_error)?;
-    let (kind, reply_to, mentions, attachments, plain) = match &content {
-        Content::Body {
-            body,
-            reply_to,
-            mentions,
-            attachments,
-            ..
-        } => (
-            if reply_to.is_some() {
-                Kind::Reply
-            } else {
-                Kind::Default
-            },
-            *reply_to,
-            mentions.clone(),
-            attachments.as_slice(),
-            body.encode_to_vec(),
-        ),
-        Content::System(e) => (
-            Kind::System,
-            None,
-            Mentions::default(),
-            &[][..],
-            e.encode_to_vec(),
-        ),
-    };
-    let sealed = key
-        .seal(&plain, &body_aad(channel, id, author, kind, key.id()))
-        .map_err(unavailable)?;
-    let posted = Messaging::post(
-        conn,
-        &NewMessage {
-            channel,
-            workspace,
-            id,
-            author,
-            kind,
-            reply_to,
-            mentions,
-            attachments,
-            sent_from_thread: match &content {
-                Content::Body { from_thread, .. } => *from_thread,
-                Content::System(_) => None,
-            },
-            key_id: key.id(),
-            body_ct: &sealed.ciphertext,
-            body_nonce: &sealed.nonce,
-        },
-    )
-    .await
-    .map_err(|e| match e {
-        kizuna_module_messaging::Error::NoSuchReply => {
-            Error::NotFound(contract::NO_SUCH_MESSAGE.into())
-        }
-        other => unavailable(other),
-    })?;
-    Ok(Written {
-        workspace,
-        channel,
-        id,
-        author,
-        content,
-        head: posted.head,
-        quoted: posted.quoted,
-        key,
-    })
+    /// Held by automod (10.4, [`super::held`]): the answer, and nothing to
+    /// deliver.
+    Held(contract::MessageSent),
 }
 
 /// A reply's id from the wire: empty is none.
@@ -267,7 +88,9 @@ impl Workspaces {
     ) -> Result<Posted, Error> {
         match self.send_message_once(principal, asked, None).await? {
             Sent::New(posted) => Ok(*posted),
-            Sent::Again(_) => Err(Error::Unavailable("replayed without a key".into())),
+            Sent::Again(_) | Sent::Held(_) => {
+                Err(Error::Unavailable("replayed or held without a key".into()))
+            }
         }
     }
 
@@ -293,18 +116,22 @@ impl Workspaces {
         asked: &contract::SendMessage,
         idem: Option<Key>,
     ) -> Result<Sent, Error> {
-        self.send_via(principal, asked, Via::Command(idem)).await
+        self.send_via(principal, asked, Via::Command(idem), None)
+            .await
     }
 
     /// [`Workspaces::send_message_once`], for a command or for a scheduled
     /// message's job (7.5): that is claimed in the send's transaction
     /// (`NotFound` `NOT_SCHEDULED` when it was sent, cancelled or failed
-    /// already, and nothing is written).
+    /// already, and nothing is written). With `approval`, a held message
+    /// posted as its author (10.4): not screened again, and marked
+    /// approved in the same transaction.
     pub(super) async fn send_via(
         &self,
         principal: Uuid,
         asked: &contract::SendMessage,
         via: Via,
+        approval: Option<Approval<'_>>,
     ) -> Result<Sent, Error> {
         const COMMAND: &str = contract::SEND_MESSAGE;
         let idem = match via {
@@ -335,20 +162,19 @@ impl Workspaces {
             return Err(Error::Forbidden(contract::CANNOT_POST));
         };
         let ws = place.workspace();
-        let may = self
+        let decision = self
             .access
             .authorizer()
-            .check(
+            .decide(
                 principal,
-                Question::Channel {
+                Resource::Channel {
                     workspace: ws,
                     channel: self.asked_of(channel),
-                    permission: ChannelPermission::Post,
                 },
             )
             .await;
-        if !may {
-            return Err(Error::Forbidden(contract::CANNOT_POST));
+        if !decision.allows(ChannelPermission::Post) {
+            return Err(self.cannot_post(principal, ws).await);
         }
         self.check_forum(channel, new_post.is_some())?;
         let mentions = match &place {
@@ -366,6 +192,24 @@ impl Workspaces {
             }) => self.author_of(*parent, *root).await?,
             _ => None,
         };
+        // Slow mode and automod (10.4): a workspace's, not for an approval.
+        let mut next_post_at_ms = 0;
+        if let (Some(workspace), None) = (ws, &approval) {
+            match self
+                .screen(principal, (workspace, channel), decision, &text)
+                .await?
+            {
+                Screened::Pass { next_post_at_ms: n } => next_post_at_ms = n,
+                // A post's title and tags, or a schedule, can't be held.
+                Screened::Hold(_) if new_post.is_some() || matches!(via, Via::Scheduled(_)) => {
+                    return Err(Error::Invalid(contract::held::BLOCKED.into()));
+                }
+                Screened::Hold(word) => {
+                    let held = (&body, reply_to, attachments.as_slice());
+                    return self.hold(principal, (workspace, channel), held, word).await;
+                }
+            }
+        }
         let keys = self
             .keys
             .as_ref()
@@ -404,6 +248,15 @@ impl Workspaces {
                 .map_err(unavailable)?
         {
             return Err(Error::NotFound(contract::scheduled::NOT_SCHEDULED.into()));
+        }
+        // A held message approved: marked in this transaction, so it is
+        // posted once.
+        if let Some(a) = &approval
+            && !Store::decide_held_in(&mut tx, a.held, Some(id), a.reason, a.by)
+                .await
+                .map_err(unavailable)?
+        {
+            return Err(Error::Invalid(contract::held::REVIEWED_ALREADY.into()));
         }
         // Its files first: none that isn't ready sends anything.
         super::files::attach(&mut tx, &attachments, principal, channel, id).await?;
@@ -508,6 +361,7 @@ impl Workspaces {
             _ => Vec::new(),
         };
         posted.alerts = self.post_alerts(&posted, &others).await;
+        posted.next_post_at_ms = next_post_at_ms;
         Ok(Sent::New(Box::new(posted)))
     }
 
@@ -540,6 +394,7 @@ impl Workspaces {
             seq: u64::try_from(seq).unwrap_or(0),
             created_at_ms: created_ms(id),
             channel_id: bytes(channel),
+            ..contract::MessageSent::default()
         }))
     }
 }
@@ -614,6 +469,7 @@ pub(super) fn published(w: Written) -> Posted {
         thread: None,
         also: None,
         created: None,
+        next_post_at_ms: 0,
     }
 }
 

@@ -44,6 +44,8 @@ mod group_dms;
 mod invitees;
 #[path = "commands_joining.rs"]
 mod joining;
+#[path = "commands_moderation.rs"]
+mod moderation;
 #[path = "commands_overview.rs"]
 mod overview;
 #[path = "commands_people.rs"]
@@ -164,6 +166,15 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_access::roles::SET_MEMBER_ROLES => "ws.access.set_member_roles",
         kizuna_contract_access::roles::GRANT => "ws.access.grant",
         kizuna_contract_access::roles::REVOKE => "ws.access.revoke",
+        kizuna_contract_access::moderation::BAN_MEMBER => "ws.access.ban_member",
+        kizuna_contract_access::moderation::UNBAN_MEMBER => "ws.access.unban_member",
+        kizuna_contract_access::moderation::TIMEOUT_MEMBER => "ws.access.timeout_member",
+        kizuna_contract_access::moderation::END_TIMEOUT => "ws.access.end_timeout",
+        kizuna_contract_access::moderation::FETCH_BANS => "ws.access.fetch_bans",
+        kizuna_contract_access::moderation::FETCH_AUTOMOD_RULES => "ws.access.fetch_automod_rules",
+        kizuna_contract_access::moderation::UPDATE_AUTOMOD => "ws.access.update_automod",
+        messaging::held::FETCH_HELD_MESSAGES => "ws.messaging.fetch_held_messages",
+        messaging::held::REVIEW_HELD_MESSAGE => "ws.messaging.review_held_message",
         readstate::MARK_READ => "ws.readstate.mark_read",
         readstate::FETCH_READ_STATES => "ws.readstate.fetch_read_states",
         readstate::SET_NOTIFICATION_PREFS => "ws.readstate.set_notification_prefs",
@@ -293,6 +304,33 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_access::roles::GRANT => roles::grant(command, commands).await,
         kizuna_contract_access::roles::REVOKE => roles::revoke(command, commands).await,
+        kizuna_contract_access::moderation::BAN_MEMBER => {
+            moderation::ban_member(command, commands).await
+        }
+        kizuna_contract_access::moderation::UNBAN_MEMBER => {
+            moderation::unban_member(command, commands).await
+        }
+        kizuna_contract_access::moderation::TIMEOUT_MEMBER => {
+            moderation::timeout_member(command, commands).await
+        }
+        kizuna_contract_access::moderation::END_TIMEOUT => {
+            moderation::end_timeout(command, commands).await
+        }
+        kizuna_contract_access::moderation::FETCH_BANS => {
+            moderation::fetch_bans(command, commands).await
+        }
+        kizuna_contract_access::moderation::FETCH_AUTOMOD_RULES => {
+            moderation::fetch_automod_rules(command, commands).await
+        }
+        kizuna_contract_access::moderation::UPDATE_AUTOMOD => {
+            moderation::update_automod(command, commands).await
+        }
+        messaging::held::FETCH_HELD_MESSAGES => {
+            moderation::fetch_held_messages(command, commands).await
+        }
+        messaging::held::REVIEW_HELD_MESSAGE => {
+            moderation::review_held_message(command, commands).await
+        }
         readstate::MARK_READ => read::mark_read(command, commands).await,
         readstate::FETCH_READ_STATES => read::fetch_read_states(command, commands).await,
         readstate::SET_NOTIFICATION_PREFS => read::set_notification_prefs(command, commands).await,
@@ -544,6 +582,7 @@ fn refused(err: &workspaces::Error) -> reply::Result {
             0,
         ),
         workspaces::Error::Down(shown, _) => new_error(ErrorCode::Unavailable, shown, 0),
+        workspaces::Error::Slowed(why, after) => new_error(ErrorCode::RateLimited, why, *after),
     };
     match err {
         workspaces::Error::Unavailable(why) => {
@@ -940,6 +979,11 @@ async fn send_message(command: &Command, commands: &Commands) -> reply::Result {
             channels::deliver(commands.here(), &posted).await;
             ok(messaging::MESSAGE_SENT_TYPE, posted.sent().encode_to_vec())
         }
+        Ok(workspaces::Sent::Held(sent)) => {
+            // Held by automod (10.4): nobody else hears it yet.
+            metrics::sent("held", started.elapsed());
+            ok(messaging::MESSAGE_SENT_TYPE, sent.encode_to_vec())
+        }
         Ok(workspaces::Sent::Again(sent)) => {
             // Sent before with this key: the same answer, nothing again.
             metrics::sent("replayed", started.elapsed());
@@ -951,6 +995,7 @@ async fn send_message(command: &Command, commands: &Commands) -> reply::Result {
                 workspaces::Error::Invalid(_) => "invalid",
                 workspaces::Error::Forbidden(_) | workspaces::Error::NotFound(_) => "refused",
                 workspaces::Error::Down(..) => "down",
+                workspaces::Error::Slowed(..) => "slowed",
                 workspaces::Error::Unavailable(_) => "failed",
             };
             metrics::sent(outcome, started.elapsed());
@@ -988,6 +1033,7 @@ async fn fetch_history(command: &Command, commands: &Commands) -> reply::Result 
                 workspaces::Error::Forbidden(_) => "refused",
                 workspaces::Error::NotFound(_) => "not_found",
                 workspaces::Error::Down(..) => "down",
+                workspaces::Error::Slowed(..) => "slowed",
                 workspaces::Error::Unavailable(_) => "failed",
             };
             metrics::history(outcome, started.elapsed(), 0);
@@ -1029,6 +1075,7 @@ async fn fetch_channel_deltas(command: &Command, commands: &Commands) -> reply::
             let outcome = match err {
                 workspaces::Error::Invalid(_) => "invalid",
                 workspaces::Error::Down(..) => "down",
+                workspaces::Error::Slowed(..) => "slowed",
                 _ => "failed",
             };
             metrics::resync(outcome, started.elapsed(), (0, 0, 0));

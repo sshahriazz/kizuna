@@ -92,6 +92,7 @@ pub(super) fn to_contract_channel(
         // The caller's sidebar says (5.2, `joining::Listing`).
         joined: false,
         hidden: false,
+        slowmode_seconds: u32::try_from(c.slowmode_seconds).unwrap_or(0),
     }
 }
 

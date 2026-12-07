@@ -357,6 +357,33 @@ impl Presence {
         listed(self.state().watchers.get(&who))
     }
 
+    /// Whom `connection` watches, itself aside.
+    #[must_use]
+    pub fn watched(&self, connection: Uuid) -> Vec<Uuid> {
+        self.state()
+            .watching
+            .get(&connection)
+            .map(|(others, _)| others.clone())
+            .unwrap_or_default()
+    }
+
+    /// `connection` stops watching each of `people` (they no longer share
+    /// a workspace, 10.4 follow-up); the rest it watches stay.
+    pub fn stop_watching(&self, connection: Uuid, people: &[Uuid]) {
+        let mut state = self.state();
+        if let Some((others, _)) = state.watching.get_mut(&connection) {
+            others.retain(|p| !people.contains(p));
+        }
+        for who in people {
+            if let Some(set) = state.watchers.get_mut(who) {
+                set.remove(&connection);
+                if set.is_empty() {
+                    state.watchers.remove(who);
+                }
+            }
+        }
+    }
+
     /// `connection` (`me`'s) watches exactly `people` from now on (those
     /// the caller checked `me` may see); their presence now.
     #[must_use]

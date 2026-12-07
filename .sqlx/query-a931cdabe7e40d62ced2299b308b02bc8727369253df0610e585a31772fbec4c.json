@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT ch.id, ch.kind, ch.category_id, ch.name AS \"name!\",\n                      coalesce(ch.topic, '') AS \"topic!\", ch.position, ch.created_by,\n                      (extract(epoch FROM ch.created_at) * 1000)::bigint AS \"created_ms!\"\n               FROM conversation.channels ch\n               LEFT JOIN conversation.categories c ON c.id = ch.category_id\n               WHERE ch.workspace_id = $1 AND ch.archived_at IS NULL\n                 AND ch.kind IN ('text', 'announcement', 'forum') AND ch.name IS NOT NULL\n               ORDER BY c.id IS NOT NULL, c.position, c.id, ch.position, ch.id",
+  "query": "SELECT id, workspace_id AS \"workspace_id!\", kind, category_id,\n                      name AS \"name!\", coalesce(topic, '') AS \"topic!\", position, created_by,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\",\n                      slowmode_seconds\n               FROM conversation.channels\n               WHERE id = $1 AND archived_at IS NULL AND workspace_id IS NOT NULL\n                 AND kind IN ('text', 'announcement', 'forum') AND name IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "workspace_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "kind",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "category_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "name!",
         "type_info": "Text",
         "origin": {
@@ -48,13 +59,13 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "topic!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "position",
         "type_info": "Int4",
         "origin": {
@@ -65,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "created_by",
         "type_info": "Uuid",
         "origin": {
@@ -76,10 +87,21 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "slowmode_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "slowmode_seconds"
+          }
+        }
       }
     ],
     "parameters": {
@@ -89,14 +111,16 @@
     },
     "nullable": [
       false,
+      true,
       false,
       true,
       true,
       null,
       false,
       false,
-      null
+      null,
+      false
     ]
   },
-  "hash": "1a219cfc644e51c31e979f7ae4f848372ef5c6e418c30c38c6ddecf3f353aae7"
+  "hash": "a931cdabe7e40d62ced2299b308b02bc8727369253df0610e585a31772fbec4c"
 }

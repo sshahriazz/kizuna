@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE access.held_messages\n             SET status = CASE WHEN $2::uuid IS NULL THEN 'rejected' ELSE 'approved' END,\n                 message_id = $2, reason = $3, decided_by = $4, decided_at = now(),\n                 body_ct = CASE WHEN $2::uuid IS NULL THEN ''::bytea ELSE body_ct END\n             WHERE id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "880ab1dccaa759c0e38810a7bf4998ef97a1bee890043f11af8fdda62531bd54"
+}

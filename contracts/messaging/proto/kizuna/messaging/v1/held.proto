@@ -1,0 +1,75 @@
+// Held messages (slice 10.4): what automod's word filter kept back until
+// a moderator looks. A held message is the author's and the moderators';
+// nobody else sees it. Approved, it is posted as the author's message
+// then (slow mode and automod aren't asked again; post still is);
+// rejected, its words are dropped and only the decision is kept.
+//
+// | Command.type                  | Payload            | Reply ok       | Needs                         |
+// |-------------------------------|--------------------|----------------|-------------------------------|
+// | messaging.fetch_held_messages | FetchHeldMessages  | HeldMessages   | manage_messages in the        |
+// |                               |                    |                | workspace; lists only the     |
+// |                               |                    |                | channels the caller sees      |
+// | messaging.review_held_message | ReviewHeldMessage  | HeldMessage    | manage_messages in its channel|
+//
+// | Event.type                     | Payload      | Sent to                                    |
+// |--------------------------------|--------------|--------------------------------------------|
+// | messaging.held_message_updated | HeldMessage | its author, and the caller's other sessions |
+//
+// An approved message reaches its channel as messaging.message_posted.
+// Ids are UUIDs as 16 bytes; times Unix ms.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+import "kizuna/messaging/v1/messages.proto";
+
+enum HeldStatus {
+  HELD_STATUS_UNSPECIFIED = 0;
+  HELD_STATUS_PENDING = 1;
+  HELD_STATUS_APPROVED = 2;
+  HELD_STATUS_REJECTED = 3;
+}
+
+message HeldMessage {
+  // Its id (UUIDv7: when it was held).
+  bytes id = 1;
+  bytes workspace_id = 2;
+  bytes channel_id = 3;
+  bytes author_id = 4;
+  // Its words; unset once rejected, or when its key can't be had now.
+  Body body = 5;
+  bytes reply_to_id = 6;
+  repeated bytes attachment_ids = 7;
+  // The listed word it matched.
+  string matched = 8;
+  HeldStatus status = 9;
+  int64 held_at_ms = 10;
+  bytes decided_by = 11;
+  int64 decided_at_ms = 12;
+  string reason = 13;
+  // Approved: the message it became.
+  bytes message_id = 14;
+}
+
+// A workspace's pending held messages, oldest first.
+message FetchHeldMessages {
+  bytes workspace_id = 1;
+  // The last page's last id: the page after it.
+  bytes after_id = 2;
+  // Default 50, at most 100.
+  uint32 limit = 3;
+}
+
+message HeldMessages {
+  repeated HeldMessage held = 1;
+  bool more = 2;
+  // Pending in the workspace (in every channel).
+  uint32 total = 3;
+}
+
+message ReviewHeldMessage {
+  bytes id = 1;
+  bool approve = 2;
+  // Optional, at most 512 characters.
+  string reason = 3;
+}

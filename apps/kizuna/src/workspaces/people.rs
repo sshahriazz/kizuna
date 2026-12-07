@@ -110,11 +110,23 @@ impl Workspaces {
                     .map_err(unavailable)?
                     .into_iter()
                     .collect();
-                let invited = self
-                    .directory
-                    .invited_among(workspace, &ids)
+                // Who holds an invite is the inviters' to know (10.4
+                // follow-up): only with manage_invites.
+                let invited = if self
+                    .may(
+                        principal,
+                        workspace,
+                        kizuna_contract_authz::Capability::ManageInvites,
+                    )
                     .await
-                    .map_err(unavailable)?;
+                {
+                    self.directory
+                        .invited_among(workspace, &ids)
+                        .await
+                        .map_err(unavailable)?
+                } else {
+                    HashSet::new()
+                };
                 (members, invited)
             }
             None => (HashSet::new(), HashSet::new()),

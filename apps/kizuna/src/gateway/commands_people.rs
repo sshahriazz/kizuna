@@ -132,6 +132,7 @@ fn told(
     if done.changed {
         let push = Push::new(directory::MEMBER_LEFT, payload.clone());
         commands.sessions.push_to(who, except, &push);
+        super::presence::recheck_presence(commands, who);
     }
     ok(directory::MEMBER_LEFT_TYPE, payload)
 }

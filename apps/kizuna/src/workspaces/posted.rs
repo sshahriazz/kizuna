@@ -35,6 +35,9 @@ pub struct Posted {
     pub also: Option<Box<Posted>>,
     /// The forum post it made (9.5), for the forum's subscribers.
     pub created: Option<kizuna_contract_conversation::forums::ThreadCreated>,
+    /// Slow mode (10.4): when the sender may post here again (Unix ms; 0:
+    /// no wait).
+    pub next_post_at_ms: i64,
 }
 
 impl Posted {
@@ -46,6 +49,8 @@ impl Posted {
             seq: self.message.seq,
             created_at_ms: self.message.created_at_ms,
             channel_id: self.channel.as_bytes().to_vec(),
+            next_post_at_ms: self.next_post_at_ms,
+            held: false,
         }
     }
 }

@@ -29,6 +29,7 @@ pub use prost::Message;
 pub mod drafts;
 pub mod edits;
 pub mod formatting;
+pub mod held;
 pub mod mentions;
 pub mod pins;
 pub mod reactions;

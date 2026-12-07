@@ -118,6 +118,9 @@ pub struct Channel {
     pub position: i32,
     pub created_by: Uuid,
     pub created_at_ms: i64,
+    /// Slow mode (10.4): seconds each person waits between messages; 0
+    /// off.
+    pub slowmode_seconds: i32,
 }
 
 /// What a template made ([`Conversation::create_defaults`]).
@@ -343,6 +346,7 @@ impl Conversation {
                 position: made.position,
                 created_by: new.by,
                 created_at_ms: made.created_ms,
+                slowmode_seconds: 0,
             },
             tuple::channel_workspace(&id.to_string(), &new.workspace.to_string()),
         ))
@@ -420,7 +424,8 @@ impl Conversation {
         let rows = sqlx::query!(
             r#"SELECT ch.id, ch.kind, ch.category_id, ch.name AS "name!",
                       coalesce(ch.topic, '') AS "topic!", ch.position, ch.created_by,
-                      (extract(epoch FROM ch.created_at) * 1000)::bigint AS "created_ms!"
+                      (extract(epoch FROM ch.created_at) * 1000)::bigint AS "created_ms!",
+                      ch.slowmode_seconds
                FROM conversation.channels ch
                LEFT JOIN conversation.categories c ON c.id = ch.category_id
                WHERE ch.workspace_id = $1 AND ch.archived_at IS NULL
@@ -442,6 +447,7 @@ impl Conversation {
                 position: r.position,
                 created_by: r.created_by,
                 created_at_ms: r.created_ms,
+                slowmode_seconds: r.slowmode_seconds,
             })
             .collect())
     }

@@ -89,6 +89,9 @@ message Channel {
   // Hidden by the caller (5.2; an ALL list): listed, and the app leaves it
   // out of the sidebar until shown again.
   bool hidden = 15;
+  // Slow mode (10.4): seconds each person waits between messages; 0 off.
+  // The composer counts down from the send's `next_post_at_ms`.
+  uint32 slowmode_seconds = 16;
 }
 
 // The channels of a workspace in the caller's sidebar, and its

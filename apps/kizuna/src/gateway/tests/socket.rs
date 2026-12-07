@@ -19,6 +19,7 @@ mod joining;
 mod leave;
 mod mentions;
 mod messages;
+mod moderation;
 mod overview;
 mod permissions;
 mod pins;

@@ -53,6 +53,7 @@ async fn renaming_and_archiving_reach_those_who_see_the_channel() {
                 name: Some("pixels".into()),
                 topic: Some("All things pixels".into()),
                 place: None,
+                slowmode_seconds: None,
             }
             .encode_to_vec(),
         ),

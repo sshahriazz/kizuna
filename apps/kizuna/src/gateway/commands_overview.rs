@@ -1,5 +1,6 @@
 //! Workspace settings → Overview (slice 4.6): changing the settings and
-//! handing over ownership, and the numbers. Every member hears `directory.workspace_updated`
+//! handing over ownership (both people hear `access.permissions_changed`,
+//! 10.4), and the numbers. Every member hears `directory.workspace_updated`
 //! when something changed (not the session that changed it: it has the
 //! reply), so a rename shows on every rail live. Split from [`super`] to
 //! keep it small.
@@ -63,7 +64,21 @@ pub(super) async fn transfer_ownership(command: &Command, commands: &Commands) -
         .transfer_ownership(caller.principal, &asked)
         .await
     {
-        Ok(done) => told(commands, caller.session, done),
+        Ok(done) => {
+            // Both people's permissions changed (10.4 follow-up).
+            if let (true, Ok(ws), Ok(to)) = (
+                done.changed,
+                uuid::Uuid::from_slice(&asked.workspace_id),
+                uuid::Uuid::from_slice(&asked.principal_id),
+            ) {
+                let affected = workspaces::Affected {
+                    workspace: ws,
+                    people: vec![caller.principal, to],
+                };
+                super::permissions::permissions_changed(commands, Some(affected));
+            }
+            told(commands, caller.session, done)
+        }
         Err(err) => refused(&err),
     }
 }

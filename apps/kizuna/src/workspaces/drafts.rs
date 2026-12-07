@@ -162,7 +162,9 @@ impl Workspaces {
         ))
     }
 
-    /// `principal`'s drafts' heads, most recently changed first.
+    /// `principal`'s drafts' heads, most recently changed first: only of
+    /// conversations they can still see (10.4 follow-up; a draft where
+    /// they lost access is kept, unlisted, until they can again).
     ///
     /// # Errors
     /// `Unavailable` when the database fails.
@@ -172,13 +174,21 @@ impl Workspaces {
             .draft_heads(principal, d::DRAFTS_MAX)
             .await
             .map_err(unavailable)?;
+        let channels: Vec<Uuid> = heads.iter().map(|h| h.channel).collect();
+        let seen = self.can_see(principal, &channels).await?;
         Ok(contract::Drafts {
-            drafts: heads.iter().map(head_of).collect(),
+            drafts: heads
+                .iter()
+                .zip(seen)
+                .filter(|&(_, s)| s)
+                .map(|(h, _)| head_of(h))
+                .collect(),
         })
     }
 
     /// `principal`'s draft of `asked`'s conversation after a number,
-    /// opened. A conversation never drafted answers an empty draft.
+    /// opened. A conversation never drafted, or one they can't see now,
+    /// answers an empty draft.
     ///
     /// # Errors
     /// `Invalid` for a malformed id; `Down` when keys can't be had now;
@@ -190,12 +200,18 @@ impl Workspaces {
     ) -> Result<contract::Draft, Error> {
         let channel =
             Uuid::from_slice(&asked.channel_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
-        let Some((head, rows)) = self
-            .messaging
-            .draft(principal, channel, seq_of(asked.after_seq))
-            .await
-            .map_err(unavailable)?
-        else {
+        // A conversation they can no longer see answers as never drafted
+        // (10.4 follow-up).
+        let seen = self.can_see(principal, &[channel]).await?.first() == Some(&true);
+        let found = if seen {
+            self.messaging
+                .draft(principal, channel, seq_of(asked.after_seq))
+                .await
+                .map_err(unavailable)?
+        } else {
+            None
+        };
+        let Some((head, rows)) = found else {
             return Ok(contract::Draft {
                 head: Some(contract::DraftHead {
                     channel_id: bytes(channel),

@@ -86,6 +86,9 @@ message Member {
   // With by_group: the group they are listed in (MemberGroup.role_id;
   // empty: "Members").
   bytes group_role_id = 7;
+  // In a timeout until then (10.4, Unix ms); 0: not. Only for a caller
+  // with timeout_members (else always 0).
+  int64 timed_out_until_ms = 8;
 }
 
 // How someone stopped being a member.
@@ -93,6 +96,8 @@ enum Departure {
   DEPARTURE_UNSPECIFIED = 0;
   DEPARTURE_LEFT = 1;
   DEPARTURE_KICKED = 2;
+  // Banned (10.4: access.ban_member); they can't come back until unbanned.
+  DEPARTURE_BANNED = 3;
 }
 
 message LeaveWorkspace {

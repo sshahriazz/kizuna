@@ -37,5 +37,6 @@ message PersonFound {
   // In the workspace asked about.
   bool member = 2;
   // Holds a personal invite to it, not yet used, declined or expired.
+  // Said only to a caller with manage_invites there (else false).
   bool invited = 3;
 }

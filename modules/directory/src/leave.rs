@@ -33,7 +33,8 @@ impl Directory {
         how: Departure,
     ) -> Result<Option<Gone>, Error> {
         let status = match how {
-            Departure::Kicked => "kicked",
+            // A ban sets 'kicked' too: "is banned" is only access.bans.
+            Departure::Kicked | Departure::Banned => "kicked",
             Departure::Left | Departure::Unspecified => "left",
         };
         let left = sqlx::query!(

@@ -46,8 +46,8 @@ pub use reconcile::{FactSource, Facts, NoFacts, Reconciler, Report};
 pub use relay::Relay;
 pub use spicedb::{Checker, Sink, SpiceDb};
 pub use store::{
-    AccessEntry, EXTERNAL, GrantRow, Held, Level, MentionRole, MuteRow, NewRole, Posters, RoleEdit,
-    RoleRow, Store, Template,
+    AccessEntry, AutomodRow, BanRow, EXTERNAL, GrantRow, Held, HeldRow, Level, MentionRole,
+    MuteRow, NewRole, Posters, RoleEdit, RoleRow, Store, Template, TimeoutRow,
 };
 pub use watch::Watcher;
 

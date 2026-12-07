@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT block_links, new_member_minutes, word_filter, words\n             FROM access.automod_rules WHERE workspace_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "block_links",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "access.automod_rules",
+            "name": "block_links"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "new_member_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "access.automod_rules",
+            "name": "new_member_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "word_filter",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "access.automod_rules",
+            "name": "word_filter"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "words",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "access.automod_rules",
+            "name": "words"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e10b982764adce5f8987ebffcb42c7bc24f4bc0ccaf4f17b68b027374cde856e"
+}

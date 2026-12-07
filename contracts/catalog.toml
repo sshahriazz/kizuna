@@ -266,7 +266,7 @@ context = "access"
 store = "AccessStore"
 slice = "10.4"
 fields = ["workspace_id", "principal_id", "reason", "banned_by", "banned_at", "deleted_messages_window"]
-notes = "Bans are permanent until lifted (owner decision 2026-12-04); a time-limited sanction is a Timeout."
+notes = "Bans are permanent until lifted (owner decision 2026-12-04); a time-limited sanction is a Timeout. Built 10.4 (docs/02 §9.38; contracts/access moderation.proto): Ban {workspace_id, principal_id, reason, banned_by, banned_at_ms, lifted_at_ms, username, display_name, deleted_messages}; the window is asked on the ban (DeleteWindow none / hour / day / week), not stored."
 
 [[entity]]
 name = "Timeout"
@@ -274,6 +274,7 @@ context = "access"
 store = "AccessStore"
 slice = "10.4"
 fields = ["workspace_id", "principal_id", "until", "reason", "set_by"]
+notes = "Built 10.4: Timeout {workspace_id, principal_id, until_ms (0: ended), reason, set_by}; a row and an expiring timed_out relationship, so it ends on its own. Members in fetch_members carry timed_out_until_ms for callers with timeout_members."
 
 [[entity]]
 name = "AutomodRules"
@@ -281,7 +282,7 @@ context = "access"
 store = "AccessStore"
 slice = "10.4"
 fields = ["workspace_id", "block_links_from_new_members", "new_member_minutes", "word_filter_enabled", "words"]
-notes = "In the Moderation mock; no table in docs/03 and no ROADMAP wording yet (see the report). 'Held until a moderator looks' implies a review queue nothing shows."
+notes = "In the Moderation mock; no table in docs/03 and no ROADMAP wording yet (see the report). 'Held until a moderator looks' implies a review queue nothing shows. Built 10.4 (access.automod_rules, migration access 0003): a stored row, else the kind's defaults (a community blocks links from members of less than 10 minutes, owner decision Q4; a team has none). AutomodRules {workspace_id, block_links_from_new_members, new_member_minutes (1 to 10,080), word_filter_enabled, words (at most 200, 1 to 64 characters, kept lowercase, matched as whole words)}."
 
 [[entity]]
 name = "HeldMessage"
@@ -289,7 +290,7 @@ context = "messaging"
 store = "AccessStore"
 slice = "10.4"
 fields = ["id", "workspace_id", "channel_id", "author_id", "body", "rule", "held_at", "status", "decided_by", "decided_at"]
-notes = "A message automod held for review (audit 2026-12-06: 'held until a moderator looks' had no queue). Sealed like a message; approving posts it in the channel through the send path (its seq is given then), rejecting drops it. The author sees it as waiting for review."
+notes = "A message automod held for review (audit 2026-12-06: 'held until a moderator looks' had no queue). Sealed like a message; approving posts it in the channel through the send path (its seq is given then), rejecting drops it. The author sees it as waiting for review. Built 10.4 (access.held_messages; contracts/messaging held.proto): HeldMessage {id, workspace_id, channel_id, author_id, body, reply_to_id, attachment_ids, matched, status (pending / approved / rejected), held_at_ms, decided_by, decided_at_ms, reason, message_id}. Sealed with the author's key under AAD 'held' ‖ id ‖ channel ‖ author ‖ key; the author's send reply says held (MessageSent.held)."
 
 [[entity]]
 name = "EffectivePermissions"
@@ -651,6 +652,7 @@ store = "MessageStore"
 inputs = ["Channel", "Message", "allowed_actions"]
 slice = "10.4"
 definition = "Channel.slowmode_seconds minus the time since the session's last message in that channel, never below 0; 0 when the session may bypass slow mode. The server is the authority: send_message's reply and channel details carry next_post_at, and a refusal carries retry_after, so the countdown is right even when the last message isn't loaded"
+notes = "Built 10.4: MessageSent.next_post_at_ms, ChannelDetails.next_post_at_ms, and a refusal RATE_LIMITED with retry_after_ms; Channel.slowmode_seconds on the wire (a thread follows its parent's). Moderators (manage or manage_messages on the channel) aren't slowed."
 
 [[derived]]
 name = "channel_unread"
@@ -795,7 +797,7 @@ context = "identity"
 slice = "8.1"
 idempotent = true
 protocol = true
-notes = "presence:{ws}:{range}: the visible slice of a member list, DM partners and open profile cards. Built 8.1 as a list of people (at most 500, replaced each time, the app's own id for its avatar) rather than a range: only those who share a workspace with the asker are kept; the reply is their presence now."
+notes = "presence:{ws}:{range}: the visible slice of a member list, DM partners and open profile cards. Built 8.1 as a list of people (at most 500, replaced each time, the app's own id for its avatar) rather than a range: only those who share a workspace with the asker are kept; the reply is their presence now. 10.4 follow-up: after someone leaves, is kicked or banned, their watches of people they no longer share a workspace with end, and so do others' watches of them."
 
 [[command]]
 name = "directory.create_workspace"
@@ -822,7 +824,7 @@ slice = "4.6"
 changes = ["Workspace"]
 emits = ["directory.workspace_updated"]
 idempotent = true
-notes = "Owner only, to another member who holds Admin (the menu offers admins); asks first. The owner is a person, not a role (owner decision 2026-12-05): Workspace.owner_id changes and, in the same transaction, the workspace#owner relationship moves through the authz outbox (access write_facts, 2.9). The old owner keeps their roles. Built 4.6: TransferOwnership {workspace_id, principal_id} → Workspace; the target must be a member who may manage the workspace (TRANSFER_TO_ADMIN); owner_id and the owner relationships (old deleted, new written) in one transaction with the outbox; every member hears workspace_updated."
+notes = "Owner only, to another member who holds Admin (the menu offers admins); asks first. The owner is a person, not a role (owner decision 2026-12-05): Workspace.owner_id changes and, in the same transaction, the workspace#owner relationship moves through the authz outbox (access write_facts, 2.9). The old owner keeps their roles. Built 4.6: TransferOwnership {workspace_id, principal_id} → Workspace; the target must be a member who may manage the workspace (TRANSFER_TO_ADMIN); owner_id and the owner relationships (old deleted, new written) in one transaction with the outbox; every member hears workspace_updated. 10.4: both people hear access.permissions_changed."
 
 [[command]]
 name = "directory.accept_invite"
@@ -1001,7 +1003,7 @@ slice = "10.4"
 changes = ["Timeout"]
 emits = ["access.member_timed_out", "access.permissions_changed"]
 idempotent = true
-notes = "duration (60 s, 5 min, 1 h, 1 day, 1 week), optional reason."
+notes = "duration (60 s, 5 min, 1 h, 1 day, 1 week), optional reason. Built 10.4 (docs/02 §9.38): TimeoutMember {workspace_id, principal_id, duration: TimeoutFor, reason} → Timeout; needs timeout_members (NO_TIMEOUT) and the person below the caller, never the owner or oneself (SANCTION_ABOVE); a member only (NOT_A_MEMBER); replaces a timeout in force; denied at once in this node's decision cache. member_timed_out to the person and the caller's other sessions; permissions_changed to the person. A timed-out send is refused TIMED_OUT."
 
 [[command]]
 name = "access.end_timeout"
@@ -1010,6 +1012,7 @@ slice = "10.4"
 changes = ["Timeout"]
 emits = ["access.timeout_ended", "access.permissions_changed"]
 idempotent = true
+notes = "Built 10.4: EndTimeout {workspace_id, principal_id} → Timeout (until_ms 0); the same checks; none in force: nothing changes, nobody told."
 
 [[command]]
 name = "access.ban_member"
@@ -1018,7 +1021,7 @@ slice = "10.4"
 changes = ["Ban", "Member"]
 emits = ["access.member_banned", "directory.member_left", "messaging.message_deleted", "access.permissions_changed"]
 idempotent = true
-notes = "Permanent until unbanned (no duration; a timeout is the temporary sanction). Optional reason; delete their messages from the last hour / 24 h / 7 days / none."
+notes = "Permanent until unbanned (no duration; a timeout is the temporary sanction). Optional reason; delete their messages from the last hour / 24 h / 7 days / none. Built 10.4 (docs/02 §9.38): BanMember {workspace_id, principal_id, reason, delete_messages: DeleteWindow} → Ban (deleted_messages says how many); needs ban_members (NO_BAN) and the person below the caller, never the owner or oneself (SANCTION_ABOVE); works on someone not a member too. One transaction: the membership ends (departure banned, MemberLeft.departure BANNED), the ban, their roles, grants and channel access, their joined and hidden channels, and their messages in the workspace's channels within the window (at most 1,000, deleted as a moderator's delete is), with the outbox. member_left to the banned person's sessions (and their presence watches are rechecked), message_deleted to the channels, member_banned to the caller's other sessions, permissions_changed to the person. Banned already: nothing changes. An invite then answers BANNED."
 
 [[command]]
 name = "access.unban_member"
@@ -1027,6 +1030,7 @@ slice = "10.4"
 changes = ["Ban"]
 emits = ["access.member_unbanned"]
 idempotent = true
+notes = "Built 10.4: UnbanMember {workspace_id, principal_id} → Ban (lifted_at_ms set); needs ban_members; the ban is kept in the history; what it deleted stays deleted; they may join again by invite. member_unbanned to the caller's other sessions. Not banned: nothing changes."
 
 [[command]]
 name = "access.update_automod"
@@ -1035,6 +1039,7 @@ slice = "10.4"
 changes = ["AutomodRules"]
 emits = ["access.automod_updated"]
 idempotent = true
+notes = "Built 10.4: UpdateAutomod {workspace_id, optional block_links_from_new_members, optional new_member_minutes, optional word_filter_enabled, set_words, words} → AutomodRules; needs manage_workspace (NO_AUTOMOD); BAD_WORDS, BAD_NEW_MEMBER_MINUTES. automod_updated to the caller's other sessions. Applied on send: a new member's link is refused NO_LINKS_YET; a listed word holds the message (moderators and the owner aren't screened; DMs aren't)."
 
 [[command]]
 name = "conversation.create_channel"
@@ -1061,7 +1066,7 @@ slice = "5.3"
 changes = ["Channel"]
 emits = ["conversation.channel_updated"]
 idempotent = true
-notes = "rename, topic, position (5.3); slow mode (10.4); a group DM is named with conversation.rename_group_dm (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first; built as conversation.update_forum_post). Built 5.3 (contracts/conversation settings.proto, docs/02 §9.26): UpdateChannel {channel_id, optional name, optional topic, optional place {category_id, position}} → ChannelUpdated {workspace_id, channel_id, name, topic, places}. Name and topic need manage on the channel (NO_MANAGE); a move needs manage_channels (NO_ARRANGE), is serialized per workspace and renumbers the categories it touches; places lists every channel it shifted. Each member hears only the channels they can see. The same again: nothing changes."
+notes = "rename, topic, position (5.3); slow mode (10.4); a group DM is named with conversation.rename_group_dm (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first; built as conversation.update_forum_post). Built 5.3 (contracts/conversation settings.proto, docs/02 §9.26): UpdateChannel {channel_id, optional name, optional topic, optional place {category_id, position}} → ChannelUpdated {workspace_id, channel_id, name, topic, places}. Name and topic need manage on the channel (NO_MANAGE); a move needs manage_channels (NO_ARRANGE), is serialized per workspace and renumbers the categories it touches; places lists every channel it shifted. Each member hears only the channels they can see. The same again: nothing changes. Built 10.4 (docs/02 §9.38): UpdateChannel gains optional slowmode_seconds (one of SLOWMODE_CHOICES: off, 5, 10, 30 s, 1, 5, 15 min, 1 h; else BAD_SLOWMODE), needing manage or manage_messages on the channel (NO_SLOWMODE); ChannelUpdated gains slowmode_seconds."
 
 [[command]]
 name = "conversation.archive_channel"
@@ -1175,7 +1180,7 @@ slice = "6.1"
 changes = ["Message", "ChannelHead"]
 emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Threads (9.3, built): channel_id may be a thread (post in its parent); the reply is a message of the thread (its own seq and head; the parent's head and unread don't move), the replier follows the thread and has read their reply, and the root's author gets a reply notification. also_to_channel puts a copy in the parent channel in the same transaction (sealed with the reply's key, Message.sent_from_thread_id set, no mentions or files: they count once, in the thread), which moves the channel's head. The channel hears thread_updated. Forum posts (9.5, built): to a forum, only with new_post (NewForumPost {title, tag_ids}: the contract's post_title rules, at most 5 of the forum's tags), which makes the post (a thread of the forum, the author following it) and puts this message first in it, in the send's transaction and once per idempotency key; MessageSent.channel_id is the post's id (always the channel the message went in). A send to a forum without it is START_A_POST, new_post elsewhere NOT_A_FORUM, a tag not the forum's NO_SUCH_TAG; also_to_channel is ignored in a post. The forum hears conversation.thread_created. Extended: next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Threads (9.3, built): channel_id may be a thread (post in its parent); the reply is a message of the thread (its own seq and head; the parent's head and unread don't move), the replier follows the thread and has read their reply, and the root's author gets a reply notification. also_to_channel puts a copy in the parent channel in the same transaction (sealed with the reply's key, Message.sent_from_thread_id set, no mentions or files: they count once, in the thread), which moves the channel's head. The channel hears thread_updated. Forum posts (9.5, built): to a forum, only with new_post (NewForumPost {title, tag_ids}: the contract's post_title rules, at most 5 of the forum's tags), which makes the post (a thread of the forum, the author following it) and puts this message first in it, in the send's transaction and once per idempotency key; MessageSent.channel_id is the post's id (always the channel the message went in). A send to a forum without it is START_A_POST, new_post elsewhere NOT_A_FORUM, a tag not the forum's NO_SUCH_TAG; also_to_channel is ignored in a post. The forum hears conversation.thread_created. Extended: next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3). Built 10.4 (docs/02 §9.38): in a workspace channel, someone without manage or manage_messages there is slowed (a refusal RATE_LIMITED with retry_after_ms; MessageSent.next_post_at_ms) and screened by automod (a new member's link: NO_LINKS_YET; a listed word: held, MessageSent.held with the held message's id and seq 0, nothing delivered); a timed-out sender is refused TIMED_OUT. A listed word in a new forum post or a scheduled message is refused INVALID (messaging held::BLOCKED), not held: a held message carries neither a post's title and tags nor a schedule."
 
 [[command]]
 name = "messaging.edit_message"
@@ -1203,7 +1208,7 @@ slice = "10.4"
 changes = ["HeldMessage", "Message", "ChannelHead"]
 emits = ["messaging.held_message_updated", "messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "Approve (posts it) or reject (drops it, with an optional reason, audited). Needs moderate."
+notes = "Approve (posts it) or reject (drops it, with an optional reason, audited). Needs moderate. Built 10.4 (contracts/messaging held.proto): ReviewHeldMessage {id, approve, reason} → HeldMessage; needs manage_messages in its channel (NO_REVIEW, also for no such one); approving posts it as its author through the send path (post asked again; not screened again) in the transaction that marks it approved, so it is posted once (REVIEWED_ALREADY after); rejecting drops its words. held_message_updated to the author and the caller's other sessions. Not audited yet (10.5)."
 
 [[command]]
 name = "messaging.set_saved"
@@ -1711,7 +1716,7 @@ name = "access.permissions_changed"
 context = "access"
 slice = "10.3"
 updates = "EffectivePermissions"
-notes = "Pushed to the affected principal's sessions after role, grant, channel access, kick, ban, timeout and mute changes. Built 10.3: PermissionsChanged {workspace_id} (a hint: fetch again), after a role given or taken, a grant set or removed, a role deleted or reordered, channel access, a mute and a kick; a role's change reaches everyone in the workspace, a person's that person; sent once the relay has written the change to SpiceDB (at most 2 s later), off the command's path. Bans and timeouts join with 10.4."
+notes = "Pushed to the affected principal's sessions after role, grant, channel access, kick, ban, timeout and mute changes. Built 10.3: PermissionsChanged {workspace_id} (a hint: fetch again), after a role given or taken, a grant set or removed, a role deleted or reordered, channel access, a mute and a kick; a role's change reaches everyone in the workspace, a person's that person; sent once the relay has written the change to SpiceDB (at most 2 s later), off the command's path. Bans and timeouts join with 10.4. Built 10.4: also after a ban, a timeout or its end (the person) and an ownership transfer (both people)."
 
 [[event]]
 name = "conversation.category_created"
@@ -1835,7 +1840,7 @@ name = "messaging.held_message_updated"
 context = "messaging"
 slice = "10.4"
 updates = "HeldMessage"
-notes = "To the workspace's moderators (the queue) and to the author (approved or rejected)."
+notes = "To the workspace's moderators (the queue) and to the author (approved or rejected). Built 10.4: to the author and the reviewing moderator's other sessions on a review; a new hold isn't pushed to moderators yet (they fetch the queue)."
 
 [[event]]
 name = "messaging.reaction_added"
@@ -2056,7 +2061,7 @@ context = "identity"
 slice = "4.7"
 returns = ["Profile"]
 paging = "first N matches by username or name"
-notes = "Server-wide people search for the invite modal's 'invite by username' (4.7; owner decision 2026-12-04: kept). Matches username prefix and display name; rate limited per session; returns profiles only (no email), each marked already a member or already invited for the workspace asked about. Built 4.7 (contracts/identity people.proto, docs/02 §9.24): SearchPeople {query (2 to 64 characters, a leading @ ignored), workspace_id (optional; then a member of it), limit (0 → 10, at most 20)} → People {PersonFound {profile, member, invited}}; the start of a confirmed @username or of the display name ignoring case, two index ranges (identity 0005_people_search.sql); active people, never the asker; an exact @username first. Rate class people (3/s, burst 10)."
+notes = "Server-wide people search for the invite modal's 'invite by username' (4.7; owner decision 2026-12-04: kept). Matches username prefix and display name; rate limited per session; returns profiles only (no email), each marked already a member or already invited for the workspace asked about. Built 4.7 (contracts/identity people.proto, docs/02 §9.24): SearchPeople {query (2 to 64 characters, a leading @ ignored), workspace_id (optional; then a member of it), limit (0 → 10, at most 20)} → People {PersonFound {profile, member, invited}}; the start of a confirmed @username or of the display name ignoring case, two index ranges (identity 0005_people_search.sql); active people, never the asker; an exact @username first. Rate class people (3/s, burst 10). 10.4 follow-up: PersonFound.invited is said only to callers with manage_invites in the workspace asked about."
 
 [[query]]
 name = "directory.fetch_my_invites"
@@ -2080,7 +2085,7 @@ context = "messaging"
 slice = "10.4"
 returns = ["HeldMessage", "Profile"]
 paging = "oldest first, cursor"
-notes = "The moderation review queue, with its total; needs moderate."
+notes = "The moderation review queue, with its total; needs moderate. Built 10.4: FetchHeldMessages {workspace_id, after_id, limit (50, at most 100)} → HeldMessages {held, more, total}; needs manage_messages in the workspace (NO_REVIEW); lists only those in channels the caller sees, opened."
 
 [[query]]
 name = "access.fetch_roles"
@@ -2118,7 +2123,7 @@ context = "directory"
 slice = "7.4"
 returns = ["Member", "Profile", "RoleAssignment"]
 paging = "by role group then name, offset ranges (lazy); optional text filter on name / username"
-notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). 3.4: principal_ids names the people wanted (at most 100; non-members left out), for a profile card's role. 4.3: by_group orders by group (the most senior hoisted role held; everyone else last), presence as the asker sees it, then name; Members.groups gives each group's total (of the matches) with every page, Member.group_role_id each member's group (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3)."
+notes = "Built in 7.4 (contracts/directory members.proto): a member asks; the query matches the start of the display name, of a word of it, or of the username, ignoring case; sorted by display name, offset/limit (≤ 100) with the total; each Member carries username, display_name, nickname, joined_at and the role_ids held now (RoleAssignment). 3.4: principal_ids names the people wanted (at most 100; non-members left out), for a profile card's role. 4.3: by_group orders by group (the most senior hoisted role held; everyone else last), presence as the asker sees it, then name; Members.groups gives each group's total (of the matches) with every page, Member.group_role_id each member's group (member_list_groups); a channel filter lists who can see a private channel (10.2); admin members also get each member's Timeout (10.4). One query for the member list, admin members, the new DM picker, @mention autocomplete, channel access / custodian pickers and search's From filter. Introduced by @mention autocomplete (7.4, Milestone B), reused by the DM picker (9.1) and the member list (4.3). Built 10.4: Member gains timed_out_until_ms, filled only for callers with timeout_members."
 
 [[query]]
 name = "conversation.fetch_channels"
@@ -2141,7 +2146,7 @@ context = "conversation"
 slice = "5.4"
 returns = ["Channel", "Profile"]
 paging = "none"
-notes = "About, members count, created by (the mock lacks created by). Built 5.4 (contracts/conversation details.proto, docs/02 §9.26): FetchChannelDetails {channel_id} → ChannelDetails {channel (as the caller's sidebar has it), created_by_name, can_manage, everyone, member_ids}; a channel the caller can't see is NO_SUCH_CHANNEL. everyone: the default channel and a community's public channels; otherwise a private channel's people or a team channel's joined members, at most DETAILS_MEMBERS_MAX (500)."
+notes = "About, members count, created by (the mock lacks created by). Built 5.4 (contracts/conversation details.proto, docs/02 §9.26): FetchChannelDetails {channel_id} → ChannelDetails {channel (as the caller's sidebar has it), created_by_name, can_manage, everyone, member_ids}; a channel the caller can't see is NO_SUCH_CHANNEL. everyone: the default channel and a community's public channels; otherwise a private channel's people or a team channel's joined members, at most DETAILS_MEMBERS_MAX (500). Built 10.4: ChannelDetails gains next_post_at_ms (slow mode's wait for the caller)."
 
 [[query]]
 name = "conversation.fetch_common_channels"
@@ -2223,7 +2228,7 @@ context = "messaging"
 slice = "6.4"
 returns = ["Draft"]
 paging = "none: most recently changed first, at most 500"
-notes = "Built 6.4: Drafts {DraftHead {channel_id, workspace_id, last_seq, cleared_seq, empty, updated_at_ms}}, the person's own, the empty ones too (a device holding words learns they were cleared). On connect: fetch_draft for each whose last_seq is past what the app applied."
+notes = "Built 6.4: Drafts {DraftHead {channel_id, workspace_id, last_seq, cleared_seq, empty, updated_at_ms}}, the person's own, the empty ones too (a device holding words learns they were cleared). On connect: fetch_draft for each whose last_seq is past what the app applied. 10.4 follow-up: lists only drafts of conversations the person can still see."
 
 [[query]]
 name = "messaging.fetch_draft"
@@ -2231,7 +2236,7 @@ context = "messaging"
 slice = "6.4"
 returns = ["Draft"]
 paging = "after_seq: the updates numbered above it, in order"
-notes = "Built 6.4: Draft {head, updates [DraftUpdate {seq, update}]}, head and updates as of one moment; the person's own (no check); never drafted: an empty head. cleared_seq above after_seq: drop the local copy before applying. One that doesn't open is left out (logged)."
+notes = "Built 6.4: Draft {head, updates [DraftUpdate {seq, update}]}, head and updates as of one moment; the person's own (no check); never drafted: an empty head. cleared_seq above after_seq: drop the local copy before applying. One that doesn't open is left out (logged). 10.4 follow-up: a conversation they can no longer see answers as never drafted."
 
 [[query]]
 name = "messaging.fetch_pins"
@@ -2317,7 +2322,7 @@ context = "access"
 slice = "10.4"
 returns = ["Ban", "Timeout", "Profile"]
 paging = "newest first, cursor"
-notes = "With the total ('Bans · N') and the banned people's profiles, which fetch_profiles wouldn't return (they share no workspace any more)."
+notes = "With the total ('Bans · N') and the banned people's profiles, which fetch_profiles wouldn't return (they share no workspace any more). Built 10.4: FetchBans {workspace_id, before_ms, before_id, limit (50, at most 100)} → Bans {bans (with username and display_name), more, total, timeouts (every one in force, soonest to end first)}; needs ban_members; half a cursor is BAD_CURSOR."
 
 [[query]]
 name = "access.fetch_automod_rules"
@@ -2325,6 +2330,7 @@ context = "access"
 slice = "10.4"
 returns = ["AutomodRules"]
 paging = "none"
+notes = "Built 10.4: FetchAutomodRules {workspace_id} → AutomodRules (the stored rules, else the kind's defaults); needs manage_workspace or manage_messages (NO_AUTOMOD)."
 
 [[query]]
 name = "compliance.fetch_data_requests"

@@ -27,3 +27,11 @@ pub const NO_MANAGE: &str = "Only the channel's managers can change it.";
 pub const NO_ARRANGE: &str = "Only Admins can arrange the workspace's channels.";
 /// Archiving the workspace's default channel.
 pub const DEFAULT_CANT_ARCHIVE: &str = "The workspace's default channel can't be archived.";
+
+/// Slow mode's choices (10.4), in seconds: off, 5, 10 and 30 seconds, 1,
+/// 5 and 15 minutes, an hour.
+pub const SLOWMODE_CHOICES: [u32; 8] = [0, 5, 10, 30, 60, 300, 900, 3_600];
+/// A slow mode that isn't one of [`SLOWMODE_CHOICES`].
+pub const BAD_SLOWMODE: &str = "Choose a slow mode from the list.";
+/// Changing slow mode without manage or manage_messages on the channel.
+pub const NO_SLOWMODE: &str = "Only moderators can change slow mode.";

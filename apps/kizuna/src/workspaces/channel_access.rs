@@ -9,7 +9,8 @@
 //! - Needs `manage` on the channel (its managers; admins manage every
 //!   channel). A channel the caller can't see is "no such channel".
 //! - A person must be an active member of the workspace; a role must be
-//!   the workspace's.
+//!   the workspace's. Nobody but the owner changes the entry of the owner,
+//!   or of someone or a role more senior than they are (10.4 follow-up).
 //! - The change, its relationships and the outbox commit together; taking
 //!   away is immediate in every check, adding counts once the relay has it.
 //!   Someone new to a private channel by name is told with
@@ -127,6 +128,39 @@ impl Workspaces {
         }
     }
 
+    /// Refuses a change to the entry of the owner, or of someone or a
+    /// role more senior than `principal` (the owner may change any).
+    async fn below(
+        &self,
+        principal: Uuid,
+        w: &kizuna_module_directory::Workspace,
+        who: Who,
+    ) -> Result<(), Error> {
+        if w.owner_id == principal {
+            return Ok(());
+        }
+        let store = self.access.store();
+        let mine = store
+            .highest_position(w.id, principal)
+            .await
+            .map_err(unavailable)?;
+        let above = match who {
+            Who::Person(p) => {
+                p == w.owner_id
+                    || store.highest_position(w.id, p).await.map_err(unavailable)? > mine
+            }
+            Who::Role(r) => store
+                .role(r)
+                .await
+                .map_err(unavailable)?
+                .is_some_and(|(_, role)| !role.is_base && role.position > mine),
+        };
+        if above {
+            return Err(Error::Forbidden(contract::ACCESS_ABOVE));
+        }
+        Ok(())
+    }
+
     /// Whose permissions a change of `who`'s access changed, if it did.
     async fn affected_by(
         &self,
@@ -176,6 +210,7 @@ impl Workspaces {
         let who = self
             .on_list(w.id, &asked.principal_id, &asked.role_id)
             .await?;
+        self.below(principal, &w, who).await?;
         let level = level(asked.level);
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let (changes, before) =
@@ -240,6 +275,7 @@ impl Workspaces {
         let who = self
             .on_list(w.id, &asked.principal_id, &asked.role_id)
             .await?;
+        self.below(principal, &w, who).await?;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let changes = Store::remove_who_in(&mut tx, c.id, who)
             .await

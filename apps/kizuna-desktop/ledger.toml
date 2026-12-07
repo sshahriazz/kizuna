@@ -778,7 +778,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "'Slow mode · 0:24' and 'Slow mode: you can send again in …'. Mock: #general is fixed at 30 s."
+notes = "'Slow mode · 0:24' and 'Slow mode: you can send again in …'. Mock: #general is fixed at 30 s. Server built 10.4 (docs/02 §9.38): Channel.slowmode_seconds; MessageSent.next_post_at_ms and ChannelDetails.next_post_at_ms say when the next send may go; a refusal is RATE_LIMITED with retry_after_ms (messaging held::SLOWED). Moderators aren't slowed (next_post_at_ms 0)."
 
 [[item]]
 key = "Composer › disabled-by-permission state"
@@ -1340,7 +1340,7 @@ sends = []
 queries = ["directory.fetch_members", "access.fetch_bans"]
 endpoints = []
 status = "mock"
-notes = "'Members · 1,284', role chips, 'Timed out until 12:20' / 'Banned' badges. No ROADMAP slice names this page; 4.5 kicks from the member menu, 10.4 bans and timeouts."
+notes = "'Members · 1,284', role chips, 'Timed out until 12:20' / 'Banned' badges. No ROADMAP slice names this page; 4.5 kicks from the member menu, 10.4 bans and timeouts. Server built 10.4: Member.timed_out_until_ms (for callers with timeout_members); access.fetch_bans lists the banned with their names."
 
 [[item]]
 key = "Members › search"
@@ -1370,7 +1370,7 @@ sends = ["directory.kick_member", "access.ban_member", "access.unban_member", "a
 queries = []
 endpoints = []
 status = "mock"
-notes = "Timeout durations and reason; ban (permanent until unbanned, no duration) with 'delete messages from' and reason; Unban; Remove time-out. Not for yourself or the Owner."
+notes = "Timeout durations and reason; ban (permanent until unbanned, no duration) with 'delete messages from' and reason; Unban; Remove time-out. Not for yourself or the Owner. Server built 10.4: access.ban_member {delete_messages: none / hour / day / week} (the person's sessions hear member_left, banned), unban_member, timeout_member {duration: TimeoutFor}, end_timeout; refusals NO_BAN, NO_TIMEOUT, SANCTION_ABOVE."
 
 [[item]]
 key = "Invites"
@@ -1390,7 +1390,7 @@ sends = ["access.update_automod", "messaging.review_held_message"]
 queries = ["access.fetch_bans", "access.fetch_automod_rules", "messaging.fetch_held_messages"]
 endpoints = []
 status = "mock"
-notes = "Automod: block links from new members, filter listed words (the word list isn't saved in the mock). 10.4 promises reports to moderators, which the mock lacks."
+notes = "Automod: block links from new members, filter listed words (the word list isn't saved in the mock). 10.4 promises reports to moderators, which the mock lacks. Server built 10.4: access.fetch_automod_rules / update_automod (the word list is kept, lowercase); a held message's author gets MessageSent.held; messaging.fetch_held_messages / review_held_message for the review queue the mock lacks; held_message_updated to the author. Reports to moderators are still to come."
 
 [[item]]
 key = "Moderation › slow mode"
@@ -1400,7 +1400,7 @@ sends = ["conversation.update_channel"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Per channel: off, 5 s … 1 h."
+notes = "Per channel: off, 5 s … 1 h. Server built 10.4: conversation.update_channel {slowmode_seconds} with conversation::settings::SLOWMODE_CHOICES (0, 5, 10, 30, 60, 300, 900, 3600); manage or manage_messages on the channel (NO_SLOWMODE). New channels start off (the mock's #general at 30 s is sample data)."
 
 [[item]]
 key = "Moderation › bans"
@@ -1410,7 +1410,7 @@ sends = ["access.unban_member"]
 queries = ["access.fetch_bans"]
 endpoints = []
 status = "mock"
-notes = ""
+notes = "Server built 10.4: access.fetch_bans {before_ms, before_id, limit} → Bans {bans (username, display_name, reason, banned_by, banned_at_ms), more, total, timeouts}; access.unban_member."
 
 [[item]]
 key = "Audit log viewer"

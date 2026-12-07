@@ -3,7 +3,8 @@
 //! `proto/kizuna/access/v1/roles.proto`, `role_editor.proto` (10.1,
 //! [`roles`]) and `channel_access.proto` (5.2; the editor and mutes 10.2,
 //! [`channel_access`]) and `permissions.proto` (10.3, effective
-//! permissions, [`permissions`]); the op tables are there.
+//! permissions, [`permissions`]) and `moderation.proto` (10.4, bans,
+//! timeouts and automod, [`moderation`]); the op tables are there.
 //! First used by the `@` picker (slice 7.4); Settings → Roles extends it
 //! (10.1).
 
@@ -21,6 +22,7 @@ pub use prost::Message;
 pub use roles::WorkspaceGrant;
 
 pub mod channel_access;
+pub mod moderation;
 pub mod permissions;
 pub mod roles;
 
@@ -51,6 +53,9 @@ pub const NO_MANAGE_CHANNEL: &str = "Only the channel's managers can change who 
 pub const PERSON_OR_ROLE: &str = "Choose a person or a role.";
 /// Someone who isn't a member of the workspace, or is banned from it.
 pub const NOT_THEIR_WORKSPACE: &str = "Only members of the workspace can be added.";
+/// Changing the channel access of the owner, or of someone or a role more
+/// senior than the caller (10.4 follow-up).
+pub const ACCESS_ABOVE: &str = "You can't change access for people or roles above you.";
 
 #[cfg(test)]
 mod tests {

@@ -374,6 +374,7 @@ mod tests {
                 joined_at_ms: 1,
                 role_ids: vec![vec![2; 16]],
                 group_role_id: vec![2; 16],
+                timed_out_until_ms: 0,
             }],
             total: 4,
             groups: vec![

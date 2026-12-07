@@ -1,10 +1,12 @@
 // A channel's settings (slice 5.3): rename it, set its topic, move it in
-// the sidebar, archive it.
+// the sidebar, archive it; its slow mode (10.4).
 //
 // | Command.type                  | Payload        | Reply ok        | Needs                           |
 // |-------------------------------|----------------|-----------------|---------------------------------|
 // | conversation.update_channel   | UpdateChannel  | ChannelUpdated  | manage on the channel; a move   |
-// |                               |                |                 | needs manage_channels           |
+// |                               |                |                 | needs manage_channels; slow     |
+// |                               |                |                 | mode manage or manage_messages  |
+// |                               |                |                 | on the channel                  |
 // | conversation.archive_channel  | ArchiveChannel | ChannelArchived | manage on the channel; not the  |
 // |                               |                |                 | default channel                 |
 //
@@ -31,6 +33,10 @@ message UpdateChannel {
   optional string topic = 3;
   // Where to move it; unchanged when absent.
   optional ChannelPlace place = 4;
+  // Slow mode (10.4): how long each person waits between messages, one
+  // of SLOWMODE_CHOICES (0: off); unchanged when absent. Moderators
+  // (manage or manage_messages on the channel) aren't slowed.
+  optional uint32 slowmode_seconds = 5;
 }
 
 // A place in the sidebar.
@@ -56,6 +62,8 @@ message ChannelUpdated {
   // Every channel whose place changed (the moved one and those it
   // shifted); empty without a move.
   repeated PlacedChannel places = 5;
+  // Its slow mode now (10.4), in seconds; 0: off.
+  uint32 slowmode_seconds = 6;
 }
 
 message ArchiveChannel {

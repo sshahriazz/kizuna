@@ -257,6 +257,7 @@ async fn a_refused_send_is_retried_with_its_own_key() {
         seq: 7,
         created_at_ms: 1_700,
         channel_id: Vec::new(),
+        ..messaging::MessageSent::default()
     };
     write(
         &mut ws,
@@ -1353,6 +1354,7 @@ fn messages_are_read_from_the_wire() {
         seq: 42,
         created_at_ms: 1_700,
         channel_id: Vec::new(),
+        ..messaging::MessageSent::default()
     };
     assert_eq!(
         result(

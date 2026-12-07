@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE access.bans SET during = tstzrange(lower(during), now()), lifted_by = $3\n               WHERE workspace_id = $1 AND principal_id = $2 AND upper_inf(during)\n               RETURNING reason, banned_by,\n                         (extract(epoch FROM lower(during)) * 1000)::int8 AS \"banned_at_ms!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.bans",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "banned_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.bans",
+            "name": "banned_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "banned_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "c73336ecfb4748985f058fb4bf4285014346d57b2cbb10a68bd085da2052834a"
+}

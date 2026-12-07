@@ -30,4 +30,7 @@ message ChannelDetails {
   // joined members), at most DETAILS_MEMBERS_MAX; member_count in channel
   // is the whole number.
   repeated bytes member_ids = 5;
+  // Slow mode (10.4): the earliest the caller may post here again (Unix
+  // ms); 0: now (no slow mode, a moderator, or waited long enough).
+  int64 next_post_at_ms = 6;
 }

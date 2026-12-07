@@ -97,6 +97,28 @@ impl Conversation {
         Ok(changed > 0)
     }
 
+    /// Sets channel `id`'s slow mode (10.4) to `seconds` (checked by the
+    /// caller); whether it changed.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn set_slowmode_in(
+        conn: &mut PgConnection,
+        id: Uuid,
+        seconds: i32,
+    ) -> Result<bool, Error> {
+        let changed = sqlx::query!(
+            "UPDATE conversation.channels SET slowmode_seconds = $2, updated_at = now()
+             WHERE id = $1 AND archived_at IS NULL AND slowmode_seconds <> $2",
+            id,
+            seconds
+        )
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
+        Ok(changed > 0)
+    }
+
     /// Moves channel `id` of `workspace` to `category` (`None`:
     /// uncategorised) at `position` (past the end: last); every channel
     /// whose place changed. One at a time per workspace.

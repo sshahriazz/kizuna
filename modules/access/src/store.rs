@@ -31,6 +31,9 @@ pub use access_list::{AccessEntry, MuteRow};
 #[path = "store_channels.rs"]
 mod channels;
 pub use channels::Level;
+#[path = "store_moderation.rs"]
+mod moderation;
+pub use moderation::{AutomodRow, BanRow, HeldRow, TimeoutRow};
 #[path = "store_reads.rs"]
 mod reads;
 pub use reads::{MentionRole, RoleRow};
@@ -684,35 +687,10 @@ impl Store {
         why: Option<&str>,
         by: Uuid,
     ) -> Result<(), Error> {
-        reason(why)?;
         let mut tx = self.pool.begin().await?;
-        let banned = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM access.bans
-                WHERE workspace_id = $1 AND principal_id = $2 AND upper_inf(during)) AS "banned!""#,
-            workspace,
-            principal
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if banned {
-            tx.commit().await?;
-            return Ok(());
-        }
-        sqlx::query!(
-            "INSERT INTO access.bans (workspace_id, principal_id, during, reason, banned_by)
-             VALUES ($1, $2, tstzrange(now(), NULL), $3, $4)",
-            workspace,
-            principal,
-            why,
-            by
-        )
-        .execute(&mut *tx)
-        .await?;
-        let mut changes = Self::forget_person(&mut tx, workspace, principal).await?;
-        changes.push(Change::touch(tuple::banned(
-            &workspace.to_string(),
-            &principal.to_string(),
-        )));
+        let changes = Self::ban_in(&mut tx, workspace, principal, why, by)
+            .await?
+            .unwrap_or_default();
         self.finish(tx, workspace, &changes).await
     }
 
@@ -722,23 +700,9 @@ impl Store {
     /// The database failed.
     pub async fn lift_ban(&self, workspace: Uuid, principal: Uuid, by: Uuid) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
-        let lifted = sqlx::query!(
-            "UPDATE access.bans SET during = tstzrange(lower(during), now()), lifted_by = $3
-             WHERE workspace_id = $1 AND principal_id = $2 AND upper_inf(during)",
-            workspace,
-            principal,
-            by
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        let changes: Vec<Change> = (lifted > 0)
-            .then(|| {
-                Change::delete(tuple::banned(
-                    &workspace.to_string(),
-                    &principal.to_string(),
-                ))
-            })
+        let changes: Vec<Change> = Self::lift_ban_in(&mut tx, workspace, principal, by)
+            .await?
+            .map(|(_, c)| c)
             .into_iter()
             .collect();
         self.finish(tx, workspace, &changes).await
@@ -757,30 +721,9 @@ impl Store {
         why: Option<&str>,
         by: Uuid,
     ) -> Result<(), Error> {
-        future(Some(until_ms))?;
-        reason(why)?;
         let mut tx = self.pool.begin().await?;
-        sqlx::query!(
-            "UPDATE access.timeouts SET during = tstzrange(lower(during), now())
-             WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()",
-            workspace,
-            principal
-        )
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query!(
-            "INSERT INTO access.timeouts (workspace_id, principal_id, during, reason, set_by)
-             VALUES ($1, $2, tstzrange(now(), to_timestamp($3::bigint / 1000.0)), $4, $5)",
-            workspace,
-            principal,
-            until_ms,
-            why,
-            by
-        )
-        .execute(&mut *tx)
-        .await?;
-        let t = tuple::timed_out(&workspace.to_string(), &principal.to_string(), until_ms);
-        self.finish(tx, workspace, &[Change::touch(t)]).await
+        let change = Self::time_out_in(&mut tx, workspace, principal, until_ms, why, by).await?;
+        self.finish(tx, workspace, &[change]).await
     }
 
     /// Ends `principal`'s timeout now.
@@ -789,23 +732,8 @@ impl Store {
     /// The database failed.
     pub async fn end_time_out(&self, workspace: Uuid, principal: Uuid) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
-        let ended = sqlx::query!(
-            "UPDATE access.timeouts SET during = tstzrange(lower(during), now())
-             WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()",
-            workspace,
-            principal
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        let changes: Vec<Change> = (ended > 0)
-            .then(|| {
-                Change::delete(tuple::timed_out(
-                    &workspace.to_string(),
-                    &principal.to_string(),
-                    0,
-                ))
-            })
+        let changes: Vec<Change> = Self::end_time_out_in(&mut tx, workspace, principal)
+            .await?
             .into_iter()
             .collect();
         self.finish(tx, workspace, &changes).await

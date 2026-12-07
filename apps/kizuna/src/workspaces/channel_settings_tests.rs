@@ -41,6 +41,7 @@ fn rename(channel: &[u8], name: Option<&str>, topic: Option<&str>) -> UpdateChan
         name: name.map(str::to_owned),
         topic: topic.map(str::to_owned),
         place: None,
+        slowmode_seconds: None,
     }
 }
 

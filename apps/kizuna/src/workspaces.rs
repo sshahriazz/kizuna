@@ -49,6 +49,7 @@ use uuid::Uuid;
 
 mod alerts;
 pub mod audit;
+mod automod;
 mod channel_access;
 mod channel_details;
 mod channel_mutes;
@@ -65,6 +66,7 @@ mod followed;
 mod forum_posts;
 mod forums;
 mod group_dms;
+mod held;
 mod history;
 mod inbox;
 mod invites;
@@ -73,6 +75,7 @@ mod leave;
 mod members;
 mod mentions;
 mod messages;
+mod moderation;
 mod mutes;
 mod once;
 mod opening;
@@ -107,7 +110,9 @@ pub use files::Files;
 pub use group_dms::GroupChange;
 pub use invites::Joined;
 pub use joining::{SidebarChange, backfill_joined};
+
 pub use leave::Departed;
+pub use moderation::Sanctioned;
 #[cfg(test)]
 pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};
@@ -143,6 +148,9 @@ pub enum Error {
     /// Something this needs is down or not set up (OpenBao, for
     /// messages): what to show, and details for the log.
     Down(&'static str, String),
+    /// Too soon (slow mode, 10.4): what to show, and when to try again
+    /// (milliseconds from now).
+    Slowed(&'static str, u32),
 }
 
 impl std::fmt::Display for Error {
@@ -152,6 +160,7 @@ impl std::fmt::Display for Error {
             Self::NotFound(why) | Self::Invalid(why) => f.write_str(why),
             Self::Unavailable(why) => write!(f, "unavailable: {why}"),
             Self::Down(shown, why) => write!(f, "{shown} ({why})"),
+            Self::Slowed(why, after) => write!(f, "{why} (retry after {after} ms)"),
         }
     }
 }
@@ -226,6 +235,8 @@ pub struct Workspaces {
     places: messages::Places,
     /// Who started typing where lately (8.2), to throttle.
     typing: typing::Throttle,
+    /// Each workspace's automod rules (10.4), briefly.
+    automod: automod::Rules,
     config: DirectoryConfig,
 }
 
@@ -244,6 +255,7 @@ impl Workspaces {
             keys: None,
             places: messages::Places::default(),
             typing: typing::Throttle::default(),
+            automod: automod::Rules::default(),
             pool,
             identity,
             access,

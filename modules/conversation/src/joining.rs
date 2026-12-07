@@ -26,7 +26,8 @@ impl Conversation {
         let row = sqlx::query!(
             r#"SELECT id, workspace_id AS "workspace_id!", kind, category_id,
                       name AS "name!", coalesce(topic, '') AS "topic!", position, created_by,
-                      (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!"
+                      (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!",
+                      slowmode_seconds
                FROM conversation.channels
                WHERE id = $1 AND archived_at IS NULL AND workspace_id IS NOT NULL
                  AND kind IN ('text', 'announcement', 'forum') AND name IS NOT NULL"#,
@@ -44,6 +45,7 @@ impl Conversation {
             position: r.position,
             created_by: r.created_by,
             created_at_ms: r.created_ms,
+            slowmode_seconds: r.slowmode_seconds,
         }))
     }
 

@@ -154,6 +154,15 @@ impl Workspaces {
             .unwrap_or(channel)
     }
 
+    /// `channel`'s slow mode in seconds (10.4; 0 off), as the place cache
+    /// has it (read by [`Workspaces::places`] just before).
+    pub(super) fn slowmode_of(&self, channel: Uuid) -> i32 {
+        self.places
+            .0
+            .get(&channel)
+            .map_or(0, |l| l.slowmode_seconds)
+    }
+
     /// Whether `principal` can see each of `channels` (in order): `see` from
     /// the decision cache, SpiceDB on a miss (fail closed); a channel that
     /// isn't known is not seen. Subscribing and resync share this.

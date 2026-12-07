@@ -9,6 +9,7 @@
 //!   community's public channels), else a private channel's people or a
 //!   team channel's joined members, at most `DETAILS_MEMBERS_MAX` (the
 //!   channel's `member_count` is the whole number).
+//! - Slow mode's wait (10.4): when the caller may post again.
 
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_conversation::ChannelList;
@@ -62,6 +63,7 @@ impl Workspaces {
             .map(|p| p.display_name)
             .unwrap_or_default();
         let can_manage = d.allows(ChannelPermission::Manage);
+        let next_post_at_ms = self.next_post_at(principal, &c, d).await?;
         Ok(contract::ChannelDetails {
             channel: Some(listing.to_contract(c, d)),
             created_by_name,
@@ -71,6 +73,7 @@ impl Workspaces {
                 .into_iter()
                 .map(|m| m.as_bytes().to_vec())
                 .collect(),
+            next_post_at_ms,
         })
     }
 }

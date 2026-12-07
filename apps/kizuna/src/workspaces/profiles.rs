@@ -50,6 +50,17 @@ impl Workspaces {
             .map_err(unavailable)
     }
 
+    /// Those of `people` who share a workspace with `principal`.
+    ///
+    /// # Errors
+    /// `Unavailable` when the directory fails.
+    pub async fn co_members(&self, principal: Uuid, people: &[Uuid]) -> Result<Vec<Uuid>, Error> {
+        self.directory
+            .co_members(principal, people)
+            .await
+            .map_err(unavailable)
+    }
+
     /// The profiles of `asked` that `principal` may see (co-members and
     /// themselves), in the order asked, each once.
     ///

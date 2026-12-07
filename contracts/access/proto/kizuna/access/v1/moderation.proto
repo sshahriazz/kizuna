@@ -1,0 +1,153 @@
+// Moderation (slice 10.4; docs/03 §5.3): bans, timeouts and the automod
+// rules. A ban is permanent until lifted (owner decision 2026-12-04); a
+// timeout is the temporary sanction (look and read only, everywhere in the
+// workspace). Who may act on whom follows the order (docs/03 §5.3): only
+// people whose most senior role is below the caller's; never the owner or
+// oneself (the owner may act on anyone else).
+//
+// | Command.type               | Payload           | Reply ok     | Needs                         |
+// |----------------------------|-------------------|--------------|-------------------------------|
+// | access.ban_member          | BanMember         | Ban          | ban_members; the person below |
+// | access.unban_member        | UnbanMember       | Ban          | ban_members                   |
+// | access.timeout_member      | TimeoutMember     | Timeout      | timeout_members; the person   |
+// |                            |                   |              | below                         |
+// | access.end_timeout         | EndTimeout        | Timeout      | as access.timeout_member      |
+// | access.fetch_bans          | FetchBans         | Bans         | ban_members                   |
+// | access.fetch_automod_rules | FetchAutomodRules | AutomodRules | manage_workspace or           |
+// |                            |                   |              | manage_messages               |
+// | access.update_automod      | UpdateAutomod     | AutomodRules | manage_workspace              |
+//
+// | Event.type                 | Payload      | Sent to                                         |
+// |----------------------------|--------------|-------------------------------------------------|
+// | access.member_banned       | Ban          | the caller's other sessions                     |
+// | access.member_unbanned     | Ban          | the caller's other sessions                     |
+// | access.member_timed_out    | Timeout      | the person and the caller's other sessions      |
+// | access.timeout_ended       | Timeout      | the same                                        |
+// | access.automod_updated     | AutomodRules | the caller's other sessions                     |
+//
+// A banned member's sessions also hear directory.member_left (departure
+// banned) and drop the workspace; the messages a ban deletes reach their
+// channels as messaging.message_deleted. Whoever's permissions changed
+// hears access.permissions_changed (permissions.proto). Ids are UUIDs as
+// 16 bytes; times Unix ms.
+syntax = "proto3";
+
+package kizuna.access.v1;
+
+// How far back a ban deletes the person's messages.
+enum DeleteWindow {
+  DELETE_WINDOW_NONE = 0;
+  DELETE_WINDOW_HOUR = 1;
+  DELETE_WINDOW_DAY = 2;
+  DELETE_WINDOW_WEEK = 3;
+}
+
+message BanMember {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  // Optional, at most 512 characters.
+  string reason = 3;
+  DeleteWindow delete_messages = 4;
+}
+
+message Ban {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  string reason = 3;
+  bytes banned_by = 4;
+  int64 banned_at_ms = 5;
+  // 0 while in force; when it was lifted (an unban's reply).
+  int64 lifted_at_ms = 6;
+  // For the bans list: who they are (they share no workspace with the
+  // caller any more, so identity.fetch_profiles wouldn't say).
+  string username = 7;
+  string display_name = 8;
+  // How many of their messages the ban deleted (its reply).
+  uint32 deleted_messages = 9;
+}
+
+message UnbanMember {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+}
+
+// The durations offered.
+enum TimeoutFor {
+  TIMEOUT_FOR_UNSPECIFIED = 0;
+  TIMEOUT_FOR_MINUTE = 1;
+  TIMEOUT_FOR_FIVE_MINUTES = 2;
+  TIMEOUT_FOR_HOUR = 3;
+  TIMEOUT_FOR_DAY = 4;
+  TIMEOUT_FOR_WEEK = 5;
+}
+
+message TimeoutMember {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  TimeoutFor duration = 3;
+  // Optional, at most 512 characters.
+  string reason = 4;
+}
+
+message Timeout {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  // 0: ended (an end_timeout's reply and event).
+  int64 until_ms = 3;
+  string reason = 4;
+  bytes set_by = 5;
+}
+
+message EndTimeout {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+}
+
+// The bans in force, newest first, and every timeout in force.
+message FetchBans {
+  bytes workspace_id = 1;
+  // The last page's last ban (both or neither): the page after it.
+  int64 before_ms = 2;
+  bytes before_id = 3;
+  // Default 50, at most 100.
+  uint32 limit = 4;
+}
+
+message Bans {
+  repeated Ban bans = 1;
+  bool more = 2;
+  // Bans in force ("Bans · N").
+  uint32 total = 3;
+  // Every timeout in force (few, and short), soonest to end first.
+  repeated Timeout timeouts = 4;
+}
+
+message FetchAutomodRules {
+  bytes workspace_id = 1;
+}
+
+message AutomodRules {
+  bytes workspace_id = 1;
+  // Links in messages of members who joined less than
+  // `new_member_minutes` ago are refused.
+  bool block_links_from_new_members = 2;
+  uint32 new_member_minutes = 3;
+  // Messages with a listed word are held until a moderator looks
+  // (messaging.fetch_held_messages / review_held_message).
+  bool word_filter_enabled = 4;
+  repeated string words = 5;
+}
+
+// Changes what is set; leaves the rest.
+message UpdateAutomod {
+  bytes workspace_id = 1;
+  optional bool block_links_from_new_members = 2;
+  // 1 to 10,080 (a week).
+  optional uint32 new_member_minutes = 3;
+  optional bool word_filter_enabled = 4;
+  // Replaces the list when `set_words` is true (so it can be emptied): at
+  // most 200 words, each 1 to 64 characters, matched as whole words
+  // ignoring case.
+  bool set_words = 5;
+  repeated string words = 6;
+}

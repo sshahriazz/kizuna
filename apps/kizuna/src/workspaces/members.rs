@@ -145,6 +145,26 @@ impl Workspaces {
             .held_roles(workspace, &page)
             .await
             .map_err(unavailable)?;
+        // Timeouts (10.4), for those who may time people out.
+        let timeouts: HashMap<Uuid, i64> = if self
+            .may(
+                principal,
+                workspace,
+                kizuna_contract_authz::Capability::TimeoutMembers,
+            )
+            .await
+        {
+            self.access
+                .store()
+                .timeouts(workspace)
+                .await
+                .map_err(unavailable)?
+                .into_iter()
+                .map(|t| (t.principal, t.until_ms))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         let rows: HashMap<Uuid, _> = rows.into_iter().map(|r| (r.principal_id, r)).collect();
         let role_of = |group: i32| {
             groups
@@ -171,6 +191,7 @@ impl Workspaces {
                         .map(|r| r.as_bytes().to_vec())
                         .collect(),
                     group_role_id: role_of(group),
+                    timed_out_until_ms: timeouts.get(&id).copied().unwrap_or(0),
                 })
             })
             .collect();

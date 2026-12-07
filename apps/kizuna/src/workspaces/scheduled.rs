@@ -366,7 +366,10 @@ impl Workspaces {
             also_to_channel: false,
             new_post: None,
         };
-        match self.send_via(s.author, &asked, Via::Scheduled(id)).await {
+        match self
+            .send_via(s.author, &asked, Via::Scheduled(id), None)
+            .await
+        {
             Ok(Sent::New(posted)) => {
                 let message = Uuid::from_slice(&posted.message.id).ok();
                 let sent = Scheduled {
@@ -381,7 +384,7 @@ impl Workspaces {
                 })
             }
             // Without a key there is nothing to replay; never here.
-            Ok(Sent::Again(_)) => Ok(Ran::Nothing),
+            Ok(Sent::Again(_) | Sent::Held(_)) => Ok(Ran::Nothing),
             Err(Error::NotFound(why)) if why == sch::NOT_SCHEDULED => Ok(Ran::Nothing),
             Err(Error::Forbidden(_)) => self.fail_scheduled(&s, sch::FAILED_NO_POST).await,
             Err(Error::Invalid(_) | Error::NotFound(_)) => {

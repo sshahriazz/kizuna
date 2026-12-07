@@ -36,6 +36,7 @@ use kizuna_module_crypto::Owner;
 use kizuna_module_media::Attachments;
 use kizuna_module_messaging::{Edit, Messaging, Stored, body_aad};
 use kizuna_module_readstate::{NotificationKind, ReadStates};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::messages::{CANT_READ_NOW, NOT_SET_UP, bytes};
@@ -253,23 +254,46 @@ impl Workspaces {
             return Ok((contract::Deleted::default(), None));
         }
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
-        let Some(gone) = Messaging::delete(&mut tx, (channel, id))
-            .await
-            .map_err(unavailable)?
-        else {
+        let Some((changed, files)) = Self::delete_in(&mut tx, &place, (channel, id)).await? else {
             // Deleted meanwhile by someone else.
             return Ok((contract::Deleted::default(), None));
         };
-        let files = Attachments::discard_in(&mut tx, &gone.attachments)
+        tx.commit().await.map_err(unavailable)?;
+        self.drop_files(&files).await;
+        let seq = changed.seq;
+        Ok((contract::Deleted { changed: true, seq }, Some(changed)))
+    }
+
+    /// Deletes message `(channel, id)` of `place`, in the caller's
+    /// transaction (no permission asked: the caller's): emptied to a
+    /// tombstone, its files marked deleted (theirs to drop after the
+    /// commit, [`Workspaces::drop_files`]), the inbox items it caused
+    /// removed and the mention counts it added taken back. `None`: deleted
+    /// already.
+    ///
+    /// # Errors
+    /// `Unavailable` when a module fails.
+    pub(super) async fn delete_in(
+        tx: &mut PgConnection,
+        place: &Place,
+        (channel, id): (Uuid, Uuid),
+    ) -> Result<Option<(MessageChanged, Vec<kizuna_module_media::Sweepable>)>, Error> {
+        let Some(gone) = Messaging::delete(&mut *tx, (channel, id))
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(None);
+        };
+        let files = Attachments::discard_in(&mut *tx, &gone.attachments)
             .await
             .map_err(unavailable)?;
-        let untold = ReadStates::unnotify_message_in(&mut tx, id)
+        let untold = ReadStates::unnotify_message_in(&mut *tx, id)
             .await
             .map_err(unavailable)?;
         // Whose counts it added (docs/03 §5.6): in a DM every other
         // participant; in a channel those it mentioned or replied to, who
         // are exactly those told of it as such.
-        let counted: Vec<Uuid> = match &place {
+        let counted: Vec<Uuid> = match place {
             Place::Dm(people) => people
                 .iter()
                 .filter(|p| **p != gone.author)
@@ -283,11 +307,9 @@ impl Workspaces {
                 .map(|(p, _, _)| *p)
                 .collect(),
         };
-        let uncounted = ReadStates::uncount_mentions(&mut tx, &counted, channel, gone.message_seq)
+        let uncounted = ReadStates::uncount_mentions(&mut *tx, &counted, channel, gone.message_seq)
             .await
             .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.drop_files(&files).await;
         let seq = u64::try_from(gone.seq).unwrap_or(0);
         let changed = MessageChanged {
             workspace: gone.workspace,
@@ -305,12 +327,12 @@ impl Workspaces {
                     .collect(),
             },
         };
-        Ok((contract::Deleted { changed: true, seq }, Some(changed)))
+        Ok(Some((changed, files)))
     }
 
     /// Deletes the bytes of a deleted message's files; any left (storage
     /// down, or not set up on this node) go with the sweep.
-    async fn drop_files(&self, files: &[kizuna_module_media::Sweepable]) {
+    pub(super) async fn drop_files(&self, files: &[kizuna_module_media::Sweepable]) {
         let Some(store) = &self.files else {
             return;
         };

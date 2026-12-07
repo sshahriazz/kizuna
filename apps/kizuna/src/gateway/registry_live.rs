@@ -23,6 +23,15 @@ impl Sessions {
             .collect()
     }
 
+    /// Whose connection `connection` is, if it is here (detached too).
+    #[must_use]
+    pub fn principal_of(&self, connection: Uuid) -> Option<Uuid> {
+        self.table()
+            .sessions
+            .get(&connection)
+            .and_then(|e| e.caller.map(|c| c.principal))
+    }
+
     /// Everyone with a connection open here, with those connections; and
     /// every session here (connected or detached), to let go of what
     /// belonged to the ones gone. One pass.

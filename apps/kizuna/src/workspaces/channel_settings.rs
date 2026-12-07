@@ -11,6 +11,9 @@
 //!   ([`Conversation::move_in`]) and says where every channel it shifted
 //!   now is. Each member hears only the channels they can see: a private
 //!   channel's place (or name) never reaches someone outside it.
+//! - Slow mode (10.4) needs manage or `manage_messages` on the channel
+//!   (moderators); one of the offered choices. Its cached place is
+//!   forgotten so the next send asks again.
 //! - Archiving needs manage and refuses the default channel. The channel
 //!   leaves every list and nobody can post in it (its place is forgotten);
 //!   it leaves the team's default channels in the same transaction. Its
@@ -80,6 +83,19 @@ impl Workspaces {
         if asked.place.is_some() && !self.may(principal, w.id, Capability::ManageChannels).await {
             return Err(Error::Forbidden(contract::NO_ARRANGE));
         }
+        let slowmode = match asked.slowmode_seconds {
+            None => None,
+            Some(_)
+                if !d.allows(ChannelPermission::Manage)
+                    && !d.allows(ChannelPermission::ManageMessages) =>
+            {
+                return Err(Error::Forbidden(contract::NO_SLOWMODE));
+            }
+            Some(s) if contract::SLOWMODE_CHOICES.contains(&s) => {
+                Some(i32::try_from(s).unwrap_or(0))
+            }
+            Some(_) => return Err(Error::Invalid(contract::BAD_SLOWMODE.into())),
+        };
         let name = asked
             .name
             .as_deref()
@@ -124,7 +140,17 @@ impl Workspaces {
             }
             None => Vec::new(),
         };
+        let slowed = match slowmode {
+            Some(seconds) => Conversation::set_slowmode_in(&mut tx, c.id, seconds)
+                .await
+                .map_err(unavailable)?,
+            None => false,
+        };
         tx.commit().await.map_err(unavailable)?;
+        if slowed {
+            self.places.forget(c.id);
+        }
+        let renamed = renamed || slowed;
         if renamed || !placed.is_empty() {
             tracing::info!(channel = %c.id, by = %principal, renamed, moved = placed.len(), "channel updated");
         }
@@ -134,6 +160,7 @@ impl Workspaces {
             name: name.unwrap_or(c.name),
             topic: topic.map_or(c.topic, str::to_owned),
             places: placed.iter().map(to_contract_place).collect(),
+            slowmode_seconds: u32::try_from(slowmode.unwrap_or(c.slowmode_seconds)).unwrap_or(0),
         };
         if !renamed && placed.is_empty() {
             return Ok(ChannelChange {

@@ -7,7 +7,8 @@
 // |-------------------------------|-------------------|--------------|--------------------------------|
 // | messaging.subscribe_channels  | SubscribeChannels | Subscribed   | signed in; see on each channel |
 // | messaging.send_message        | SendMessage       | MessageSent  | post in the channel (a reply:  |
-// |                               |                   |              | to a message of that channel)  |
+// |                               |                   |              | to a message of that channel); |
+// |                               |                   |              | slow mode and automod (10.4)   |
 // | messaging.fetch_history       | FetchHistory      | History      | see the channel (6.2)          |
 // | messaging.fetch_channel_deltas| FetchChannelDeltas| ChannelDeltas| signed in; see on each channel |
 // |                               |                   |              | (2.4: resync in one round trip)|
@@ -222,6 +223,13 @@ message MessageSent {
   int64 created_at_ms = 3;
   // Where it went: the channel asked, or a new forum post's (9.5).
   bytes channel_id = 4;
+  // Slow mode (10.4): the earliest the sender may post in the channel
+  // again (the composer counts down to it); 0: no wait.
+  int64 next_post_at_ms = 5;
+  // Held by automod's word filter (10.4) until a moderator looks
+  // (held.proto): `id` is the held message's, `seq` 0, and nobody else
+  // sees it yet. Approved, it is posted as a new message.
+  bool held = 6;
 }
 
 message MessagePosted {
