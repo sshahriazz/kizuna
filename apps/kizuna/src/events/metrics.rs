@@ -37,7 +37,6 @@ struct Instruments {
     behind: Gauge<u64>,
     lag: Gauge<f64>,
     pending: Gauge<u64>,
-    #[allow(dead_code)]
     handled: Counter<u64>,
     dlq: Gauge<u64>,
 }
@@ -101,7 +100,6 @@ pub fn pending(consumer: &str, n: u64) {
         .record(n, &[KeyValue::new("consumer", consumer.to_owned())]);
 }
 
-#[allow(dead_code)]
 pub fn handled(consumer: &'static str, outcome: &'static str) {
     instruments().handled.add(
         1,

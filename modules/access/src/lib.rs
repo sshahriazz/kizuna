@@ -28,6 +28,7 @@ pub mod reconcile;
 pub mod relay;
 pub mod spicedb;
 pub mod store;
+mod viewable;
 pub mod watch;
 
 use std::sync::Arc;
@@ -50,6 +51,7 @@ pub use store::{
     MentionRole, MuteRow, NewRole, Posters, RoleEdit, RoleRow, RolesSet, ScreeningRow, Store,
     Template, TimeoutRow,
 };
+pub use viewable::VIEWABLE_FOR;
 pub use watch::Watcher;
 
 use live::Live;
@@ -214,6 +216,8 @@ pub struct Access {
     sink: Arc<dyn Sink>,
     store: Store,
     authorizer: Authorizer,
+    /// Each person's viewable channels, for search (12.2).
+    viewable: viewable::Viewable,
 }
 
 impl Access {
@@ -242,6 +246,7 @@ impl Access {
             live,
             spicedb,
             sink,
+            viewable: viewable::Viewable::default(),
         }
     }
 

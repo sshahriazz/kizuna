@@ -1,0 +1,353 @@
+//! The message index on OpenSearch (slice 12.2; docs/03 §5.8), over its
+//! REST API with the server's HTTP client.
+//!
+//! - **One index behind an alias:** `kizuna-messages-v1` behind
+//!   `kizuna-messages`, made at the indexer's first run; a new version is
+//!   built beside it and the alias moved (the reindex, later). One primary
+//!   shard and no replica on the one node, so no routing yet.
+//! - **Words:** the standard tokenizer, lower case, accents folded
+//!   (`asciifolding`: the stock image has no ICU plugin); indexed with
+//!   positions for phrases, left out of `_source`.
+//! - **Versions:** each document carries the channel seq of the change it
+//!   reflects (`external_gte`), so a late or repeated event never puts an
+//!   older message back.
+//! - **Queries:** each word must match, a little misspelt allowed
+//!   (`fuzziness: AUTO`, first letter right); each phrase as written;
+//!   filters on channel (always), author, workspace, what it has and when;
+//!   best first with newer messages ahead (a decay over 30 days).
+
+use std::time::Duration;
+
+use futures_util::future::BoxFuture;
+use kizuna_config::OpenSearchConfig;
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::{Doc, Find, Found, IndexError, MessageIndex};
+
+/// The alias searches and writes go through.
+pub const ALIAS: &str = "kizuna-messages";
+/// The index it points at now.
+pub const VERSION: &str = "v1";
+/// How long one request may take.
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The index's settings and mapping.
+#[must_use]
+pub fn mapping() -> Value {
+    json!({
+        "settings": {
+            "number_of_shards": 1,
+            "number_of_replicas": 0,
+            "analysis": {
+                "analyzer": {
+                    "kizuna_words": {
+                        "type": "custom",
+                        "tokenizer": "standard",
+                        "filter": ["lowercase", "asciifolding"]
+                    }
+                }
+            }
+        },
+        "mappings": {
+            "dynamic": "strict",
+            "_source": { "excludes": ["body"] },
+            "properties": {
+                "message_id": { "type": "keyword" },
+                "channel_id": { "type": "keyword" },
+                "thread_id": { "type": "keyword" },
+                "workspace_id": { "type": "keyword" },
+                "author_id": { "type": "keyword" },
+                "created_at": { "type": "date", "format": "epoch_millis" },
+                "body": { "type": "text", "analyzer": "kizuna_words" },
+                "has": { "type": "keyword" },
+                "mentions": { "type": "keyword" }
+            }
+        }
+    })
+}
+
+/// `doc` as the index takes it.
+#[must_use]
+pub fn doc_json(doc: &Doc) -> Value {
+    json!({
+        "message_id": doc.message.to_string(),
+        "channel_id": doc.channel.to_string(),
+        "thread_id": doc.thread.map(|t| t.to_string()),
+        "workspace_id": doc.workspace.map(|w| w.to_string()),
+        "author_id": doc.author.to_string(),
+        "created_at": doc.created_at_ms,
+        "body": doc.body,
+        "has": doc.has.iter().map(|h| h.name()).collect::<Vec<_>>(),
+        "mentions": doc.mentions.iter().map(Uuid::to_string).collect::<Vec<_>>(),
+    })
+}
+
+fn ids(list: &[Uuid]) -> Vec<String> {
+    list.iter().map(Uuid::to_string).collect()
+}
+
+/// The search request for `find`.
+#[must_use]
+pub fn query_json(find: &Find<'_>) -> Value {
+    let q = find.query;
+    let mut must: Vec<Value> = q
+        .words
+        .iter()
+        .map(|w| {
+            json!({ "match": { "body": {
+                "query": w, "fuzziness": "AUTO", "prefix_length": 1
+            } } })
+        })
+        .collect();
+    must.extend(
+        q.phrases
+            .iter()
+            .map(|p| json!({ "match_phrase": { "body": p.join(" ") } })),
+    );
+    let mut filter = vec![json!({ "terms": { "channel_id": ids(find.channels) } })];
+    if !find.authors.is_empty() {
+        filter.push(json!({ "terms": { "author_id": ids(find.authors) } }));
+    }
+    if let Some(ws) = find.workspace {
+        filter.push(json!({ "term": { "workspace_id": ws.to_string() } }));
+    }
+    for h in &q.has {
+        filter.push(json!({ "term": { "has": h.name() } }));
+    }
+    if q.after_ms.is_some() || q.before_ms.is_some() {
+        let mut range = serde_json::Map::new();
+        if let Some(after) = q.after_ms {
+            range.insert("gte".into(), after.into());
+        }
+        if let Some(before) = q.before_ms {
+            range.insert("lt".into(), before.into());
+        }
+        filter.push(json!({ "range": { "created_at": range } }));
+    }
+    let bool_query = json!({ "bool": { "must": must, "filter": filter } });
+    let (query, sort) = if q.has_text() {
+        // Exact phrasing ranks first; newer messages ahead.
+        let all = q.words.join(" ");
+        let boosted = if q.words.len() > 1 {
+            json!({ "bool": {
+                "must": [bool_query],
+                "should": [{ "match_phrase": { "body": { "query": all, "boost": 2 } } }]
+            } })
+        } else {
+            bool_query
+        };
+        (
+            json!({ "function_score": {
+                "query": boosted,
+                "functions": [{ "gauss": { "created_at": {
+                    "origin": "now", "scale": "30d", "decay": 0.5
+                } } }],
+                "boost_mode": "multiply"
+            } }),
+            json!(["_score", { "created_at": "desc" }, { "message_id": "asc" }]),
+        )
+    } else {
+        // Filters only: newest first.
+        (
+            bool_query,
+            json!([{ "created_at": "desc" }, { "message_id": "asc" }]),
+        )
+    };
+    json!({
+        "from": find.from,
+        "size": find.size,
+        "track_total_hits": false,
+        "_source": ["message_id", "channel_id", "thread_id"],
+        "query": query,
+        "sort": sort,
+    })
+}
+
+/// The hits of a search response.
+fn found(body: &Value) -> Vec<Found> {
+    let parse = |v: &Value| v.as_str().and_then(|s| s.parse::<Uuid>().ok());
+    body["hits"]["hits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| {
+            let s = &h["_source"];
+            Some(Found {
+                message: parse(&s["message_id"])?,
+                channel: parse(&s["channel_id"])?,
+                thread: parse(&s["thread_id"]),
+            })
+        })
+        .collect()
+}
+
+/// The message index on OpenSearch.
+#[derive(Clone)]
+pub struct OpenSearch {
+    http: reqwest::Client,
+    url: String,
+    user: String,
+    secret: kizuna_config::Secret,
+    alias: String,
+    /// Tests: each write is searchable when it returns.
+    refresh: bool,
+}
+
+impl OpenSearch {
+    /// # Errors
+    /// The HTTP client can't be built.
+    pub fn new(cfg: &OpenSearchConfig) -> Result<Self, String> {
+        Self::named(cfg, ALIAS)
+    }
+
+    /// With the alias `alias` (tests: one each).
+    ///
+    /// # Errors
+    /// The HTTP client can't be built.
+    pub fn named(cfg: &OpenSearchConfig, alias: &str) -> Result<Self, String> {
+        let http = reqwest::Client::builder()
+            .user_agent(concat!("kizuna/", env!("CARGO_PKG_VERSION")))
+            .timeout(TIMEOUT)
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            http,
+            url: cfg.url.trim_end_matches('/').to_owned(),
+            user: cfg.user.clone(),
+            secret: kizuna_config::Secret::clone(&cfg.password),
+            alias: alias.to_owned(),
+            refresh: false,
+        })
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub fn refreshing(mut self) -> Self {
+        self.refresh = true;
+        self
+    }
+
+    fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        self.http
+            .request(method, format!("{}/{path}", self.url))
+            .basic_auth(&self.user, Some(self.secret.expose()))
+    }
+
+    fn refresh_param(&self) -> &'static str {
+        if self.refresh { "&refresh=true" } else { "" }
+    }
+
+    /// Sends `req`: the status and the body (JSON, or null).
+    async fn send(req: reqwest::RequestBuilder) -> Result<(StatusCode, Value), IndexError> {
+        let response = req
+            .send()
+            .await
+            .map_err(|e| IndexError::Unavailable(e.to_string()))?;
+        let status = response.status();
+        let body = response.json::<Value>().await.unwrap_or(Value::Null);
+        if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(IndexError::Unavailable(format!("HTTP {status}")));
+        }
+        Ok((status, body))
+    }
+
+    fn refused(status: StatusCode, body: &Value) -> IndexError {
+        let why = body["error"]["reason"]
+            .as_str()
+            .unwrap_or("no reason given");
+        IndexError::Rejected(format!("HTTP {status}: {why}"))
+    }
+
+    async fn ensure_now(&self) -> Result<(), IndexError> {
+        let (status, _) = Self::send(self.request(reqwest::Method::HEAD, &self.alias)).await?;
+        if status.is_success() {
+            return Ok(());
+        }
+        let mut made = mapping();
+        made["aliases"] = json!({ self.alias.clone(): {} });
+        let index = format!("{}-{VERSION}", self.alias);
+        let (status, body) =
+            Self::send(self.request(reqwest::Method::PUT, &index).json(&made)).await?;
+        let raced = body["error"]["type"] == "resource_already_exists_exception";
+        if status.is_success() || raced {
+            Ok(())
+        } else {
+            Err(Self::refused(status, &body))
+        }
+    }
+
+    async fn put_now(&self, doc: &Doc) -> Result<(), IndexError> {
+        let path = format!(
+            "{}/_doc/{}?version={}&version_type=external_gte{}",
+            self.alias,
+            doc.message,
+            doc.version.max(0),
+            self.refresh_param()
+        );
+        let (status, body) = Self::send(
+            self.request(reqwest::Method::PUT, &path)
+                .json(&doc_json(doc)),
+        )
+        .await?;
+        // 409: a newer version is there already.
+        if status.is_success() || status == StatusCode::CONFLICT {
+            Ok(())
+        } else {
+            Err(Self::refused(status, &body))
+        }
+    }
+
+    async fn remove_now(&self, id: Uuid, version: i64) -> Result<(), IndexError> {
+        let path = format!(
+            "{}/_doc/{id}?version={}&version_type=external_gte{}",
+            self.alias,
+            version.max(0),
+            self.refresh_param()
+        );
+        let (status, body) = Self::send(self.request(reqwest::Method::DELETE, &path)).await?;
+        if status.is_success() || status == StatusCode::NOT_FOUND || status == StatusCode::CONFLICT
+        {
+            Ok(())
+        } else {
+            Err(Self::refused(status, &body))
+        }
+    }
+
+    async fn find_now(&self, find: &Find<'_>) -> Result<Vec<Found>, IndexError> {
+        if find.channels.is_empty() || find.size == 0 {
+            return Ok(Vec::new());
+        }
+        let path = format!("{}/_search", self.alias);
+        let (status, body) = Self::send(
+            self.request(reqwest::Method::POST, &path)
+                .json(&query_json(find)),
+        )
+        .await?;
+        if status.is_success() {
+            Ok(found(&body))
+        } else {
+            Err(Self::refused(status, &body))
+        }
+    }
+}
+
+impl MessageIndex for OpenSearch {
+    fn ensure(&self) -> BoxFuture<'_, Result<(), IndexError>> {
+        Box::pin(self.ensure_now())
+    }
+    fn put<'a>(&'a self, doc: &'a Doc) -> BoxFuture<'a, Result<(), IndexError>> {
+        Box::pin(self.put_now(doc))
+    }
+    fn remove(&self, id: Uuid, version: i64) -> BoxFuture<'_, Result<(), IndexError>> {
+        Box::pin(self.remove_now(id, version))
+    }
+    fn find<'a>(&'a self, find: &'a Find<'a>) -> BoxFuture<'a, Result<Vec<Found>, IndexError>> {
+        Box::pin(self.find_now(find))
+    }
+}
+
+#[cfg(test)]
+#[path = "opensearch_tests.rs"]
+mod tests;

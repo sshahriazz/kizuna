@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 38] = [
+pub const CLASSES: [(&str, Class); 39] = [
     (
         "gateway.ping",
         Class {
@@ -49,6 +49,17 @@ pub const CLASSES: [(&str, Class); 38] = [
     // of a few lines, or the client's offline outbox catching up after a
     // reconnect, through at once. Each send is one transaction and a
     // fan-out, so this also bounds what one session costs the database.
+    // Message search (slice 12.2): each is a SpiceDB lookup (cached), an
+    // OpenSearch query and a page read and decrypted, so fewer than the
+    // switcher; the apps search when the person presses Enter.
+    (
+        "messaging.search_messages",
+        Class {
+            name: "search",
+            per_second: 1,
+            burst: 5,
+        },
+    ),
     (
         "messaging.send",
         Class {
@@ -547,6 +558,7 @@ mod tests {
         assert_eq!(class_of("gateway.ping").name, "ping");
         assert_eq!(class_of("messaging.send").name, "send");
         assert_eq!(class_of("messaging.send_message").name, "send");
+        assert_eq!(class_of("messaging.search_messages").name, "search");
         assert_eq!(class_of("messaging.subscribe_channels").name, "subscribe");
         assert_eq!(class_of("messaging.fetch_history").name, "history");
         assert!(

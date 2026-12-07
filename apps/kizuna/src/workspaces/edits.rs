@@ -41,7 +41,7 @@ use uuid::Uuid;
 
 use super::messages::{CANT_READ_NOW, NOT_SET_UP, bytes};
 use super::send::key_error;
-use super::{Error, MALFORMED, Workspaces, unavailable};
+use super::{Error, MALFORMED, Workspaces, search_events, unavailable};
 
 /// What an edit or delete changed, for delivery.
 #[derive(Debug, Clone, PartialEq)]
@@ -178,6 +178,18 @@ impl Workspaces {
         })?;
         // Its cards are made again from the new words (11.3).
         super::link_cards::enqueue_in(&mut tx, &body, (channel, id), stored.link_cards).await?;
+        search_events::message_changed(
+            &mut tx,
+            search_events::Changed {
+                workspace: edited.workspace,
+                channel,
+                message: id,
+                seq: edited.seq,
+                change: kizuna_contract_events::MessageChange::Edited,
+                actor: principal,
+            },
+        )
+        .await?;
         tx.commit().await.map_err(unavailable)?;
         let seq = u64::try_from(edited.seq).unwrap_or(0);
         let reply = contract::Edited {
@@ -312,6 +324,18 @@ impl Workspaces {
         let uncounted = ReadStates::uncount_mentions(&mut *tx, &counted, channel, gone.message_seq)
             .await
             .map_err(unavailable)?;
+        search_events::message_changed(
+            &mut *tx,
+            search_events::Changed {
+                workspace: gone.workspace,
+                channel,
+                message: id,
+                seq: gone.seq,
+                change: kizuna_contract_events::MessageChange::Deleted,
+                actor: gone.author,
+            },
+        )
+        .await?;
         let seq = u64::try_from(gone.seq).unwrap_or(0);
         let changed = MessageChanged {
             workspace: gone.workspace,

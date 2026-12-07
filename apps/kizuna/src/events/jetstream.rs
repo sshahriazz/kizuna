@@ -49,7 +49,6 @@ impl Namespace {
     }
 
     /// `subject` without this namespace's prefix.
-    #[allow(dead_code)]
     pub fn local<'a>(&self, subject: &'a str) -> &'a str {
         if self.0.is_empty() {
             subject

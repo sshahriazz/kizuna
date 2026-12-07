@@ -984,7 +984,7 @@ sends = []
 queries = ["messaging.search_messages", "messaging.fetch_history", "directory.fetch_members"]
 endpoints = []
 status = "mock"
-notes = "Filters: In (channel), From (person), Date (any, today, week, month), Has (link, file, image); results grouped by channel with highlights and the messages around; Enter jumps (12.3). Recent searches are local."
+notes = "Filters: In (channel), From (person), Date (any, today, week, month), Has (link, file, image); results grouped by channel with highlights and the messages around; Enter jumps (12.3). Recent searches are local. Server built 12.2: messaging.search_messages (the overlay's filters map to from:/in:/has:/after:/before: in the query; typos allowed; snippet with highlight ranges; MessageHit.channel_id groups by channel, a thread's under its parent); the messages around come from fetch_history (around, 12.3)."
 
 [[item]]
 key = "Emoji picker"

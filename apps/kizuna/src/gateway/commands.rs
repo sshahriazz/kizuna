@@ -216,6 +216,7 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::forums::SET_FORUM_TAGS => "ws.conversation.set_forum_tags",
         conversation::forums::UPDATE_FORUM_POST => "ws.conversation.update_forum_post",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
+        messaging::search::SEARCH_MESSAGES => "ws.messaging.search_messages",
         messaging::SEND_MESSAGE => "ws.messaging.send_message",
         messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
         messaging::FETCH_CHANNEL_DELTAS => "ws.messaging.fetch_channel_deltas",
@@ -384,6 +385,7 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::OPEN_DM => dms::open_dm(command, commands).await,
         conversation::FETCH_DMS => dms::fetch_dms(command, commands).await,
         conversation::search::SEARCH_CHANNELS => switcher::search_channels(command, commands).await,
+        messaging::search::SEARCH_MESSAGES => switcher::search_messages(command, commands).await,
         conversation::group_dms::ADD_TO_GROUP_DM => {
             group_dms::add_to_group_dm(command, commands).await
         }

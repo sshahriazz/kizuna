@@ -12,7 +12,8 @@
 //!   outbox keeps everything meanwhile. The streams are made (or brought up
 //!   to date) at the first run and after any failure.
 //! - **Pruned:** after each batch, the events every reader has passed.
-//! - Woken after a commit that wrote events; polls every second besides.
+//! - Polls every second (nothing wakes it after a commit yet: an event
+//!   waits up to a second).
 
 use std::sync::Arc;
 use std::time::Duration;

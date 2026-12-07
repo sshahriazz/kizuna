@@ -139,7 +139,7 @@ impl Workspaces {
                 .map_err(unavailable)?,
             None => false,
         };
-        let key_id = stored.key_id;
+        let (key_id, author) = (stored.key_id, stored.author_id);
         let Some(now) = self.open_all(vec![stored]).await?.pop() else {
             return Ok(None);
         };
@@ -190,6 +190,20 @@ impl Workspaces {
         let set = Messaging::set_link_cards_in(&mut tx, (channel, message), sealed.as_ref())
             .await
             .map_err(unavailable)?;
+        if let Some(set) = &set {
+            super::search_events::message_changed(
+                &mut tx,
+                super::search_events::Changed {
+                    workspace: set.workspace,
+                    channel,
+                    message,
+                    seq: set.seq,
+                    change: kizuna_contract_events::MessageChange::LinkCards,
+                    actor: author,
+                },
+            )
+            .await?;
+        }
         tx.commit().await.map_err(unavailable)?;
         Ok(set.map(|set| CardsChanged {
             workspace: set.workspace,

@@ -1,0 +1,52 @@
+// Message search (slice 12.2; docs/02 §9.48).
+//
+// | Command.type                  | payload        | reply           | told |
+// |-------------------------------|----------------|-----------------|------|
+// | messaging.search_messages     | SearchMessages | MessageMatches  | none |
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+import "kizuna/messaging/v1/messages.proto";
+
+// Messages matching `query`, best first. The query is words (each may be
+// misspelt a little), "quoted phrases", and filters: `from:@username`
+// (or `from:me`), `in:#channel`, `has:file|link|image|pin`,
+// `before:YYYY-MM-DD`, `after:YYYY-MM-DD` (UTC days). Only messages in
+// channels, threads and DMs the caller can read come back.
+message SearchMessages {
+  // At most 256 characters.
+  string query = 1;
+  // Only this workspace's messages (empty: every workspace of the caller's
+  // and their DMs).
+  bytes workspace_id = 2;
+  // 1..50 (0: 20).
+  uint32 limit = 3;
+  // `next_cursor` of the page before (empty: the first page).
+  string cursor = 4;
+}
+
+// A part of a snippet that matched: [start, end) in Unicode characters
+// (code points) of `snippet`.
+message Highlight {
+  uint32 start = 1;
+  uint32 end = 2;
+}
+
+message MessageHit {
+  // The message as history carries it.
+  Message message = 1;
+  // Up to about 200 characters of its words around the first match
+  // (an ellipsis where it was cut), and the parts that matched.
+  string snippet = 2;
+  repeated Highlight highlights = 3;
+  // The channel it is in: a thread message's parent channel (`message`
+  // carries the thread's id as its channel).
+  bytes channel_id = 4;
+}
+
+message MessageMatches {
+  repeated MessageHit hits = 1;
+  // Empty: no more pages.
+  string next_cursor = 2;
+}

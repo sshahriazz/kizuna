@@ -36,6 +36,7 @@ pub mod pins;
 pub mod reactions;
 pub mod saved;
 pub mod scheduled;
+pub mod search;
 pub mod stats;
 pub mod threads;
 pub mod typing;

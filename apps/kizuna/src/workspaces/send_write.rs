@@ -188,6 +188,19 @@ pub(in crate::workspaces) async fn write(
         }
         other => unavailable(other),
     })?;
+    // Search's event (12.2), in the same transaction.
+    crate::workspaces::search_events::message_changed(
+        conn,
+        crate::workspaces::search_events::Changed {
+            workspace,
+            channel,
+            message: id,
+            seq: posted.head.last_seq,
+            change: kizuna_contract_events::MessageChange::Created,
+            actor: author,
+        },
+    )
+    .await?;
     Ok(Written {
         workspace,
         channel,

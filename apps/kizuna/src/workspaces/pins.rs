@@ -120,6 +120,22 @@ impl Workspaces {
         let Some(done) = done else {
             return Ok((p::Pinned::default(), None));
         };
+        super::search_events::message_changed(
+            &mut tx,
+            super::search_events::Changed {
+                workspace: done.workspace,
+                channel,
+                message,
+                seq: done.seq,
+                change: if pin {
+                    kizuna_contract_events::MessageChange::Pinned
+                } else {
+                    kizuna_contract_events::MessageChange::Unpinned
+                },
+                actor: principal,
+            },
+        )
+        .await?;
         let posted = match key {
             Some(key) => {
                 self.write_pinned(&mut tx, key, (workspace, channel, message), principal)

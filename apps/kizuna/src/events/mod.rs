@@ -4,7 +4,7 @@
 //! durable consumers.
 //!
 //! - **Writing:** `kizuna_module_infra::Outbox::record_in` in the change's
-//!   transaction, then [`EventBus::wake`] after the commit.
+//!   transaction; the relay polls every second.
 //! - **Relaying:** [`relay::Relay`], one at a time across nodes.
 //! - **Reading:** a [`Handler`] run as a [`Consumer`].
 //! - **Watching:** [`Monitor`] puts the outbox's lag, each consumer's
@@ -12,8 +12,6 @@
 //!   prunes the inbox. `kizuna ops events` and `kizuna dlq …` ([`cli`]).
 
 pub mod cli;
-// Until the search indexer (12.2) reads the streams, only tests consume.
-#[allow(dead_code)]
 mod consumer;
 mod jetstream;
 pub mod metrics;
@@ -31,12 +29,9 @@ use kizuna_module_infra::{Inbox, Outbox};
 use sqlx::PgPool;
 use tokio::sync::Notify;
 
-#[allow(unused_imports)]
-pub use consumer::{Consumer, Delivered, Handler};
-#[allow(unused_imports)]
-pub use jetstream::{JetStream, Namespace};
-#[allow(unused_imports)]
-pub use relay::{RELAY, Relay};
+pub use consumer::{Consumer, Delivered, Failure, Handler};
+pub use jetstream::JetStream;
+pub use relay::Relay;
 
 /// The bus as the rest of the server holds it.
 #[derive(Clone)]
@@ -53,18 +48,6 @@ impl EventBus {
             js,
             wake: Arc::new(Notify::new()),
         }
-    }
-
-    /// After a commit that wrote events: the relay sends them now rather
-    /// than at its next poll.
-    #[allow(dead_code)]
-    pub fn wake(&self) {
-        self.wake.notify_one();
-    }
-
-    #[allow(dead_code)]
-    pub fn jetstream(&self) -> &JetStream {
-        &self.js
     }
 
     pub fn relay(&self) -> Relay {

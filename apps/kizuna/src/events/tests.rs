@@ -17,7 +17,9 @@ use sqlx::{Connection as _, Executor as _, PgPool};
 use uuid::Uuid;
 
 use super::cli;
-use super::{Consumer, Delivered, EventBus, Handler, JetStream, Namespace, RELAY};
+use super::jetstream::Namespace;
+use super::relay::RELAY;
+use super::{Consumer, Delivered, EventBus, Failure, Handler, JetStream};
 
 struct Db {
     admin: sqlx::postgres::PgConnectOptions,
@@ -307,10 +309,11 @@ impl Handler for Picky {
     fn subjects(&self) -> Vec<String> {
         vec!["evt.messaging.>".to_owned()]
     }
-    async fn handle(&self, event: &Delivered) -> Result<(), String> {
-        let e = EventEnvelope::decode(event.payload.as_ref()).map_err(|e| e.to_string())?;
+    async fn handle(&self, event: &Delivered) -> Result<(), Failure> {
+        let e = EventEnvelope::decode(event.payload.as_ref())
+            .map_err(|e| Failure::Failed(e.to_string()))?;
         if e.r#type == "poison" && !self.healed.load(Ordering::SeqCst) {
-            return Err("can't read it".into());
+            return Err(Failure::Failed("can't read it".into()));
         }
         self.ids
             .lock()

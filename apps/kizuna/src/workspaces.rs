@@ -72,12 +72,15 @@ mod group_dms;
 mod held;
 mod history;
 mod inbox;
+mod indexing;
+pub use indexing::Indexer;
 mod invites;
 mod joining;
 mod leave;
 mod link_cards;
 mod members;
 mod mentions;
+mod message_search;
 mod messages;
 mod moderation;
 mod mutes;
@@ -98,6 +101,7 @@ mod roles;
 mod saved;
 mod scheduled;
 mod screening;
+mod search_events;
 mod send;
 mod sessions;
 #[cfg(test)]
@@ -241,6 +245,9 @@ pub struct Workspaces {
     /// The link fetcher (11.3); `None`: no message gets cards
     /// ([`Workspaces::with_link_cards`]).
     links: Option<crate::link_cards::LinkCards>,
+    /// The message index (12.2); `None`: search is refused
+    /// ([`Workspaces::with_search`]).
+    search: Option<std::sync::Arc<dyn crate::search::MessageIndex>>,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
     /// Who started typing where lately (8.2), to throttle.
@@ -263,6 +270,7 @@ impl Workspaces {
             audit: kizuna_module_audit::Audit::new(pool.clone()),
             files: None,
             links: None,
+            search: None,
             keys: None,
             places: messages::Places::default(),
             typing: typing::Throttle::default(),
@@ -284,6 +292,15 @@ impl Workspaces {
     #[must_use]
     pub fn with_files(self, files: Option<Files>) -> Self {
         Self { files, ..self }
+    }
+
+    /// The same, searching messages in `index` (none: search is refused).
+    #[must_use]
+    pub fn with_search(
+        self,
+        search: Option<std::sync::Arc<dyn crate::search::MessageIndex>>,
+    ) -> Self {
+        Self { search, ..self }
     }
 
     /// The access module (the gateway waits on it before telling people

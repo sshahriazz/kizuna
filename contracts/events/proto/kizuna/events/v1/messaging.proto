@@ -1,0 +1,31 @@
+// Messaging's domain events (slice 12.2; docs/03 §9.1): the payload of an
+// EventEnvelope published on `evt.messaging.p{n}.message_changed`. Ids
+// only: a consumer reads the message as it is now from Postgres (the
+// truth), so an event never carries the words, even as ciphertext.
+syntax = "proto3";
+
+package kizuna.events.v1;
+
+// What happened to the message.
+enum MessageChange {
+  MESSAGE_CHANGE_UNSPECIFIED = 0;
+  MESSAGE_CHANGE_CREATED = 1;
+  MESSAGE_CHANGE_EDITED = 2;
+  MESSAGE_CHANGE_DELETED = 3;
+  MESSAGE_CHANGE_PINNED = 4;
+  MESSAGE_CHANGE_UNPINNED = 5;
+  // Its link cards arrived or changed (11.3).
+  MESSAGE_CHANGE_LINK_CARDS = 6;
+}
+
+// A message was posted or changed.
+message MessageChanged {
+  // The channel it is in (a thread's own id for a thread message).
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  // The channel seq of this change: a newer change has a larger one.
+  int64 seq = 3;
+  MessageChange change = 4;
+  // Empty for a DM.
+  bytes workspace_id = 5;
+}

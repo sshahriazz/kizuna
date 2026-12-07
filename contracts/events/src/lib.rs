@@ -11,7 +11,7 @@ mod generated {
 
 use std::time::Duration;
 
-pub use generated::{DataClass, EventEnvelope};
+pub use generated::{DataClass, EventEnvelope, MessageChange, MessageChanged};
 pub use prost::Message;
 
 /// Messaging subjects carry a partition token (`p0` … `p63`), so a
@@ -42,6 +42,10 @@ pub fn subject(context: &str, name: &str) -> String {
 pub fn messaging_subject(channel: &[u8], name: &str) -> String {
     format!("evt.messaging.p{}.{name}", partition(channel))
 }
+
+/// Messaging's one event name (12.2): a message posted or changed
+/// ([`MessageChanged`]); the envelope's `type` is `messaging.` and this.
+pub const MESSAGE_CHANGED: &str = "message_changed";
 
 /// Where a consumer's poison events go: `dlq.{consumer}.{subject}`.
 #[must_use]
@@ -121,6 +125,12 @@ pub fn stream_of(subject: &str) -> Option<&'static StreamSpec> {
         .find(|s| subject.starts_with(s.subjects.trim_end_matches('>')))
 }
 
+/// The `EVT_MESSAGING` stream (search's indexer reads it, 12.2).
+#[must_use]
+pub fn messaging_stream() -> &'static StreamSpec {
+    &STREAMS[4]
+}
+
 /// How long JetStream drops a republished event (same `Nats-Msg-Id`): a
 /// relay that crashed between publishing and saving its cursor is back
 /// well within it.
@@ -153,6 +163,7 @@ mod tests {
         );
         assert_eq!(stream_of("dlq.search.evt.x").map(|s| s.name), Some("DLQ"));
         assert_eq!(stream_of("ops.x"), None);
+        assert_eq!(messaging_stream().name, "EVT_MESSAGING");
         assert_eq!(
             dead_letter_subject("search", "evt.messaging.p1.message_created"),
             "dlq.search.evt.messaging.p1.message_created"

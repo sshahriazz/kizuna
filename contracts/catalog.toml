@@ -2311,7 +2311,7 @@ context = "messaging"
 slice = "12.2"
 returns = ["Message", "Attachment"]
 paging = "relevance with recency, cursor; filters: text, in, from, date range, has link / file / image"
-notes = "Results are hydrated messages with highlight ranges; the context lines come from fetch_history (around)."
+notes = "Results are hydrated messages with highlight ranges; the context lines come from fetch_history (around). Built 12.2 (contracts/messaging search.proto, docs/02 §9.48): SearchMessages {query (at most 256 characters: words, typos allowed; \"phrases\"; from:@username or from:me, in:#channel, has:file|link|image|pin, before:/after:YYYY-MM-DD, UTC, the day named excluded; at most 16 terms), workspace_id (empty: everywhere the caller is, DMs included), limit (20 by default, at most 50), cursor (next_cursor; an offset, results up to 500)} → MessageMatches {hits: MessageHit {message as history carries it, snippet (about 200 characters around the first match, one line, '…' where cut), highlights [start, end) in characters of the snippet, channel_id (a thread message's parent channel)}, next_cursor}. Only messages the caller can read: the index is asked for the channels SpiceDB lists as viewable (cached per person), and each result is checked again and read from Postgres. The search's own words never leave the server: snippets come from the decrypted message. Errors: QUERY_TOO_LONG, TOO_MANY_TERMS, NOTHING_TO_FIND, BAD_DATE, BAD_HAS, BAD_CURSOR; SEARCH_DOWN when the index is down. Rate class search (1 a second, bursts of 5)."
 
 [[query]]
 name = "media.fetch_channel_files"

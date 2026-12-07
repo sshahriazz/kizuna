@@ -20,6 +20,7 @@ mod media_http;
 mod observability;
 mod ops;
 mod probes;
+mod search;
 mod upkeep;
 mod work;
 mod workspaces;
@@ -747,6 +748,15 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     kernel
         .supervise(TaskSpec::new("authz.watch"), move || watching.watcher())
         .await;
+    // Message search (12.2): the index search reads and the indexer feeds.
+    let index: Option<std::sync::Arc<dyn search::MessageIndex>> =
+        match search::OpenSearch::new(&config.opensearch) {
+            Ok(index) => Some(std::sync::Arc::new(index)),
+            Err(e) => {
+                tracing::error!(error = %e, "[opensearch] unusable: message search is off");
+                None
+            }
+        };
     let workspaces = workspaces::Workspaces::new(
         pool.clone(),
         identity.clone(),
@@ -755,7 +765,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     )
     .with_keys(keys(&config, pool.clone()))
     .with_files(media_http::files(&config))
-    .with_link_cards(link_cards::LinkCards::from_default());
+    .with_link_cards(link_cards::LinkCards::from_default())
+    .with_search(index.clone());
     let pruning = kizuna_module_infra::Idempotency::new(pool.clone());
     kernel
         .supervise(TaskSpec::new("infra.idempotency_prune"), move || {
@@ -807,7 +818,26 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         .await;
     // The event bus (2.5): the outbox relayed to JetStream.
     match events::JetStream::connect(&config.nats, "kizuna").await {
-        Ok(js) => events::EventBus::new(pool.clone(), js).start(&kernel).await,
+        Ok(js) => {
+            events::EventBus::new(pool.clone(), js.clone())
+                .start(&kernel)
+                .await;
+            // The search indexer (12.2), a durable consumer.
+            if let Some(index) = index {
+                let indexing = workspaces.clone();
+                kernel
+                    .supervise(TaskSpec::new("search.indexer"), move || {
+                        events::Consumer::new(
+                            js.clone(),
+                            std::sync::Arc::new(workspaces::Indexer::new(
+                                indexing.clone(),
+                                index.clone(),
+                            )),
+                        )
+                    })
+                    .await;
+            }
+        }
         Err(e) => tracing::error!(error = %e, "[nats] unusable: events stay in the outbox"),
     }
     let jobs = kizuna_module_jobs::Jobs::new(pool.clone(), &work::node_name());

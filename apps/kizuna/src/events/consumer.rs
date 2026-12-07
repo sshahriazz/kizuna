@@ -7,10 +7,15 @@
 //! - **At least once:** an event is acked only after its handler is done;
 //!   handlers make a redelivery harmless (the inbox in their transaction,
 //!   or an idempotent write such as a versioned document).
-//! - **Poison events** are retried with a growing delay, and after
-//!   [`events::MAX_DELIVER`] deliveries copied to the DLQ stream
-//!   (`dlq.{consumer}.{subject}`, with the consumer, subject and error in
-//!   headers) and dropped, so one bad event never holds the rest back.
+//! - **Poison events** ([`Failure::Failed`]) are retried with a growing
+//!   delay, and once delivered [`events::MAX_DELIVER`] times copied to the
+//!   DLQ stream (`dlq.{consumer}.{subject}`, with the consumer, subject and
+//!   error in headers) and dropped, so one bad event never holds the rest
+//!   back.
+//! - **Something down** ([`Failure::Unavailable`]: the index, the
+//!   database) is not the event's fault: it and the rest of the batch are
+//!   put back for later and the consumer pauses; it is never dead-lettered
+//!   for that (JetStream's own delivery limit is off; the consumer counts).
 
 use std::future::Future;
 use std::sync::Arc;
@@ -34,8 +39,15 @@ pub struct Delivered {
     /// Its subject, without the bus's namespace.
     pub subject: String,
     pub payload: Bytes,
-    /// How many times it has been delivered (1: the first).
-    pub delivered: i64,
+}
+
+/// Why a handler didn't finish an event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// Something it needs is down: the event waits, however long.
+    Unavailable(String),
+    /// The event itself failed: retried, then dead-lettered.
+    Failed(String),
 }
 
 /// What a consumer does with each event.
@@ -48,7 +60,7 @@ pub trait Handler: Send + Sync + 'static {
     fn subjects(&self) -> Vec<String>;
     /// Handles one event. `Err`: try again later (the reason is logged and,
     /// in the end, kept with the dead letter).
-    fn handle(&self, event: &Delivered) -> impl Future<Output = Result<(), String>> + Send;
+    fn handle(&self, event: &Delivered) -> impl Future<Output = Result<(), Failure>> + Send;
 }
 
 /// How long JetStream waits for an ack before delivering again.
@@ -57,6 +69,8 @@ const ACK_WAIT: Duration = Duration::from_secs(30);
 const FETCH: usize = 100;
 /// A fetch waits this long for events when there are none.
 const IDLE: Duration = Duration::from_secs(1);
+/// After a failed fetch, or with a dependency down: the wait before the next.
+const PAUSE: Duration = Duration::from_secs(5);
 
 /// Runs `H` as a supervised task.
 pub struct Consumer<H: Handler> {
@@ -95,7 +109,8 @@ impl<H: Handler> Consumer<H> {
             durable_name: Some(self.handler.name().to_owned()),
             ack_policy: consumer::AckPolicy::Explicit,
             ack_wait: ACK_WAIT,
-            max_deliver: events::MAX_DELIVER,
+            // Unlimited: an outage mustn't use deliveries up (see above).
+            max_deliver: -1,
             filter_subjects: self
                 .handler
                 .subjects()
@@ -129,6 +144,7 @@ impl<H: Handler> Consumer<H> {
                 format!("fetch: {e}")
             })?;
         let mut taken = 0;
+        let mut down: Option<String> = None;
         while let Some(message) = batch.next().await {
             let message = message.map_err(|e| format!("fetch: {e}"))?;
             let delivered = message.info().map_or(1, |i| i.delivered);
@@ -139,32 +155,45 @@ impl<H: Handler> Consumer<H> {
                     .local(message.subject.as_str())
                     .to_owned(),
                 payload: message.payload.clone(),
-                delivered,
             };
             let name = self.handler.name();
+            let wait = AckKind::Nak(Some((self.delay)(delivered)));
+            if down.is_some() {
+                // Put back unread: what it needs is down.
+                message
+                    .ack_with(wait)
+                    .await
+                    .map_err(|e| format!("ack: {e}"))?;
+                continue;
+            }
             let outcome = match self.handler.handle(&event).await {
                 Ok(()) => message.ack().await.map(|()| "ok"),
-                Err(why) if delivered >= events::MAX_DELIVER => {
+                Err(Failure::Unavailable(why)) => {
+                    tracing::warn!(consumer = name, error = %why, "event consumer paused: a dependency is down");
+                    down = Some(why);
+                    message.ack_with(wait).await.map(|()| "waiting")
+                }
+                Err(Failure::Failed(why)) if delivered >= events::MAX_DELIVER => {
                     tracing::error!(consumer = name, subject = %event.subject, error = %why,
                         "event failed {delivered} times: dead-lettered");
                     self.dead_letter(&event, message.headers.as_ref(), &why)
                         .await?;
                     message.ack_with(AckKind::Term).await.map(|()| "dead")
                 }
-                Err(why) => {
+                Err(Failure::Failed(why)) => {
                     tracing::warn!(consumer = name, subject = %event.subject, error = %why,
                         delivered, "event failed: retried later");
-                    message
-                        .ack_with(AckKind::Nak(Some((self.delay)(delivered))))
-                        .await
-                        .map(|()| "retry")
+                    message.ack_with(wait).await.map(|()| "retry")
                 }
             }
             .map_err(|e| format!("ack: {e}"))?;
             metrics::handled(name, outcome);
             taken += 1;
         }
-        Ok(taken)
+        match down {
+            Some(why) => Err(format!("paused: {why}")),
+            None => Ok(taken),
+        }
     }
 
     async fn dead_letter(
@@ -213,7 +242,7 @@ impl<H: Handler> LongLived for Consumer<H> {
             Err(e) => {
                 tracing::warn!(consumer = self.handler.name(), error = %e, "event consumer: will retry");
                 self.pull = None;
-                Pace::After(IDLE)
+                Pace::After(PAUSE)
             }
         }
     }
