@@ -84,6 +84,7 @@ mod message_search;
 mod messages;
 mod moderation;
 mod mutes;
+mod notify_levels;
 mod once;
 mod opening;
 mod overview;

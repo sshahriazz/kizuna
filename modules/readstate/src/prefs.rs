@@ -16,7 +16,7 @@ pub enum Scope {
 }
 
 impl Scope {
-    fn to_db(self) -> (i16, Uuid) {
+    pub(crate) fn to_db(self) -> (i16, Uuid) {
         match self {
             Self::Global => (0, Uuid::nil()),
             Self::Workspace(id) => (1, id),
@@ -24,7 +24,7 @@ impl Scope {
         }
     }
 
-    fn from_db(kind: i16, id: Uuid) -> Option<Self> {
+    pub(crate) fn from_db(kind: i16, id: Uuid) -> Option<Self> {
         match kind {
             0 => Some(Self::Global),
             1 => Some(Self::Workspace(id)),

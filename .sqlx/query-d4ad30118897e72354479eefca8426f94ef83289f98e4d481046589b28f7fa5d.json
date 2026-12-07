@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO readstate.notification_prefs (principal_id, scope_kind, scope_id, dnd_schedule)\n             SELECT $1, 0, '00000000-0000-0000-0000-000000000000',\n                    jsonb_build_object('enabled', $2::bool, 'from', $3::int, 'to', $4::int,\n                                       'days', $5::int, 'urgent', $6::bool, 'timezone', $7::text)\n             WHERE EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $7)\n             ON CONFLICT (principal_id, scope_kind, scope_id) DO UPDATE\n               SET dnd_schedule = EXCLUDED.dnd_schedule, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d4ad30118897e72354479eefca8426f94ef83289f98e4d481046589b28f7fa5d"
+}

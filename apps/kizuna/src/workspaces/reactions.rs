@@ -196,10 +196,10 @@ impl Workspaces {
         tx.commit().await.map_err(unavailable)?;
         debug_assert_eq!(done.workspace, workspace);
         let alert = match &told {
-            Some(_) => self
-                .muted(&[done.author], (channel, done.workspace))
-                .await
-                .is_some_and(|muted| muted.is_empty()),
+            Some(_) => {
+                self.lets_about(done.author, (channel, done.workspace))
+                    .await
+            }
             None => false,
         };
         let seq = u64::try_from(done.seq).unwrap_or(0);

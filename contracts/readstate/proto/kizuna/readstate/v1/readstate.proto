@@ -18,6 +18,16 @@
 // |                                      |                   | mentions or replies to                   |
 // | readstate.notification_prefs_updated | NotificationPrefs | the person's other sessions              |
 //
+// Preferences (13.3; docs/02 §9.50): besides mute, what to be notified
+// about (NotifyLevel) everywhere, per workspace or per channel (a channel's
+// over its workspace's over the global one; none set: mentions and direct
+// messages), and a do not disturb schedule (global). The server applies
+// them when it decides alerts (readstate.alert): no alert when muted, at
+// level NOTHING, or inside the schedule; at level ALL, every new message in
+// a channel one may see alerts (not system messages nor thread replies).
+// Levels and mutes never change the inbox; the app treats level NOTHING as
+// muted for unread (channel_muted).
+//
 // Unread is new messages only: a channel is unread while its head's
 // last_message_seq (ChannelHeadAdvanced) is past last_read_seq. Ids are
 // UUIDs as 16 bytes; times are Unix milliseconds.
@@ -87,9 +97,50 @@ message NotificationPref {
   int64 muted_until_ms = 4;
 }
 
-// Mute or unmute (muted false). At most PREFS_MAX at once.
+// What to be notified about (13.3).
+enum NotifyLevel {
+  // In a set: back to the default (a channel or workspace: inherit; the
+  // global one: mentions and direct messages).
+  NOTIFY_LEVEL_DEFAULT = 0;
+  // Every new message.
+  NOTIFY_LEVEL_ALL = 1;
+  // Mentions, replies and reactions to you, and direct messages.
+  NOTIFY_LEVEL_MENTIONS = 2;
+  // Nothing.
+  NOTIFY_LEVEL_NOTHING = 3;
+}
+
+// A level for one scope (13.3).
+message LevelPref {
+  ScopeKind scope_kind = 1;
+  bytes scope_id = 2;
+  NotifyLevel level = 3;
+}
+
+// Do not disturb by the clock (13.3): from `from_minute` to `to_minute`
+// (minutes after midnight, 0-1439; to before from: overnight, into the
+// next day; equal: all day) on `days` (bit 0 Monday ... bit 6 Sunday; an
+// overnight window belongs to the day it starts), in `timezone`.
+message DndSchedule {
+  bool enabled = 1;
+  uint32 from_minute = 2;
+  uint32 to_minute = 3;
+  uint32 days = 4;
+  // Let urgent mentions through (kept; nothing is urgent yet).
+  bool urgent_bypass = 5;
+  // An IANA time zone; empty in a set: the person's profile time zone (or
+  // UTC without one).
+  string timezone = 6;
+}
+
+// Mute or unmute (muted false), levels, the schedule. At most PREFS_MAX
+// mutes and PREFS_MAX levels at once; all are checked before any is kept.
 message SetNotificationPrefs {
   repeated NotificationPref prefs = 1;
+  // 13.3.
+  repeated LevelPref levels = 2;
+  // 13.3: set (enabled or not) when present; absent: unchanged.
+  optional DndSchedule dnd_schedule = 3;
 }
 
 message FetchNotificationPrefs {}
@@ -97,4 +148,9 @@ message FetchNotificationPrefs {}
 message NotificationPrefs {
   // set: what was set; fetch and the event: the mutes in force now.
   repeated NotificationPref prefs = 1;
+  // set: what was set; fetch and the event: every level set (not the
+  // defaults).
+  repeated LevelPref levels = 2;
+  // fetch and the event: the schedule, if one was ever saved.
+  DndSchedule dnd_schedule = 3;
 }

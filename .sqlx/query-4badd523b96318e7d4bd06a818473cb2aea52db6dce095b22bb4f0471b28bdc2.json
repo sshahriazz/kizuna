@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO readstate.notification_prefs (principal_id, scope_kind, scope_id, level)\n             VALUES ($1, $2, $3, $4)\n             ON CONFLICT (principal_id, scope_kind, scope_id) DO UPDATE\n               SET level = EXCLUDED.level, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4badd523b96318e7d4bd06a818473cb2aea52db6dce095b22bb4f0471b28bdc2"
+}

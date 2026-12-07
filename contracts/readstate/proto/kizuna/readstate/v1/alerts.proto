@@ -23,6 +23,8 @@ enum AlertKind {
   ALERT_KIND_REPLY = 2;
   ALERT_KIND_REACTION = 3;
   ALERT_KIND_DIRECT_MESSAGE = 4;
+  // A new message in a channel whose level is ALL (13.3).
+  ALERT_KIND_MESSAGE = 5;
 }
 
 message Alert {

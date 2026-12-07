@@ -6,12 +6,22 @@
 //! - **For whom:** whoever the inbox told (a direct mention, a reply to
 //!   their message, a reaction to it: [`super::inbox`]) and, in a DM,
 //!   everyone but the author for every message. Never the author.
-//! - **Unless** they muted the channel, its workspace or everything (one
-//!   read for all of a message's candidates), here; can't see the channel
-//!   now, or chose do not disturb, at delivery (the gateway knows who is
+//! - **Every message** (13.3) in a workspace channel, for those at level
+//!   all ([`Workspaces::everything_alerts`]), decided at delivery among the
+//!   people connected who may see it: not its author, system messages nor
+//!   thread replies.
+//! - **Unless** they muted the channel, its workspace or everything, their
+//!   level there is nothing, or their do not disturb schedule is on (one
+//!   read for all of a message's candidates: readstate's
+//!   [`kizuna_module_readstate::Hush`]), here; can't see the channel now,
+//!   or chose do not disturb, at delivery (the gateway knows who is
 //!   connected and their presence).
 
+use std::collections::HashMap;
+
+use kizuna_contract_messaging::MessageKind;
 use kizuna_contract_readstate::{self as contract, AlertKind, NotificationKind};
+use kizuna_module_readstate::{Hush, Level};
 use uuid::Uuid;
 
 use super::{Posted, Workspaces};
@@ -45,26 +55,87 @@ pub fn alert_of(n: &contract::Notification, seq: u64) -> contract::Alert {
 }
 
 impl Workspaces {
-    /// Which of `people` have `channel` (in `workspace`) muted now. A
-    /// failed read alerts nobody (logged): better silent than noisy in a
-    /// muted channel.
-    pub(super) async fn muted(
+    /// How each of `people` takes an alert in `channel` (in `workspace`)
+    /// now: level, mute, schedule. A failed read alerts nobody (logged):
+    /// better silent than noisy in a muted channel.
+    pub(super) async fn hush(
         &self,
         people: &[Uuid],
         (channel, workspace): (Uuid, Option<Uuid>),
-    ) -> Option<Vec<Uuid>> {
-        match self.readstate.muted_among(people, channel, workspace).await {
-            Ok(muted) => Some(muted),
+    ) -> Option<HashMap<Uuid, Hush>> {
+        match self.readstate.hush_among(people, channel, workspace).await {
+            Ok(hush) => Some(hush),
             Err(e) => {
-                tracing::warn!(error = %e, %channel, "mutes not readable: nobody alerted");
+                tracing::warn!(error = %e, %channel, "preferences not readable: nobody alerted");
                 None
             }
         }
     }
 
+    /// Whether `person` takes an alert about them (a mention, reply,
+    /// reaction or DM) in `place` now.
+    pub(super) async fn lets_about(&self, person: Uuid, place: (Uuid, Option<Uuid>)) -> bool {
+        self.hush(&[person], place)
+            .await
+            .is_some_and(|h| lets(&h, person, Level::Mentions))
+    }
+
+    /// The alerts for every message (13.3): `posted`, a new message in a
+    /// workspace channel (not a system message nor a thread reply), to
+    /// those of `listeners` (connected, may see it) at level all there,
+    /// not muted nor in their schedule; never its author nor anyone it
+    /// already alerts or told.
+    pub async fn everything_alerts(
+        &self,
+        posted: &Posted,
+        listeners: &[Uuid],
+    ) -> Vec<(Uuid, contract::Alert)> {
+        let m = &posted.message;
+        if posted.workspace.is_none() || posted.thread.is_some() || m.kind() == MessageKind::System
+        {
+            return Vec::new();
+        }
+        let author = Uuid::from_slice(&m.author_id).ok();
+        let people: Vec<Uuid> = listeners
+            .iter()
+            .filter(|p| Some(**p) != author)
+            .filter(|p| !posted.alerts.iter().any(|(a, _)| a == *p))
+            .filter(|p| !posted.told.iter().any(|(t, _)| t == *p))
+            .copied()
+            .collect();
+        if people.is_empty() {
+            return Vec::new();
+        }
+        let Some(hush) = self.hush(&people, (posted.channel, posted.workspace)).await else {
+            return Vec::new();
+        };
+        let alert = contract::Alert {
+            kind: AlertKind::Message.into(),
+            workspace_id: posted
+                .workspace
+                .map(|w| w.as_bytes().to_vec())
+                .unwrap_or_default(),
+            channel_id: m.channel_id.clone(),
+            message_id: m.id.clone(),
+            seq: m.seq,
+            actor_id: m.author_id.clone(),
+            text: m.body.as_ref().map(|b| b.text.clone()).unwrap_or_default(),
+            created_at_ms: m.created_at_ms,
+            ..contract::Alert::default()
+        };
+        people
+            .into_iter()
+            .filter(|p| {
+                hush.get(p)
+                    .is_some_and(|h| h.level == Level::All && h.lets(Level::All))
+            })
+            .map(|p| (p, alert.clone()))
+            .collect()
+    }
+
     /// The alerts `posted` raises: those it told in the inbox, and in a DM
     /// the `others` (participants but its author); without those who
-    /// muted the channel.
+    /// muted the channel, set it to nothing or are in their schedule.
     pub(super) async fn post_alerts(
         &self,
         posted: &Posted,
@@ -99,15 +170,20 @@ impl Workspaces {
             return alerts;
         }
         let people: Vec<Uuid> = alerts.iter().map(|(p, _)| *p).collect();
-        let Some(muted) = self
-            .muted(&people, (posted.channel, posted.workspace))
-            .await
-        else {
+        let Some(hush) = self.hush(&people, (posted.channel, posted.workspace)).await else {
             return Vec::new();
         };
-        alerts.retain(|(p, _)| !muted.contains(p));
+        alerts.retain(|(p, _)| lets(&hush, *p, Level::Mentions));
         alerts
     }
+}
+
+/// Whether `person` takes an alert at `wanted` (nothing set: the default).
+fn lets(hush: &HashMap<Uuid, Hush>, person: Uuid, wanted: Level) -> bool {
+    hush.get(&person)
+        .copied()
+        .unwrap_or(Hush::DEFAULT)
+        .lets(wanted)
 }
 
 #[cfg(test)]

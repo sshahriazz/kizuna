@@ -34,8 +34,9 @@
 //!   subscribed listeners, in the channel's order.
 //! - The inbox (13.1): whoever a message or a reaction told hears
 //!   `readstate.notification_created` on every session, if they can see
-//!   the channel now; and `readstate.alert` (13.2) unless they muted it
-//!   (decided by the workspaces) or chose do not disturb.
+//!   the channel now; and `readstate.alert` (13.2) unless they muted it,
+//!   set it to nothing or are inside their schedule (13.3; decided by the
+//!   workspaces) or chose do not disturb; at level all, every message.
 //!
 //! One node for now; across nodes each node delivers to its own
 //! connections (through NATS later).
@@ -193,11 +194,15 @@ async fn deliver_one(here: Here<'_>, posted: &Posted) {
             sessions.push_to(*person, uuid::Uuid::nil(), &push);
         }
     }
-    // OS notifications (13.2), decided per person.
+    // OS notifications (13.2), decided per person; and every message for
+    // those here at level all (13.3).
     for (person, alert) in &posted.alerts {
         if listeners.contains(person) {
             here.alert(*person, alert);
         }
+    }
+    for (person, alert) in workspaces.everything_alerts(posted, &listeners).await {
+        here.alert(person, &alert);
     }
 }
 

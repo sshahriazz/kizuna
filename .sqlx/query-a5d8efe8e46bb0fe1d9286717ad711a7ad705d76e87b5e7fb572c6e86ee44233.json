@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT readstate.dnd_at(\n                 jsonb_build_object('enabled', $1::bool, 'from', $2::int, 'to', $3::int,\n                                    'days', $4::int, 'urgent', $5::bool, 'timezone', $6::text),\n                 to_timestamp($7::int8 / 1000.0)) AS \"dnd!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dnd!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a5d8efe8e46bb0fe1d9286717ad711a7ad705d76e87b5e7fb572c6e86ee44233"
+}

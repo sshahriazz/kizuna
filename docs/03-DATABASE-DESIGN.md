@@ -976,7 +976,7 @@ CREATE TABLE readstate.notification_prefs (
   scope_id      uuid   NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',  -- nil = global
   level         text CHECK (level IN ('all','mentions','none')),   -- NULL: inherit ("Use default"; 8.3 sets none)
   muted_until   timestamptz,                    -- muted while in the future; 'infinity' = until unmuted
-  dnd_schedule  jsonb,                          -- {"tz":"Asia/Dhaka","days":[1..5],"from":"22:00","to":"08:00"}
+  dnd_schedule  jsonb,                          -- global row: {"enabled","from","to" (minutes),"days" (bit 0 Monday),"urgent","timezone"} (13.3)
   email_digest  text CHECK (email_digest IN ('never','daily','weekly')),  -- global row only (13.4)
   PRIMARY KEY (principal_id, scope_kind, scope_id)
 );
@@ -995,6 +995,8 @@ CREATE TABLE readstate.notifications (          -- in-app inbox
 ) PARTITION BY RANGE (id);                      -- monthly, kept 90 days; DEFAULT partition + alert (§7)
 CREATE INDEX notifications_by_message ON readstate.notifications (principal_id, message_id);
 CREATE INDEX notifications_unread ON readstate.notifications (principal_id, channel_id) WHERE read_at IS NULL;
+-- Built in slice 13.3 (modules/readstate/migrations/0004_dnd_schedule.sql): readstate.dnd_at(schedule, at), the
+-- schedule's clock check in its own time zone, run by the alert decision for all of a message's candidates at once.
 -- Built in slice 13.1 (modules/readstate/migrations/0002_notifications.sql): monthly partitions bounded by
 -- readstate.uuidv7_floor(month start), made two months ahead and dropped once wholly older than 90 days by
 -- readstate.maintain_notifications (SECURITY DEFINER), run hourly by the kernel task readstate.notifications.

@@ -135,6 +135,7 @@ async fn a_mention_reaches_every_session_and_read_on_one_clears_the_others() {
                     muted: true,
                     muted_until_ms: 0,
                 }],
+                ..Default::default()
             }
             .encode_to_vec(),
         ),
@@ -163,6 +164,7 @@ async fn a_mention_reaches_every_session_and_read_on_one_clears_the_others() {
                     muted: true,
                     muted_until_ms: 0,
                 }],
+                ..Default::default()
             }
             .encode_to_vec(),
         ),

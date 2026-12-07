@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (dnd_schedule ->> 'enabled')::bool AS \"enabled!\",\n                      (dnd_schedule ->> 'from')::int AS \"from!\",\n                      (dnd_schedule ->> 'to')::int AS \"to!\",\n                      (dnd_schedule ->> 'days')::int AS \"days!\",\n                      (dnd_schedule ->> 'urgent')::bool AS \"urgent!\",\n                      dnd_schedule ->> 'timezone' AS \"timezone!\"\n               FROM readstate.notification_prefs\n               WHERE principal_id = $1 AND scope_kind = 0 AND dnd_schedule IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "from!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "to!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "days!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "urgent!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "timezone!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f2d125239c7c4ef189845ca190f0327abdb89c258ab5a54b42b6a9ee8b99ca99"
+}

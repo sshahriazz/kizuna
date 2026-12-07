@@ -442,7 +442,7 @@ context = "readstate"
 store = "NotificationStore"
 slice = "8.3"
 fields = ["scope_kind", "scope_id", "level", "muted_until", "dnd_schedule", "email_digest"]
-notes = "Mute arrives with unread (8.3) so a muted channel never counts as unread; levels, DND schedule and the settings screen are 13.3, the digest 13.4 (audit 2026-12-06). A per-channel override can be cleared ('Use default'). The DND schedule is applied by the server: while it is on, others see the person as Do not disturb (Presence) and OS pushes are held, then delivered as a summary when it ends; mentions marked urgent pass when urgent_bypass is on. Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (never / daily / weekly) on the global row, sent from 13.4. The mock has no per-workspace level."
+notes = "Mute arrives with unread (8.3) so a muted channel never counts as unread; levels, DND schedule and the settings screen are 13.3, the digest 13.4 (audit 2026-12-06). A per-channel override can be cleared ('Use default'). The DND schedule is applied by the server: while it is on, others see the person as Do not disturb (Presence) and OS pushes are held, then delivered as a summary when it ends; mentions marked urgent pass when urgent_bypass is on. Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (never / daily / weekly) on the global row, sent from 13.4. The mock has no per-workspace level. Built 13.3 (docs/02 §9.50): levels (LevelPref; all / mentions / none, DEFAULT clears) globally, per workspace and per channel, the nearest set winning, none set = mentions; dnd_schedule {enabled, from_minute, to_minute, days (bit 0 Monday), urgent_bypass, timezone (IANA, checked against the database's; empty = the profile's, else UTC)} checked by the clock in the database (readstate.dnd_at). Applied to alerts only for now: while the schedule is on no alert goes out (nothing held, no summary), presence doesn't change, and urgent_bypass is kept but nothing is urgent yet (follow-ups, SERVER-WORK §5)."
 
 [[entity]]
 name = "AuditEntry"
@@ -719,7 +719,7 @@ store = "NotificationStore"
 inputs = ["Notification", "Message", "FocusedConversation", "DeviceNotificationPrefs"]
 slice = "13.2"
 definition = "post an OS notification for a new Notification or a DM message from someone else, unless its conversation is open and focused or desktop notifications are off on this device; from 13.3 also unless channel_muted or dnd_active (urgent mentions may bypass)"
-notes = "Built 13.2 on the server's side: readstate.alert carries the per-person decision (seeing the channel, mute in force since 8.3, the do not disturb presence choice of 8.1); the device keeps focus and its own prefs. The DND schedule, levels and urgent bypass join with 13.3."
+notes = "Built 13.2 on the server's side: readstate.alert carries the per-person decision (seeing the channel, mute in force since 8.3, the do not disturb presence choice of 8.1); the device keeps focus and its own prefs. Built 13.3: the level (none silences; all adds every new message in a workspace channel, kind MESSAGE) and the DND schedule join the decision; urgent bypass waits for urgent mentions."
 
 [[derived]]
 name = "channel_muted"
@@ -734,6 +734,7 @@ store = "NotificationStore"
 inputs = ["NotificationPref", "Presence"]
 slice = "13.3"
 definition = "the session's Presence is dnd (until dnd_until) or now falls inside the enabled DND schedule in the user's time zone"
+notes = "Built 13.3 on the server's side for alerts: readstate.dnd_at(schedule, now) in the schedule's own time zone; an overnight window belongs to the day it starts; from = to is all day."
 
 # ── Commands ──────────────────────────────────────────────────────────────
 
@@ -1352,7 +1353,7 @@ slice = "8.3"
 changes = ["NotificationPref"]
 emits = ["readstate.notification_prefs_updated"]
 idempotent = true
-notes = "Mute and unmute from 8.3 (NotificationPref carries only muted and muted_until_ms, 0 = until unmuted; a workspace needs membership, a channel that the person sees it; at most 50); level (all / mentions / none) globally and per channel, DND schedule (13.3), email digest (13.4). A per-channel field set to null clears the override ('Use default'): the stored level is nullable for that."
+notes = "Mute and unmute from 8.3 (NotificationPref carries only muted and muted_until_ms, 0 = until unmuted; a workspace needs membership, a channel that the person sees it; at most 50); level (all / mentions / none) globally and per channel, DND schedule (13.3), email digest (13.4). A per-channel field set to null clears the override ('Use default'): the stored level is nullable for that. Built 13.3: levels (LevelPref, at most 50, the same scope checks; DEFAULT clears) and an optional DndSchedule (BAD_SCHEDULE for times, days or a time zone the database doesn't know); everything checked before anything is kept; the reply carries what was set."
 
 [[command]]
 name = "media.begin_upload"
@@ -1979,14 +1980,14 @@ name = "readstate.alert"
 context = "readstate"
 slice = "13.2"
 updates = "Notification"
-notes = "Built 13.2 (contracts/readstate alerts.proto): the server's half of should_notify. To every session of the person, for a new Notification (mention, reply, reaction) or any DM message from someone else, if they can see the channel now, haven't muted it (channel, workspace or everywhere) and didn't choose do not disturb; with what the OS notification shows (kind, who, text, emoji) and what Mark as read needs (seq, notification id). The device then skips the focused conversation and honours its own DeviceNotificationPrefs."
+notes = "Built 13.2 (contracts/readstate alerts.proto): the server's half of should_notify. To every session of the person, for a new Notification (mention, reply, reaction) or any DM message from someone else, if they can see the channel now, haven't muted it (channel, workspace or everywhere) and didn't choose do not disturb; with what the OS notification shows (kind, who, text, emoji) and what Mark as read needs (seq, notification id). The device then skips the focused conversation and honours its own DeviceNotificationPrefs. From 13.3 also not at level none nor inside the DND schedule; at level all, kind MESSAGE for every new message in a workspace channel (not system messages nor thread replies), decided at delivery among the people connected."
 
 [[event]]
 name = "readstate.notification_prefs_updated"
 context = "readstate"
 slice = "8.3"
 updates = "NotificationPref"
-notes = "To the person's other sessions: the mutes in force after a change."
+notes = "To the person's other sessions: the mutes in force after a change; from 13.3 also every level set and the schedule."
 
 [[event]]
 name = "media.attachment_updated"

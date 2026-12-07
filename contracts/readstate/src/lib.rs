@@ -10,10 +10,10 @@ mod generated {
 }
 
 pub use generated::{
-    Alert, AlertKind, FetchNotificationPrefs, FetchNotifications, FetchReadStates, InboxCounts,
-    MarkRead, Notification, NotificationKind, NotificationPref, NotificationPrefs, Notifications,
-    NotificationsUpdated, ReadMark, ReadState, ReadStates, ScopeKind, SetNotificationPrefs,
-    SetNotificationsRead,
+    Alert, AlertKind, DndSchedule, FetchNotificationPrefs, FetchNotifications, FetchReadStates,
+    InboxCounts, LevelPref, MarkRead, Notification, NotificationKind, NotificationPref,
+    NotificationPrefs, Notifications, NotificationsUpdated, NotifyLevel, ReadMark, ReadState,
+    ReadStates, ScopeKind, SetNotificationPrefs, SetNotificationsRead,
 };
 pub use prost::Message;
 
@@ -72,6 +72,36 @@ pub const WORKSPACES_MAX: usize = 100;
 pub const TOO_MANY_MARKS: &str = "Too many read marks at once.";
 /// More than [`PREFS_MAX`] preferences.
 pub const TOO_MANY_PREFS: &str = "Too many preferences at once.";
+/// Minutes in a day: a schedule's times are below it (13.3).
+pub const DAY_MINUTES: u32 = 24 * 60;
+/// Every day of the week, Monday first (bits 0-6).
+pub const ALL_DAYS: u32 = 0b111_1111;
+/// The longest time zone name kept.
+pub const TIMEZONE_MAX: usize = 64;
+/// A schedule's times, days or time zone out of shape (13.3).
+pub const BAD_SCHEDULE: &str = "Choose times, days and a time zone from the lists.";
+
+/// Whether `s` is a schedule to keep: times within the day, days within
+/// the week, and a time zone shaped like an IANA name (or empty). The
+/// server checks the name against its time zone database as it keeps it.
+///
+/// # Errors
+/// [`BAD_SCHEDULE`].
+pub fn schedule_ok(s: &DndSchedule) -> Result<(), &'static str> {
+    let tz_ok = s.timezone.is_empty()
+        || (s.timezone.len() <= TIMEZONE_MAX
+            && s.timezone
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/_-+".contains(c))
+            && s.timezone
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic()));
+    if s.from_minute >= DAY_MINUTES || s.to_minute >= DAY_MINUTES || s.days > ALL_DAYS || !tz_ok {
+        return Err(BAD_SCHEDULE);
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {
@@ -96,10 +126,67 @@ mod tests {
                 muted: true,
                 muted_until_ms: 0,
             }],
+            levels: vec![LevelPref {
+                scope_kind: ScopeKind::Global.into(),
+                scope_id: Vec::new(),
+                level: NotifyLevel::All.into(),
+            }],
+            dnd_schedule: Some(DndSchedule {
+                enabled: true,
+                from_minute: 18 * 60,
+                to_minute: 9 * 60,
+                days: 0b1_1111,
+                urgent_bypass: false,
+                timezone: "Asia/Taipei".into(),
+            }),
         };
         assert_eq!(
             NotificationPrefs::decode(prefs.encode_to_vec().as_slice()).unwrap(),
             prefs
         );
+    }
+
+    #[test]
+    fn schedules_keep_to_the_day_and_week() {
+        let ok = DndSchedule {
+            enabled: true,
+            from_minute: 18 * 60,
+            to_minute: 9 * 60,
+            days: ALL_DAYS,
+            urgent_bypass: true,
+            timezone: "America/Argentina/Buenos_Aires".into(),
+        };
+        assert_eq!(schedule_ok(&ok), Ok(()));
+        assert_eq!(
+            schedule_ok(&DndSchedule {
+                timezone: String::new(),
+                ..ok.clone()
+            }),
+            Ok(())
+        );
+        for bad in [
+            DndSchedule {
+                from_minute: DAY_MINUTES,
+                ..ok.clone()
+            },
+            DndSchedule {
+                to_minute: 5000,
+                ..ok.clone()
+            },
+            DndSchedule {
+                days: 0b1000_0000,
+                ..ok.clone()
+            },
+            DndSchedule {
+                timezone: "Europe/Lon don".into(),
+                ..ok.clone()
+            },
+            DndSchedule {
+                timezone: "x".repeat(65),
+                ..ok.clone()
+            },
+        ] {
+            assert_eq!(schedule_ok(&bad), Err(BAD_SCHEDULE), "{bad:?}");
+        }
     }
 }
