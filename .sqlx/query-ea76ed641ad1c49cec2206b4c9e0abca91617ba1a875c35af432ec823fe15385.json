@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.jobs SET run_at = to_timestamp($3::int8 / 1000.0)\n         WHERE kind = $1 AND unique_key = $2 AND state = 'available'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea76ed641ad1c49cec2206b4c9e0abca91617ba1a875c35af432ec823fe15385"
+}

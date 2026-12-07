@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM jobs.jobs j\n         USING (SELECT id FROM jobs.jobs\n                WHERE state IN ('completed', 'discarded', 'cancelled')\n                  AND finished_at < now() - make_interval(days => $1)\n                  AND (state <> 'discarded' OR finished_at < now() - make_interval(days => $2))\n                ORDER BY finished_at\n                LIMIT $3\n                FOR UPDATE SKIP LOCKED) old\n         WHERE j.id = old.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6953ca3057b33ac99bcf86f7df073036d35c16627d5e10c970070f605c0cd17"
+}

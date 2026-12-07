@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH lost AS (\n             SELECT id FROM jobs.jobs\n             WHERE state = 'running' AND locked_until < now()\n             ORDER BY locked_until\n             LIMIT $1\n             FOR UPDATE SKIP LOCKED),\n           moved AS (\n             UPDATE jobs.jobs j SET\n               state = CASE WHEN j.attempt >= j.max_attempts THEN 'discarded' ELSE 'available' END,\n               run_at = now(),\n               finished_at = CASE WHEN j.attempt >= j.max_attempts THEN now() END,\n               last_error = $2, locked_until = NULL, locked_by = NULL\n             FROM lost WHERE j.id = lost.id\n             RETURNING j.id, j.attempt, j.queue, j.kind, j.state),\n           logged AS (\n             INSERT INTO jobs.errors (job_id, attempt, error)\n             SELECT id, attempt, $2 FROM moved\n             ON CONFLICT DO NOTHING)\n           SELECT queue AS \"queue!\", kind AS \"kind!\", state = 'discarded' AS \"discarded!\"\n           FROM moved",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "queue!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.jobs",
+            "name": "queue"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.jobs",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "discarded!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "f831c6a03e05801ab802d9c86e7d382444de7678914813a7657501b307acef0e"
+}

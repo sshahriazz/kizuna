@@ -4382,6 +4382,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-module-jobs"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "kizuna-kernel",
+ "opentelemetry",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "kizuna-module-media"
 version = "0.1.0"
 dependencies = [
@@ -4467,6 +4480,7 @@ dependencies = [
  "kizuna-module-directory",
  "kizuna-module-identity",
  "kizuna-module-infra",
+ "kizuna-module-jobs",
  "kizuna-module-media",
  "kizuna-module-messaging",
  "kizuna-module-readstate",

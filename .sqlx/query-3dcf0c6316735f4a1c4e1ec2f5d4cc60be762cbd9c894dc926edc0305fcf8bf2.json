@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (extract(epoch FROM min(next_at) - now()) * 1000)::int8 AS \"ms\"\n           FROM jobs.cron WHERE name = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3dcf0c6316735f4a1c4e1ec2f5d4cc60be762cbd9c894dc926edc0305fcf8bf2"
+}

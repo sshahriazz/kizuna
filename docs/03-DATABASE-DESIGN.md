@@ -780,7 +780,7 @@ CREATE TABLE messaging.scheduled_messages (
   body_nonce  bytea  NOT NULL,
   send_at     timestamptz NOT NULL,
   status      text NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','sent','cancelled','failed')),
-  job_id      text,                            -- durable job (Apalis task id) that will send it
+  job_id      uuid,                            -- the durable job (jobs.jobs, §5.12) that will send it
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX scheduled_by_author ON messaging.scheduled_messages (author_id, send_at) WHERE status = 'scheduled';
@@ -1322,35 +1322,53 @@ CREATE TABLE infra.idempotency (
   PRIMARY KEY (principal_id, key)
 );
 
--- ── jobs: apalis-postgres manages its own `apalis` schema; these are OUR additions ──
+-- ── jobs: our own durable job queue (slice 2.7, 2026-12-07; modules/jobs/migrations/0001_jobs.sql) ──
+-- Enqueued in the caller's transaction; claimed FOR UPDATE SKIP LOCKED;
+-- leases and a rescue; retries with backoff; cron; unique jobs; pruned.
 CREATE SCHEMA jobs;
 
-CREATE TABLE jobs.unique_keys (                 -- Oban-style unique jobs
-  kind         text   NOT NULL,
-  unique_hash  bytea  NOT NULL,                 -- hash of selected args
-  job_id       text   NOT NULL,                -- Apalis task id
-  expires_at   timestamptz NOT NULL,
-  PRIMARY KEY (kind, unique_hash)
+CREATE TABLE jobs.jobs (
+  id            uuid        PRIMARY KEY,                -- UUIDv7: insert order
+  queue         text        NOT NULL,                   -- 'default', …
+  kind          text        NOT NULL,                   -- 'jobs.heartbeat', …: which handler
+  args          jsonb       NOT NULL DEFAULT '{}'::jsonb CHECK (pg_column_size(args) <= 4096),
+                                                        -- IDs only: never plaintext user content
+  state         text        NOT NULL DEFAULT 'available'
+                            CHECK (state IN ('available','running','completed','discarded','cancelled')),
+  priority      smallint    NOT NULL DEFAULT 0,         -- lower runs first
+  run_at        timestamptz NOT NULL DEFAULT now(),     -- not before (backoff, a scheduled send)
+  attempt       integer     NOT NULL DEFAULT 0,         -- attempts begun
+  max_attempts  integer     NOT NULL CHECK (max_attempts >= 1),
+  unique_key    text,                                   -- one pending job per (kind, key)
+  locked_until  timestamptz,                            -- running: its lease (30 s, extended every 10 s)
+  locked_by     text,                                   -- running: the node ("host:pid")
+  last_error    text,
+  inserted_at   timestamptz NOT NULL DEFAULT now(),
+  attempted_at  timestamptz,
+  finished_at   timestamptz,                            -- completed, discarded or cancelled
+  CHECK ((state = 'running') = (locked_until IS NOT NULL)),
+  CHECK ((state IN ('completed','discarded','cancelled')) = (finished_at IS NOT NULL))
+);
+CREATE INDEX jobs_ready    ON jobs.jobs (queue, priority, run_at, id) WHERE state = 'available';  -- the claim
+CREATE INDEX jobs_running  ON jobs.jobs (locked_until) WHERE state = 'running';                    -- the rescue
+CREATE UNIQUE INDEX jobs_unique ON jobs.jobs (kind, unique_key)
+  WHERE unique_key IS NOT NULL AND state IN ('available','running');                               -- unique jobs
+CREATE INDEX jobs_finished ON jobs.jobs (finished_at)
+  WHERE state IN ('completed','discarded','cancelled');                                            -- the prune
+
+CREATE TABLE jobs.errors (                      -- each failed attempt (`kizuna jobs show`)
+  job_id   uuid        NOT NULL REFERENCES jobs.jobs (id) ON DELETE CASCADE,
+  attempt  integer     NOT NULL,
+  at       timestamptz NOT NULL DEFAULT now(),
+  error    text        NOT NULL,                -- at most 2,000 characters
+  PRIMARY KEY (job_id, attempt)
 );
 
-CREATE TABLE jobs.queue_controls (              -- pause/resume + rate limits + global concurrency
-  queue            text PRIMARY KEY,
-  paused           boolean NOT NULL DEFAULT false,
-  rate_per_sec     numeric,                      -- NULL = unlimited
-  global_max_running integer,                    -- NULL = per-node limits only
-  updated_by       uuid  ,
-  updated_at       timestamptz NOT NULL DEFAULT now()
+CREATE TABLE jobs.cron (                        -- recurring jobs: when each is next due
+  name     text        PRIMARY KEY,             -- the guarded UPDATE … WHERE next_at <= now() picks one node
+  next_at  timestamptz NOT NULL
 );
-
-CREATE TABLE jobs.dead_letters (                -- exhausted jobs, listed and replayable with `kizuna jobs`
-  job_id       text PRIMARY KEY,                -- Apalis task id
-  queue        text NOT NULL,
-  kind         text NOT NULL,
-  args         bytea NOT NULL,                  -- never plaintext user content (IDs + ciphertext only)
-  last_error   text NOT NULL,
-  attempts     integer NOT NULL,
-  failed_at    timestamptz NOT NULL DEFAULT now()
-);
+-- Not built: pause/resume and cluster-wide concurrency per queue (clustering, 15.5).
 ```
 
 **Reading the outbox** (each consumer through the `EventBus` port, with its own cursor; ADR 032):
@@ -1430,11 +1448,11 @@ Not used: PG18's OAuth authentication (people sign in to kizuna through ZITADEL,
 | `readstate.notifications` | RANGE (`id`) + DEFAULT | monthly | drop after 90 days |
 | `audit.events` | RANGE (`occurred_at`) + DEFAULT | monthly | 6 years (configurable) → detach → archive to WORM → drop |
 | `messaging.message_revisions`, `messaging.reactions`, `readstate.read_states` | **not partitioned** | n/a | follow message retention / n/a |
-| `apalis.*` (jobs) | as provided | n/a | completed jobs pruned after 7 days |
+| `jobs.jobs` (+ `jobs.errors`) | **not partitioned** | n/a | completed and cancelled jobs pruned after 7 days, discarded after 30 (hourly, batches of 1,000, by the jobs upkeep) |
 
 - **DEFAULT partitions.** Every range-partitioned table has a DEFAULT partition, so an insert never fails because the maintenance job stalled. A row in a DEFAULT partition **alerts** (it means partitions were not created in time), and the job moves such rows out before it creates the matching partition (Postgres refuses to attach a partition whose range already has rows in DEFAULT). Hash-partitioned `messages` needs no DEFAULT: all 16 partitions always exist.
 - **Not partitioned:** `read_states`, `reactions` and `message_revisions`. They are narrow or follow message retention, and partitioning them added maintenance and planning cost for no gain at this size. Revisit only with measured bloat or vacuum problems.
-- **Maintenance job** (`maintenance` queue, cron hourly) creates range partitions 3 months ahead (daily ones 14 days ahead), drops expired ones, checks the DEFAULT partitions, prunes `infra.idempotency` (> 24 h), `infra.outbox` (behind the slowest cursor), `infra.inbox` (> 7 days) and `jobs.unique_keys` (expired), and refreshes statistics on new partitions.
+- **Maintenance job** (`maintenance` queue, cron hourly) creates range partitions 3 months ahead (daily ones 14 days ahead), drops expired ones, checks the DEFAULT partitions, prunes `infra.idempotency` (> 24 h), `infra.outbox` (behind the slowest cursor), `infra.inbox` (> 7 days), and refreshes statistics on new partitions.
 - **Hot tables** (`channel_heads`, `read_states`) use `fillfactor 70`, `autovacuum_vacuum_scale_factor = 0.01` and `autovacuum_vacuum_cost_limit` raised, so updates stay HOT and bloat stays low.
 - **Server settings for the design point (1 vCPU / 2 GB, Postgres ≈ 450 MB budget)** in `deploy/postgresql.small.conf`:
 
@@ -1465,13 +1483,13 @@ Not used: PG18's OAuth authentication (people sign in to kizuna through ZITADEL,
   ```
 
   *Growth:* add `synchronous_standby_names = 'ANY 1 (standby_a)'` for RPO 0, and PgBouncer only once several app nodes share a database.
-- **Pools** (ADR 033): one runtime role, two `sqlx` pools. The **request pool** (gateway commands, sends, history) has 12 connections; the **background pool** (event consumers, the authz relay, Apalis jobs, maintenance) has 6, so a slow job can never take the connections a send needs. Each pool has an acquire timeout and a circuit breaker (Architecture §8). Sizes are estimates for one shared vCPU, where more than a few active connections only queue on the CPU; tune them with `loadgen` (6.1).
+- **Pools** (ADR 033): one runtime role, two `sqlx` pools. The **request pool** (gateway commands, sends, history) has 12 connections; the **background pool** (event consumers, the authz relay, job workers, maintenance) has 6, so a slow job can never take the connections a send needs. Each pool has an acquire timeout and a circuit breaker (Architecture §8). Sizes are estimates for one shared vCPU, where more than a few active connections only queue on the CPU; tune them with `loadgen` (6.1).
 - **Connection budget** (`max_connections = 40`):
 
   | Use | Connections |
   |---|---|
   | Request pool | 12 |
-  | Background pool (includes Apalis and any listener it holds) | 6 |
+  | Background pool (includes the job workers; they hold no listener) | 6 |
   | Migrations (pre-deploy job, transient) | 1 |
   | pgBackRest (`backup`; `archive-push` does not hold a connection) | 2 |
   | Human and tool readers (`psql`, audit and compliance readers) | 4 |
@@ -1479,7 +1497,7 @@ Not used: PG18's OAuth authentication (people sign in to kizuna through ZITADEL,
   | Spare | 12 |
   | **Total** | **40** |
 
-- **Driver:** `sqlx` everywhere (compile-time-checked SQL, built-in pool and migrations; Apalis requires it). `tokio-postgres` (rust-postgres) is faster for raw throughput thanks to automatic pipelining; if Phase 6 profiling shows the send path is the bottleneck, only the messaging module switches, behind its `MessageStore` port.
+- **Driver:** `sqlx` everywhere (compile-time-checked SQL, built-in pool and migrations). `tokio-postgres` (rust-postgres) is faster for raw throughput thanks to automatic pipelining; if Phase 6 profiling shows the send path is the bottleneck, only the messaging module switches, behind its `MessageStore` port.
 - **Round trips:** a send is `BEGIN`, one CTE statement, `COMMIT` (§5.5). Read-state updates are coalesced per session (1–2 s).
 
 ---
@@ -1811,7 +1829,7 @@ CREATE TABLE settings       (key TEXT PRIMARY KEY, value BLOB);
 | Phase | Schemas / tables introduced |
 |---|---|
 | 0 | `public` helpers (`uuidv7_floor`, `uuid_nil`), `btree_gist` extension, roles. Requires PostgreSQL ≥ 18 (startup check) |
-| 2 | `infra.outbox`, `infra.consumer_cursors`, `infra.idempotency` (one each, ADR 033), `audit.events` skeleton. `jobs.*` (+ apalis-postgres schema) arrive with the first job (7.5 or 11.2) |
+| 2 | `infra.outbox`, `infra.consumer_cursors`, `infra.idempotency` (one each, ADR 033), `audit.events` skeleton. `jobs.jobs`, `jobs.errors`, `jobs.cron` (slice 2.7, our own queue, before its first consumer 7.5) |
 | 3 | `identity.principals`, `profiles`, `external_identities`, `devices`, `sessions` (ZITADEL sign-in, ADR 027); `crypto.data_keys` (personal scope); `audit.anchors`; `identity.user_preferences` (3.6); `sessions.place` (3.7) |
 | 4 | `directory.*` (`invites.invitee_id` with 4.7); `access.authz_heads`, `access.authz_outbox`, `access.authz_sync_state` and the base role "Member" with the default roles (SpiceDB from day one, ADR 028) |
 | 5 | `conversation.categories`, `conversation.channels`, `conversation.channel_members` |

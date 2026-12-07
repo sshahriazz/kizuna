@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.jobs\n         SET state = $2, finished_at = now(), locked_until = NULL, locked_by = NULL\n         WHERE id = $1 AND state IN ('available', 'running')\n         RETURNING kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.jobs",
+            "name": "kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ad971ee1f9150dee2279b18b279420e57f2141a4d2befd3a03361ce62d7d671b"
+}

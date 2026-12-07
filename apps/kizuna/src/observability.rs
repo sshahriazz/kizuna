@@ -29,6 +29,10 @@ pub const DASHBOARDS: &[(&str, &str)] = &[
         "backups.json",
         include_str!("../../../deploy/openobserve/dashboards/backups.json"),
     ),
+    (
+        "jobs.json",
+        include_str!("../../../deploy/openobserve/dashboards/jobs.json"),
+    ),
 ];
 
 /// `(file, JSON)` of every alert destination; `{alert_email}` is filled in.
@@ -70,6 +74,10 @@ pub const ALERTS: &[(&str, &str)] = &[
     (
         "offsite-budget.json",
         include_str!("../../../deploy/openobserve/alerts/offsite-budget.json"),
+    ),
+    (
+        "jobs-discarded.json",
+        include_str!("../../../deploy/openobserve/alerts/jobs-discarded.json"),
     ),
 ];
 
@@ -404,7 +412,7 @@ fn report(result: Result<String>, ok: &mut bool) {
 mod tests {
     use super::*;
 
-    /// The metric streams the kernel, the gateway, access and crypto
+    /// The metric streams the kernel, the gateway, access, crypto and jobs
     /// export (OpenObserve turns `.` into `_`), and those the backup jobs
     /// push (deploy/backup/metrics.txt, already in OpenObserve's form).
     fn kernel_streams() -> Vec<String> {
@@ -418,6 +426,7 @@ mod tests {
             .chain(crate::gateway::metrics::METRICS.iter())
             .chain(kizuna_module_access::METRICS.iter())
             .chain(kizuna_module_crypto::METRICS.iter())
+            .chain(kizuna_module_jobs::METRICS.iter())
             .map(|m| m.replace('.', "_"))
             .chain(backups)
             .collect()

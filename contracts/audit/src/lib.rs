@@ -49,8 +49,20 @@ pub const TWO_STEP_REMOVED: &str = "auth.two_step_removed";
 /// A session ended (detail: why).
 pub const SESSION_ENDED: &str = "auth.session_ended";
 
-/// Every action and the kind it shows as. The list is closed: an action
-/// not here is never written.
+/// An operator ran a durable job again (`kizuna jobs retry`, slice 2.7).
+pub const JOB_RETRIED: &str = "ops.job_retried";
+/// An operator cancelled a durable job (`kizuna jobs cancel`).
+pub const JOB_CANCELLED: &str = "ops.job_cancelled";
+/// An operator discarded a durable job (`kizuna jobs discard`).
+pub const JOB_DISCARDED: &str = "ops.job_discarded";
+
+/// Operator actions: recorded with the system as actor (target: the job),
+/// so they never show in anyone's security activity.
+pub const OPS_ACTIONS: [&str; 3] = [JOB_RETRIED, JOB_CANCELLED, JOB_DISCARDED];
+
+/// Every action a person's security activity shows, and the kind it shows
+/// as. With [`OPS_ACTIONS`] the list is closed: an action in neither is
+/// never written.
 pub const ACTIONS: [(&str, SecurityKind); 9] = [
     (SIGNED_IN, SecurityKind::SignIn),
     (SIGNED_IN_NEW_DEVICE, SecurityKind::NewDevice),
@@ -99,5 +111,9 @@ mod tests {
             [SIGNED_IN_NEW_DEVICE, SIGN_IN_FAILED]
         );
         assert_eq!(actions_of(&[SecurityKind::MethodChange]).len(), 5);
+        for action in OPS_ACTIONS {
+            assert!(action.starts_with("ops."));
+            assert_eq!(kind_of(action), SecurityKind::Unspecified);
+        }
     }
 }

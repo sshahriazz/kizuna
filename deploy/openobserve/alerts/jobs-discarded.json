@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-jobs-discarded",
+  "description": "A durable job was discarded in the last 15 minutes: it failed on every attempt (or failed for good), so the work it stood for (a scheduled message, a reminder…) did not happen. Run `kizuna jobs ls --state discarded`, then `kizuna jobs show <id>` for each attempt's error; once the cause is fixed, `kizuna jobs retry <id>`.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_jobs_finished",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "sum by (queue, kind) (increase(kizuna_jobs_finished{outcome=\"discarded\"}[15m]))",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 0
+    }
+  },
+  "trigger_condition": {
+    "period": 15,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 60
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 2,
+  "tags": [
+    "kizuna",
+    "jobs"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/docs/02-ARCHITECTURE.md#7-durable-jobs-our-oban-equivalent",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

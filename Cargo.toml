@@ -41,6 +41,7 @@ kizuna-module-readstate = { path = "modules/readstate" }
 kizuna-module-media = { path = "modules/media" }
 kizuna-module-infra = { path = "modules/infra" }
 kizuna-module-audit = { path = "modules/audit" }
+kizuna-module-jobs = { path = "modules/jobs" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
 # Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).

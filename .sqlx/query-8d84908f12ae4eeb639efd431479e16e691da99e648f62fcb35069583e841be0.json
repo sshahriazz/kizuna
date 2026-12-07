@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.jobs\n         SET state = 'available', run_at = now(), finished_at = NULL,\n             max_attempts = GREATEST(max_attempts, attempt + 1)\n         WHERE id = $1 AND state <> 'running'\n         RETURNING kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.jobs",
+            "name": "kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8d84908f12ae4eeb639efd431479e16e691da99e648f62fcb35069583e841be0"
+}

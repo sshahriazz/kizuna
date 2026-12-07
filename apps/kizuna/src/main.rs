@@ -13,11 +13,13 @@ mod gateway;
 mod geoip;
 mod http;
 mod invite_preview;
+mod jobs_cli;
 mod media_http;
 mod observability;
 mod ops;
 mod probes;
 mod upkeep;
+mod work;
 mod workspaces;
 
 use std::net::SocketAddr;
@@ -77,6 +79,9 @@ enum Command {
     /// The audit log (slice 3.5).
     #[command(subcommand)]
     Audit(AuditCommand),
+    /// Durable jobs (slice 2.7): list, show, retry, cancel, discard.
+    #[command(subcommand)]
+    Jobs(jobs_cli::JobsCommand),
     /// Print the open-source licences of every third-party crate in this binary.
     Licenses,
     /// Print version and source commit.
@@ -275,6 +280,7 @@ fn main() -> ExitCode {
                 })
             })
         }
+        Some(Command::Jobs(command)) => jobs_cli::run(command),
         Some(Command::Licenses) => kizuna_notices::Notices::parse(LICENSES_JSON)
             .map(|notices| {
                 // Ignore write errors: `kizuna licenses | head` closes the pipe early.
@@ -774,6 +780,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             upkeep::FilesLoop(sweeping.clone())
         })
         .await;
+    let jobs = kizuna_module_jobs::Jobs::new(pool.clone(), &work::node_name());
+    work::start(&kernel, &jobs, work::handlers()).await;
     kernel
         .shutdown()
         .on_stop("postgres", Duration::from_secs(2), move || async move {

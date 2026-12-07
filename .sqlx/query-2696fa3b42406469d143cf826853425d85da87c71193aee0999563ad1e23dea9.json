@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs.jobs (id, queue, kind, args, priority, run_at, max_attempts, unique_key)\n           VALUES ($1, $2, $3, $4::text::jsonb, $5,\n                   CASE WHEN $6::int8 IS NULL THEN now() + make_interval(secs => $7::float8)\n                        ELSE to_timestamp($6 / 1000.0) END,\n                   $8, $9)\n           ON CONFLICT (kind, unique_key)\n             WHERE unique_key IS NOT NULL AND state IN ('available', 'running')\n             DO NOTHING\n           RETURNING (extract(epoch FROM run_at) * 1000)::int8 AS \"run_at_ms!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int2",
+        "Int8",
+        "Float8",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2696fa3b42406469d143cf826853425d85da87c71193aee0999563ad1e23dea9"
+}

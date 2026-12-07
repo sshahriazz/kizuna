@@ -13,7 +13,7 @@ Revised 2026-12-04 after the [pre-Phase-2 review](REVIEW-before-phase-2.md); dec
 
 | Artefact | What it is |
 |---|---|
-| **`kizuna`** (server) | One statically linked binary (musl, ~25 MB) containing every bounded context, the WebSocket gateway, a small task runtime (Tokio tasks; kameo only for a few long-lived stateful tasks, ADR 030), event consumers, the in-process cache, built-in metrics and embedded migrations. Durable jobs (Apalis) join when their first consumer does (§7). **The same binary runs alone or as an N-node cluster** (nodes coordinate through NATS once clustered, §12). |
+| **`kizuna`** (server) | One statically linked binary (musl, ~25 MB) containing every bounded context, the WebSocket gateway, a small task runtime (Tokio tasks; kameo only for a few long-lived stateful tasks, ADR 030), event consumers, the in-process cache, built-in metrics and embedded migrations. Durable jobs (our own Postgres queue, slice 2.7, §7) and their workers. **The same binary runs alone or as an N-node cluster** (nodes coordinate through NATS once clustered, §12). |
 | **`kizuna-desktop`** (client) | One self-contained GPUI binary per OS (§15.3). |
 
 ```
@@ -119,7 +119,7 @@ Scaling out means starting more copies of the same `kizuna` binary. Any node can
 | Inside a context | **Hexagonal** (ports and adapters) | Storage, events, crypto, identity and authorization sit behind traits; contexts are testable in memory |
 | Concurrency | **Tokio tasks with panic isolation and bounded channels**; kameo only for long-lived stateful tasks; circuit breakers around dependencies (ADR 030) | Failure containment without restart machinery the load doesn't need; a slow dependency never restarts the gateway |
 | Integration | **Commands in, Events out**; transactional outbox (same transaction) behind an `EventBus` port: Postgres outbox first, NATS JetStream from the first high-volume consumer or clustering (ADR 032) | Decoupled, replayable, auditable; no broker on the path until one pays for itself |
-| Durable background work | **Postgres-backed durable jobs** (Apalis) enqueued transactionally, from their first consumer (§7) | The Oban model: work is never lost and never runs for a rolled-back change |
+| Durable background work | **Postgres-backed durable jobs** (our own small queue, `modules/jobs`, slice 2.7) enqueued in the caller's transaction (§7) | The Oban model: work is never lost and never runs for a rolled-back change |
 | Realtime fan-out | **In-process broadcast hub** on one node; **core NATS subjects** across nodes once clustered; gap repair either way | Lowest latency; correctness comes from `channel_seq` + resync, not from the bus |
 | Consistency | Strong per channel: **Postgres sequences each channel** (row lock on `channel_heads`, ADR 031). Transactions may span modules inside the monolith (ADR 033). Eventual for projections (search, SpiceDB) | Chat needs ordering per conversation, not global ordering |
 | Identity and access | **ZITADEL** (OIDC) for sign-up and sign-in, then kizuna's own sessions; **SpiceDB** for authorization, with Postgres as the authority and a decision cache (ADRs 027, 028) | Standard protocols and no credential code of our own; permission checks stay off the message path |
@@ -139,7 +139,7 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 |---|---|---|---|---|
 | Language / async runtime | Rust, Tokio | MIT / Apache-2.0 | n/a | n/a |
 | Actor runtime | **kameo** 0.22, only for long-lived stateful tasks (restart limits, bounded mailboxes); everything else is plain Tokio tasks with `catch_unwind` and `JoinSet` in our small `kernel` (ADR 030) | MIT/Apache-2.0 | ractor 0.16 (MIT) | actix (own runtime, weaker supervision) |
-| **Durable jobs (Oban equivalent)** | **Apalis** 1.3 + `apalis-postgres` (transactional push, LISTEN/NOTIFY, priorities, `apalis-cron`, `apalis-workflow`, Tower middleware) | MIT/Apache-2.0 | Underway (MIT/Apache-2.0); graphile_worker (MIT) | Paid job dashboards / "pro" tiers: we build our own UI |
+| **Durable jobs (Oban equivalent)** | **our own** small Postgres queue, `modules/jobs` (slice 2.7; owner decision 2026-12-07): transactional enqueue, `SKIP LOCKED` claims, leases and rescue, retries, cron, unique jobs | n/a (our code, on sqlx and the kernel) | Underway (MIT/Apache-2.0); graphile_worker (MIT) | Apalis + apalis-postgres (planned, never added: its own pool can't enqueue in the caller's transaction); paid job dashboards / "pro" tiers: we build our own |
 | HTTP | axum 0.8 on hyper 1.x | MIT | actix-web 4 | n/a |
 | WebSocket (hot path) | **fastwebsockets** 0.10 (`upgrade` + `with_axum`), zero-copy frames | Apache-2.0 | tokio-websockets 0.13 (MIT) | tokio-tungstenite (slower, more copying) |
 | Wire format | Protobuf via prost; `buf` CLI for lint/breaking | Apache-2.0 | n/a | n/a |
@@ -361,7 +361,7 @@ flowchart TD
   BG --> RELAY["Outbox relay → EventBus consumers<br/>(search, notify, audit)"]
   BG --> AREL["Authz relay (authz outbox → SpiceDB)"]
   BG --> PRS["Presence shards"]
-  BG --> JOBS["Job workers (from their first consumer, §7)"]
+  BG --> JOBS["Job workers and their upkeep (§7)"]
 
   GW --> LIS["Listener (accept loop, rate limits)"]
   GW --> HUB["Broadcast hub"]
@@ -383,7 +383,7 @@ Start order is *telemetry → dependency clients → background tasks → gatewa
 | **Authz relay** | 1 | kameo, permanent | cursor | `access.authz_outbox` | grants reach SpiceDB later; revocations are already applied locally (§9.7) |
 | **Event consumers** (search indexer, notify, audit…) | 1+ per consumer | kameo, permanent | consumer cursor | its cursor (outbox table, or JetStream once used) | that projection lags; nothing else |
 | **Audit writer** | 1 per chain stream (e.g. 16) | kameo, permanent | chain head hash, batch | last row of its stream | audit events wait in the outbox; no loss |
-| **Job workers** (§7) | per queue, concurrency-limited | `JoinSet` per queue | running jobs | job table (rescuer re-queues orphaned jobs) | jobs retried with backoff |
+| **Job workers** (§7) | 1 per queue, concurrency-limited; 1 upkeep | kameo, permanent; running jobs in a `JoinSet` | running jobs | job table (rescuer re-queues orphaned jobs) | jobs retried with backoff |
 | **Call** (Phase 17) | 1 per call | none | SFU session | n/a | 1 call |
 | **Agent session** (Phase 19) | 1 per agent connection | none | grant, scopes, rate buckets | grant relationships (§16) | 1 agent |
 
@@ -393,49 +393,49 @@ Start order is *telemetry → dependency clients → background tasks → gatewa
 
 ## 7. Durable jobs: our Oban equivalent
 
-**When:** durable jobs land just before their first consumer, scheduled messages (7.5) or thumbnails (11.2), not in Phase 2. The design below is unchanged.
+**Built in slice 2.7 (2026-12-07)** as our own small queue in Postgres, `modules/jobs` (schema `jobs`, docs/03 §5.12). The owner chose it over Apalis on 2026-12-07: Apalis enqueues through its own pool, so a job couldn't be part of the caller's transaction, and "a rolled-back change leaves no job" is the point of the design. The queue uses what we already have: sqlx, the kernel's supervision and panic isolation, the access outbox's wake-up pattern, and OpenObserve.
 
 ### 7.1 What we need (Oban feature parity, all open source)
 
-| Oban capability | Kizuna `jobs` crate | Provided by |
+| Oban capability | Kizuna (`modules/jobs`) | Status |
 |---|---|---|
-| Jobs stored in Postgres; `SKIP LOCKED` fetching; LISTEN/NOTIFY wakeups | yes | `apalis-postgres` (pubsub listener) |
-| **Transactional enqueue** (job exists only if the business tx commits) | `jobs.enqueue_in(&mut tx, job)` | `apalis_postgres::queries::push_tasks(&mut *tx, queue, items)` |
-| Retries with exponential backoff, max attempts, retry predicates | per job type | Apalis `RetryPolicy::retries(n).with_backoff(…)` (Tower layer) |
-| Timeouts, rate limiting, tracing, metrics per worker | yes | Apalis Tower middleware layers |
-| Scheduled jobs (`run_at`) | yes | Apalis scheduled push |
-| Cron | `CronScheduler` | `apalis-cron` |
-| Priorities | yes | `apalis-postgres` `.priority(n)` |
-| Batch fetching | yes | `apalis-postgres` `batch_size` |
-| Multi-step workflows | yes (export: gather → package → upload → notify) | `apalis-workflow` (stepped flows) |
-| Per-key serialisation | yes (e.g. one export per user at a time) | **ours** (advisory lock per key) |
-| **Unique jobs** (dedupe by args within a period) | `UniqueSpec { keys, period, states }` → unique index on `(kind, unique_hash)` | **ours** (`jobs.unique` table) |
-| **Queue rate limits** (e.g. 50 webhooks/s) | token bucket per queue, enforced at fetch | **ours** |
-| Global concurrency per queue across the cluster | Postgres advisory locks + per-node limits | **ours** |
-| Pruning completed jobs | `JobPruner` (keep 7 days, configurable) | **ours** |
-| Orphan rescue (node died mid-job) | `Rescuer`: heartbeat / lock expiry → requeue | Apalis + **ours** |
-| Pause / resume / cancel / retry / discard | Commands `ops.jobs.*` (audited) | **ours** |
-| Dashboard ("Oban Web") | OpenObserve **Jobs** dashboard and alerts (as code) for history; `kizuna jobs ls` / `show` / `retry` / `cancel` / `discard` for live state and actions | **ours** (open source, no in-app UI) |
-| Telemetry | spans per attempt, metrics: queued, running, latency, failures by kind | **ours** |
-
-All of this lives behind a `JobQueue` port. If Apalis ever stalls, Underway or graphile_worker become a new adapter, and the features above (which are ours) stay unchanged.
+| Jobs stored in Postgres; `SKIP LOCKED` fetching | `jobs.jobs`; a worker claims due jobs `FOR UPDATE SKIP LOCKED` by priority, due time, age | built |
+| Wake-ups | after the caller commits, `jobs.committed(&enqueued)` wakes this node's worker for the queue at once (a `Notify`, as the authz relay is woken); other nodes find work by polling each second. No LISTEN/NOTIFY connection is held | built |
+| **Transactional enqueue** (job exists only if the business tx commits) | `enqueue_in(&mut tx, &New)` in the caller's transaction | built |
+| Retries with exponential backoff, max attempts | per kind (`Kind.max_attempts`); backoff 2 s doubling to at most 1 h, ±25 % jitter; a handler may also fail for good (`Failure::discard`) | built |
+| Timeouts, rate limiting, tracing, metrics per worker | a timeout per kind; a token bucket per queue and node (`Queue.per_second`); metrics `kizuna.jobs.*` | built |
+| Scheduled jobs (`run_at`) | `New::at_ms(..)`, `New::after(..)`; `reschedule_in` moves a waiting one | built |
+| Cron | fixed intervals aligned to the clock (`Cron { every }`: every minute on the minute), cluster-safe through one `jobs.cron` row per entry. No cron-expression parser: intervals cover every use so far | built |
+| Priorities | `smallint`, lower first | built |
+| Batch fetching | a claim takes as many as the queue has free slots | built |
+| Multi-step workflows | a step enqueues the next in its own transaction (export: gather → package → upload → notify) | with its first user (14.x) |
+| Per-key serialisation | an advisory lock per key in the handler | with its first user |
+| **Unique jobs** | at most one pending (`available` or `running`) job per (kind, unique key): a partial unique index; enqueuing another returns `None`; `cancel_in(kind, key)` | built |
+| **Queue rate limits** | token bucket per queue on each node | built (per node) |
+| Global concurrency per queue across the cluster | per-node limits only | **deferred to clustering (15.5)** |
+| Pruning | completed and cancelled jobs after 7 days, discarded after 30, hourly in batches | built |
+| Orphan rescue (node died mid-job) | a running job holds a 30 s lease its worker extends every 10 s; the upkeep on any node puts a job whose lease ran out back (or discards it when out of attempts) with a "lost" error | built |
+| Pause / resume | n/a | **deferred to clustering (15.5)** |
+| Cancel / retry / discard | `kizuna jobs cancel / retry / discard`, each recorded in the audit log in the same transaction (system actor, `ops.job_*`) | built |
+| Dashboard ("Oban Web") | OpenObserve **Jobs** dashboard (`deploy/openobserve/dashboards/jobs.json`) and the `kizuna-jobs-discarded` alert for history; `kizuna jobs ls` / `show` for live state | built |
+| Telemetry | `kizuna.jobs.count` {queue, state}, `kizuna.jobs.finished` {queue, kind, outcome}, `kizuna.jobs.duration` {queue, kind}, `kizuna.jobs.lag` {queue}; each attempt is a handler span (`kizuna.handler.*`) | built |
 
 ### 7.2 Supervision integration
 
-Each queue is a set of worker tasks (a `JoinSet`) with a bounded concurrency semaphore. Each running job is a supervised task with a **timeout** and a **heartbeat**. A panic in a job becomes a failed attempt, never a crashed node. If a node dies, the Rescuer on a surviving node re-queues jobs whose heartbeat is older than 30 s. Job handlers must be **idempotent**: they may run more than once, which is the same contract Oban has.
+Each queue's worker is a kernel long-lived task (`jobs.<queue>`), with its running jobs in a `JoinSet` up to the queue's concurrency. Each attempt runs inside `kizuna_kernel::handler::run` and its kind's **timeout**, so a panic or a hang becomes a failed attempt, never a crashed node; complete and fail are guarded by the job's id, attempt and `running` state, so a late answer from an attempt that was rescued meanwhile changes nothing. While a job runs, its worker extends its **lease** (30 s, every 10 s). If a node dies (or its worker is rebuilt), the upkeep (`jobs.upkeep`, on every node, every 5 s) re-queues jobs whose lease ran out. Job handlers must be **idempotent**: they may run more than once, which is the same contract Oban has. A job cut off by a shutdown runs again once its lease has run out.
 
 ### 7.3 Queues
 
 | Queue | Concurrency at the design point (1 vCPU) | Examples |
 |---|---|---|
-| `default` | 4 | scheduled messages, reminders, status expiry |
+| `default` (built) | 4 | the heartbeat; scheduled messages, reminders (7.5) |
 | `media` | 1 (CPU-bound, child process) | thumbnails, unfurls, scanner calls (if enabled) |
 | `notify` | 8 (IO-bound) | notification fan-out to the inbox, OS push |
-| `compliance` | 1, low priority, paused automatically when CPU > 70 % | DSR export, erasure, retention sweeps, eDiscovery |
-| `maintenance` | 1, runs in a quiet-hours window by default | partition creation, index rebuilds, reconciliation |
+| `compliance` | 1, low priority | DSR export, erasure, retention sweeps, eDiscovery |
+| `maintenance` | 1 | partition creation, index rebuilds, reconciliation |
 | `webhooks` | 8 (IO-bound), rate-limited per target | outgoing webhooks with signed payloads |
 
-Concurrency values are configuration, not code. A bigger box raises them.
+A queue is added with its first kind (`apps/kizuna/src/work.rs`). Concurrency is per node and set in code for now; a bigger box raises it. Pausing a queue (and pausing `compliance` when the CPU is busy) waits for clustering.
 
 ### 7.4 Jobs vs events vs in-process messages: which to use
 
@@ -960,6 +960,19 @@ A DM of up to 10 people. Code: `apps/kizuna/src/workspaces/group_dms.rs`, `apps/
 - **Told:** `conversation.dm_updated` carries the group as each person sees it (everyone in it but them) to everyone in it after the change, the caller's other sessions included; the leaver's other sessions get `conversation.dm_left`. A change that changes nothing tells nobody.
 - **Cost:** a few statements per change; at most 10 pushes. Rate class `conversation`.
 
+### 9.30 Durable jobs (slice 2.7)
+
+Work that must happen eventually, across crashes and deploys. Code: `modules/jobs` (store, worker, upkeep, cron, ops), `apps/kizuna/src/work.rs` (queues, kinds, cron entries, the supervised tasks), `apps/kizuna/src/jobs_cli.rs` (`kizuna jobs`). Design in §7, tables in docs/03 §5.12.
+
+- **Enqueue** in the caller's transaction (`enqueue_in(&mut tx, &New::of(KIND).args(..).at_ms(..).unique(..))`): arguments are a JSON object of **IDs only**, never plaintext content. After the commit, `jobs.committed(&enqueued)` wakes the queue's worker on this node.
+- **Run:** the worker claims due jobs up to its free slots (`FOR UPDATE SKIP LOCKED`, priority, due time, age), sets them `running` under a 30 s lease, and runs each in its own task with panic isolation and a timeout; it extends the leases every 10 s. Success → `completed`; failure → `available` again after the backoff, or `discarded` after the last attempt; each failure's error is kept (`jobs.errors`).
+- **Rescue:** the upkeep on every node puts running jobs whose lease ran out back to `available` with the error "lost: its lease ran out (the node stopped mid-job?)", so a job cut off by a crash runs again after the restart (or on another node once clustered).
+- **Cron:** each entry's row in `jobs.cron` holds its next due time; every node's upkeep tries the due ones, and the guarded update decides which node enqueues it, in the same transaction. Entries are unique by name, so ticks don't pile up while no worker runs. `jobs.heartbeat` ticks every minute and does nothing but log; it shows the queue working in `kizuna jobs ls` and on the Jobs dashboard.
+- **Ops:** `kizuna jobs ls [--state s] [--queue q] [--kind k]` (counts by queue and state, then the newest jobs), `kizuna jobs show <id>` (arguments, attempts, each attempt's error, the node holding it), `kizuna jobs retry / cancel / discard <id>` (audited in the same transaction). They read Postgres with the server's configuration.
+- **Kept:** completed and cancelled jobs 7 days, discarded 30, pruned hourly in batches of 1,000.
+- **Cost:** a claim and a finish per job (two statements); an idle worker polls once a second with an index-only probe of the ready index; the upkeep runs the rescue every 5 s, the counts every 30 s and cron when an entry is due.
+- **Deferred to clustering (15.5):** pausing a queue and concurrency limits across nodes.
+
 ---
 
 ## 10. Failure model
@@ -1246,7 +1259,7 @@ flowchart LR
   1. `/readyz` goes false, so the LB stops sending new connections.
   2. Sessions get `Control.Reconnect{after_ms: 0–30 000 jittered}` and drain.
   3. In-flight requests finish (a send is one transaction). Once clustered, the node marks itself `draining` in NATS KV.
-  4. Job workers stop fetching and finish or time out their running jobs; unfinished jobs return to the queue.
+  4. Job workers stop (within their 5 s grace); a job still running then is cut off and returns to the queue when its lease runs out (30 s), then runs again (§7.2).
   5. The outbox relay, the authz relay and the event consumers save their cursors; once clustered, the node deletes its membership key. The process exits.
 - **Migrations:** expand → deploy → contract, never locking DDL (`squawk` in CI). Migrations run as a job before the rollout.
 - **Runbooks:** one per failure-table row (§10). Each is exercised in quarterly game days.
@@ -1382,7 +1395,7 @@ flowchart LR
 | 005 | ~~Single-writer ChannelActor + DB epoch fencing for per-channel order~~ | Superseded by ADR 031 (2026-12-04) |
 | 006 | Realtime fan-out on core NATS (best effort) + `channel_seq` repair | Amended by ADR 032: in-process fan-out on one node, core NATS once clustered; gap repair also via head seqs in the heartbeat (ADR 035) |
 | 007 | Transactional outbox → NATS JetStream for domain events | Amended by ADR 032: outbox behind an `EventBus` port; JetStream from the first high-volume consumer (search, 12.2) or clustering |
-| 008 | **Apalis** (+ apalis-postgres) for durable jobs behind a `JobQueue` port (Oban model); Underway / graphile_worker fallbacks | Accepted, with a spike in slice 2.7 |
+| 008 | ~~**Apalis** (+ apalis-postgres) for durable jobs behind a `JobQueue` port~~ | Superseded 2026-12-07 (owner decision, slice 2.7): our own small Postgres queue, `modules/jobs` (§7), because Apalis can't enqueue in the caller's transaction |
 | 018 | fastwebsockets for the WebSocket hot path (axum for plain HTTP) | Accepted |
 | 009 | Application-level envelope encryption with DEK per (workspace, author) for crypto-shredding | Accepted; key custody changed by ADR 034 (wrapped DEKs in Postgres) |
 | 010 | Open-source-only stack with a licence register and CI enforcement | Accepted |

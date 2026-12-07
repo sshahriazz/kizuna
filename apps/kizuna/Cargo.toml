@@ -40,6 +40,7 @@ kizuna-module-crypto.workspace = true
 kizuna-module-directory.workspace = true
 kizuna-module-identity.workspace = true
 kizuna-module-infra.workspace = true
+kizuna-module-jobs.workspace = true
 kizuna-module-media.workspace = true
 kizuna-module-audit.workspace = true
 kizuna-module-messaging.workspace = true

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.cron\n             SET next_at = to_timestamp((floor(extract(epoch FROM now())::float8 / $2::float8) + 1) * $2::float8)\n             WHERE name = $1 AND next_at <= now()\n             RETURNING name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.cron",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "73472bbc4e688881273162887e9eac6100b0294cce6235b88d53e63ed2f25332"
+}

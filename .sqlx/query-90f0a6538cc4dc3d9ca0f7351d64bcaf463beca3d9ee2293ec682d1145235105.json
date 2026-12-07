@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH failed AS (\n             UPDATE jobs.jobs SET\n               state = CASE WHEN $5 OR attempt >= max_attempts THEN 'discarded' ELSE 'available' END,\n               run_at = CASE WHEN $5 OR attempt >= max_attempts THEN run_at\n                             ELSE now() + make_interval(secs => $4::float8) END,\n               finished_at = CASE WHEN $5 OR attempt >= max_attempts THEN now() END,\n               last_error = $3, locked_until = NULL, locked_by = NULL\n             WHERE id = $1 AND attempt = $2 AND state = 'running'\n             RETURNING id, attempt, state),\n           logged AS (\n             INSERT INTO jobs.errors (job_id, attempt, error)\n             SELECT id, attempt, $3 FROM failed\n             ON CONFLICT DO NOTHING)\n           SELECT state AS \"state!\" FROM failed",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.jobs",
+            "name": "state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        "Float8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "90f0a6538cc4dc3d9ca0f7351d64bcaf463beca3d9ee2293ec682d1145235105"
+}

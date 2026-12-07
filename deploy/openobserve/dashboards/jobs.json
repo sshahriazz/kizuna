@@ -1,0 +1,314 @@
+{
+  "version": 8,
+  "title": "Kizuna · Jobs",
+  "description": "Durable jobs (slice 2.7, docs/02 §7): queues, jobs by state, outcomes, failures, the heartbeat, duration and lag. Live state and actions: `kizuna jobs ls / show / retry / cancel / discard`. Defined in deploy/openobserve/dashboards/jobs.json and applied by `kizuna doctor --apply-observability`; edits made in the UI are overwritten.",
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "1h",
+    "startTime": 0,
+    "endTime": 0
+  },
+  "defaultRefreshInterval": 30,
+  "tabs": [
+    {
+      "tabId": "default",
+      "name": "Jobs",
+      "panels": [
+        {
+          "id": "pending",
+          "type": "line",
+          "title": "Jobs waiting and running",
+          "description": "Jobs by queue: available (waiting for their time or a free worker) and running. A queue that keeps growing has too few workers or a stuck handler; `kizuna jobs ls --state available`.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (queue, state) (kizuna_jobs_count{state=~\"available|running\"})",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_jobs_count",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{queue} {state}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 1
+          }
+        },
+        {
+          "id": "outcomes",
+          "type": "line",
+          "title": "Attempts by outcome (per 5 min)",
+          "description": "completed; retried (failed, will run again after its backoff); discarded (out of attempts, or failed for good); lost (its node stopped mid-job, put back by the rescue); cancelled.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (outcome) (increase(kizuna_jobs_finished[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_jobs_finished",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{outcome}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 2
+          }
+        },
+        {
+          "id": "heartbeat",
+          "type": "line",
+          "title": "Heartbeat ticks (per 5 min)",
+          "description": "The jobs.heartbeat cron job completes every minute: about 5 per 5 min. Fewer means cron or the default queue's worker is stuck.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(kizuna_jobs_finished{kind=\"jobs.heartbeat\",outcome=\"completed\"}[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_jobs_finished",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "heartbeat"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 3
+          }
+        },
+        {
+          "id": "failures",
+          "type": "line",
+          "title": "Failures by kind (per hour)",
+          "description": "Attempts that failed (retried, discarded) or were lost, by kind. `kizuna jobs ls --state discarded`, then `kizuna jobs show <id>` for each attempt's error.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (kind, outcome) (increase(kizuna_jobs_finished{outcome=~\"retried|discarded|lost\"}[1h]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_jobs_finished",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{kind} {outcome}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 4
+          }
+        },
+        {
+          "id": "duration",
+          "type": "line",
+          "title": "Attempt duration p99 by kind (s)",
+          "description": "How long one attempt runs. Each kind has a timeout; past it the attempt fails.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "histogram_quantile(0.99, sum by (le, kind) (rate(kizuna_jobs_duration_bucket[5m])))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_jobs_duration_bucket",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{kind}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 3,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 5
+          }
+        },
+        {
+          "id": "lag",
+          "type": "line",
+          "title": "Lag p99 by queue (s)",
+          "description": "From a job's due time until a worker claimed it. Up to about a second is normal (other nodes poll each second); more means the queue is busy.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "histogram_quantile(0.99, sum by (le, queue) (rate(kizuna_jobs_lag_bucket[5m])))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_jobs_lag_bucket",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{queue}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 3,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 6
+          }
+        },
+        {
+          "id": "kept",
+          "type": "line",
+          "title": "Finished jobs kept",
+          "description": "Completed and cancelled jobs are kept 7 days, discarded ones 30, then pruned hourly.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (queue, state) (kizuna_jobs_count{state=~\"completed|discarded|cancelled\"})",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_jobs_count",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{queue} {state}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 48,
+            "w": 48,
+            "h": 16,
+            "i": 7
+          }
+        }
+      ]
+    }
+  ]
+}

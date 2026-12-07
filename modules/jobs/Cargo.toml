@@ -1,0 +1,22 @@
+[package]
+name = "kizuna-module-jobs"
+description = "Jobs: durable background work in Postgres (slice 2.7, docs/02 §7): transactional enqueue, retries with backoff, cron, priorities, unique jobs, leases and rescue, pruning; workers run as supervised long-lived tasks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastrand.workspace = true
+kizuna-kernel.workspace = true
+opentelemetry.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

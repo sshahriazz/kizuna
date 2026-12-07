@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.jobs\n         SET state = 'cancelled', finished_at = now(), locked_until = NULL, locked_by = NULL\n         WHERE kind = $1 AND unique_key = $2 AND state IN ('available', 'running')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "37d34fb9d811c6fa09f5d6bc248c71fd0983e572a84bcc3865034702b02a5771"
+}
