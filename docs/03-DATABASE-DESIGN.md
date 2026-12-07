@@ -1132,7 +1132,7 @@ Because no file ever sits at rest in plaintext, crypto-shredding covers files to
 - **Data protection:** the index contains plaintext terms, so it is classified *Restricted*. It runs on an encrypted volume with the OpenSearch security plugin, TLS and a role limited to `kizuna-*`. Erasure runs `delete_by_query` on `author_id`; retention deletes by `created_at` range; `regulated_phi` workspaces can opt out of indexing.
 - **Zero-downtime reindex:** versioned indices behind aliases (`kizuna-messages-v2` built by a durable `reindex` job, then the alias flips). `kizuna search reindex` triggers it.
 - **Dev fallback:** `kizuna serve --dev` can use an embedded Tantivy index behind the same `SearchEngine` port, so search works on a laptop without OpenSearch.
-- **Built in slice 12.2 (2026-12-08; docs/02 §9.48):** `kizuna-messages-v1` behind the alias `kizuna-messages`, fed by the `search` consumer of `EVT_MESSAGING`'s `message_changed` events. Choices made where this section was open, conservatively: the body is indexed but **left out of `_source`** (OpenSearch never returns the text; snippets are made by kizuna from the decrypted message, so `highlight` isn't used); `asciifolding` instead of `icu_folding` (the stock image has no ICU plugin) and the standard tokenizer, no per-language analyzers or `edge_ngram` yet (typos through `fuzziness: AUTO`); no routing on one shard; external versions from the change's channel seq. Not yet: the files, people and channels indexes, the relevance boosts, the watermark and catch-up, the reindex, the security role and erasure.
+- **Built in slice 12.2 (2026-12-08; docs/02 §9.48):** `kizuna-messages-v1` behind the alias `kizuna-messages`, fed by the `search` consumer of `EVT_MESSAGING`'s `message_changed` events. Choices made where this section was open, conservatively: the body is indexed but **left out of `_source`** (OpenSearch never returns the text; snippets are made by kizuna from the decrypted message, so `highlight` isn't used); `asciifolding` instead of `icu_folding` (the stock image has no ICU plugin) and the standard tokenizer, no per-language analyzers or `edge_ngram` yet (typos through `fuzziness: AUTO`); no routing on one shard; external versions from the change's channel seq. Not yet: the files, people and channels indexes, the relevance boosts, the watermark and catch-up, the reindex and the security role. Erasure built in 14.2: an `author_erased` event deletes the person's documents and expunges them from the segments (Architecture §9.53).
 
 ### 5.9 Compliance and the key vault
 
@@ -1203,13 +1203,18 @@ CREATE TABLE compliance.consents (
 );
 
 -- ── Erasure ledger: main Postgres (contains no secrets), mirrored to the kizuna-ledger bucket ──
+-- Built in slice 14.2 (modules/compliance/migrations/0002_erasure.sql): the app may only
+-- SELECT and INSERT; subject_ref is a SHA-256 (32 bytes) of a fixed label and the id;
+-- the copy is erasure-ledger/{id}.json in the files bucket (Architecture §9.53).
 CREATE TABLE compliance.erasure_ledger (        -- append-only; replayed after ANY restore
-  id            uuid   PRIMARY KEY,
+  id            uuid   PRIMARY KEY,             -- the erasure request's id
   key_ids       uuid[] NOT NULL,                -- crypto.data_keys ids destroyed
   reason        text NOT NULL CHECK (reason IN ('user_erasure','workspace_deletion','retention')),
   subject_ref   bytea NOT NULL,                 -- HMAC(principal_id/workspace_id): no PII in the ledger
   executed_at   timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX dsr_one_open_erasure ON compliance.dsr_requests (principal_id)
+  WHERE kind = 'erasure' AND status IN ('grace_period', 'running');    -- one erasure at a time (14.2)
 ```
 
 **Data keys** (ADRs 009, 034). Envelope encryption: the **KEK** lives in OpenBao Transit and never leaves it; each **DEK** (AES-256-GCM, one per (workspace, author) for content) is stored **wrapped by the KEK, in Postgres**, in the small `crypto` schema. A wrapped DEK is useless without Transit, and keys and the data they protect share one backup and one recovery point, so a restore always brings back the keys of the data it restores. Crypto-shredding still completes because backups are kept only 35 days (§11.1).
@@ -1242,7 +1247,7 @@ CREATE INDEX data_keys_by_workspace ON crypto.data_keys (workspace_id) WHERE des
 - **Creation:** the DEK is generated and wrapped (one Transit `encrypt`) before the transaction that first needs it, then inserted in that transaction `ON CONFLICT DO NOTHING RETURNING id` on `data_keys_one_active`. Losing that race means re-reading the winner's row in a new statement (READ COMMITTED) and using it. The owner's *active* key is cached only after it has been read back committed, so a key from a rolled-back transaction is never reused. An active row whose `wrapped_dek` is NULL (destroyed) is an error, never "no key": erasure must also clear `active`.
 - **Reads:** a history page loads the keys it needs in one query, `SELECT id, wrapped_dek, kek_name FROM crypto.data_keys WHERE id = ANY($key_ids) AND destroyed_at IS NULL`, and unwraps the misses with **one Transit batch decrypt** (`batch_input`). A cold page with 50 authors is one Postgres query and one OpenBao round trip, not 50. Unwrapped DEKs stay in the KeyCache (Architecture §11.2), zeroized on eviction, and stay usable while OpenBao is unreachable (ADR 034).
 - **KEK rotation:** Transit gets a new key version; a `rewrap_keys` job rewraps rows in batches (Transit batch `rewrap`) and updates `kek_version`. DEKs and ciphertext do not change.
-- **Erasure:** sets `wrapped_dek = NULL, destroyed_at = now()` for the subject's keys, evicts them from every KeyCache, appends to the erasure ledger, then runs `VACUUM crypto.data_keys` so the old tuple leaves the heap promptly (it remains in WAL and backups until they expire, §11.4). The row stays as a tombstone, so "erased" can be told apart from "missing key" (§10.3).
+- **Erasure:** sets `wrapped_dek = NULL, destroyed_at = now()` for the subject's keys, evicts them from every KeyCache, appends to the erasure ledger, then runs `VACUUM crypto.data_keys` so the old tuple leaves the heap promptly (it remains in WAL and backups until they expire, §11.4). The row stays as a tombstone, so "erased" can be told apart from "missing key" (§10.3). Built in slice 14.2 (`Keys::destroy_person_in`, `Keys::forget`): scopes 1 and 2 of the person, `active` cleared too, in the erasure's transaction with its ledger entry; the node's own cache is evicted (one node: other nodes' caches wait for clustering). The app role can't `VACUUM` a table it doesn't own: the vacuum runs with the ledger replay at `kizuna migrate` (as the schema owner) and otherwise autovacuum takes the tuple.
 - **Grants:** only `kizuna_app` can read `crypto.data_keys`; no reader role can.
 
 ### 5.10 Audit
@@ -1818,6 +1823,8 @@ The `retention_sweep` job (cron, daily, `compliance` queue) works like this:
 3. Therefore **any restore of Postgres must replay the erasure ledger from the `kizuna-ledger` bucket before the system becomes ready** (`/readyz` stays false until the replay is done): it destroys again every key whose erasure the restored database predates. The bucket copy is authoritative because a point-in-time restore can predate recent erasures. The same restore runs `rebuild_spicedb` before ready, because SpiceDB may hold grants the restored database no longer has.
 4. Once the oldest backup is younger than the erasure (about 42 days at most, plus up to 7 days for off-site object copies), no backup holds the key, and the erasure is **complete and certified**. The DSR record is updated and the user is notified.
 5. Plaintext metadata (IDs, timestamps) remains as a pseudonymous "Deleted user" shell, which keeps channel history consistent. The username is replaced, the profile is wiped, and the `external_identities` rows and sessions are deleted.
+
+Built in slice 14.2 (Architecture §9.53): steps 1 and 5 as written; the ledger's copy is `erasure-ledger/{id}.json` in the files bucket (one bucket for now: a separate `kizuna-ledger` bucket with object lock is a follow-up), written after the erasure commits and again by the replay if missing. The replay (step 3) runs in `kizuna migrate`, after the migrations and before any node serves (readiness needs the migrations), from both copies; object storage that can't be read fails it. The search documents go by `delete_by_query` and `_forcemerge?only_expunge_deletes=true` as written, through the indexer's `author_erased` event. Step 4's certification and the notice to the person are not built (their sessions are closed by the erasure; the request is `completed` with its evidence hash).
 
 ---
 

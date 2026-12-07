@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM messaging.scheduled_messages WHERE author_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "84c8620475bfecbdc59b80073c515982f1eb531dff06303a2c30bf067fa3fd36"
+}

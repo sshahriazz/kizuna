@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.principals\n             SET username = $2, status = 'erased', erased_at = coalesce(erased_at, now()),\n                 updated_at = now()\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "79cb94d1c24ef75f5358295e47330a1c13c784f0eb456d3772c1d498f74be265"
+}

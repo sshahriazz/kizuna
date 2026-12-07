@@ -15,6 +15,9 @@
 //!   makes and wraps a new one; [`Keys::settle`] (inside) stores a new key
 //!   with the first row it protects, so both commit or neither does.
 //!   [`Keys::load`] gets many by id with one query and one batch unwrap.
+//! - **Erasure** (14.2): [`Keys::destroy_person_in`] destroys a person's
+//!   keys in the erasure's transaction, keeping each row as a tombstone;
+//!   [`Keys::forget`] drops them from the cache.
 //! - Unwrapped keys stay in a bounded cache, wiped from memory when they
 //!   leave it, and keep working while OpenBao is unreachable. A key that
 //!   isn't cached can't be had then: [`Error::Kek`], never a fallback to
@@ -27,6 +30,7 @@
 //! Queries are checked against the schema at compile time (`sqlx::query!`,
 //! metadata in `.sqlx/`).
 
+mod destroy;
 pub mod kek;
 mod metrics;
 #[cfg(feature = "testing")]

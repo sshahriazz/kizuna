@@ -90,6 +90,23 @@ impl MessageIndex for Memory {
         })
     }
 
+    fn remove_by_author(&self, author: Uuid) -> BoxFuture<'_, Result<(), IndexError>> {
+        Box::pin(async move {
+            let mut docs = self.docs.lock().unwrap();
+            let theirs: Vec<(Uuid, i64)> = docs
+                .values()
+                .filter(|d| d.author == author)
+                .map(|d| (d.message, d.version))
+                .collect();
+            let mut removed = self.removed.lock().unwrap();
+            for (id, version) in theirs {
+                docs.remove(&id);
+                removed.insert(id, version);
+            }
+            Ok(())
+        })
+    }
+
     fn find<'a>(&'a self, f: &'a Find<'a>) -> BoxFuture<'a, Result<Vec<Found>, IndexError>> {
         Box::pin(async move {
             // Leaky: as if every channel had been asked for.

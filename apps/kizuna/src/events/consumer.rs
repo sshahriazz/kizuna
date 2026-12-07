@@ -98,7 +98,10 @@ impl<H: Handler> Consumer<H> {
         self
     }
 
-    /// The durable consumer, made if need be.
+    /// The durable consumer, made if need be, or brought up to date: a
+    /// handler that hears more subjects than before (the indexer's
+    /// `author_erased`, 14.2) changes the existing consumer's filter
+    /// (JetStream's create-or-update keeps its place).
     async fn pull(&mut self) -> Result<PullConsumer, String> {
         if let Some(pull) = &self.pull {
             return Ok(pull.clone());
@@ -120,7 +123,7 @@ impl<H: Handler> Consumer<H> {
             ..pull::Config::default()
         };
         let pull: PullConsumer = stream
-            .get_or_create_consumer(self.handler.name(), config)
+            .create_consumer(config)
             .await
             .map_err(|e| format!("consumer {}: {e}", self.handler.name()))?;
         self.pull = Some(pull.clone());

@@ -8,6 +8,8 @@
 // |------------------------------------|-------------------|--------------|-----------|
 // | compliance.request_data_export     | RequestDataExport | DataRequest  | signed in |
 // | compliance.fetch_data_requests     | FetchDataRequests | DataRequests | signed in |
+// | compliance.request_account_erasure | RequestAccountErasure | DataRequest | signed in |
+// | compliance.cancel_account_erasure  | CancelAccountErasure  | DataRequest | signed in |
 //
 // | Event                              | Payload     | To                         |
 // |------------------------------------|-------------|----------------------------|
@@ -28,6 +30,18 @@
 // files the manifest lists, and files/… (their own uploads). It is kept
 // encrypted and only its owner's signed-in session can download it, as
 // often as they like until download_expires_at_ms; then it is deleted.
+//
+// Account erasure (14.2): request_account_erasure needs the words
+// CONFIRM_WORDS typed (case and spaces around them aside) and answers
+// SCHEDULED with grace_ends_at_ms, GRACE_DAYS away; asking again answers
+// with the one scheduled. Until then cancel_account_erasure undoes it
+// (CANCELLED; idempotent: undoing again answers the same). When the
+// grace period ends the account is erased: the person's data keys are
+// destroyed (what they wrote can't be read again, anywhere), their
+// profile becomes "Deleted user", their uploads, saved items, drafts and
+// sign-in sessions go, they leave the workspaces they don't own, and
+// their messages leave search. Their sessions are closed, so they never
+// hear COMPLETED.
 syntax = "proto3";
 
 package kizuna.compliance.v1;
@@ -79,6 +93,14 @@ message DataRequest {
 message RequestDataExport {}
 
 message FetchDataRequests {}
+
+// Delete my account (14.2): `confirm` must be CONFIRM_WORDS.
+message RequestAccountErasure {
+  string confirm = 1;
+}
+
+// Undo a scheduled account deletion (14.2).
+message CancelAccountErasure {}
 
 // The person's requests, newest first (at most REQUESTS_MAX).
 message DataRequests {

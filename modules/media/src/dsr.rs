@@ -1,11 +1,12 @@
 //! What media keeps about a person, for their data export (slice 14.1):
 //! their uploads' rows (the files themselves, and their names, the app
-//! opens).
+//! opens); and their erasure (14.2): every upload deleted.
 
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::Error;
-use crate::attachments::Attachments;
+use crate::attachments::{Attachments, Sweepable};
 
 /// One table's rows about the person (`$where`, `$1` the person) as a
 /// JSON array: every column but ciphertexts, nonces, hashes and object
@@ -58,5 +59,36 @@ impl Attachments {
         )
         .fetch_all(&self.pool)
         .await?)
+    }
+
+    /// In the caller's transaction (their erasure, 14.2): every file
+    /// `uploader` put up that isn't deleted yet (sent or not, pictures and
+    /// previews too) is `deleted`, no download granted any more; where
+    /// their bytes are, to delete them after the commit (else the sweep
+    /// does).
+    ///
+    /// # Errors
+    /// `Database` when Postgres fails.
+    pub async fn erase_uploads_in(
+        conn: &mut PgConnection,
+        uploader: Uuid,
+    ) -> Result<Vec<Sweepable>, Error> {
+        let rows = sqlx::query!(
+            "UPDATE media.attachments SET state = 'deleted', deleted_at = now()
+             WHERE (uploader_id = $1
+                    OR preview_of IN (SELECT id FROM media.attachments WHERE uploader_id = $1))
+               AND state <> 'deleted'
+             RETURNING id, object_key",
+            uploader,
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Sweepable {
+                id: r.id,
+                object_key: r.object_key,
+            })
+            .collect())
     }
 }

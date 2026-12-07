@@ -99,6 +99,9 @@ pub trait MessageIndex: Send + Sync + 'static {
     fn put<'a>(&'a self, doc: &'a Doc) -> BoxFuture<'a, Result<(), IndexError>>;
     /// Removes message `id` as of `version` (gone already is fine).
     fn remove(&self, id: Uuid, version: i64) -> BoxFuture<'_, Result<(), IndexError>>;
+    /// Removes every message by `author` (their erasure, 14.2), and makes
+    /// the index drop their words from its files too.
+    fn remove_by_author(&self, author: Uuid) -> BoxFuture<'_, Result<(), IndexError>>;
     /// The messages matching `find`, best first.
     fn find<'a>(&'a self, find: &'a Find<'a>) -> BoxFuture<'a, Result<Vec<Found>, IndexError>>;
 }

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO compliance.erasure_ledger (id, key_ids, reason, subject_ref, executed_at)\n             VALUES ($1, $2, $3, $4, to_timestamp($5::int8 / 1000.0))\n             ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad5d29664274686093248777b7775bce51df27cd592c943fe93db490818f951d"
+}

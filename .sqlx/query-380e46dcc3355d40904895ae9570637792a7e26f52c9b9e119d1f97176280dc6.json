@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE compliance.dsr_requests SET status = 'running'\n             WHERE id = $1 AND kind = 'erasure'\n               AND (status = 'running' OR (status = 'grace_period' AND grace_ends_at <= now()))\n             RETURNING principal_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "principal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "380e46dcc3355d40904895ae9570637792a7e26f52c9b9e119d1f97176280dc6"
+}

@@ -11,7 +11,7 @@ mod generated {
 
 use std::time::Duration;
 
-pub use generated::{DataClass, EventEnvelope, MessageChange, MessageChanged};
+pub use generated::{AuthorErased, DataClass, EventEnvelope, MessageChange, MessageChanged};
 pub use prost::Message;
 
 /// Messaging subjects carry a partition token (`p0` … `p63`), so a
@@ -46,6 +46,10 @@ pub fn messaging_subject(channel: &[u8], name: &str) -> String {
 /// Messaging's one event name (12.2): a message posted or changed
 /// ([`MessageChanged`]); the envelope's `type` is `messaging.` and this.
 pub const MESSAGE_CHANGED: &str = "message_changed";
+
+/// Messaging's event of an erased person (14.2, [`AuthorErased`]): their
+/// messages leave search. Its subject is partitioned by the person's id.
+pub const AUTHOR_ERASED: &str = "author_erased";
 
 /// Where a consumer's poison events go: `dlq.{consumer}.{subject}`.
 #[must_use]

@@ -17,6 +17,8 @@ use crate::verifier::Verified;
 
 #[path = "store_dsr.rs"]
 mod dsr;
+#[path = "store_erase.rs"]
+pub mod erase;
 #[path = "store_find.rs"]
 mod find;
 #[path = "store_prefs.rs"]
@@ -27,6 +29,7 @@ mod profiles;
 mod search;
 #[path = "store_status.rs"]
 pub mod status;
+pub use erase::{DELETED_NAME, Erased, erased_username};
 pub use find::{Found, Ranks};
 
 /// A session lasts this long after it was last used…

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crypto.data_keys\n             SET wrapped_dek = NULL, destroyed_at = now(), active = false\n             WHERE principal_id = $1 AND scope IN (1, 2) AND destroyed_at IS NULL\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "crypto.data_keys",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4d4a6610a99d0ebe4f6df2acc24a082633466c91753bbf8a9f63b414e5435364"
+}

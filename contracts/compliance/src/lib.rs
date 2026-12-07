@@ -1,4 +1,5 @@
-//! Contract for data-subject requests (slice 14.1; docs/02 §9.52): the
+//! Contract for data-subject requests (slices 14.1–14.2; docs/02 §9.52,
+//! §9.53): the
 //! protobuf payloads of the compliance commands, the export's download
 //! endpoint and the limits, from
 //! `proto/kizuna/compliance/v1/compliance.proto` (the op tables are
@@ -11,8 +12,8 @@ mod generated {
 }
 
 pub use generated::{
-    DataRequest, DataRequestKind, DataRequestStatus, DataRequests, FetchDataRequests,
-    RequestDataExport,
+    CancelAccountErasure, DataRequest, DataRequestKind, DataRequestStatus, DataRequests,
+    FetchDataRequests, RequestAccountErasure, RequestDataExport,
 };
 pub use prost::Message;
 
@@ -21,6 +22,12 @@ pub use prost::Message;
 pub const REQUEST_DATA_EXPORT: &str = "compliance.request_data_export";
 /// `Command.type`: [`FetchDataRequests`] → [`DataRequests`].
 pub const FETCH_DATA_REQUESTS: &str = "compliance.fetch_data_requests";
+/// `Command.type` (14.2): [`RequestAccountErasure`] → [`DataRequest`]
+/// (`SCHEDULED`; idempotent: the one scheduled, if any).
+pub const REQUEST_ACCOUNT_ERASURE: &str = "compliance.request_account_erasure";
+/// `Command.type` (14.2): [`CancelAccountErasure`] → [`DataRequest`]
+/// (`CANCELLED`; idempotent).
+pub const CANCEL_ACCOUNT_ERASURE: &str = "compliance.cancel_account_erasure";
 /// Event: [`DataRequest`], to the person's sessions, when one changes
 /// (an export ready or failed).
 pub const DATA_REQUEST_UPDATED: &str = "compliance.data_request_updated";
@@ -41,6 +48,29 @@ pub const EXPORT_DAYS: i64 = 7;
 pub const DUE_DAYS: i64 = 30;
 /// The most requests [`DataRequests`] lists (newest first).
 pub const REQUESTS_MAX: u32 = 20;
+
+/// What the person types to confirm deleting their account (compared
+/// without case or surrounding spaces).
+pub const CONFIRM_WORDS: &str = "delete my account";
+/// Days between asking to delete the account and its erasure, in which
+/// it can be undone.
+pub const GRACE_DAYS: i64 = 30;
+
+/// Whether `typed` confirms an erasure.
+#[must_use]
+pub fn confirms(typed: &str) -> bool {
+    typed.trim().eq_ignore_ascii_case(CONFIRM_WORDS)
+}
+
+/// The confirmation wasn't typed.
+pub const CONFIRM_FIRST: &str = "Type \u{201c}delete my account\u{201d} to confirm.";
+/// No deletion is scheduled to undo.
+pub const NOTHING_TO_UNDO: &str = "There's no account deletion to undo.";
+/// The grace period is over: it can't be undone now.
+pub const TOO_LATE_TO_UNDO: &str = "Your account is already being deleted.";
+/// The erasure can't be scheduled or undone now (a module is down).
+pub const CANT_ERASE_NOW: &str =
+    "Your account deletion can't be changed right now. Try again in a few minutes.";
 
 /// The export can't be asked for or prepared now (a module or storage is
 /// down).
@@ -70,5 +100,19 @@ mod tests {
         let back = DataRequests::decode(all.encode_to_vec().as_slice()).unwrap();
         assert_eq!(back.requests, vec![r]);
         assert!(EXPORT_PATH.contains("{id}"));
+    }
+
+    #[test]
+    fn only_the_words_confirm_an_erasure() {
+        assert!(confirms("delete my account"));
+        assert!(confirms("  Delete My Account "));
+        assert!(!confirms("delete my acount"));
+        assert!(!confirms(""));
+        assert!(CONFIRM_FIRST.contains(CONFIRM_WORDS));
+        let asked = RequestAccountErasure {
+            confirm: CONFIRM_WORDS.into(),
+        };
+        let back = RequestAccountErasure::decode(asked.encode_to_vec().as_slice()).unwrap();
+        assert_eq!(back, asked);
     }
 }

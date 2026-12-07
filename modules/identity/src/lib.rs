@@ -36,8 +36,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub use directory::{
-    AccountDirectory, EmailsFuture, EventQuery, FakeDirectory, IdpEvent, ServiceKey,
-    ZitadelDirectory,
+    AccountDirectory, AccountGone, DeleteFuture, EmailsFuture, EventQuery, FakeDirectory, IdpEvent,
+    ServiceKey, ZitadelDirectory,
 };
 pub use places::{FakePlaces, PlaceFinder};
 pub use store::{Ended, Found, NewSession, Ranks, Resolved, RevokeTarget, SessionEnd, Store};

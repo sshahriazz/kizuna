@@ -13,6 +13,8 @@
 //!   thread's id beside it (docs/03 §5.8).
 //! - **What a message has:** `file` (any attachment), `image` (an image
 //!   attachment), `link` (link cards, or a link in its words), `pin`.
+//! - **An erased person** (14.2): their `author_erased` event removes
+//!   every document they wrote ([`MessageIndex::remove_by_author`]).
 //! - **Down is not poison:** the index, Postgres or OpenBao failing pauses
 //!   the consumer and the event waits ([`Failure::Unavailable`]); only a
 //!   malformed event or a refused document is retried toward the DLQ.
@@ -20,7 +22,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use kizuna_contract_events::{self as events, EventEnvelope, Message as _, MessageChanged};
+use kizuna_contract_events::{
+    self as events, AuthorErased, EventEnvelope, Message as _, MessageChanged,
+};
 use kizuna_contract_messaging::{self as contract, search::Has};
 use uuid::Uuid;
 
@@ -140,9 +144,19 @@ impl Indexer {
     }
 }
 
+fn bad(e: &dyn std::fmt::Display) -> Failure {
+    Failure::Failed(format!("malformed event: {e}"))
+}
+
+/// The person an `author_erased` event names.
+fn erased(payload: &[u8]) -> Result<Uuid, Failure> {
+    let envelope = EventEnvelope::decode(payload).map_err(|e| bad(&e))?;
+    let erased = AuthorErased::decode(envelope.payload.as_slice()).map_err(|e| bad(&e))?;
+    Uuid::from_slice(&erased.principal_id).map_err(|e| bad(&e))
+}
+
 /// The message an event names, and its change's seq.
 fn named(payload: &[u8]) -> Result<((Uuid, Uuid), i64), Failure> {
-    let bad = |e: &dyn std::fmt::Display| Failure::Failed(format!("malformed event: {e}"));
     let envelope = EventEnvelope::decode(payload).map_err(|e| bad(&e))?;
     let changed = MessageChanged::decode(envelope.payload.as_slice()).map_err(|e| bad(&e))?;
     let channel = Uuid::from_slice(&changed.channel_id).map_err(|e| bad(&e))?;
@@ -160,13 +174,23 @@ impl Handler for Indexer {
     }
 
     fn subjects(&self) -> Vec<String> {
-        vec![format!("evt.messaging.*.{}", events::MESSAGE_CHANGED)]
+        vec![
+            format!("evt.messaging.*.{}", events::MESSAGE_CHANGED),
+            format!("evt.messaging.*.{}", events::AUTHOR_ERASED),
+        ]
     }
 
     async fn handle(&self, event: &Delivered) -> Result<(), Failure> {
         if !self.ready.load(Ordering::Acquire) {
             self.index.ensure().await.map_err(failure)?;
             self.ready.store(true, Ordering::Release);
+        }
+        if event
+            .subject
+            .ends_with(&format!(".{}", events::AUTHOR_ERASED))
+        {
+            let author = erased(&event.payload)?;
+            return self.index.remove_by_author(author).await.map_err(failure);
         }
         let (at, version) = named(&event.payload)?;
         self.workspaces

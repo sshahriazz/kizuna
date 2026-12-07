@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n                 SELECT avatar_asset_id FROM identity.profiles WHERE principal_id = $1 FOR UPDATE\n               )\n               UPDATE identity.profiles\n               SET display_name = $2, avatar_asset_id = NULL, pronouns = NULL, title = NULL,\n                   timezone = NULL, key_id = NULL, bio_ct = NULL, bio_nonce = NULL,\n                   status_emoji = NULL, status_text_ct = NULL, status_text_nonce = NULL,\n                   status_key_id = NULL, status_expires_at = NULL, updated_at = now()\n               WHERE principal_id = $1\n               RETURNING (SELECT avatar_asset_id FROM old) AS avatar",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "avatar",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5564c8ece7c99c80825ad0f78139dc5a34ecd3c57d40ac06026fd83f4321f710"
+}

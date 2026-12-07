@@ -84,6 +84,12 @@ pub fn doc_json(doc: &Doc) -> Value {
     })
 }
 
+/// The query for every document by `author` (their erasure).
+#[must_use]
+pub fn author_query_json(author: Uuid) -> Value {
+    json!({ "query": { "term": { "author_id": author.to_string() } } })
+}
+
 fn ids(list: &[Uuid]) -> Vec<String> {
     list.iter().map(Uuid::to_string).collect()
 }
@@ -315,6 +321,46 @@ impl OpenSearch {
         }
     }
 
+    /// Deletes `author`'s documents, then asks for the segments holding
+    /// deleted documents to be merged away (in the background), so their
+    /// words leave the index's files, not just its results (docs/03
+    /// §11.4). A document changed meanwhile is a conflict: asked again.
+    async fn remove_by_author_now(&self, author: Uuid) -> Result<(), IndexError> {
+        let path = format!(
+            "{}/_delete_by_query?conflicts=proceed{}",
+            self.alias,
+            self.refresh_param()
+        );
+        let (status, body) = Self::send(
+            self.request(reqwest::Method::POST, &path)
+                .json(&author_query_json(author)),
+        )
+        .await?;
+        if status == StatusCode::NOT_FOUND {
+            return Ok(());
+        }
+        if !status.is_success() {
+            return Err(Self::refused(status, &body));
+        }
+        if body["version_conflicts"].as_u64().unwrap_or(0) > 0
+            || body["failures"].as_array().is_some_and(|f| !f.is_empty())
+        {
+            return Err(IndexError::Unavailable(
+                "some of their documents changed while deleting".into(),
+            ));
+        }
+        let path = format!(
+            "{}/_forcemerge?only_expunge_deletes=true&wait_for_completion=false",
+            self.alias
+        );
+        let (status, body) = Self::send(self.request(reqwest::Method::POST, &path)).await?;
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(Self::refused(status, &body))
+        }
+    }
+
     async fn find_now(&self, find: &Find<'_>) -> Result<Vec<Found>, IndexError> {
         if find.channels.is_empty() || find.size == 0 {
             return Ok(Vec::new());
@@ -342,6 +388,9 @@ impl MessageIndex for OpenSearch {
     }
     fn remove(&self, id: Uuid, version: i64) -> BoxFuture<'_, Result<(), IndexError>> {
         Box::pin(self.remove_now(id, version))
+    }
+    fn remove_by_author(&self, author: Uuid) -> BoxFuture<'_, Result<(), IndexError>> {
+        Box::pin(self.remove_by_author_now(author))
     }
     fn find<'a>(&'a self, find: &'a Find<'a>) -> BoxFuture<'a, Result<Vec<Found>, IndexError>> {
         Box::pin(self.find_now(find))

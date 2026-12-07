@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crypto.data_keys\n             SET wrapped_dek = NULL, destroyed_at = now(), active = false\n             WHERE id = ANY($1) AND destroyed_at IS NULL\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "crypto.data_keys",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "12aec460b8256e6bf26aba4796220f446d0f1aac460ba3c092c09f02a5930793"
+}

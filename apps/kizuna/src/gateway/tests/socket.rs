@@ -25,6 +25,7 @@ mod permissions;
 mod pins;
 mod preferences;
 mod presence;
+mod privacy;
 mod profiles;
 mod rail;
 mod reactions;

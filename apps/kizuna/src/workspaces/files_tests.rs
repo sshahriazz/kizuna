@@ -29,6 +29,8 @@ pub(in crate::workspaces) struct Team {
     pub bo: Uuid,
     pub workspace: Vec<u8>,
     pub general: Vec<u8>,
+    /// The KEK its keys are wrapped with (a fresh `Keys` reads them).
+    pub kek: Arc<dyn Kek>,
 }
 
 /// `who` signed in once: a person with a profile.
@@ -60,7 +62,7 @@ impl Team {
         let w = service(&world, &access)
             .with_keys(Some(Keys::new(
                 world.pool.clone(),
-                kek,
+                kek.clone(),
                 KeyCacheConfig::default(),
             )))
             .with_files(Some(Files::new(
@@ -81,6 +83,7 @@ impl Team {
             bo,
             workspace: made.id.clone(),
             general,
+            kek,
         })
     }
 

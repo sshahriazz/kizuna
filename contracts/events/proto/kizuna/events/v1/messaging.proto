@@ -18,6 +18,13 @@ enum MessageChange {
   MESSAGE_CHANGE_LINK_CARDS = 6;
 }
 
+// A person was erased (14.2): every message they wrote is unreadable
+// now and leaves search. Published on `evt.messaging.p{n}.author_erased`,
+// partitioned by the person's id.
+message AuthorErased {
+  bytes principal_id = 1;
+}
+
 // A message was posted or changed.
 message MessageChanged {
   // The channel it is in (a thread's own id for a thread message).

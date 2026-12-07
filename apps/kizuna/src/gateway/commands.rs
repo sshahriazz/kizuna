@@ -198,6 +198,12 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::discover::SET_DISCOVER_HIDDEN => "ws.directory.set_discover_hidden",
         kizuna_contract_compliance::REQUEST_DATA_EXPORT => "ws.compliance.request_data_export",
         kizuna_contract_compliance::FETCH_DATA_REQUESTS => "ws.compliance.fetch_data_requests",
+        kizuna_contract_compliance::REQUEST_ACCOUNT_ERASURE => {
+            "ws.compliance.request_account_erasure"
+        }
+        kizuna_contract_compliance::CANCEL_ACCOUNT_ERASURE => {
+            "ws.compliance.cancel_account_erasure"
+        }
         messaging::held::FETCH_HELD_MESSAGES => "ws.messaging.fetch_held_messages",
         messaging::held::REVIEW_HELD_MESSAGE => "ws.messaging.review_held_message",
         readstate::MARK_READ => "ws.readstate.mark_read",
@@ -378,6 +384,12 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_compliance::FETCH_DATA_REQUESTS => {
             compliance::fetch_data_requests(command, commands).await
+        }
+        kizuna_contract_compliance::REQUEST_ACCOUNT_ERASURE => {
+            compliance::request_account_erasure(command, commands).await
+        }
+        kizuna_contract_compliance::CANCEL_ACCOUNT_ERASURE => {
+            compliance::cancel_account_erasure(command, commands).await
         }
         messaging::held::FETCH_HELD_MESSAGES => {
             moderation::fetch_held_messages(command, commands).await

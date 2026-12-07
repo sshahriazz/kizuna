@@ -18,6 +18,9 @@
 //! own (one at a time per node: it reads a person's whole history and
 //! files), and the hourly sweep of expired archives. Both tell the person's
 //! sessions here (`compliance.data_request_updated`).
+//!
+//! Slice 14.2 adds the account erasure: one job per request, queued to run
+//! when its grace period ends ([`crate::workspaces::Workspaces::run_erasure`]).
 
 use std::sync::Arc;
 
@@ -31,9 +34,10 @@ use crate::gateway::channels::{self, Here};
 use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
 use crate::workspaces::{
-    DATA_EXPORT, DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, EXPORTS_SWEEP, EXPORTS_SWEEP_CRON,
-    LINK_CARDS, REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON,
-    Workspaces, digest_job_of, export_job_of, job_id_of, link_cards_job_of,
+    DATA_EXPORT, DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, ERASE_ACCOUNT, EXPORTS_SWEEP,
+    EXPORTS_SWEEP_CRON, LINK_CARDS, REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED,
+    SWEEP_SCHEDULED_CRON, Workspaces, digest_job_of, erase_job_of, export_job_of, job_id_of,
+    link_cards_job_of,
 };
 
 /// Scheduled messages, reminders, sweeps, digests, the heartbeat: short,
@@ -226,6 +230,23 @@ impl Live {
         }
     }
 
+    /// `compliance.erase_account`: carries out one person's erasure once
+    /// its grace period is over (their sessions close as it commits).
+    async fn erase_account(self, job: Job) -> Result<(), Failure> {
+        let Some(id) = erase_job_of(&job.args) else {
+            return Err(Failure::discard("arguments aren't an erasure's"));
+        };
+        let last = job.attempt >= job.max_attempts;
+        match self.workspaces.run_erasure(id, last).await {
+            Ok(_) => Ok(()),
+            Err(e) if last => {
+                tracing::error!(request = %id, error = %e, "an account erasure gave up: retry its job");
+                Err(Failure::retry(e))
+            }
+            Err(e) => Err(Failure::retry(e)),
+        }
+    }
+
     /// `compliance.exports_sweep`: deletes expired archives and tells
     /// their owners' sessions.
     async fn exports_sweep(self, _job: Job) -> Result<(), Failure> {
@@ -247,7 +268,7 @@ pub fn handlers(live: &Live) -> Handlers {
     let (reminding, sending, sweeping, carding) =
         (live.clone(), live.clone(), live.clone(), live.clone());
     let (finding, digesting) = (live.clone(), live.clone());
-    let (exporting, expiring) = (live.clone(), live.clone());
+    let (exporting, expiring, erasing) = (live.clone(), live.clone(), live.clone());
     Handlers::new()
         .on(HEARTBEAT, kizuna_module_jobs::heartbeat)
         .on(REMINDER, move |job| reminding.clone().remind(job))
@@ -260,6 +281,7 @@ pub fn handlers(live: &Live) -> Handlers {
         .on(EXPORTS_SWEEP, move |job| {
             expiring.clone().exports_sweep(job)
         })
+        .on(ERASE_ACCOUNT, move |job| erasing.clone().erase_account(job))
 }
 
 /// Starts a worker per queue and the upkeep, supervised.
@@ -286,7 +308,7 @@ mod tests {
     use super::*;
 
     /// The kinds [`handlers`] runs.
-    const KINDS: [kizuna_module_jobs::Kind; 9] = [
+    const KINDS: [kizuna_module_jobs::Kind; 10] = [
         HEARTBEAT,
         REMINDER,
         SEND_SCHEDULED,
@@ -296,6 +318,7 @@ mod tests {
         EMAIL_DIGEST,
         DATA_EXPORT,
         EXPORTS_SWEEP,
+        ERASE_ACCOUNT,
     ];
 
     #[test]

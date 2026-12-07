@@ -51,6 +51,7 @@ pub mod deltas;
 pub mod drafts;
 mod dsr;
 pub mod edits;
+mod erase;
 pub mod events;
 pub mod history;
 pub mod link_cards;

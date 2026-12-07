@@ -118,6 +118,40 @@ impl Blobs {
             Err(e) => Err(e.into()),
         }
     }
+
+    /// Stores a small object `key` (a record, not a file) in one request.
+    ///
+    /// # Errors
+    /// The store failed.
+    pub async fn put_small(&self, key: &str, bytes: Bytes) -> Result<(), StorageError> {
+        self.store.put(&Path::from(key), bytes.into()).await?;
+        Ok(())
+    }
+
+    /// The whole of a small object `key`.
+    ///
+    /// # Errors
+    /// It isn't there, or the store failed.
+    pub async fn get_small(&self, key: &str) -> Result<Bytes, StorageError> {
+        Ok(self.store.get(&Path::from(key)).await?.bytes().await?)
+    }
+
+    /// The keys of every object under `prefix` (a folder: `prefix/…`).
+    ///
+    /// # Errors
+    /// The store failed.
+    pub async fn list(&self, prefix: &str) -> Result<Vec<String>, StorageError> {
+        let found: Vec<_> = self
+            .store
+            .list(Some(&Path::from(prefix)))
+            .map(|r| r.map(|meta| meta.location.to_string()))
+            .collect()
+            .await;
+        found
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(StorageError::from)
+    }
 }
 
 enum Inner {
@@ -212,6 +246,28 @@ mod tests {
         round_trip(0).await;
         round_trip(1234).await;
         round_trip(PART * 2 + 17).await;
+    }
+
+    #[tokio::test]
+    async fn small_records_are_listed_by_folder() {
+        let blobs = Blobs::in_memory();
+        blobs
+            .put_small("ledger/a.json", Bytes::from_static(b"{}"))
+            .await
+            .unwrap();
+        blobs
+            .put_small("ledger/b.json", Bytes::from_static(b"[]"))
+            .await
+            .unwrap();
+        blobs
+            .put_small("files/c", Bytes::from_static(b"x"))
+            .await
+            .unwrap();
+        let mut listed = blobs.list("ledger").await.unwrap();
+        listed.sort();
+        assert_eq!(listed, ["ledger/a.json", "ledger/b.json"]);
+        assert_eq!(&blobs.get_small("ledger/b.json").await.unwrap()[..], b"[]");
+        assert!(blobs.list("nothing").await.unwrap().is_empty());
     }
 
     #[tokio::test]

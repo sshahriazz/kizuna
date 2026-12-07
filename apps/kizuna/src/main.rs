@@ -475,6 +475,7 @@ fn migrate_main(arg: &ConfigArg) -> Result<()> {
     let result = runtime().and_then(|rt| {
         rt.block_on(async {
             database::migrate(&config.postgres).await?;
+            database::replay_erasures(&config).await?;
             authz::load_schema(&config.spicedb).await
         })
     });

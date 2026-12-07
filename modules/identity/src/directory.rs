@@ -22,10 +22,13 @@ use base64::Engine as _;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 
+#[path = "directory_delete.rs"]
+mod delete;
 #[path = "directory_emails.rs"]
 mod emails;
 #[path = "directory_events.rs"]
 mod events;
+pub use delete::{AccountGone, DeleteFuture};
 pub use emails::EmailsFuture;
 pub use events::{EventQuery, EventsFuture, IdpEvent};
 
@@ -58,6 +61,10 @@ pub trait AccountDirectory: Send + Sync + 'static {
     /// The verified email address of each of `subjects` that has one
     /// (slice 13.4). `Err`: not known now.
     fn emails<'a>(&'a self, subjects: &'a [String]) -> EmailsFuture<'a>;
+
+    /// Deletes `subject`'s account (slice 14.2, the end of their
+    /// erasure). `Err`: not known now; try again later.
+    fn delete_account<'a>(&'a self, subject: &'a str) -> DeleteFuture<'a>;
 }
 
 /// The service user's key file as ZITADEL issues it (JSON, sometimes
@@ -415,6 +422,10 @@ impl AccountDirectory for ZitadelDirectory {
     fn emails<'a>(&'a self, subjects: &'a [String]) -> EmailsFuture<'a> {
         Box::pin(self.addresses(subjects))
     }
+
+    fn delete_account<'a>(&'a self, subject: &'a str) -> DeleteFuture<'a> {
+        Box::pin(self.delete_user(subject))
+    }
 }
 
 #[derive(Deserialize)]
@@ -452,6 +463,7 @@ pub struct FakeDirectory {
     asked: Mutex<Vec<String>>,
     events: events::FakeEvents,
     emails: emails::FakeEmails,
+    deletions: delete::FakeDeletions,
 }
 
 impl FakeDirectory {
@@ -529,6 +541,10 @@ impl AccountDirectory for FakeDirectory {
 
     fn emails<'a>(&'a self, subjects: &'a [String]) -> EmailsFuture<'a> {
         Box::pin(async move { self.read_emails(subjects) })
+    }
+
+    fn delete_account<'a>(&'a self, subject: &'a str) -> DeleteFuture<'a> {
+        Box::pin(async move { self.delete_one(subject) })
     }
 }
 

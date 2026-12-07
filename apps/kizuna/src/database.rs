@@ -149,3 +149,37 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
     pool.close().await;
     Ok(())
 }
+
+/// `kizuna migrate`, after the schemas: replays the erasure ledger (slice
+/// 14.2; docs/03 §11.4) as the migrator, from Postgres and its copy in the
+/// files bucket, so a restored database never serves a key an erasure
+/// destroyed. The bucket must be readable: otherwise this fails.
+///
+/// # Errors
+/// No migrator login, Postgres or object storage failed.
+pub async fn replay_erasures(config: &kizuna_config::Config) -> Result<()> {
+    let Some(login) = &config.postgres.migrator else {
+        bail!("[postgres] migrator_user is not set: migrations run as the schema owner");
+    };
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect_with(migrator_options(&config.postgres, login)?)
+        .await
+        .context("connecting to replay the erasure ledger")?;
+    let blobs =
+        kizuna_module_media::Blobs::new(std::sync::Arc::new(crate::probes::s3_store(&config.s3)?));
+    let replayed = crate::workspaces::replay_erasures(&pool, Some(&blobs))
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))
+        .context("replaying the erasure ledger")?;
+    tracing::info!(
+        entries = replayed.entries,
+        destroyed = replayed.destroyed,
+        restored = replayed.restored,
+        copied = replayed.copied,
+        "erasure ledger replayed"
+    );
+    pool.close().await;
+    Ok(())
+}

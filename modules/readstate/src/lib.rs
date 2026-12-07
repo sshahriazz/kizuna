@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 pub mod digests;
 mod dsr;
+mod erase;
 pub mod levels;
 pub mod notifications;
 pub mod prefs;

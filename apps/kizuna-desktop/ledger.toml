@@ -1218,7 +1218,7 @@ sends = ["compliance.request_account_erasure", "compliance.cancel_account_erasur
 queries = []
 endpoints = []
 status = "mock"
-notes = "Type 'delete my account'; scheduled in 30 days with Undo; 'Workspaces you own need a new owner first' (not enforced)."
+notes = "Type 'delete my account'; scheduled in 30 days with Undo; 'Workspaces you own need a new owner first' (not enforced). Server built 14.2 (2026-12-08): request_account_erasure {confirm} answers SCHEDULED with grace_ends_at_ms (30 days; asking again: the same one; wrong words: Invalid); cancel_account_erasure answers CANCELLED (again: the same; nothing scheduled: NotFound); the other sessions hear data_request_updated; at the end of the grace period the account is erased and every session closed."
 
 [[item]]
 key = "Privacy › consents"

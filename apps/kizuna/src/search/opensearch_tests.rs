@@ -8,7 +8,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::super::{Doc, Find, MessageIndex as _};
-use super::{OpenSearch, doc_json, found, mapping, query_json};
+use super::{OpenSearch, author_query_json, doc_json, found, mapping, query_json};
 
 fn doc(channel: Uuid, body: &str, version: i64) -> Doc {
     Doc {
@@ -106,6 +106,19 @@ fn hits_are_read_back_by_id() {
     assert_eq!((hits[0].stored_in(), hits[1].stored_in()), (t, c));
 }
 
+#[test]
+fn an_erased_author_is_found_by_their_id() {
+    let author = Uuid::now_v7();
+    assert_eq!(
+        author_query_json(author),
+        json!({ "query": { "term": { "author_id": author.to_string() } } })
+    );
+    // The field it asks is the one documents carry.
+    let mut d = doc(Uuid::nil(), "hi", 1);
+    d.author = author;
+    assert_eq!(doc_json(&d)["author_id"], author.to_string());
+}
+
 fn live() -> Option<OpenSearch> {
     let Ok(url) = std::env::var("KIZUNA_TEST_OPENSEARCH_URL") else {
         eprintln!("KIZUNA_TEST_OPENSEARCH_URL not set: skipping");
@@ -174,6 +187,24 @@ async fn round_trip_on_a_real_opensearch() {
     index.remove(a.message, 6).await.unwrap();
     index.remove(a.message, 6).await.unwrap();
     assert!(find(&search::parse("deploy").unwrap()).await.is_empty());
+
+    // An erased author's messages all go; someone else's stay.
+    let erased = Uuid::now_v7();
+    let mut theirs = doc(seen, "quarterly numbers attached", 1);
+    theirs.author = erased;
+    let mut also = doc(seen, "quarterly plan", 2);
+    also.author = erased;
+    let other = doc(seen, "quarterly review", 1);
+    for d in [&theirs, &also, &other] {
+        index.put(d).await.unwrap();
+    }
+    index.remove_by_author(erased).await.unwrap();
+    index.remove_by_author(erased).await.unwrap();
+    let left = find(&search::parse("quarterly").unwrap()).await;
+    assert_eq!(
+        left.iter().map(|f| f.message).collect::<Vec<_>>(),
+        [other.message]
+    );
     let _ = index
         .request(reqwest::Method::DELETE, &format!("{}-v1", index.alias))
         .send()

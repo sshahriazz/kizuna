@@ -1,0 +1,69 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, key_ids, reason, subject_ref,\n                 (extract(epoch FROM executed_at) * 1000)::bigint AS \"executed_at_ms!\"\n               FROM compliance.erasure_ledger ORDER BY executed_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "compliance.erasure_ledger",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "compliance.erasure_ledger",
+            "name": "key_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "compliance.erasure_ledger",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_ref",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "compliance.erasure_ledger",
+            "name": "subject_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "executed_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "4bb6aec936f83481cb6e3d80c3560a58555557654ee0339247dfdd91c373cd22"
+}

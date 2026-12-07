@@ -83,6 +83,8 @@ pub(super) fn described(r: &Request) -> DataRequest {
         RequestKind::Other => DataRequestKind::Unspecified,
     };
     let status = match (r.kind, r.status) {
+        // An erasure under way is still the one scheduled, to its owner.
+        (RequestKind::Erasure, Status::Received | Status::Running) => DataRequestStatus::Scheduled,
         (_, Status::Received | Status::Running) => DataRequestStatus::Preparing,
         (RequestKind::Export, Status::Completed) => DataRequestStatus::Ready,
         (_, Status::Completed) => DataRequestStatus::Completed,
@@ -129,7 +131,7 @@ impl std::fmt::Debug for ExportDownload {
 }
 
 impl Workspaces {
-    async fn record_own(&self, principal: Uuid, action: &str, request: Uuid) {
+    pub(super) async fn record_own(&self, principal: Uuid, action: &str, request: Uuid) {
         let details = serde_json::json!({ "request": request.to_string() }).to_string();
         let event = kizuna_module_audit::NewEvent::own(principal, action, &details);
         if let Err(e) = self.audit.record_now(&event).await {

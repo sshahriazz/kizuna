@@ -55,6 +55,14 @@ pub const SESSION_ENDED: &str = "auth.session_ended";
 pub const EXPORT_REQUESTED: &str = "privacy.export_requested";
 /// They downloaded their data export (detail: the request).
 pub const EXPORT_DOWNLOADED: &str = "privacy.export_downloaded";
+/// They asked to delete their account (slice 14.2; detail: the request,
+/// and when it runs).
+pub const ERASURE_REQUESTED: &str = "privacy.erasure_requested";
+/// They undid it in the grace period (detail: the request).
+pub const ERASURE_CANCELLED: &str = "privacy.erasure_cancelled";
+/// Their account was erased (detail: the request and what was done; kept
+/// with the audit log's retention as the erasure's evidence).
+pub const ACCOUNT_ERASED: &str = "privacy.account_erased";
 
 /// An operator ran a durable job again (`kizuna jobs retry`, slice 2.7).
 pub const JOB_RETRIED: &str = "ops.job_retried";
@@ -79,7 +87,7 @@ pub const OPS_ACTIONS: [&str; 4] = [
 /// Every action a person's security activity shows, and the kind it shows
 /// as. With [`OPS_ACTIONS`] the list is closed: an action in neither is
 /// never written.
-pub const ACTIONS: [(&str, SecurityKind); 11] = [
+pub const ACTIONS: [(&str, SecurityKind); 14] = [
     (SIGNED_IN, SecurityKind::SignIn),
     (SIGNED_IN_NEW_DEVICE, SecurityKind::NewDevice),
     (SIGN_IN_FAILED, SecurityKind::FailedSignIn),
@@ -91,6 +99,9 @@ pub const ACTIONS: [(&str, SecurityKind); 11] = [
     (SESSION_ENDED, SecurityKind::EndedSession),
     (EXPORT_REQUESTED, SecurityKind::DataRequest),
     (EXPORT_DOWNLOADED, SecurityKind::DataRequest),
+    (ERASURE_REQUESTED, SecurityKind::DataRequest),
+    (ERASURE_CANCELLED, SecurityKind::DataRequest),
+    (ACCOUNT_ERASED, SecurityKind::DataRequest),
 ];
 
 /// A workspace's log without view_audit_log there (or not a member).

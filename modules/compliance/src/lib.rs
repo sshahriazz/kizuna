@@ -16,6 +16,10 @@
 //!   what it holds. [`Compliance::download`] finds it for its owner only,
 //!   while it hasn't expired.
 //!
+//! Slice 14.2 adds account erasure ([`erasure`]: asked for, a grace period
+//! in which it can be undone, then carried out by the app) and the erasure
+//! ledger ([`ledger`]).
+//!
 //! Who may ask is the app's to check; modules never call each other.
 //! Queries are checked against the schema at compile time
 //! (`sqlx::query!`, metadata in `.sqlx/`).
@@ -147,6 +151,11 @@ macro_rules! request_of {
         }
     }};
 }
+
+mod erasure;
+pub mod ledger;
+
+pub use ledger::{LedgerEntry, USER_ERASURE};
 
 /// The compliance module. Cheap to clone.
 #[derive(Clone)]
