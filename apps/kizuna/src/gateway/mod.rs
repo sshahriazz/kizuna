@@ -35,6 +35,7 @@
 
 pub mod channels;
 pub mod commands;
+pub mod joins;
 pub mod limits;
 pub mod metrics;
 pub mod presence;
@@ -106,6 +107,8 @@ struct Inner {
     ip_max_sessions: usize,
     client_ip_header: Option<String>,
     ip: IpLimits,
+    /// Joins from Discover (slice 4.8).
+    joins: Arc<joins::JoinLimits>,
     sessions: Sessions,
     presence: presence::Presence,
     heartbeat: Duration,
@@ -123,6 +126,7 @@ impl Gateway {
             ip_max_sessions: config.ip_max_sessions as usize,
             client_ip_header: config.client_ip_header.clone(),
             ip: IpLimits::new(config.ip_connects_per_minute, config.ip_connect_burst),
+            joins: Arc::default(),
             presence: presence::Presence::new(sessions.clone()),
             sessions,
             heartbeat: Duration::from_millis(HEARTBEAT_INTERVAL_MS.into()),
@@ -484,6 +488,8 @@ async fn handshake(mut socket: WebSocket, state: AppState, ip: IpAddr) {
                         presence: gw.presence().clone(),
                         workspaces: state.workspaces.clone(),
                         connection: registered.id(),
+                        ip,
+                        joins: gw.0.joins.clone(),
                     },
                 },
             )

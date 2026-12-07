@@ -72,6 +72,22 @@ impl Store {
         }))
     }
 
+    /// The workspaces whose admins turned screening off (Discover, 4.8,
+    /// lists only communities that screen; a community with no row
+    /// screens).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn screening_off(&self) -> Result<Vec<Uuid>, Error> {
+        Ok(
+            sqlx::query_scalar!(
+                "SELECT workspace_id FROM access.rules_screening WHERE NOT enabled"
+            )
+            .fetch_all(&self.pool)
+            .await?,
+        )
+    }
+
     /// Sets `workspace`'s rules screening, in the caller's transaction:
     /// what it was (if set), and, turned off, those still waiting (let in:
     /// their rows and relationships go).

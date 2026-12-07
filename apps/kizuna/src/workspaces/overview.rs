@@ -4,7 +4,8 @@
 //! - **Updating** needs `manage_workspace`: name (the slug stays),
 //!   description, icon colour, the default channel (one every member can
 //!   see: the base role views it) and a team's default channels (5.2: up
-//!   to 10 public channels newcomers are put in). Only what changed is written; then
+//!   to 10 public channels newcomers are put in); a community's owner makes
+//!   it public or private (4.8; a team stays private). Only what changed is written; then
 //!   every member hears `directory.workspace_updated` (the gateway's), so
 //!   a rename shows on every rail live.
 //! - **Transferring** is the owner's: to another member who may manage the
@@ -22,7 +23,7 @@
 use kizuna_contract_audit as audit;
 use kizuna_contract_authz::Capability;
 use kizuna_contract_conversation::joining::{BAD_DEFAULT_CHANNELS, DEFAULT_CHANNELS_MAX};
-use kizuna_contract_directory as contract;
+use kizuna_contract_directory::{self as contract, discover};
 use kizuna_contract_messaging::{self as messaging, stats};
 use kizuna_module_access::{Change, Question};
 use kizuna_module_directory::{Changes, Directory};
@@ -100,6 +101,12 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
         )),
         (_, true) => return Err(Error::Invalid(contract::BAD_ICON.into())),
     };
+    // Public or private (4.8); unspecified leaves it.
+    let visibility = match asked.visibility.map(contract::Visibility::try_from) {
+        None | Some(Ok(contract::Visibility::Unspecified)) => None,
+        Some(Ok(v)) => Some(v.as_db()),
+        Some(Err(_)) => return Err(Error::Invalid(MALFORMED.into())),
+    };
     Ok(Changes {
         name,
         description,
@@ -109,6 +116,7 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
         default_channels,
         link_cards_off: asked.link_cards_off,
         icon,
+        visibility,
     })
 }
 
@@ -182,6 +190,17 @@ impl Workspaces {
             .ok_or(Error::Forbidden(contract::NOT_A_MEMBER))?;
         if !self.manages(principal, workspace).await {
             return Err(Error::Forbidden(contract::NO_MANAGE));
+        }
+        // Who may get in (4.8): the owner's, and a team stays private.
+        if let Some(v) = changes.visibility
+            && v != view.visibility.as_db()
+        {
+            if view.kind != contract::Kind::Community {
+                return Err(Error::Invalid(discover::TEAMS_ARE_PRIVATE.into()));
+            }
+            if view.owner_id != principal {
+                return Err(Error::Forbidden(discover::VISIBILITY_OWNER_ONLY));
+            }
         }
         if changes.default_channel.is_some() || changes.default_channels.is_some() {
             let public = self
@@ -396,6 +415,11 @@ impl Workspaces {
                 "icon_colour",
                 audit_log::colour(view.icon_colour),
                 audit_log::colour(colour_now),
+            )
+            .changed(
+                "visibility",
+                view.visibility.as_db(),
+                changes.visibility.unwrap_or(view.visibility.as_db()),
             );
         if let Some(now) = changes.default_channel {
             let was: Vec<Uuid> = view.default_channel_id.into_iter().collect();

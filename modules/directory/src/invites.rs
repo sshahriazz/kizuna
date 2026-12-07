@@ -318,43 +318,55 @@ impl Directory {
             });
         }
         sqlx::query!(
-            r#"INSERT INTO directory.members (workspace_id, principal_id, invited_by)
-               VALUES ($1, $2, $3)
-               ON CONFLICT (workspace_id, principal_id) DO UPDATE
-                 SET status = 'active', invited_by = EXCLUDED.invited_by,
-                     joined_at = now(), updated_at = now(),
-                     rail_position = NULL"#,
-            workspace,
-            principal,
-            invite.created_by
-        )
-        .execute(&mut *conn)
-        .await?;
-        sqlx::query!(
             "UPDATE directory.invites SET uses = uses + 1 WHERE code = $1",
             code
         )
         .execute(&mut *conn)
         .await?;
-        sqlx::query!(
-            "UPDATE directory.workspaces SET member_count = member_count + 1, updated_at = now()
-             WHERE id = $1",
-            workspace
-        )
-        .execute(&mut *conn)
-        .await?;
-        let w = member_view(conn, workspace, principal)
-            .await?
-            .ok_or_else(|| AcceptError::Database("membership not readable".into()))?;
-        Ok(Accepted {
-            workspace: w,
-            joined: true,
-            facts: vec![tuple::member(
-                &workspace.to_string(),
-                &principal.to_string(),
-            )],
-        })
+        admit(conn, workspace, principal, Some(invite.created_by)).await
     }
+}
+
+/// Makes `principal` an active member of `workspace` (invited by
+/// `invited_by`; `None`: joined from Discover, 4.8), counted, in the
+/// caller's transaction. The caller has checked they may.
+pub(crate) async fn admit(
+    conn: &mut PgConnection,
+    workspace: Uuid,
+    principal: Uuid,
+    invited_by: Option<Uuid>,
+) -> Result<Accepted, AcceptError> {
+    sqlx::query!(
+        r#"INSERT INTO directory.members (workspace_id, principal_id, invited_by)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (workspace_id, principal_id) DO UPDATE
+             SET status = 'active', invited_by = EXCLUDED.invited_by,
+                 joined_at = now(), updated_at = now(),
+                 rail_position = NULL"#,
+        workspace,
+        principal,
+        invited_by
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE directory.workspaces SET member_count = member_count + 1, updated_at = now()
+         WHERE id = $1",
+        workspace
+    )
+    .execute(&mut *conn)
+    .await?;
+    let w = member_view(conn, workspace, principal)
+        .await?
+        .ok_or_else(|| AcceptError::Database("membership not readable".into()))?;
+    Ok(Accepted {
+        workspace: w,
+        joined: true,
+        facts: vec![tuple::member(
+            &workspace.to_string(),
+            &principal.to_string(),
+        )],
+    })
 }
 
 /// `workspace` as active member `principal` sees it; `None` if they aren't

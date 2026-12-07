@@ -90,6 +90,10 @@ client_ip_header = "x-forwarded-for"
 # with the kizuna_admin role at the identity server).
 [directory]
 workspace_creation = "everyone"
+# Discover (slice 4.8): how old (hours) and big a public community must be
+# before it is listed. The defaults.
+# discover_min_age_hours = 24
+# discover_min_members = 1
 
 # Session places (slice 3.7): DB-IP Lite (CC BY 4.0), about 130 MB in
 # memory. Off until the compose gives it a volume at /data/geoip.

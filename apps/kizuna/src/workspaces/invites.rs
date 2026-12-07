@@ -10,7 +10,8 @@
 //!   relationship commit in one transaction; then the relay tells SpiceDB.
 //! - A new member is announced: "joined" in #general, a system message
 //!   written in the same transaction (slice 6.1; [`Joined::posted`]).
-//!   Joining again writes nothing.
+//!   Joining again writes nothing. What every join does is
+//!   [`Workspaces::welcome`] (4.8: Discover's joins too).
 //! - A new invite's defaults follow the workspace's kind (owner decision
 //!   2026-12-05): `kizuna_contract_directory::invites::defaults`, which the
 //!   apps' forms start from; any offered choice is accepted here.
@@ -22,14 +23,13 @@ use kizuna_contract_directory as contract;
 use kizuna_contract_directory::invites::{
     self as codes, EXPIRY_CHOICES, InvitePreview, MAX_USES_CHOICES,
 };
-use kizuna_module_access::{Change, Question, Store, outbox};
-use kizuna_module_conversation::Conversation;
+use kizuna_module_access::Question;
 use kizuna_module_directory::{AcceptError, Directory, NewInvite};
 use uuid::Uuid;
 
 use super::once::{self, Done, Key};
-use super::send::{Posted, published};
-use super::{Error, MALFORMED, Workspaces, to_contract, unavailable};
+use super::send::Posted;
+use super::{Error, MALFORMED, Workspaces, unavailable};
 
 /// An accepted invite.
 #[derive(Debug, Clone, PartialEq)]
@@ -328,6 +328,7 @@ impl Workspaces {
             }
             _ => None,
         };
+        let label = self.person_label(principal).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         if let Some(workspace) = once::claimed(&mut tx, principal, idem, COMMAND).await? {
             return Ok(again(workspace));
@@ -344,65 +345,15 @@ impl Workspaces {
             }
             Err(AcceptError::Database(e)) => return Err(Error::Unavailable(e)),
         };
-        let workspace = accepted.workspace.id;
-        let mut written = None;
-        let mut pending = None;
-        if accepted.joined {
-            if Store::banned(&mut tx, workspace, principal)
-                .await
-                .map_err(unavailable)?
-            {
-                // Rolled back: nothing joined, nothing counted.
-                return Err(Error::Forbidden(contract::BANNED));
-            }
-            // A team's newcomers are also in its default channels (5.2).
-            let public = self
-                .access
-                .store()
-                .public_channels(workspace)
-                .await
-                .map_err(unavailable)?;
-            Self::join_defaults_in(&mut tx, &accepted.workspace, &public, principal).await?;
-            let mut changes: Vec<Change> = accepted.facts.into_iter().map(Change::touch).collect();
-            // Rules screening (10.6): asked to agree before posting.
-            changes.extend(Self::ask_newcomer_in(&mut tx, &accepted.workspace, principal).await?);
-            pending = Some(
-                outbox::record(&mut tx, workspace, &changes)
-                    .await
-                    .map_err(unavailable)?,
-            );
-            if let (Some(general), Some((ws, key))) = (accepted.workspace.default_channel_id, key)
-                && ws == workspace
-            {
-                written = self
-                    .write_joined(&mut tx, key, (workspace, general), principal)
-                    .await?;
-            }
-        }
-        let channel = match accepted.workspace.default_channel_id {
-            Some(id) => Conversation::names_in(&mut tx, &[id])
-                .await
-                .map_err(unavailable)?
-                .remove(&id),
-            None => None,
-        };
-        let answer = to_contract(accepted.workspace, channel);
-        // Committed when they joined, or to keep the key's answer; one who
-        // was in already, sent without a key, changed nothing.
-        if accepted.joined || idem.is_some() {
-            once::recorded(&mut tx, principal, idem, COMMAND, &answer).await?;
-            tx.commit().await.map_err(unavailable)?;
-        }
-        if let Some(pending) = &pending {
-            self.access.committed(pending);
-            tracing::info!(%workspace, member = %principal, "joined with an invite");
-        }
-        Ok(Joined {
-            workspace: answer,
-            joined: accepted.joined,
-            posted: written.map(published),
-            replayed: false,
-        })
+        self.welcome(
+            tx,
+            accepted,
+            principal,
+            key,
+            (super::discover::VIA_INVITE, label),
+            (idem, COMMAND),
+        )
+        .await
     }
 
     /// Invite `code` before signing in.

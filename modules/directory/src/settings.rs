@@ -24,6 +24,8 @@ pub struct Changes {
     /// A new icon, or `Some(None)` none (11.5): a picture the caller
     /// checked.
     pub icon: Option<Option<Uuid>>,
+    /// Public or private (4.8), as stored (`Visibility::as_db`).
+    pub visibility: Option<&'static str>,
 }
 
 impl Directory {
@@ -48,7 +50,8 @@ impl Directory {
                              'icon_colour', $4::int,
                              'default_channel_id', $6::uuid,
                              'default_channel_ids', to_jsonb($7::uuid[]),
-                             'link_cards_off', $8::bool)) AS settings
+                             'link_cards_off', $8::bool,
+                             'visibility', $11::text)) AS settings
                FROM directory.workspaces
                WHERE id = $1 AND deleted_at IS NULL
                FOR UPDATE
@@ -70,6 +73,7 @@ impl Directory {
             changes.link_cards_off,
             changes.icon.is_some(),
             changes.icon.flatten(),
+            changes.visibility,
         )
         .execute(&mut *conn)
         .await?

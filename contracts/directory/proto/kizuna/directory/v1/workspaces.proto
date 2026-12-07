@@ -49,8 +49,9 @@ enum WorkspaceCreation {
 }
 
 // Who may get in (a workspace setting; docs/design/workspace-kinds.md).
-// A team is always private; a community starts public. Until slice 4.8
-// both join by invite only, whatever this says.
+// A team is always private; a community starts public. A public community
+// that meets the listing rules is on Discover and may be joined without
+// an invite (4.8, discover.proto).
 enum Visibility {
   VISIBILITY_UNSPECIFIED = 0;
   // Invite only, never listed.
@@ -157,6 +158,9 @@ message UpdateWorkspace {
   bytes icon_id = 9;
   // Removes the icon (not with icon_id).
   bool clear_icon = 10;
+  // Public or private (4.8): the owner's, a community's only (a team is
+  // always private). Absent (or unspecified): unchanged.
+  optional Visibility visibility = 11;
 }
 
 // A list of channels (a field that may be absent).

@@ -1091,6 +1091,19 @@ A newcomer to a community reads its rules and agrees before they can talk there 
 - **Reconcile** compares `awaiting_rules` with the rows still waiting, as it does bans and timeouts.
 - **Not yet:** the desktop screens (the step after joining, the setting); onboarding questions; a reminder to newcomers who never agree.
 
+### 9.41 Discover and open join (slice 4.8)
+
+Strangers find a public community and join it without an invite, after which rules screening (§9.40) holds them until they agree (workspace kinds §6). Code: `apps/kizuna/src/workspaces/discover.rs`, `apps/kizuna/src/gateway/commands_discover.rs`, `apps/kizuna/src/gateway/joins.rs`; `modules/directory/src/discover.rs` (migration directory `0003_discover.sql`). Contract: `contracts/directory/proto/kizuna/directory/v1/discover.proto`.
+
+- **Listed** means: a community, not deleted, public (its stored visibility), with a description, rules screening on (access's setting; a community with no stored row screens), at least `[directory] discover_min_age_hours` old (default 24) and `discover_min_members` big (default 1), and not hidden by a server admin. Everything else answers `NOT_LISTED`, so a private community looks the same as none.
+- **Discover** (`directory.discover_workspaces`): one query on `directory.workspaces` (partial index `workspaces_discover (member_count DESC, id)` over communities not deleted and not hidden), most members first, offset pages (24 by default, at most 50) with the total; a search (at most 64 characters) matches the name or description anywhere, ignoring case. The communities with screening turned off come from access as a list left out by the query. `joined` marks the caller's own.
+- **Preview** (`directory.preview_workspace`): the card and the names of the channels everyone there sees (at most 50). No messages before joining.
+- **Joining** (`directory.join_workspace`, once per idempotency key): directory checks the listing rules again in the join's transaction (`join_listed_in`), then the app does what accepting an invite does, through one shared tail (`Workspaces::welcome`): refused when banned (rolled back), a team's default channels, the rules screening ask, the relationships through the outbox, `member.joined` in the workspace's audit log with how they came in (`via`: discover or invite), and "joined" in #general. The gateway answers both the same way (the joiner's other sessions hear `member_joined`, #general moves on).
+- **Join limits:** per account (10 an hour, 5 at once) and per address (30 an hour, 10 at once), in memory on each node, before anything runs (`JOINING_TOO_FAST` with `retry_after_ms`); the session's own `directory.` command class applies first.
+- **Visibility** (`UpdateWorkspace.visibility`): only the owner switches a community between public and private; a team stays private. In the audit log.
+- **Hiding** (`directory.set_discover_hidden`, a server admin by id): `directory.workspaces.discover_hidden_at` / `_by`; hidden communities are neither listed nor joinable (invites still work). In the workspace's audit log when it changed.
+- **Not yet:** the desktop screens (Discover, the preview, the Public/Private switch, the admin's hide); a server admin's list of hidden communities; cluster-wide join limits.
+
 ### 9.42 Previews (slice 11.2)
 
 Owner decision 2026-12-07: the **sender's app makes the preview**; the server never decodes a file and runs no thumbnailer (no ffmpeg, no image decoder: nothing that parses untrusted media runs on the server). Contract: `contracts/media` `media.proto` (the preview format is there) and `messages.proto` (`Attachment.preview`, `duration_ms`, `blurhash`). Code: `modules/media` (`previews.rs`, `check.rs` `preview_fits`, migration `0003_previews.sql`), `apps/kizuna/src/workspaces/previews.rs`, the upload hook in `transfer.rs`. Table in docs/03 §5.7.

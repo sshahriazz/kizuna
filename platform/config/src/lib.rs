@@ -171,6 +171,29 @@ pub struct DirectoryConfig {
     /// The cell new workspaces' data lives in (`directory.workspaces.
     /// data_region`); one cell until multi-region.
     pub data_region: String,
+    /// Which public communities Discover lists (slice 4.8).
+    pub discover: DiscoverConfig,
+}
+
+/// Discover's listing thresholds (slice 4.8; `[directory]
+/// discover_min_age_hours`, `discover_min_members`). A self-hosted
+/// server lists only its own communities, so the bar is low (workspace
+/// kinds §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiscoverConfig {
+    /// How old a community must be to be listed, in hours (default a day).
+    pub min_age_hours: u32,
+    /// How many members it must have (default 1: its owner).
+    pub min_members: u32,
+}
+
+impl Default for DiscoverConfig {
+    fn default() -> Self {
+        Self {
+            min_age_hours: 24,
+            min_members: 1,
+        }
+    }
 }
 
 /// Session places (slice 3.7): an IP-location database (DB-IP Lite, CC BY
@@ -417,13 +440,18 @@ struct RawGeoIp {
 struct RawDirectory {
     workspace_creation: WorkspaceCreation,
     data_region: String,
+    discover_min_age_hours: u32,
+    discover_min_members: u32,
 }
 
 impl Default for RawDirectory {
     fn default() -> Self {
+        let discover = DiscoverConfig::default();
         Self {
             workspace_creation: WorkspaceCreation::Everyone,
             data_region: "main".to_owned(),
+            discover_min_age_hours: discover.min_age_hours,
+            discover_min_members: discover.min_members,
         }
     }
 }
@@ -1015,6 +1043,13 @@ impl Config {
         {
             bail!("[directory] data_region must be a short cell name, e.g. main or eu-1");
         }
+        if raw.directory.discover_min_age_hours > 24 * 365
+            || raw.directory.discover_min_members == 0
+        {
+            bail!(
+                "[directory] discover_min_age_hours is at most a year (8760) and discover_min_members at least 1"
+            );
+        }
         let geoip_database = Some(raw.geoip.database.trim())
             .filter(|p| !p.is_empty())
             .map(expand_home);
@@ -1134,6 +1169,10 @@ impl Config {
             directory: DirectoryConfig {
                 workspace_creation: raw.directory.workspace_creation,
                 data_region,
+                discover: DiscoverConfig {
+                    min_age_hours: raw.directory.discover_min_age_hours,
+                    min_members: raw.directory.discover_min_members,
+                },
             },
             geoip: GeoIpConfig {
                 database: geoip_database,
@@ -1527,6 +1566,16 @@ mod tests {
         assert!(with("data_region = \"\"").is_err());
         assert!(with("data_region = \"EU 1\"").is_err());
         assert!(with("typo = 1").is_err());
+        assert_eq!(c.directory.discover, DiscoverConfig::default());
+        let c = with("discover_min_age_hours = 0\ndiscover_min_members = 5").unwrap();
+        assert_eq!(
+            c.directory.discover,
+            DiscoverConfig {
+                min_age_hours: 0,
+                min_members: 5
+            }
+        );
+        assert!(with("discover_min_members = 0").is_err());
     }
 
     #[test]

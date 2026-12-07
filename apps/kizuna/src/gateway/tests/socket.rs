@@ -249,6 +249,7 @@ impl DbNode {
             kizuna_config::DirectoryConfig {
                 workspace_creation: kizuna_config::WorkspaceCreation::Admins,
                 data_region: "main".into(),
+                discover: kizuna_config::DiscoverConfig::default(),
             },
         )
         .with_keys(keys.then(|| {

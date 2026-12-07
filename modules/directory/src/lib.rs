@@ -23,15 +23,19 @@
 //!   [`Directory::my_invites`], [`Directory::decline`].
 //! - Settings and ownership (slice 4.6): [`Directory::update_in`],
 //!   [`Directory::transfer_in`].
+//! - Discover and open join (slice 4.8): [`Directory::discover`],
+//!   [`Directory::join_listed_in`], [`Directory::set_discover_hidden_in`].
 //!
 //! The owner is a person, not a role. Queries are checked against the
 //! schema at compile time (`sqlx::query!`, metadata in `.sqlx/`).
 
+mod discover;
 mod invites;
 mod leave;
 mod personal;
 mod rail;
 mod settings;
+pub use discover::{Listed, Listing};
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 pub use leave::Gone;
 pub use personal::PersonalInvite;

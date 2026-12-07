@@ -143,11 +143,16 @@ pub const AUTOMOD_UPDATED: &str = "automod.updated";
 /// Rules screening turned on or off, or its rules channel changed (10.6;
 /// target: the workspace).
 pub const RULES_SCREENING_UPDATED: &str = "rules_screening.updated";
+/// Someone joined (4.8; target: the person; `via`: invite or discover).
+pub const MEMBER_JOINED: &str = "member.joined";
+/// A server admin hid the community from Discover or showed it again
+/// (4.8; target: the workspace).
+pub const DISCOVER_HIDDEN: &str = "workspace.discover_hidden";
 
 /// Every action a workspace's log records (10.5), with the fields its
 /// changes may name, in the order they're shown. With [`ACTIONS`] and
 /// [`OPS_ACTIONS`] the list is closed.
-pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 23] = [
+pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 25] = [
     (ROLE_CREATED, &["name", "colour", "hoist", "mentionable"]),
     (ROLE_UPDATED, &["name", "colour", "hoist", "mentionable"]),
     (ROLE_DELETED, &["name"]),
@@ -172,6 +177,7 @@ pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 23] = [
             "icon_colour",
             "default_channel",
             "default_channels",
+            "visibility",
         ],
     ),
     (OWNERSHIP_TRANSFERRED, &["owner"]),
@@ -188,6 +194,8 @@ pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 23] = [
         ],
     ),
     (RULES_SCREENING_UPDATED, &["enabled", "rules_channel"]),
+    (MEMBER_JOINED, &["via"]),
+    (DISCOVER_HIDDEN, &["hidden"]),
 ];
 
 /// Whether `action` is one a workspace's log records.

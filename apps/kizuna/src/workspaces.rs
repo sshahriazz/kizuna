@@ -60,6 +60,7 @@ mod channel_settings;
 mod channels;
 mod common;
 mod deltas;
+mod discover;
 mod dms;
 mod downloads;
 mod drafts;
@@ -735,6 +736,7 @@ mod tests {
             DirectoryConfig {
                 workspace_creation: WorkspaceCreation::Everyone,
                 data_region: "main".into(),
+                discover: kizuna_config::DiscoverConfig::default(),
             },
         );
         let (ada, bo, cy, stranger) = (
@@ -891,6 +893,7 @@ mod tests {
             DirectoryConfig {
                 workspace_creation: WorkspaceCreation::Everyone,
                 data_region: "main".into(),
+                discover: kizuna_config::DiscoverConfig::default(),
             },
         );
         let (ada, omar, stranger) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
@@ -988,6 +991,7 @@ mod tests {
             DirectoryConfig {
                 workspace_creation: WorkspaceCreation::Everyone,
                 data_region: "main".into(),
+                discover: kizuna_config::DiscoverConfig::default(),
             },
         )
     }
@@ -1688,6 +1692,7 @@ mod tests {
             DirectoryConfig {
                 workspace_creation: WorkspaceCreation::Admins,
                 data_region: "main".into(),
+                discover: kizuna_config::DiscoverConfig::default(),
             },
         );
         let ada = Uuid::parse_str(&admin.principal.id).unwrap();

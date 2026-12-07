@@ -28,6 +28,8 @@ mod audit;
 mod channel_access;
 #[path = "commands_channel_settings.rs"]
 mod channel_settings;
+#[path = "commands_discover.rs"]
+mod discover;
 #[path = "commands_dms.rs"]
 mod dms;
 #[path = "commands_drafts.rs"]
@@ -94,6 +96,10 @@ pub struct Commands {
     pub workspaces: Workspaces,
     /// This connection (its place in [`Sessions`]): what it subscribes to.
     pub connection: uuid::Uuid,
+    /// Where the connection comes from (joins are limited by it, 4.8).
+    pub ip: std::net::IpAddr,
+    /// Joins from Discover, per account and per address (slice 4.8).
+    pub joins: Arc<super::joins::JoinLimits>,
 }
 
 impl Commands {
@@ -184,6 +190,10 @@ fn handler_name(command_type: &str) -> &'static str {
             "ws.access.update_rules_screening"
         }
         kizuna_contract_access::screening::AGREE_TO_RULES => "ws.access.agree_to_rules",
+        directory::discover::DISCOVER_WORKSPACES => "ws.directory.discover_workspaces",
+        directory::discover::PREVIEW_WORKSPACE => "ws.directory.preview_workspace",
+        directory::discover::JOIN_WORKSPACE => "ws.directory.join_workspace",
+        directory::discover::SET_DISCOVER_HIDDEN => "ws.directory.set_discover_hidden",
         messaging::held::FETCH_HELD_MESSAGES => "ws.messaging.fetch_held_messages",
         messaging::held::REVIEW_HELD_MESSAGE => "ws.messaging.review_held_message",
         readstate::MARK_READ => "ws.readstate.mark_read",
@@ -348,6 +358,16 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_access::screening::AGREE_TO_RULES => {
             screening::agree_to_rules(command, commands).await
+        }
+        directory::discover::DISCOVER_WORKSPACES => {
+            discover::discover_workspaces(command, commands).await
+        }
+        directory::discover::PREVIEW_WORKSPACE => {
+            discover::preview_workspace(command, commands).await
+        }
+        directory::discover::JOIN_WORKSPACE => discover::join_workspace(command, commands).await,
+        directory::discover::SET_DISCOVER_HIDDEN => {
+            discover::set_discover_hidden(command, commands).await
         }
         messaging::held::FETCH_HELD_MESSAGES => {
             moderation::fetch_held_messages(command, commands).await
@@ -792,43 +812,11 @@ async fn accept_invite(command: &Command, commands: &Commands) -> reply::Result 
         Ok(key) => key,
         Err(refused) => return refused,
     };
-    match commands
+    let done = commands
         .workspaces
         .accept_invite_once(caller.principal, &asked.code, key)
-        .await
-    {
-        Ok(workspaces::Joined {
-            workspace,
-            joined,
-            posted,
-            replayed: again,
-        }) => {
-            replayed(command, again);
-            if joined {
-                let payload: Arc<[u8]> = directory::MemberJoined {
-                    workspace: Some(workspace.clone()),
-                }
-                .encode_to_vec()
-                .into();
-                commands.sessions.push_to(
-                    caller.principal,
-                    caller.session,
-                    &super::registry::Push {
-                        kind: directory::MEMBER_JOINED,
-                        payload,
-                        at: None,
-                    },
-                );
-            }
-            // "joined" in #general, after the joiner's own devices hear
-            // they're in.
-            if let Some(posted) = &posted {
-                channels::deliver(commands.here(), posted).await;
-            }
-            ok(directory::WORKSPACE_TYPE, workspace.encode_to_vec())
-        }
-        Err(err) => refused(&err),
-    }
+        .await;
+    discover::joined(command, commands, caller, done).await
 }
 
 /// `conversation.fetch_channels`: a workspace's categories and the

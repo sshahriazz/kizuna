@@ -89,6 +89,7 @@ impl AppState {
                 kizuna_config::DirectoryConfig {
                     workspace_creation: kizuna_config::WorkspaceCreation::Admins,
                     data_region: "main".to_owned(),
+                    discover: kizuna_config::DiscoverConfig::default(),
                 },
             ),
         }

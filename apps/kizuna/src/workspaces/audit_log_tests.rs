@@ -181,9 +181,13 @@ async fn admin_actions_are_logged_and_read_by_those_who_may() {
             contract::PERMISSION_GRANTED,
             contract::ROLE_UPDATED,
             contract::ROLE_CREATED,
+            // Joining is logged too (4.8): Bo, Dee and Mei.
+            contract::MEMBER_JOINED,
+            contract::MEMBER_JOINED,
+            contract::MEMBER_JOINED,
         ]
     );
-    assert_eq!(page.total, 8);
+    assert_eq!(page.total, 11);
     assert!(!page.more);
     assert!(page.events.iter().all(|e| e.chain_verified));
     let by = |e: &contract::AuditEvent| Uuid::from_slice(&e.actor_id).unwrap();
@@ -230,7 +234,10 @@ async fn admin_actions_are_logged_and_read_by_those_who_may() {
         )
         .await
         .unwrap();
-    assert_eq!(actions(&mine), [contract::MEMBER_TIMED_OUT]);
+    assert_eq!(
+        actions(&mine),
+        [contract::MEMBER_TIMED_OUT, contract::MEMBER_JOINED]
+    );
     let roles_only = w
         .fetch_audit_events(
             bo,
@@ -283,7 +290,7 @@ async fn admin_actions_are_logged_and_read_by_those_who_may() {
     next.limit = 3;
     loop {
         let p = w.fetch_audit_events(bo, &next).await.unwrap();
-        assert_eq!(p.total, 8);
+        assert_eq!(p.total, 11);
         let last = p.events.last().unwrap().clone();
         seen.extend(p.events.into_iter().map(|e| e.id));
         if !p.more {

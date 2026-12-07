@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n                 SELECT id, discover_hidden_at IS NOT NULL AS was FROM directory.workspaces\n                 WHERE id = $1 AND kind = 'community' AND deleted_at IS NULL\n                 FOR UPDATE\n               )\n               UPDATE directory.workspaces w\n               SET discover_hidden_at = CASE WHEN $2 THEN coalesce(w.discover_hidden_at, now()) END,\n                   discover_hidden_by = CASE WHEN $2 THEN coalesce(w.discover_hidden_by, $3) END\n               FROM old WHERE w.id = old.id\n               RETURNING old.was AS \"was!\", w.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "was!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "c79a41469a5823d16bbd02f6c85429190a025a92a5d2813e6388bae1864ac333"
+}

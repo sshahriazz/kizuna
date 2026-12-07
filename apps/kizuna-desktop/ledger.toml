@@ -1250,7 +1250,7 @@ sends = ["directory.update_workspace", "directory.transfer_ownership"]
 queries = ["messaging.fetch_workspace_stats"]
 endpoints = []
 status = "mock"
-notes = "Members / Channels / 'Messages this week' cards (Workspace.member_count, workspace_channels, WorkspaceStats), name, description, icon colour, default channel, Save. Owner (a person, Workspace.owner_id) with Transfer ownership to an admin (asks first, at once). 4.6 comes after 5.1 and 6.1 in delivery order, so channels and messages exist. Server built 4.6: update_workspace (name, description, icon colour, default channel; manage_workspace) and transfer_ownership, workspace_updated to every member; fetch_workspace_stats (members, channels, messages this week from daily counts kept in the background)."
+notes = "Members / Channels / 'Messages this week' cards (Workspace.member_count, workspace_channels, WorkspaceStats), name, description, icon colour, default channel, Save. Owner (a person, Workspace.owner_id) with Transfer ownership to an admin (asks first, at once). 4.6 comes after 5.1 and 6.1 in delivery order, so channels and messages exist. Server built 4.6: update_workspace (name, description, icon colour, default channel; manage_workspace) and transfer_ownership, workspace_updated to every member; fetch_workspace_stats (members, channels, messages this week from daily counts kept in the background). 4.8 (server): the owner switches a community between Public and Private (UpdateWorkspace.visibility; others get VISIBILITY_OWNER_ONLY, a team TEAMS_ARE_PRIVATE); a public community may be listed in Discover. The switch isn't in the mock yet."
 
 [[item]]
 key = "Roles"
@@ -1975,3 +1975,23 @@ queries = ["access.fetch_rules_screening"]
 endpoints = []
 status = "mock"
 notes = "Not in the mock: added with 10.6, server first. Admins (manage_workspace) turn screening on or off (on by default in communities) and may choose the rules channel (one everyone sees; else #rules). Turning it off lets in those still waiting; turning it on asks only those who join after. In the audit log; the admin's other sessions hear access.rules_screening_updated."
+
+[[extra]]
+key = "Discover: public communities, a preview, and Join (not in the mock)"
+slice = "4.8"
+reads = ["DiscoverListing", "Workspace"]
+sends = ["directory.join_workspace"]
+queries = ["directory.discover_workspaces", "directory.preview_workspace"]
+endpoints = []
+status = "mock"
+notes = "Not in the mock: added with 4.8, server first (the desktop UI is left unchanged). Server built 4.8 (docs/02 §9.41): the public communities on this server with a description, rules screening on, old and big enough and not hidden, most members first, searched by name and description (directory.discover_workspaces, offset pages with the total; joined marks the caller's own). A card's preview shows the channels everyone there sees (names only). Join sends directory.join_workspace and answers as accepting an invite does (the workspace appears, member_joined on the caller's other devices, 'joined' in #general); the newcomer then sees the rules screening step (RulesScreening.awaiting). Refusals: NOT_LISTED, BANNED, JOINING_TOO_FAST (retry_after_ms)."
+
+[[extra]]
+key = "Server admin: hide a community from Discover (not in the mock)"
+slice = "4.8"
+reads = ["DiscoverListing"]
+sends = ["directory.set_discover_hidden"]
+queries = []
+endpoints = []
+status = "mock"
+notes = "Not in the mock: added with 4.8, server first. A server admin hides a community (by id) from Discover, or shows it again: neither listed nor joinable while hidden; invites still work. In the workspace's audit log. No list of hidden communities yet (SERVER-WORK §5)."

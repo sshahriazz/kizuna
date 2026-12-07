@@ -1,8 +1,9 @@
 //! Contract for workspaces (slice 4.1; docs/03 §5.2) and invites (4.2):
 //! the protobuf payloads of the directory commands and events on the
 //! WebSocket gateway, from `proto/kizuna/directory/v1/workspaces.proto`,
-//! `invites.proto` and `members.proto` (7.4; the op tables are there), and
-//! the invite preview's JSON ([`invites`]).
+//! `invites.proto`, `members.proto` (7.4) and `discover.proto` (4.8,
+//! [`discover`]; the op tables are there), and the invite preview's JSON
+//! ([`invites`]).
 //!
 //! A workspace is created from its kind's template (roles, grants,
 //! channels; docs/design/workspace-kinds.md), owned by the person who made
@@ -23,6 +24,8 @@ pub use generated::{
     WorkspaceCreation, WorkspaceOrder, WorkspaceUpdated,
 };
 pub use prost::Message;
+
+pub mod discover;
 
 pub mod invites;
 

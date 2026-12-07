@@ -1,0 +1,81 @@
+// Discover and open join (slice 4.8; docs/design/workspace-kinds.md §6):
+// the public communities on this server, and joining one without an
+// invite. Listed: a community, public, with a description, rules screening
+// on, old and big enough (the server's [directory] discover_min_age_hours
+// and discover_min_members), not hidden by a server admin. A private one
+// is neither listed nor joinable this way.
+//
+// | Command.type                  | Payload            | Reply ok            | Needs            |
+// |-------------------------------|--------------------|---------------------|------------------|
+// | directory.discover_workspaces | DiscoverWorkspaces | DiscoveredWorkspaces| signed in        |
+// | directory.preview_workspace   | PreviewWorkspace   | WorkspacePreview    | signed in; listed|
+// | directory.join_workspace      | JoinWorkspace      | Workspace           | signed in; listed|
+// |                               |                    |                     | not banned       |
+// | directory.set_discover_hidden | SetDiscoverHidden  | DiscoverHidden      | a server admin   |
+//
+// Joining is as accepting an invite: the joiner's other sessions hear
+// directory.member_joined, #general hears "joined", and a newcomer is
+// asked to agree to the rules (access.agree_to_rules) before posting. It
+// is rate limited per account and per address, idempotent with a key,
+// and in the workspace's audit log (member.joined, via discover).
+
+syntax = "proto3";
+
+package kizuna.directory.v1;
+
+message DiscoverWorkspaces {
+  // Matches the name or description anywhere, ignoring case; at most
+  // DISCOVER_QUERY_MAX characters, trimmed; empty lists them all.
+  string query = 1;
+  uint32 offset = 2;
+  // 1 to DISCOVER_PAGE_MAX; 0 means DISCOVER_PAGE_DEFAULT.
+  uint32 limit = 3;
+}
+
+// A listed community.
+message Discovered {
+  bytes id = 1;
+  string name = 2;
+  string description = 3;
+  // The icon's colour in the palette; unset: the default.
+  optional uint32 icon_colour = 4;
+  uint32 member_count = 5;
+  int64 created_at_ms = 6;
+  // The caller is a member already.
+  bool joined = 7;
+}
+
+// Most members first.
+message DiscoveredWorkspaces {
+  repeated Discovered workspaces = 1;
+  // How many match.
+  uint32 total = 2;
+}
+
+message PreviewWorkspace {
+  bytes workspace_id = 1;
+}
+
+// What a stranger sees before joining.
+message WorkspacePreview {
+  Discovered workspace = 1;
+  // Its channels everyone there can see, in sidebar order (at most
+  // PREVIEW_CHANNELS_MAX): names only.
+  repeated string channel_names = 2;
+  // Newcomers agree to its rules before they post.
+  bool rules_screening = 3;
+}
+
+message JoinWorkspace {
+  bytes workspace_id = 1;
+}
+
+message SetDiscoverHidden {
+  bytes workspace_id = 1;
+  bool hidden = 2;
+}
+
+message DiscoverHidden {
+  bytes workspace_id = 1;
+  bool hidden = 2;
+}
