@@ -1,0 +1,130 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ch.id, ch.workspace_id AS \"workspace_id!\", ch.kind, ch.category_id,\n                      ch.name AS \"name!\", coalesce(ch.topic, '') AS \"topic!\", ch.position,\n                      ch.created_by,\n                      (extract(epoch FROM ch.created_at) * 1000)::bigint AS \"created_ms!\",\n                      ch.slowmode_seconds\n               FROM conversation.channels ch\n               WHERE ch.workspace_id = ANY($1) AND ch.archived_at IS NULL\n                 AND ch.kind IN ('text', 'announcement', 'forum') AND ch.name IS NOT NULL\n                 AND (lower(ch.name) LIKE $2 OR lower(ch.topic) LIKE $3)\n               ORDER BY lower(ch.name) LIKE $4 DESC, length(ch.name), ch.name, ch.id\n               LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "workspace_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "topic!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "slowmode_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "slowmode_seconds"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      null,
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "403a0baeccd46675d65db86336db9627276af59c354de671398f2ad85a30acd9"
+}

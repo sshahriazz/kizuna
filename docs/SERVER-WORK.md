@@ -109,7 +109,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ⬜ | 11.3 | Link unfurls | Link cards |
 | ⬜ | 11.4 | Files in a channel | Right panel › files |
 | ⬜ | 11.5 | Avatars and workspace icons | Pictures everywhere |
-| ⬜ | 12.1 | Channel search | Quick switcher (⌘K) |
+| ✅ | 12.1 | Channel search. **Done 2026-12-07** (docs/02 §9.46): `conversation.search_channels` (every workspace of the caller's or one; ranked by prefix, a word, the topic, anywhere, letters in order; only channels the caller can see, checked best first; each as their channel list carries it), a group DM found by its name in `fetch_dms`; DMs and people from `fetch_dms` / `fetch_members` with a query | Quick switcher (⌘K) |
 | ⬜ | 2.5 | Event bus: the JetStream part (before 12.2) | (search indexing needs it) |
 | ⬜ | 12.2 | Message search with the permission filter | Search |
 | ⬜ | 12.3 | Jump to a message in context | Search results in context |
@@ -149,3 +149,5 @@ Not blocking any slice. Each is picked up when its condition shows up (or with 1
 | Status | Found in | Follow-up | When it matters |
 |---|---|---|---|
 | ⬜ | 9.4, 9.5 | **Stored sort keys for long lists.** The threads inbox (`conversation.fetch_followed_threads`) and the forum grid (`conversation.fetch_forum_posts`) sort the caller's rows in memory. Give each a stored sort key (last activity; for forums also replies and votes) with a keyset index, so a page reads only its rows | Fine up to thousands of threads per person or posts per forum; needed well beyond that |
+| ⬜ | 9.3 | **Batch the thread facts in the authz reconcile.** It reads SpiceDB once per thread's `parent` relationship | Threads in the hundreds of thousands |
+| ⬜ | 12.1 | **Fuzzy people and DMs in the quick switcher.** Channels match by letters in order; people and DMs by prefixes only. Letters-in-order or typo-tolerant matching for them needs trigram (`pg_trgm`) indexes on `identity.profiles` (an identity migration) | When people ask for it, or with 12.2's typo tolerance |

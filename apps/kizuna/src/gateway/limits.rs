@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 37] = [
+pub const CLASSES: [(&str, Class); 38] = [
     (
         "gateway.ping",
         Class {
@@ -256,6 +256,16 @@ pub const CLASSES: [(&str, Class); 37] = [
             name: "thread",
             per_second: 2,
             burst: 5,
+        },
+    ),
+    // The quick switcher (slice 12.1) asks as the person types: a few a
+    // second, one statement and a page of cached checks each.
+    (
+        "conversation.search_channels",
+        Class {
+            name: "switcher",
+            per_second: 5,
+            burst: 20,
         },
     ),
     // Making channels and categories (slice 5.1): every one is fanned out

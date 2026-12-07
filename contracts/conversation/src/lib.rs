@@ -26,6 +26,7 @@ pub mod details;
 pub mod forums;
 pub mod group_dms;
 pub mod joining;
+pub mod search;
 pub mod settings;
 pub mod threads;
 

@@ -66,6 +66,8 @@ mod reactions;
 mod read;
 #[path = "commands_roles.rs"]
 mod roles;
+#[path = "commands_switcher.rs"]
+mod switcher;
 #[path = "commands_threads.rs"]
 mod threads;
 #[path = "commands_typing.rs"]
@@ -201,6 +203,7 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::threads::SET_THREAD_FOLLOWING => "ws.conversation.set_thread_following",
         conversation::threads::FETCH_FOLLOWED_THREADS => "ws.conversation.fetch_followed_threads",
         conversation::forums::FETCH_FORUM_POSTS => "ws.conversation.fetch_forum_posts",
+        conversation::search::SEARCH_CHANNELS => "ws.conversation.search_channels",
         conversation::forums::SET_FORUM_TAGS => "ws.conversation.set_forum_tags",
         conversation::forums::UPDATE_FORUM_POST => "ws.conversation.update_forum_post",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
@@ -360,6 +363,7 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         conversation::OPEN_DM => dms::open_dm(command, commands).await,
         conversation::FETCH_DMS => dms::fetch_dms(command, commands).await,
+        conversation::search::SEARCH_CHANNELS => switcher::search_channels(command, commands).await,
         conversation::group_dms::ADD_TO_GROUP_DM => {
             group_dms::add_to_group_dm(command, commands).await
         }

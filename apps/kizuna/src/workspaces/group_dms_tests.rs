@@ -148,6 +148,23 @@ async fn a_group_dm_is_its_peoples_until_they_leave() {
     }
     let same = w.rename_group_dm(cy, &rename("Launch crew")).await.unwrap();
     assert!(same.told.is_empty(), "nothing changed, nobody told");
+    // Found by its name (the quick switcher, 12.1).
+    for query in ["launch", "Crew", "launch cr"] {
+        let found = w
+            .fetch_dms(
+                ada,
+                &conv::FetchDms {
+                    query: query.into(),
+                    ..conv::FetchDms::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(
+            found.dms.iter().any(|d| d.channel_id == group.channel_id),
+            "{query}"
+        );
+    }
     assert_eq!(
         w.rename_group_dm(dee, &rename("Mine")).await,
         Err(Error::NotFound(NO_SUCH_DM.into()))

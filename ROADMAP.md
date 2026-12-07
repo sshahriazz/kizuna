@@ -210,7 +210,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 12.1 | Quick switcher | ⌘K over channels, people, recent | Client-side index plus server fallback | Under 50 ms to first result |
+| 🚧 In progress | 12.1 | Quick switcher | ⌘K over channels, people, recent | Client-side index plus server fallback. **Server built 2026-12-07** (docs/02 §9.46): `conversation.search_channels` (the caller's workspaces or one; prefix, word, topic, anywhere and letters-in-order ranking shared with the apps through the contract; only channels they can see), a group DM found by its name in `fetch_dms`; people by `directory.fetch_members` with a query. **Left:** desktop (the client-side index gives the first result; the server fills in) | Under 50 ms to first result |
 | ⬜ To do | 12.2 | Message search | Search overlay with `from:` `in:` `has:` `before:` `after:`, highlighted snippets, typo tolerance | **OpenSearch** indexer consuming JetStream events; analyzers per language; permission filter at query time from SpiceDB `LookupResources`, cached per user (Database doc §5.8) | Results never include channels the user cannot view (property test) |
 | ⬜ To do | 12.3 | Jump to context | Click a result → message centred and highlighted | `history.fetch(around)` | Works for messages that are years old |
 

@@ -961,10 +961,10 @@ key = "Quick switcher"
 slice = "12.1"
 reads = ["workspace_channels", "dm_list", "conversation_title", "channel_unread", "channel_mention_count", "display_name", "SwitcherRecents", "dm_preview"]
 sends = ["conversation.open_dm"]
-queries = ["conversation.search_channels", "directory.fetch_members"]
+queries = ["conversation.search_channels", "conversation.fetch_dms", "directory.fetch_members"]
 endpoints = []
 status = "mock"
-notes = "Channels (topic, private), DMs (last message, unread), people (@username · title; Enter opens the DM). Muted rows not shown unread from 13.3 (extra)."
+notes = "Channels (topic, private), DMs (last message, unread), people (@username · title; Enter opens the DM). Muted rows not shown unread from 13.3 (extra). Server built 12.1: conversation.search_channels (channels the caller can see in any of their workspaces, ranked as the contract's search::rank; Channel.joined false: offer to join), conversation.fetch_dms with a query (a group DM by its name too), directory.fetch_members with a query for people."
 
 [[item]]
 key = "Quick switcher › ⌘K"
@@ -974,7 +974,7 @@ sends = []
 queries = ["conversation.search_channels"]
 endpoints = []
 status = "mock"
-notes = "'#' limits to channels, '@' to people; an empty query shows Recent."
+notes = "'#' limits to channels, '@' to people; an empty query shows Recent. Server built 12.1: search_channels drops a leading '#' itself; an empty query finds nothing (Recent is the app's SwitcherRecents)."
 
 [[item]]
 key = "Search overlay with filters and results in context"

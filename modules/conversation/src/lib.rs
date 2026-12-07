@@ -34,6 +34,7 @@ mod follows;
 mod forums;
 mod group_dms;
 mod joining;
+mod search;
 mod settings;
 mod threads;
 pub use dms::{Dm, Located, Opened, Place};

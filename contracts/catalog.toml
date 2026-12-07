@@ -2196,7 +2196,7 @@ context = "conversation"
 slice = "12.1"
 returns = ["Channel"]
 paging = "first N matches"
-notes = "The quick switcher's server fallback behind its client-side index."
+notes = "The quick switcher's server fallback behind its client-side index. Built 12.1 (contracts/conversation search.proto, docs/02 §9.46): SearchChannels {query (at most 64 characters, a leading '#' dropped; empty finds nothing), workspace_id (empty: every workspace the caller is in; else a member only, NOT_A_MEMBER), limit (20 by default, at most 50)} → ChannelMatches {channels, best first, each as the caller's channel list carries it (joined, is_private, member_count)}. Ranked by the contract's search::rank: name prefix, a word of the name, a word of the topic, anywhere in the name, then its letters in order (three letters or more). Only channels the caller can see (decision cache, best first, a page at a time). DMs come from conversation.fetch_dms with a query, people from directory.fetch_members with a query. Rate class switcher."
 
 [[query]]
 name = "messaging.fetch_history"

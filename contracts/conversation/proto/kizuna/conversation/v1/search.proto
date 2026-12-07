@@ -1,0 +1,39 @@
+// The quick switcher's channels (slice 12.1; docs/02 §9.46): ⌘K asks the
+// server as the person types, behind the apps' own index of what they
+// have loaded, so a channel they haven't loaded (a team's channel they
+// haven't joined, another workspace's) is found too. Its DMs come from
+// conversation.fetch_dms with a query, its people from
+// directory.fetch_members with a query.
+//
+// | Command.type                 | Payload        | Reply ok       | Needs                                  |
+// |------------------------------|----------------|----------------|----------------------------------------|
+// | conversation.search_channels | SearchChannels | ChannelMatches | a member (of the workspace named); see |
+//
+// Ids are UUIDs as 16 bytes (empty: none).
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+import "kizuna/conversation/v1/channels.proto";
+
+// Channels whose name matches, best first: the name starts with the
+// query, then a word of the name does ("ops" finds #dev-ops), then a word
+// of the topic, then the name has it anywhere, then (three letters or
+// more) the name has its letters in order ("dvops" finds #dev-ops). Case
+// is ignored, a leading '#' is dropped. Only channels the caller can see.
+message SearchChannels {
+  // At most SEARCH_QUERY_MAX characters, trimmed; empty finds nothing.
+  string query = 1;
+  // Only this workspace's channels; empty: every workspace the caller is
+  // in.
+  bytes workspace_id = 2;
+  // 1 to SEARCH_LIMIT_MAX; 0 means SEARCH_LIMIT_DEFAULT.
+  uint32 limit = 3;
+}
+
+message ChannelMatches {
+  // Best first; ties by the shorter name, then the name. Each as the
+  // caller's channel list would carry it (Channel.joined: in their
+  // sidebar; a team's public channel they haven't joined isn't).
+  repeated Channel channels = 1;
+}

@@ -248,7 +248,19 @@ impl Workspaces {
                 .map_err(unavailable)?;
             let hit: HashSet<Vec<u8>> =
                 found.profiles.into_iter().map(|p| p.principal_id).collect();
-            rows.retain(|r| r.dm.others.iter().any(|o| hit.contains(&bytes(*o))));
+            // A group is found by its name too (the quick switcher, 12.1).
+            let lower = query.to_lowercase();
+            let named = |name: &Option<String>| {
+                name.as_deref().is_some_and(|n| {
+                    let n = n.to_lowercase();
+                    n.starts_with(&lower)
+                        || n.split(|c: char| !c.is_alphanumeric())
+                            .any(|w| w.starts_with(&lower))
+                })
+            };
+            rows.retain(|r| {
+                named(&r.dm.name) || r.dm.others.iter().any(|o| hit.contains(&bytes(*o)))
+            });
         }
         let key = |r: &Row| (r.activity_ms, r.dm.channel);
         rows.sort_unstable_by_key(|r| std::cmp::Reverse(key(r)));
