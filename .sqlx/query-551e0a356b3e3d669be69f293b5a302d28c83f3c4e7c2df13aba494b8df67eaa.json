@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM access.channel_access\n                     WHERE channel_id = $1 AND rule = $2 AND subject_kind = $3 AND subject_id = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int2",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "551e0a356b3e3d669be69f293b5a302d28c83f3c4e7c2df13aba494b8df67eaa"
+}

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT principal_id AS principal,\n                      (extract(epoch FROM upper(during)) * 1000)::int8 AS \"until_ms!\",\n                      reason, set_by\n               FROM access.channel_mutes\n               WHERE channel_id = $1 AND during @> now()\n               ORDER BY upper(during), principal_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.channel_mutes",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "until_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.channel_mutes",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "set_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.channel_mutes",
+            "name": "set_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "7e8874addd7c47c849ae4f4718264227cde7b4f50b025d522da2b6e0efe482da"
+}

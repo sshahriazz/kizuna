@@ -68,6 +68,7 @@ uuid.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+fastrand.workspace = true
 kizuna-contract-authz = { workspace = true, features = ["testing"] }
 kizuna-module-crypto = { workspace = true, features = ["testing"] }
 opentelemetry_sdk.workspace = true

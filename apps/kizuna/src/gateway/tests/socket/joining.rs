@@ -131,6 +131,7 @@ async fn a_private_channels_people_hear_their_access() {
                 channel_id: secret.id.clone(),
                 principal_id: bo_id.as_bytes().to_vec(),
                 level: level.into(),
+                ..roles::SetChannelAccess::default()
             }
             .encode_to_vec(),
         )
@@ -171,6 +172,7 @@ async fn a_private_channels_people_hear_their_access() {
             roles::RemoveChannelAccess {
                 channel_id: secret.id.clone(),
                 principal_id: bo_id.as_bytes().to_vec(),
+                ..roles::RemoveChannelAccess::default()
             }
             .encode_to_vec(),
         ),

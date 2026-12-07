@@ -1300,7 +1300,7 @@ sends = []
 queries = ["access.fetch_channel_access"]
 endpoints = []
 status = "mock"
-notes = "One channel at a time; public or private is shown from its access (the base role a viewer or not)."
+notes = "One channel at a time; public or private is shown from its access (the base role a viewer or not). Server built 10.2: access.fetch_channel_access {channel_id} gives is_private, the entries (roles first by position, then people; level and until_ms) and the mutes in force, to those who manage or may mute there (NO_SEE_ACCESS otherwise)."
 
 [[item]]
 key = "Channel access › who can see"
@@ -1310,7 +1310,7 @@ sends = ["access.set_channel_access", "access.remove_channel_access"]
 queries = ["directory.fetch_members"]
 endpoints = []
 status = "mock"
-notes = "Add a role or a person (menu), Remove (confirmed). Can see: viewer."
+notes = "Add a role or a person (menu), Remove (confirmed). Can see: viewer. Server built 10.2: access.set_channel_access / remove_channel_access take role_id or principal_id; taking the base role off makes the channel private (the reply's is_private). The person hears channel_access_set / _removed (or conversation.channel_created when new to a private channel)."
 
 [[item]]
 key = "Channel access › post"
@@ -1320,7 +1320,7 @@ sends = ["access.set_channel_access"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Can post: viewer and poster. For good, or for a day or a week (sharing on the fly)."
+notes = "Can post: viewer and poster. For good, or for a day or a week (sharing on the fly). Server built 10.2: set_channel_access until_ms (0 for good, at most a year away)."
 
 [[item]]
 key = "Channel access › manage; mutes"
@@ -1330,7 +1330,7 @@ sends = ["access.set_channel_access", "access.mute_member", "access.unmute_membe
 queries = []
 endpoints = []
 status = "mock"
-notes = "Can manage: manager (the channel's settings and this list). Mutes: mute someone for an hour, a day or a week; unmute."
+notes = "Can manage: manager (the channel's settings and this list). Mutes: mute someone for an hour, a day or a week; unmute. Server built 10.2: access.mute_member {channel_id, principal_id, duration: MuteFor, reason} / unmute_member; only members below the caller (MUTE_ABOVE), needs mute there (NO_MUTE); member_muted / member_unmuted to the person and the caller's other sessions."
 
 [[item]]
 key = "Members"

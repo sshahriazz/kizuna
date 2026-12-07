@@ -51,6 +51,7 @@ mod alerts;
 pub mod audit;
 mod channel_access;
 mod channel_details;
+mod channel_mutes;
 mod channel_settings;
 mod channels;
 mod common;
@@ -80,6 +81,8 @@ mod role_grants;
 mod roles;
 mod send;
 mod sessions;
+#[cfg(test)]
+mod spec_tests;
 mod status;
 mod transfer;
 mod typing;
@@ -87,6 +90,7 @@ mod unread;
 
 pub use alerts::alert_of;
 pub use channel_access::AccessChange;
+pub use channel_mutes::MuteChange;
 pub use edits::{MessageChange, MessageChanged};
 pub use files::Files;
 pub use group_dms::GroupChange;

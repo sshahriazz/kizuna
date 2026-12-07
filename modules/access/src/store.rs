@@ -23,8 +23,11 @@ use crate::live::Live;
 use crate::outbox::{self, Change};
 use crate::{Error, Who, now_ms};
 
+#[path = "store_access.rs"]
+mod access_list;
 #[path = "store_backfills.rs"]
 mod backfills;
+pub use access_list::{AccessEntry, MuteRow};
 #[path = "store_channels.rs"]
 mod channels;
 pub use channels::Level;
@@ -849,7 +852,7 @@ impl Store {
         self.finish(tx, workspace, &[Change::touch(t)]).await
     }
 
-    /// Ends `principal`'s mute in `channel` now.
+    /// Ends `principal`'s mute in `channel` now. Whether one was in force.
     ///
     /// # Errors
     /// The database failed.
@@ -858,7 +861,7 @@ impl Store {
         workspace: Uuid,
         channel: Uuid,
         principal: Uuid,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let mut tx = self.pool.begin().await?;
         let ended = sqlx::query!(
             "UPDATE access.channel_mutes SET during = tstzrange(lower(during), now())
@@ -879,7 +882,8 @@ impl Store {
             })
             .into_iter()
             .collect();
-        self.finish(tx, workspace, &changes).await
+        self.finish(tx, workspace, &changes).await?;
+        Ok(ended > 0)
     }
 
     // ── Other modules' facts ──────────────────────────────────────────────

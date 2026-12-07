@@ -44,6 +44,7 @@ fn set(channel: &[u8], who: Uuid, level: AccessLevel) -> contract::SetChannelAcc
         channel_id: channel.to_vec(),
         principal_id: who.as_bytes().to_vec(),
         level: level.into(),
+        ..contract::SetChannelAccess::default()
     }
 }
 
@@ -158,11 +159,26 @@ async fn a_private_channel_is_its_peoples() {
         Err(Error::Forbidden(contract::NO_MANAGE_CHANNEL))
     );
     let general = made.default_channel.as_ref().unwrap().id.clone();
-    assert_eq!(
-        w.set_channel_access(ada, &set(&general, dee, AccessLevel::Post))
-            .await
-            .map(|a| a.changed),
-        Err(Error::Invalid(contract::PUBLIC_CHANNEL.into()))
+    // A public channel's list is edited too (10.2): Dee manages #general
+    // by name; nobody is told it appeared (she saw it already).
+    let managed = w
+        .set_channel_access(ada, &set(&general, dee, AccessLevel::Manage))
+        .await
+        .unwrap();
+    assert!(managed.changed && managed.appeared.is_none());
+    assert!(!managed.change.is_private);
+    assert!(
+        w.remove_channel_access(
+            ada,
+            &contract::RemoveChannelAccess {
+                channel_id: general.clone(),
+                principal_id: dee.as_bytes().to_vec(),
+                ..contract::RemoveChannelAccess::default()
+            }
+        )
+        .await
+        .unwrap()
+        .changed
     );
     assert_eq!(
         w.set_channel_access(bo, &set(&secret.id, eve, AccessLevel::Post))
@@ -178,6 +194,7 @@ async fn a_private_channel_is_its_peoples() {
             &contract::RemoveChannelAccess {
                 channel_id: secret.id.clone(),
                 principal_id: dee.as_bytes().to_vec(),
+                ..contract::RemoveChannelAccess::default()
             },
         )
         .await

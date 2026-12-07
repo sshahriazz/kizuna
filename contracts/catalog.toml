@@ -250,7 +250,7 @@ context = "access"
 store = "AccessStore"
 slice = "5.2"
 fields = ["channel_id", "workspace_id", "rule", "subject_kind", "subject_id", "until", "granted_by", "granted_at"]
-notes = "Arrives with private channels (5.2: adding people or roles to a private channel, the lock); the full editor is 10.2 (audit 2026-12-06: 5.2 needed it before 10.2). Who can see (viewer), post in (poster) or manage (manager) a channel: roles or people, for good or until a time. Public when the base role is a viewer. Shown as one level per role or person: Can see, Can post, Can manage."
+notes = "Arrives with private channels (5.2: adding people or roles to a private channel, the lock); the full editor is 10.2 (audit 2026-12-06: 5.2 needed it before 10.2). Who can see (viewer), post in (poster) or manage (manager) a channel: roles or people, for good or until a time. Public when the base role is a viewer. Shown as one level per role or person: Can see, Can post, Can manage. Built 10.2 (docs/02 §9.36): one level per role or person (setting one replaces the rules it no longer wants); public channels are edited too, and taking the base role off makes a channel private."
 
 [[entity]]
 name = "ChannelMute"
@@ -258,7 +258,7 @@ context = "access"
 store = "AccessStore"
 slice = "10.2"
 fields = ["channel_id", "workspace_id", "principal_id", "until", "reason", "set_by"]
-notes = "One channel, until a time: they still see and read, but don't post or react."
+notes = "One channel, until a time: they still see and read, but don't post or react. Built 10.2 (docs/02 §9.36): a row and an expiring muted relationship, so it ends on its own; contract ChannelMute {workspace_id, channel_id, principal_id, until_ms, reason, set_by}."
 
 [[entity]]
 name = "Ban"
@@ -919,7 +919,7 @@ slice = "10.1"
 changes = ["Role", "RoleAssignment", "WorkspaceGrant"]
 emits = ["access.role_deleted", "access.role_unassigned", "access.grant_removed"]
 idempotent = true
-notes = "Removes who holds it and what it may do; from 10.2 also the channels it's on (access.channel_access_removed). Built 10.1: DeleteRole {role_id} → RoleDeleted; the role below the caller's; its holders, grants and channel access go in one transaction with the outbox (revocations at once)."
+notes = "Removes who holds it, what it may do and the channels it's on (its holders learn through access.permissions_changed, 10.3). Built 10.1: DeleteRole {role_id} → RoleDeleted; the role below the caller's; its holders, grants and channel access go in one transaction with the outbox (revocations at once)."
 
 [[command]]
 name = "access.set_member_roles"
@@ -955,7 +955,7 @@ slice = "5.2"
 changes = ["ChannelAccess"]
 emits = ["access.channel_access_set", "conversation.channel_created"]
 idempotent = true
-notes = "Adds a role or a person to a channel, or changes their level: Can see, Can post or Can manage, for good or until a time. Built 5.2 part 2 for the minimal list (contracts/access channel_access.proto, docs/02 §9.25): SetChannelAccess {channel_id, principal_id, level} → ChannelAccessChanged {workspace_id, channel_id, principal_id, level, member_count}, people only and private channels only (PUBLIC_CHANNEL); needs manage on the channel (NO_MANAGE_CHANNEL; admins manage every channel); the person must be a member (NOT_THEIR_WORKSPACE). Someone new to it hears conversation.channel_created (the channel as they will see it); someone already in it hears channel_access_set. Same level again: nothing changes. Roles, ends and public channels are 10.2's editor."
+notes = "Adds a role or a person to a channel, or changes their level: Can see, Can post or Can manage, for good or until a time. Built 5.2 part 2 for the minimal list (contracts/access channel_access.proto, docs/02 §9.25): SetChannelAccess {channel_id, principal_id, level} → ChannelAccessChanged {workspace_id, channel_id, principal_id, level, member_count}, people only and private channels only (PUBLIC_CHANNEL); needs manage on the channel (NO_MANAGE_CHANNEL; admins manage every channel); the person must be a member (NOT_THEIR_WORKSPACE). Someone new to it hears conversation.channel_created (the channel as they will see it); someone already in it hears channel_access_set. Same level again: nothing changes. Built 10.2 (docs/02 §9.36): SetChannelAccess gains role_id and until_ms (a person or a role, PERSON_OR_ROLE; an end at most a year away), ChannelAccessChanged gains role_id, until_ms and is_private; public channels too (PUBLIC_CHANNEL is gone). A role's change reaches the caller's other sessions; its holders learn through access.permissions_changed (10.3)."
 
 [[command]]
 name = "access.remove_channel_access"
@@ -964,7 +964,7 @@ slice = "5.2"
 changes = ["ChannelAccess"]
 emits = ["access.channel_access_removed"]
 idempotent = true
-notes = "Built 5.2 part 2: RemoveChannelAccess {channel_id, principal_id} → ChannelAccessChanged (level unspecified): takes a person out of a private channel by name, at once in every check; access through a role stays. Same checks as access.set_channel_access; not in it by name: nothing changes. The person hears channel_access_removed."
+notes = "Built 5.2 part 2: RemoveChannelAccess {channel_id, principal_id} → ChannelAccessChanged (level unspecified): takes a person out of a private channel by name, at once in every check; access through a role stays. Same checks as access.set_channel_access; not in it by name: nothing changes. The person hears channel_access_removed. Built 10.2: RemoveChannelAccess gains role_id (a role off the channel; the base role off makes it private)."
 
 [[command]]
 name = "access.mute_member"
@@ -973,7 +973,7 @@ slice = "10.2"
 changes = ["ChannelMute"]
 emits = ["access.member_muted"]
 idempotent = true
-notes = "One channel, for 1 hour, 1 day or 1 week; optional reason."
+notes = "One channel, for 1 hour, 1 day or 1 week; optional reason. Built 10.2 (docs/02 §9.36): MuteMember {channel_id, principal_id, duration: MuteFor, reason} → ChannelMute; needs mute in the channel (NO_MUTE); only a member whose most senior role is below the caller's, never the owner or oneself (MUTE_ABOVE; the owner mutes anyone else); reason at most 512 (REASON_TOO_LONG); replaces a mute in force. member_muted to the person and the caller's other sessions."
 
 [[command]]
 name = "access.unmute_member"
@@ -982,6 +982,7 @@ slice = "10.2"
 changes = ["ChannelMute"]
 emits = ["access.member_unmuted"]
 idempotent = true
+notes = "Built 10.2: UnmuteMember {channel_id, principal_id} → ChannelMute (until_ms 0); same checks as access.mute_member; not muted: nothing changes, nobody told."
 
 [[command]]
 name = "access.timeout_member"
@@ -2199,6 +2200,7 @@ context = "access"
 slice = "10.2"
 returns = ["ChannelAccess", "ChannelMute"]
 paging = "per channel"
+notes = "Built 10.2: FetchChannelAccess {channel_id} → ChannelAccessList {workspace_id, channel_id, is_private, entries: [{role_id | principal_id, level, until_ms}], mutes}; roles first by position, then people; for those who manage or may mute there (NO_SEE_ACCESS)."
 
 [[query]]
 name = "access.fetch_bans"

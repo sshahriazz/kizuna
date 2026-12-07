@@ -24,6 +24,8 @@ use super::metrics;
 
 #[path = "commands_audit.rs"]
 mod audit;
+#[path = "commands_channel_access.rs"]
+mod channel_access;
 #[path = "commands_channel_settings.rs"]
 mod channel_settings;
 #[path = "commands_dms.rs"]
@@ -139,6 +141,11 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_access::FETCH_ROLES => "ws.access.fetch_roles",
         kizuna_contract_access::SET_CHANNEL_ACCESS => "ws.access.set_channel_access",
         kizuna_contract_access::REMOVE_CHANNEL_ACCESS => "ws.access.remove_channel_access",
+        kizuna_contract_access::channel_access::FETCH_CHANNEL_ACCESS => {
+            "ws.access.fetch_channel_access"
+        }
+        kizuna_contract_access::channel_access::MUTE_MEMBER => "ws.access.mute_member",
+        kizuna_contract_access::channel_access::UNMUTE_MEMBER => "ws.access.unmute_member",
         kizuna_contract_access::roles::CREATE_ROLE => "ws.access.create_role",
         kizuna_contract_access::roles::UPDATE_ROLE => "ws.access.update_role",
         kizuna_contract_access::roles::REORDER_ROLES => "ws.access.reorder_roles",
@@ -231,10 +238,19 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_access::FETCH_ROLES => people::fetch_roles(command, commands).await,
         kizuna_contract_access::SET_CHANNEL_ACCESS => {
-            joining::set_channel_access(command, commands).await
+            channel_access::set_channel_access(command, commands).await
         }
         kizuna_contract_access::REMOVE_CHANNEL_ACCESS => {
-            joining::remove_channel_access(command, commands).await
+            channel_access::remove_channel_access(command, commands).await
+        }
+        kizuna_contract_access::channel_access::FETCH_CHANNEL_ACCESS => {
+            channel_access::fetch_channel_access(command, commands).await
+        }
+        kizuna_contract_access::channel_access::MUTE_MEMBER => {
+            channel_access::mute_member(command, commands).await
+        }
+        kizuna_contract_access::channel_access::UNMUTE_MEMBER => {
+            channel_access::unmute_member(command, commands).await
         }
         kizuna_contract_access::roles::CREATE_ROLE => roles::create_role(command, commands).await,
         kizuna_contract_access::roles::UPDATE_ROLE => roles::update_role(command, commands).await,

@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.subject_kind, a.subject_id, a.rule,\n                      (extract(epoch FROM a.until) * 1000)::int8 AS until_ms,\n                      r.position AS \"position?\"\n               FROM access.channel_access a\n               LEFT JOIN access.roles r ON a.subject_kind = 0 AND r.id = a.subject_id\n               WHERE a.channel_id = $1 AND (a.until IS NULL OR a.until > now())\n               ORDER BY a.subject_kind, r.position DESC NULLS LAST, a.subject_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subject_kind",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "access.channel_access",
+            "name": "subject_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subject_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.channel_access",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rule",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.channel_access",
+            "name": "rule"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "until_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "position?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "a26e203ace048bd9b9b944d24baa5b14413d10a9aad313fc64e96cf3be248556"
+}

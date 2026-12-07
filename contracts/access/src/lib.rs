@@ -1,7 +1,8 @@
 //! Contract for roles and channel access (docs/03 §5.3; ADR 028): the
 //! protobuf payloads of the access commands on the WebSocket gateway, from
 //! `proto/kizuna/access/v1/roles.proto`, `role_editor.proto` (10.1,
-//! [`roles`]) and `channel_access.proto` (5.2; the op tables are there).
+//! [`roles`]) and `channel_access.proto` (5.2; the editor and mutes 10.2,
+//! [`channel_access`]; the op tables are there).
 //! First used by the `@` picker (slice 7.4); Settings → Roles extends it
 //! (10.1).
 
@@ -18,6 +19,7 @@ pub use generated::{
 pub use prost::Message;
 pub use roles::WorkspaceGrant;
 
+pub mod channel_access;
 pub mod roles;
 
 /// `Command.type`: [`FetchRoles`] → [`Roles`] (an active member; with
@@ -43,9 +45,8 @@ pub const CHANNEL_ACCESS_CHANGED_TYPE: &str =
     "type.googleapis.com/kizuna.access.v1.ChannelAccessChanged";
 /// Without manage on the channel.
 pub const NO_MANAGE_CHANNEL: &str = "Only the channel's managers can change who is in it.";
-/// Setting people on a public channel (everyone is in it; 10.2 edits
-/// public channels' access).
-pub const PUBLIC_CHANNEL: &str = "Everyone is in a public channel already.";
+/// Neither or both of a person and a role (10.2).
+pub const PERSON_OR_ROLE: &str = "Choose a person or a role.";
 /// Someone who isn't a member of the workspace, or is banned from it.
 pub const NOT_THEIR_WORKSPACE: &str = "Only members of the workspace can be added.";
 

@@ -99,7 +99,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ⬜ | 9.4 | Followed threads, unread | Threads inbox |
 | ⬜ | 9.5 | Forum posts, tags, sort | Forum grid |
 | ✅ | 10.1 | Roles: editor, order, grants. **Done 2026-12-07** (docs/02 §9.35): `access.create_role` / `update_role` / `reorder_roles` / `delete_role`, `set_member_roles` (for good or until a time), `grant` / `revoke` (a role or one person, with ends) through the authz outbox; the role-position rule in application code (nobody changes a role or person at or above their own); `fetch_roles` with member counts, every grant and the caller's position; every member hears each change. The default Guest role is deferred to the guests slice (owner decision) | Roles screens |
-| ⬜ | 10.2 | Channel access (see, post, manage), mutes | Channel access |
+| ✅ | 10.2 | Channel access (see, post, manage), mutes. **Done 2026-12-07** (docs/02 §9.36): `access.set_channel_access` / `remove_channel_access` for roles and people, every level, for good or until a time, public channels too (the base role seeing it is what makes it public); `fetch_channel_access` (entries and mutes in force) for managers and muters; `mute_member` / `unmute_member` (an hour, a day, a week; only those below the caller); a property test against `spicedb serve-testing` and the spec | Channel access |
 | ⬜ | 10.3 | Effective permissions pushed to clients | Controls hidden or disabled, saying why |
 | ⬜ | 10.4 | Moderation: bans, timeouts, slow mode, automod | Members › kick/ban/timeout, moderation, slow-mode countdown |
 | ⬜ | 10.5 | Audit log viewer queries | Audit log |

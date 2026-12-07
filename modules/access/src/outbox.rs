@@ -98,7 +98,9 @@ fn id(text: &str) -> Result<Uuid, Error> {
 ///
 /// The aggregate is the workspace, or the channel for DMs and group DMs.
 /// Bumping its head locks it until commit, so changes are numbered in
-/// commit order with no gaps.
+/// commit order with no gaps. No changes: nothing is written (a number
+/// with no rows would never be applied, and the aggregate would wait for
+/// the relay for good); the result's `seq` is 0.
 ///
 /// # Errors
 /// An id isn't a uuid, or the database failed.
@@ -107,6 +109,13 @@ pub async fn record(
     aggregate: Uuid,
     changes: &[Change],
 ) -> Result<Pending, Error> {
+    if changes.is_empty() {
+        return Ok(Pending {
+            aggregate,
+            seq: 0,
+            revokes: Vec::new(),
+        });
+    }
     let seq = sqlx::query_scalar!(
         "INSERT INTO access.authz_heads (aggregate_id, last_seq) VALUES ($1, 1)
          ON CONFLICT (aggregate_id) DO UPDATE

@@ -1,17 +1,16 @@
 //! A private channel's people (slice 5.2; docs/03 §5.3): the minimal
-//! access list, people only, at a level (see, post, manage). Roles and
-//! public channels' access are the full editor's (10.2, through
-//! [`Store::set_access`]). Each change is relationships for the caller's
-//! [`crate::outbox::record`], in the caller's transaction.
+//! access list, people only, at a level (see, post, manage), and who is in
+//! each channel. The full editor (roles, ends, public channels) is
+//! `store_access.rs` (10.2). Each change is relationships for the
+//! caller's [`crate::outbox::record`], in the caller's transaction.
 
 use std::collections::{HashMap, HashSet};
 
 use kizuna_contract_authz::Rule;
-use kizuna_contract_authz::tuple;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{Store, insert_access};
+use super::Store;
 use crate::outbox::Change;
 use crate::{Error, Who};
 
@@ -87,21 +86,13 @@ impl Store {
         channel: Uuid,
         person: Uuid,
     ) -> Result<Option<Level>, Error> {
-        let rules = sqlx::query_scalar!(
-            "SELECT rule FROM access.channel_access
-             WHERE channel_id = $1 AND subject_kind = 1 AND subject_id = $2",
-            channel,
-            person
-        )
-        .fetch_all(&mut *conn)
-        .await?;
-        Ok(Level::of(&rules))
+        Ok(Self::level_of_in(conn, channel, Who::Person(person))
+            .await?
+            .map(|(level, _)| level))
     }
 
-    /// Puts `person` in `channel` at `level` by name (in the caller's
-    /// transaction): the rules it needs are written, the others taken
-    /// away. The changes, and their level before (`None`: not in it by
-    /// name).
+    /// Puts `person` in `channel` at `level` by name, for good (in the
+    /// caller's transaction); [`Store::set_level_for_in`] for a person.
     ///
     /// # Errors
     /// The database failed.
@@ -113,32 +104,16 @@ impl Store {
         level: Level,
         by: Uuid,
     ) -> Result<(Vec<Change>, Option<Level>), Error> {
-        let before = Self::level_in(conn, channel, person).await?;
-        let had: Vec<Rule> = before.map_or(&[][..], Level::rules).to_vec();
-        let who = Who::Person(person);
-        let mut changes = Vec::new();
-        for rule in Rule::ALL {
-            let (wanted, there) = (level.rules().contains(&rule), had.contains(&rule));
-            if wanted && !there {
-                changes.push(insert_access(conn, workspace, channel, rule, who, by).await?);
-            } else if !wanted && there {
-                sqlx::query!(
-                    "DELETE FROM access.channel_access
-                     WHERE channel_id = $1 AND rule = $2 AND subject_kind = 1 AND subject_id = $3",
-                    channel,
-                    rule.name(),
-                    person
-                )
-                .execute(&mut *conn)
-                .await?;
-                changes.push(Change::delete(tuple::access(
-                    &channel.to_string(),
-                    rule,
-                    &who.subject(),
-                )));
-            }
-        }
-        Ok((changes, before))
+        Self::set_level_for_in(
+            conn,
+            workspace,
+            channel,
+            Who::Person(person),
+            level,
+            None,
+            by,
+        )
+        .await
     }
 
     /// Takes `person` out of `channel` by name (in the caller's
@@ -152,21 +127,7 @@ impl Store {
         channel: Uuid,
         person: Uuid,
     ) -> Result<Vec<Change>, Error> {
-        let gone = sqlx::query_scalar!(
-            "DELETE FROM access.channel_access
-             WHERE channel_id = $1 AND subject_kind = 1 AND subject_id = $2
-             RETURNING rule",
-            channel,
-            person
-        )
-        .fetch_all(&mut *conn)
-        .await?;
-        let subject = Who::Person(person).subject();
-        Ok(Rule::ALL
-            .into_iter()
-            .filter(|r| gone.iter().any(|g| g == r.name()))
-            .map(|r| Change::delete(tuple::access(&channel.to_string(), r, &subject)))
-            .collect())
+        Self::remove_who_in(conn, channel, Who::Person(person)).await
     }
 
     /// How many people each channel of `workspace` has by its access
