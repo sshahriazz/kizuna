@@ -112,6 +112,9 @@ async fn concurrent_reactions_count_right_and_take_seqs() {
     // one off takes the emoji away.
     let ada = Uuid::now_v7();
     react(&db.pool, at, "🎉", ada, true).await.unwrap().unwrap();
+    // The order is kept to the millisecond (ties go by name), so the next
+    // one comes in a later one.
+    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     let third = react(&db.pool, at, "❤️", ada, true).await.unwrap().unwrap();
     assert_eq!((third.count, third.workspace), (1, Some(ws)));
     assert_ne!(third.author, ada, "the message's author, not the reactor");
