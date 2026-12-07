@@ -189,5 +189,27 @@ async fn a_file_goes_up_over_http_and_comes_back_to_the_channel() {
         .await
         .unwrap();
     assert_eq!(bad.status(), 404);
+
+    // The channel's files (11.4): Bo lists it, with Ada as its sender.
+    send(
+        &mut as_bo,
+        &identity_command(
+            5,
+            media::FETCH_CHANNEL_FILES,
+            media::FetchChannelFiles {
+                channel_id: general.clone(),
+                ..media::FetchChannelFiles::default()
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut as_bo).await.result else {
+        panic!("files")
+    };
+    assert_eq!(any.type_url, media::CHANNEL_FILES_TYPE);
+    let listed = media::ChannelFiles::decode(any.value.as_slice()).unwrap();
+    assert_eq!(listed.files.len(), 1);
+    assert_eq!(listed.files[0].file.as_ref().unwrap().id, file.id);
     node.stop().await;
 }

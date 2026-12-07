@@ -1092,6 +1092,14 @@ Owner decision 2026-12-07: the **server fetches** a message's links' pages, thro
 - **Read and told:** every read opens them with the message in the page's key load (`Message.link_cards`); resync returns the message in `ChannelDelta.updated`. Live, `messaging.link_cards_updated` (`LinkCardsUpdated {channel_id, message_id, seq, cards}`, empty: taken away) goes to the channel's subscribers who may see it now, in the channel's order, never unread. DMs get cards too (there is no workspace switch).
 - **Not done here:** card images (would go through the media path); a per-link cache shared across nodes (Valkey L2, 15.5).
 
+### 9.44 Files in a channel (slice 11.4)
+
+The right panel's files. Contract: `contracts/media` `media.proto` (`FetchChannelFiles`, `ChannelFile`, `ChannelFiles`, `FileKind`; `Attachment` now carries its `preview`, `duration_ms` and `blurhash` as a message's does). Code: `modules/media/src/listing.rs` (`Attachments::in_channel`), `apps/kizuna/src/workspaces/channel_files.rs`, the gateway's `commands_media.rs` (the `media` rate class).
+
+- **`media.fetch_channel_files`** (needs `see`; `CANNOT_READ` otherwise, the same for a channel that isn't there): the channel's **sent, ready** files, newest first by id, a page of at most `FILES_PAGE_MAX` (50) with a cursor (`next_before_id`, empty at the end; one row more is read to know). A filter by the sniffed type: any, images, videos, audio, or other (everything else). Never a preview (it comes with its file), never an unsent file, never a thread's (a thread's files are in its own channel). One index range read (`attachments_by_channel`, `state = 'ready'`) with the preview joined, then the names opened in one key load.
+- **Each file** comes with the message it came on (by id: the app opens it with an around-id history read, so no message bodies are read here), its sender (the uploader: only the sender's own files go on a message) and when it was sent (the message id's UUIDv7 time). A deleted message's files are `deleted` in its transaction, so a listed file's message is there.
+- **Bytes** as any file's: `media.authorize_downloads` for the file and its preview.
+
 ### 9.46 The quick switcher (slice 12.1)
 
 ⌘K: type part of a name to go to a channel, a DM or a person. The apps answer first from what they have loaded (the first result in well under 50 ms, no round trip); the server finds what they haven't loaded: a team's public channels the person hasn't joined, other workspaces' channels, older DMs, members past the first page. Code: `apps/kizuna/src/workspaces/channel_search.rs`, `modules/conversation/src/search.rs`, `apps/kizuna/src/gateway/commands_switcher.rs`. Contract: `contracts/conversation/proto/kizuna/conversation/v1/search.proto`, the matching rules in `contracts/conversation/src/search.rs`.

@@ -2278,6 +2278,7 @@ context = "media"
 slice = "11.4"
 returns = ["Attachment", "Message"]
 paging = "newest first, cursor"
+notes = "Built 11.4 (contracts/media media.proto, docs/02 §9.44): FetchChannelFiles {channel_id, before_id (the cursor: ChannelFiles.next_before_id), kind (any | images | videos | audio | other, by the sniffed type), limit (0 or ≤ FILES_PAGE_MAX = 50)} → ChannelFiles {files: ChannelFile {file (Attachment with its preview, duration_ms, blurhash), message_id, author_id, sent_at_ms}, next_before_id}; needs see (CANNOT_READ otherwise, one answer for a channel that isn't there). Sent, ready files of the channel itself (not its threads'), previews never listed; one index range read (attachments_by_channel), names opened in one key load. The message is given by id (open it with an around-id history read), not whole."
 
 [[query]]
 name = "readstate.fetch_read_states"

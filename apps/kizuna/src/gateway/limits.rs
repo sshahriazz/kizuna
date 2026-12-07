@@ -585,6 +585,7 @@ mod tests {
         assert_eq!(class_of("access.fetch_roles").name, "access");
         assert_eq!(class_of("search.messages").name, "search");
         assert_eq!(class_of("media.begin_upload").name, "media");
+        assert_eq!(class_of("media.fetch_channel_files").name, "media");
         assert_eq!(
             class_of("conversation.create_channel").name,
             "conversation_create"

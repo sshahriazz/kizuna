@@ -52,6 +52,7 @@ pub mod audit;
 mod automod;
 mod channel_access;
 mod channel_details;
+mod channel_files;
 mod channel_mutes;
 mod channel_search;
 mod channel_settings;

@@ -1,0 +1,283 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.workspace_id, a.channel_id, a.message_id, a.uploader_id, a.state,\n                      a.object_key, a.key_id, a.filename_ct, a.filename_nonce, a.content_type,\n                      a.size_bytes, a.sha256, a.width, a.height, a.preview_of, a.duration_ms,\n                      a.blurhash, p.id AS \"p_id?\", p.content_type AS \"p_type?\",\n                      p.width AS \"p_width?\", p.height AS \"p_height?\"\n               FROM media.attachments a\n               LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'\n               WHERE a.channel_id = $1 AND a.state = 'ready'\n                 AND a.message_id IS NOT NULL AND a.preview_of IS NULL\n                 AND ($2::uuid IS NULL OR a.id < $2)\n                 AND CASE $3::text\n                       WHEN 'any' THEN true\n                       WHEN 'other' THEN split_part(coalesce(a.content_type, ''), '/', 1)\n                                         NOT IN ('image', 'video', 'audio')\n                       ELSE split_part(coalesce(a.content_type, ''), '/', 1) = $3\n                     END\n               ORDER BY a.id DESC\n               LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "uploader_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "uploader_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "object_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "object_key"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "key_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "filename_ct",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "filename_ct"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "filename_nonce",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "filename_nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "content_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "size_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "sha256",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "preview_of",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "preview_of"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "duration_ms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "blurhash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "blurhash"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "p_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "p_type?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "p_width?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "p_height?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "height"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "7f6ed95de3bf22d87470e84e77dbdaab9786906148e8613cfed6e1ce2c4f4559"
+}

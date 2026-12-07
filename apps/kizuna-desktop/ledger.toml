@@ -396,7 +396,7 @@ sends = ["media.authorize_downloads"]
 queries = ["media.fetch_channel_files"]
 endpoints = ["media.download"]
 status = "mock"
-notes = "Images (size) and files (name, size), from whom and when."
+notes = "Images (size) and files (name, size), from whom and when. Server built 11.4: media.fetch_channel_files, newest first, 50 a page with a cursor, filtered by kind (any, images, videos, audio, other); each file with its message id, sender and time (a click opens the message around its id); previews and thumbnails through media.authorize_downloads."
 
 [[item]]
 key = "Right panel › profile"

@@ -10,8 +10,9 @@ mod generated {
 }
 
 pub use generated::{
-    Attachment, AttachmentState, AuthorizeDownloads, BeginPreview, BeginUpload, CancelUpload,
-    DownloadLink, DownloadLinks, UploadBegun,
+    Attachment, AttachmentPreview, AttachmentState, AuthorizeDownloads, BeginPreview, BeginUpload,
+    CancelUpload, ChannelFile, ChannelFiles, DownloadLink, DownloadLinks, FetchChannelFiles,
+    FileKind, UploadBegun,
 };
 pub use prost::Message;
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,12 @@ pub const CANCEL_UPLOAD: &str = "media.cancel_upload";
 pub const AUTHORIZE_DOWNLOADS: &str = "media.authorize_downloads";
 /// `Command.type`: [`BeginPreview`] → [`UploadBegun`] (11.2).
 pub const BEGIN_PREVIEW: &str = "media.begin_preview";
+/// `Command.type`: [`FetchChannelFiles`] → [`ChannelFiles`] (11.4).
+pub const FETCH_CHANNEL_FILES: &str = "media.fetch_channel_files";
+/// [`ChannelFiles`] as the reply's `Any`.
+pub const CHANNEL_FILES_TYPE: &str = "type.googleapis.com/kizuna.media.v1.ChannelFiles";
+/// The most files in a page of a channel's files (11.4).
+pub const FILES_PAGE_MAX: u32 = 50;
 /// [`UploadBegun`] as the reply's `Any`.
 pub const UPLOAD_BEGUN_TYPE: &str = "type.googleapis.com/kizuna.media.v1.UploadBegun";
 /// [`Attachment`] as the reply's `Any`.

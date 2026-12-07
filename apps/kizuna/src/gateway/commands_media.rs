@@ -1,5 +1,5 @@
 //! Files (slice 11.1): begin and cancel an upload, and download links;
-//! begin a preview (11.2).
+//! begin a preview (11.2); a channel's files (11.4).
 //! The bytes go over HTTP ([`crate::media_http`]). Split from [`super`]
 //! to keep it small.
 
@@ -64,6 +64,26 @@ pub(super) async fn cancel_upload(command: &Command, commands: &Commands) -> rep
         .await
     {
         Ok(file) => ok(media::ATTACHMENT_TYPE, file.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `media.fetch_channel_files` (see): a page of the channel's files,
+/// newest first (11.4).
+pub(super) async fn fetch_channel_files(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = media::FetchChannelFiles::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .fetch_channel_files(caller.principal, &asked)
+        .await
+    {
+        Ok(files) => ok(media::CHANNEL_FILES_TYPE, files.encode_to_vec()),
         Err(err) => refused(&err),
     }
 }

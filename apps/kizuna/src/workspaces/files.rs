@@ -167,6 +167,14 @@ pub(super) fn described(a: &Attachment, key: Option<&DataKey>) -> media::Attachm
         width: s.width,
         height: s.height,
         preview_of: a.preview_of.map(bytes).unwrap_or_default(),
+        preview: s.preview.map(|p| media::AttachmentPreview {
+            id: p.id,
+            content_type: p.content_type,
+            width: p.width,
+            height: p.height,
+        }),
+        duration_ms: s.duration_ms,
+        blurhash: s.blurhash,
     }
 }
 

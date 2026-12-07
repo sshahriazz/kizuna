@@ -1094,6 +1094,8 @@ CREATE INDEX download_grants_expiry ON media.download_grants (expires_at);
 
 **Previews (11.2, built; migration `0003_previews.sql`, docs/02 §9.42).** The sender's app makes them; the server never decodes a file. A preview is a row of its own (`preview_of`), begun by `media.begin_preview` for the uploader's own ready, unsent image or video (in the same transaction: the original checked again under its write, a video's size, the length and the BlurHash put on it, an earlier preview still uploading superseded), uploaded and sealed as any file, then checked from its header only (PNG/JPEG/WebP, ≤ 256 KiB, ≤ 640 px, the original's shape either way round within a pixel). Stored, the original's `preview_id` points at it (first wins) and it takes the original's `message_id` if sent meanwhile. Reads join it: `LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'`. The send attaches originals only (`preview_of IS NULL`) and their stored previews with them; cancel and message delete take the previews too.
 
+**A channel's files (11.4, built; docs/02 §9.44).** No new table: `media.fetch_channel_files` reads the channel's sent, ready originals newest first from `attachments_by_channel` (`id < cursor`, a page of 50), filtered by the first part of `content_type` (image, video, audio, or anything else), each with its stored preview; the sender is `uploader_id` and the time comes from `message_id` (UUIDv7).
+
 Because no file ever sits at rest in plaintext, crypto-shredding covers files too.
 
 ### 5.8 Search (derived, not in Postgres)
@@ -1461,7 +1463,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | 12 | Inbox | `notifications WHERE principal_id=$1 ORDER BY id DESC LIMIT 50` | PK | < 5 ms |
 | 13 | DSR export / erasure scan | `messages WHERE author_id=$1` (batched by id) | `messages_by_author` | batch job |
 | 14 | Audit viewer | `audit.events WHERE workspace_id=$1 AND occurred_at BETWEEN …` | `audit_by_ws` | < 50 ms |
-| 15 | Channel files | `attachments WHERE channel_id=$1 AND state='ready' ORDER BY id DESC` | `attachments_by_channel` | < 10 ms |
+| 15 | Channel files (11.4, built) | `attachments WHERE channel_id=$1 AND state='ready' AND message_id IS NOT NULL AND preview_of IS NULL [AND id < $cursor] [AND type kind] ORDER BY id DESC LIMIT 51`, the preview joined | `attachments_by_channel` | < 10 ms |
 | 16 | Keys for a history page | `crypto.data_keys WHERE id = ANY($1)` | PK | < 2 ms |
 | 17 | Outbox read (per consumer) | `infra.outbox WHERE (txid, id) > $cursor AND txid < snapshot xmin ORDER BY txid, id LIMIT 500` | `outbox_by_txid` | < 5 ms |
 | 18 | Relationships of one workspace (nightly reconcile, `rebuild_spicedb`) | `members`, `member_roles`, `workspace_grants`, `channel_access`, `bans`, `timeouts`, `channel_mutes` by workspace | indexes by workspace | batch job |
