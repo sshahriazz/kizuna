@@ -218,3 +218,7 @@ impl Workspaces {
 #[cfg(test)]
 #[path = "message_search_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "jump_tests.rs"]
+mod jump_tests;

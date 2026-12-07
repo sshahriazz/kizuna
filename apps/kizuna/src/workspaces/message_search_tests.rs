@@ -23,7 +23,7 @@ use super::super::{Error, Workspaces};
 use crate::events::{Delivered, Handler as _};
 use crate::search::memory::Memory;
 
-fn with_keys(world: &World, w: Workspaces, index: Arc<Memory>) -> Workspaces {
+pub(super) fn with_keys(world: &World, w: Workspaces, index: Arc<Memory>) -> Workspaces {
     let kek: Arc<dyn Kek> = Arc::new(FakeKek::new());
     w.with_keys(Some(Keys::new(
         world.pool.clone(),
@@ -35,7 +35,7 @@ fn with_keys(world: &World, w: Workspaces, index: Arc<Memory>) -> Workspaces {
 
 /// Feeds every outbox event not fed yet to the indexer (read straight
 /// from the table: no relay or NATS here).
-async fn index_all(world: &World, indexer: &Indexer, fed: &mut HashSet<Uuid>) {
+pub(super) async fn index_all(world: &World, indexer: &Indexer, fed: &mut HashSet<Uuid>) {
     let rows: Vec<(Uuid, String, Vec<u8>)> =
         sqlx::query_as("SELECT id, subject, payload FROM infra.outbox ORDER BY created_at, id")
             .fetch_all(&world.pool)
@@ -52,7 +52,12 @@ async fn index_all(world: &World, indexer: &Indexer, fed: &mut HashSet<Uuid>) {
     }
 }
 
-async fn say(w: &Workspaces, who: Uuid, channel: &[u8], text: &str) -> contract::ChatMessage {
+pub(super) async fn say(
+    w: &Workspaces,
+    who: Uuid,
+    channel: &[u8],
+    text: &str,
+) -> contract::ChatMessage {
     w.send_message(
         who,
         &contract::SendMessage {
@@ -69,7 +74,11 @@ async fn say(w: &Workspaces, who: Uuid, channel: &[u8], text: &str) -> contract:
     .message
 }
 
-async fn find(w: &Workspaces, who: Uuid, query: &str) -> Result<search::MessageMatches, Error> {
+pub(super) async fn find(
+    w: &Workspaces,
+    who: Uuid,
+    query: &str,
+) -> Result<search::MessageMatches, Error> {
     w.search_messages(
         who,
         &search::SearchMessages {

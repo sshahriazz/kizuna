@@ -1170,6 +1170,14 @@ Search over the messages a person can read, in OpenSearch (docs/03 §5.8), fed b
 - **Down:** without an index, or with OpenSearch unreachable, search answers `SEARCH_DOWN`; the indexer pauses and events wait in the stream (§9.47). Rate class `search` (1 a second, bursts of 5).
 - **Not done here** (SERVER-WORK §5): indexing messages sent before the indexer ran or past the stream's retention (the watermark and `search_catch_up`, `kizuna search reindex`), people and files indexes, boosts for one's own channels and frequent contacts, a least-privilege OpenSearch user with TLS, erasure by author.
 
+### 9.49 Jump to a message in context (slice 12.3)
+
+A search result (or any link to a message) opens in its conversation with the message centred: `messaging.fetch_history {channel_id, around_id}` (6.2), no new command. Code: `apps/kizuna/src/workspaces/jump_tests.rs` (the done-check), `modules/messaging/src/history.rs`.
+
+- **Where to open it:** a `MessageHit`'s `message.channel_id` is where its row is: the channel, or for a thread message the thread (its `channel_id` field is the parent channel, for grouping). The apps open that conversation around `message.id`, and highlight it.
+- **Any age:** the id is resolved to its seq through the `(channel_id, id)` unique index of the one hash partition the channel is in, then the page is read by seq (before and after, the short side giving its room away), so a message five years old opens as fast as one from today; its date comes from its UUIDv7. Pages need `see`, checked as for any history read.
+- **Tested** (Postgres and SpiceDB): a five-year-old message is found and opens at the start of its channel (nothing earlier to load); one in the middle opens centred with more either side; a thread reply is listed under its channel and opens in its thread; the lookup's plan is an index scan of one partition.
+
 ### 9.50 Notification levels and the do not disturb schedule (slice 13.3)
 
 What each person is alerted about, decided by the server when it fans a message out. Contract: `contracts/readstate` `readstate.proto` (`NotifyLevel`, `LevelPref`, `DndSchedule`, the new fields of `SetNotificationPrefs` / `NotificationPrefs`, `schedule_ok`), `alerts.proto` (`ALERT_KIND_MESSAGE`). Code: `modules/readstate/src/levels.rs` (migration `0004_dnd_schedule.sql`), `apps/kizuna/src/workspaces/mutes.rs`, `notify_levels.rs`, `alerts.rs`, the delivery in `gateway/channels.rs`. Rows in docs/03 §5.6.
