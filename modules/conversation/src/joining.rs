@@ -187,9 +187,10 @@ impl Conversation {
         .collect())
     }
 
-    /// Drops `principal`'s joined and hidden channels of `workspace` (in
-    /// the caller's transaction: they left it). DMs aren't a workspace's
-    /// and stay.
+    /// Drops `principal`'s joined and hidden channels of `workspace` and
+    /// the threads there they follow (9.3: a workspace channel's thread is
+    /// the workspace's), in the caller's transaction: they left it. DMs
+    /// aren't a workspace's and stay.
     ///
     /// # Errors
     /// The database failed.

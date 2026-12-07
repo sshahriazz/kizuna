@@ -74,7 +74,7 @@ impl Workspaces {
                     principal,
                     Resource::Channel {
                         workspace: Some(*workspace),
-                        channel,
+                        channel: self.asked_of(channel),
                     },
                 )
                 .await
@@ -107,7 +107,10 @@ impl Workspaces {
         let typer = Uuid::from_slice(&typing.event.principal_id).unwrap_or_default();
         let others: Vec<Uuid> = subscribers.into_iter().filter(|p| *p != typer).collect();
         match &typing.place {
-            Place::Workspace(ws) => self.who_see(others, *ws, typing.channel, true).await,
+            Place::Workspace(ws) => {
+                let asked = self.asked_of(typing.channel);
+                self.who_see(others, *ws, asked, true).await
+            }
             Place::Dm(people) => others.into_iter().filter(|p| people.contains(p)).collect(),
         }
     }

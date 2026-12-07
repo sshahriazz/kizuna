@@ -22,7 +22,7 @@ use futures_util::future::join_all;
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging as contract;
 use kizuna_module_access::Resource;
-use kizuna_module_conversation::Place;
+use kizuna_module_conversation::{Located, Place};
 use kizuna_module_crypto::{Owner, Prepared};
 use moka::sync::Cache;
 use sqlx::PgConnection;
@@ -39,17 +39,16 @@ pub const CANT_SEND_NOW: &str = "Messages can't be sent right now. Try again sho
 /// key configured).
 pub const CANT_READ_NOW: &str = "Messages can't be loaded right now. Try again shortly.";
 
-/// Where each channel is (its workspace, or a DM and its two people),
-/// cached: neither changes. Bounded, and kept 10 minutes. Who may post is
-/// checked on every send regardless.
+/// Where each channel is (its workspace, or a DM and its people) and, for
+/// a thread (9.3), its parent, cached: they don't change. Bounded, and
+/// kept 10 minutes. Who may post is checked on every send regardless.
 ///
-/// TODO(9.2, group DMs): adding or removing someone must evict the group
-/// here, or delivery and mentions use the old people for up to 10 minutes.
-///
-/// Archiving a channel (5.3) evicts it here ([`Places::forget`], after
-/// its commit). TODO(cluster): other nodes keep it up to 10 minutes.
+/// Archiving a channel (5.3) and changing a group DM's people (9.2)
+/// evict it here ([`Places::forget`], after the commit); a DM's thread
+/// takes its people from the DM's entry ([`Workspaces::places`]).
+/// TODO(cluster): other nodes keep it up to 10 minutes.
 #[derive(Clone)]
-pub(super) struct Places(Cache<Uuid, Place>);
+pub(super) struct Places(Cache<Uuid, Located>);
 
 impl Places {
     /// Forgets where `channel` is (it was archived).
@@ -85,25 +84,68 @@ pub(super) fn bytes(id: Uuid) -> Vec<u8> {
 }
 
 impl Workspaces {
-    /// Where each of `channels` that exists (and isn't archived) is.
+    /// Where each of `channels` that exists (and isn't archived) is. A
+    /// DM's thread (9.3) is where its DM is now: its people are the DM's
+    /// entry, which a change of people evicts.
     pub(super) async fn places(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Place>, Error> {
+        let mut out = self.located(channels).await?;
+        let homes: Vec<(Uuid, Uuid)> = out
+            .iter()
+            .filter(|(_, l)| matches!(l.place, Place::Dm(_)))
+            .filter_map(|(c, l)| l.parent.map(|p| (*c, p)))
+            .collect();
+        if !homes.is_empty() {
+            let parents: Vec<Uuid> = homes.iter().map(|(_, p)| *p).collect();
+            let now = self.located(&parents).await?;
+            for (thread, parent) in homes {
+                match now.get(&parent) {
+                    Some(home) => {
+                        if let Some(l) = out.get_mut(&thread) {
+                            l.place = home.place.clone();
+                        }
+                    }
+                    None => {
+                        out.remove(&thread);
+                    }
+                }
+            }
+        }
+        Ok(out.into_iter().map(|(c, l)| (c, l.place)).collect())
+    }
+
+    /// Each of `channels`' place and parent: cached, else conversation's.
+    async fn located(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Located>, Error> {
         let mut out = HashMap::with_capacity(channels.len());
         let mut ask = Vec::new();
         for &c in channels {
             match self.places.0.get(&c) {
-                Some(place) => {
-                    out.insert(c, place);
+                Some(located) => {
+                    out.insert(c, located);
                 }
                 None => ask.push(c),
             }
         }
         if !ask.is_empty() {
-            for (c, place) in self.conversation.places(&ask).await.map_err(unavailable)? {
-                self.places.0.insert(c, place.clone());
-                out.insert(c, place);
+            for (c, located) in self.conversation.places(&ask).await.map_err(unavailable)? {
+                self.places.0.insert(c, located.clone());
+                out.insert(c, located);
             }
         }
         Ok(out)
+    }
+
+    /// The channel permission questions about `channel` name: a thread's
+    /// parent (a thread has its parent's permissions, 9.3; asked of it,
+    /// a revocation there counts at once and the decision is shared),
+    /// else the channel itself. From the cache [`Workspaces::places`]
+    /// fills; a thread not in it is asked about itself, which SpiceDB
+    /// answers the same through its `parent` fact.
+    pub(super) fn asked_of(&self, channel: Uuid) -> Uuid {
+        self.places
+            .0
+            .get(&channel)
+            .and_then(|l| l.parent)
+            .unwrap_or(channel)
     }
 
     /// Whether `principal` can see each of `channels` (in order): `see` from
@@ -121,6 +163,7 @@ impl Workspaces {
         let a = self.access.authorizer();
         Ok(join_all(channels.iter().map(|c| {
             let known = places.get(c).map(Place::workspace);
+            let asked = self.asked_of(*c);
             async move {
                 match known {
                     Some(workspace) => a
@@ -128,7 +171,7 @@ impl Workspaces {
                             principal,
                             Resource::Channel {
                                 workspace,
-                                channel: *c,
+                                channel: asked,
                             },
                         )
                         .await
@@ -290,7 +333,9 @@ impl Workspaces {
                 return Vec::new();
             }
         };
-        self.who_see(members, workspace, channel, true).await
+        // Who may read a thread is who may read its parent (9.3).
+        let asked = self.asked_of(channel);
+        self.who_see(members, workspace, asked, true).await
     }
 }
 

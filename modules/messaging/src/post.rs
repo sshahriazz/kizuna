@@ -11,7 +11,8 @@
 
 use sqlx::PgConnection;
 
-use crate::{BODY_FORMAT_PROTO, Error};
+use crate::threads::RECENT_AUTHORS;
+use crate::{BODY_FORMAT_PROTO, Error, FLAG_FROM_THREAD};
 use crate::{EventKind, Head, Messaging, NewMessage, Posted, Row, Stored};
 
 impl Messaging {
@@ -34,7 +35,7 @@ impl Messaging {
             r#"WITH target AS (
                  SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
                         body_nonce, body_format, mention_user_ids, mention_role_ids,
-                        mention_everyone, mention_here, attachment_ids,
+                        mention_everyone, mention_here, attachment_ids, thread_id, flags,
                         (extract(epoch FROM created_at) * 1000)::bigint AS created_ms,
                         (extract(epoch FROM edited_at) * 1000)::bigint AS edited_ms
                  FROM messaging.messages
@@ -42,9 +43,10 @@ impl Messaging {
                ), head AS (
                  INSERT INTO messaging.channel_heads AS h
                    (channel_id, workspace_id, last_seq, last_message_seq, last_message_id,
-                    message_count, last_broad_mention_seq)
+                    message_count, last_broad_mention_seq, recent_author_ids)
                  SELECT $1, $2, 1, 1, $3, 1,
-                        CASE WHEN $14 OR cardinality($13::uuid[]) > 0 THEN 1 ELSE 0 END
+                        CASE WHEN $14 OR cardinality($13::uuid[]) > 0 THEN 1 ELSE 0 END,
+                        ARRAY[$4::uuid]
                  WHERE $11::uuid IS NULL OR EXISTS (SELECT 1 FROM target)
                  ON CONFLICT (channel_id) DO UPDATE
                    SET last_seq         = h.last_seq + 1,
@@ -54,15 +56,18 @@ impl Messaging {
                        last_broad_mention_seq =
                          CASE WHEN $14 OR cardinality($13::uuid[]) > 0
                               THEN h.last_seq + 1 ELSE h.last_broad_mention_seq END,
+                       -- The last few distinct writers, newest first (9.3).
+                       recent_author_ids =
+                         (ARRAY[$4::uuid] || array_remove(h.recent_author_ids, $4::uuid))[1:$18],
                        updated_at       = now()
                  RETURNING h.workspace_id, h.last_seq, h.last_message_seq, h.message_count
                ), msg AS (
                  INSERT INTO messaging.messages
                    (channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
                     body_nonce, body_format, mention_user_ids, mention_role_ids,
-                    mention_everyone, mention_here, attachment_ids)
+                    mention_everyone, mention_here, attachment_ids, thread_id, flags)
                  SELECT $1, $3, head.last_seq, $4, $5, $11, $6, $7, $8, $9, $12, $13, $14, $15,
-                        $16
+                        $16, $17, CASE WHEN $17::uuid IS NULL THEN 0 ELSE $19 END
                  FROM head
                  RETURNING seq
                ), ev AS (
@@ -82,7 +87,8 @@ impl Messaging {
                       t.mention_here AS "q_mention_here?",
                       t.attachment_ids AS "q_attachment_ids?",
                       t.created_ms AS "q_created_ms?",
-                      t.edited_ms AS "q_edited_ms?"
+                      t.edited_ms AS "q_edited_ms?",
+                      t.thread_id AS "q_thread_id?", t.flags AS "q_flags?"
                FROM head JOIN msg ON msg.seq = head.last_seq
                LEFT JOIN target t ON true"#,
             new.channel,
@@ -100,7 +106,10 @@ impl Messaging {
             &m.roles,
             m.everyone,
             m.here,
-            new.attachments
+            new.attachments,
+            new.sent_from_thread,
+            i32::try_from(RECENT_AUTHORS).unwrap_or(3),
+            FLAG_FROM_THREAD
         )
         .fetch_optional(&mut *conn)
         .await?
@@ -131,6 +140,8 @@ impl Messaging {
                 // A quote shows the words, not the reactions.
                 reaction_emojis: Vec::new(),
                 reaction_counts: Vec::new(),
+                thread_id: row.q_thread_id,
+                flags: row.q_flags.unwrap_or_default(),
             })
         });
         Ok(Posted {

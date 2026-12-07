@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT channel_id, message_count, last_message_seq, last_message_id,\n                    recent_author_ids\n             FROM messaging.channel_heads WHERE channel_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "message_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "message_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "last_message_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "last_message_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "last_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "recent_author_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "recent_author_ids"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "87bd58b8c8c28ca873688d159bda64b75ac829a4baf68dee8fe9d62f1b8ba0e1"
+}

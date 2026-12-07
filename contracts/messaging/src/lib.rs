@@ -31,6 +31,7 @@ pub mod formatting;
 pub mod mentions;
 pub mod reactions;
 pub mod stats;
+pub mod threads;
 pub mod typing;
 pub use mentions::{Asked, MENTIONS_MAX, TOO_MANY_MENTIONS, mentions};
 
@@ -181,6 +182,7 @@ mod tests {
             }),
             reply_to_id: vec![9; 16],
             attachment_ids: vec![vec![3; 16]],
+            also_to_channel: true,
         };
         assert_eq!(
             SendMessage::decode(sent.encode_to_vec().as_slice()).unwrap(),

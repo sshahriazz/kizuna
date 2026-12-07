@@ -69,6 +69,7 @@ async fn a_subscriber_hears_whom_a_message_mentions() {
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
+                also_to_channel: false,
             }
             .encode_to_vec(),
         ),

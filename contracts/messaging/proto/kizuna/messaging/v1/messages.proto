@@ -30,6 +30,7 @@ syntax = "proto3";
 package kizuna.messaging.v1;
 
 import "kizuna/messaging/v1/formatting.proto";
+import "kizuna/messaging/v1/threads.proto";
 
 enum MessageKind {
   MESSAGE_KIND_UNSPECIFIED = 0;
@@ -40,7 +41,8 @@ enum MessageKind {
   // Written by a person in reply to an earlier message of the channel
   // (`reply_to_id`; 7.2). Has a `body`, as DEFAULT does.
   MESSAGE_KIND_REPLY = 3;
-  // Thread starters (9.3) come later.
+  // A thread's replies (9.3) are DEFAULT or REPLY messages in the
+  // thread's own channel.
 }
 
 // What a person wrote: plain text, or (6.4) a formatted body whose plain
@@ -112,6 +114,12 @@ message Message {
   // reply_to_id and created_at_ms kept), without body, mentions,
   // reactions or files.
   bool deleted = 18;
+  // The thread under this message (9.3; threads.proto): its summary comes
+  // with it where it is read (History.threads, ChannelDelta.threads).
+  bytes thread_id = 19;
+  // A thread reply also sent to the channel (9.3, "also send to
+  // channel"): this copy in the channel names the thread it came from.
+  bytes sent_from_thread_id = 20;
 }
 
 // A file on a message (11.1): media's attachment as a message shows it.
@@ -162,6 +170,10 @@ message SendMessage {
   // (the media contract's). Any that isn't is refused NOT_READY and
   // nothing is sent. With files, the text may be empty.
   repeated bytes attachment_ids = 4;
+  // A reply in a thread (9.3) also sent to its channel: a copy goes in
+  // the channel too (Message.sent_from_thread_id). Ignored outside a
+  // thread.
+  bool also_to_channel = 5;
 }
 
 message MessageSent {
@@ -225,6 +237,9 @@ message History {
   // The originals this page's replies quote that aren't in `messages`
   // (7.2), in no particular order; each at most once.
   repeated Message quoted = 5;
+  // The summaries of the threads under this page's messages (9.3:
+  // "12 replies · last 3m ago"), each once.
+  repeated ThreadSummary threads = 6;
 }
 
 // Resync in one round trip (2.4, ADR 035): after a reconnect that couldn't
@@ -271,4 +286,7 @@ message ChannelDelta {
   // are now: reactions (7.3), edited or deleted (7.1, a tombstone). The
   // app replaces its copy.
   repeated Message updated = 5;
+  // The summaries of the threads under `messages` and `updated` (9.3),
+  // as History.threads.
+  repeated ThreadSummary threads = 6;
 }

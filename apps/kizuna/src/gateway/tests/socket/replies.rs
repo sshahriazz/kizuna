@@ -60,6 +60,7 @@ async fn a_subscriber_hears_a_reply_with_its_quote() {
                 }),
                 reply_to_id,
                 attachment_ids: Vec::new(),
+                also_to_channel: false,
             }
             .encode_to_vec(),
         )

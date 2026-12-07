@@ -9,6 +9,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "proto/kizuna/messaging/v1/drafts.proto",
         "proto/kizuna/messaging/v1/stats.proto",
         "proto/kizuna/messaging/v1/typing.proto",
+        "proto/kizuna/messaging/v1/threads.proto",
     ];
     for p in &protos {
         println!("cargo:rerun-if-changed={p}");

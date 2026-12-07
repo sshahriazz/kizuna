@@ -35,6 +35,15 @@ impl Place {
     }
 }
 
+/// Where a channel is, and whose permissions it has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Located {
+    pub place: Place,
+    /// A thread's parent (9.3): its permissions are its parent's; `None`
+    /// for any other channel.
+    pub parent: Option<Uuid>,
+}
+
 /// A DM as one of its participants has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dm {
@@ -62,24 +71,33 @@ pub struct Opened {
 }
 
 impl Conversation {
-    /// Where each of `channels` that exists (and isn't archived) is. Others
-    /// are left out.
+    /// Where each of `channels` that exists (and isn't archived) is, and
+    /// whose permissions it has: a thread (9.3) is where its parent is
+    /// (its workspace, or its DM's people) and has its parent's. A thread
+    /// whose parent is archived is left out with it, as are unknown ones.
     ///
     /// # Errors
     /// The database failed.
-    pub async fn places(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Place>, Error> {
+    pub async fn places(&self, channels: &[Uuid]) -> Result<HashMap<Uuid, Located>, Error> {
         if channels.is_empty() {
             return Ok(HashMap::new());
         }
         let rows = sqlx::query!(
-            r#"SELECT c.id, c.workspace_id,
+            r#"WITH asked AS (
+                 SELECT c.id, c.parent_id, coalesce(p.id, c.id) AS home,
+                        coalesce(c.workspace_id, p.workspace_id) AS workspace_id,
+                        coalesce(p.kind, c.kind) AS home_kind
+                 FROM conversation.channels c
+                 LEFT JOIN conversation.channels p ON p.id = c.parent_id
+                 WHERE c.id = ANY($1) AND c.archived_at IS NULL AND p.archived_at IS NULL
+               )
+               SELECT a.id AS "id!", a.parent_id, a.workspace_id,
                       array_remove(array_agg(m.principal_id), NULL) AS "people!"
-               FROM conversation.channels c
+               FROM asked a
                LEFT JOIN conversation.channel_members m
-                 ON m.channel_id = c.id AND c.kind IN ('dm', 'group_dm')
-               WHERE c.id = ANY($1) AND c.archived_at IS NULL
-                 AND (c.workspace_id IS NOT NULL OR c.kind IN ('dm', 'group_dm'))
-               GROUP BY c.id"#,
+                 ON m.channel_id = a.home AND a.home_kind IN ('dm', 'group_dm')
+               WHERE a.workspace_id IS NOT NULL OR a.home_kind IN ('dm', 'group_dm')
+               GROUP BY a.id, a.parent_id, a.workspace_id"#,
             channels
         )
         .fetch_all(&self.pool)
@@ -91,7 +109,13 @@ impl Conversation {
                     Some(ws) => Place::Workspace(ws),
                     None => Place::Dm(r.people),
                 };
-                (r.id, place)
+                (
+                    r.id,
+                    Located {
+                        place,
+                        parent: r.parent_id,
+                    },
+                )
             })
             .collect())
     }

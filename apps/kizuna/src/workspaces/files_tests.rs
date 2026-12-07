@@ -142,6 +142,7 @@ impl Team {
                     }),
                     reply_to_id: Vec::new(),
                     attachment_ids: files.iter().map(|f| f.to_vec()).collect(),
+                    also_to_channel: false,
                 },
             )
             .await

@@ -48,6 +48,7 @@ pub mod events;
 pub mod history;
 mod post;
 pub mod reactions;
+pub mod threads;
 pub mod unread;
 
 pub use deltas::{Cursor, Delta, Since};
@@ -56,6 +57,7 @@ pub use edits::{Deleted, Edit, Edited, Revision};
 pub use events::EventKind;
 pub use history::{Anchor, Page};
 pub use reactions::{Reacted, Reaction};
+pub use threads::ThreadHead;
 pub use unread::UnreadHead;
 
 /// The most messages one [`Messaging::page`] returns (the app's page is
@@ -209,6 +211,8 @@ pub struct NewMessage<'a> {
     /// Its files (11.1), in order, as the app attached them in this
     /// transaction.
     pub attachments: &'a [Uuid],
+    /// A copy of a reply in this thread, also sent to the channel (9.3).
+    pub sent_from_thread: Option<Uuid>,
     pub key_id: Uuid,
     pub body_ct: &'a [u8],
     pub body_nonce: &'a [u8],
@@ -291,7 +295,17 @@ pub struct Stored {
     /// Its reactions (7.3): each emoji and how many, in the order they
     /// first came.
     pub reactions: Vec<(String, u32)>,
+    /// The thread under it (9.3): it is the thread's root.
+    pub thread: Option<Uuid>,
+    /// A copy of a reply in this thread, also sent to the channel (9.3).
+    pub sent_from_thread: Option<Uuid>,
 }
+
+/// `messages.flags` bit4: a copy of a thread reply also sent to the
+/// channel (its `thread_id` is the thread it came from).
+pub const FLAG_FROM_THREAD: i32 = 16;
+/// `messages.flags` bit2: the message has a thread (`thread_id`).
+pub const FLAG_HAS_THREAD: i32 = 4;
 
 /// A stored row as the page queries read it.
 struct Row {
@@ -315,6 +329,8 @@ struct Row {
     deleted: bool,
     reaction_emojis: Vec<String>,
     reaction_counts: Vec<i32>,
+    thread_id: Option<Uuid>,
+    flags: i32,
 }
 
 impl From<Row> for Stored {
@@ -346,6 +362,8 @@ impl From<Row> for Stored {
                 .zip(r.reaction_counts)
                 .map(|(e, n)| (e, u32::try_from(n).unwrap_or(0)))
                 .collect(),
+            thread: r.thread_id.filter(|_| r.flags & FLAG_FROM_THREAD == 0),
+            sent_from_thread: r.thread_id.filter(|_| r.flags & FLAG_FROM_THREAD != 0),
         }
     }
 }

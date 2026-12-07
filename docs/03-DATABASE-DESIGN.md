@@ -671,6 +671,7 @@ CREATE TABLE messaging.channel_heads (
   last_message_id        uuid  ,
   message_count          integer NOT NULL DEFAULT 0, -- live messages; for a thread this is the reply count
   last_broad_mention_seq bigint NOT NULL DEFAULT 0,  -- seq of the last @everyone / @role message (§5.6)
+  recent_author_ids      uuid[] NOT NULL DEFAULT '{}', -- 9.3: last 3 distinct posters, newest first (a thread summary's avatars)
   updated_at             timestamptz NOT NULL DEFAULT now()
 ) WITH (fillfactor = 70);
 -- Only the primary key is indexed, so every update is HOT.
@@ -681,13 +682,14 @@ CREATE TABLE messaging.messages (
   seq                   bigint   NOT NULL,     -- channel seq of the creating event: the order
   author_id             uuid     NOT NULL,     -- → identity.principals
   on_behalf_of          uuid  ,                -- agent messages: the delegating human
-  kind                  smallint NOT NULL DEFAULT 0,  -- 0 default · 1 reply · 2 system · 3 thread_starter
+  kind                  smallint NOT NULL DEFAULT 0,  -- 0 default · 1 reply · 2 system (3 thread_starter: unused, 9.3 keeps the root's kind)
   flags                 integer  NOT NULL DEFAULT 0,  -- bit0 edited · bit1 pinned · bit2 has_thread
                                                       -- bit3 suppress_embeds · bit4 also_sent_from_thread
   reply_to_id           uuid  ,                -- kind 1 (7.2): a message of the SAME channel, checked in the send's statement
                                                -- (no FK across hash partitions); rows are never removed (a delete tombstones),
                                                -- so a quote always resolves, to a tombstone after 7.1
-  thread_id             uuid  ,                -- → conversation.channels (kind=thread); set once, at thread creation
+  thread_id             uuid  ,                -- → conversation.channels (kind=thread); set once, at thread creation (with bit2);
+                                               -- 9.3: on a copy also sent to the channel (bit4), the thread it came from
   key_id                uuid     NOT NULL,     -- → crypto.data_keys: DEK (workspace, author)
   body_ct               bytea    NOT NULL,     -- empty after delete (tombstone)
   body_nonce            bytea    NOT NULL CHECK (octet_length(body_nonce) = 12),
@@ -715,7 +717,7 @@ CREATE INDEX messages_broad_mentions ON messaging.messages (channel_id, seq)
 CREATE TABLE messaging.channel_events (
   channel_id  uuid        NOT NULL,
   seq         bigint      NOT NULL,
-  kind        smallint    NOT NULL,            -- created · edited · deleted · reaction± · pin± · thread_created
+  kind        smallint    NOT NULL,            -- 1 created · 2 reacted · 3 edited · 4 deleted · 5 threaded (9.3) · pins later
   message_id  uuid  ,
   payload     bytea       NOT NULL DEFAULT '\x', -- protobuf of what the change carries beyond its message row; content stays ciphertext.
                                                -- Empty for 'created': the message row (same channel_id, seq) holds the content (slice 2.4)
@@ -898,7 +900,7 @@ CREATE TABLE messaging.draft_updates (     -- PK (principal_id, channel_id, seq)
 - **Clear** locks the head (`updates = 0, bytes = 0, cleared_seq = last_seq`, `RETURNING old.updates`), then deletes every update up to its number. The head row stays so numbers are never reused, and `cleared_seq` tells a device that had seen less to drop its copy.
 - **Reading** one draft is one statement (the head `LEFT JOIN` its updates after a number), so the head and the updates agree. The AAD is `messaging.draft_updates.update_ct ‖ principal ‖ channel ‖ key`; the number isn't in it, since CRDT updates may be replayed or reordered harmlessly. Retention of drafts nobody touched for long comes later.
 
-**Thread summaries are read, not written** (review finding 18). The root message stores only `thread_id`. The reply count and last reply come from the thread's own head: `SELECT channel_id, message_count, last_message_id FROM messaging.channel_heads WHERE channel_id = ANY($thread_ids)`, one PK lookup per history page. A reply therefore writes only to the thread's channel, and nothing has to keep the parent's message in step. Clients learn of new replies from the thread's own events and from resync, which compares thread heads like any other channel heads (ADR 035).
+**Thread summaries are read, not written** (review finding 18). Built 9.3 (`modules/messaging/migrations/0008_threads.sql`, docs/02 §9.32): each send's head update also keeps `recent_author_ids` (`(ARRAY[author] || array_remove(recent_author_ids, author))[1:3]`), so a summary's avatars need no scan; a thread starting sets the root's `thread_id` and bit2 and logs kind 5 with `last_seq + 1` (not `last_message_seq`). A copy also sent to the channel carries the thread's id in `thread_id` with bit4, telling it from a root. The root message stores only `thread_id`. The reply count and last reply come from the thread's own head: `SELECT channel_id, message_count, last_message_id FROM messaging.channel_heads WHERE channel_id = ANY($thread_ids)`, one PK lookup per history page. A reply therefore writes only to the thread's channel, and nothing has to keep the parent's message in step. Clients learn of new replies from the thread's own events and from resync, which compares thread heads like any other channel heads (ADR 035).
 
 ### 5.6 Read state and notifications
 

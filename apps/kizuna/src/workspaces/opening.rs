@@ -47,6 +47,9 @@ fn opened(m: Stored, key: Option<&DataKey>) -> contract::ChatMessage {
         created_at_ms: m.created_at_ms,
         reply_to_id: m.reply_to.map(bytes).unwrap_or_default(),
         edited_at_ms: m.edited_at_ms.unwrap_or(0),
+        // Its thread, or the thread a copy came from (9.3), even deleted.
+        thread_id: m.thread.map(bytes).unwrap_or_default(),
+        sent_from_thread_id: m.sent_from_thread.map(bytes).unwrap_or_default(),
         ..contract::ChatMessage::default()
     };
     if m.deleted {
@@ -223,6 +226,8 @@ mod tests {
             edited_at_ms: None,
             deleted: false,
             reactions: Vec::new(),
+            thread: None,
+            sent_from_thread: None,
         }
     }
 

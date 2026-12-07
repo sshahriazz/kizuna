@@ -36,6 +36,7 @@ async fn the_inbox_lists_a_mention_and_read_on_one_device_tells_the_other() {
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
+                also_to_channel: false,
             }
             .encode_to_vec(),
         ),

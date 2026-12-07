@@ -628,7 +628,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Mock: Message.thread {replies, last, people} stored on the message; becomes derived from the thread channel's head."
+notes = "Mock: Message.thread {replies, last, people} stored on the message; becomes derived from the thread channel's head. Server built 9.3: History.threads / ChannelDelta.threads carry ThreadSummary (reply_count, last_reply_at_ms, recent_author_ids) for the page's roots; messaging.thread_updated moves it live."
 
 [[item]]
 key = "Message list › reactions bar"
@@ -810,7 +810,7 @@ sends = ["messaging.send_message", "conversation.create_thread", "conversation.s
 queries = ["messaging.fetch_history"]
 endpoints = []
 status = "mock"
-notes = "'Thread', where it is, root + replies, its own composer. 9.3 also promises participants and 'also send to channel', which the mock lacks."
+notes = "'Thread', where it is, root + replies, its own composer. 9.3 also promises participants and 'also send to channel', which the mock lacks. Server built 9.3: conversation.create_thread (Thread with following), messaging.fetch_history and send_message on the thread's id, SendMessage.also_to_channel, conversation.set_thread_following; participants are ThreadSummary.recent_author_ids."
 
 [[item]]
 key = "Threads inbox"
@@ -1056,7 +1056,7 @@ sends = []
 queries = ["readstate.fetch_notifications"]
 endpoints = []
 status = "mock"
-notes = "Replies to you (7.2) and replies in your threads (9.3)."
+notes = "Replies to you (7.2) and replies in your threads (9.3). Server built 9.3: a reply in a thread under your message is a reply notification whose channel is the thread."
 
 [[item]]
 key = "Inbox › reactions"

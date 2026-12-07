@@ -26,6 +26,7 @@ fn send(
         body: Some(body),
         reply_to_id: Vec::new(),
         attachment_ids: Vec::new(),
+        also_to_channel: false,
     };
     async move { t.w.send_message(t.ada, &asked).await.map(|p| p.message) }
 }

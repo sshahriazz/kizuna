@@ -1,39 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.seq AS \"message_seq?\",\n                          m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          m.mention_user_ids AS \"mention_user_ids?\",\n                          m.mention_role_ids AS \"mention_role_ids?\",\n                          m.mention_everyone AS \"mention_everyone?\",\n                          m.mention_here AS \"mention_here?\",\n                          m.attachment_ids AS \"attachment_ids?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\",\n                          (extract(epoch FROM m.edited_at) * 1000)::bigint AS \"edited_ms?\",\n                          m.deleted_at IS NOT NULL AS \"deleted?\",\n                          messaging.reaction_emojis(m.reaction_summary) AS \"reaction_emojis?\",\n                          messaging.reaction_counts(m.reaction_summary) AS \"reaction_counts?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind, message_id FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.id = e.message_id\n                   ORDER BY c.id, e.seq",
+  "query": "SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,\n                      body_nonce, body_format, mention_user_ids, mention_role_ids,\n                      mention_everyone, mention_here, attachment_ids,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM edited_at) * 1000)::bigint AS \"edited_ms?\",\n                      deleted_at IS NOT NULL AS \"deleted!\",\n                      messaging.reaction_emojis(reaction_summary) AS \"reaction_emojis!\",\n                      messaging.reaction_counts(reaction_summary) AS \"reaction_counts!\",\n                      thread_id, flags\n               FROM messaging.messages\n               WHERE channel_id = $1 AND seq < $2\n               ORDER BY seq DESC\n               LIMIT $3",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "channel_id!",
+        "name": "channel_id",
         "type_info": "Uuid",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "channel_id"
+          }
+        }
       },
       {
         "ordinal": 1,
-        "name": "seq!",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "messaging.channel_events",
-            "name": "seq"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "kind!",
-        "type_info": "Int2",
-        "origin": {
-          "Table": {
-            "table": "messaging.channel_events",
-            "name": "kind"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
-        "name": "id?",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -43,8 +26,8 @@
         }
       },
       {
-        "ordinal": 4,
-        "name": "message_seq?",
+        "ordinal": 2,
+        "name": "seq",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -54,8 +37,8 @@
         }
       },
       {
-        "ordinal": 5,
-        "name": "author_id?",
+        "ordinal": 3,
+        "name": "author_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -65,8 +48,8 @@
         }
       },
       {
-        "ordinal": 6,
-        "name": "message_kind?",
+        "ordinal": 4,
+        "name": "kind",
         "type_info": "Int2",
         "origin": {
           "Table": {
@@ -76,8 +59,8 @@
         }
       },
       {
-        "ordinal": 7,
-        "name": "reply_to_id?",
+        "ordinal": 5,
+        "name": "reply_to_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -87,8 +70,8 @@
         }
       },
       {
-        "ordinal": 8,
-        "name": "key_id?",
+        "ordinal": 6,
+        "name": "key_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -98,8 +81,8 @@
         }
       },
       {
-        "ordinal": 9,
-        "name": "body_ct?",
+        "ordinal": 7,
+        "name": "body_ct",
         "type_info": "Bytea",
         "origin": {
           "Table": {
@@ -109,8 +92,8 @@
         }
       },
       {
-        "ordinal": 10,
-        "name": "body_nonce?",
+        "ordinal": 8,
+        "name": "body_nonce",
         "type_info": "Bytea",
         "origin": {
           "Table": {
@@ -120,8 +103,8 @@
         }
       },
       {
-        "ordinal": 11,
-        "name": "body_format?",
+        "ordinal": 9,
+        "name": "body_format",
         "type_info": "Int2",
         "origin": {
           "Table": {
@@ -131,8 +114,8 @@
         }
       },
       {
-        "ordinal": 12,
-        "name": "mention_user_ids?",
+        "ordinal": 10,
+        "name": "mention_user_ids",
         "type_info": "UuidArray",
         "origin": {
           "Table": {
@@ -142,8 +125,8 @@
         }
       },
       {
-        "ordinal": 13,
-        "name": "mention_role_ids?",
+        "ordinal": 11,
+        "name": "mention_role_ids",
         "type_info": "UuidArray",
         "origin": {
           "Table": {
@@ -153,8 +136,8 @@
         }
       },
       {
-        "ordinal": 14,
-        "name": "mention_everyone?",
+        "ordinal": 12,
+        "name": "mention_everyone",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -164,8 +147,8 @@
         }
       },
       {
-        "ordinal": 15,
-        "name": "mention_here?",
+        "ordinal": 13,
+        "name": "mention_here",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -175,8 +158,8 @@
         }
       },
       {
-        "ordinal": 16,
-        "name": "attachment_ids?",
+        "ordinal": 14,
+        "name": "attachment_ids",
         "type_info": "UuidArray",
         "origin": {
           "Table": {
@@ -186,46 +169,66 @@
         }
       },
       {
-        "ordinal": 17,
-        "name": "created_ms?",
+        "ordinal": 15,
+        "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 16,
         "name": "edited_ms?",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 19,
-        "name": "deleted?",
+        "ordinal": 17,
+        "name": "deleted!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 20,
-        "name": "reaction_emojis?",
+        "ordinal": 18,
+        "name": "reaction_emojis!",
         "type_info": "TextArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 21,
-        "name": "reaction_counts?",
+        "ordinal": 19,
+        "name": "reaction_counts!",
         "type_info": "Int4Array",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "thread_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "flags"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray",
-        "Int8Array",
+        "Uuid",
+        "Int8",
         "Int8"
       ]
     },
     "nullable": [
-      null,
-      false,
       false,
       false,
       false,
@@ -245,8 +248,10 @@
       null,
       null,
       null,
-      null
+      null,
+      true,
+      false
     ]
   },
-  "hash": "b0bc943a4ea27298236afd1708ad3c6d9a37e54f7d0eb376c21946f5d697284e"
+  "hash": "fa7981f451ff53272f622a138c53151ff178576fa77847f891c6f70ad634de92"
 }

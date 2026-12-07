@@ -343,8 +343,8 @@ name = "Message"
 context = "messaging"
 store = "MessageStore"
 slice = "6.1"
-fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "mention_here", "urgent", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
-notes = "urgent (13.3): the author marks a mention urgent so it passes DND when allowed. Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4, built: mention_* are those the server kept from the body's tokens, see send_message), pinned (7.5), thread_id (9.3), attachment_ids (11.1), edited_at and deleted_at (7.1, built: Message.edited_at_ms, and deleted for a tombstone that keeps its place without body, mentions, reactions or files), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
+fields = ["channel_id", "id", "seq", "author_id", "on_behalf_of", "kind", "body", "reply_to_id", "thread_id", "sent_from_thread_id", "mention_user_ids", "mention_role_ids", "mention_everyone", "mention_here", "urgent", "attachment_ids", "reaction_summary", "pinned", "edited_at", "deleted_at", "created_at"]
+notes = "urgent (13.3): the author marks a mention urgent so it passes DND when allowed. Extended by later slices: reply_to_id (7.2), reaction_summary with 'me' (7.3), mentions (7.4, built: mention_* are those the server kept from the body's tokens, see send_message), pinned (7.5), thread_id and sent_from_thread_id (9.3, built: the thread under the message, and for a copy also sent to the channel the thread it came from; replies keep kind default or reply and a root its own kind: thread_starter is not used), attachment_ids (11.1), edited_at and deleted_at (7.1, built: Message.edited_at_ms, and deleted for a tombstone that keeps its place without body, mentions, reactions or files), on_behalf_of (19.x). kind: default, reply, system, thread_starter."
 
 [[entity]]
 name = "Reaction"
@@ -414,7 +414,7 @@ context = "readstate"
 store = "NotificationStore"
 slice = "13.1"
 fields = ["id", "kind", "workspace_id", "channel_id", "message_id", "actor_id", "emoji", "created_at", "read_at"]
-notes = "kind: mention (7.4), reply (7.2), thread_reply (9.3), reaction (7.3), invite (an invite by username, 4.7), system. Built 13.1 (contracts/readstate notifications.proto) for mention, reply and reaction: written in the transaction of the send or reaction, one per person and message (a mention wins over a reply), one per reactor and emoji (taken away with the reaction), never to the author; on the wire with the message's text opened for the reader (unreadable when its key is destroyed or it is gone); kept 90 days."
+notes = "kind: mention (7.4), reply (7.2), thread_reply (9.3), reaction (7.3), invite (an invite by username, 4.7), system. Built 13.1 (contracts/readstate notifications.proto) for mention, reply and reaction: written in the transaction of the send or reaction, one per person and message (a mention wins over a reply), one per reactor and emoji (taken away with the reaction), never to the author; a reply in a thread tells the root's author with kind reply, naming the thread (9.3, built; no separate thread_reply kind); on the wire with the message's text opened for the reader (unreadable when its key is destroyed or it is gone); kept 90 days."
 
 [[entity]]
 name = "NotificationPref"
@@ -626,7 +626,7 @@ name = "thread_summary"
 store = "MessageStore"
 inputs = ["Message", "Channel", "ChannelHead", "ChannelMember"]
 slice = "9.3"
-definition = "for a root message with a thread: the thread's ChannelHead.message_count ('12 replies'), its last_message_at ('last 3m ago') and the avatars of its recent_author_ids (who replied, not who follows); history pages carry the thread heads they need"
+definition = "for a root message with a thread: the thread's ChannelHead.message_count ('12 replies'), its last_message_at ('last 3m ago') and the avatars of its recent_author_ids (who replied, not who follows); history pages carry the thread heads they need. Built 9.3: stored on the thread's channel_heads row by each reply's statement (message_count, last_message_id, recent_author_ids: the last 3 distinct posters, newest first), never recounted; History.threads and ChannelDelta.threads carry ThreadSummary {thread_id, channel_id, root_message_id, reply_count, last_reply_at_ms, recent_author_ids, last_message_seq} for the page's roots, read in one statement"
 
 [[derived]]
 name = "channel_pin_count"
@@ -1104,7 +1104,7 @@ slice = "9.3"
 changes = ["ChannelMember"]
 emits = ["conversation.channel_member_updated"]
 idempotent = true
-notes = "Follow or unfollow a thread (its ChannelMember.following); posting in a thread follows it. The threads inbox (9.4) lists followed threads."
+notes = "Follow or unfollow a thread (its ChannelMember.following); posting in a thread follows it. The threads inbox (9.4) lists followed threads. Built 9.3 (contracts/conversation threads.proto, docs/02 §9.32): SetThreadFollowing {thread_id, following} → ThreadFollowing; a thread the caller can't see, or a channel that isn't a thread, is NO_SUCH_THREAD (one answer). Following again keeps when they first followed; a change tells the caller's other sessions (channel_member_updated), the same again tells nobody."
 
 [[command]]
 name = "conversation.open_dm"
@@ -1146,9 +1146,9 @@ name = "conversation.create_thread"
 context = "conversation"
 slice = "9.3"
 changes = ["Channel", "Message"]
-emits = ["conversation.thread_created", "messaging.thread_started"]
+emits = ["messaging.thread_started"]
 idempotent = true
-notes = "Sent with the first reply under a message; one thread per root."
+notes = "Sent with the first reply under a message; one thread per root. Built 9.3 (contracts/conversation threads.proto, docs/02 §9.32): CreateThread {channel_id, message_id} → Thread {id, channel_id, root_message_id, workspace_id, created_by, created_at_ms, following}; needs post in the channel (CANT_REPLY, the same for no such channel); a text, announcement, DM or group DM message that is not a system message or a copy from a thread (else NOT_THREADABLE; a thread has no threads), else NO_SUCH_ROOT. Made once per root (the unique index decides two at once): asked again, by anyone, the same thread and nothing changes. The maker follows it; the root gets has_thread and its thread_id in the same transaction as the channel row, with the thread's parent relationship in the authz outbox (permissions inherit through it). conversation.thread_created is for forum posts (9.5)."
 
 [[command]]
 name = "messaging.subscribe_channels"
@@ -1165,7 +1165,7 @@ slice = "6.1"
 changes = ["Message", "ChannelHead"]
 emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Extended: also-send-to-channel for threads and replying follows the thread (9.3), next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Threads (9.3, built): channel_id may be a thread (post in its parent); the reply is a message of the thread (its own seq and head; the parent's head and unread don't move), the replier follows the thread and has read their reply, and the root's author gets a reply notification. also_to_channel puts a copy in the parent channel in the same transaction (sealed with the reply's key, Message.sent_from_thread_id set, no mentions or files: they count once, in the thread), which moves the channel's head. The channel hears thread_updated. Extended: next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
 
 [[command]]
 name = "messaging.edit_message"
@@ -1731,6 +1731,7 @@ name = "conversation.channel_member_updated"
 context = "conversation"
 slice = "9.3"
 updates = "ChannelMember"
+notes = "Built 9.3: ThreadFollowing {thread_id, following} to the caller's other sessions after set_thread_following changed it."
 
 [[event]]
 name = "conversation.thread_created"
@@ -1812,7 +1813,14 @@ name = "messaging.thread_started"
 context = "messaging"
 slice = "9.3"
 updates = "Message"
-notes = "Sets the root message's thread_id."
+notes = "Sets the root message's thread_id. Built 9.3: ThreadStarted {channel_id, message_id, thread_id, seq} to the channel's subscribers who can see it (the maker's sessions included), at the channel's seq (a channel_events row of kind 5, so resync returns the root with its thread_id); the channel's head moves last_seq only, so nobody's unread changes."
+
+[[event]]
+name = "messaging.thread_updated"
+context = "messaging"
+slice = "9.3"
+updates = "ChannelHead"
+notes = "Built 9.3 (contracts/messaging threads.proto): ThreadUpdated {ThreadSummary} after each reply, to the parent channel's subscribers who can see it, so '12 replies · last 3m ago' and the avatars move without the thread being open. The reply itself goes to the thread's subscribers (message_posted) and its head to the thread's followers (channel_head_advanced)."
 
 [[event]]
 name = "messaging.typing_started"
@@ -2178,7 +2186,7 @@ context = "readstate"
 slice = "13.1"
 returns = ["Notification", "Message", "Channel"]
 paging = "newest first, cursor; filter by kind (all, mentions, replies, reactions)"
-notes = "Each reply carries the unread total per kind (the tabs' counts) and the thread channels its rows point at. Built 13.1: kind filter (unspecified = All), before_id cursor, 50 by default and at most 100; each with its message's text opened; only channels the person can see now are listed or counted. Thread channels come with 9.3."
+notes = "Each reply carries the unread total per kind (the tabs' counts) and the thread channels its rows point at. Built 13.1: kind filter (unspecified = All), before_id cursor, 50 by default and at most 100; each with its message's text opened; only channels the person can see now are listed or counted. Thread channels come with 9.3 (built: a thread is seen as its parent is)."
 
 [[query]]
 name = "readstate.fetch_notification_prefs"

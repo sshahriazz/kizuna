@@ -62,6 +62,27 @@ impl Sessions {
         }
     }
 
+    /// Records `head` (the heartbeat's heads) and pushes it to every
+    /// session of `listeners`: a thread reply's head goes to its followers
+    /// only (9.3), its message to subscribers with
+    /// [`Sessions::publish_to_subscribed`].
+    pub fn publish_head(&self, listeners: &[Uuid], head: &Push) {
+        let mut table = self.table();
+        if let Some(at) = head.at {
+            let known = table.heads.entry(at.channel).or_default();
+            *known = (*known).max(at.seq);
+        }
+        if listeners.is_empty() {
+            return;
+        }
+        let who: HashSet<Uuid> = listeners.iter().copied().collect();
+        for entry in table.sessions.values_mut() {
+            if entry.caller.is_some_and(|c| who.contains(&c.principal)) {
+                entry.push(head);
+            }
+        }
+    }
+
     /// The people here with a connection subscribed to `channel` (typing,
     /// 8.2: who might hear it), each once.
     #[must_use]

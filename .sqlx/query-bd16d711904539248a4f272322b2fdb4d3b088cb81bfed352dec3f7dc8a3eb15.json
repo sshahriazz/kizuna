@@ -1,0 +1,84 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, parent_id AS \"parent_id!\", root_message_id, workspace_id, created_by,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\"\n               FROM conversation.channels\n               WHERE parent_id = $1 AND root_message_id = $2 AND kind = 'thread'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "root_message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "root_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "bd16d711904539248a4f272322b2fdb4d3b088cb81bfed352dec3f7dc8a3eb15"
+}

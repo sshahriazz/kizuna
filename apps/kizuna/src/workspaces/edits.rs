@@ -57,7 +57,7 @@ pub struct MessageChanged {
 #[derive(Debug, Clone, PartialEq)]
 pub enum MessageChange {
     /// The message as it is now.
-    Edited(contract::MessageEdited),
+    Edited(Box<contract::MessageEdited>),
     Deleted {
         event: contract::MessageDeleted,
         /// The inbox items it caused, removed: whose, and which.
@@ -196,9 +196,9 @@ impl Workspaces {
             workspace: edited.workspace,
             channel,
             seq,
-            change: MessageChange::Edited(contract::MessageEdited {
+            change: MessageChange::Edited(Box::new(contract::MessageEdited {
                 message: Some(message),
-            }),
+            })),
         };
         Ok((reply, Some(changed)))
     }

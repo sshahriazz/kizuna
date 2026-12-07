@@ -204,6 +204,19 @@ impl Watcher {
                     self.places.insert(id, ws);
                     return Some(ws);
                 }
+                // A thread's `parent` (9.3): where its parent is.
+                if r.relation == "parent"
+                    && let Some(parent) = r
+                        .subject
+                        .as_ref()
+                        .and_then(|s| s.object.as_ref())
+                        .filter(|o| o.object_type == tuple::CHANNEL)
+                        .and_then(|o| o.object_id.parse().ok())
+                {
+                    let ws = self.workspace_of(parent, Kind::Channel).await?;
+                    self.places.insert(id, ws);
+                    return Some(ws);
+                }
                 self.workspace_of(id, Kind::Channel).await
             }
             _ => None,

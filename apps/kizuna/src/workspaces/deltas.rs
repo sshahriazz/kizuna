@@ -9,8 +9,10 @@
 //!   (opened as history opens them, keys loaded together, with the
 //!   originals their replies quote that aren't among them: 7.2,
 //!   `ChannelDelta.quoted`), and the older messages whose reactions
-//!   changed (7.3, `ChannelDelta.updated`, the reader's own marked), or
-//!   `reload` when the event log can't cover the gap.
+//!   changed (7.3, `ChannelDelta.updated`, the reader's own marked; a
+//!   message that got a thread, 9.3), their threads' summaries
+//!   (`ChannelDelta.threads`), or `reload` when the event log can't cover
+//!   the gap.
 //! - **Bounds:** at most `DELTAS_CURSORS_MAX` cursors, of which at most
 //!   `SUBSCRIBE_MAX` open, and at most `HISTORY_PAGE_MAX` messages per
 //!   channel: one reply never holds more than an open page per open
@@ -110,10 +112,20 @@ impl Workspaces {
         }
         let (mut opened, quoted) = self.open_with_quoted(stored).await?;
         self.mark_mine(principal, &mut opened).await?;
+        // Their threads' summaries (9.3), one read for every channel.
+        let summaries = self
+            .summaries_of(&opened.iter().collect::<Vec<_>>())
+            .await?;
         let mut opened = opened.into_iter();
         for (out, (new, updated)) in channels.iter_mut().zip(counts) {
             out.messages = opened.by_ref().take(new).collect();
             out.updated = opened.by_ref().take(updated).collect();
+            let channel = out.head.as_ref().map(|h| h.channel_id.clone());
+            out.threads = summaries
+                .iter()
+                .filter(|s| Some(&s.channel_id) == channel.as_ref())
+                .cloned()
+                .collect();
         }
         // Each original goes with its channel's delta.
         for q in quoted {

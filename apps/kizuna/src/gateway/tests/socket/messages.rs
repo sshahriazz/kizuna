@@ -120,6 +120,7 @@ async fn a_message_reaches_subscribers_and_members_hear_the_head() {
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
+                also_to_channel: false,
             }
             .encode_to_vec(),
         )

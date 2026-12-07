@@ -26,6 +26,7 @@ pub mod details;
 pub mod group_dms;
 pub mod joining;
 pub mod settings;
+pub mod threads;
 
 /// `Command.type`: [`OpenDm`] → [`Dm`] (slice 9.1; the other person
 /// shares a workspace with the caller).

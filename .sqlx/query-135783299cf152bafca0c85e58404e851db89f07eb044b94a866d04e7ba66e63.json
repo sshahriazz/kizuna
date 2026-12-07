@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.channel_members SET following = false\n                 WHERE channel_id = $1 AND principal_id = $2 AND following",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "135783299cf152bafca0c85e58404e851db89f07eb044b94a866d04e7ba66e63"
+}

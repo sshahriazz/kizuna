@@ -33,9 +33,11 @@ mod dms;
 mod group_dms;
 mod joining;
 mod settings;
-pub use dms::{Dm, Opened, Place};
+mod threads;
+pub use dms::{Dm, Located, Opened, Place};
 pub use group_dms::Added;
 pub use settings::{Placed, arrange};
+pub use threads::{NewThread, Parent, Thread};
 
 use kizuna_contract_authz::tuple::{self, Tuple};
 use kizuna_contract_conversation::{

@@ -232,6 +232,17 @@ impl Conversation {
         if gone.rows_affected() == 0 {
             return Ok(None);
         }
+        // The group's threads they followed go with it (9.3).
+        sqlx::query!(
+            r#"DELETE FROM conversation.channel_members m
+               USING conversation.channels t
+               WHERE m.principal_id = $2 AND t.id = m.channel_id
+                 AND t.parent_id = $1 AND t.kind = 'thread'"#,
+            channel,
+            me
+        )
+        .execute(&mut *conn)
+        .await?;
         sqlx::query!(
             r#"UPDATE conversation.channels c
                SET archived_at = now(), updated_at = now()

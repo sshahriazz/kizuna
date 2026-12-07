@@ -1,0 +1,58 @@
+// Threads (slice 9.3; ADR 011, docs/03 §5.4): a thread is a channel of
+// kind thread under one message of its channel (one per message), with
+// its own seq and read state and its parent's permissions (SpiceDB's
+// channel#parent). Its replies go through messaging like any channel's
+// (contracts/messaging threads.proto for the summary and its events).
+// Who follows a thread is conversation's: posting in it follows it, and
+// following can be turned off and on.
+//
+// | Command.type                       | Payload            | Reply ok        | Needs                    |
+// |------------------------------------|--------------------|-----------------|--------------------------|
+// | conversation.create_thread         | CreateThread       | Thread          | post in the channel      |
+// | conversation.set_thread_following  | SetThreadFollowing | ThreadFollowing | see the thread           |
+//
+// | Event.type                          | Payload         | Sent to                         |
+// |-------------------------------------|-----------------|---------------------------------|
+// | conversation.channel_member_updated | ThreadFollowing | the person's other sessions     |
+//
+// Making a thread puts messaging.thread_started in the channel (the
+// message's thread_id). Ids are UUIDs as 16 bytes (empty: none); times
+// are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+// The thread under this message of this channel: the one it has, else a
+// new one (two asking at once get the same one). The client sends it
+// with the first reply under a message, then sends the reply to the
+// thread's id. Its maker follows it.
+message CreateThread {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+}
+
+message Thread {
+  // The thread's own channel: send, read and mark read with it.
+  bytes id = 1;
+  // The channel it is in, and the message it is under.
+  bytes channel_id = 2;
+  bytes root_message_id = 3;
+  // Empty: in a DM or group DM.
+  bytes workspace_id = 4;
+  bytes created_by = 5;
+  int64 created_at_ms = 6;
+  // The caller follows it (its replies count as unread for them and it is
+  // in their threads inbox, 9.4).
+  bool following = 7;
+}
+
+// Follow a thread, or stop. The same again changes nothing.
+message SetThreadFollowing {
+  bytes thread_id = 1;
+  bool following = 2;
+}
+
+message ThreadFollowing {
+  bytes thread_id = 1;
+  bool following = 2;
+}

@@ -720,6 +720,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
+                also_to_channel: false,
             }
             .encode_to_vec(),
         ),

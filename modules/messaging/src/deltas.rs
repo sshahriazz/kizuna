@@ -134,7 +134,8 @@ impl Messaging {
                           (extract(epoch FROM m.edited_at) * 1000)::bigint AS "edited_ms?",
                           m.deleted_at IS NOT NULL AS "deleted?",
                           messaging.reaction_emojis(m.reaction_summary) AS "reaction_emojis?",
-                          messaging.reaction_counts(m.reaction_summary) AS "reaction_counts?"
+                          messaging.reaction_counts(m.reaction_summary) AS "reaction_counts?",
+                          m.thread_id AS "thread_id?", m.flags AS "flags?"
                    FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)
                    CROSS JOIN LATERAL (
                      SELECT seq, kind, message_id FROM messaging.channel_events e
@@ -193,6 +194,8 @@ impl Messaging {
                         deleted: r.deleted.unwrap_or_default(),
                         reaction_emojis: r.reaction_emojis.unwrap_or_default(),
                         reaction_counts: r.reaction_counts.unwrap_or_default(),
+                        thread_id: r.thread_id,
+                        flags: r.flags.unwrap_or_default(),
                     }),
                     _ => None,
                 };
@@ -240,13 +243,29 @@ fn since(after: i64, last_seq: i64, events: Option<Vec<EventRow>>, per_channel: 
             (Some(EventKind::Created), Some(m)) => created.push(Stored::from(m)),
             // Its row as it is now; once per message, and not if it is
             // new here too (that row is as new).
-            (Some(EventKind::Reacted | EventKind::Edited | EventKind::Deleted), Some(m)) => {
+            (
+                Some(
+                    EventKind::Reacted
+                    | EventKind::Edited
+                    | EventKind::Deleted
+                    | EventKind::Threaded,
+                ),
+                Some(m),
+            ) => {
                 if !updated.iter().any(|u| u.id == m.id) {
                     updated.push(Stored::from(m));
                 }
             }
             // Changed, since gone: nothing to show.
-            (Some(EventKind::Reacted | EventKind::Edited | EventKind::Deleted), None) => {}
+            (
+                Some(
+                    EventKind::Reacted
+                    | EventKind::Edited
+                    | EventKind::Deleted
+                    | EventKind::Threaded,
+                ),
+                None,
+            ) => {}
             // A kind this build doesn't know, or a created message that is
             // gone: the client can't apply it, so it loads afresh.
             _ => return Since::Reload,
@@ -286,6 +305,8 @@ mod tests {
                 deleted: false,
                 reaction_emojis: Vec::new(),
                 reaction_counts: Vec::new(),
+                thread_id: None,
+                flags: 0,
             }),
         }
     }

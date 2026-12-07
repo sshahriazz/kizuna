@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.channel_members (channel_id, principal_id)\n                 VALUES ($1, $2)\n                 ON CONFLICT (channel_id, principal_id) DO UPDATE SET following = true\n                 WHERE NOT conversation.channel_members.following",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1e8327319fa640cf7a52d2e3e2c7a68577e92e0902da4733e640f9335d1f4169"
+}

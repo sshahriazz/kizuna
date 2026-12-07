@@ -51,6 +51,7 @@ async fn a_dm_reaches_the_other_person_who_finds_it_in_their_list() {
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
+                also_to_channel: false,
             }
             .encode_to_vec(),
         ),

@@ -1,0 +1,59 @@
+// Threads as messages see them (slice 9.3; ADR 011, docs/03 §5.5): a
+// thread is a channel of its own (kind thread, with its parent's
+// permissions) under one message of its channel, made with
+// conversation.create_thread (contracts/conversation threads.proto). Its
+// replies go through the usual paths (send, history, edits, reactions,
+// read state) with the thread's id as the channel. Its summary is read
+// from the thread's own head, kept up to date by each reply, never
+// counted on read.
+//
+// | Event.type                 | Payload       | Sent to                                         |
+// |----------------------------|---------------|-------------------------------------------------|
+// | messaging.thread_started   | ThreadStarted | the channel's subscribers who can see it, in    |
+// |                            |               | its order (`Event.scope`, `channel_seq`)        |
+// | messaging.thread_updated   | ThreadUpdated | the channel's subscribers who can see it, after |
+// |                            |               | each reply (the "12 replies · last 3m" line)    |
+//
+// A reply in a thread goes as messaging.message_posted to the thread's
+// subscribers, and its messaging.channel_head_advanced only to the
+// thread's followers (for unread and the threads inbox, 9.4), not to the
+// whole workspace: a thread reply never makes its channel unread unless
+// it is also sent to the channel (SendMessage.also_to_channel).
+//
+// Ids are UUIDs as 16 bytes (empty: none); times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+// "12 replies · last 3m ago" and the avatars of who replied.
+message ThreadSummary {
+  bytes thread_id = 1;
+  // The channel the thread is in, and the message it is under (empty for
+  // a forum post, a thread with no message above it, 9.5).
+  bytes channel_id = 2;
+  bytes root_message_id = 3;
+  // Its live replies (a deleted one stops counting).
+  uint32 reply_count = 4;
+  // The newest reply's time; 0: none yet.
+  int64 last_reply_at_ms = 5;
+  // The last few distinct people who wrote in it, newest first (at most
+  // RECENT_AUTHORS_MAX; who replied, not who follows).
+  repeated bytes recent_author_ids = 6;
+  // The thread's head (its newest message's seq; 0: none yet): unread
+  // compares the reader's read state of the thread with it.
+  uint64 last_message_seq = 7;
+}
+
+// A message now has a thread (it is the thread's root): its thread_id is
+// set, at this seq of its channel.
+message ThreadStarted {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  bytes thread_id = 3;
+  uint64 seq = 4;
+}
+
+// A thread's summary after a reply.
+message ThreadUpdated {
+  ThreadSummary summary = 1;
+}

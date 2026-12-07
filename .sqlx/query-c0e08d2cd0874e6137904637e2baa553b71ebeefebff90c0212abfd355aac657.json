@@ -1,0 +1,276 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"channel_id!\", e.seq AS \"seq!\", e.kind AS \"kind!\",\n                          m.id AS \"id?\", m.seq AS \"message_seq?\",\n                          m.author_id AS \"author_id?\", m.kind AS \"message_kind?\",\n                          m.reply_to_id AS \"reply_to_id?\",\n                          m.key_id AS \"key_id?\", m.body_ct AS \"body_ct?\",\n                          m.body_nonce AS \"body_nonce?\", m.body_format AS \"body_format?\",\n                          m.mention_user_ids AS \"mention_user_ids?\",\n                          m.mention_role_ids AS \"mention_role_ids?\",\n                          m.mention_everyone AS \"mention_everyone?\",\n                          m.mention_here AS \"mention_here?\",\n                          m.attachment_ids AS \"attachment_ids?\",\n                          (extract(epoch FROM m.created_at) * 1000)::bigint AS \"created_ms?\",\n                          (extract(epoch FROM m.edited_at) * 1000)::bigint AS \"edited_ms?\",\n                          m.deleted_at IS NOT NULL AS \"deleted?\",\n                          messaging.reaction_emojis(m.reaction_summary) AS \"reaction_emojis?\",\n                          messaging.reaction_counts(m.reaction_summary) AS \"reaction_counts?\",\n                          m.thread_id AS \"thread_id?\", m.flags AS \"flags?\"\n                   FROM unnest($1::uuid[], $2::bigint[]) AS c(id, after)\n                   CROSS JOIN LATERAL (\n                     SELECT seq, kind, message_id FROM messaging.channel_events e\n                     WHERE e.channel_id = c.id AND e.seq > c.after\n                     ORDER BY e.seq\n                     LIMIT $3\n                   ) e\n                   LEFT JOIN messaging.messages m ON m.channel_id = c.id AND m.id = e.message_id\n                   ORDER BY c.id, e.seq",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_events",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_events",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "message_seq?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "author_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "message_kind?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "reply_to_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "reply_to_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "key_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "body_ct?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "body_ct"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "body_nonce?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "body_nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "body_format?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "body_format"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "mention_user_ids?",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_user_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "mention_role_ids?",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_role_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "mention_everyone?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_everyone"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "mention_here?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_here"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "attachment_ids?",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "attachment_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "created_ms?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "edited_ms?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "deleted?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "reaction_emojis?",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
+        "name": "reaction_counts?",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 22,
+        "name": "thread_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "flags?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "flags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8Array",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "c0e08d2cd0874e6137904637e2baa553b71ebeefebff90c0212abfd355aac657"
+}

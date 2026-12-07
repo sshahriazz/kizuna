@@ -67,6 +67,7 @@ fn say(req_id: u64, channel: &[u8], text: &str) -> Frame {
             }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
+            also_to_channel: false,
         }
         .encode_to_vec(),
     )

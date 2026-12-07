@@ -171,7 +171,8 @@ impl Messaging {
                       (extract(epoch FROM edited_at) * 1000)::bigint AS "edited_ms?",
                       deleted_at IS NOT NULL AS "deleted!",
                       messaging.reaction_emojis(reaction_summary) AS "reaction_emojis!",
-                      messaging.reaction_counts(reaction_summary) AS "reaction_counts!"
+                      messaging.reaction_counts(reaction_summary) AS "reaction_counts!",
+                      thread_id, flags
                FROM messaging.messages
                WHERE channel_id = $1 AND seq < $2
                ORDER BY seq DESC
@@ -203,7 +204,8 @@ impl Messaging {
                       (extract(epoch FROM edited_at) * 1000)::bigint AS "edited_ms?",
                       deleted_at IS NOT NULL AS "deleted!",
                       messaging.reaction_emojis(reaction_summary) AS "reaction_emojis!",
-                      messaging.reaction_counts(reaction_summary) AS "reaction_counts!"
+                      messaging.reaction_counts(reaction_summary) AS "reaction_counts!",
+                      thread_id, flags
                FROM messaging.messages
                WHERE channel_id = $1 AND seq > $2 AND seq <= $3
                ORDER BY seq
@@ -244,7 +246,8 @@ impl Messaging {
                       (extract(epoch FROM m.edited_at) * 1000)::bigint AS "edited_ms?",
                       m.deleted_at IS NOT NULL AS "deleted!",
                       messaging.reaction_emojis(m.reaction_summary) AS "reaction_emojis!",
-                      messaging.reaction_counts(m.reaction_summary) AS "reaction_counts!"
+                      messaging.reaction_counts(m.reaction_summary) AS "reaction_counts!",
+                      m.thread_id, m.flags AS "flags!"
                FROM unnest($1::uuid[], $2::uuid[]) AS w(channel_id, id)
                JOIN messaging.messages m ON m.channel_id = w.channel_id AND m.id = w.id"#,
             &channels,

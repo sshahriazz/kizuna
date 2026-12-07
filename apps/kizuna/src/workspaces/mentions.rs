@@ -58,7 +58,7 @@ impl Workspaces {
                     principal,
                     Question::Channel {
                         workspace: Some(workspace),
-                        channel,
+                        channel: self.asked_of(channel),
                         permission: ChannelPermission::MentionEveryone,
                     },
                 )

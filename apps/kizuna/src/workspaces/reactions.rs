@@ -86,7 +86,7 @@ impl Workspaces {
                 principal,
                 Question::Channel {
                     workspace,
-                    channel,
+                    channel: self.asked_of(channel),
                     permission,
                 },
             )

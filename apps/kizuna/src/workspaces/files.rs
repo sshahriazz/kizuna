@@ -217,7 +217,7 @@ impl Workspaces {
                 principal,
                 Question::Channel {
                     workspace,
-                    channel,
+                    channel: self.asked_of(channel),
                     permission: ChannelPermission::Post,
                 },
             )
@@ -353,7 +353,7 @@ impl Workspaces {
                     principal,
                     Question::Channel {
                         workspace: place.workspace(),
-                        channel: c,
+                        channel: self.asked_of(c),
                         permission: ChannelPermission::View,
                     },
                 )

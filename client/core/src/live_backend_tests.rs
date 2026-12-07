@@ -1343,6 +1343,7 @@ fn messages_are_read_from_the_wire() {
             }),
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
+            also_to_channel: false,
         }
     );
     let sent = messaging::MessageSent {
@@ -1558,6 +1559,7 @@ fn history_is_asked_for_and_read_from_the_wire() {
         more_after: false,
         last_seq: 9,
         quoted: Vec::new(),
+        threads: Vec::new(),
     };
     let ok = |type_url: &str, value: Vec<u8>| {
         Some(reply::Result::Ok(Any {

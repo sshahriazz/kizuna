@@ -56,6 +56,7 @@ async fn subscribers_hear_edits_and_deletes_in_the_channels_order() {
                 }),
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
+                also_to_channel: false,
             }
             .encode_to_vec(),
         ),

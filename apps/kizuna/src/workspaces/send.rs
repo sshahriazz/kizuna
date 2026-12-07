@@ -28,8 +28,8 @@ use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_media as media;
 use kizuna_contract_messaging::{self as contract, Message as _};
 use kizuna_module_access::Question;
-use kizuna_module_conversation::Place;
-use kizuna_module_crypto::{Keys, Owner, Prepared};
+use kizuna_module_conversation::{Place, Thread};
+use kizuna_module_crypto::{DataKey, Keys, Owner, Prepared};
 use kizuna_module_messaging::{Head, Kind, Mentions, Messaging, NewMessage, Stored, body_aad};
 use kizuna_module_readstate::{NotificationKind, ReadStates, notifications};
 use sqlx::PgConnection;
@@ -61,6 +61,12 @@ pub struct Posted {
     /// Who should get an OS notification (13.2), not muted: alerted if
     /// they can still see the channel and aren't in do not disturb.
     pub alerts: Vec<(Uuid, kizuna_contract_readstate::Alert)>,
+    /// A reply in a thread (9.3): the thread's summary after it, for its
+    /// channel's subscribers; its head goes only to the thread's
+    /// followers.
+    pub thread: Option<contract::threads::ThreadSummary>,
+    /// Its copy in the thread's channel (`also_to_channel`, 9.3).
+    pub also: Option<Box<Posted>>,
 }
 
 impl Posted {
@@ -96,6 +102,8 @@ pub(super) enum Content {
         mentions: Mentions,
         /// Its files (11.1), attached in this transaction.
         attachments: Vec<Uuid>,
+        /// A copy of a reply in this thread (9.3, `also_to_channel`).
+        from_thread: Option<Uuid>,
     },
     System(contract::SystemEvent),
 }
@@ -110,12 +118,23 @@ pub(super) struct Written {
     head: Head,
     /// A reply's original, sealed, as the send's statement read it.
     quoted: Option<Stored>,
+    /// The key it was sealed with (a thread reply's copy is sealed with
+    /// it too, 9.3).
+    key: DataKey,
 }
 
 impl Written {
     /// The message's seq and id.
     pub(super) fn at(&self) -> (i64, Uuid) {
         (self.head.last_seq, self.id)
+    }
+
+    pub(super) fn author(&self) -> Uuid {
+        self.author
+    }
+
+    pub(super) fn key(&self) -> &DataKey {
+        &self.key
     }
 
     /// Whom it mentions or replies to directly (not its author), each
@@ -197,6 +216,7 @@ pub(super) async fn write(
             reply_to,
             mentions,
             attachments,
+            ..
         } => (
             if reply_to.is_some() {
                 Kind::Reply
@@ -230,6 +250,10 @@ pub(super) async fn write(
             reply_to,
             mentions,
             attachments,
+            sent_from_thread: match &content {
+                Content::Body { from_thread, .. } => *from_thread,
+                Content::System(_) => None,
+            },
             key_id: key.id(),
             body_ct: &sealed.ciphertext,
             body_nonce: &sealed.nonce,
@@ -250,6 +274,7 @@ pub(super) async fn write(
         content,
         head: posted.head,
         quoted: posted.quoted,
+        key,
     })
 }
 
@@ -329,7 +354,7 @@ impl Workspaces {
                 principal,
                 Question::Channel {
                     workspace: ws,
-                    channel,
+                    channel: self.asked_of(channel),
                     permission: ChannelPermission::Post,
                 },
             )
@@ -340,6 +365,17 @@ impl Workspaces {
         let mentions = match &place {
             Place::Workspace(ws) => self.kept_mentions(principal, (*ws, channel), &text).await?,
             Place::Dm(people) => super::mentions::dm_mentions(&text, people)?,
+        };
+        // A reply in a thread (9.3): its thread, and whose message it is
+        // under (told of the reply).
+        let thread = self.thread_of(channel).await?;
+        let root_author = match &thread {
+            Some(Thread {
+                parent,
+                root: Some(root),
+                ..
+            }) => self.author_of(*parent, *root).await?,
+            _ => None,
         };
         let keys = self
             .keys
@@ -374,19 +410,20 @@ impl Workspaces {
             (ws, channel, id),
             principal,
             Content::Body {
-                body,
+                body: body.clone(),
                 reply_to,
                 mentions,
                 attachments: attachments.clone(),
+                from_thread: None,
             },
         )
         .await?;
         // Direct mentions and replies count in the same transaction, only
         // while unread (docs/03 §5.6); in a DM, every message counts for
-        // the others (9.1).
-        let counted = match &place {
-            Place::Workspace(_) => written.direct(),
-            Place::Dm(people) => people
+        // the others (9.1), but in a DM's thread only for whom it names.
+        let counted = match (&place, &thread) {
+            (Place::Workspace(_), _) | (Place::Dm(_), Some(_)) => written.direct(),
+            (Place::Dm(people), None) => people
                 .iter()
                 .filter(|p| **p != principal)
                 .copied()
@@ -396,13 +433,32 @@ impl Workspaces {
             ReadStates::count_mentions(&mut tx, &counted, (channel, ws), written.head.last_seq)
                 .await
                 .map_err(unavailable)?;
-        let told = ReadStates::notify_in(&mut tx, &written.told())
+        let mut told = written.told();
+        let replied = match &thread {
+            Some(thread) => {
+                let also = asked.also_to_channel.then(|| Content::Body {
+                    body,
+                    reply_to: None,
+                    mentions: Mentions::default(),
+                    attachments: Vec::new(),
+                    from_thread: Some(thread.id),
+                });
+                let found = (thread, root_author);
+                Some(Self::replied_in(keys, &mut tx, found, &written, also, &mut told).await?)
+            }
+            None => None,
+        };
+        let told = ReadStates::notify_in(&mut tx, &told)
             .await
             .map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)?;
         let quoted = self.quote(written.quoted.take()).await;
         let mut posted = published(written);
         posted.quoted = quoted;
+        if let Some(replied) = replied {
+            posted.thread = Some(replied.summary);
+            posted.also = replied.also.map(|copy| Box::new(published(copy)));
+        }
         posted.message.attachments = self.shown_files(&attachments).await.unwrap_or_else(|e| {
             // Sent: its files show when it is read again.
             tracing::warn!(error = %e, "a sent message's files couldn't be shown");
@@ -417,13 +473,15 @@ impl Workspaces {
             .iter()
             .map(|n| (n.principal, super::inbox::to_contract(n, text.clone())))
             .collect();
-        let others: Vec<Uuid> = match &place {
-            Place::Dm(people) => people
+        // Every message of a DM alerts its others (13.2); a reply in a
+        // DM's thread only whom it tells.
+        let others: Vec<Uuid> = match (&place, &thread) {
+            (Place::Dm(people), None) => people
                 .iter()
                 .filter(|p| **p != principal)
                 .copied()
                 .collect(),
-            Place::Workspace(_) => Vec::new(),
+            _ => Vec::new(),
         };
         posted.alerts = self.post_alerts(&posted, &others).await;
         Ok(Sent::New(Box::new(posted)))
@@ -465,6 +523,10 @@ impl Workspaces {
 /// is the caller's to add: [`Workspaces::send_message_once`]).
 pub(super) fn published(w: Written) -> Posted {
     let created_at_ms = created_ms(w.id);
+    let sent_from_thread_id = match &w.content {
+        Content::Body { from_thread, .. } => from_thread.map(bytes).unwrap_or_default(),
+        Content::System(_) => Vec::new(),
+    };
     let (kind, body, system, reply_to_id, mentions) = match w.content {
         Content::Body {
             body,
@@ -502,6 +564,7 @@ pub(super) fn published(w: Written) -> Posted {
         created_at_ms,
         unreadable: false,
         reply_to_id,
+        sent_from_thread_id,
         ..contract::ChatMessage::default()
     };
     super::mentions::set(&mut message, &mentions);
@@ -522,6 +585,8 @@ pub(super) fn published(w: Written) -> Posted {
         mentioned: Vec::new(),
         told: Vec::new(),
         alerts: Vec::new(),
+        thread: None,
+        also: None,
     }
 }
 

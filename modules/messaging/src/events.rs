@@ -8,8 +8,8 @@
 //! [`Messaging::post`](crate::Messaging::post) in its statement; its row
 //! carries no payload, as the message row (same channel and seq) holds the
 //! content, so the ciphertext isn't written twice. Reactions (7.3), edits
-//! and deletes (7.1) point at the message they changed, whose row is as
-//! it is now; pins and threads add their kinds with their slices.
+//! and deletes (7.1) and a thread starting (9.3) point at the message they
+//! changed, whose row is as it is now; pins add theirs with 7.5.
 //!
 //! The partitions are made ahead and dropped after `keep_days` by
 //! [`maintain`], which the server runs every hour (the app role may not
@@ -32,6 +32,8 @@ pub enum EventKind {
     Edited,
     /// A message was deleted (7.1): its row is a tombstone now.
     Deleted,
+    /// A message got a thread (9.3): its row has the thread's id now.
+    Threaded,
 }
 
 impl EventKind {
@@ -42,6 +44,7 @@ impl EventKind {
             Self::Reacted => 2,
             Self::Edited => 3,
             Self::Deleted => 4,
+            Self::Threaded => 5,
         }
     }
 
@@ -53,6 +56,7 @@ impl EventKind {
             2 => Some(Self::Reacted),
             3 => Some(Self::Edited),
             4 => Some(Self::Deleted),
+            5 => Some(Self::Threaded),
             _ => None,
         }
     }

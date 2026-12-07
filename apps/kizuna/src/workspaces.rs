@@ -84,6 +84,7 @@ mod sessions;
 #[cfg(test)]
 mod spec_tests;
 mod status;
+mod threads;
 mod transfer;
 mod typing;
 mod unread;
@@ -104,6 +105,7 @@ pub use overview::Updated;
 pub use reactions::ReactionChanged;
 pub use roles::Announced;
 pub use send::{Posted, Sent};
+pub use threads::ThreadBegun;
 
 /// The answer to a request that doesn't decode, or whose ids aren't ids
 /// (every module's commands; the client sent something it shouldn't).
@@ -489,13 +491,13 @@ pub struct ModuleFacts {
     conversation: Conversation,
 }
 
-/// What [`ModuleFacts`] is the truth for. Thread parents join with 9.3;
-/// until then they aren't compared.
-const RELATIONS: [(&str, &str); 4] = [
+/// What [`ModuleFacts`] is the truth for.
+const RELATIONS: [(&str, &str); 5] = [
     (tuple::WORKSPACE, "owner"),
     (tuple::WORKSPACE, "member"),
     (tuple::CHANNEL, "workspace"),
     (tuple::CHANNEL, "participant"),
+    (tuple::CHANNEL, "parent"),
 ];
 
 impl FactSource for ModuleFacts {
@@ -523,10 +525,16 @@ impl FactSource for ModuleFacts {
                     .await
                     .map_err(|e| e.to_string())?,
             );
-            Ok(Facts {
-                tuples,
-                channels: channels.channels,
-            })
+            // Threads (9.3) in the aggregate's channels: their parents.
+            let (threads, parents) = self
+                .conversation
+                .thread_facts(aggregate)
+                .await
+                .map_err(|e| e.to_string())?;
+            tuples.extend(parents);
+            let mut channels = channels.channels;
+            channels.extend(threads);
+            Ok(Facts { tuples, channels })
         })
     }
 }

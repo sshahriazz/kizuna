@@ -26,6 +26,7 @@ async fn post_as(pool: &PgPool, channel: Uuid, workspace: Option<Uuid>, kind: Ki
             reply_to: None,
             mentions: Mentions::default(),
             attachments: &[],
+            sent_from_thread: None,
             key_id: Uuid::now_v7(),
             body_ct: b"x",
             body_nonce: &[0; 12],

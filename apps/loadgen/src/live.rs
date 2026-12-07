@@ -214,6 +214,7 @@ impl<'a> Live<'a> {
             body: Some(messaging::Body { text, rich: None }),
             reply_to_id,
             attachment_ids: Vec::new(),
+            also_to_channel: false,
         }
         .encode_to_vec();
         let key: Vec<u8> = (0..16).map(|_| fastrand::u8(..)).collect();

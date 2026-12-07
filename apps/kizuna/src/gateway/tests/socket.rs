@@ -29,6 +29,7 @@ mod replies;
 mod resume;
 mod roles;
 mod sign_in;
+mod threads;
 mod typing;
 mod unread;
 mod workspaces;

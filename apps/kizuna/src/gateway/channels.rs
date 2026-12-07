@@ -15,6 +15,12 @@
 //!   included: the client keeps one copy per id), and all their
 //!   connections `messaging.channel_head_advanced`, for unread. Its cost
 //!   follows the people connected here, not the workspace's size.
+//! - A reply in a thread (9.3) goes the same way to the thread's
+//!   subscribers, but its head only to the thread's followers, and the
+//!   thread's summary (`messaging.thread_updated`) to the channel's
+//!   subscribers; its copy in the channel (also sent there) goes as any
+//!   message. A thread made goes to the channel's subscribers
+//!   (`messaging.thread_started`, in its order).
 //! - Best effort, like all realtime fan-out: a connection too far behind
 //!   is closed, reconnects and catches up by `seq`.
 //!
@@ -34,7 +40,9 @@ use std::sync::Arc;
 
 use super::presence::Presence;
 use super::registry::{At, Push, Sessions};
-use crate::workspaces::{MessageChange, MessageChanged, Posted, ReactionChanged, Workspaces};
+use crate::workspaces::{
+    MessageChange, MessageChanged, Posted, ReactionChanged, ThreadBegun, Workspaces,
+};
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
 /// Who delivers: the connections here, the workspaces, and presence (for
@@ -58,8 +66,36 @@ impl Here<'_> {
     }
 }
 
-/// Tells the connections here about a message just committed.
+/// Tells the connections here about a message just committed, and about
+/// its copy in the channel when a thread reply was also sent there (9.3).
 pub async fn deliver(here: Here<'_>, posted: &Posted) {
+    deliver_one(here, posted).await;
+    if let Some(also) = &posted.also {
+        deliver_one(here, also).await;
+    }
+}
+
+/// Tells the channel's subscribers here that a message got a thread
+/// (9.3), in the channel's order.
+pub async fn deliver_thread_started(here: Here<'_>, begun: &ThreadBegun) {
+    let listeners = here
+        .workspaces
+        .listeners(begun.workspace, begun.channel, &here.sessions.principals())
+        .await;
+    let push = Push {
+        at: Some(At {
+            workspace: begun.workspace,
+            channel: begun.channel,
+            seq: begun.event.seq,
+        }),
+        kind: messaging::threads::THREAD_STARTED,
+        payload: Arc::from(begun.event.encode_to_vec()),
+    };
+    here.sessions
+        .publish_to_subscribed(begun.channel, &listeners, &push);
+}
+
+async fn deliver_one(here: Here<'_>, posted: &Posted) {
     let Here {
         sessions,
         workspaces,
@@ -90,7 +126,25 @@ pub async fn deliver(here: Here<'_>, posted: &Posted) {
         kind: messaging::CHANNEL_HEAD_ADVANCED,
         payload: Arc::from(posted.head.encode_to_vec()),
     };
-    sessions.publish(posted.channel, &listeners, &message, &head);
+    match &posted.thread {
+        None => sessions.publish(posted.channel, &listeners, &message, &head),
+        // A thread reply (9.3): its message to the thread's subscribers,
+        // its head only to its followers (it never makes the channel
+        // unread), and the thread's new summary to the channel's
+        // subscribers (who may see the thread: the same people).
+        Some(summary) => {
+            sessions.publish_to_subscribed(posted.channel, &listeners, &message);
+            let followers = workspaces.followers_among(posted.channel, &listeners).await;
+            sessions.publish_head(&followers, &head);
+            if let Ok(parent) = uuid::Uuid::from_slice(&summary.channel_id) {
+                let updated = messaging::threads::ThreadUpdated {
+                    summary: Some(summary.clone()),
+                };
+                let push = Push::new(messaging::threads::THREAD_UPDATED, updated.encode_to_vec());
+                sessions.publish_to_subscribed(parent, &listeners, &push);
+            }
+        }
+    }
     // Their mention counts (8.3), on every session, to those who can see
     // it now.
     for (person, state) in &posted.mentioned {

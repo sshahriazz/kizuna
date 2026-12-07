@@ -8,8 +8,10 @@
 //!   the owner, or themselves.
 //! - **One transaction:** directory marks the membership left or kicked and
 //!   counts one fewer; access forgets the person's roles, grants and
-//!   channel access there; their relationships go to the authz outbox with
-//!   it. Someone already gone changes nothing (asking again is safe).
+//!   channel access there; conversation drops their joined channels,
+//!   hidden channels and followed threads there (5.2, 9.3: a thread of a
+//!   workspace channel is the workspace's); their relationships go to the
+//!   authz outbox with it. Someone already gone changes nothing (asking again is safe).
 //! - The person stops hearing the workspace at once: delivery checks who
 //!   may see a channel on every message (docs/02 §9.1); the gateway tells
 //!   their sessions so the rail drops it.

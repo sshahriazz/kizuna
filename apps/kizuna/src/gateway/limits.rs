@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 30] = [
+pub const CLASSES: [(&str, Class); 31] = [
     (
         "gateway.ping",
         Class {
@@ -190,6 +190,18 @@ pub const CLASSES: [(&str, Class); 30] = [
         Class {
             name: "directory",
             per_second: 1,
+            burst: 5,
+        },
+    ),
+    // Making a thread (slice 9.3): sent with the first reply under a
+    // message, so about as often as replies start; one short transaction,
+    // told only to the channel's subscribers. Before `conversation.create_`
+    // (first match wins), which is for what every member hears.
+    (
+        "conversation.create_thread",
+        Class {
+            name: "thread",
+            per_second: 2,
             burst: 5,
         },
     ),
