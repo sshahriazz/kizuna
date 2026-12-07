@@ -301,6 +301,10 @@ impl Workspaces {
         Store::set_automod_in(&mut tx, workspace, &after, principal)
             .await
             .map_err(unavailable)?;
+        let entry = super::audit_log::automod_updated(workspace, principal, &before, &after);
+        if entry.changes_anything() {
+            entry.write(&mut tx).await?;
+        }
         tx.commit().await.map_err(unavailable)?;
         self.automod.0.invalidate(&workspace);
         tracing::info!(%workspace, by = %principal, "automod updated");

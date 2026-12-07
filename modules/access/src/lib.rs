@@ -47,7 +47,7 @@ pub use relay::Relay;
 pub use spicedb::{Checker, Sink, SpiceDb};
 pub use store::{
     AccessEntry, AutomodRow, BanRow, EXTERNAL, GrantRow, Held, HeldRow, Level, MentionRole,
-    MuteRow, NewRole, Posters, RoleEdit, RoleRow, Store, Template, TimeoutRow,
+    MuteRow, NewRole, Posters, RoleEdit, RoleRow, RolesSet, Store, Template, TimeoutRow,
 };
 pub use watch::Watcher;
 

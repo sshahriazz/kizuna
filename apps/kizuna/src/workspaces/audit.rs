@@ -42,21 +42,30 @@ pub fn event_of(row: &Row) -> contract::AuditEvent {
             .map(|t| t.as_bytes().to_vec())
             .unwrap_or_default(),
         place: facts.place,
+        ..contract::AuditEvent::default()
     }
 }
 
 impl Workspaces {
     /// `principal`'s own security events of the kinds asked (none: all)
-    /// from the last [`contract::SECURITY_DAYS`], newest first.
+    /// from the last [`contract::SECURITY_DAYS`], newest first; with a
+    /// `workspace_id`, that workspace's log (10.5, [`super::audit_log`]).
     ///
     /// # Errors
     /// `Invalid` for an unknown kind or a half cursor; `Unavailable` when
-    /// the database fails.
+    /// the database fails; a workspace's log as
+    /// `Workspaces::workspace_log`.
     pub async fn fetch_audit_events(
         &self,
         principal: Uuid,
         asked: &contract::FetchAuditEvents,
     ) -> Result<contract::AuditEvents, Error> {
+        // A workspace's log (10.5).
+        if !asked.workspace_id.is_empty() {
+            let workspace = Uuid::from_slice(&asked.workspace_id)
+                .map_err(|_| Error::Invalid(super::MALFORMED.into()))?;
+            return self.workspace_log(principal, workspace, asked).await;
+        }
         let mut kinds = Vec::with_capacity(asked.kinds.len());
         for k in &asked.kinds {
             match contract::SecurityKind::try_from(*k) {

@@ -49,6 +49,7 @@ use uuid::Uuid;
 
 mod alerts;
 pub mod audit;
+mod audit_log;
 mod automod;
 mod channel_access;
 mod channel_details;

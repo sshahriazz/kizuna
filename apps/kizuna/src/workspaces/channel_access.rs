@@ -17,15 +17,17 @@
 //!   `conversation.channel_created` (the channel as they will see it), so
 //!   their sidebar needn't wait for SpiceDB; someone already in it hears
 //!   their new level; someone taken out hears so.
-//! - Admin actions aren't in the audit log yet (10.5); each change is
-//!   logged.
+//! - Each change is in the workspace's audit log (10.5), written in its
+//!   transaction.
 
 use kizuna_contract_access::{self as contract, AccessLevel, channel_access as editor, roles};
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_conversation::{self as conv, ChannelList};
-use kizuna_module_access::{Level, Store, Who, outbox};
+use kizuna_module_access::{Level, Store, Who};
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::{Affected, Error, MALFORMED, Workspaces, channel_list, unavailable};
 
 /// What a change to a channel's access did, and who to tell.
@@ -212,16 +214,25 @@ impl Workspaces {
             .await?;
         self.below(principal, &w, who).await?;
         let level = level(asked.level);
+        let label = self.who_label(who).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let (changes, before) =
             Store::set_level_for_in(&mut tx, w.id, c.id, who, level, until, principal)
                 .await
                 .map_err(unavailable)?;
-        let pending = outbox::record(&mut tx, w.id, &changes)
-            .await
-            .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        let entry = (!changes.is_empty()).then(|| {
+            Logged::new(w.id, principal, audit::CHANNEL_ACCESS_SET)
+                .on(audit_log::CHANNEL, c.id, c.name.clone())
+                .set("who", label.clone(), label)
+                .set(
+                    "level",
+                    audit_log::level_name(before),
+                    audit_log::level_name(Some(level)),
+                )
+                .set("until", "", audit_log::ms(until))
+        });
+        self.commit_logged(tx, w.id, &changes, entry.as_ref())
+            .await?;
         let (count, private) = self.people_in(w.id, c.id).await?;
         let changed = !changes.is_empty();
         if changed {
@@ -276,15 +287,23 @@ impl Workspaces {
             .on_list(w.id, &asked.principal_id, &asked.role_id)
             .await?;
         self.below(principal, &w, who).await?;
+        let label = self.who_label(who).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let was = Store::level_of_in(&mut tx, c.id, who)
+            .await
+            .map_err(unavailable)?
+            .map(|(l, _)| l);
         let changes = Store::remove_who_in(&mut tx, c.id, who)
             .await
             .map_err(unavailable)?;
-        let pending = outbox::record(&mut tx, w.id, &changes)
-            .await
-            .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        let entry = (!changes.is_empty()).then(|| {
+            Logged::new(w.id, principal, audit::CHANNEL_ACCESS_REMOVED)
+                .on(audit_log::CHANNEL, c.id, c.name.clone())
+                .set("who", label.clone(), label)
+                .set("level", audit_log::level_name(was), "")
+        });
+        self.commit_logged(tx, w.id, &changes, entry.as_ref())
+            .await?;
         let changed = !changes.is_empty();
         if changed {
             tracing::info!(channel = %c.id, who = ?who, by = %principal, "channel access removed");

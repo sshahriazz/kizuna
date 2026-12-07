@@ -1420,7 +1420,7 @@ sends = []
 queries = ["audit.fetch_audit_events"]
 endpoints = []
 status = "mock"
-notes = "Actor and action filters, expandable before → after changes. 10.5 promises export and 'hash chain verified', which the mock lacks; it has no date range."
+notes = "Actor and action filters, expandable before → after changes. 10.5 promises export and 'hash chain verified', which the mock lacks; it has no date range. Server built 10.5 (docs/02 §9.39): audit.fetch_audit_events {workspace_id, actor_id, actions (audit::WORKSPACE_ACTIONS), since_ms, until_ms, before_ms + before_id, limit} → AuditEvents; each AuditEvent has actor_id, target_kind / target_id / target_label, changes (field, before, after: the mock's expandable rows; the app words fields and values), reason, chain_verified (the 'hash chain verified' mark). The Actor filter is actor_id, the Action filter the closed list; a date range is there for when the screen grows one. Export: page through with the same filters. NO_AUDIT_LOG is the mock's 'needs the View audit log permission' state. New entries aren't pushed live yet."
 
 [[item]]
 key = "Retention"

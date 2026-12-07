@@ -13,10 +13,12 @@
 //!   once the relay has it. Not muted: an unmute changes nothing.
 
 use kizuna_contract_access::{self as contract, channel_access as editor};
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::ChannelPermission;
-use kizuna_module_access::MuteRow;
+use kizuna_module_access::{MuteRow, Store};
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::{Affected, Error, MALFORMED, Workspaces, unavailable};
 
 /// A mute set or ended, and who to tell.
@@ -49,7 +51,7 @@ impl Workspaces {
         principal: Uuid,
         channel: &[u8],
         person: &[u8],
-    ) -> Result<(Uuid, Uuid, Uuid), Error> {
+    ) -> Result<(Uuid, Uuid, Uuid, String), Error> {
         let person = Uuid::from_slice(person).map_err(|_| Error::Invalid(MALFORMED.into()))?;
         let (c, w, d) = self.visible_channel(principal, channel).await?;
         if !d.allows(ChannelPermission::Mute) {
@@ -78,7 +80,7 @@ impl Workspaces {
                 return Err(Error::Forbidden(editor::MUTE_ABOVE));
             }
         }
-        Ok((w.id, c.id, person))
+        Ok((w.id, c.id, person, c.name))
     }
 
     /// Mutes someone in a channel for an hour, a day or a week (replacing
@@ -99,16 +101,22 @@ impl Workspaces {
         if reason.chars().count() > editor::REASON_MAX {
             return Err(Error::Invalid(editor::REASON_TOO_LONG.into()));
         }
-        let (ws, channel, person) = self
+        let (ws, channel, person, name) = self
             .mutable(principal, &asked.channel_id, &asked.principal_id)
             .await?;
         let until = super::files::now_ms() + span;
         let why = (!reason.is_empty()).then_some(reason);
-        self.access
-            .store()
-            .mute(ws, channel, person, until, why, principal)
+        let label = self.person_label(person).await;
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let changes = Store::mute_in(&mut tx, (ws, channel), person, until, why, principal)
             .await
             .map_err(super::roles::store_error)?;
+        let entry = Logged::new(ws, principal, audit::MEMBER_MUTED)
+            .on(audit_log::PERSON, person, label)
+            .set("channel", "", name)
+            .set("until", "", audit_log::ms(Some(until)))
+            .because(reason);
+        self.commit_logged(tx, ws, &changes, Some(&entry)).await?;
         tracing::info!(%channel, member = %person, by = %principal, "member muted");
         Ok(MuteChange {
             value: to_contract_mute(
@@ -136,15 +144,21 @@ impl Workspaces {
         principal: Uuid,
         asked: &editor::UnmuteMember,
     ) -> Result<MuteChange, Error> {
-        let (ws, channel, person) = self
+        let (ws, channel, person, name) = self
             .mutable(principal, &asked.channel_id, &asked.principal_id)
             .await?;
-        let changed = self
-            .access
-            .store()
-            .unmute(ws, channel, person)
+        let label = self.person_label(person).await;
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let changes = Store::unmute_in(&mut tx, channel, person)
             .await
             .map_err(unavailable)?;
+        let changed = !changes.is_empty();
+        let entry = changed.then(|| {
+            Logged::new(ws, principal, audit::MEMBER_UNMUTED)
+                .on(audit_log::PERSON, person, label)
+                .set("channel", name, "")
+        });
+        self.commit_logged(tx, ws, &changes, entry.as_ref()).await?;
         if changed {
             tracing::info!(%channel, member = %person, by = %principal, "member unmuted");
         }

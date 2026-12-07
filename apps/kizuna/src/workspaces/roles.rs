@@ -14,14 +14,16 @@
 //!   list, chips and the `@` picker). Deleting a role takes who holds it,
 //!   its grants and its channel access with it, in one transaction with
 //!   the outbox (the revocations deny at once).
-//! - Admin actions aren't in the audit log yet (10.5 brings the workspace
-//!   log); each change is logged.
+//! - Each change is in the workspace's audit log (10.5), written in its
+//!   transaction ([`super::audit_log`]).
 
 use kizuna_contract_access::{self as contract, Message as _, roles};
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::Capability;
-use kizuna_module_access::{Question, RoleEdit, RoleRow, Who};
+use kizuna_module_access::{Question, RoleEdit, RoleRow, Store, Who};
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::{Affected, Error, MALFORMED, Workspaces, unavailable};
 
 /// A change everyone in the workspace hears: the reply's value, and the
@@ -246,24 +248,25 @@ impl Workspaces {
         if standing.position < 1 {
             return Err(Error::Forbidden(roles::NO_ROLE_OF_YOUR_OWN));
         }
-        let made = self
-            .access
-            .store()
-            .add_role(
-                workspace,
-                &name,
-                colour,
-                asked.hoist,
-                asked.mentionable,
-                roles::ROLES_MAX,
-            )
-            .await
-            .map_err(|e| match e {
-                kizuna_module_access::Error::Invalid(_) => {
-                    Error::Invalid(roles::TOO_MANY_ROLES.into())
-                }
-                other => store_error(other),
-            })?;
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let made = Store::add_role_in(
+            &mut tx,
+            workspace,
+            &name,
+            colour,
+            asked.hoist,
+            asked.mentionable,
+            roles::ROLES_MAX,
+        )
+        .await
+        .map_err(|e| match e {
+            kizuna_module_access::Error::Invalid(_) => Error::Invalid(roles::TOO_MANY_ROLES.into()),
+            other => store_error(other),
+        })?;
+        audit_log::role_created(workspace, principal, &made)
+            .write(&mut tx)
+            .await?;
+        tx.commit().await.map_err(unavailable)?;
         tracing::info!(%workspace, role = %made.id, by = %principal, "role created");
         let role = to_contract_role(made, workspace, 0);
         let event = role.encode_to_vec();
@@ -304,12 +307,17 @@ impl Workspaces {
             mentionable: asked.mentionable,
             hoist: asked.hoist,
         };
-        let (now, changed) = self
-            .access
-            .store()
-            .update_role(standing.workspace, role.id, &edit)
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let (now, was) = Store::update_role_in(&mut tx, standing.workspace, role.id, &edit)
             .await
             .map_err(store_error)?;
+        let changed = now != was;
+        if changed {
+            audit_log::role_updated(standing.workspace, principal, &was, &now)
+                .write(&mut tx)
+                .await?;
+        }
+        tx.commit().await.map_err(unavailable)?;
         let count = self.held_by(&standing, &now).await?;
         let role = to_contract_role(now, standing.workspace, count);
         let events = if changed {
@@ -367,13 +375,19 @@ impl Workspaces {
         {
             return Err(Error::Forbidden(roles::ROLE_ABOVE));
         }
-        let moved = store
-            .reorder_roles(workspace, &order)
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let (moved, was) = Store::reorder_roles_in(&mut tx, workspace, &order)
             .await
             .map_err(|e| match e {
                 kizuna_module_access::Error::Invalid(_) => Error::Invalid(roles::BAD_ORDER.into()),
                 other => store_error(other),
             })?;
+        if !moved.is_empty() {
+            audit_log::roles_reordered(workspace, principal, &was, &order)
+                .write(&mut tx)
+                .await?;
+        }
+        tx.commit().await.map_err(unavailable)?;
         let counts = store.role_counts(workspace).await.map_err(unavailable)?;
         let count = |id: &Uuid| counts.get(id).copied().unwrap_or(0);
         let events: Vec<(&'static str, Vec<u8>)> = moved
@@ -406,11 +420,15 @@ impl Workspaces {
         asked: &roles::DeleteRole,
     ) -> Result<Announced<roles::RoleDeleted>, Error> {
         let (role, standing) = self.editable_role(principal, &asked.role_id).await?;
-        self.access
-            .store()
-            .delete_role(standing.workspace, role.id)
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let changes = Store::delete_role_in(&mut tx, standing.workspace, role.id)
             .await
             .map_err(store_error)?;
+        let entry = Logged::new(standing.workspace, principal, audit::ROLE_DELETED)
+            .on(audit_log::ROLE, role.id, role.name.clone())
+            .set("name", role.name.clone(), "");
+        self.commit_logged(tx, standing.workspace, &changes, Some(&entry))
+            .await?;
         tracing::info!(workspace = %standing.workspace, role = %role.id, by = %principal, "role deleted");
         let gone = roles::RoleDeleted {
             workspace_id: standing.workspace.as_bytes().to_vec(),

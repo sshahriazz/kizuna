@@ -1,0 +1,255 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, floor(extract(epoch FROM e.occurred_at) * 1000)::bigint AS \"ms!\",\n                      (extract(epoch FROM e.occurred_at) * 1000000)::bigint AS \"micros!\",\n                      e.stream, e.chain_seq, e.actor_id, e.actor_kind, e.on_behalf_of, e.grant_id,\n                      e.workspace_id, e.action, e.target_kind, e.target_id, e.outcome, e.source,\n                      e.external_id, e.count, e.details::text AS \"details!\", e.prev_hash, e.hash,\n                      (SELECT p.hash FROM audit.events p\n                       WHERE p.stream = e.stream AND p.chain_seq = e.chain_seq - 1) AS before_hash\n               FROM audit.events e\n               WHERE e.workspace_id = $1 AND e.action = ANY($2)\n                 AND ($3::uuid IS NULL OR e.actor_id = $3)\n                 AND ($4::bigint IS NULL OR e.occurred_at >= to_timestamp($4 / 1000.0))\n                 AND ($5::bigint IS NULL OR e.occurred_at < to_timestamp($5 / 1000.0))\n                 AND ($6::bigint IS NULL OR (\n                       e.occurred_at < to_timestamp(($6 + 1) / 1000.0)\n                       AND (e.occurred_at, e.id) < (\n                         SELECT c.occurred_at, c.id FROM audit.events c\n                         WHERE c.id = $7 AND c.workspace_id = $1\n                           AND c.occurred_at >= to_timestamp($6 / 1000.0)\n                           AND c.occurred_at < to_timestamp(($6 + 1) / 1000.0))))\n               ORDER BY e.occurred_at DESC, e.id DESC\n               LIMIT $8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "micros!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "stream",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "stream"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "chain_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "chain_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "actor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "actor_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "actor_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "on_behalf_of",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "on_behalf_of"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "grant_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "grant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "target_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "target_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "target_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "outcome",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "count"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "details!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "prev_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "prev_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "audit.events",
+            "name": "hash"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "before_hash",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      null,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "163a28ddc940f420e4949b3def97a01087404af506eac3d6bba2a2586a8ecd38"
+}

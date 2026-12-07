@@ -18,10 +18,11 @@
 
 use kizuna_contract_authz::Capability;
 use kizuna_contract_directory::{self as contract, Departure};
-use kizuna_module_access::{Change, Question, Store, outbox};
+use kizuna_module_access::{Change, Question, Store};
 use kizuna_module_directory::Directory;
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::invites::workspace_id;
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
@@ -53,7 +54,7 @@ impl Workspaces {
         match view {
             Some(w) if w.owner_id == principal => Err(Error::Forbidden(contract::OWNER_STAYS)),
             Some(_) => {
-                self.depart(workspace, principal, Departure::Left, String::new())
+                self.depart(workspace, principal, Departure::Left, String::new(), None)
                     .await
             }
             None => Ok(unchanged(workspace, principal, Departure::Left)),
@@ -117,18 +118,29 @@ impl Workspaces {
                 return Err(Error::Forbidden(contract::KICK_ABOVE));
             }
         }
-        self.depart(workspace, target, Departure::Kicked, reason.to_owned())
-            .await
+        // In the workspace's log (10.5), with the kick.
+        let entry = Logged::new(workspace, principal, kizuna_contract_audit::MEMBER_KICKED)
+            .on(audit_log::PERSON, target, self.person_label(target).await)
+            .because(reason);
+        self.depart(
+            workspace,
+            target,
+            Departure::Kicked,
+            reason.to_owned(),
+            Some(entry),
+        )
+        .await
     }
 
     /// `who` stops being a member, as `how` says, with everything access
-    /// held for them there; one transaction.
+    /// held for them there and `entry` in the audit log; one transaction.
     async fn depart(
         &self,
         workspace: Uuid,
         who: Uuid,
         how: Departure,
         reason: String,
+        entry: Option<Logged>,
     ) -> Result<Departed, Error> {
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let Some(gone) = Directory::leave_in(&mut tx, workspace, who, how)
@@ -148,11 +160,8 @@ impl Workspaces {
         kizuna_module_conversation::Conversation::forget_member_in(&mut tx, workspace, who)
             .await
             .map_err(unavailable)?;
-        let pending = outbox::record(&mut tx, workspace, &changes)
-            .await
-            .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        self.commit_logged(tx, workspace, &changes, entry.as_ref())
+            .await?;
         tracing::info!(%workspace, member = %who, departure = how.as_str_name(), "a member went");
         Ok(Departed {
             left: contract::MemberLeft {

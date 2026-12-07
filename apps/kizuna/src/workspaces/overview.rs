@@ -16,17 +16,20 @@
 //!   members (directory's count), channels (conversation's) and messages
 //!   posted this week (messaging's daily counts, kept in the background).
 //!
-//! Updating and transferring log to the workspace's audit log with 10.5.
+//! Updating and transferring are in the workspace's audit log (10.5),
+//! written in their transactions.
 
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::Capability;
 use kizuna_contract_conversation::joining::{BAD_DEFAULT_CHANNELS, DEFAULT_CHANNELS_MAX};
 use kizuna_contract_directory as contract;
 use kizuna_contract_messaging::{self as messaging, stats};
-use kizuna_module_access::{Change, Question, outbox};
+use kizuna_module_access::{Change, Question};
 use kizuna_module_directory::{Changes, Directory};
 use kizuna_module_messaging::activity;
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::invites::workspace_id;
 use super::{Error, MALFORMED, Workspaces, to_contract, unavailable};
 
@@ -161,7 +164,8 @@ impl Workspaces {
     ) -> Result<Updated, Error> {
         let workspace = workspace_id(&asked.workspace_id)?;
         let changes = changes(asked)?;
-        self.directory
+        let view = self
+            .directory
             .membership(workspace, principal)
             .await
             .map_err(unavailable)?
@@ -187,11 +191,15 @@ impl Workspaces {
                 return Err(Error::Invalid(BAD_DEFAULT_CHANNELS.into()));
             }
         }
-        let mut conn = self.pool.acquire().await.map_err(unavailable)?;
-        let changed = Directory::update_in(&mut conn, workspace, &changes)
+        let entry = self.settings_entry(principal, &view, &changes).await?;
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let changed = Directory::update_in(&mut tx, workspace, &changes)
             .await
             .map_err(unavailable)?;
-        drop(conn);
+        if changed && entry.changes_anything() {
+            entry.write(&mut tx).await?;
+        }
+        tx.commit().await.map_err(unavailable)?;
         if changed {
             tracing::info!(%workspace, by = %principal, "workspace settings changed");
         }
@@ -279,6 +287,11 @@ impl Workspaces {
         if !member || !self.manages(to, workspace).await {
             return Err(Error::Invalid(contract::TRANSFER_TO_ADMIN.into()));
         }
+        let (from_label, to_label) =
+            tokio::join!(self.person_label(principal), self.person_label(to));
+        let entry = Logged::new(workspace, principal, audit::OWNERSHIP_TRANSFERRED)
+            .on(audit_log::PERSON, to, to_label.clone())
+            .set("owner", from_label, to_label);
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let Some((old, new)) = Directory::transfer_in(&mut tx, workspace, principal, to)
             .await
@@ -287,17 +300,82 @@ impl Workspaces {
             // Moved meanwhile: no longer theirs to give.
             return Err(Error::Forbidden(contract::OWNER_ONLY));
         };
-        let pending = outbox::record(
-            &mut tx,
+        self.commit_logged(
+            tx,
             workspace,
             &[Change::delete(old), Change::touch(new)],
+            Some(&entry),
         )
-        .await
-        .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        .await?;
         tracing::info!(%workspace, from = %principal, %to, "ownership transferred");
         self.updated(principal, workspace, true).await
+    }
+}
+
+impl Workspaces {
+    /// The log entry for `changes` to `view`'s settings (only what
+    /// differs; channels by name).
+    async fn settings_entry(
+        &self,
+        principal: Uuid,
+        view: &kizuna_module_directory::Workspace,
+        changes: &Changes,
+    ) -> Result<Logged, Error> {
+        let channels = if changes.default_channel.is_some() || changes.default_channels.is_some() {
+            self.conversation
+                .channels(view.id)
+                .await
+                .map_err(unavailable)?
+        } else {
+            Vec::new()
+        };
+        let names = |ids: &[Uuid]| -> String {
+            let mut n: Vec<&str> = ids
+                .iter()
+                .filter_map(|id| {
+                    channels
+                        .iter()
+                        .find(|c| c.id == *id)
+                        .map(|c| c.name.as_str())
+                })
+                .collect();
+            n.sort_unstable();
+            n.join(", ")
+        };
+        let colour_now = if changes.clear_icon_colour {
+            None
+        } else {
+            changes.icon_colour.or(view.icon_colour)
+        };
+        let name_now = changes.name.clone().unwrap_or_else(|| view.name.clone());
+        let mut entry = Logged::new(view.id, principal, audit::WORKSPACE_UPDATED)
+            .on(audit_log::WORKSPACE, view.id, name_now.clone())
+            .changed("name", view.name.clone(), name_now)
+            .changed(
+                "description",
+                view.description.clone(),
+                changes
+                    .description
+                    .clone()
+                    .unwrap_or_else(|| view.description.clone()),
+            )
+            .changed(
+                "icon_colour",
+                audit_log::colour(view.icon_colour),
+                audit_log::colour(colour_now),
+            );
+        if let Some(now) = changes.default_channel {
+            let was: Vec<Uuid> = view.default_channel_id.into_iter().collect();
+            entry = entry.changed("default_channel", names(&was), names(&[now]));
+        }
+        if let Some(now) = &changes.default_channels {
+            entry = entry.changed(
+                "default_channels",
+                names(&view.default_channel_ids),
+                names(now),
+            );
+        }
+        Ok(entry)
     }
 }
 

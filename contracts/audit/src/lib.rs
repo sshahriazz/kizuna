@@ -1,7 +1,9 @@
 //! Contract for the audit log as people read it (slice 3.5; docs/03
 //! §5.10): the protobuf payloads of `audit.fetch_audit_events` and
 //! `audit.event_recorded`, from `proto/kizuna/audit/v1/audit.proto`, and
-//! the closed list of actions with the kind each shows as.
+//! the closed lists of actions: a person's security events with the kind
+//! each shows as, and a workspace's admin actions (10.5) with the fields
+//! each changes.
 
 /// Generated from `proto/kizuna/audit/v1/audit.proto`.
 #[allow(clippy::all, missing_docs)]
@@ -10,7 +12,7 @@ mod generated {
 }
 
 pub use generated::{
-    AuditEvent, AuditEvents, EventRecorded, FetchAuditEvents, SecurityKind, Source,
+    AuditEvent, AuditEvents, Change, EventRecorded, FetchAuditEvents, SecurityKind, Source,
 };
 pub use prost::Message;
 
@@ -75,6 +77,121 @@ pub const ACTIONS: [(&str, SecurityKind); 9] = [
     (SESSION_ENDED, SecurityKind::EndedSession),
 ];
 
+/// A workspace's log without view_audit_log there (or not a member).
+pub const NO_AUDIT_LOG: &str =
+    "The audit log needs the View audit log permission. Ask a workspace admin.";
+/// An action filter that isn't one of [`WORKSPACE_ACTIONS`].
+pub const UNKNOWN_ACTION: &str = "That isn't an action the audit log records.";
+/// A date range that ends before it starts.
+pub const BAD_RANGE: &str = "The range ends before it starts.";
+/// The most actions one filter names.
+pub const ACTIONS_FILTER_MAX: usize = 32;
+
+/// A role was made (target: the role).
+pub const ROLE_CREATED: &str = "role.created";
+/// A role's name, colour, hoist or mentionable changed (target: the role).
+pub const ROLE_UPDATED: &str = "role.updated";
+/// A role was deleted (target: the role; its name as it was).
+pub const ROLE_DELETED: &str = "role.deleted";
+/// The roles were put in a new order (no target).
+pub const ROLES_REORDERED: &str = "role.reordered";
+/// A role or a person may now use a capability (target: the role or person).
+pub const PERMISSION_GRANTED: &str = "permission.granted";
+/// A role or a person no longer may (directly).
+pub const PERMISSION_REVOKED: &str = "permission.revoked";
+/// The roles a member holds changed (target: the person).
+pub const MEMBER_ROLES_CHANGED: &str = "member.roles_changed";
+/// A role or person's access to a channel was set (target: the channel).
+pub const CHANNEL_ACCESS_SET: &str = "channel.access_set";
+/// A role or person's channel access entry was removed (target: the channel).
+pub const CHANNEL_ACCESS_REMOVED: &str = "channel.access_removed";
+/// A member was muted in a channel (target: the person).
+pub const MEMBER_MUTED: &str = "member.muted";
+/// A member's mute in a channel ended early (target: the person).
+pub const MEMBER_UNMUTED: &str = "member.unmuted";
+/// A member was kicked (target: the person).
+pub const MEMBER_KICKED: &str = "member.kicked";
+/// Someone was banned (target: the person).
+pub const MEMBER_BANNED: &str = "member.banned";
+/// A ban was lifted (target: the person).
+pub const MEMBER_UNBANNED: &str = "member.unbanned";
+/// A member was timed out (target: the person).
+pub const MEMBER_TIMED_OUT: &str = "member.timed_out";
+/// A member's timeout ended early (target: the person).
+pub const TIMEOUT_ENDED: &str = "member.timeout_ended";
+/// The workspace's settings changed (target: the workspace).
+pub const WORKSPACE_UPDATED: &str = "workspace.updated";
+/// The owner handed the workspace on (target: the new owner).
+pub const OWNERSHIP_TRANSFERRED: &str = "workspace.ownership_transferred";
+/// A channel was renamed or its topic changed (target: the channel).
+pub const CHANNEL_UPDATED: &str = "channel.updated";
+/// A channel's slow mode changed (target: the channel).
+pub const SLOW_MODE_CHANGED: &str = "channel.slow_mode_changed";
+/// A channel was archived (target: the channel).
+pub const CHANNEL_ARCHIVED: &str = "channel.archived";
+/// The workspace's automod rules changed (target: the workspace).
+pub const AUTOMOD_UPDATED: &str = "automod.updated";
+
+/// Every action a workspace's log records (10.5), with the fields its
+/// changes may name, in the order they're shown. With [`ACTIONS`] and
+/// [`OPS_ACTIONS`] the list is closed.
+pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 22] = [
+    (ROLE_CREATED, &["name", "colour", "hoist", "mentionable"]),
+    (ROLE_UPDATED, &["name", "colour", "hoist", "mentionable"]),
+    (ROLE_DELETED, &["name"]),
+    (ROLES_REORDERED, &["order"]),
+    (PERMISSION_GRANTED, &["capability", "until"]),
+    (PERMISSION_REVOKED, &["capability"]),
+    (MEMBER_ROLES_CHANGED, &["roles"]),
+    (CHANNEL_ACCESS_SET, &["who", "level", "until"]),
+    (CHANNEL_ACCESS_REMOVED, &["who", "level"]),
+    (MEMBER_MUTED, &["channel", "until"]),
+    (MEMBER_UNMUTED, &["channel"]),
+    (MEMBER_KICKED, &[]),
+    (MEMBER_BANNED, &["delete_messages", "messages_deleted"]),
+    (MEMBER_UNBANNED, &[]),
+    (MEMBER_TIMED_OUT, &["until"]),
+    (TIMEOUT_ENDED, &["until"]),
+    (
+        WORKSPACE_UPDATED,
+        &[
+            "name",
+            "description",
+            "icon_colour",
+            "default_channel",
+            "default_channels",
+        ],
+    ),
+    (OWNERSHIP_TRANSFERRED, &["owner"]),
+    (CHANNEL_UPDATED, &["name", "topic"]),
+    (SLOW_MODE_CHANGED, &["slowmode_seconds"]),
+    (CHANNEL_ARCHIVED, &[]),
+    (
+        AUTOMOD_UPDATED,
+        &[
+            "block_links",
+            "new_member_minutes",
+            "word_filter",
+            "word_count",
+        ],
+    ),
+];
+
+/// Whether `action` is one a workspace's log records.
+#[must_use]
+pub fn is_workspace_action(action: &str) -> bool {
+    WORKSPACE_ACTIONS.iter().any(|(a, _)| *a == action)
+}
+
+/// The fields `action`'s changes may name (empty for one not listed).
+#[must_use]
+pub fn fields_of(action: &str) -> &'static [&'static str] {
+    WORKSPACE_ACTIONS
+        .iter()
+        .find(|(a, _)| *a == action)
+        .map_or(&[], |(_, f)| f)
+}
+
 /// The kind `action` shows as (`Unspecified` for one not listed).
 #[must_use]
 pub fn kind_of(action: &str) -> SecurityKind {
@@ -115,5 +232,25 @@ mod tests {
             assert!(action.starts_with("ops."));
             assert_eq!(kind_of(action), SecurityKind::Unspecified);
         }
+    }
+
+    #[test]
+    fn workspace_actions_are_unique_and_apart_from_security_ones() {
+        let mut seen = std::collections::HashSet::new();
+        for (action, fields) in WORKSPACE_ACTIONS {
+            assert!(seen.insert(action), "{action} twice");
+            assert!(is_workspace_action(action));
+            assert!(action.len() <= 64, "the column holds 64");
+            assert_eq!(kind_of(action), SecurityKind::Unspecified);
+            assert!(!OPS_ACTIONS.contains(&action));
+            assert_eq!(fields_of(action), fields);
+            let mut f: Vec<&str> = fields.to_vec();
+            f.sort_unstable();
+            f.dedup();
+            assert_eq!(f.len(), fields.len(), "{action}: a field twice");
+        }
+        assert!(!is_workspace_action(SIGNED_IN));
+        assert!(fields_of("role.unknown").is_empty());
+        assert!(WORKSPACE_ACTIONS.len() <= ACTIONS_FILTER_MAX);
     }
 }

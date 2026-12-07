@@ -9,7 +9,9 @@
 //!   An event from the identity server names its id there
 //!   (`external_id`) and is written once.
 //! - **Reading** ([`Audit::own_events`]): a person's own events, newest
-//!   first, by kind (Security activity).
+//!   first, by kind (Security activity); [`Audit::workspace_events`]: a
+//!   workspace's log (10.5) by actor, action and time, each entry checked
+//!   against its chain as it is read.
 //! - **Verifying** ([`Audit::verify`]): every chain read in order and
 //!   hashed again; a changed, removed or reordered row breaks it there.
 //!
@@ -21,9 +23,11 @@ use uuid::Uuid;
 
 pub mod chain;
 mod read;
+mod read_workspace;
 
 pub use chain::{Broken, Verified};
 pub use read::{Cursor, Row};
+pub use read_workspace::{Entry, Filter};
 
 /// The number of hash chains.
 pub const STREAMS: i16 = 16;

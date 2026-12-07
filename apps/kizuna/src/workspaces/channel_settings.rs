@@ -21,6 +21,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::{Capability, ChannelPermission};
 use kizuna_contract_conversation::settings::{
     self as contract, ChannelArchived, ChannelUpdated, PlacedChannel,
@@ -30,6 +31,7 @@ use kizuna_module_conversation::{self as conversation, Conversation, Placed};
 use kizuna_module_directory::Directory;
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::once::{self, Key};
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
@@ -146,6 +148,31 @@ impl Workspaces {
                 .map_err(unavailable)?,
             None => false,
         };
+        // In the workspace's log (10.5), in this transaction.
+        let label = name.clone().unwrap_or_else(|| c.name.clone());
+        if renamed {
+            Logged::new(w.id, principal, audit::CHANNEL_UPDATED)
+                .on(audit_log::CHANNEL, c.id, label.clone())
+                .changed("name", c.name.clone(), label.clone())
+                .changed(
+                    "topic",
+                    c.topic.clone(),
+                    topic.map_or_else(|| c.topic.clone(), str::to_owned),
+                )
+                .write(&mut tx)
+                .await?;
+        }
+        if slowed {
+            Logged::new(w.id, principal, audit::SLOW_MODE_CHANGED)
+                .on(audit_log::CHANNEL, c.id, label)
+                .set(
+                    "slowmode_seconds",
+                    c.slowmode_seconds.to_string(),
+                    slowmode.unwrap_or(c.slowmode_seconds).to_string(),
+                )
+                .write(&mut tx)
+                .await?;
+        }
         tx.commit().await.map_err(unavailable)?;
         if slowed {
             self.places.forget(c.id);
@@ -310,6 +337,10 @@ impl Workspaces {
         Directory::drop_default_channel_in(&mut tx, w.id, c.id)
             .await
             .map_err(unavailable)?;
+        Logged::new(w.id, principal, audit::CHANNEL_ARCHIVED)
+            .on(audit_log::CHANNEL, c.id, c.name.clone())
+            .write(&mut tx)
+            .await?;
         once::recorded(&mut tx, principal, key, COMMAND, &value).await?;
         tx.commit().await.map_err(unavailable)?;
         self.places.forget(c.id);

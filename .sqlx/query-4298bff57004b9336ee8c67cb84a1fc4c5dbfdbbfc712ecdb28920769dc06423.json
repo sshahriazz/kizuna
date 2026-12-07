@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH old AS (\n                 SELECT name, color, hoist, mentionable FROM access.roles\n                 WHERE id = $1 AND workspace_id = $2 FOR UPDATE\n               )\n               UPDATE access.roles r SET\n                 name = coalesce($3, r.name),\n                 color = CASE WHEN $4 THEN NULL ELSE coalesce($5, r.color) END,\n                 mentionable = coalesce($6, r.mentionable),\n                 hoist = coalesce($7, r.hoist),\n                 updated_at = now()\n               FROM old\n               WHERE r.id = $1 AND r.workspace_id = $2\n               RETURNING r.id, r.name, r.color, r.position, r.is_base, r.hoist, r.mentionable,\n                 (old.name, old.color, old.hoist, old.mentionable)\n                   IS DISTINCT FROM (r.name, r.color, r.hoist, r.mentionable) AS \"changed!\"",
+  "query": "SELECT id, name, color, position, is_base, hoist, mentionable FROM access.roles\n             WHERE workspace_id = $1 AND NOT is_base ORDER BY position DESC FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -79,23 +79,11 @@
             "name": "mentionable"
           }
         }
-      },
-      {
-        "ordinal": 7,
-        "name": "changed!",
-        "type_info": "Bool",
-        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Text",
-        "Bool",
-        "Int4",
-        "Bool",
-        "Bool"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -105,9 +93,8 @@
       false,
       false,
       false,
-      false,
-      null
+      false
     ]
   },
-  "hash": "a2a77c3afcc499cd277b1db0a1e3c6adfddc4e50debff53a877938836cc0aa9d"
+  "hash": "4298bff57004b9336ee8c67cb84a1fc4c5dbfdbbfc712ecdb28920769dc06423"
 }

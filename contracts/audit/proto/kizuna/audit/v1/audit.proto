@@ -5,13 +5,20 @@
 // workspace log (10.5) and agent activity (19.5) are later scopes of the
 // same query.
 //
-// | Command.type             | Payload          | Reply ok    | Needs                  |
-// |--------------------------|------------------|-------------|------------------------|
-// | audit.fetch_audit_events | FetchAuditEvents | AuditEvents | signed in: your own    |
+// | Command.type             | Payload          | Reply ok    | Needs                                  |
+// |--------------------------|------------------|-------------|----------------------------------------|
+// | audit.fetch_audit_events | FetchAuditEvents | AuditEvents | signed in: your own; a workspace's     |
+// |                          |                  |             | log (10.5): view_audit_log there       |
 //
 // | Event.type           | Payload       | Sent to                                     |
 // |----------------------|---------------|---------------------------------------------|
 // | audit.event_recorded | EventRecorded | every session of the person it is about     |
+//
+// The workspace log (10.5) holds what admins and moderators did there:
+// role, permission, channel access and mute changes, kicks, bans and
+// timeouts, workspace and channel settings, automod. Each is written in
+// the transaction that makes the change, so a change and its entry
+// commit together or not at all.
 //
 // Ids are UUIDs as 16 bytes; times are Unix milliseconds.
 syntax = "proto3";
@@ -48,6 +55,31 @@ message FetchAuditEvents {
   bytes before_id = 3;
   // At most AUDIT_PAGE_MAX; 0: AUDIT_PAGE_DEFAULT.
   uint32 limit = 4;
+  // A workspace's log (10.5; view_audit_log there); empty: your own
+  // security events (then the fields below are unused, and `kinds` is
+  // unused with a workspace).
+  bytes workspace_id = 5;
+  // Only what this person did; empty: anyone.
+  bytes actor_id = 6;
+  // Only these actions (each one of WORKSPACE_ACTIONS); empty: all.
+  repeated string actions = 7;
+  // Only from this time on (inclusive); 0: from the start.
+  int64 since_ms = 8;
+  // Only before this time; 0: up to now.
+  int64 until_ms = 9;
+}
+
+// One value an action changed. `field` is one of the action's fields
+// (the contract lists them: WORKSPACE_ACTIONS); values are plain strings:
+// numbers in decimal, times in Unix milliseconds, colours as `#rrggbb`,
+// `true`/`false`, a capability's or access level's name (`see`, `post`,
+// `manage`), names joined by ", " (roles, channels, the role order most
+// senior first); empty: none. `who` (channel access) names the role or
+// person the entry is for on both sides.
+message Change {
+  string field = 1;
+  string before = 2;
+  string after = 3;
 }
 
 message AuditEvent {
@@ -71,10 +103,29 @@ message AuditEvent {
   // Where it happened, coarse ("Lagos, Nigeria"; slice 3.7): sign-ins;
   // empty when unknown.
   string place = 10;
+  // Who did it (the workspace log, 10.5).
+  bytes actor_id = 11;
+  // What it was done to: "person", "role", "channel" or "workspace";
+  // empty: nothing in particular.
+  string target_kind = 12;
+  bytes target_id = 13;
+  // The target's name when it was written (a person's username, a role's
+  // name, a channel's name), so people and channels since gone still read
+  // right.
+  string target_label = 14;
+  // Before → after, in the order the action lists its fields.
+  repeated Change changes = 15;
+  // Why, as the moderator wrote it (bans, timeouts, kicks, mutes); empty:
+  // none given.
+  string reason = 16;
+  // The entry's hash checks out: its fields hash to what was stored after
+  // the entry before it in its chain, and it follows that entry. False:
+  // the log was changed after it was written (the UI says so).
+  bool chain_verified = 17;
 }
 
 message AuditEvents {
-  // Newest first; the last 90 days.
+  // Newest first: your own from the last 90 days; a workspace's, all of it.
   repeated AuditEvent events = 1;
   bool more = 2;
   // How many match in all, at most AUDIT_TOTAL_CAP (then "10,000+").

@@ -13,12 +13,22 @@
 use std::collections::HashMap;
 
 use kizuna_contract_access::{Message as _, roles};
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::Capability;
-use kizuna_module_access::{GrantRow, Held, Resource, Who};
+use kizuna_module_access::{GrantRow, Held, Resource, Store, Who};
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::roles::{Announced, Standing, store_error, uuid};
 use super::{Error, Workspaces, unavailable};
+
+/// What a grant or revoke is on, for its entry: a role or a person.
+fn target_kind(who: Who) -> &'static str {
+    match who {
+        Who::Role(_) => audit_log::ROLE,
+        Who::Person(_) => audit_log::PERSON,
+    }
+}
 
 pub(super) fn to_contract_grant(workspace: Uuid, g: GrantRow) -> roles::WorkspaceGrant {
     let (role_id, principal_id) = match g.who {
@@ -146,11 +156,17 @@ impl Workspaces {
             .grantee(&standing, &asked.role_id, &asked.principal_id)
             .await?;
         self.their_own(principal, &standing, capability).await?;
-        self.access
-            .store()
-            .grant(workspace, capability, who, until, Some(principal))
+        let label = self.who_label(who).await;
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let changes = Store::grant_in(&mut tx, workspace, capability, who, until, Some(principal))
             .await
             .map_err(store_error)?;
+        let entry = Logged::new(workspace, principal, audit::PERMISSION_GRANTED)
+            .on(target_kind(who), who.id(), label)
+            .set("capability", "", capability.name())
+            .set("until", "", audit_log::ms(until));
+        self.commit_logged(tx, workspace, &changes, Some(&entry))
+            .await?;
         tracing::info!(%workspace, capability = capability.name(), by = %principal, "grant set");
         let value = to_contract_grant(
             workspace,
@@ -184,12 +200,19 @@ impl Workspaces {
             .grantee(&standing, &asked.role_id, &asked.principal_id)
             .await?;
         self.their_own(principal, &standing, capability).await?;
-        let was = self
-            .access
-            .store()
-            .revoke(workspace, capability, who)
+        let label = self.who_label(who).await;
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let changes = Store::revoke_in(&mut tx, workspace, capability, who)
             .await
             .map_err(store_error)?;
+        let was = !changes.is_empty();
+        let entry = was.then(|| {
+            Logged::new(workspace, principal, audit::PERMISSION_REVOKED)
+                .on(target_kind(who), who.id(), label)
+                .set("capability", capability.name(), "")
+        });
+        self.commit_logged(tx, workspace, &changes, entry.as_ref())
+            .await?;
         if was {
             tracing::info!(%workspace, capability = capability.name(), by = %principal, "grant removed");
         }
@@ -276,10 +299,29 @@ impl Workspaces {
         let (added, removed) = if touched.is_empty() {
             (false, false)
         } else {
-            store
-                .set_member_roles(workspace, person, &wanted, principal)
-                .await
-                .map_err(store_error)?
+            let label = self.person_label(person).await;
+            let mut tx = self.pool.begin().await.map_err(unavailable)?;
+            let (set, changes) =
+                Store::set_member_roles_in(&mut tx, workspace, person, &wanted, principal)
+                    .await
+                    .map_err(store_error)?;
+            let names = |ids: &[Uuid]| -> String {
+                let mut n: Vec<&str> = ids
+                    .iter()
+                    .filter_map(|id| all.iter().find(|r| r.id == *id).map(|r| r.name.as_str()))
+                    .collect();
+                n.sort_unstable();
+                n.join(", ")
+            };
+            let now: Vec<Uuid> = wanted.iter().map(|(r, _)| *r).collect();
+            let entry = (set.added || set.removed).then(|| {
+                Logged::new(workspace, principal, audit::MEMBER_ROLES_CHANGED)
+                    .on(audit_log::PERSON, person, label)
+                    .set("roles", names(&set.had), names(&now))
+            });
+            self.commit_logged(tx, workspace, &changes, entry.as_ref())
+                .await?;
+            (set.added, set.removed)
         };
         let held = store.held(workspace, person).await.map_err(unavailable)?;
         let value = to_contract_held(workspace, person, &held);

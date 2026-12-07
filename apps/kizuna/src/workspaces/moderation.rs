@@ -21,13 +21,15 @@
 //!   permissions changed.
 
 use kizuna_contract_access::moderation::{self as contract, Ban, Bans, Timeout};
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::Capability;
 use kizuna_contract_directory::{self as directory, Departure};
-use kizuna_module_access::{BanRow, Change, Store, TimeoutRow, outbox};
+use kizuna_module_access::{BanRow, Change, Store, TimeoutRow};
 use kizuna_module_conversation::{Conversation, Place};
 use kizuna_module_directory::Directory;
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::edits::MessageChanged;
 use super::invites::workspace_id;
 use super::messages::bytes;
@@ -176,6 +178,7 @@ impl Workspaces {
                     .collect()
             }
         };
+        let label = self.person_label(target).await;
         let mut ban = Ban {
             workspace_id: bytes(workspace),
             principal_id: bytes(target),
@@ -219,11 +222,19 @@ impl Workspaces {
                 files.extend(f);
             }
         }
-        let pending = outbox::record(&mut tx, workspace, &changes)
-            .await
-            .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        let window = match asked.delete_messages() {
+            contract::DeleteWindow::None => "none",
+            contract::DeleteWindow::Hour => "hour",
+            contract::DeleteWindow::Day => "day",
+            contract::DeleteWindow::Week => "week",
+        };
+        let entry = Logged::new(workspace, principal, audit::MEMBER_BANNED)
+            .on(audit_log::PERSON, target, label)
+            .set("delete_messages", "", window)
+            .set("messages_deleted", "", deleted.len().to_string())
+            .because(reason.as_deref().unwrap_or_default());
+        self.commit_logged(tx, workspace, &changes, Some(&entry))
+            .await?;
         self.drop_files(&files).await;
         tracing::info!(%workspace, member = %target, by = %principal, deleted = deleted.len(), "a person was banned");
         ban.deleted_messages = u32::try_from(deleted.len()).unwrap_or(u32::MAX);
@@ -258,6 +269,7 @@ impl Workspaces {
         if !self.may(principal, workspace, Capability::BanMembers).await {
             return Err(Error::Forbidden(contract::NO_BAN));
         }
+        let label = self.person_label(target).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let Some((row, change)) = Store::lift_ban_in(&mut tx, workspace, target, principal)
             .await
@@ -273,11 +285,13 @@ impl Workspaces {
                 affected: None,
             });
         };
-        let pending = outbox::record(&mut tx, workspace, &[change])
-            .await
-            .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        let entry = Logged::new(workspace, principal, audit::MEMBER_UNBANNED).on(
+            audit_log::PERSON,
+            target,
+            label,
+        );
+        self.commit_logged(tx, workspace, &[change], Some(&entry))
+            .await?;
         tracing::info!(%workspace, member = %target, by = %principal, "a ban was lifted");
         let mut value = ban_of(workspace, &row);
         value.lifted_at_ms = now_ms();
@@ -323,6 +337,7 @@ impl Workspaces {
             return Err(Error::Forbidden(directory::NOT_A_MEMBER));
         }
         let until_ms = now_ms() + length;
+        let label = self.person_label(target).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let change = Store::time_out_in(
             &mut tx,
@@ -334,11 +349,12 @@ impl Workspaces {
         )
         .await
         .map_err(unavailable)?;
-        let pending = outbox::record(&mut tx, workspace, &[change])
-            .await
-            .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        let entry = Logged::new(workspace, principal, audit::MEMBER_TIMED_OUT)
+            .on(audit_log::PERSON, target, label)
+            .set("until", "", audit_log::ms(Some(until_ms)))
+            .because(reason.as_deref().unwrap_or_default());
+        self.commit_logged(tx, workspace, &[change], Some(&entry))
+            .await?;
         tracing::info!(%workspace, member = %target, by = %principal, until_ms, "a member was timed out");
         Ok(Sanctioned {
             value: Timeout {
@@ -378,6 +394,17 @@ impl Workspaces {
             set_by: bytes(principal),
             ..Timeout::default()
         };
+        // When it would have ended, for the log (read just before).
+        let was = self
+            .access
+            .store()
+            .timeouts(workspace)
+            .await
+            .map_err(unavailable)?
+            .into_iter()
+            .find(|t| t.principal == target)
+            .map(|t| t.until_ms);
+        let label = self.person_label(target).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let Some(change) = Store::end_time_out_in(&mut tx, workspace, target)
             .await
@@ -389,11 +416,11 @@ impl Workspaces {
                 affected: None,
             });
         };
-        let pending = outbox::record(&mut tx, workspace, &[change])
-            .await
-            .map_err(unavailable)?;
-        tx.commit().await.map_err(unavailable)?;
-        self.access.committed(&pending);
+        let entry = Logged::new(workspace, principal, audit::TIMEOUT_ENDED)
+            .on(audit_log::PERSON, target, label)
+            .set("until", audit_log::ms(was), audit_log::ms(Some(now_ms())));
+        self.commit_logged(tx, workspace, &[change], Some(&entry))
+            .await?;
         tracing::info!(%workspace, member = %target, by = %principal, "a timeout was ended");
         Ok(Sanctioned {
             value,

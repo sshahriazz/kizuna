@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM (\n                 SELECT 1 FROM audit.events\n                 WHERE workspace_id = $1 AND action = ANY($2)\n                   AND ($3::uuid IS NULL OR actor_id = $3)\n                   AND ($4::bigint IS NULL OR occurred_at >= to_timestamp($4 / 1000.0))\n                   AND ($5::bigint IS NULL OR occurred_at < to_timestamp($5 / 1000.0))\n                 LIMIT $6) capped",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "32569edd8e6c5adc63c7b12c9c9d8bafd41fbef241535141ddd7dd802c58dbf1"
+}

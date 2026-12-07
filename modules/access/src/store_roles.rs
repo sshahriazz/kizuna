@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 
 use kizuna_contract_authz::{Capability, tuple};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::{RoleRow, Store, future};
@@ -36,6 +37,17 @@ pub struct GrantRow {
 
 /// A role someone holds, and until when (`None`: for good).
 pub type Held = (Uuid, Option<i64>);
+
+/// What [`Store::set_member_roles_in`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RolesSet {
+    /// The roles they held before (not the base role).
+    pub had: Vec<Uuid>,
+    /// A role was given (or its end changed).
+    pub added: bool,
+    /// A role was taken away.
+    pub removed: bool,
+}
 
 impl Store {
     /// The role `role` and its workspace.
@@ -82,6 +94,25 @@ impl Store {
         max: usize,
     ) -> Result<RoleRow, Error> {
         let mut tx = self.pool.begin().await?;
+        let made =
+            Self::add_role_in(&mut tx, workspace, name, color, hoist, mentionable, max).await?;
+        tx.commit().await?;
+        Ok(made)
+    }
+
+    /// [`Store::add_role`] in the caller's transaction (`tx`).
+    ///
+    /// # Errors
+    /// As [`Store::add_role`].
+    pub async fn add_role_in(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        name: &str,
+        color: Option<i32>,
+        hoist: bool,
+        mentionable: bool,
+        max: usize,
+    ) -> Result<RoleRow, Error> {
         let ids = sqlx::query_scalar!(
             "SELECT id FROM access.roles WHERE workspace_id = $1 FOR UPDATE",
             workspace
@@ -113,7 +144,6 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
-        tx.commit().await?;
         Ok(RoleRow {
             id,
             name: name.to_owned(),
@@ -136,6 +166,23 @@ impl Store {
         role: Uuid,
         edit: &RoleEdit,
     ) -> Result<(RoleRow, bool), Error> {
+        let mut conn = self.pool.acquire().await?;
+        let (now, was) = Self::update_role_in(&mut conn, workspace, role, edit).await?;
+        let changed = now != was;
+        Ok((now, changed))
+    }
+
+    /// [`Store::update_role`] in the caller's transaction (`conn`): the
+    /// role as it is now, and as it was.
+    ///
+    /// # Errors
+    /// As [`Store::update_role`].
+    pub async fn update_role_in(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        role: Uuid,
+        edit: &RoleEdit,
+    ) -> Result<(RoleRow, RoleRow), Error> {
         let (clear, color) = match edit.color {
             Some(None) => (true, None),
             Some(Some(c)) => (false, Some(c)),
@@ -155,8 +202,8 @@ impl Store {
                FROM old
                WHERE r.id = $1 AND r.workspace_id = $2
                RETURNING r.id, r.name, r.color, r.position, r.is_base, r.hoist, r.mentionable,
-                 (old.name, old.color, old.hoist, old.mentionable)
-                   IS DISTINCT FROM (r.name, r.color, r.hoist, r.mentionable) AS "changed!""#,
+                 old.name AS old_name, old.color AS old_color, old.hoist AS old_hoist,
+                 old.mentionable AS old_mentionable"#,
             role,
             workspace,
             edit.name.as_deref(),
@@ -165,7 +212,7 @@ impl Store {
             edit.mentionable,
             edit.hoist
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *conn)
         .await?
         .ok_or(Error::NotFound("role"))?;
         Ok((
@@ -178,7 +225,15 @@ impl Store {
                 hoist: row.hoist,
                 mentionable: row.mentionable,
             },
-            row.changed,
+            RoleRow {
+                id: row.id,
+                name: row.old_name,
+                color: row.old_color,
+                position: row.position,
+                is_base: row.is_base,
+                hoist: row.old_hoist,
+                mentionable: row.old_mentionable,
+            },
         ))
     }
 
@@ -193,12 +248,31 @@ impl Store {
         order: &[Uuid],
     ) -> Result<Vec<RoleRow>, Error> {
         let mut tx = self.pool.begin().await?;
-        let mut there = sqlx::query_scalar!(
-            "SELECT id FROM access.roles WHERE workspace_id = $1 AND NOT is_base FOR UPDATE",
+        let (moved, _) = Self::reorder_roles_in(&mut tx, workspace, order).await?;
+        tx.commit().await?;
+        Ok(moved)
+    }
+
+    /// [`Store::reorder_roles`] in the caller's transaction (`tx`): the
+    /// roles that moved, and every role but the base role as it was, most
+    /// senior first.
+    ///
+    /// # Errors
+    /// As [`Store::reorder_roles`].
+    pub async fn reorder_roles_in(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        order: &[Uuid],
+    ) -> Result<(Vec<RoleRow>, Vec<RoleRow>), Error> {
+        let was = sqlx::query_as!(
+            RoleRow,
+            "SELECT id, name, color, position, is_base, hoist, mentionable FROM access.roles
+             WHERE workspace_id = $1 AND NOT is_base ORDER BY position DESC FOR UPDATE",
             workspace
         )
         .fetch_all(&mut *tx)
         .await?;
+        let mut there: Vec<Uuid> = was.iter().map(|r| r.id).collect();
         let mut asked = order.to_vec();
         there.sort_unstable();
         asked.sort_unstable();
@@ -221,8 +295,7 @@ impl Store {
         )
         .fetch_all(&mut *tx)
         .await?;
-        tx.commit().await?;
-        Ok(moved)
+        Ok((moved, was))
     }
 
     /// How many hold each role of `workspace` now (the base role isn't
@@ -314,11 +387,29 @@ impl Store {
         wanted: &[Held],
         by: Uuid,
     ) -> Result<(bool, bool), Error> {
+        let mut tx = self.pool.begin().await?;
+        let (set, changes) =
+            Self::set_member_roles_in(&mut tx, workspace, principal, wanted, by).await?;
+        self.finish(tx, workspace, &changes).await?;
+        Ok((set.added, set.removed))
+    }
+
+    /// [`Store::set_member_roles`] in the caller's transaction (`tx`),
+    /// with the relationship changes for its outbox.
+    ///
+    /// # Errors
+    /// As [`Store::set_member_roles`].
+    pub async fn set_member_roles_in(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        principal: Uuid,
+        wanted: &[Held],
+        by: Uuid,
+    ) -> Result<(RolesSet, Vec<Change>), Error> {
         for (_, until) in wanted {
             future(*until)?;
         }
         let ids: Vec<Uuid> = wanted.iter().map(|(r, _)| *r).collect();
-        let mut tx = self.pool.begin().await?;
         let known = sqlx::query!(
             "SELECT id, is_base FROM access.roles WHERE workspace_id = $1 AND id = ANY($2)",
             workspace,
@@ -386,7 +477,15 @@ impl Store {
             added = true;
         }
         let removed = !gone.is_empty();
-        self.finish(tx, workspace, &changes).await?;
-        Ok((added, removed))
+        let mut had: Vec<Uuid> = had.into_keys().collect();
+        had.sort_unstable();
+        Ok((
+            RolesSet {
+                had,
+                added,
+                removed,
+            },
+            changes,
+        ))
     }
 }

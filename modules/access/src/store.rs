@@ -39,7 +39,7 @@ mod reads;
 pub use reads::{MentionRole, RoleRow};
 #[path = "store_roles.rs"]
 mod roles;
-pub use roles::{GrantRow, Held, RoleEdit};
+pub use roles::{GrantRow, Held, RoleEdit, RolesSet};
 
 /// A new role (not the base role).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,7 +322,21 @@ impl Store {
     /// [`Error::NotFound`]; [`Error::Invalid`] for the base role.
     pub async fn delete_role(&self, workspace: Uuid, role: Uuid) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
-        if Self::role_in(&mut tx, workspace, role).await? {
+        let changes = Self::delete_role_in(&mut tx, workspace, role).await?;
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// [`Store::delete_role`] in the caller's transaction (`tx`), with the
+    /// relationship changes for its outbox.
+    ///
+    /// # Errors
+    /// As [`Store::delete_role`].
+    pub async fn delete_role_in(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        role: Uuid,
+    ) -> Result<Vec<Change>, Error> {
+        if Self::role_in(&mut *tx, workspace, role).await? {
             return Err(Error::Invalid("the base role can't be deleted".into()));
         }
         let (ws, r) = (workspace.to_string(), role.to_string());
@@ -337,11 +351,12 @@ impl Store {
         {
             changes.push(Change::delete(tuple::role_member(&r, &p.to_string())));
         }
-        changes.extend(Self::drop_subject(&mut tx, workspace, &ws, Who::Role(role), &group).await?);
+        changes
+            .extend(Self::drop_subject(&mut *tx, workspace, &ws, Who::Role(role), &group).await?);
         sqlx::query!("DELETE FROM access.roles WHERE id = $1", role)
             .execute(&mut *tx)
             .await?;
-        self.finish(tx, workspace, &changes).await
+        Ok(changes)
     }
 
     /// Removes every grant and channel access entry of `who` there.
@@ -492,9 +507,26 @@ impl Store {
         until_ms: Option<i64>,
         by: Option<Uuid>,
     ) -> Result<(), Error> {
-        future(until_ms)?;
         let mut tx = self.pool.begin().await?;
-        Self::subject_in(&mut tx, workspace, who).await?;
+        let changes = Self::grant_in(&mut tx, workspace, capability, who, until_ms, by).await?;
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// [`Store::grant`] in the caller's transaction (`tx`), with the
+    /// relationship change for its outbox.
+    ///
+    /// # Errors
+    /// As [`Store::grant`].
+    pub async fn grant_in(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        capability: Capability,
+        who: Who,
+        until_ms: Option<i64>,
+        by: Option<Uuid>,
+    ) -> Result<Vec<Change>, Error> {
+        future(until_ms)?;
+        Self::subject_in(&mut *tx, workspace, who).await?;
         sqlx::query!(
             "INSERT INTO access.workspace_grants
                (workspace_id, capability, subject_kind, subject_id, until, granted_by)
@@ -511,7 +543,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         let t = tuple::grant(&workspace.to_string(), capability, &who.subject()).until(until_ms);
-        self.finish(tx, workspace, &[Change::touch(t)]).await
+        Ok(vec![Change::touch(t)])
     }
 
     /// `who` no longer may use `capability` (directly; a role they hold
@@ -526,6 +558,22 @@ impl Store {
         who: Who,
     ) -> Result<bool, Error> {
         let mut tx = self.pool.begin().await?;
+        let changes = Self::revoke_in(&mut tx, workspace, capability, who).await?;
+        self.finish(tx, workspace, &changes).await?;
+        Ok(!changes.is_empty())
+    }
+
+    /// [`Store::revoke`] in the caller's transaction (`tx`): the
+    /// relationship change for its outbox (none: it wasn't granted).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn revoke_in(
+        tx: &mut PgConnection,
+        workspace: Uuid,
+        capability: Capability,
+        who: Who,
+    ) -> Result<Vec<Change>, Error> {
         let gone = sqlx::query!(
             "DELETE FROM access.workspace_grants
              WHERE workspace_id = $1 AND capability = $2 AND subject_kind = $3 AND subject_id = $4",
@@ -547,8 +595,7 @@ impl Store {
             })
             .into_iter()
             .collect();
-        self.finish(tx, workspace, &changes).await?;
-        Ok(gone > 0)
+        Ok(changes)
     }
 
     // ── Channel access ────────────────────────────────────────────────────
@@ -753,9 +800,27 @@ impl Store {
         why: Option<&str>,
         by: Uuid,
     ) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let changes =
+            Self::mute_in(&mut tx, (workspace, channel), principal, until_ms, why, by).await?;
+        self.finish(tx, workspace, &changes).await
+    }
+
+    /// [`Store::mute`] in the caller's transaction (`tx`), with the
+    /// relationship change for its outbox.
+    ///
+    /// # Errors
+    /// As [`Store::mute`].
+    pub async fn mute_in(
+        tx: &mut PgConnection,
+        (workspace, channel): (Uuid, Uuid),
+        principal: Uuid,
+        until_ms: i64,
+        why: Option<&str>,
+        by: Uuid,
+    ) -> Result<Vec<Change>, Error> {
         future(Some(until_ms))?;
         reason(why)?;
-        let mut tx = self.pool.begin().await?;
         sqlx::query!(
             "UPDATE access.channel_mutes SET during = tstzrange(lower(during), now())
              WHERE channel_id = $1 AND principal_id = $2 AND during @> now()",
@@ -777,7 +842,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         let t = tuple::muted(&channel.to_string(), &principal.to_string(), until_ms);
-        self.finish(tx, workspace, &[Change::touch(t)]).await
+        Ok(vec![Change::touch(t)])
     }
 
     /// Ends `principal`'s mute in `channel` now. Whether one was in force.
@@ -791,6 +856,21 @@ impl Store {
         principal: Uuid,
     ) -> Result<bool, Error> {
         let mut tx = self.pool.begin().await?;
+        let changes = Self::unmute_in(&mut tx, channel, principal).await?;
+        self.finish(tx, workspace, &changes).await?;
+        Ok(!changes.is_empty())
+    }
+
+    /// [`Store::unmute`] in the caller's transaction (`tx`): the
+    /// relationship change for its outbox (none: no mute was in force).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn unmute_in(
+        tx: &mut PgConnection,
+        channel: Uuid,
+        principal: Uuid,
+    ) -> Result<Vec<Change>, Error> {
         let ended = sqlx::query!(
             "UPDATE access.channel_mutes SET during = tstzrange(lower(during), now())
              WHERE channel_id = $1 AND principal_id = $2 AND during @> now()",
@@ -810,8 +890,7 @@ impl Store {
             })
             .into_iter()
             .collect();
-        self.finish(tx, workspace, &changes).await?;
-        Ok(ended > 0)
+        Ok(changes)
     }
 
     // ── Other modules' facts ──────────────────────────────────────────────
