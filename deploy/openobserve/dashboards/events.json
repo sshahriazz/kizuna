@@ -1,0 +1,314 @@
+{
+  "version": 8,
+  "title": "Kizuna · Events",
+  "description": "The event bus (slice 2.5, docs/02 §9.47): the outbox relayed to JetStream, durable consumers and the dead letters. Live state: `kizuna ops events`; dead letters: `kizuna dlq ls / replay`. Defined in deploy/openobserve/dashboards/events.json and applied by `kizuna doctor --apply-observability`; edits made in the UI are overwritten.",
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "1h",
+    "startTime": 0,
+    "endTime": 0
+  },
+  "defaultRefreshInterval": 30,
+  "tabs": [
+    {
+      "tabId": "default",
+      "name": "Events",
+      "panels": [
+        {
+          "id": "outbox-lag",
+          "type": "line",
+          "title": "Outbox lag (seconds)",
+          "description": "Age of the oldest outbox event each reader (the JetStream relay: `jetstream`) hasn't passed. Near zero normally; it grows while NATS is down or the relay is stuck, and while any older transaction in the database cluster stays open. `kizuna ops events` shows it live.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (consumer) (kizuna_events_outbox_lag)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_events_outbox_lag",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{consumer}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 1
+          }
+        },
+        {
+          "id": "outbox-behind",
+          "type": "line",
+          "title": "Outbox events waiting",
+          "description": "Events after each reader's cursor (counted up to 100,000). They stay in the outbox until every reader has passed them.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (consumer) (kizuna_events_outbox_behind)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_events_outbox_behind",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{consumer}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 0,
+            "w": 48,
+            "h": 16,
+            "i": 2
+          }
+        },
+        {
+          "id": "relayed",
+          "type": "line",
+          "title": "Events relayed (per 5 min)",
+          "description": "Events the relay published to JetStream.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(kizuna_events_relay_relayed[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_events_relay_relayed",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "relayed"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 3
+          }
+        },
+        {
+          "id": "unroutable",
+          "type": "line",
+          "title": "Events skipped: no stream (per 5 min)",
+          "description": "Should stay at zero: an event whose subject no stream takes is a writer's bug; it is logged with its id and skipped.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum(increase(kizuna_events_relay_unroutable[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_events_relay_unroutable",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "skipped"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 16,
+            "w": 48,
+            "h": 16,
+            "i": 4
+          }
+        },
+        {
+          "id": "pending",
+          "type": "line",
+          "title": "Consumers: events not yet acked",
+          "description": "Each durable JetStream consumer's pending and unacked events. One that keeps growing is slow or failing; its retries and dead letters are in the next panels.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max by (consumer) (kizuna_events_consumer_pending)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_events_consumer_pending",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{consumer}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 5
+          }
+        },
+        {
+          "id": "handled",
+          "type": "line",
+          "title": "Consumers: events by outcome (per 5 min)",
+          "description": "ok; retry (failed, delivered again after a growing delay); dead (failed 10 times, copied to the DLQ and dropped).",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "sum by (consumer, outcome) (increase(kizuna_events_consumer_handled[5m]))",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_events_consumer_handled",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "{consumer} {outcome}"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 48,
+            "y": 32,
+            "w": 48,
+            "h": 16,
+            "i": 6
+          }
+        },
+        {
+          "id": "dlq",
+          "type": "line",
+          "title": "Dead letters kept",
+          "description": "Events consumers gave up on, kept 30 days. `kizuna dlq ls` lists them; `kizuna dlq replay <seq>` (or `--all`) publishes them again once the cause is fixed.",
+          "queryType": "promql",
+          "queries": [
+            {
+              "query": "max(kizuna_events_dlq_messages)",
+              "customQuery": true,
+              "fields": {
+                "stream": "kizuna_events_dlq_messages",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "dead letters"
+              }
+            }
+          ],
+          "config": {
+            "show_legends": true,
+            "legends_position": "bottom",
+            "connect_nulls": false,
+            "decimals": 0,
+            "y_axis_min": 0
+          },
+          "layout": {
+            "x": 0,
+            "y": 48,
+            "w": 48,
+            "h": 16,
+            "i": 7
+          }
+        }
+      ]
+    }
+  ]
+}

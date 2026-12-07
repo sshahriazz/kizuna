@@ -9,6 +9,7 @@ mod audit;
 mod authz;
 mod database;
 mod doctor;
+mod events;
 mod gateway;
 mod geoip;
 mod http;
@@ -83,6 +84,9 @@ enum Command {
     /// Durable jobs (slice 2.7): list, show, retry, cancel, discard.
     #[command(subcommand)]
     Jobs(jobs_cli::JobsCommand),
+    /// Dead letters of the event bus (slice 2.5): list, replay.
+    #[command(subcommand)]
+    Dlq(events::cli::DlqCommand),
     /// Print the open-source licences of every third-party crate in this binary.
     Licenses,
     /// Print version and source commit.
@@ -91,6 +95,19 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum OpsCommand {
+    /// The event bus (slice 2.5): each outbox reader's lag, the streams,
+    /// their consumers and the dead letters, then a live tail of the events
+    /// published (Ctrl-C ends).
+    Events {
+        #[command(flatten)]
+        config: ConfigArg,
+        /// The subjects to tail.
+        #[arg(long, default_value = "evt.>")]
+        subject: String,
+        /// Stop after this many events.
+        #[arg(long)]
+        count: Option<usize>,
+    },
     /// Long-lived tasks (state, restarts), circuit breakers, queues and hubs,
     /// read from the node's admin listener. Exit 1 if a task is down or a
     /// breaker is open.
@@ -230,6 +247,11 @@ fn main() -> ExitCode {
                 rt.block_on(async {
                     match command {
                         OpsCommand::Tree { admin, json } => ops::print_tree(admin, json).await,
+                        OpsCommand::Events {
+                            config,
+                            subject,
+                            count,
+                        } => events::cli::tail(&config, &subject, count).await,
                         OpsCommand::Sessions { admin, json } => {
                             ops::print_sessions(admin, json).await
                         }
@@ -282,6 +304,7 @@ fn main() -> ExitCode {
             })
         }
         Some(Command::Jobs(command)) => jobs_cli::run(command),
+        Some(Command::Dlq(command)) => events::cli::run(command),
         Some(Command::Licenses) => kizuna_notices::Notices::parse(LICENSES_JSON)
             .map(|notices| {
                 // Ignore write errors: `kizuna licenses | head` closes the pipe early.
@@ -782,6 +805,11 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             upkeep::FilesLoop(sweeping.clone())
         })
         .await;
+    // The event bus (2.5): the outbox relayed to JetStream.
+    match events::JetStream::connect(&config.nats, "kizuna").await {
+        Ok(js) => events::EventBus::new(pool.clone(), js).start(&kernel).await,
+        Err(e) => tracing::error!(error = %e, "[nats] unusable: events stay in the outbox"),
+    }
     let jobs = kizuna_module_jobs::Jobs::new(pool.clone(), &work::node_name());
     kernel
         .shutdown()

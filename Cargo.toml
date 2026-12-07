@@ -30,6 +30,7 @@ kizuna-contract-messaging = { path = "contracts/messaging" }
 kizuna-contract-readstate = { path = "contracts/readstate" }
 kizuna-contract-media = { path = "contracts/media" }
 kizuna-contract-audit = { path = "contracts/audit" }
+kizuna-contract-events = { path = "contracts/events" }
 # ── server modules (bounded contexts; docs/02 §3)
 kizuna-module-identity = { path = "modules/identity" }
 kizuna-module-access = { path = "modules/access" }

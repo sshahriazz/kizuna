@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT txid::text::int8 AS \"txid!\", event_id FROM infra.consumer_cursors\n               WHERE consumer = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "txid!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "infra.consumer_cursors",
+            "name": "event_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "abf2cfbc9d5834a9ab13c531a7090ab72c1fb5b685c9885a2fd16f6f1682be12"
+}

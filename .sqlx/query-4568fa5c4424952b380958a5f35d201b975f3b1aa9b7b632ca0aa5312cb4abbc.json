@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM infra.inbox WHERE (consumer, event_id) IN (\n               SELECT consumer, event_id FROM infra.inbox\n               WHERE processed_at < now() - make_interval(days => $1)\n               ORDER BY processed_at LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4568fa5c4424952b380958a5f35d201b975f3b1aa9b7b632ca0aa5312cb4abbc"
+}

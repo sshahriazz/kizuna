@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-events-relay-stuck",
+  "description": "Events have waited over 10 minutes in the outbox: NATS is down or unreachable, the relay is stuck, or a transaction somewhere in the database cluster has stayed open that long. Nothing is lost (the outbox keeps them), but consumers such as search indexing fall behind. Check `kizuna ops events` and `kizuna ops tree` (task events.relay) on the node, then NATS, then pg_stat_activity for an old open transaction.",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_events_outbox_lag",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "min_over_time(kizuna_events_outbox_lag{consumer=\"jetstream\"}[10m])",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 600
+    }
+  },
+  "trigger_condition": {
+    "period": 10,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 30
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 1,
+  "tags": [
+    "kizuna",
+    "events"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/docs/02-ARCHITECTURE.md#947-the-event-bus-slice-25",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

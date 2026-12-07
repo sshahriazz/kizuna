@@ -58,9 +58,18 @@ pub const JOB_CANCELLED: &str = "ops.job_cancelled";
 /// An operator discarded a durable job (`kizuna jobs discard`).
 pub const JOB_DISCARDED: &str = "ops.job_discarded";
 
-/// Operator actions: recorded with the system as actor (target: the job),
-/// so they never show in anyone's security activity.
-pub const OPS_ACTIONS: [&str; 3] = [JOB_RETRIED, JOB_CANCELLED, JOB_DISCARDED];
+/// An operator sent a dead letter back to its stream (`kizuna dlq
+/// replay`, slice 2.5).
+pub const DEAD_LETTER_REPLAYED: &str = "ops.dead_letter_replayed";
+
+/// Operator actions: recorded with the system as actor (target: the job,
+/// or the event), so they never show in anyone's security activity.
+pub const OPS_ACTIONS: [&str; 4] = [
+    JOB_RETRIED,
+    JOB_CANCELLED,
+    JOB_DISCARDED,
+    DEAD_LETTER_REPLAYED,
+];
 
 /// Every action a person's security activity shows, and the kind it shows
 /// as. With [`OPS_ACTIONS`] the list is closed: an action in neither is

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH slowest AS (\n               SELECT txid, event_id FROM infra.consumer_cursors\n               ORDER BY txid, event_id LIMIT 1\n             )\n             DELETE FROM infra.outbox o\n             WHERE o.id IN (\n               SELECT x.id FROM infra.outbox x, slowest s\n               WHERE (x.txid, x.id) <= (s.txid, s.event_id)\n               ORDER BY x.txid, x.id LIMIT $1\n             )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58760e4ce3f1905d0dc6e18aeb28983238fd6a294bf1f6b54d46c1fd792859ab"
+}

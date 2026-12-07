@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO infra.consumer_cursors AS c (consumer, txid, event_id, watermark_at)\n             VALUES ($1, $2::int8::text::xid8, $3, to_timestamp($4::int8 / 1000.0))\n             ON CONFLICT (consumer) DO UPDATE\n               SET txid = EXCLUDED.txid, event_id = EXCLUDED.event_id,\n                   watermark_at = EXCLUDED.watermark_at, updated_at = now()\n               WHERE (c.txid, c.event_id) < (EXCLUDED.txid, EXCLUDED.event_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de39ec3bd7369d911d9349395c93d06773b4108ebe98da62c8a3e5c42c26aded"
+}

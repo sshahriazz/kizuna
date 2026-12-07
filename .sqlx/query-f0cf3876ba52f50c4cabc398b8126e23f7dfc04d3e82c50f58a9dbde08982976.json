@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, txid::text::int8 AS \"txid!\", aggregate_id, aggregate_seq, subject,\n                      payload, (extract(epoch FROM created_at) * 1000)::int8 AS \"created_ms!\"\n               FROM infra.outbox\n               WHERE (txid, id) > ($1::int8::text::xid8, $2)\n                 AND txid < pg_snapshot_xmin(pg_current_snapshot())\n               ORDER BY txid, id\n               LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "infra.outbox",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "txid!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "aggregate_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "infra.outbox",
+            "name": "aggregate_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "aggregate_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "infra.outbox",
+            "name": "aggregate_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "infra.outbox",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "payload",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "infra.outbox",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "f0cf3876ba52f50c4cabc398b8126e23f7dfc04d3e82c50f58a9dbde08982976"
+}

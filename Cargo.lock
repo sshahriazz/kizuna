@@ -4058,6 +4058,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-contract-events"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
+]
+
+[[package]]
 name = "kizuna-contract-health"
 version = "0.1.0"
 dependencies = [
@@ -4469,6 +4478,7 @@ dependencies = [
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
+ "kizuna-contract-events",
  "kizuna-contract-health",
  "kizuna-contract-identity",
  "kizuna-contract-media",

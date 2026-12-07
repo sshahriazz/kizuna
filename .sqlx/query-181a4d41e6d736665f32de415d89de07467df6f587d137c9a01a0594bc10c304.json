@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.consumer, l.behind AS \"behind!\", l.oldest_age_ms\n               FROM infra.consumer_cursors c\n               CROSS JOIN LATERAL (\n                 SELECT count(*)::int8 AS behind,\n                        (extract(epoch FROM now() - min(created_at)) * 1000)::int8 AS oldest_age_ms\n                 FROM (SELECT created_at FROM infra.outbox o\n                       WHERE (o.txid, o.id) > (c.txid, c.event_id)\n                       ORDER BY o.txid, o.id LIMIT $1) b\n               ) l\n               ORDER BY c.consumer",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "consumer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "infra.consumer_cursors",
+            "name": "consumer"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "behind!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "oldest_age_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "181a4d41e6d736665f32de415d89de07467df6f587d137c9a01a0594bc10c304"
+}

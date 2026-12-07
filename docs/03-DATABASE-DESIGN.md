@@ -1335,6 +1335,7 @@ CREATE TABLE integration.approvals (
 CREATE SCHEMA infra;
 
 -- The one transactional outbox (ADRs 032, 033). Written in the same transaction as the change.
+-- Built in slice 2.5 (modules/infra/migrations/0002_outbox.sql, 2026-12-07), with consumer_cursors and inbox.
 CREATE TABLE infra.outbox (
   id            uuid   PRIMARY KEY DEFAULT uuidv7(),   -- = event_id (= Nats-Msg-Id once JetStream is used)
   txid          xid8   NOT NULL DEFAULT pg_current_xact_id(),  -- writing transaction: commit-visibility order
@@ -1629,7 +1630,7 @@ message EventEnvelope {
 
 ### 9.2 Streams and subjects
 
-**Until JetStream arrives** (slice 12.2 search, or clustering; ADR 032) there are no streams: consumers read `infra.outbox` through the `EventBus` port, each with its own cursor (§5.12). The table below is the plan for when it arrives; the subjects are already the outbox's `subject` values.
+**Built in slice 2.5 (2026-12-07; docs/02 §9.47):** the relay publishes `infra.outbox` to the `EVT_*` streams and `DLQ` below (made at its first run); `AUDIT` and `OPS` come with their slices. `EVT_MESSAGING` starts at **1 GiB**, not 8 GB, because the deployed NATS has `max_file_store: 2GB`; raise both together from measured volume. The envelope (`kizuna-contract-events`) carries `occurred_at_ms` (int64) for `occurred_at` and `trace_parent` as the W3C text, since contracts use no well-known types.
 
 | JetStream stream | Subjects | Retention (age / max bytes at design point) | Replicas (single node → cluster) | Main consumers |
 |---|---|---|---|---|

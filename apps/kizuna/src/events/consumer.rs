@@ -1,0 +1,233 @@
+//! Durable JetStream consumers (slice 2.5; docs/03 §9.3): what reads the
+//! streams (the search indexer first, 12.2).
+//!
+//! - **Durable pull consumers** with explicit acks: JetStream remembers
+//!   each consumer's place, so a restart (of the node or of NATS) carries
+//!   on where it stopped.
+//! - **At least once:** an event is acked only after its handler is done;
+//!   handlers make a redelivery harmless (the inbox in their transaction,
+//!   or an idempotent write such as a versioned document).
+//! - **Poison events** are retried with a growing delay, and after
+//!   [`events::MAX_DELIVER`] deliveries copied to the DLQ stream
+//!   (`dlq.{consumer}.{subject}`, with the consumer, subject and error in
+//!   headers) and dropped, so one bad event never holds the rest back.
+
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_nats::HeaderMap;
+use async_nats::header::NATS_MESSAGE_ID;
+use async_nats::jetstream::AckKind;
+use async_nats::jetstream::consumer::{self, PullConsumer, pull};
+use bytes::Bytes;
+use futures_util::StreamExt as _;
+use kizuna_contract_events::{self as events, StreamSpec};
+use kizuna_kernel::{LongLived, Pace};
+
+use super::jetstream::JetStream;
+use super::metrics;
+
+/// One event as a consumer gets it.
+#[derive(Debug, Clone)]
+pub struct Delivered {
+    /// Its subject, without the bus's namespace.
+    pub subject: String,
+    pub payload: Bytes,
+    /// How many times it has been delivered (1: the first).
+    pub delivered: i64,
+}
+
+/// What a consumer does with each event.
+pub trait Handler: Send + Sync + 'static {
+    /// The durable consumer's name (and the DLQ's token for it).
+    fn name(&self) -> &'static str;
+    /// The stream it reads.
+    fn stream(&self) -> &'static StreamSpec;
+    /// The subjects it wants (without the namespace); empty: all.
+    fn subjects(&self) -> Vec<String>;
+    /// Handles one event. `Err`: try again later (the reason is logged and,
+    /// in the end, kept with the dead letter).
+    fn handle(&self, event: &Delivered) -> impl Future<Output = Result<(), String>> + Send;
+}
+
+/// How long JetStream waits for an ack before delivering again.
+const ACK_WAIT: Duration = Duration::from_secs(30);
+/// Events fetched at a time.
+const FETCH: usize = 100;
+/// A fetch waits this long for events when there are none.
+const IDLE: Duration = Duration::from_secs(1);
+
+/// Runs `H` as a supervised task.
+pub struct Consumer<H: Handler> {
+    js: JetStream,
+    handler: Arc<H>,
+    pull: Option<PullConsumer>,
+    /// The delay before delivery `n + 1` ([`backoff`]).
+    delay: fn(i64) -> Duration,
+}
+
+impl<H: Handler> Consumer<H> {
+    pub fn new(js: JetStream, handler: Arc<H>) -> Self {
+        Self {
+            js,
+            handler,
+            pull: None,
+            delay: backoff,
+        }
+    }
+
+    /// With retry delays of `delay` (tests: none).
+    #[cfg(test)]
+    pub fn with_delays(mut self, delay: fn(i64) -> Duration) -> Self {
+        self.delay = delay;
+        self
+    }
+
+    /// The durable consumer, made if need be.
+    async fn pull(&mut self) -> Result<PullConsumer, String> {
+        if let Some(pull) = &self.pull {
+            return Ok(pull.clone());
+        }
+        let ns = self.js.namespace().clone();
+        let stream = self.js.stream(self.handler.stream()).await?;
+        let config = pull::Config {
+            durable_name: Some(self.handler.name().to_owned()),
+            ack_policy: consumer::AckPolicy::Explicit,
+            ack_wait: ACK_WAIT,
+            max_deliver: events::MAX_DELIVER,
+            filter_subjects: self
+                .handler
+                .subjects()
+                .iter()
+                .map(|s| ns.subject(s))
+                .collect(),
+            ..pull::Config::default()
+        };
+        let pull: PullConsumer = stream
+            .get_or_create_consumer(self.handler.name(), config)
+            .await
+            .map_err(|e| format!("consumer {}: {e}", self.handler.name()))?;
+        self.pull = Some(pull.clone());
+        Ok(pull)
+    }
+
+    /// Handles one fetch; how many events it took.
+    ///
+    /// # Errors
+    /// JetStream failed (the consumer is looked up again next time).
+    pub async fn run_once(&mut self) -> Result<usize, String> {
+        let pull = self.pull().await?;
+        let mut batch = pull
+            .fetch()
+            .max_messages(FETCH)
+            .expires(IDLE)
+            .messages()
+            .await
+            .map_err(|e| {
+                self.pull = None;
+                format!("fetch: {e}")
+            })?;
+        let mut taken = 0;
+        while let Some(message) = batch.next().await {
+            let message = message.map_err(|e| format!("fetch: {e}"))?;
+            let delivered = message.info().map_or(1, |i| i.delivered);
+            let event = Delivered {
+                subject: self
+                    .js
+                    .namespace()
+                    .local(message.subject.as_str())
+                    .to_owned(),
+                payload: message.payload.clone(),
+                delivered,
+            };
+            let name = self.handler.name();
+            let outcome = match self.handler.handle(&event).await {
+                Ok(()) => message.ack().await.map(|()| "ok"),
+                Err(why) if delivered >= events::MAX_DELIVER => {
+                    tracing::error!(consumer = name, subject = %event.subject, error = %why,
+                        "event failed {delivered} times: dead-lettered");
+                    self.dead_letter(&event, message.headers.as_ref(), &why)
+                        .await?;
+                    message.ack_with(AckKind::Term).await.map(|()| "dead")
+                }
+                Err(why) => {
+                    tracing::warn!(consumer = name, subject = %event.subject, error = %why,
+                        delivered, "event failed: retried later");
+                    message
+                        .ack_with(AckKind::Nak(Some((self.delay)(delivered))))
+                        .await
+                        .map(|()| "retry")
+                }
+            }
+            .map_err(|e| format!("ack: {e}"))?;
+            metrics::handled(name, outcome);
+            taken += 1;
+        }
+        Ok(taken)
+    }
+
+    async fn dead_letter(
+        &self,
+        event: &Delivered,
+        original: Option<&HeaderMap>,
+        why: &str,
+    ) -> Result<(), String> {
+        let name = self.handler.name();
+        let mut headers = HeaderMap::new();
+        if let Some(id) = original.and_then(|h| h.get(NATS_MESSAGE_ID)) {
+            headers.insert(NATS_MESSAGE_ID, format!("dlq-{name}-{}", id.as_str()));
+        }
+        headers.insert(events::DLQ_CONSUMER, name);
+        headers.insert(events::DLQ_SUBJECT, event.subject.as_str());
+        headers.insert(events::DLQ_ERROR, cut(why, 500));
+        let subject = self
+            .js
+            .namespace()
+            .subject(&events::dead_letter_subject(name, &event.subject));
+        self.js
+            .context()
+            .publish_with_headers(subject, headers, event.payload.clone())
+            .await
+            .map_err(|e| format!("dead letter: {e}"))?
+            .await
+            .map_err(|e| format!("dead letter: {e}"))?;
+        Ok(())
+    }
+}
+
+/// The delay before delivery `n + 1`: 1 s doubling, at most a minute.
+fn backoff(delivered: i64) -> Duration {
+    let exp = u32::try_from(delivered.clamp(1, 7) - 1).unwrap_or(0);
+    Duration::from_secs(2_u64.pow(exp)).min(Duration::from_secs(60))
+}
+
+fn cut(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
+}
+
+impl<H: Handler> LongLived for Consumer<H> {
+    async fn step(&mut self) -> Pace {
+        match self.run_once().await {
+            Ok(_) => Pace::Now,
+            Err(e) => {
+                tracing::warn!(consumer = self.handler.name(), error = %e, "event consumer: will retry");
+                self.pull = None;
+                Pace::After(IDLE)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backoff;
+    use std::time::Duration;
+
+    #[test]
+    fn retries_wait_longer_each_time_up_to_a_minute() {
+        assert_eq!(backoff(1), Duration::from_secs(1));
+        assert_eq!(backoff(3), Duration::from_secs(4));
+        assert_eq!(backoff(9), Duration::from_secs(60));
+    }
+}

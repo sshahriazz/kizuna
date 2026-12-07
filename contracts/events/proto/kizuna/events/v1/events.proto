@@ -1,0 +1,51 @@
+// The event bus (slice 2.5; docs/03 §9, ADRs 032, 033): every domain event
+// travels between the server's contexts in this envelope, written to the
+// Postgres outbox in the transaction of its change and relayed to a
+// JetStream stream. Internal: never sent to the apps.
+//
+// Events carry ids and ciphertext, never plaintext user content; a
+// consumer that needs plaintext opens it with the data keys, as the
+// message reads do. Changes are additive only (docs/03 §9.4): a breaking
+// change is a new `type` or `version`.
+syntax = "proto3";
+
+package kizuna.events.v1;
+
+message EventEnvelope {
+  // UUIDv7 (16 bytes): the outbox row's id and JetStream's Nats-Msg-Id.
+  bytes event_id = 1;
+  // "messaging.message_created": the payload's message, by name.
+  string type = 2;
+  // The payload's schema version.
+  uint32 version = 3;
+  // Unix milliseconds.
+  int64 occurred_at_ms = 4;
+  // The owning context: "messaging", "conversation", …
+  string context = 5;
+  // What it is about: a channel, a workspace, a person (16 bytes).
+  bytes aggregate_id = 6;
+  // Empty: none (a DM, a person).
+  bytes workspace_id = 7;
+  // Who did it; empty: the server.
+  bytes actor_id = 8;
+  // An agent acting for someone (Phase 19); empty: none.
+  bytes on_behalf_of = 9;
+  DataClass data_class = 10;
+  // W3C traceparent of the change's request; empty: none.
+  string trace_parent = 11;
+  // The typed event (its contract's message, encoded).
+  bytes payload = 12;
+  // The aggregate's own order (a channel's seq for messaging events); 0:
+  // none.
+  uint64 aggregate_seq = 13;
+}
+
+// What a generic consumer (analytics) may keep: nothing above INTERNAL.
+enum DataClass {
+  DATA_CLASS_UNSPECIFIED = 0;
+  PUBLIC = 1;
+  INTERNAL = 2;
+  CONFIDENTIAL = 3;
+  RESTRICTED = 4;
+  REGULATED = 5;
+}
