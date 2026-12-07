@@ -4,7 +4,7 @@
 //!
 //! - **Making one** ([`Workspaces::create_thread`]): post in the channel;
 //!   one transaction locks the message (two at once get one thread),
-//!   makes the thread (conversation; its maker follows it), sets the
+//!   makes the thread (conversation; its maker and the root's author follow it), sets the
 //!   message's `thread_id` as the channel's next change (messaging, its
 //!   own seq and event, so resync carries it) and writes the thread's
 //!   `channel#parent` fact in the authz outbox (the parent's aggregate).
@@ -169,6 +169,12 @@ impl Workspaces {
                 .map_err(unavailable)?;
             return Ok((to_contract(&thread, following), None));
         };
+        // The root's author follows it too (9.4: the threads you started).
+        if found.author_id != principal {
+            Conversation::follow_in(&mut tx, thread.id, found.author_id, true)
+                .await
+                .map_err(unavailable)?;
+        }
         let seq = Messaging::start_thread_in(&mut tx, parent, root, thread.id)
             .await
             .map_err(unavailable)?

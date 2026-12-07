@@ -1,11 +1,13 @@
 //! Threads on the wire (slice 9.3): a thread starting is told in the
 //! channel's order; a reply goes to the thread's subscribers, its head to
 //! its followers and its summary to the channel; a copy also sent to the
-//! channel is a message there; following tells the other sessions.
+//! channel is a message there; following tells the other sessions, and
+//! the threads inbox (9.4) lists only what is followed.
 
 use kizuna_contract_conversation::threads::{
-    CHANNEL_MEMBER_UPDATED, CREATE_THREAD, CreateThread, SET_THREAD_FOLLOWING, SetThreadFollowing,
-    THREAD_TYPE, Thread, ThreadFollowing,
+    CHANNEL_MEMBER_UPDATED, CREATE_THREAD, CreateThread, FETCH_FOLLOWED_THREADS,
+    FOLLOWED_THREADS_TYPE, FetchFollowedThreads, FollowedThreads, SET_THREAD_FOLLOWING,
+    SetThreadFollowing, THREAD_TYPE, Thread, ThreadFollowing,
 };
 use kizuna_contract_directory::{self as directory, Message as _};
 use kizuna_contract_messaging as messaging;
@@ -189,7 +191,22 @@ async fn a_thread_is_told_where_it_belongs() {
     let e = next_of(&mut other, CHANNEL_MEMBER_UPDATED).await;
     let told = ThreadFollowing::decode(e.payload.as_slice()).unwrap();
     assert_eq!((told.thread_id, told.following), (thread.id.clone(), false));
-    send(&mut ws, &command(9, "gateway.ping")).await;
-    assert_eq!(next_reply(&mut ws).await.req_id, 9, "no event before it");
+
+    // The threads inbox (9.4): not followed, not listed.
+    send(
+        &mut ws,
+        &identity_command(
+            9,
+            FETCH_FOLLOWED_THREADS,
+            FetchFollowedThreads::default().encode_to_vec(),
+        ),
+    )
+    .await;
+    let (value, type_url, _) = answered(&mut ws, 0).await;
+    assert_eq!(type_url, FOLLOWED_THREADS_TYPE);
+    let inbox = FollowedThreads::decode(value.as_slice()).unwrap();
+    assert!(inbox.threads.is_empty());
+    send(&mut ws, &command(10, "gateway.ping")).await;
+    assert_eq!(next_reply(&mut ws).await.req_id, 10, "no event before it");
     node.stop().await;
 }

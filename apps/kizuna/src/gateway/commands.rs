@@ -184,6 +184,7 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::group_dms::LEAVE_GROUP_DM => "ws.conversation.leave_group_dm",
         conversation::threads::CREATE_THREAD => "ws.conversation.create_thread",
         conversation::threads::SET_THREAD_FOLLOWING => "ws.conversation.set_thread_following",
+        conversation::threads::FETCH_FOLLOWED_THREADS => "ws.conversation.fetch_followed_threads",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
         messaging::SEND_MESSAGE => "ws.messaging.send_message",
         messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
@@ -316,6 +317,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::threads::CREATE_THREAD => threads::create_thread(command, commands).await,
         conversation::threads::SET_THREAD_FOLLOWING => {
             threads::set_thread_following(command, commands).await
+        }
+        conversation::threads::FETCH_FOLLOWED_THREADS => {
+            threads::fetch_followed_threads(command, commands).await
         }
         messaging::SUBSCRIBE_CHANNELS => subscribe_channels(command, commands).await,
         messaging::SEND_MESSAGE => send_message(command, commands).await,

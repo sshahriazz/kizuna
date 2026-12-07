@@ -296,7 +296,7 @@ sends = ["messaging.set_saved"]
 queries = ["messaging.fetch_saved"]
 endpoints = []
 status = "mock"
-notes = "Inbox badge (13.1), Threads (9.4), Saved (7.5). The mock's Saved view is a placeholder and no message action saves: see gaps."
+notes = "Inbox badge (13.1), Threads (9.4), Saved (7.5). The mock's Saved view is a placeholder and no message action saves: see gaps. Server built 9.4: FollowedThreads.unread_count is followed_threads_unread_count."
 
 [[item]]
 key = "Sidebar › categories with collapse"
@@ -820,7 +820,7 @@ sends = ["readstate.mark_read", "conversation.set_thread_following"]
 queries = ["conversation.fetch_followed_threads"]
 endpoints = []
 status = "mock"
-notes = "'All caught up' / 'N with new replies', Mark all read, newest activity first. Mock: 'unread' = last reply within 2 h; becomes channel_unread on the thread."
+notes = "'All caught up' / 'N with new replies', Mark all read, newest activity first. Mock: 'unread' = last reply within 2 h; becomes channel_unread on the thread. Server built 9.4: conversation.fetch_followed_threads gives each thread with its summary, opened root and unread, and unread_count; Mark all read is one readstate.mark_read with the threads' last_message_seq."
 
 [[item]]
 key = "DM list"

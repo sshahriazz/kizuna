@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.parent_id AS \"parent_id!\", t.root_message_id, t.workspace_id,\n                      t.created_by,\n                      (extract(epoch FROM t.created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"since_ms!\"\n               FROM conversation.channel_members m\n               JOIN conversation.channels t ON t.id = m.channel_id AND t.kind = 'thread'\n                    AND t.archived_at IS NULL\n               JOIN conversation.channels p ON p.id = t.parent_id AND p.archived_at IS NULL\n               WHERE m.principal_id = $1 AND m.following\n                 AND ($2::uuid IS NULL OR t.workspace_id = $2 OR t.workspace_id IS NULL)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "root_message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "root_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversation.channels",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "since_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "12c73a4e2596489a7fa2e02db2116528f6480688f8b64280b96f84a90a5c01af"
+}

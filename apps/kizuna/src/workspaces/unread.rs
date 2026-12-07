@@ -8,7 +8,8 @@
 //!   B.
 //! - **Fetch** ([`Workspaces::fetch_read_states`]) answers for every
 //!   channel the person sees in the asked workspaces (none named: all of
-//!   theirs and their DMs, 9.1), in a fixed number of
+//!   theirs and their DMs, 9.1, and the threads they follow and can
+//!   see, 9.4), in a fixed number of
 //!   reads whatever their count: memberships, the channels and their
 //!   decisions per workspace, then for all of them at once the heads, the
 //!   stored states, the join positions of those never read, the person's
@@ -26,6 +27,9 @@ use kizuna_module_readstate::{Mark, ReadState};
 use uuid::Uuid;
 
 use super::{Error, MALFORMED, Workspaces, unavailable};
+
+/// A channel's newest message as unread compares it: its seq and id.
+pub(super) type Newest = (i64, Option<Uuid>);
 
 /// A stored or worked-out state as the contract carries it.
 fn to_contract(
@@ -175,6 +179,18 @@ impl Workspaces {
                 .map_err(unavailable)?;
             channels.extend(dms.into_iter().map(|d| (d.channel, None, d.joined_at_ms)));
         }
+        // The threads they follow and see (9.4), read from when they began
+        // following: the asked workspaces' (and the DMs' with none asked).
+        let followed = self.followed_seen(principal, None).await?;
+        channels.extend(
+            followed
+                .into_iter()
+                .filter(|f| match f.thread.workspace {
+                    Some(ws) => mine.iter().any(|(w, _)| *w == ws),
+                    None => only.is_empty(),
+                })
+                .map(|f| (f.thread.id, f.thread.workspace, f.since_ms)),
+        );
         let ids: Vec<Uuid> = channels.iter().map(|c| c.0).collect();
         let workspaces: Vec<Uuid> = mine.iter().map(|(ws, _)| *ws).collect();
         let (heads, stored, roles) = tokio::join!(
@@ -194,29 +210,13 @@ impl Workspaces {
             .collect();
         let roles = roles.map_err(unavailable)?;
 
-        // Never read: where they joined (only channels with a message since).
-        let unread_since_join: Vec<(Uuid, i64)> = channels
+        let newest: HashMap<Uuid, Newest> = heads
             .iter()
-            .filter(|(c, _, _)| stored.get(c).and_then(|s| s.last_read_seq).is_none())
-            .filter_map(|&(c, _, joined)| {
-                let head = heads.get(&c)?;
-                let newest = head.last_message_id.map(super::messages::created_ms)?;
-                (newest > joined).then_some((c, joined))
-            })
+            .map(|(c, h)| (*c, (h.last_message_seq, h.last_message_id)))
             .collect();
-        let at_join = self
-            .messaging
-            .seqs_at(&unread_since_join)
-            .await
-            .map_err(unavailable)?;
-        let joined_unread: HashSet<Uuid> = unread_since_join.iter().map(|(c, _)| *c).collect();
-        let read_of = |c: &Uuid| -> i64 {
-            match stored.get(c).and_then(|s| s.last_read_seq) {
-                Some(seq) => seq,
-                None if joined_unread.contains(c) => at_join.get(c).copied().unwrap_or(0),
-                None => heads.get(c).map_or(0, |h| h.last_message_seq),
-            }
-        };
+        let joined: Vec<(Uuid, i64)> = channels.iter().map(|&(c, _, j)| (c, j)).collect();
+        let read = self.read_positions(&joined, &newest, &stored).await?;
+        let read_of = |c: &Uuid| -> i64 { read.get(c).copied().unwrap_or(0) };
 
         // @channel and role mentions past what they read, counted now.
         let broad_after: Vec<(Uuid, i64)> = channels
@@ -246,6 +246,49 @@ impl Workspaces {
                 })
                 .collect(),
         })
+    }
+}
+
+impl Workspaces {
+    /// Where `principal` has read each of `channels` (with when they
+    /// joined it, ms), given the channels' `newest` messages and their
+    /// `stored` states: as stored; never read, where they joined when a
+    /// message came since (one read for all); else the head.
+    ///
+    /// # Errors
+    /// `Unavailable` when messaging fails.
+    pub(super) async fn read_positions(
+        &self,
+        channels: &[(Uuid, i64)],
+        newest: &HashMap<Uuid, Newest>,
+        stored: &HashMap<Uuid, ReadState>,
+    ) -> Result<HashMap<Uuid, i64>, Error> {
+        let never_read = |c: &Uuid| stored.get(c).and_then(|s| s.last_read_seq).is_none();
+        let since_join: Vec<(Uuid, i64)> = channels
+            .iter()
+            .filter(|(c, _)| never_read(c))
+            .filter_map(|&(c, joined)| {
+                let last = newest.get(&c)?.1.map(super::messages::created_ms)?;
+                (last > joined).then_some((c, joined))
+            })
+            .collect();
+        let at_join = self
+            .messaging
+            .seqs_at(&since_join)
+            .await
+            .map_err(unavailable)?;
+        let joined_unread: HashSet<Uuid> = since_join.iter().map(|(c, _)| *c).collect();
+        Ok(channels
+            .iter()
+            .map(|(c, _)| {
+                let read = match stored.get(c).and_then(|s| s.last_read_seq) {
+                    Some(seq) => seq,
+                    None if joined_unread.contains(c) => at_join.get(c).copied().unwrap_or(0),
+                    None => newest.get(c).map_or(0, |n| n.0),
+                };
+                (*c, read)
+            })
+            .collect())
     }
 }
 

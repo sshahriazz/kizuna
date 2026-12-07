@@ -30,11 +30,13 @@
 use std::collections::HashMap;
 
 mod dms;
+mod follows;
 mod group_dms;
 mod joining;
 mod settings;
 mod threads;
 pub use dms::{Dm, Located, Opened, Place};
+pub use follows::Followed;
 pub use group_dms::Added;
 pub use settings::{Placed, arrange};
 pub use threads::{NewThread, Parent, Thread};

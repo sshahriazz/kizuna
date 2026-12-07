@@ -60,6 +60,7 @@ mod dms;
 mod drafts;
 mod edits;
 mod files;
+mod followed;
 mod group_dms;
 mod history;
 mod inbox;

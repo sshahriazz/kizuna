@@ -1,13 +1,25 @@
 //! Threads (slice 9.3): the payloads of
 //! `proto/kizuna/conversation/v1/threads.proto` (the op table is there).
 
-pub use super::generated::{CreateThread, SetThreadFollowing, Thread, ThreadFollowing};
+pub use super::generated::{
+    CreateThread, FetchFollowedThreads, FollowedThread, FollowedThreads, SetThreadFollowing,
+    Thread, ThreadFollowing,
+};
 
 /// `Command.type`: [`CreateThread`] → [`Thread`] (post in the channel).
 pub const CREATE_THREAD: &str = "conversation.create_thread";
 /// `Command.type`: [`SetThreadFollowing`] → [`ThreadFollowing`] (see the
 /// thread).
 pub const SET_THREAD_FOLLOWING: &str = "conversation.set_thread_following";
+/// `Command.type`: [`FetchFollowedThreads`] → [`FollowedThreads`] (9.4).
+pub const FETCH_FOLLOWED_THREADS: &str = "conversation.fetch_followed_threads";
+/// [`FollowedThreads`] as the reply's `Any`.
+pub const FOLLOWED_THREADS_TYPE: &str =
+    "type.googleapis.com/kizuna.conversation.v1.FollowedThreads";
+/// Threads per page when the caller doesn't say (the mock lists 40).
+pub const FOLLOWED_PAGE_DEFAULT: u32 = 40;
+/// At most this many threads per page.
+pub const FOLLOWED_PAGE_MAX: u32 = 100;
 /// `Event.type`: [`ThreadFollowing`], to the person's other sessions.
 pub const CHANNEL_MEMBER_UPDATED: &str = "conversation.channel_member_updated";
 /// [`Thread`] as the reply's `Any`.

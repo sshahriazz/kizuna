@@ -87,6 +87,10 @@ async fn follow(w: &Workspaces, who: Uuid, thread: Uuid, on: bool) -> Result<boo
     .map(|(_, changed)| changed)
 }
 
+fn tid_of(t: &conv::threads::Thread) -> Uuid {
+    Uuid::from_slice(&t.id).unwrap()
+}
+
 fn keyed(world: &World, access: &kizuna_module_access::Access) -> Workspaces {
     let kek: Arc<dyn Kek> = Arc::new(FakeKek::new());
     service(world, access).with_keys(Some(Keys::new(
@@ -138,6 +142,10 @@ async fn thread_replies_stay_in_the_thread_unless_also_sent() {
     let begun = begun.expect("told to the channel");
     assert_eq!(begun.event.seq, before.last_seq as u64 + 1);
     assert!(t.following, "its maker follows it");
+    assert!(
+        w.conversation.follows(tid_of(&t), ada).await.unwrap(),
+        "and the root's author"
+    );
     let tid = Uuid::from_slice(&t.id).unwrap();
     assert_eq!(
         (
@@ -208,7 +216,7 @@ async fn thread_replies_stay_in_the_thread_unless_also_sent() {
     assert_eq!(head(&w).await, after_start, "the channel isn't unread");
     // Ada's message: she is told of the reply.
     assert!(reply.told.iter().any(|(p, _)| *p == ada));
-    assert!(!w.conversation.follows(tid, ada).await.unwrap());
+    assert!(!w.conversation.follows(tid, cy).await.unwrap());
     assert!(w.conversation.follows(tid, bo).await.unwrap());
 
     // Also sent to the channel: a copy there moves its head.
@@ -251,10 +259,10 @@ async fn thread_replies_stay_in_the_thread_unless_also_sent() {
         Err(Error::Forbidden(messaging::CANNOT_READ))
     );
 
-    // Following: on, the same again, off.
-    assert_eq!(follow(&w, ada, tid, true).await, Ok(true));
-    assert_eq!(follow(&w, ada, tid, true).await, Ok(false));
+    // Following: off, the same again, on.
     assert_eq!(follow(&w, ada, tid, false).await, Ok(true));
+    assert_eq!(follow(&w, ada, tid, false).await, Ok(false));
+    assert_eq!(follow(&w, ada, tid, true).await, Ok(true));
     assert_eq!(
         follow(&w, stranger, tid, true).await,
         Err(Error::NotFound(NO_SUCH_THREAD.into()))

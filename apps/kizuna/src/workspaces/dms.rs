@@ -36,6 +36,18 @@ struct Row {
     head: Option<UnreadHead>,
 }
 
+/// An opened message as a list row's preview (the DM list's last
+/// message, the threads inbox's root).
+pub(super) fn last_message(m: kizuna_contract_messaging::ChatMessage) -> conv::LastMessage {
+    conv::LastMessage {
+        id: m.id,
+        author_id: m.author_id,
+        text: m.body.map(|b| b.text).unwrap_or_default(),
+        created_at_ms: m.created_at_ms,
+        unreadable: m.unreadable,
+    }
+}
+
 fn to_contract(row: &Row, last: Option<conv::LastMessage>) -> conv::Dm {
     conv::Dm {
         channel_id: bytes(row.dm.channel),
@@ -172,19 +184,7 @@ impl Workspaces {
         let opened = self.open_all(stored).await?;
         Ok(opened
             .into_iter()
-            .filter_map(|m| {
-                let channel = Uuid::from_slice(&m.channel_id).ok()?;
-                Some((
-                    channel,
-                    conv::LastMessage {
-                        id: m.id,
-                        author_id: m.author_id,
-                        text: m.body.map(|b| b.text).unwrap_or_default(),
-                        created_at_ms: m.created_at_ms,
-                        unreadable: m.unreadable,
-                    },
-                ))
-            })
+            .filter_map(|m| Some((Uuid::from_slice(&m.channel_id).ok()?, last_message(m))))
             .collect())
     }
 

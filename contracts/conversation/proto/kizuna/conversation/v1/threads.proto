@@ -6,10 +6,11 @@
 // Who follows a thread is conversation's: posting in it follows it, and
 // following can be turned off and on.
 //
-// | Command.type                       | Payload            | Reply ok        | Needs                    |
-// |------------------------------------|--------------------|-----------------|--------------------------|
-// | conversation.create_thread         | CreateThread       | Thread          | post in the channel      |
-// | conversation.set_thread_following  | SetThreadFollowing | ThreadFollowing | see the thread           |
+// | Command.type                        | Payload              | Reply ok        | Needs                  |
+// |-------------------------------------|----------------------|-----------------|------------------------|
+// | conversation.create_thread          | CreateThread         | Thread          | post in the channel    |
+// | conversation.set_thread_following   | SetThreadFollowing   | ThreadFollowing | see the thread         |
+// | conversation.fetch_followed_threads | FetchFollowedThreads | FollowedThreads | lists the threads seen |
 //
 // | Event.type                          | Payload         | Sent to                         |
 // |-------------------------------------|-----------------|---------------------------------|
@@ -22,10 +23,12 @@ syntax = "proto3";
 
 package kizuna.conversation.v1;
 
+import "kizuna/conversation/v1/dms.proto";
+
 // The thread under this message of this channel: the one it has, else a
 // new one (two asking at once get the same one). The client sends it
 // with the first reply under a message, then sends the reply to the
-// thread's id. Its maker follows it.
+// thread's id. Its maker and the message's author follow it.
 message CreateThread {
   bytes channel_id = 1;
   bytes message_id = 2;
@@ -55,4 +58,42 @@ message SetThreadFollowing {
 message ThreadFollowing {
   bytes thread_id = 1;
   bool following = 2;
+}
+
+// The threads inbox (9.4): the threads the caller follows and can see,
+// newest activity first (the last reply, else when it was made). A page
+// at a time: the next page passes the last row's activity_ms and id.
+message FetchFollowedThreads {
+  // Empty: every workspace's and the DMs'. Else that workspace's threads
+  // and the DMs' (a DM belongs to no workspace).
+  bytes workspace_id = 1;
+  int64 before_activity_ms = 2;
+  bytes before_thread_id = 3;
+  // 0: FOLLOWED_PAGE_DEFAULT (40); at most FOLLOWED_PAGE_MAX (100).
+  uint32 limit = 4;
+}
+
+message FollowedThread {
+  Thread thread = 1;
+  // Its summary ("12 replies · last 3m ago", who replied, newest first).
+  uint32 reply_count = 2;
+  int64 last_reply_at_ms = 3;
+  repeated bytes recent_author_ids = 4;
+  // The thread's head and where the caller has read it: unread when
+  // last_message_seq is past last_read_seq (a thread never read is read
+  // up to when they began following it).
+  uint64 last_message_seq = 5;
+  uint64 last_read_seq = 6;
+  bool unread = 7;
+  int64 activity_ms = 8;
+  // The message it is under, opened (empty when it is gone).
+  LastMessage root = 9;
+}
+
+message FollowedThreads {
+  repeated FollowedThread threads = 1;
+  bool more = 2;
+  // How many of the followed threads asked for are unread, on every page
+  // ("3 with new replies").
+  uint32 unread_count = 3;
 }
