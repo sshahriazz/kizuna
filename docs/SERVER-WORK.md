@@ -141,3 +141,11 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ⬜ | 19.1–19.6 | AI agents: principals, delegated grants, MCP server, approvals, activity and kill switch, agents in conversation |
 
 Phase 17 (voice and video) is optional and not sliced yet.
+
+## 5. Follow-ups found while building
+
+Not blocking any slice. Each is picked up when its condition shows up (or with 15.1's small-box proof, whichever comes first).
+
+| Status | Found in | Follow-up | When it matters |
+|---|---|---|---|
+| ⬜ | 9.4, 9.5 | **Stored sort keys for long lists.** The threads inbox (`conversation.fetch_followed_threads`) and the forum grid (`conversation.fetch_forum_posts`) sort the caller's rows in memory. Give each a stored sort key (last activity; for forums also replies and votes) with a keyset index, so a page reads only its rows | Fine up to thousands of threads per person or posts per forum; needed well beyond that |
