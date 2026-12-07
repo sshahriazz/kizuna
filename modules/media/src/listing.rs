@@ -52,7 +52,8 @@ impl Attachments {
             r#"SELECT a.id, a.workspace_id, a.channel_id, a.message_id, a.uploader_id, a.state,
                       a.object_key, a.key_id, a.filename_ct, a.filename_nonce, a.content_type,
                       a.size_bytes, a.sha256, a.width, a.height, a.preview_of, a.duration_ms,
-                      a.blurhash, p.id AS "p_id?", p.content_type AS "p_type?",
+                      a.blurhash, a.picture, a.used_at IS NOT NULL AS "used!",
+                      p.id AS "p_id?", p.content_type AS "p_type?",
                       p.width AS "p_width?", p.height AS "p_height?"
                FROM media.attachments a
                LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'

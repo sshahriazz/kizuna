@@ -236,7 +236,7 @@ COMMIT;
 CREATE TABLE identity.profiles (
   principal_id      uuid   PRIMARY KEY REFERENCES identity.principals(id) ON DELETE CASCADE,
   display_name      text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 64),
-  avatar_asset_id   uuid  ,                    -- → media.attachments
+  avatar_asset_id   uuid  ,                    -- → media.attachments: a used avatar picture (11.5)
   pronouns          text CHECK (char_length(pronouns) <= 32),
   title             text CHECK (char_length(title) <= 64),        -- "Product designer", shown under the name
   picture_colour    smallint CHECK (picture_colour BETWEEN 0 AND 15), -- the initials' colour (a palette index) until an avatar is uploaded
@@ -319,7 +319,7 @@ CREATE TABLE directory.workspaces (
   name           text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
   kind           text NOT NULL CHECK (kind IN ('team','community')),
   owner_id       uuid   NOT NULL,              -- → identity.principals
-  icon_asset_id  uuid  ,                       -- → media.attachments
+  icon_asset_id  uuid  ,                       -- → media.attachments: a used icon picture (11.5)
   data_region    text NOT NULL,                -- residency: pins workspace to a cell
   sensitivity    text NOT NULL DEFAULT 'standard'
                    CHECK (sensitivity IN ('standard','confidential','regulated_phi')),
@@ -1096,6 +1096,8 @@ CREATE INDEX download_grants_expiry ON media.download_grants (expires_at);
 **Previews (11.2, built; migration `0003_previews.sql`, docs/02 §9.42).** The sender's app makes them; the server never decodes a file. A preview is a row of its own (`preview_of`), begun by `media.begin_preview` for the uploader's own ready, unsent image or video (in the same transaction: the original checked again under its write, a video's size, the length and the BlurHash put on it, an earlier preview still uploading superseded), uploaded and sealed as any file, then checked from its header only (PNG/JPEG/WebP, ≤ 256 KiB, ≤ 640 px, the original's shape either way round within a pixel). Stored, the original's `preview_id` points at it (first wins) and it takes the original's `message_id` if sent meanwhile. Reads join it: `LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'`. The send attaches originals only (`preview_of IS NULL`) and their stored previews with them; cancel and message delete take the previews too.
 
 **A channel's files (11.4, built; docs/02 §9.44).** No new table: `media.fetch_channel_files` reads the channel's sent, ready originals newest first from `attachments_by_channel` (`id < cursor`, a page of 50), filtered by the first part of `content_type` (image, video, audio, or anything else), each with its stored preview; the sender is `uploader_id` and the time comes from `message_id` (UUIDv7).
+
+**Pictures (11.5, built; migration `0004_pictures.sql`, docs/02 §9.45).** A profile picture or a workspace icon is a row with no channel: `channel_id` became nullable, `picture text CHECK (picture IN ('avatar', 'icon'))` says which (`CHECK ((channel_id IS NULL) = (picture IS NOT NULL))`, and an icon has its `workspace_id`), `used_at timestamptz` marks the one on a profile or a workspace now. Put on in the profile's or workspace's transaction (`identity.profiles.avatar_asset_id` / `directory.workspaces.icon_asset_id`, the row locked first); the one replaced is `deleted` in it. The sweep's orphans are `message_id IS NULL AND used_at IS NULL`; cancel takes only unused ones; a picture never gets a preview nor goes on a message.
 
 Because no file ever sits at rest in plaintext, crypto-shredding covers files too.
 

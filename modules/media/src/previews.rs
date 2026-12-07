@@ -49,7 +49,7 @@ impl Attachments {
                  height = CASE WHEN width IS NULL OR height IS NULL THEN $4 ELSE height END,
                  duration_ms = $5, blurhash = $6
              WHERE id = $1 AND uploader_id = $2 AND state = 'ready' AND message_id IS NULL
-               AND preview_of IS NULL AND preview_id IS NULL",
+               AND preview_of IS NULL AND preview_id IS NULL AND picture IS NULL",
             original,
             uploader,
             w,

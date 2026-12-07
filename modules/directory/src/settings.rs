@@ -21,6 +21,9 @@ pub struct Changes {
     pub default_channels: Option<Vec<Uuid>>,
     /// Link cards off, or back on (11.3).
     pub link_cards_off: Option<bool>,
+    /// A new icon, or `Some(None)` none (11.5): a picture the caller
+    /// checked.
+    pub icon: Option<Option<Uuid>>,
 }
 
 impl Directory {
@@ -38,6 +41,7 @@ impl Directory {
         let changed = sqlx::query!(
             "WITH next AS (
                SELECT id, coalesce($2, name) AS name,
+                      CASE WHEN $9 THEN $10 ELSE icon_asset_id END AS icon_asset_id,
                       (settings - CASE WHEN $5 THEN 'icon_colour' ELSE '' END)
                         || jsonb_strip_nulls(jsonb_build_object(
                              'description', $3::text,
@@ -50,9 +54,12 @@ impl Directory {
                FOR UPDATE
              )
              UPDATE directory.workspaces w
-             SET name = next.name, settings = next.settings, updated_at = now()
+             SET name = next.name, settings = next.settings,
+                 icon_asset_id = next.icon_asset_id, updated_at = now()
              FROM next
-             WHERE w.id = next.id AND (w.name, w.settings) IS DISTINCT FROM (next.name, next.settings)",
+             WHERE w.id = next.id
+               AND (w.name, w.settings, w.icon_asset_id)
+                   IS DISTINCT FROM (next.name, next.settings, next.icon_asset_id)",
             workspace,
             changes.name,
             changes.description,
@@ -61,11 +68,29 @@ impl Directory {
             changes.default_channel,
             changes.default_channels.as_deref() as Option<&[Uuid]>,
             changes.link_cards_off,
+            changes.icon.is_some(),
+            changes.icon.flatten(),
         )
         .execute(&mut *conn)
         .await?
         .rows_affected();
         Ok(changed > 0)
+    }
+
+    /// `workspace`'s icon now (11.5), its row locked for the caller's
+    /// update; `None` also for a workspace that is gone.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn icon_in(conn: &mut PgConnection, workspace: Uuid) -> Result<Option<Uuid>, Error> {
+        let icon = sqlx::query_scalar!(
+            "SELECT icon_asset_id FROM directory.workspaces
+             WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+            workspace
+        )
+        .fetch_optional(&mut *conn)
+        .await?;
+        Ok(icon.flatten())
     }
 
     /// Whether `workspace`'s admins turned link cards off (11.3); a

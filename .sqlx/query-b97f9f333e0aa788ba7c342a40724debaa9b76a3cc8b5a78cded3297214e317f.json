@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                      (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                      w.settings ->> 'visibility' AS visibility,\n                      w.settings ->> 'channel_list' AS channel_list,\n                      w.settings ->> 'description' AS description,\n                      (w.settings ->> 'icon_colour')::int AS icon_colour,\n                      ARRAY(SELECT jsonb_array_elements_text(\n                              coalesce(w.settings -> 'default_channel_ids', '[]'))::uuid)\n                        AS \"default_channel_ids!\",\n                      coalesce((w.settings ->> 'link_cards_off')::bool, false)\n                        AS \"link_cards_off!\",\n                      (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n               FROM directory.members m\n               JOIN directory.workspaces w ON w.id = m.workspace_id\n               WHERE m.principal_id = $1 AND m.status = 'active' AND w.deleted_at IS NULL\n               ORDER BY m.rail_position NULLS LAST, m.joined_at, w.id",
+  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                  (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                  w.settings ->> 'visibility' AS visibility,\n                  w.settings ->> 'channel_list' AS channel_list,\n                  w.settings ->> 'description' AS description,\n                  (w.settings ->> 'icon_colour')::int AS icon_colour,\n                  ARRAY(SELECT jsonb_array_elements_text(\n                          coalesce(w.settings -> 'default_channel_ids', '[]'))::uuid)\n                    AS \"default_channel_ids!\",\n                  coalesce((w.settings ->> 'link_cards_off')::bool, false)\n                    AS \"link_cards_off!\",\n                  w.icon_asset_id,\n                  (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                  (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n           FROM directory.members m\n           JOIN directory.workspaces w ON w.id = m.workspace_id\n           WHERE m.workspace_id = $1 AND m.principal_id = $2 AND m.status = 'active'\n             AND w.deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -113,12 +113,23 @@
       },
       {
         "ordinal": 13,
+        "name": "icon_asset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "icon_asset_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "joined_ms!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -126,6 +137,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -143,9 +155,10 @@
       null,
       null,
       null,
+      true,
       null,
       null
     ]
   },
-  "hash": "345e0688e6729c7e1f102d2087bc5ce75d0726f2d6991f5a39c33508bb04d366"
+  "hash": "b97f9f333e0aa788ba7c342a40724debaa9b76a3cc8b5a78cded3297214e317f"
 }

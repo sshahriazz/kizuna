@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE media.attachments SET upload_token_sha256 = NULL\n             WHERE id = $1 AND upload_token_sha256 = $2 AND state = 'uploading'\n               AND upload_expires_at > now()\n             RETURNING id, workspace_id, channel_id, message_id, uploader_id, state,\n                       object_key, key_id, filename_ct, filename_nonce, content_type,\n                       size_bytes, sha256, width, height, preview_of, duration_ms, blurhash,\n                       NULL::uuid AS \"p_id?\", NULL::text AS \"p_type?\",\n                       NULL::int4 AS \"p_width?\", NULL::int4 AS \"p_height?\"",
+  "query": "SELECT a.id, a.workspace_id, a.channel_id, a.message_id, a.uploader_id, a.state,\n                      a.object_key, a.key_id, a.filename_ct, a.filename_nonce, a.content_type,\n                      a.size_bytes, a.sha256, a.width, a.height, a.preview_of, a.duration_ms,\n                      a.blurhash, a.picture, a.used_at IS NOT NULL AS \"used!\",\n                      p.id AS \"p_id?\", p.content_type AS \"p_type?\",\n                      p.width AS \"p_width?\", p.height AS \"p_height?\"\n               FROM media.attachments a\n               LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'\n               WHERE a.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -203,39 +203,75 @@
       },
       {
         "ordinal": 18,
-        "name": "p_id?",
-        "type_info": "Uuid",
-        "origin": "Expression"
+        "name": "picture",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "picture"
+          }
+        }
       },
       {
         "ordinal": 19,
-        "name": "p_type?",
-        "type_info": "Text",
+        "name": "used!",
+        "type_info": "Bool",
         "origin": "Expression"
       },
       {
         "ordinal": 20,
-        "name": "p_width?",
-        "type_info": "Int4",
-        "origin": "Expression"
+        "name": "p_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "id"
+          }
+        }
       },
       {
         "ordinal": 21,
+        "name": "p_type?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "p_width?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
         "name": "p_height?",
         "type_info": "Int4",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "height"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Bytea"
+        "UuidArray"
       ]
     },
     "nullable": [
       false,
       true,
-      false,
+      true,
       true,
       false,
       false,
@@ -245,6 +281,7 @@
       false,
       true,
       false,
+      true,
       true,
       true,
       true,
@@ -252,10 +289,11 @@
       true,
       true,
       null,
-      null,
-      null,
-      null
+      true,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "384d99141a79a3acc583cf4c15e99b0ac19688421aaa9cc6efb519d6515f8d7a"
+  "hash": "a4fd387222ce68d98f5c3aa7d8da8ae278432d288e790e0a18b52b0187c5578c"
 }

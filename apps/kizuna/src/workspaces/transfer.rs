@@ -33,7 +33,7 @@ use uuid::Uuid;
 use super::Workspaces;
 use super::files::{described, token_hash};
 
-fn refusal(code: MediaErrorCode, message: &str) -> MediaError {
+pub(super) fn refusal(code: MediaErrorCode, message: &str) -> MediaError {
     MediaError {
         code,
         message: message.to_owned(),
@@ -185,12 +185,13 @@ impl Workspaces {
         };
         let streamed =
             match stream_in(body, &file, key, &mut writer, files, object_key.clone()).await {
-                Ok((stored, checked)) => match file.preview_of {
-                    Some(original) => self
+                Ok((stored, checked)) => match (file.preview_of, file.picture) {
+                    (Some(original), _) => self
                         .preview_fits(id, original, &checked)
                         .await
                         .map(|()| stored),
-                    None => Ok(stored),
+                    (None, Some(_)) => super::pictures::fits(id, &checked).map(|()| stored),
+                    (None, None) => Ok(stored),
                 },
                 Err(e) => Err(e),
             };

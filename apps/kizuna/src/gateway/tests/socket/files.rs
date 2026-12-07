@@ -211,5 +211,25 @@ async fn a_file_goes_up_over_http_and_comes_back_to_the_channel() {
     let listed = media::ChannelFiles::decode(any.value.as_slice()).unwrap();
     assert_eq!(listed.files.len(), 1);
     assert_eq!(listed.files[0].file.as_ref().unwrap().id, file.id);
+
+    // A profile picture begins as a file does (11.5).
+    send(
+        &mut as_bo,
+        &identity_command(
+            6,
+            media::BEGIN_PICTURE,
+            media::BeginPicture {
+                kind: media::PictureKind::Avatar.into(),
+                workspace_id: Vec::new(),
+                size_bytes: 2000,
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut as_bo).await.result else {
+        panic!("picture")
+    };
+    assert_eq!(any.type_url, media::UPLOAD_BEGUN_TYPE);
     node.stop().await;
 }

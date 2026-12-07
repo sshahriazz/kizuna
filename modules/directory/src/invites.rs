@@ -376,6 +376,7 @@ pub(crate) async fn member_view(
                     AS "default_channel_ids!",
                   coalesce((w.settings ->> 'link_cards_off')::bool, false)
                     AS "link_cards_off!",
+                  w.icon_asset_id,
                   (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                   (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
            FROM directory.members m
@@ -405,6 +406,7 @@ pub(crate) async fn member_view(
             icon_colour: r.icon_colour,
             default_channel_ids: r.default_channel_ids,
             link_cards_off: r.link_cards_off,
+            icon_id: r.icon_asset_id,
         }
     }))
 }

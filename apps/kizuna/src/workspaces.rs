@@ -86,6 +86,7 @@ mod opening;
 mod overview;
 mod people;
 mod permissions;
+mod pictures;
 mod pins;
 mod posted;
 mod previews;
@@ -525,6 +526,10 @@ fn to_contract(
             .map(|id| id.as_bytes().to_vec())
             .collect(),
         link_cards_off: w.link_cards_off,
+        icon_id: w
+            .icon_id
+            .map(|id| id.as_bytes().to_vec())
+            .unwrap_or_default(),
     }
 }
 

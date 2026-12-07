@@ -13,6 +13,8 @@
 // | media.authorize_downloads | AuthorizeDownloads | DownloadLinks | see the channel         |
 // | media.begin_preview       | BeginPreview       | UploadBegun   | the uploader, unsent    |
 // | media.fetch_channel_files | FetchChannelFiles  | ChannelFiles  | see the channel         |
+// | media.begin_picture       | BeginPicture       | UploadBegun   | signed in; an icon:     |
+// |                           |                    |               | manage the workspace    |
 //
 // | Endpoint                          | Body                  | Answer                               |
 // |-----------------------------------|-----------------------|--------------------------------------|
@@ -46,6 +48,19 @@
 // at a time (FILES_PAGE_MAX at most), filtered by kind; each with the
 // message it came on, its sender and when. Previews are not listed: they
 // come with their file. Read the bytes with media.authorize_downloads.
+//
+// Pictures (slice 11.5; docs/02 §9.45): a profile picture or a
+// workspace's icon. The person's app makes it (cropped square, scaled
+// down, metadata removed): PNG, JPEG or WebP (PICTURE_TYPES), at most
+// PICTURE_SIZE_MAX bytes, PICTURE_SIDE_MIN to PICTURE_SIDE_MAX pixels a
+// side, square within two pixels; the server checks it from its header
+// only and never decodes it (`not_allowed`, BAD_PICTURE). Begin it with
+// media.begin_picture, upload its bytes as a file's (UPLOAD_PATH), then
+// put it on the profile (identity.update_profile avatar_id) or the
+// workspace (directory.update_workspace icon_id); the one it replaces is
+// deleted. An unused picture goes with the sweep after a day. Who may
+// read one: its uploader; once used, a profile picture by those who share
+// a workspace with its person, an icon by the workspace's members.
 //
 // Ids are UUIDs as 16 bytes.
 syntax = "proto3";
@@ -86,6 +101,27 @@ message Attachment {
   uint32 duration_ms = 11;
   // A BlurHash of its preview (empty: none).
   string blurhash = 12;
+  // A picture (11.5): which (channel_id is then empty).
+  PictureKind picture = 13;
+}
+
+enum PictureKind {
+  // Not a picture: a file in a channel.
+  PICTURE_KIND_NONE = 0;
+  // A person's profile picture.
+  PICTURE_KIND_AVATAR = 1;
+  // A workspace's icon.
+  PICTURE_KIND_ICON = 2;
+}
+
+// A picture of the caller's: their profile picture, or an icon for a
+// workspace they manage.
+message BeginPicture {
+  PictureKind kind = 1;
+  // An icon's workspace; empty for a profile picture.
+  bytes workspace_id = 2;
+  // Its size (at most PICTURE_SIZE_MAX); the upload must be exactly this.
+  uint64 size_bytes = 3;
 }
 
 message AttachmentPreview {

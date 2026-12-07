@@ -91,6 +91,15 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
             Some(ids)
         }
     };
+    // Its icon (11.5): a picture, or none.
+    let icon = match (asked.icon_id.as_slice(), asked.clear_icon) {
+        ([], false) => None,
+        ([], true) => Some(None),
+        (id, false) => Some(Some(
+            Uuid::from_slice(id).map_err(|_| Error::Invalid(contract::BAD_ICON.into()))?,
+        )),
+        (_, true) => return Err(Error::Invalid(contract::BAD_ICON.into())),
+    };
     Ok(Changes {
         name,
         description,
@@ -99,12 +108,13 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
         default_channel,
         default_channels,
         link_cards_off: asked.link_cards_off,
+        icon,
     })
 }
 
 impl Workspaces {
     /// Whether `principal` may manage `workspace`.
-    async fn manages(&self, principal: Uuid, workspace: Uuid) -> bool {
+    pub(super) async fn manages(&self, principal: Uuid, workspace: Uuid) -> bool {
         self.access
             .authorizer()
             .check(
@@ -193,9 +203,32 @@ impl Workspaces {
         }
         let entry = self.settings_entry(principal, &view, &changes).await?;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        // Its icon (11.5): the row locked first, then the pictures swapped,
+        // in the update's transaction.
+        let before = match changes.icon {
+            Some(_) => Directory::icon_in(&mut tx, workspace)
+                .await
+                .map_err(unavailable)?,
+            None => None,
+        };
         let changed = Directory::update_in(&mut tx, workspace, &changes)
             .await
             .map_err(unavailable)?;
+        if let Some(next) = changes.icon
+            && !Self::swap_picture_in(
+                &mut tx,
+                (
+                    principal,
+                    kizuna_module_media::Picture::Icon,
+                    Some(workspace),
+                ),
+                before,
+                next,
+            )
+            .await?
+        {
+            return Err(Error::Invalid(contract::BAD_ICON.into()));
+        }
         if changed && entry.changes_anything() {
             entry.write(&mut tx).await?;
         }

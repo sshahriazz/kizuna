@@ -22,6 +22,8 @@
 //!   sweep, [`Workspaces::sweep_files`]).
 //! - **Previews** (11.2): begun in [`super::previews`]; a file shows its
 //!   stored one ([`shown`]), or none ("preview unavailable").
+//! - **Pictures** (11.5): begun in [`super::pictures`], rows with no
+//!   channel ([`Making::Picture`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -34,13 +36,24 @@ use kizuna_module_access::Question;
 use kizuna_module_crypto::{DataKey, Owner};
 use kizuna_module_media::previews::Described;
 use kizuna_module_media::scan::Scanner;
-use kizuna_module_media::{Attachment, Attachments, Blobs, New, State};
+use kizuna_module_media::{Attachment, Attachments, Blobs, New, Picture, State};
 use sqlx::PgConnection;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::messages::bytes;
 use super::{Error, MALFORMED, Workspaces, unavailable};
+
+/// What [`Workspaces::begin_file`] begins.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Making<'a> {
+    /// A file for a channel.
+    File,
+    /// A preview of file `.0` (11.2), as described.
+    Preview(Uuid, &'a Described<'a>),
+    /// A picture (11.5).
+    Picture(Picture),
+}
 
 /// Unsent files go this long after they were begun.
 pub const SWEEP_AGE_SECS: i64 = 24 * 60 * 60;
@@ -159,7 +172,7 @@ pub(super) fn described(a: &Attachment, key: Option<&DataKey>) -> media::Attachm
     let s = shown(a, key);
     media::Attachment {
         id: s.id,
-        channel_id: bytes(a.channel_id),
+        channel_id: a.channel_id.map(bytes).unwrap_or_default(),
         state: state.into(),
         filename: s.filename,
         content_type: s.content_type,
@@ -175,6 +188,12 @@ pub(super) fn described(a: &Attachment, key: Option<&DataKey>) -> media::Attachm
         }),
         duration_ms: s.duration_ms,
         blurhash: s.blurhash,
+        picture: match a.picture {
+            None => media::PictureKind::None,
+            Some(Picture::Avatar) => media::PictureKind::Avatar,
+            Some(Picture::Icon) => media::PictureKind::Icon,
+        }
+        .into(),
     }
 }
 
@@ -249,24 +268,29 @@ impl Workspaces {
         if !may {
             return Err(Error::Forbidden(media::CANNOT_ATTACH));
         }
-        self.begin_file((principal, workspace, channel), &name, size, None)
-            .await
+        self.begin_file(
+            (principal, workspace, Some(channel)),
+            &name,
+            size,
+            Making::File,
+        )
+        .await
     }
 
     /// Begins a file row (`uploading`) of `principal`'s in `place`
-    /// (workspace, channel), its name sealed with their data key; a
-    /// preview's `prepare` runs first in the same transaction and may
-    /// refuse (`Forbidden`, `CANNOT_PREVIEW`).
+    /// (workspace, channel: none for a picture), its name sealed with their
+    /// data key; for a preview, its original is checked first in the same
+    /// transaction and may refuse (`Forbidden`, `CANNOT_PREVIEW`).
     ///
     /// # Errors
     /// `Down` when keys aren't set up or OpenBao is down; `Unavailable`
     /// when a module fails.
     pub(super) async fn begin_file(
         &self,
-        (principal, workspace, channel): (Uuid, Option<Uuid>, Uuid),
+        (principal, workspace, channel): (Uuid, Option<Uuid>, Option<Uuid>),
         name: &str,
         size: i64,
-        preview: Option<(Uuid, &Described<'_>)>,
+        making: Making<'_>,
     ) -> Result<media::UploadBegun, Error> {
         let keys = self.keys.as_ref().ok_or_else(|| {
             Error::Down(media::CANT_UPLOAD_NOW, "no [openbao] transit_key".into())
@@ -288,7 +312,7 @@ impl Workspaces {
         let id = Uuid::now_v7();
         let (upload_token, token_sha256) = token()?;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
-        if let Some((original, described)) = preview {
+        if let Making::Preview(original, described) = making {
             let ready =
                 Attachments::ready_for_preview_in(&mut tx, (original, principal), described)
                     .await
@@ -315,7 +339,14 @@ impl Workspaces {
                 size,
                 upload_token_sha256: token_sha256,
                 upload_secs: secs,
-                preview_of: preview.map(|(original, _)| original),
+                preview_of: match making {
+                    Making::Preview(original, _) => Some(original),
+                    _ => None,
+                },
+                picture: match making {
+                    Making::Picture(p) => Some(p),
+                    _ => None,
+                },
             },
         )
         .await

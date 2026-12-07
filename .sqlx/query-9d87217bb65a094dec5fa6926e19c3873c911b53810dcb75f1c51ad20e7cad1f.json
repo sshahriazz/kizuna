@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT icon_asset_id FROM directory.workspaces\n             WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "icon_asset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "icon_asset_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "9d87217bb65a094dec5fa6926e19c3873c911b53810dcb75f1c51ad20e7cad1f"
+}

@@ -62,6 +62,9 @@ pub const NO_MANAGE: &str = "You can't change this workspace's settings.";
 pub const DESCRIPTION_TOO_LONG: &str = "Keep the description to 500 characters.";
 /// An icon colour outside the palette, or one set and cleared at once.
 pub const BAD_ICON_COLOUR: &str = "Choose a colour from the list.";
+/// Not an icon the caller uploaded for this workspace (11.5), or set and
+/// cleared at once.
+pub const BAD_ICON: &str = "This picture can't be the workspace's icon. Upload it again.";
 /// A default channel that isn't one every member can see.
 pub const BAD_DEFAULT_CHANNEL: &str = "Choose a channel every member can see.";
 /// Someone other than the owner tried to transfer ownership.
@@ -328,6 +331,7 @@ mod tests {
             icon_colour: Some(3),
             default_channel_ids: vec![vec![4; 16]],
             link_cards_off: true,
+            icon_id: vec![5; 16],
         };
         let list = MyWorkspaces {
             workspaces: vec![ws.clone()],

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.username, p.username_confirmed_at IS NOT NULL AS \"confirmed!\",\n                      f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour,\n                      f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,\n                      (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,\n                      COALESCE(f.status_expires_at <= now(), false) AS \"status_expired!\"\n               FROM identity.principals p JOIN identity.profiles f ON f.principal_id = p.id\n               WHERE p.id = ANY($1) AND p.status <> 'erased'",
+  "query": "UPDATE identity.profiles f\n               SET display_name   = COALESCE($2, f.display_name),\n                   pronouns       = CASE WHEN $3 THEN $4 ELSE f.pronouns END,\n                   title          = CASE WHEN $5 THEN $6 ELSE f.title END,\n                   timezone       = CASE WHEN $7 THEN $8 ELSE f.timezone END,\n                   picture_colour = CASE WHEN $9 THEN $10 ELSE f.picture_colour END,\n                   avatar_asset_id = CASE WHEN $11 THEN $12 ELSE f.avatar_asset_id END,\n                   updated_at     = now()\n               FROM identity.principals p\n               WHERE f.principal_id = $1 AND p.id = f.principal_id AND p.status <> 'erased'\n               RETURNING p.id, p.username, p.username_confirmed_at IS NOT NULL AS \"confirmed!\",\n                         f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour, f.avatar_asset_id,\n                         f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,\n                         (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,\n                         COALESCE(f.status_expires_at <= now(), false) AS \"status_expired!\"",
   "describe": {
     "columns": [
       {
@@ -88,6 +88,17 @@
       },
       {
         "ordinal": 8,
+        "name": "avatar_asset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "avatar_asset_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "status_emoji",
         "type_info": "Text",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "status_key_id",
         "type_info": "Uuid",
         "origin": {
@@ -109,7 +120,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "status_text_ct",
         "type_info": "Bytea",
         "origin": {
@@ -120,7 +131,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "status_text_nonce",
         "type_info": "Bytea",
         "origin": {
@@ -131,13 +142,13 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "status_expires_ms",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "status_expired!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -145,7 +156,18 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Int2",
+        "Bool",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -161,9 +183,10 @@
       true,
       true,
       true,
+      true,
       null,
       null
     ]
   },
-  "hash": "e882ded9b9458da04414440e8a4fb94a3b9b37d32e84a1c8c1c6cf33a6be1a7a"
+  "hash": "0a3baf6d36449d32e3582b27e788d05a1b92a0e5de914adc0a8ebe03af6bfe4a"
 }

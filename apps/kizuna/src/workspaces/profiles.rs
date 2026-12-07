@@ -107,13 +107,28 @@ impl Workspaces {
         asked: &contract::UpdateProfile,
     ) -> Result<contract::Profile, Error> {
         let change = contract::checked(asked).map_err(|why| Error::Invalid(why.into()))?;
-        let row = self
-            .identity
-            .store()
-            .update_profile(principal, &change)
-            .await
-            .map_err(unavailable)?
-            .ok_or_else(|| Error::NotFound("Your account isn't here any more.".into()))?;
+        let gone = || Error::NotFound("Your account isn't here any more.".into());
+        // The row first (locked), then the picture (11.5): one transaction.
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let (row, before) =
+            kizuna_module_identity::Store::update_profile_in(&mut tx, principal, &change)
+                .await
+                .map_err(unavailable)?
+                .ok_or_else(gone)?;
+        if let Some(next) = change.avatar {
+            let next = next.map(Uuid::from_bytes);
+            let swapped = Self::swap_picture_in(
+                &mut tx,
+                (principal, kizuna_module_media::Picture::Avatar, None),
+                before,
+                next,
+            )
+            .await?;
+            if !swapped {
+                return Err(Error::Invalid(contract::BAD_AVATAR.into()));
+            }
+        }
+        tx.commit().await.map_err(unavailable)?;
         let mut now = self.with_statuses(vec![row]).await;
         Ok(now.pop().unwrap_or_default())
     }

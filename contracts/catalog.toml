@@ -754,7 +754,7 @@ slice = "3.4"
 changes = ["Profile"]
 emits = ["identity.profile_updated"]
 idempotent = true
-notes = "display_name, pronouns, title, timezone, picture colour; avatar upload from 11.5. Not the username: it is fixed once chosen. Built 3.4 (profiles.proto): UpdateProfile with optional fields (set: changed; empty pronouns, title or timezone: removed; clear_picture_colour), checked by the contract (profiles::checked: display name 1-64, pronouns 32, title 64, one line, no control or hidden characters; an IANA-shaped time zone; colour 0-15) and kept in one statement → the Profile now. Rate class profile (1/s, burst 5)."
+notes = "display_name, pronouns, title, timezone, picture colour; avatar upload from 11.5 (built: UpdateProfile.avatar_id, an avatar picture the caller uploaded with media.begin_picture, or clear_avatar; else INVALID BAD_AVATAR; the one it replaces is deleted in the same transaction; Profile.avatar_id on every read and in profile_updated). Not the username: it is fixed once chosen. Built 3.4 (profiles.proto): UpdateProfile with optional fields (set: changed; empty pronouns, title or timezone: removed; clear_picture_colour), checked by the contract (profiles::checked: display name 1-64, pronouns 32, title 64, one line, no control or hidden characters; an IANA-shaped time zone; colour 0-15) and kept in one statement → the Profile now. Rate class profile (1/s, burst 5)."
 
 [[command]]
 name = "identity.update_preferences"
@@ -816,7 +816,7 @@ slice = "4.1"
 changes = ["Workspace"]
 emits = ["directory.workspace_updated"]
 idempotent = true
-notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6). 11.3 adds optional link_cards_off (Workspace.link_cards_off): admins turn the workspace's link cards off; its messages' cards go at their next edit or fetch, and nothing is fetched. Built 4.6 (contracts/directory workspaces.proto, docs/02 §9.23): UpdateWorkspace {workspace_id, optional name (1–100, the slug stays), optional description (≤ 500, empty clears), optional icon_colour (0–7) or clear_icon_colour, default_channel_id (a channel every member can see)} → Workspace; needs manage_workspace. One statement merging the settings under the row lock; nothing written or told when nothing changed."
+notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6). 11.5 adds icon_id (an icon picture of this workspace the caller uploaded with media.begin_picture) or clear_icon (else INVALID BAD_ICON); the one it replaces is deleted in the same transaction; Workspace.icon_id. 11.3 adds optional link_cards_off (Workspace.link_cards_off): admins turn the workspace's link cards off; its messages' cards go at their next edit or fetch, and nothing is fetched. Built 4.6 (contracts/directory workspaces.proto, docs/02 §9.23): UpdateWorkspace {workspace_id, optional name (1–100, the slug stays), optional description (≤ 500, empty clears), optional icon_colour (0–7) or clear_icon_colour, default_channel_id (a channel every member can see)} → Workspace; needs manage_workspace. One statement merging the settings under the row lock; nothing written or told when nothing changed."
 
 [[command]]
 name = "directory.transfer_ownership"
@@ -1336,6 +1336,15 @@ changes = ["Attachment"]
 emits = []
 idempotent = true
 notes = "Built (11.1): needs post in the channel (else FORBIDDEN CANNOT_ATTACH, one answer for no channel). The name (cleaned, at most 255 characters) and size (at most 100 MB); returns the file's id, the media.upload path and a one-time upload token (15 min). The bytes go up through the server (media.upload), which answers with the file ready (or quarantined by a scanner); no presigned URLs, no quarantine bucket (owner's decision, 2026-12-06)."
+
+[[command]]
+name = "media.begin_picture"
+context = "media"
+slice = "11.5"
+changes = ["Attachment"]
+emits = []
+idempotent = true
+notes = "Built 11.5 (media.proto BeginPicture → UploadBegun; docs/02 §9.45): a profile picture (anyone signed in) or a workspace icon (manage_workspace; else FORBIDDEN CANNOT_PICTURE), at most 512 KiB (INVALID BAD_PICTURE). A row with no channel; its bytes go to media.upload like a file's, where it must be a PNG, JPEG or WebP square of 32 to 512 px from its header (else not_allowed BAD_PICTURE, nothing kept; never decoded). Put on with identity.update_profile avatar_id or directory.update_workspace icon_id. Rate class media."
 
 [[command]]
 name = "media.begin_preview"

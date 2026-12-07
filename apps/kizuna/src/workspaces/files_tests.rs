@@ -32,7 +32,7 @@ pub(in crate::workspaces) struct Team {
 }
 
 /// `who` signed in once: a person with a profile.
-async fn signed_in(w: &Workspaces, who: &str) -> Uuid {
+pub(in crate::workspaces) async fn signed_in(w: &Workspaces, who: &str) -> Uuid {
     let device = kizuna_contract_identity::DeviceInfo {
         name: "Test Mac".into(),
         platform: kizuna_contract_identity::Platform::Macos,

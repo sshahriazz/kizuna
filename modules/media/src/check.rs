@@ -141,9 +141,34 @@ pub fn preview_fits(
     }
 }
 
+/// Whether a picture (11.5) `checked` fits `rules`: one of the types,
+/// within the sides, and square within a pixel or two of rounding (the
+/// app crops it). A preview's check against a square of the largest side.
+///
+/// # Errors
+/// The [`Misfit`].
+pub fn picture_fits(rules: &PreviewRules<'_>, checked: &Checked) -> Result<(), Misfit> {
+    preview_fits(rules, checked, (rules.side_max, rules.side_max))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_are_small_squares() {
+        const PICTURES: PreviewRules<'static> = PreviewRules {
+            types: &["image/png", "image/jpeg", "image/webp"],
+            side_max: 512,
+            side_min: 32,
+        };
+        for (w, h) in [(512, 512), (256, 256), (32, 32), (200, 201)] {
+            assert_eq!(picture_fits(&PICTURES, &png(w, h)), Ok(()), "{w}×{h}");
+        }
+        assert_eq!(picture_fits(&PICTURES, &png(512, 400)), Err(Misfit::Shape));
+        assert_eq!(picture_fits(&PICTURES, &png(1024, 1024)), Err(Misfit::Size));
+        assert_eq!(picture_fits(&PICTURES, &png(16, 16)), Err(Misfit::Size));
+    }
 
     const RULES: PreviewRules<'static> = PreviewRules {
         types: &["image/png", "image/jpeg", "image/webp"],

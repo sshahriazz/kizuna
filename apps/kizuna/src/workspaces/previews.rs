@@ -103,6 +103,7 @@ impl Workspaces {
                     && a.state == State::Ready
                     && a.message_id.is_none()
                     && a.preview_of.is_none()
+                    && a.picture.is_none()
                     && a.preview.is_none()
             })
             .ok_or(Error::Forbidden(media::CANNOT_PREVIEW))?;
@@ -126,7 +127,7 @@ impl Workspaces {
             (principal, original.workspace_id, original.channel_id),
             NAME,
             size,
-            Some((id, &described)),
+            super::files::Making::Preview(id, &described),
         )
         .await
     }

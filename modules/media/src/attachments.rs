@@ -15,11 +15,14 @@
 //! - **Previews** (11.2, [`crate::previews`]) are rows of their own with
 //!   `preview_of` set: never attached by themselves, they go on their
 //!   original's message with it, and are cancelled and deleted with it.
+//! - **Pictures** (11.5, [`crate::pictures`]) have no channel: a profile
+//!   picture or a workspace icon, kept while in use (`used_at`).
 
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::Error;
+use crate::pictures::Picture;
 
 /// Where a file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +61,8 @@ impl State {
 pub struct New {
     pub id: Uuid,
     pub workspace: Option<Uuid>,
-    pub channel: Uuid,
+    /// `None` only for a picture.
+    pub channel: Option<Uuid>,
     pub uploader: Uuid,
     pub key_id: Uuid,
     pub filename_ct: Vec<u8>,
@@ -70,6 +74,8 @@ pub struct New {
     pub upload_secs: i64,
     /// A preview (11.2): the file it shows.
     pub preview_of: Option<Uuid>,
+    /// A picture (11.5): which.
+    pub picture: Option<Picture>,
 }
 
 /// What storing a file learned ([`Attachments::stored`]).
@@ -98,7 +104,8 @@ pub struct Preview {
 pub struct Attachment {
     pub id: Uuid,
     pub workspace_id: Option<Uuid>,
-    pub channel_id: Uuid,
+    /// `None` only for a picture (11.5).
+    pub channel_id: Option<Uuid>,
     pub message_id: Option<Uuid>,
     pub uploader_id: Uuid,
     pub state: State,
@@ -119,13 +126,17 @@ pub struct Attachment {
     /// A video's or audio's length, as its sender's app said.
     pub duration_ms: Option<i32>,
     pub blurhash: Option<String>,
+    /// A picture (11.5): which, and whether it is on a profile or a
+    /// workspace now.
+    pub picture: Option<Picture>,
+    pub used: bool,
 }
 
 /// A row as the queries read it.
 pub(crate) struct Row {
     pub(crate) id: Uuid,
     pub(crate) workspace_id: Option<Uuid>,
-    pub(crate) channel_id: Uuid,
+    pub(crate) channel_id: Option<Uuid>,
     pub(crate) message_id: Option<Uuid>,
     pub(crate) uploader_id: Uuid,
     pub(crate) state: String,
@@ -141,6 +152,8 @@ pub(crate) struct Row {
     pub(crate) preview_of: Option<Uuid>,
     pub(crate) duration_ms: Option<i32>,
     pub(crate) blurhash: Option<String>,
+    pub(crate) picture: Option<String>,
+    pub(crate) used: bool,
     pub(crate) p_id: Option<Uuid>,
     pub(crate) p_type: Option<String>,
     pub(crate) p_width: Option<i32>,
@@ -178,6 +191,8 @@ impl From<Row> for Attachment {
             preview,
             duration_ms: r.duration_ms,
             blurhash: r.blurhash,
+            picture: r.picture.as_deref().and_then(Picture::parse),
+            used: r.used,
         }
     }
 }
@@ -211,9 +226,9 @@ impl Attachments {
             "INSERT INTO media.attachments
                (id, workspace_id, channel_id, uploader_id, state, key_id,
                 filename_ct, filename_nonce, size_bytes, upload_token_sha256,
-                upload_expires_at, preview_of)
+                upload_expires_at, preview_of, picture)
              VALUES ($1, $2, $3, $4, 'uploading', $5, $6, $7, $8, $9,
-                     now() + $10::bigint * interval '1 second', $11)",
+                     now() + $10::bigint * interval '1 second', $11, $12)",
             new.id,
             new.workspace,
             new.channel,
@@ -225,6 +240,7 @@ impl Attachments {
             new.upload_token_sha256,
             new.upload_secs,
             new.preview_of,
+            new.picture.map(Picture::as_str),
         )
         .execute(&mut *conn)
         .await?;
@@ -245,7 +261,8 @@ impl Attachments {
             r#"SELECT a.id, a.workspace_id, a.channel_id, a.message_id, a.uploader_id, a.state,
                       a.object_key, a.key_id, a.filename_ct, a.filename_nonce, a.content_type,
                       a.size_bytes, a.sha256, a.width, a.height, a.preview_of, a.duration_ms,
-                      a.blurhash, p.id AS "p_id?", p.content_type AS "p_type?",
+                      a.blurhash, a.picture, a.used_at IS NOT NULL AS "used!",
+                      p.id AS "p_id?", p.content_type AS "p_type?",
                       p.width AS "p_width?", p.height AS "p_height?"
                FROM media.attachments a
                LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'
@@ -276,6 +293,7 @@ impl Attachments {
              RETURNING id, workspace_id, channel_id, message_id, uploader_id, state,
                        object_key, key_id, filename_ct, filename_nonce, content_type,
                        size_bytes, sha256, width, height, preview_of, duration_ms, blurhash,
+                       picture, used_at IS NOT NULL AS "used!",
                        NULL::uuid AS "p_id?", NULL::text AS "p_type?",
                        NULL::int4 AS "p_width?", NULL::int4 AS "p_height?""#,
             id,
@@ -336,7 +354,7 @@ impl Attachments {
             r#"WITH gone AS (
                  UPDATE media.attachments SET state = 'deleted', deleted_at = now()
                  WHERE id = $1 AND uploader_id = $2 AND message_id IS NULL
-                   AND state <> 'deleted'
+                   AND state <> 'deleted' AND used_at IS NULL
                  RETURNING id, object_key
                ), previews AS (
                  UPDATE media.attachments SET state = 'deleted', deleted_at = now()
@@ -435,7 +453,7 @@ impl Attachments {
         let rows = sqlx::query!(
             "WITH orphans AS (
                SELECT id FROM media.attachments
-               WHERE message_id IS NULL
+               WHERE message_id IS NULL AND used_at IS NULL
                  AND created_at < now() - $1::bigint * interval '1 second'
                  AND (state <> 'deleted' OR object_key IS NOT NULL)
                ORDER BY created_at LIMIT $2

@@ -2,9 +2,11 @@
 //! owner (slice 3.4). Who may see them is the caller's to check; the
 //! fields were checked by the contract (`profiles::checked`) and are
 //! checked again by the table's constraints. A custom status (slice 8.4)
-//! comes with the profile, its text still sealed ([`super::status`]).
+//! comes with the profile, its text still sealed ([`super::status`]). The
+//! profile picture (11.5) is an id the caller checked against its uploads.
 
 use kizuna_contract_identity::profiles::{Profile, ProfileChange};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::status::{ProfileRow, SealedStatus, SealedText};
@@ -21,6 +23,7 @@ pub(super) struct Row {
     pub(super) title: Option<String>,
     pub(super) timezone: Option<String>,
     pub(super) picture_colour: Option<i16>,
+    pub(super) avatar_asset_id: Option<Uuid>,
     pub(super) status_emoji: Option<String>,
     pub(super) status_key_id: Option<Uuid>,
     pub(super) status_text_ct: Option<Vec<u8>>,
@@ -59,6 +62,10 @@ impl From<Row> for ProfileRow {
             timezone: r.timezone.unwrap_or_default(),
             picture_colour: r.picture_colour.and_then(|c| u32::try_from(c).ok()),
             status: None,
+            avatar_id: r
+                .avatar_asset_id
+                .map(|a| a.as_bytes().to_vec())
+                .unwrap_or_default(),
         };
         Self { profile, status }
     }
@@ -87,7 +94,7 @@ impl Store {
         let rows = sqlx::query_as!(
             Row,
             r#"SELECT p.id, p.username, p.username_confirmed_at IS NOT NULL AS "confirmed!",
-                      f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour,
+                      f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour, f.avatar_asset_id,
                       f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,
                       (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,
                       COALESCE(f.status_expires_at <= now(), false) AS "status_expired!"
@@ -101,9 +108,8 @@ impl Store {
         Ok(rows.into_iter().map(ProfileRow::from).collect())
     }
 
-    /// Changes `id`'s profile as `change` says (each field `Some` changed,
-    /// the rest kept), in one statement; the profile as it is now (with
-    /// its status), or `None` for nobody (or someone erased).
+    /// [`Store::update_profile_in`] on its own connection, without the
+    /// picture it replaced.
     ///
     /// # Errors
     /// `Unavailable` when the database fails (a constraint included).
@@ -112,6 +118,35 @@ impl Store {
         id: Uuid,
         change: &ProfileChange,
     ) -> Result<Option<ProfileRow>, Error> {
+        let mut tx = self.pool.begin().await.map_err(db)?;
+        let row = Self::update_profile_in(&mut tx, id, change).await?;
+        tx.commit().await.map_err(db)?;
+        Ok(row.map(|(row, _)| row))
+    }
+
+    /// Changes `id`'s profile as `change` says (each field `Some` changed,
+    /// the rest kept), in the caller's transaction (the row locked first);
+    /// the profile as it is now (with its status) and the picture it had
+    /// before, or `None` for nobody (or someone erased).
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails (a constraint included).
+    pub async fn update_profile_in(
+        conn: &mut PgConnection,
+        id: Uuid,
+        change: &ProfileChange,
+    ) -> Result<Option<(ProfileRow, Option<Uuid>)>, Error> {
+        let before = sqlx::query_scalar!(
+            "SELECT avatar_asset_id FROM identity.profiles WHERE principal_id = $1 FOR UPDATE",
+            id,
+        )
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(db)?;
+        let Some(before) = before else {
+            return Ok(None);
+        };
+        let avatar = change.avatar.flatten().map(Uuid::from_bytes);
         let set = |o: &Option<Option<String>>| o.is_some();
         let value = |o: &Option<Option<String>>| o.clone().flatten();
         let colour = change
@@ -126,11 +161,12 @@ impl Store {
                    title          = CASE WHEN $5 THEN $6 ELSE f.title END,
                    timezone       = CASE WHEN $7 THEN $8 ELSE f.timezone END,
                    picture_colour = CASE WHEN $9 THEN $10 ELSE f.picture_colour END,
+                   avatar_asset_id = CASE WHEN $11 THEN $12 ELSE f.avatar_asset_id END,
                    updated_at     = now()
                FROM identity.principals p
                WHERE f.principal_id = $1 AND p.id = f.principal_id AND p.status <> 'erased'
                RETURNING p.id, p.username, p.username_confirmed_at IS NOT NULL AS "confirmed!",
-                         f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour,
+                         f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour, f.avatar_asset_id,
                          f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,
                          (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,
                          COALESCE(f.status_expires_at <= now(), false) AS "status_expired!""#,
@@ -144,10 +180,12 @@ impl Store {
             value(&change.timezone),
             change.picture_colour.is_some(),
             colour,
+            change.avatar.is_some(),
+            avatar,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *conn)
         .await
         .map_err(db)?;
-        Ok(updated.map(ProfileRow::from))
+        Ok(updated.map(|r| (ProfileRow::from(r), before)))
     }
 }

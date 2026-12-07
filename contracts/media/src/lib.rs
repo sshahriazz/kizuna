@@ -10,9 +10,9 @@ mod generated {
 }
 
 pub use generated::{
-    Attachment, AttachmentPreview, AttachmentState, AuthorizeDownloads, BeginPreview, BeginUpload,
-    CancelUpload, ChannelFile, ChannelFiles, DownloadLink, DownloadLinks, FetchChannelFiles,
-    FileKind, UploadBegun,
+    Attachment, AttachmentPreview, AttachmentState, AuthorizeDownloads, BeginPicture, BeginPreview,
+    BeginUpload, CancelUpload, ChannelFile, ChannelFiles, DownloadLink, DownloadLinks,
+    FetchChannelFiles, FileKind, PictureKind, UploadBegun,
 };
 pub use prost::Message;
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,22 @@ pub const FETCH_CHANNEL_FILES: &str = "media.fetch_channel_files";
 pub const CHANNEL_FILES_TYPE: &str = "type.googleapis.com/kizuna.media.v1.ChannelFiles";
 /// The most files in a page of a channel's files (11.4).
 pub const FILES_PAGE_MAX: u32 = 50;
+/// `Command.type`: [`BeginPicture`] → [`UploadBegun`] (11.5).
+pub const BEGIN_PICTURE: &str = "media.begin_picture";
+/// What a picture may be (11.5): its sniffed types, as a preview's.
+pub const PICTURE_TYPES: [&str; 3] = PREVIEW_TYPES;
+/// A picture's most bytes.
+pub const PICTURE_SIZE_MAX: u64 = 512 * 1024;
+/// A picture's longest side, in pixels.
+pub const PICTURE_SIDE_MAX: u32 = 512;
+/// A picture's side at least, in pixels.
+pub const PICTURE_SIDE_MIN: u32 = 32;
+/// Not the caller's to begin: a workspace they can't manage, or no kind
+/// (11.5).
+pub const CANNOT_PICTURE: &str = "You can't change this picture.";
+/// The uploaded picture isn't a small square PNG, JPEG or WebP (11.5).
+pub const BAD_PICTURE: &str =
+    "Pictures must be square PNG, JPEG or WebP images, 32 to 512 pixels, up to 512 KB.";
 /// [`UploadBegun`] as the reply's `Any`.
 pub const UPLOAD_BEGUN_TYPE: &str = "type.googleapis.com/kizuna.media.v1.UploadBegun";
 /// [`Attachment`] as the reply's `Any`.

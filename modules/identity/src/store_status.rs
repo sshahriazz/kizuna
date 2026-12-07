@@ -110,7 +110,7 @@ impl Store {
                FROM identity.principals p
                WHERE f.principal_id = $1 AND p.id = f.principal_id AND p.status <> 'erased'
                RETURNING p.id, p.username, p.username_confirmed_at IS NOT NULL AS "confirmed!",
-                         f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour,
+                         f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour, f.avatar_asset_id,
                          f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,
                          (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,
                          COALESCE(f.status_expires_at <= now(), false) AS "status_expired!""#,

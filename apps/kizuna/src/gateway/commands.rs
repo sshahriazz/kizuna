@@ -234,6 +234,7 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_media::AUTHORIZE_DOWNLOADS => "ws.media.authorize_downloads",
         kizuna_contract_media::BEGIN_PREVIEW => "ws.media.begin_preview",
         kizuna_contract_media::FETCH_CHANNEL_FILES => "ws.media.fetch_channel_files",
+        kizuna_contract_media::BEGIN_PICTURE => "ws.media.begin_picture",
         profiles::FETCH_PROFILES => "ws.identity.fetch_profiles",
         profiles::UPDATE_PROFILE => "ws.identity.update_profile",
         kizuna_contract_identity::status::SET_STATUS => "ws.identity.set_status",
@@ -424,6 +425,7 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         kizuna_contract_media::FETCH_CHANNEL_FILES => {
             files::fetch_channel_files(command, commands).await
         }
+        kizuna_contract_media::BEGIN_PICTURE => files::begin_picture(command, commands).await,
         profiles::FETCH_PROFILES => profile::fetch_profiles(command, commands).await,
         profiles::UPDATE_PROFILE => profile::update_profile(command, commands).await,
         kizuna_contract_identity::status::SET_STATUS => {

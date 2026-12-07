@@ -26,6 +26,7 @@ pub mod blobs;
 pub mod check;
 mod grants;
 pub mod listing;
+pub mod pictures;
 pub mod pieces;
 pub mod previews;
 pub mod scan;
@@ -34,6 +35,7 @@ pub mod sniff;
 pub use attachments::{Attachment, Attachments, New, Preview, State, Stored, Sweepable};
 pub use blobs::{Blobs, StorageError, Writer};
 pub use listing::Kinds;
+pub use pictures::Picture;
 
 /// A request that failed.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,5 +1,6 @@
 //! Files (slice 11.1): begin and cancel an upload, and download links;
-//! begin a preview (11.2); a channel's files (11.4).
+//! begin a preview (11.2); a channel's files (11.4); begin a picture
+//! (11.5).
 //! The bytes go over HTTP ([`crate::media_http`]). Split from [`super`]
 //! to keep it small.
 
@@ -64,6 +65,26 @@ pub(super) async fn cancel_upload(command: &Command, commands: &Commands) -> rep
         .await
     {
         Ok(file) => ok(media::ATTACHMENT_TYPE, file.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `media.begin_picture` (signed in; an icon: manage the workspace): the
+/// picture's id and its one-time upload token (11.5).
+pub(super) async fn begin_picture(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = media::BeginPicture::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .begin_picture(caller.principal, &asked)
+        .await
+    {
+        Ok(begun) => ok(media::UPLOAD_BEGUN_TYPE, begun.encode_to_vec()),
         Err(err) => refused(&err),
     }
 }

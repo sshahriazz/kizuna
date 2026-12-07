@@ -1,7 +1,8 @@
 //! Download links (slice 11.1; docs/02 §9.13): `media.authorize_downloads`
 //! grants a short-lived token for the files a person may read right then:
 //! sent ones in a channel they see, and their own unsent ones (a preview,
-//! 11.2, is a file like any). Split from [`super::files`].
+//! 11.2, is a file like any); and pictures (11.5) as
+//! [`Workspaces::pictures_seen`] says. Split from [`super::files`].
 
 use std::collections::HashSet;
 
@@ -36,10 +37,11 @@ impl Workspaces {
         let candidates: Vec<&Attachment> = rows
             .iter()
             .filter(|a| a.state == State::Ready && a.object_key.is_some())
-            .filter(|a| a.message_id.is_some() || a.uploader_id == principal)
+            .filter(|a| a.message_id.is_some() || a.uploader_id == principal || a.picture.is_some())
             .collect();
+        let pictures = self.pictures_seen(principal, &candidates).await?;
         let channels: Vec<Uuid> = {
-            let mut c: Vec<Uuid> = candidates.iter().map(|a| a.channel_id).collect();
+            let mut c: Vec<Uuid> = candidates.iter().filter_map(|a| a.channel_id).collect();
             c.sort_unstable();
             c.dedup();
             c
@@ -68,7 +70,10 @@ impl Workspaces {
         }
         let allowed: Vec<Uuid> = candidates
             .iter()
-            .filter(|a| seen.contains(&a.channel_id))
+            .filter(|a| match a.channel_id {
+                Some(channel) => seen.contains(&channel),
+                None => pictures.contains(&a.id),
+            })
             .map(|a| a.id)
             .collect();
         let refused = wanted

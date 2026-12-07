@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE identity.profiles f\n               SET status_emoji      = $2,\n                   status_key_id     = $3,\n                   status_text_ct    = $4,\n                   status_text_nonce = $5,\n                   status_expires_at = to_timestamp($6::int8 / 1000.0),\n                   updated_at        = now()\n               FROM identity.principals p\n               WHERE f.principal_id = $1 AND p.id = f.principal_id AND p.status <> 'erased'\n               RETURNING p.id, p.username, p.username_confirmed_at IS NOT NULL AS \"confirmed!\",\n                         f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour,\n                         f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,\n                         (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,\n                         COALESCE(f.status_expires_at <= now(), false) AS \"status_expired!\"",
+  "query": "SELECT p.id, p.username, p.username_confirmed_at IS NOT NULL AS \"confirmed!\",\n                      f.display_name, f.pronouns, f.title, f.timezone, f.picture_colour, f.avatar_asset_id,\n                      f.status_emoji, f.status_key_id, f.status_text_ct, f.status_text_nonce,\n                      (extract(epoch FROM f.status_expires_at) * 1000)::int8 AS status_expires_ms,\n                      COALESCE(f.status_expires_at <= now(), false) AS \"status_expired!\"\n               FROM identity.principals p JOIN identity.profiles f ON f.principal_id = p.id\n               WHERE p.id = ANY($1) AND p.status <> 'erased'",
   "describe": {
     "columns": [
       {
@@ -88,6 +88,17 @@
       },
       {
         "ordinal": 8,
+        "name": "avatar_asset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "avatar_asset_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "status_emoji",
         "type_info": "Text",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "status_key_id",
         "type_info": "Uuid",
         "origin": {
@@ -109,7 +120,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "status_text_ct",
         "type_info": "Bytea",
         "origin": {
@@ -120,7 +131,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "status_text_nonce",
         "type_info": "Bytea",
         "origin": {
@@ -131,13 +142,13 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "status_expires_ms",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "status_expired!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -145,12 +156,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Uuid",
-        "Bytea",
-        "Bytea",
-        "Int8"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -166,9 +172,10 @@
       true,
       true,
       true,
+      true,
       null,
       null
     ]
   },
-  "hash": "44a08bf5eadda1d14089d14c7b91527c0d0ad987f3882bbecfd6990f590d427b"
+  "hash": "582fd4ad7d2e9afe4b4d39780b8262ad8ad2a30c9e942236fcb2737d2eaf92ef"
 }

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT avatar_asset_id FROM identity.profiles WHERE principal_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "avatar_asset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "avatar_asset_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a7c278b6e9a4d30f2c89e65d0a36d4084d508846b0572f6f71475e2f1fbc40a7"
+}

@@ -216,7 +216,7 @@ sends = []
 queries = []
 endpoints = []
 status = "live"
-notes = "Initials of the workspace's name (live since 4.1); uploaded icons from 11.5."
+notes = "Initials of the workspace's name (live since 4.1); uploaded icons from 11.5 (server built: Workspace.icon_id, read with media.authorize_downloads by members)."
 
 [[item]]
 key = "Workspace rail › unread dot"
@@ -1098,7 +1098,7 @@ sends = ["identity.update_profile"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Display name (1-64, changes freely), @username read-only (fixed once chosen; owner decision 2026-12-04), pronouns, title, time zone (12 fixed), picture colour (upload 11.5). Server built 3.4: identity.update_profile, profile_updated to the person's other devices and watchers; the app maps its time zones to IANA names."
+notes = "Display name (1-64, changes freely), @username read-only (fixed once chosen; owner decision 2026-12-04), pronouns, title, time zone (12 fixed), picture colour (upload 11.5: see the extra 'Profile: upload a profile picture'). Server built 3.4: identity.update_profile, profile_updated to the person's other devices and watchers; the app maps its time zones to IANA names."
 
 [[item]]
 key = "Sessions and devices"
@@ -1935,3 +1935,23 @@ queries = []
 endpoints = ["media.upload"]
 status = "mock"
 notes = "Owner decision 2026-12-07: previews are made on the sender's device (an image thumbnail with the image crate, a video's poster frame through the OS media framework), with dimensions, duration and a BlurHash, and uploaded as a small file of their own (media.begin_preview, then the upload endpoint). The server checks the header only (PNG, JPEG or WebP, at most 256 KiB and 640 px, the original's shape) and never decodes the original. Not in the mock."
+
+[[extra]]
+key = "Profile: upload a profile picture"
+slice = "11.5"
+reads = ["Profile"]
+sends = ["media.begin_picture", "identity.update_profile"]
+queries = []
+endpoints = ["media.upload", "media.download"]
+status = "mock"
+notes = "Not in the mock (it shows the picture colour only). Server built 11.5: the app crops the picture square and scales it to at most 512 px (PNG, JPEG or WebP, at most 512 KB, no metadata), begins it (media.begin_picture, avatar), uploads it to the upload endpoint, then sets UpdateProfile.avatar_id (or clear_avatar). Profile.avatar_id everywhere a profile goes; read with media.authorize_downloads by whoever shares a workspace."
+
+[[extra]]
+key = "Workspace settings › Overview: upload an icon"
+slice = "11.5"
+reads = ["Workspace"]
+sends = ["media.begin_picture", "directory.update_workspace"]
+queries = []
+endpoints = ["media.upload", "media.download"]
+status = "mock"
+notes = "Not in the mock (Overview shows the icon colour only). Server built 11.5: as a profile picture, kind icon with the workspace's id (needs manage_workspace), then UpdateWorkspace.icon_id (or clear_icon); Workspace.icon_id to every member (workspace_updated); read by its members."

@@ -111,6 +111,9 @@ message Workspace {
   // Its admins turned link cards off (11.3): no page is fetched for its
   // messages' links.
   bool link_cards_off = 14;
+  // Its uploaded icon (11.5), a picture read like a file
+  // (media.authorize_downloads); empty: none (initials on its colour).
+  bytes icon_id = 15;
 }
 
 // The little of a channel the rail and the empty workspace need; the
@@ -149,6 +152,11 @@ message UpdateWorkspace {
   optional ChannelIds default_channel_ids = 7;
   // Link cards off, or back on (11.3). Absent: unchanged.
   optional bool link_cards_off = 8;
+  // A new icon (11.5): an icon picture of this workspace the caller
+  // uploaded (media.begin_picture). Empty: unchanged.
+  bytes icon_id = 9;
+  // Removes the icon (not with icon_id).
+  bool clear_icon = 10;
 }
 
 // A list of channels (a field that may be absent).

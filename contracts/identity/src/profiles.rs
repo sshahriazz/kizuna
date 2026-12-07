@@ -50,6 +50,9 @@ pub const BAD_TIMEZONE: &str = "Choose a time zone from the list.";
 pub const BAD_COLOUR: &str = "Choose a colour from the list.";
 /// Nothing to change.
 pub const NOTHING_TO_CHANGE: &str = "Nothing to change.";
+/// Not an avatar picture the caller uploaded (11.5), or set and cleared at
+/// once.
+pub const BAD_AVATAR: &str = "This picture can't be used. Upload it again.";
 
 /// A profile change as kept: each field `Some` is changed (`Some(None)`:
 /// removed), the rest kept.
@@ -60,6 +63,9 @@ pub struct ProfileChange {
     pub title: Option<Option<String>>,
     pub timezone: Option<Option<String>>,
     pub picture_colour: Option<Option<u32>>,
+    /// The profile picture (11.5): `Some(None)` removes it; the id (16
+    /// bytes) is checked by the server against its uploads.
+    pub avatar: Option<Option<[u8; 16]>>,
 }
 
 /// `asked` checked and trimmed.
@@ -95,7 +101,14 @@ pub fn checked(asked: &UpdateProfile) -> Result<ProfileChange, &'static str> {
         (None, true) => Some(None),
         (None, false) => None,
     };
+    let avatar = match (asked.avatar_id.as_slice(), asked.clear_avatar) {
+        ([], false) => None,
+        ([], true) => Some(None),
+        (id, false) => Some(Some(<[u8; 16]>::try_from(id).map_err(|_| BAD_AVATAR)?)),
+        (_, true) => return Err(BAD_AVATAR),
+    };
     let change = ProfileChange {
+        avatar,
         display_name,
         pronouns: optional(asked.pronouns.as_ref(), PRONOUNS_MAX, PRONOUNS_TOO_LONG)?,
         title: optional(asked.title.as_ref(), TITLE_MAX, TITLE_TOO_LONG)?,
@@ -155,11 +168,17 @@ mod tests {
                 title: Some(None),
                 timezone: Some(Some("Asia/Taipei".into())),
                 picture_colour: Some(Some(15)),
+                avatar: None,
             }
         );
         let cleared = checked(&asked(|a| a.clear_picture_colour = true)).unwrap();
         assert_eq!(cleared.picture_colour, Some(None));
         assert_eq!(cleared.display_name, None);
+        // A picture (11.5): an id of 16 bytes, or removed.
+        let pictured = checked(&asked(|a| a.avatar_id = vec![7; 16])).unwrap();
+        assert_eq!(pictured.avatar, Some(Some([7; 16])));
+        let unpictured = checked(&asked(|a| a.clear_avatar = true)).unwrap();
+        assert_eq!(unpictured.avatar, Some(None));
     }
 
     #[test]
@@ -179,6 +198,14 @@ mod tests {
         );
         assert_eq!(refused(|a| a.title = Some("x".repeat(65))), TITLE_TOO_LONG);
         assert_eq!(refused(|a| a.picture_colour = Some(16)), BAD_COLOUR);
+        assert_eq!(refused(|a| a.avatar_id = vec![1; 3]), BAD_AVATAR);
+        assert_eq!(
+            refused(|a| {
+                a.avatar_id = vec![1; 16];
+                a.clear_avatar = true;
+            }),
+            BAD_AVATAR
+        );
         assert_eq!(
             refused(|a| {
                 a.picture_colour = Some(1);

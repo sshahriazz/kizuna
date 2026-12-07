@@ -13,7 +13,7 @@ fn new(channel: Uuid, uploader: Uuid) -> New {
     New {
         id: Uuid::now_v7(),
         workspace: Some(Uuid::now_v7()),
-        channel,
+        channel: Some(channel),
         uploader,
         key_id: Uuid::now_v7(),
         filename_ct: b"sealed name".to_vec(),
@@ -22,6 +22,7 @@ fn new(channel: Uuid, uploader: Uuid) -> New {
         upload_token_sha256: vec![9; 32],
         upload_secs: 900,
         preview_of: None,
+        picture: None,
     }
 }
 

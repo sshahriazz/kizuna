@@ -95,6 +95,8 @@ pub struct Workspace {
     pub default_channel_ids: Vec<Uuid>,
     /// Its admins turned link cards off (11.3).
     pub link_cards_off: bool,
+    /// Its uploaded icon (11.5): a picture in media.
+    pub icon_id: Option<Uuid>,
 }
 
 /// The stored visibility, else where `kind` starts.
@@ -217,6 +219,7 @@ impl Directory {
                 icon_colour: None,
                 default_channel_ids: Vec::new(),
                 link_cards_off: false,
+                icon_id: None,
             },
             facts,
         ))
@@ -241,6 +244,7 @@ impl Directory {
                         AS "default_channel_ids!",
                       coalesce((w.settings ->> 'link_cards_off')::bool, false)
                         AS "link_cards_off!",
+                      w.icon_asset_id,
                       (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                       (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
                FROM directory.members m
@@ -271,6 +275,7 @@ impl Directory {
                     icon_colour: r.icon_colour,
                     default_channel_ids: r.default_channel_ids,
                     link_cards_off: r.link_cards_off,
+                    icon_id: r.icon_asset_id,
                 }
             })
             .collect())

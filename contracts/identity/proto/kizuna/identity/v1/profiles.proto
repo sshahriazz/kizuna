@@ -49,7 +49,9 @@ message Profile {
   optional uint32 picture_colour = 7;
   // Their custom status (slice 8.4); unset when none, or once it expired.
   CustomStatus status = 8;
-  // Later: avatar (11.5).
+  // Their profile picture (11.5), a picture read like a file
+  // (media.authorize_downloads); empty: none (initials on the colour).
+  bytes avatar_id = 9;
 }
 
 // A custom status: an emoji, a line of text, or both.
@@ -81,6 +83,11 @@ message UpdateProfile {
   optional uint32 picture_colour = 5;
   // Removes the chosen colour (the app picks one from the id again).
   bool clear_picture_colour = 6;
+  // A new profile picture (11.5): an avatar picture the caller uploaded
+  // (media.begin_picture). Empty: unchanged.
+  bytes avatar_id = 7;
+  // Removes the picture (not with avatar_id).
+  bool clear_avatar = 8;
 }
 
 // Sets your custom status, replacing the one you had; an empty emoji and

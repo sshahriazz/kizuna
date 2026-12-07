@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.attachments SET used_at = coalesce(used_at, now())\n             WHERE id = $1 AND uploader_id = $2 AND picture = $3 AND state = 'ready'\n               AND workspace_id IS NOT DISTINCT FROM $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44236141b0a33426bfbdf40e45ee76f7825a4d6449b49b421319c7e0f89f2263"
+}
