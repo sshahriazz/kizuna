@@ -40,15 +40,23 @@
 //!
 //! One node for now; across nodes each node delivers to its own
 //! connections (through NATS later).
+//!
+//! Every delivery reads first and pushes last, awaiting nothing once its
+//! first push is out. A command's own session sends its reply before the
+//! events the command caused only if those events are all queued when the
+//! command ends (`session.rs`); an await between two pushes lets the loop
+//! send the first ones ahead of the reply.
 
 use std::sync::Arc;
 
+#[path = "channels_changes.rs"]
+mod changes;
+
+pub use changes::{deliver_change, deliver_reaction};
+
 use super::presence::Presence;
 use super::registry::{At, Push, Sessions};
-use crate::workspaces::{
-    CardsChanged, MessageChange, MessageChanged, PinUpdate, Posted, ReactionChanged, ThreadBegun,
-    Workspaces,
-};
+use crate::workspaces::{CardsChanged, PinUpdate, Posted, ThreadBegun, Workspaces};
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
 /// Who delivers: the connections here, the workspaces, and presence (for
@@ -71,33 +79,63 @@ impl Here<'_> {
         self.sessions.push_to(person, uuid::Uuid::nil(), &push);
     }
 }
-
 /// Tells the connections here about a message just committed, and about
 /// its copy in the channel when a thread reply was also sent there (9.3).
 pub async fn deliver(here: Here<'_>, posted: &Posted) {
-    // A new forum post (9.5): the forum hears of it first.
-    if let Some(created) = &posted.created
-        && let Some(forum) = created
-            .post
-            .as_ref()
-            .and_then(|p| p.thread.as_ref())
-            .and_then(|t| uuid::Uuid::from_slice(&t.channel_id).ok())
-    {
-        let listeners = here
-            .workspaces
-            .listeners(posted.workspace, forum, &here.sessions.principals())
-            .await;
-        let push = Push::new(
-            kizuna_contract_conversation::forums::THREAD_CREATED,
-            created.encode_to_vec(),
-        );
-        here.sessions
-            .publish_to_subscribed(forum, &listeners, &push);
+    Delivery::read(here, posted).await.send(here);
+}
+
+/// A message's delivery with every read done ([`deliver`]): sending it
+/// awaits nothing (see the module docs, last point).
+struct Delivery<'p> {
+    /// A new forum post's forum (9.5) and who hears of it there.
+    forum: Option<(uuid::Uuid, Vec<uuid::Uuid>)>,
+    first: Plan<'p>,
+    also: Option<Plan<'p>>,
+}
+
+impl<'p> Delivery<'p> {
+    async fn read(here: Here<'_>, posted: &'p Posted) -> Self {
+        let forum = match forum_of(posted) {
+            Some(forum) => {
+                let listeners = here
+                    .workspaces
+                    .listeners(posted.workspace, forum, &here.sessions.principals())
+                    .await;
+                Some((forum, listeners))
+            }
+            None => None,
+        };
+        let first = Plan::read(here, posted).await;
+        let also = match &posted.also {
+            Some(also) => Some(Plan::read(here, also).await),
+            None => None,
+        };
+        Self { forum, first, also }
     }
-    deliver_one(here, posted).await;
-    if let Some(also) = &posted.also {
-        deliver_one(here, also).await;
+
+    fn send(self, here: Here<'_>) {
+        // A new forum post (9.5): the forum hears of it first.
+        if let (Some((forum, listeners)), Some(created)) = (&self.forum, &self.first.posted.created)
+        {
+            let push = Push::new(
+                kizuna_contract_conversation::forums::THREAD_CREATED,
+                created.encode_to_vec(),
+            );
+            here.sessions
+                .publish_to_subscribed(*forum, listeners, &push);
+        }
+        self.first.send(here);
+        if let Some(also) = self.also {
+            also.send(here);
+        }
     }
+}
+
+/// The forum a new forum post (9.5) was made in.
+fn forum_of(posted: &Posted) -> Option<uuid::Uuid> {
+    let thread = posted.created.as_ref()?.post.as_ref()?.thread.as_ref()?;
+    uuid::Uuid::from_slice(&thread.channel_id).ok()
 }
 
 /// Tells the channel's subscribers here that a message got a thread
@@ -120,122 +158,118 @@ pub async fn deliver_thread_started(here: Here<'_>, begun: &ThreadBegun) {
         .publish_to_subscribed(begun.channel, &listeners, &push);
 }
 
-async fn deliver_one(here: Here<'_>, posted: &Posted) {
-    let Here {
-        sessions,
-        workspaces,
-        ..
-    } = here;
-    let listeners = workspaces
-        .listeners(posted.workspace, posted.channel, &sessions.principals())
-        .await;
-    // Where it goes in the channel's order (`Event.scope`, `channel_seq`).
-    let at = Some(At {
-        workspace: posted.workspace,
-        channel: posted.channel,
-        seq: posted.message.seq,
-    });
-    let message = Push {
-        at,
-        kind: messaging::MESSAGE_POSTED,
-        payload: Arc::from(
-            messaging::MessagePosted {
-                message: Some(posted.message.clone()),
-                quoted: posted.quoted.clone(),
-            }
-            .encode_to_vec(),
-        ),
-    };
-    let head = Push {
-        at,
-        kind: messaging::CHANNEL_HEAD_ADVANCED,
-        payload: Arc::from(posted.head.encode_to_vec()),
-    };
-    match &posted.thread {
-        None => sessions.publish(posted.channel, &listeners, &message, &head),
-        // A thread reply (9.3): its message to the thread's subscribers,
-        // its head only to its followers (it never makes the channel
-        // unread), and the thread's new summary to the channel's
-        // subscribers (who may see the thread: the same people).
-        Some(summary) => {
-            sessions.publish_to_subscribed(posted.channel, &listeners, &message);
-            let followers = workspaces.followers_among(posted.channel, &listeners).await;
-            sessions.publish_head(&followers, &head);
-            if let Ok(parent) = uuid::Uuid::from_slice(&summary.channel_id) {
-                let updated = messaging::threads::ThreadUpdated {
-                    summary: Some(summary.clone()),
-                };
-                let push = Push::new(messaging::threads::THREAD_UPDATED, updated.encode_to_vec());
-                sessions.publish_to_subscribed(parent, &listeners, &push);
-            }
-        }
-    }
-    // Their mention counts (8.3), on every session, to those who can see
-    // it now.
-    for (person, state) in &posted.mentioned {
-        if listeners.contains(person) {
-            let push = Push::new(
-                kizuna_contract_readstate::READ_STATE_UPDATED,
-                kizuna_contract_readstate::ReadStates {
-                    states: vec![state.clone()],
-                }
-                .encode_to_vec(),
-            );
-            sessions.push_to(*person, uuid::Uuid::nil(), &push);
-        }
-    }
-    // Their inbox (13.1), on every session, to those who can see it now.
-    for (person, told) in &posted.told {
-        if listeners.contains(person) {
-            let push = Push::new(
-                kizuna_contract_readstate::NOTIFICATION_CREATED,
-                told.encode_to_vec(),
-            );
-            sessions.push_to(*person, uuid::Uuid::nil(), &push);
-        }
-    }
-    // OS notifications (13.2), decided per person; and every message for
-    // those here at level all (13.3).
-    for (person, alert) in &posted.alerts {
-        if listeners.contains(person) {
-            here.alert(*person, alert);
-        }
-    }
-    for (person, alert) in workspaces.everything_alerts(posted, &listeners).await {
-        here.alert(person, &alert);
-    }
+/// One message's delivery to its channel, read first ([`Delivery`]).
+struct Plan<'p> {
+    posted: &'p Posted,
+    /// Who here may see the channel now.
+    listeners: Vec<uuid::Uuid>,
+    /// A thread reply's (9.3): the thread's followers among them.
+    followers: Vec<uuid::Uuid>,
+    /// Those alerted of every message, at level all (13.3).
+    everything: Vec<(uuid::Uuid, kizuna_contract_readstate::Alert)>,
 }
 
-/// Tells the connections here about a reaction just added or removed
-/// (7.3): those subscribed to the channel whose person may see it now
-/// (the reactor's own included), in the channel's order. No head goes to
-/// the rest: a reaction is never unread.
-pub async fn deliver_reaction(here: Here<'_>, changed: &ReactionChanged) {
-    let Here {
-        sessions,
-        workspaces,
-        ..
-    } = here;
-    let listeners = workspaces
-        .listeners(changed.workspace, changed.channel, &sessions.principals())
-        .await;
-    let push = Push {
-        at: Some(At {
-            workspace: changed.workspace,
-            channel: changed.channel,
-            seq: changed.seq,
-        }),
-        kind: if changed.added {
-            messaging::reactions::REACTION_ADDED
+impl<'p> Plan<'p> {
+    async fn read(here: Here<'_>, posted: &'p Posted) -> Self {
+        let Here {
+            sessions,
+            workspaces,
+            ..
+        } = here;
+        let listeners = workspaces
+            .listeners(posted.workspace, posted.channel, &sessions.principals())
+            .await;
+        let followers = if posted.thread.is_some() {
+            workspaces.followers_among(posted.channel, &listeners).await
         } else {
-            messaging::reactions::REACTION_REMOVED
-        },
-        payload: Arc::from(changed.event.encode_to_vec()),
-    };
-    sessions.publish_to_subscribed(changed.channel, &listeners, &push);
-    // The author's inbox (13.1), if they are here and can see it now.
-    if listeners.contains(&changed.author) {
-        tell_author(here, changed).await;
+            Vec::new()
+        };
+        let everything = workspaces.everything_alerts(posted, &listeners).await;
+        Self {
+            posted,
+            listeners,
+            followers,
+            everything,
+        }
+    }
+
+    fn send(self, here: Here<'_>) {
+        let sessions = here.sessions;
+        // Where it goes in the channel's order (`Event.scope`, `channel_seq`).
+        let at = Some(At {
+            workspace: self.posted.workspace,
+            channel: self.posted.channel,
+            seq: self.posted.message.seq,
+        });
+        let message = Push {
+            at,
+            kind: messaging::MESSAGE_POSTED,
+            payload: Arc::from(
+                messaging::MessagePosted {
+                    message: Some(self.posted.message.clone()),
+                    quoted: self.posted.quoted.clone(),
+                }
+                .encode_to_vec(),
+            ),
+        };
+        let head = Push {
+            at,
+            kind: messaging::CHANNEL_HEAD_ADVANCED,
+            payload: Arc::from(self.posted.head.encode_to_vec()),
+        };
+        match &self.posted.thread {
+            None => sessions.publish(self.posted.channel, &self.listeners, &message, &head),
+            // A thread reply (9.3): its message to the thread's subscribers,
+            // its head only to its followers (it never makes the channel
+            // unread), and the thread's new summary to the channel's
+            // subscribers (who may see the thread: the same people).
+            Some(summary) => {
+                sessions.publish_to_subscribed(self.posted.channel, &self.listeners, &message);
+                sessions.publish_head(&self.followers, &head);
+                if let Ok(parent) = uuid::Uuid::from_slice(&summary.channel_id) {
+                    let updated = messaging::threads::ThreadUpdated {
+                        summary: Some(summary.clone()),
+                    };
+                    let push =
+                        Push::new(messaging::threads::THREAD_UPDATED, updated.encode_to_vec());
+                    sessions.publish_to_subscribed(parent, &self.listeners, &push);
+                }
+            }
+        }
+        // Their mention counts (8.3), on every session, to those who can see
+        // it now.
+        for (person, state) in &self.posted.mentioned {
+            if self.listeners.contains(person) {
+                let push = Push::new(
+                    kizuna_contract_readstate::READ_STATE_UPDATED,
+                    kizuna_contract_readstate::ReadStates {
+                        states: vec![state.clone()],
+                    }
+                    .encode_to_vec(),
+                );
+                sessions.push_to(*person, uuid::Uuid::nil(), &push);
+            }
+        }
+        // Their inbox (13.1), on every session, to those who can see it now.
+        for (person, told) in &self.posted.told {
+            if self.listeners.contains(person) {
+                let push = Push::new(
+                    kizuna_contract_readstate::NOTIFICATION_CREATED,
+                    told.encode_to_vec(),
+                );
+                sessions.push_to(*person, uuid::Uuid::nil(), &push);
+            }
+        }
+        // OS notifications (13.2), decided per person; and every message for
+        // those here at level all (13.3).
+        for (person, alert) in &self.posted.alerts {
+            if self.listeners.contains(person) {
+                here.alert(*person, alert);
+            }
+        }
+        for (person, alert) in &self.everything {
+            here.alert(*person, alert);
+        }
     }
 }
 
@@ -252,6 +286,10 @@ pub async fn deliver_pin(here: Here<'_>, update: &PinUpdate) {
     let listeners = workspaces
         .listeners(update.workspace, update.channel, &sessions.principals())
         .await;
+    let then = match &update.posted {
+        Some(posted) => Some(Delivery::read(here, posted).await),
+        None => None,
+    };
     let push = Push {
         at: Some(At {
             workspace: update.workspace,
@@ -266,8 +304,8 @@ pub async fn deliver_pin(here: Here<'_>, update: &PinUpdate) {
         payload: Arc::from(update.event.encode_to_vec()),
     };
     sessions.publish_to_subscribed(update.channel, &listeners, &push);
-    if let Some(posted) = &update.posted {
-        deliver(here, posted).await;
+    if let Some(then) = then {
+        then.send(here);
     }
 }
 
@@ -292,120 +330,4 @@ pub async fn deliver_link_cards(here: Here<'_>, changed: &CardsChanged) {
         payload: Arc::from(changed.event.encode_to_vec()),
     };
     sessions.publish_to_subscribed(changed.channel, &listeners, &push);
-}
-
-/// The message's author hears their inbox change: a new notification
-/// (its text opened), or one taken away (with the counts now).
-async fn tell_author(here: Here<'_>, changed: &ReactionChanged) {
-    use kizuna_contract_readstate as readstate;
-    let Here {
-        sessions,
-        workspaces,
-        ..
-    } = here;
-    let push = if let Some(told) = &changed.told {
-        match workspaces.inbox_item(told).await {
-            Ok(item) => {
-                if changed.alert {
-                    here.alert(changed.author, &crate::workspaces::alert_of(&item, 0));
-                }
-                Push::new(readstate::NOTIFICATION_CREATED, item.encode_to_vec())
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "a reaction's notification couldn't be opened: not told live");
-                return;
-            }
-        }
-    } else if let Some(id) = changed.untold {
-        let unread = match workspaces.inbox_counts(changed.author).await {
-            Ok(counts) => Some(counts),
-            Err(e) => {
-                tracing::warn!(error = %e, "inbox counts not readable: told without them");
-                None
-            }
-        };
-        let updated = readstate::NotificationsUpdated {
-            removed_ids: vec![id.as_bytes().to_vec()],
-            unread,
-            ..readstate::NotificationsUpdated::default()
-        };
-        Push::new(readstate::NOTIFICATION_UPDATED, updated.encode_to_vec())
-    } else {
-        return;
-    };
-    sessions.push_to(changed.author, uuid::Uuid::nil(), &push);
-}
-
-/// Tells the connections here about an edit or a delete just committed
-/// (7.1): those subscribed to the channel whose person may see it now,
-/// in the channel's order; a delete's inbox and count changes to those
-/// people, on every session.
-pub async fn deliver_change(here: Here<'_>, changed: &MessageChanged) {
-    use kizuna_contract_readstate as readstate;
-    let Here {
-        sessions,
-        workspaces,
-        ..
-    } = here;
-    let listeners = workspaces
-        .listeners(changed.workspace, changed.channel, &sessions.principals())
-        .await;
-    let (kind, payload) = match &changed.change {
-        MessageChange::Edited(event) => (messaging::edits::MESSAGE_EDITED, event.encode_to_vec()),
-        MessageChange::Deleted { event, .. } => {
-            (messaging::edits::MESSAGE_DELETED, event.encode_to_vec())
-        }
-    };
-    let push = Push {
-        at: Some(At {
-            workspace: changed.workspace,
-            channel: changed.channel,
-            seq: changed.seq,
-        }),
-        kind,
-        payload: Arc::from(payload),
-    };
-    sessions.publish_to_subscribed(changed.channel, &listeners, &push);
-    let MessageChange::Deleted {
-        untold, uncounted, ..
-    } = &changed.change
-    else {
-        return;
-    };
-    for (person, state) in uncounted {
-        if listeners.contains(person) {
-            let push = Push::new(
-                readstate::READ_STATE_UPDATED,
-                readstate::ReadStates {
-                    states: vec![state.clone()],
-                }
-                .encode_to_vec(),
-            );
-            sessions.push_to(*person, uuid::Uuid::nil(), &push);
-        }
-    }
-    let mut people: Vec<uuid::Uuid> = untold.iter().map(|(p, _)| *p).collect();
-    people.sort_unstable();
-    people.dedup();
-    for person in people.into_iter().filter(|p| listeners.contains(p)) {
-        let removed_ids = untold
-            .iter()
-            .filter(|(p, _)| *p == person)
-            .map(|(_, id)| id.as_bytes().to_vec())
-            .collect();
-        let unread = match workspaces.inbox_counts(person).await {
-            Ok(counts) => Some(counts),
-            Err(e) => {
-                tracing::warn!(error = %e, "inbox counts not readable: told without them");
-                None
-            }
-        };
-        let updated = readstate::NotificationsUpdated {
-            removed_ids,
-            unread,
-            ..readstate::NotificationsUpdated::default()
-        };
-        let push = Push::new(readstate::NOTIFICATION_UPDATED, updated.encode_to_vec());
-        sessions.push_to(person, uuid::Uuid::nil(), &push);
-    }
 }
