@@ -297,7 +297,7 @@ context = "access"
 store = "AccessStore"
 slice = "10.3"
 fields = ["workspace_id", "channel_id", "permissions"]
-notes = "The session's own permissions per channel, as SpiceDB answers them. The client never computes them from roles, grants and channel access."
+notes = "The session's own permissions per channel, as SpiceDB answers them. The client never computes them from roles, grants and channel access. Built 10.3 (docs/02 §9.37; contracts/access permissions.proto): EffectivePermissions {workspace_id, owner, my_position, capabilities, denied, channels: [{channel_id, allowed, denied}]}; each Denied {name, because: not_granted | timed_out | muted, until_ms}; computed on read from the decision cache (not stored)."
 
 [[entity]]
 name = "Category"
@@ -562,7 +562,7 @@ name = "allowed_actions"
 store = "AccessStore"
 inputs = ["EffectivePermissions"]
 slice = "10.3"
-definition = "whether the session may do an action in a channel or workspace (send, react, pin, delete others' messages, invite, manage channels, roles, …): the permission bit in EffectivePermissions, and why not when it can't (the tooltip)"
+definition = "whether the session may do an action in a channel or workspace (send, react, pin, delete others' messages, invite, manage channels, roles, …): the permission bit in EffectivePermissions, and why not when it can't (the tooltip: its Denied.because, worded by contracts/access permissions::explain, with until_ms for a timeout or a mute)"
 
 [[derived]]
 name = "invite_link"
@@ -883,7 +883,7 @@ slice = "4.5"
 changes = ["Member"]
 emits = ["directory.member_left"]
 idempotent = true
-notes = "Optional reason. member_left reaches the kicked person's sessions, which drop the workspace live; from 10.3 an access.permissions_changed follows. Built 4.5: KickMember {workspace_id, principal_id, reason (at most 512)} → MemberLeft. Needs kick_members and a most senior role above the other's (the owner may kick anyone); nobody kicks the owner (OWNER_NOT_KICKED) or themselves (KICK_YOURSELF). Same transaction as leaving, membership 'kicked'. Recorded in the workspace's audit log with 10.5."
+notes = "Optional reason. member_left reaches the kicked person's sessions, which drop the workspace live; from 10.3 an access.permissions_changed follows (built 10.3). Built 4.5: KickMember {workspace_id, principal_id, reason (at most 512)} → MemberLeft. Needs kick_members and a most senior role above the other's (the owner may kick anyone); nobody kicks the owner (OWNER_NOT_KICKED) or themselves (KICK_YOURSELF). Same transaction as leaving, membership 'kicked'. Recorded in the workspace's audit log with 10.5."
 
 [[command]]
 name = "access.update_role"
@@ -1664,7 +1664,7 @@ name = "access.permissions_changed"
 context = "access"
 slice = "10.3"
 updates = "EffectivePermissions"
-notes = "Pushed to the affected principal's sessions after role, grant, channel access, kick, ban, timeout and mute changes."
+notes = "Pushed to the affected principal's sessions after role, grant, channel access, kick, ban, timeout and mute changes. Built 10.3: PermissionsChanged {workspace_id} (a hint: fetch again), after a role given or taken, a grant set or removed, a role deleted or reordered, channel access, a mute and a kick; a role's change reaches everyone in the workspace, a person's that person; sent once the relay has written the change to SpiceDB (at most 2 s later), off the command's path. Bans and timeouts join with 10.4."
 
 [[event]]
 name = "conversation.category_created"
@@ -2201,6 +2201,7 @@ context = "access"
 slice = "10.3"
 returns = ["EffectivePermissions"]
 paging = "per workspace (its channels)"
+notes = "Built 10.3: FetchEffectivePermissions {workspace_id} → EffectivePermissions; a member (NOT_A_MEMBER otherwise); one decision for the workspace and one per channel from the decision cache, the caller's position, and their timeout and mutes in force (two indexed reads)."
 
 [[query]]
 name = "access.fetch_channel_access"

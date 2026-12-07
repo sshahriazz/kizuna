@@ -14,6 +14,9 @@
 //!   a cached decision whose epochs haven't moved is still right as of
 //!   then, so while Watch keeps up decisions are kept without asking again
 //!   ([`crate::Authorizer`]);
+//! - the **last change committed and applied** per aggregate (here), so
+//!   a hint that permissions changed can wait for SpiceDB to have it
+//!   ([`crate::Access::settled`]);
 //! - **when relationships end**: SpiceDB stops counting a relationship at
 //!   its end without any Watch event, so each end moves its aggregate's
 //!   epoch here, [`END_MARGIN`] after it and once more [`SETTLE`] after it
@@ -75,6 +78,10 @@ struct Inner {
     newest: Option<String>,
     /// When Watch last reached a checkpoint (every change up to then seen).
     caught_up: Option<Instant>,
+    /// The last change committed here, and the last the relay applied, per
+    /// aggregate.
+    committed: HashMap<Uuid, i64>,
+    applied: HashMap<Uuid, i64>,
     /// When (ms since the epoch) the decisions of an aggregate are dropped
     /// because a relationship there ends; `None`: everywhere.
     ends: HashMap<Option<Uuid>, BTreeSet<i64>>,
@@ -108,6 +115,8 @@ pub struct Live {
     seeded: AtomicBool,
     /// Wakes the relay after a commit.
     pub(crate) wake: Notify,
+    /// Wakes those waiting for the relay after it applies a change.
+    pub(crate) settled: Notify,
 }
 
 impl Live {
@@ -124,6 +133,10 @@ impl Live {
                 list.extend(pending.revokes.iter().map(|r| (pending.seq, *r)));
             }
             *s.epochs.entry(pending.aggregate).or_default() += 1;
+            if pending.seq > 0 {
+                let last = s.committed.entry(pending.aggregate).or_default();
+                *last = (*last).max(pending.seq);
+            }
         }
         self.wake.notify_one();
     }
@@ -159,6 +172,20 @@ impl Live {
             s.tokens.insert(aggregate, token);
         }
         *s.epochs.entry(aggregate).or_default() += 1;
+        let last = s.applied.entry(aggregate).or_default();
+        *last = (*last).max(seq);
+        drop(s);
+        self.settled.notify_waiters();
+    }
+
+    /// The last change to `aggregate` committed here.
+    pub(crate) fn last_committed(&self, aggregate: Uuid) -> i64 {
+        self.lock().committed.get(&aggregate).copied().unwrap_or(0)
+    }
+
+    /// Whether the relay has applied `aggregate`'s changes up to `seq`.
+    pub(crate) fn applied_up_to(&self, aggregate: Uuid, seq: i64) -> bool {
+        self.lock().applied.get(&aggregate).copied().unwrap_or(0) >= seq
     }
 
     /// Something in `aggregate` changed in SpiceDB, as of `token` (Watch).
@@ -289,6 +316,33 @@ mod tests {
         let margin = i64::try_from(END_MARGIN.as_millis()).unwrap();
         live.ends_at(None, now_ms() - margin - 10);
         assert_ne!(live.epochs(ws), before);
+    }
+
+    #[test]
+    fn settling_follows_the_last_change_committed() {
+        let live = Live::default();
+        let ws = Uuid::now_v7();
+        assert!(
+            live.applied_up_to(ws, live.last_committed(ws)),
+            "nothing yet"
+        );
+        live.committed(&Pending {
+            aggregate: ws,
+            seq: 3,
+            revokes: Vec::new(),
+        });
+        assert_eq!(live.last_committed(ws), 3);
+        live.applied(ws, 2, None);
+        assert!(!live.applied_up_to(ws, 3));
+        live.applied(ws, 3, None);
+        assert!(live.applied_up_to(ws, 3));
+        // No changes (seq 0) leave it as it was.
+        live.committed(&Pending {
+            aggregate: ws,
+            seq: 0,
+            revokes: Vec::new(),
+        });
+        assert_eq!(live.last_committed(ws), 3);
     }
 
     #[test]

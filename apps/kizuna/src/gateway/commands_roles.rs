@@ -1,7 +1,8 @@
 //! Settings → Roles (slice 10.1): the role editor, the order, who can do
 //! what and the roles a member holds. Everyone in the workspace hears each
-//! change (not the session that made it: it has the reply). Split from
-//! [`super`] to keep it small.
+//! change (not the session that made it: it has the reply); those whose
+//! permissions it may have changed hear `access.permissions_changed` (10.3).
+//! Split from [`super`] to keep it small.
 
 use kizuna_contract_access::{self as access, Message, roles};
 use kizuna_contract_envelope::{Command, v1::reply};
@@ -25,6 +26,7 @@ pub(super) fn told<T: Message>(
                     .sessions
                     .push_to_each(&done.audience, caller.session, &push);
             }
+            super::permissions::permissions_changed(commands, done.affected);
             ok(type_url, done.value.encode_to_vec())
         }
         Err(err) => refused(&err),

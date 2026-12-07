@@ -788,7 +788,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Mock: #deploys 'Only the release pipeline posts in #deploys.' (an announcement channel, 10.4)."
+notes = "Mock: #deploys 'Only the release pipeline posts in #deploys.' (an announcement channel, 10.4). Server built 10.3: access.fetch_effective_permissions gives each channel's allowed permissions and denied ones with why (not_granted, timed_out, muted) and until_ms; the composer is disabled when post is denied, with permissions::explain(because) as its text."
 
 [[item]]
 key = "Composer › offline queued state"
@@ -1854,7 +1854,7 @@ sends = []
 queries = ["access.fetch_effective_permissions"]
 endpoints = []
 status = "mock"
-notes = "Composer, message menu (Edit / Delete only your own today), workspace menu, invite and create-channel denied states, every admin page's denied text. Several denied texts name permissions not in the mock's 12 (Manage workspace, Manage agents, compliance admins)."
+notes = "Composer, message menu (Edit / Delete only your own today), workspace menu, invite and create-channel denied states, every admin page's denied text. Several denied texts name permissions not in the mock's 12 (Manage workspace, Manage agents, compliance admins). Server built 10.3: access.fetch_effective_permissions {workspace_id} → EffectivePermissions (owner, my_position, capabilities and denied capabilities, each visible channel's allowed and denied permissions, each denial with because and until_ms); access.permissions_changed {workspace_id} to whoever a role, grant, channel access, mute or kick change touched, once SpiceDB has it: fetch again. Words for why: contracts/access permissions::explain."
 
 [[extra]]
 key = "Deep links: open a conversation at a message (inbox, OS notification, search, reply quote, pins)"

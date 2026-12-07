@@ -46,6 +46,8 @@ mod joining;
 mod overview;
 #[path = "commands_people.rs"]
 mod people;
+#[path = "commands_permissions.rs"]
+mod permissions;
 #[path = "commands_prefs.rs"]
 mod prefs;
 #[path = "commands_presence.rs"]
@@ -147,6 +149,9 @@ fn handler_name(command_type: &str) -> &'static str {
             "ws.access.fetch_channel_access"
         }
         kizuna_contract_access::channel_access::MUTE_MEMBER => "ws.access.mute_member",
+        kizuna_contract_access::permissions::FETCH_EFFECTIVE_PERMISSIONS => {
+            "ws.access.fetch_effective_permissions"
+        }
         kizuna_contract_access::channel_access::UNMUTE_MEMBER => "ws.access.unmute_member",
         kizuna_contract_access::roles::CREATE_ROLE => "ws.access.create_role",
         kizuna_contract_access::roles::UPDATE_ROLE => "ws.access.update_role",
@@ -255,6 +260,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         kizuna_contract_access::channel_access::UNMUTE_MEMBER => {
             channel_access::unmute_member(command, commands).await
+        }
+        kizuna_contract_access::permissions::FETCH_EFFECTIVE_PERMISSIONS => {
+            permissions::fetch_effective_permissions(command, commands).await
         }
         kizuna_contract_access::roles::CREATE_ROLE => roles::create_role(command, commands).await,
         kizuna_contract_access::roles::UPDATE_ROLE => roles::update_role(command, commands).await,

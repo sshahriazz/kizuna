@@ -25,7 +25,7 @@ use kizuna_contract_conversation::{self as conv, ChannelList};
 use kizuna_module_access::{Level, Store, Who, outbox};
 use uuid::Uuid;
 
-use super::{Error, MALFORMED, Workspaces, channel_list, unavailable};
+use super::{Affected, Error, MALFORMED, Workspaces, channel_list, unavailable};
 
 /// What a change to a channel's access did, and who to tell.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +39,9 @@ pub struct AccessChange {
     /// They weren't in a private channel by name before: the channel as
     /// they will see it (sent as `conversation.channel_created`).
     pub appeared: Option<conv::Channel>,
+    /// Whose permissions it changed (10.3): the person, or for a role
+    /// everyone in the workspace.
+    pub affected: Option<Affected>,
 }
 
 fn level(asked: i32) -> Level {
@@ -124,6 +127,20 @@ impl Workspaces {
         }
     }
 
+    /// Whose permissions a change of `who`'s access changed, if it did.
+    async fn affected_by(
+        &self,
+        workspace: Uuid,
+        who: Who,
+        changed: bool,
+    ) -> Result<Option<Affected>, Error> {
+        Ok(match (changed, who) {
+            (false, _) => None,
+            (true, Who::Person(p)) => Some(Affected::one(workspace, p)),
+            (true, Who::Role(_)) => Some(self.everyone_in(workspace).await?),
+        })
+    }
+
     /// How many people `channel` of `workspace` has by its access list,
     /// and whether it is private.
     async fn people_in(&self, workspace: Uuid, channel: Uuid) -> Result<(u32, bool), Error> {
@@ -205,6 +222,7 @@ impl Workspaces {
             person,
             changed,
             appeared,
+            affected: self.affected_by(w.id, who, changed).await?,
         })
     }
 
@@ -254,6 +272,7 @@ impl Workspaces {
             },
             changed,
             appeared: None,
+            affected: self.affected_by(w.id, who, changed).await?,
         })
     }
 

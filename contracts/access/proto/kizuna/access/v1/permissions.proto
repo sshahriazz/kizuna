@@ -1,0 +1,76 @@
+// Effective permissions (slice 10.3; docs/03 §5.3): what the session's
+// person may do in one workspace and each channel of it they can see, as
+// SpiceDB (through the server's decision cache) answers it, and why not
+// where they can't. The apps hide or disable controls from it and say why
+// in a tooltip; they never work permissions out from roles, grants and
+// channel access themselves.
+//
+// | Command.type                       | Payload                   | Reply ok             | Needs      |
+// |------------------------------------|---------------------------|----------------------|------------|
+// | access.fetch_effective_permissions | FetchEffectivePermissions | EffectivePermissions | a member   |
+//
+// | Event.type                 | Payload            | Sent to                                     |
+// |----------------------------|--------------------|---------------------------------------------|
+// | access.permissions_changed | PermissionsChanged | each person whose permissions may have      |
+// |                            |                    | changed, all their sessions, once SpiceDB   |
+// |                            |                    | has the change (or after 2 s at most)       |
+//
+// permissions_changed is a hint: the apps fetch again. It follows a role
+// given or taken, a grant, a role's deletion or new order, a channel's
+// access, a mute and a kick; for a role, everyone in the workspace hears
+// it. Ids are UUIDs as 16 bytes; times Unix ms.
+syntax = "proto3";
+
+package kizuna.access.v1;
+
+message FetchEffectivePermissions {
+  bytes workspace_id = 1;
+}
+
+// Why something isn't allowed.
+enum Because {
+  BECAUSE_UNSPECIFIED = 0;
+  // Their roles and the channel's access don't give it.
+  BECAUSE_NOT_GRANTED = 1;
+  // Timed out in the workspace until `until_ms` (10.4).
+  BECAUSE_TIMED_OUT = 2;
+  // Muted in the channel until `until_ms`.
+  BECAUSE_MUTED = 3;
+}
+
+// One capability or permission they don't have, and why.
+message Denied {
+  // The capability (`kick_members`, …) or permission (`post`, …) name.
+  string name = 1;
+  Because because = 2;
+  // When it ends, for a timeout or a mute; 0 otherwise.
+  int64 until_ms = 3;
+}
+
+// What they may do in one channel they can see.
+message ChannelPermissions {
+  bytes channel_id = 1;
+  // Permission names: view, post, react, pin, manage_messages,
+  // mention_everyone, mute, manage.
+  repeated string allowed = 2;
+  repeated Denied denied = 3;
+}
+
+message EffectivePermissions {
+  bytes workspace_id = 1;
+  // The owner, a person above every role: everything.
+  bool owner = 2;
+  // Their most senior role's position (the owner: 2147483647). They act
+  // only on roles and people below it.
+  int32 my_position = 3;
+  // Capability names they have in the workspace.
+  repeated string capabilities = 4;
+  repeated Denied denied = 5;
+  // Every channel of the workspace they can see, in its order.
+  repeated ChannelPermissions channels = 6;
+}
+
+// The apps fetch their permissions in the workspace again.
+message PermissionsChanged {
+  bytes workspace_id = 1;
+}

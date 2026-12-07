@@ -104,7 +104,16 @@ pub(super) async fn kick_member(command: &Command, commands: &Commands) -> reply
     };
     match commands.workspaces.kick(caller.principal, &asked).await {
         Ok(done) => match uuid::Uuid::from_slice(&done.left.principal_id) {
-            Ok(kicked) => told(commands, kicked, uuid::Uuid::nil(), done),
+            Ok(kicked) => {
+                if let (true, Ok(ws)) = (
+                    done.changed,
+                    uuid::Uuid::from_slice(&done.left.workspace_id),
+                ) {
+                    let affected = workspaces::Affected::one(ws, kicked);
+                    super::permissions::permissions_changed(commands, Some(affected));
+                }
+                told(commands, kicked, uuid::Uuid::nil(), done)
+            }
             Err(_) => invalid(workspaces::MALFORMED),
         },
         Err(err) => refused(&err),

@@ -19,10 +19,10 @@
 
 use kizuna_contract_access::{self as contract, Message as _, roles};
 use kizuna_contract_authz::Capability;
-use kizuna_module_access::{Question, RoleEdit, RoleRow};
+use kizuna_module_access::{Question, RoleEdit, RoleRow, Who};
 use uuid::Uuid;
 
-use super::{Error, MALFORMED, Workspaces, unavailable};
+use super::{Affected, Error, MALFORMED, Workspaces, unavailable};
 
 /// A change everyone in the workspace hears: the reply's value, and the
 /// events (type, payload) for each of `audience`.
@@ -31,6 +31,34 @@ pub struct Announced<T> {
     pub value: T,
     pub audience: Vec<Uuid>,
     pub events: Vec<(&'static str, Vec<u8>)>,
+    /// Whose permissions it may have changed (10.3).
+    pub affected: Option<Affected>,
+}
+
+impl<T> Announced<T> {
+    /// It may have changed anyone's permissions there (a role's grants,
+    /// deletion or place), when it changed anything.
+    pub(super) fn affecting_everyone(mut self, workspace: Uuid) -> Self {
+        if !self.events.is_empty() {
+            self.affected = Some(Affected {
+                workspace,
+                people: self.audience.clone(),
+            });
+        }
+        self
+    }
+
+    /// It may have changed `who`'s: a role's, everyone's; a person's, theirs.
+    pub(super) fn affecting(self, workspace: Uuid, who: Who) -> Self {
+        match who {
+            Who::Role(_) => self.affecting_everyone(workspace),
+            Who::Person(person) if !self.events.is_empty() => Self {
+                affected: Some(Affected::one(workspace, person)),
+                ..self
+            },
+            Who::Person(_) => self,
+        }
+    }
 }
 
 /// Where the caller stands for the role editor.
@@ -176,6 +204,7 @@ impl Workspaces {
             value,
             audience,
             events,
+            affected: None,
         })
     }
 
@@ -361,7 +390,10 @@ impl Workspaces {
             tracing::info!(%workspace, by = %principal, moved = events.len(), "roles reordered");
         }
         let all = self.roles_of_workspace(standing).await?;
-        self.announce(workspace, all, events).await
+        Ok(self
+            .announce(workspace, all, events)
+            .await?
+            .affecting_everyone(workspace))
     }
 
     /// Deletes a role with who holds it, its grants and its channel access.
@@ -385,8 +417,10 @@ impl Workspaces {
             role_id: role.id.as_bytes().to_vec(),
         };
         let event = gone.encode_to_vec();
-        self.announce(standing.workspace, gone, vec![(roles::ROLE_DELETED, event)])
-            .await
+        Ok(self
+            .announce(standing.workspace, gone, vec![(roles::ROLE_DELETED, event)])
+            .await?
+            .affecting_everyone(standing.workspace))
     }
 
     /// Every role of the workspace with its count, every grant in force and

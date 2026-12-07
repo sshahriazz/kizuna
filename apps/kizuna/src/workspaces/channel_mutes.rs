@@ -17,7 +17,7 @@ use kizuna_contract_authz::ChannelPermission;
 use kizuna_module_access::MuteRow;
 use uuid::Uuid;
 
-use super::{Error, MALFORMED, Workspaces, unavailable};
+use super::{Affected, Error, MALFORMED, Workspaces, unavailable};
 
 /// A mute set or ended, and who to tell.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,6 +26,8 @@ pub struct MuteChange {
     /// The person muted or unmuted.
     pub person: Uuid,
     pub changed: bool,
+    /// The person, when it changed anything (10.3).
+    pub affected: Option<Affected>,
 }
 
 pub(super) fn to_contract_mute(workspace: Uuid, channel: Uuid, m: MuteRow) -> editor::ChannelMute {
@@ -121,6 +123,7 @@ impl Workspaces {
             ),
             person,
             changed: true,
+            affected: Some(Affected::one(ws, person)),
         })
     }
 
@@ -155,6 +158,7 @@ impl Workspaces {
             },
             person,
             changed,
+            affected: changed.then(|| Affected::one(ws, person)),
         })
     }
 }

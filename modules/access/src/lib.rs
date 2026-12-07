@@ -275,6 +275,25 @@ impl Access {
         self.live.committed(pending);
     }
 
+    /// Waits (at most `within`) until the relay has written every change
+    /// to `aggregate` committed here so far to SpiceDB, so what is checked
+    /// next has them. Whether it has.
+    pub async fn settled(&self, aggregate: Uuid, within: std::time::Duration) -> bool {
+        let target = self.live.last_committed(aggregate);
+        let deadline = tokio::time::Instant::now() + within;
+        loop {
+            let applied = self.live.settled.notified();
+            tokio::pin!(applied);
+            applied.as_mut().enable();
+            if self.live.applied_up_to(aggregate, target) {
+                return true;
+            }
+            if tokio::time::timeout_at(deadline, applied).await.is_err() {
+                return self.live.applied_up_to(aggregate, target);
+            }
+        }
+    }
+
     /// A relay, for the supervisor (`authz.relay`).
     #[must_use]
     pub fn relay(&self) -> Relay {

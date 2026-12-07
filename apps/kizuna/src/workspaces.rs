@@ -74,6 +74,7 @@ mod once;
 mod opening;
 mod overview;
 mod people;
+mod permissions;
 mod profiles;
 mod rail;
 mod reactions;
@@ -102,6 +103,7 @@ pub use leave::Departed;
 pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};
 pub use overview::Updated;
+pub use permissions::Affected;
 pub use reactions::ReactionChanged;
 pub use roles::Announced;
 pub use send::{Posted, Sent};
@@ -247,6 +249,13 @@ impl Workspaces {
     #[must_use]
     pub fn with_files(self, files: Option<Files>) -> Self {
         Self { files, ..self }
+    }
+
+    /// The access module (the gateway waits on it before telling people
+    /// their permissions changed, 10.3).
+    #[must_use]
+    pub fn access(&self) -> &Access {
+        &self.access
     }
 
     /// The reconcile's view of directory and conversation.

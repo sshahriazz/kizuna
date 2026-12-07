@@ -20,6 +20,7 @@ mod leave;
 mod mentions;
 mod messages;
 mod overview;
+mod permissions;
 mod preferences;
 mod presence;
 mod profiles;

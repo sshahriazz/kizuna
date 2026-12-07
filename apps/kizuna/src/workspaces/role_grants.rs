@@ -161,8 +161,10 @@ impl Workspaces {
             },
         );
         let event = value.encode_to_vec();
-        self.announce(workspace, value, vec![(roles::GRANT_SET, event)])
-            .await
+        Ok(self
+            .announce(workspace, value, vec![(roles::GRANT_SET, event)])
+            .await?
+            .affecting(workspace, who))
     }
 
     /// The role or person no longer may (directly). Not granted: nothing
@@ -204,7 +206,10 @@ impl Workspaces {
         } else {
             Vec::new()
         };
-        self.announce(workspace, value, events).await
+        Ok(self
+            .announce(workspace, value, events)
+            .await?
+            .affecting(workspace, who))
     }
 
     /// The asked member holds exactly the asked roles (besides the base
@@ -289,6 +294,9 @@ impl Workspaces {
             tracing::info!(%workspace, member = %person, by = %principal, "member roles set");
             vec![(kind, value.encode_to_vec())]
         });
-        self.announce(workspace, value, events).await
+        Ok(self
+            .announce(workspace, value, events)
+            .await?
+            .affecting(workspace, Who::Person(person)))
     }
 }

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT max((extract(epoch FROM upper(during)) * 1000)::int8) AS until_ms\n               FROM access.timeouts\n               WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "until_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f4510eb059e9dab820035ba5aa7ba5a2770e0e3bb6c7ea721a631920f04aaf98"
+}

@@ -4,9 +4,10 @@
 //! - A person whose access changed hears it on all their sessions:
 //!   someone new to a private channel `conversation.channel_created`,
 //!   someone in it already their new level, someone taken out so. A role's
-//!   change goes to the caller's other sessions (its holders learn through
-//!   `access.permissions_changed`, 10.3).
+//!   change goes to the caller's other sessions.
 //! - A mute or unmute reaches the person and the caller's other sessions.
+//! - Whoever's permissions changed (the person; for a role, everyone in the
+//!   workspace) hears `access.permissions_changed` (10.3).
 
 use kizuna_contract_access::{self as access, channel_access as editor};
 use kizuna_contract_conversation::{self as conv, Message as _};
@@ -47,6 +48,7 @@ fn told_access(
                     ),
                 }
             }
+            super::permissions::permissions_changed(commands, access.affected);
             ok(access::CHANNEL_ACCESS_CHANGED_TYPE, payload)
         }
         Err(err) => refused(&err),
@@ -71,6 +73,7 @@ fn told_mute(
                     .sessions
                     .push_to(caller.principal, caller.session, &push);
             }
+            super::permissions::permissions_changed(commands, mute.affected);
             ok(editor::CHANNEL_MUTE_TYPE, payload)
         }
         Err(err) => refused(&err),

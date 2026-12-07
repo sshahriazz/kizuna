@@ -2,7 +2,8 @@
 //! protobuf payloads of the access commands on the WebSocket gateway, from
 //! `proto/kizuna/access/v1/roles.proto`, `role_editor.proto` (10.1,
 //! [`roles`]) and `channel_access.proto` (5.2; the editor and mutes 10.2,
-//! [`channel_access`]; the op tables are there).
+//! [`channel_access`]) and `permissions.proto` (10.3, effective
+//! permissions, [`permissions`]); the op tables are there.
 //! First used by the `@` picker (slice 7.4); Settings → Roles extends it
 //! (10.1).
 
@@ -20,6 +21,7 @@ pub use prost::Message;
 pub use roles::WorkspaceGrant;
 
 pub mod channel_access;
+pub mod permissions;
 pub mod roles;
 
 /// `Command.type`: [`FetchRoles`] → [`Roles`] (an active member; with

@@ -4,6 +4,8 @@
 //! and the mutes in force. Each change is relationships for the caller's
 //! [`crate::outbox::record`], in the caller's transaction.
 
+use std::collections::HashMap;
+
 use kizuna_contract_authz::{Rule, tuple};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -248,5 +250,43 @@ impl Store {
         )
         .fetch_all(&self.pool)
         .await?)
+    }
+
+    /// What takes things away from `principal` in `workspace` now: their
+    /// timeout's end, and each channel they are muted in with its end
+    /// (effective permissions, 10.3: why something isn't allowed).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn sanctions(
+        &self,
+        workspace: Uuid,
+        principal: Uuid,
+    ) -> Result<(Option<i64>, HashMap<Uuid, i64>), Error> {
+        let timed_out = sqlx::query_scalar!(
+            r#"SELECT max((extract(epoch FROM upper(during)) * 1000)::int8) AS until_ms
+               FROM access.timeouts
+               WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()"#,
+            workspace,
+            principal
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        let mutes = sqlx::query!(
+            r#"SELECT channel_id, (extract(epoch FROM upper(during)) * 1000)::int8 AS "until_ms!"
+               FROM access.channel_mutes
+               WHERE workspace_id = $1 AND principal_id = $2 AND during @> now()"#,
+            workspace,
+            principal
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok((
+            timed_out,
+            mutes
+                .into_iter()
+                .map(|m| (m.channel_id, m.until_ms))
+                .collect(),
+        ))
     }
 }
