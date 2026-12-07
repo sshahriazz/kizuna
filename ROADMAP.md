@@ -229,7 +229,7 @@ Columns: **UI** = what you see · **Server** = what is built · **Test / Done wh
 
 | Status | ID | Slice | UI | Server | Test / Done when |
 |---|---|---|---|---|---|
-| ⬜ To do | 14.1 | My data export | Privacy → "Export my data" with progress, download link | DSR export job → encrypted ZIP in object storage, expiring link | Export contains every table in the Database doc §12 DSR map |
+| 🚧 In progress | 14.1 | My data export | Privacy → "Export my data" with progress, download link | DSR export job → encrypted ZIP in object storage, expiring link | Export contains every table in the Database doc §12 DSR map. **Server built 2026-12-08** (docs/02 §9.52): one at a time, a durable job, sealed with the person's key, downloadable by them for 7 days, swept after; a test holds it to the DSR map. **Left:** desktop |
 | ⬜ To do | 14.2 | Account erasure | Delete account (grace period, confirmation) | Crypto-shred, tombstone "Deleted user", search purge, erasure ledger | After erasure, content is unreadable even from a DB snapshot (test with a pre-erasure snapshot) |
 | ⬜ To do | 14.3 | Retention (after Phase 16) | Workspace/channel retention editor with impact preview | Retention actor, partition drops and targeted deletes | Messages older than the policy are gone; evidence row written |
 | ⬜ To do | 14.4 | Legal hold (after Phase 16) | Create hold (custodians/channels), release | Hold check blocks retention and erasure for held data | Held data survives the retention run |

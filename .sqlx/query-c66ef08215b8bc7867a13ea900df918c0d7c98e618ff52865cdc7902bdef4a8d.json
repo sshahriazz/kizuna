@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO compliance.dsr_requests (id, principal_id, kind, status, due_at)\n             VALUES ($1, $2, 'access_export', 'received', now() + make_interval(days => $3))\n             ON CONFLICT (principal_id)\n               WHERE kind = 'access_export' AND status IN ('received', 'running')\n               DO NOTHING\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c66ef08215b8bc7867a13ea900df918c0d7c98e618ff52865cdc7902bdef4a8d"
+}

@@ -27,6 +27,8 @@ use crate::{Error, Who, now_ms};
 mod access_list;
 #[path = "store_backfills.rs"]
 mod backfills;
+#[path = "store_dsr.rs"]
+mod dsr;
 pub use access_list::{AccessEntry, MuteRow};
 #[path = "store_channels.rs"]
 mod channels;

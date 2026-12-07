@@ -30,6 +30,7 @@
 //! schema at compile time (`sqlx::query!`, metadata in `.sqlx/`).
 
 mod discover;
+mod dsr;
 mod invites;
 mod leave;
 mod personal;

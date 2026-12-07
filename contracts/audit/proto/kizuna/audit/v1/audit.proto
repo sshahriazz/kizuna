@@ -36,6 +36,9 @@ enum SecurityKind {
   SECURITY_KIND_NEW_DEVICE = 4;
   // A session ended: signed out, revoked, or the account turned off.
   SECURITY_KIND_ENDED_SESSION = 5;
+  // A request about their data: an export asked for or downloaded
+  // (slice 14.1), an account deletion asked for or undone (14.2).
+  SECURITY_KIND_DATA_REQUEST = 6;
 }
 
 // Where it happened.

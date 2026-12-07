@@ -298,7 +298,7 @@ impl Workspaces {
 }
 
 /// `frames` opened as they come.
-fn opened(
+pub(super) fn opened(
     frames: BoxStream<'static, Result<Bytes, kizuna_module_media::StorageError>>,
     cut: Pieces,
     key: DataKey,

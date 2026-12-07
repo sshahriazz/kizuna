@@ -199,6 +199,7 @@ impl DbNode {
         kizuna_module_messaging::migrate(&pool).await.unwrap();
         kizuna_module_readstate::migrate(&pool).await.unwrap();
         kizuna_module_media::migrate(&pool).await.unwrap();
+        kizuna_module_compliance::migrate(&pool).await.unwrap();
         kizuna_module_infra::migrate(&pool).await.unwrap();
         kizuna_module_audit::migrate(&pool).await.unwrap();
         kizuna_module_jobs::migrate(&pool).await.unwrap();

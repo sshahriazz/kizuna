@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE compliance.dsr_requests SET status = 'running'\n             WHERE id = $1 AND kind = 'access_export' AND status IN ('received', 'running')\n             RETURNING principal_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "principal_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "92c37ffa4ba87a0da2adf402bc869ed68582112e979b7b4106f24026677a7e80"
+}

@@ -29,6 +29,7 @@ kizuna-contract-conversation = { path = "contracts/conversation" }
 kizuna-contract-messaging = { path = "contracts/messaging" }
 kizuna-contract-readstate = { path = "contracts/readstate" }
 kizuna-contract-media = { path = "contracts/media" }
+kizuna-contract-compliance = { path = "contracts/compliance" }
 kizuna-contract-audit = { path = "contracts/audit" }
 kizuna-contract-events = { path = "contracts/events" }
 # ── server modules (bounded contexts; docs/02 §3)
@@ -40,6 +41,7 @@ kizuna-module-crypto = { path = "modules/crypto" }
 kizuna-module-messaging = { path = "modules/messaging" }
 kizuna-module-readstate = { path = "modules/readstate" }
 kizuna-module-media = { path = "modules/media" }
+kizuna-module-compliance = { path = "modules/compliance" }
 kizuna-module-infra = { path = "modules/infra" }
 kizuna-module-audit = { path = "modules/audit" }
 kizuna-module-jobs = { path = "modules/jobs" }
@@ -110,6 +112,9 @@ redis = { version = "1", default-features = false, features = ["tokio-comp", "ai
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2"] }
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
 imagesize = "0.15"
+# CRC-32 for the data export's ZIP entries (slice 14.1); already in the tree
+# through flate2 (MIT/Apache-2.0).
+crc32fast = "1.5"
 # Each side picks its crypto provider: the server aws-lc-rs, the desktop ring
 # (like ureq; no C toolchain on the five desktop targets).
 rustls = { version = "0.23", default-features = false, features = ["std"] }

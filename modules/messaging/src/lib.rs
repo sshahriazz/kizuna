@@ -49,6 +49,7 @@ use uuid::Uuid;
 pub mod activity;
 pub mod deltas;
 pub mod drafts;
+mod dsr;
 pub mod edits;
 pub mod events;
 pub mod history;

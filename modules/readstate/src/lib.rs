@@ -28,6 +28,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 pub mod digests;
+mod dsr;
 pub mod levels;
 pub mod notifications;
 pub mod prefs;

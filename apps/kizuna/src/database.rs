@@ -117,6 +117,11 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
         .await
         .context("media migrations")?;
     tracing::info!(applied = ?pending, "media schema up to date");
+    let pending = kizuna_module_compliance::pending_migrations(&pool).await?;
+    kizuna_module_compliance::migrate(&pool)
+        .await
+        .context("compliance migrations")?;
+    tracing::info!(applied = ?pending, "compliance schema up to date");
     let pending = kizuna_module_infra::pending_migrations(&pool).await?;
     kizuna_module_infra::migrate(&pool)
         .await

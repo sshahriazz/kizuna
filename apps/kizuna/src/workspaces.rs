@@ -36,6 +36,7 @@ use kizuna_contract_authz::tuple;
 use kizuna_contract_conversation::{self as conv, ChannelList};
 use kizuna_contract_directory as contract;
 use kizuna_module_access::{Access, Change, FactSource, Facts, Store, outbox};
+use kizuna_module_compliance::Compliance;
 use kizuna_module_conversation::Conversation;
 use kizuna_module_crypto::Keys;
 use kizuna_module_directory::{Directory, NewWorkspace};
@@ -77,6 +78,10 @@ mod indexing;
 pub use indexing::Indexer;
 mod digest;
 mod digest_text;
+mod export;
+mod export_build;
+mod export_content;
+mod export_store;
 mod invites;
 mod joining;
 mod leave;
@@ -121,6 +126,7 @@ pub use channel_access::AccessChange;
 pub use channel_mutes::MuteChange;
 pub use digest::{DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, digest_job_of};
 pub use edits::{MessageChange, MessageChanged};
+pub use export::{DATA_EXPORT, EXPORTS_SWEEP, EXPORTS_SWEEP_CRON, export_job_of};
 pub use files::Files;
 pub use group_dms::GroupChange;
 pub use invites::Joined;
@@ -255,6 +261,8 @@ pub struct Workspaces {
     search: Option<std::sync::Arc<dyn crate::search::MessageIndex>>,
     /// Outgoing mail (13.4); `None`: no digests go ([`Workspaces::with_mail`]).
     mail: Option<crate::mail::Mail>,
+    /// Data-subject requests (14.1).
+    compliance: Compliance,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
     /// Who started typing where lately (8.2), to throttle.
@@ -279,6 +287,7 @@ impl Workspaces {
             links: None,
             search: None,
             mail: None,
+            compliance: Compliance::new(pool.clone()),
             keys: None,
             places: messages::Places::default(),
             typing: typing::Throttle::default(),
@@ -668,6 +677,7 @@ mod tests {
             kizuna_module_messaging::migrate(&pool).await.unwrap();
             kizuna_module_readstate::migrate(&pool).await.unwrap();
             kizuna_module_media::migrate(&pool).await.unwrap();
+            kizuna_module_compliance::migrate(&pool).await.unwrap();
             kizuna_module_infra::migrate(&pool).await.unwrap();
             kizuna_module_audit::migrate(&pool).await.unwrap();
             kizuna_module_jobs::migrate(&pool).await.unwrap();

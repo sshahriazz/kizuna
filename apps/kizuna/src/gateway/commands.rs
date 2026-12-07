@@ -28,6 +28,8 @@ mod audit;
 mod channel_access;
 #[path = "commands_channel_settings.rs"]
 mod channel_settings;
+#[path = "commands_compliance.rs"]
+mod compliance;
 #[path = "commands_discover.rs"]
 mod discover;
 #[path = "commands_dms.rs"]
@@ -194,6 +196,8 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::discover::PREVIEW_WORKSPACE => "ws.directory.preview_workspace",
         directory::discover::JOIN_WORKSPACE => "ws.directory.join_workspace",
         directory::discover::SET_DISCOVER_HIDDEN => "ws.directory.set_discover_hidden",
+        kizuna_contract_compliance::REQUEST_DATA_EXPORT => "ws.compliance.request_data_export",
+        kizuna_contract_compliance::FETCH_DATA_REQUESTS => "ws.compliance.fetch_data_requests",
         messaging::held::FETCH_HELD_MESSAGES => "ws.messaging.fetch_held_messages",
         messaging::held::REVIEW_HELD_MESSAGE => "ws.messaging.review_held_message",
         readstate::MARK_READ => "ws.readstate.mark_read",
@@ -368,6 +372,12 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         directory::discover::JOIN_WORKSPACE => discover::join_workspace(command, commands).await,
         directory::discover::SET_DISCOVER_HIDDEN => {
             discover::set_discover_hidden(command, commands).await
+        }
+        kizuna_contract_compliance::REQUEST_DATA_EXPORT => {
+            compliance::request_data_export(command, commands).await
+        }
+        kizuna_contract_compliance::FETCH_DATA_REQUESTS => {
+            compliance::fetch_data_requests(command, commands).await
         }
         messaging::held::FETCH_HELD_MESSAGES => {
             moderation::fetch_held_messages(command, commands).await

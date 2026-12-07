@@ -24,6 +24,7 @@ use sqlx::PgPool;
 pub mod attachments;
 pub mod blobs;
 pub mod check;
+mod dsr;
 mod grants;
 pub mod listing;
 pub mod pictures;

@@ -1,0 +1,258 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,\n                      body_nonce, body_format, mention_user_ids, mention_role_ids,\n                      mention_everyone, mention_here, attachment_ids,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"created_ms!\",\n                      (extract(epoch FROM edited_at) * 1000)::bigint AS \"edited_ms?\",\n                      deleted_at IS NOT NULL AS \"deleted!\",\n                      messaging.reaction_emojis(reaction_summary) AS \"reaction_emojis!\",\n                      messaging.reaction_counts(reaction_summary) AS \"reaction_counts!\",\n                      thread_id, flags\n               FROM messaging.messages\n               WHERE channel_id = $1 AND author_id = $2 AND seq > $3\n               ORDER BY seq\n               LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reply_to_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "reply_to_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "key_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "body_ct",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "body_ct"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "body_nonce",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "body_nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "body_format",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "body_format"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "mention_user_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_user_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "mention_role_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_role_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "mention_everyone",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_everyone"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "mention_here",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "mention_here"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "attachment_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "attachment_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "created_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "edited_ms?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "deleted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "reaction_emojis!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "reaction_counts!",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "thread_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.messages",
+            "name": "flags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "9cab79524656c91cca8546e6a1fbce400c75d43ba1694c1519e6e9911c634391"
+}

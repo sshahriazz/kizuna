@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT message_id, revision, editor_id, key_id, body_ct, body_nonce,\n                      (extract(epoch FROM created_at) * 1000)::bigint AS \"replaced_ms!\"\n               FROM messaging.message_revisions\n               WHERE channel_id = $1 AND message_id = ANY($2)\n               ORDER BY message_id, revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.message_revisions",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "revision",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.message_revisions",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "editor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.message_revisions",
+            "name": "editor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "key_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.message_revisions",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "body_ct",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.message_revisions",
+            "name": "body_ct"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "body_nonce",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "messaging.message_revisions",
+            "name": "body_nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "replaced_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "1cddc99bf196e9dd57d65e4f0d5312da4f5009f80299001a335a19af32c8dfef"
+}

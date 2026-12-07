@@ -13,9 +13,15 @@
 //!
 //! Slice 13.4 adds the email digest: the run that finds those due, and one
 //! job per person that sends theirs ([`crate::workspaces::Workspaces::send_digest`]).
+//!
+//! Slice 14.1 adds the data export: one job per request on a queue of its
+//! own (one at a time per node: it reads a person's whole history and
+//! files), and the hourly sweep of expired archives. Both tell the person's
+//! sessions here (`compliance.data_request_updated`).
 
 use std::sync::Arc;
 
+use kizuna_contract_compliance::DATA_REQUEST_UPDATED;
 use kizuna_contract_messaging::{Message as _, saved, scheduled};
 use kizuna_kernel::{Kernel, TaskSpec};
 use kizuna_module_jobs::{Cron, Failure, HEARTBEAT, HEARTBEAT_CRON, Handlers, Job, Jobs, Queue};
@@ -25,9 +31,9 @@ use crate::gateway::channels::{self, Here};
 use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
 use crate::workspaces::{
-    DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, LINK_CARDS, REMINDER, Ran, ReminderArgs,
-    SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, Workspaces, digest_job_of, job_id_of,
-    link_cards_job_of,
+    DATA_EXPORT, DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, EXPORTS_SWEEP, EXPORTS_SWEEP_CRON,
+    LINK_CARDS, REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON,
+    Workspaces, digest_job_of, export_job_of, job_id_of, link_cards_job_of,
 };
 
 /// Scheduled messages, reminders, sweeps, digests, the heartbeat: short,
@@ -46,11 +52,28 @@ pub const LINKS: Queue = Queue {
     per_second: None,
 };
 
+/// Data exports (14.1): long (a person's whole history and files), one at
+/// a time, apart from everything else.
+pub const EXPORTS: Queue = Queue {
+    name: "exports",
+    concurrency: 1,
+    per_second: None,
+};
+
 /// Every queue this node works, with its task's name.
-const QUEUES: [(&str, Queue); 2] = [("jobs.default", DEFAULT), ("jobs.links", LINKS)];
+const QUEUES: [(&str, Queue); 3] = [
+    ("jobs.default", DEFAULT),
+    ("jobs.links", LINKS),
+    ("jobs.exports", EXPORTS),
+];
 
 /// The recurring jobs.
-const CRON: [Cron; 3] = [HEARTBEAT_CRON, SWEEP_SCHEDULED_CRON, DIGESTS_DUE_CRON];
+const CRON: [Cron; 4] = [
+    HEARTBEAT_CRON,
+    SWEEP_SCHEDULED_CRON,
+    DIGESTS_DUE_CRON,
+    EXPORTS_SWEEP_CRON,
+];
 
 /// This node's name on the jobs it runs (`locked_by`): its host and
 /// process, so a restarted node is told apart from the one that stopped.
@@ -185,12 +208,46 @@ impl Live {
     }
 }
 
+impl Live {
+    /// `compliance.data_export`: builds one person's export and tells
+    /// their sessions when it is ready (or failed for good).
+    async fn data_export(self, job: Job) -> Result<(), Failure> {
+        let Some(id) = export_job_of(&job.args) else {
+            return Err(Failure::discard("arguments aren't an export's"));
+        };
+        let last = job.attempt >= job.max_attempts;
+        match self.workspaces.make_export(id, last).await {
+            Ok(Some((person, request))) => {
+                self.tell(person, DATA_REQUEST_UPDATED, request.encode_to_vec());
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(e) => Err(Failure::retry(e)),
+        }
+    }
+
+    /// `compliance.exports_sweep`: deletes expired archives and tells
+    /// their owners' sessions.
+    async fn exports_sweep(self, _job: Job) -> Result<(), Failure> {
+        let expired = self
+            .workspaces
+            .sweep_exports()
+            .await
+            .map_err(Failure::retry)?;
+        for (person, request) in expired {
+            self.tell(person, DATA_REQUEST_UPDATED, request.encode_to_vec());
+        }
+        Ok(())
+    }
+}
+
 /// The kinds this node runs, each with its handler.
 #[must_use]
 pub fn handlers(live: &Live) -> Handlers {
     let (reminding, sending, sweeping, carding) =
         (live.clone(), live.clone(), live.clone(), live.clone());
     let (finding, digesting) = (live.clone(), live.clone());
+    let (exporting, expiring) = (live.clone(), live.clone());
     Handlers::new()
         .on(HEARTBEAT, kizuna_module_jobs::heartbeat)
         .on(REMINDER, move |job| reminding.clone().remind(job))
@@ -199,6 +256,10 @@ pub fn handlers(live: &Live) -> Handlers {
         .on(LINK_CARDS, move |job| carding.clone().link_cards(job))
         .on(DIGESTS_DUE, move |job| finding.clone().digests_due(job))
         .on(EMAIL_DIGEST, move |job| digesting.clone().email_digest(job))
+        .on(DATA_EXPORT, move |job| exporting.clone().data_export(job))
+        .on(EXPORTS_SWEEP, move |job| {
+            expiring.clone().exports_sweep(job)
+        })
 }
 
 /// Starts a worker per queue and the upkeep, supervised.
@@ -225,7 +286,7 @@ mod tests {
     use super::*;
 
     /// The kinds [`handlers`] runs.
-    const KINDS: [kizuna_module_jobs::Kind; 7] = [
+    const KINDS: [kizuna_module_jobs::Kind; 9] = [
         HEARTBEAT,
         REMINDER,
         SEND_SCHEDULED,
@@ -233,6 +294,8 @@ mod tests {
         LINK_CARDS,
         DIGESTS_DUE,
         EMAIL_DIGEST,
+        DATA_EXPORT,
+        EXPORTS_SWEEP,
     ];
 
     #[test]

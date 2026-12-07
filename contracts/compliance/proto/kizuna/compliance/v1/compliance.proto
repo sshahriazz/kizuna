@@ -1,0 +1,86 @@
+// Data-subject requests (slice 14.1; docs/02 §9.52, docs/03 §5.9 and
+// §12.3): a person's own requests about their data. 14.1 is "export my
+// data": an archive of everything kept about them, built in the
+// background, downloadable for EXPORT_DAYS. Account erasure (14.2) is a
+// request of the same kind.
+//
+// | Command.type                       | Payload           | Reply ok     | Needs     |
+// |------------------------------------|-------------------|--------------|-----------|
+// | compliance.request_data_export     | RequestDataExport | DataRequest  | signed in |
+// | compliance.fetch_data_requests     | FetchDataRequests | DataRequests | signed in |
+//
+// | Event                              | Payload     | To                         |
+// |------------------------------------|-------------|----------------------------|
+// | compliance.data_request_updated    | DataRequest | the person's sessions      |
+//
+// | Endpoint                                  | Answer                                   |
+// |-------------------------------------------|------------------------------------------|
+// | GET EXPORT_PATH (Bearer: the session      | 200 the archive (application/zip), or    |
+// | token of the person who asked)            | 401 / 404 / 503 with a plain-text reason |
+//
+// request_data_export is idempotent: while one export is being prepared,
+// asking again answers with that one (one at a time per person). The
+// archive (export.zip, stored entries) holds manifest.json (every file
+// with its size and SHA-256), profile.json, account.json,
+// memberships.json, messages/{workspace}/{channel}.jsonl (what they
+// wrote, decrypted, with edit history), reactions.json, saved.json,
+// notifications_prefs.json, consents.json, security_log.json, the other
+// files the manifest lists, and files/… (their own uploads). It is kept
+// encrypted and only its owner's signed-in session can download it, as
+// often as they like until download_expires_at_ms; then it is deleted.
+syntax = "proto3";
+
+package kizuna.compliance.v1;
+
+enum DataRequestKind {
+  DATA_REQUEST_KIND_UNSPECIFIED = 0;
+  // Export my data (14.1).
+  DATA_REQUEST_KIND_EXPORT = 1;
+  // Delete my account (14.2).
+  DATA_REQUEST_KIND_ERASURE = 2;
+}
+
+enum DataRequestStatus {
+  DATA_REQUEST_STATUS_UNSPECIFIED = 0;
+  // An export queued or being built ("Preparing…"; it carries on if they
+  // leave).
+  DATA_REQUEST_STATUS_PREPARING = 1;
+  // Ready: download with EXPORT_PATH until download_expires_at_ms.
+  DATA_REQUEST_STATUS_READY = 2;
+  // It couldn't be built; ask again.
+  DATA_REQUEST_STATUS_FAILED = 3;
+  // Its download time passed and the archive is deleted.
+  DATA_REQUEST_STATUS_EXPIRED = 4;
+  // An erasure waiting out its grace period (14.2).
+  DATA_REQUEST_STATUS_SCHEDULED = 5;
+  // An erasure undone in its grace period (14.2).
+  DATA_REQUEST_STATUS_CANCELLED = 6;
+  // An erasure carried out (14.2).
+  DATA_REQUEST_STATUS_COMPLETED = 7;
+}
+
+message DataRequest {
+  bytes id = 1;
+  DataRequestKind kind = 2;
+  DataRequestStatus status = 3;
+  int64 requested_at_ms = 4;
+  // The latest it may be done by (a month: the legal deadline).
+  int64 due_at_ms = 5;
+  // An erasure's end of grace: when it runs unless undone (14.2).
+  int64 grace_ends_at_ms = 6;
+  // When it became ready (export) or was carried out (erasure); 0 not yet.
+  int64 completed_at_ms = 7;
+  // A ready export: downloadable until then.
+  int64 download_expires_at_ms = 8;
+  // A ready export: the archive's bytes.
+  uint64 size_bytes = 9;
+}
+
+message RequestDataExport {}
+
+message FetchDataRequests {}
+
+// The person's requests, newest first (at most REQUESTS_MAX).
+message DataRequests {
+  repeated DataRequest requests = 1;
+}

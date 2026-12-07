@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT artifact_key AS \"artifact_key!\", artifact_key_id AS \"artifact_key_id!\",\n                      artifact_size AS \"artifact_size!\"\n               FROM compliance.dsr_requests\n               WHERE id = $1 AND principal_id = $2 AND status = 'completed'\n                 AND artifact_key IS NOT NULL AND artifact_size IS NOT NULL\n                 AND expires_at > now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "artifact_key!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "artifact_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "artifact_key_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "artifact_key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "artifact_size!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "artifact_size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a92309c1bde2928ff2bb26377eddb6dbdcfaa842e8fd8a195294c7c58d45a4a8"
+}

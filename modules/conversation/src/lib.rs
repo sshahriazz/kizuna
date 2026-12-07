@@ -30,6 +30,7 @@
 use std::collections::HashMap;
 
 mod dms;
+mod dsr;
 mod follows;
 mod forums;
 mod group_dms;

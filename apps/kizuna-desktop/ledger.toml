@@ -1198,7 +1198,7 @@ sends = []
 queries = ["compliance.fetch_data_requests"]
 endpoints = []
 status = "mock"
-notes = ""
+notes = "Server built 14.1 (2026-12-08): compliance.fetch_data_requests → DataRequests (newest first, at most 20)."
 
 [[item]]
 key = "Privacy › export my data"
@@ -1208,7 +1208,7 @@ sends = ["compliance.request_data_export"]
 queries = []
 endpoints = ["compliance.download_export"]
 status = "mock"
-notes = "Preparing… (continues if you leave), then a download link that works for 7 days."
+notes = "Preparing… (continues if you leave), then a download link that works for 7 days. Server built 14.1 (2026-12-08): request_data_export answers PREPARING (asking again: the same one); data_request_updated says READY with download_expires_at_ms and size_bytes (or FAILED); download_export is GET /v1/compliance/exports/{id} with the session token as Bearer, as often as needed for 7 days."
 
 [[item]]
 key = "Privacy › delete my account"

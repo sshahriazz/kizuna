@@ -7,6 +7,7 @@
 
 mod audit;
 mod authz;
+mod compliance_http;
 mod database;
 mod doctor;
 mod events;
@@ -25,6 +26,7 @@ mod search;
 mod upkeep;
 mod work;
 mod workspaces;
+mod zip;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

@@ -1,0 +1,111 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, principal_id, kind, status,\n                 (extract(epoch FROM requested_at) * 1000)::bigint AS \"requested_at_ms!\",\n                 (extract(epoch FROM due_at) * 1000)::bigint AS \"due_at_ms!\",\n                 (extract(epoch FROM grace_ends_at) * 1000)::bigint AS grace_ends_at_ms,\n                 (extract(epoch FROM completed_at) * 1000)::bigint AS completed_at_ms,\n                 (extract(epoch FROM expires_at) * 1000)::bigint AS expires_at_ms,\n                 artifact_size FROM compliance.dsr_requests WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "requested_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "due_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "grace_ends_at_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "completed_at_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "expires_at_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "artifact_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "compliance.dsr_requests",
+            "name": "artifact_size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "9fe86ca2d697f9eb5e239e955b0482801c41f359a8a2cccad766e4fb0832d0dd"
+}

@@ -133,6 +133,10 @@ pub fn router(state: AppState) -> Router {
         .with_state(state.clone())
         .merge(identity)
         .merge(crate::media_http::router(state.workspaces.clone()))
+        .merge(crate::compliance_http::router(
+            state.workspaces.clone(),
+            state.identity.clone(),
+        ))
         .merge(crate::mail::unsubscribe::router(
             state.workspaces.clone(),
             state.gateway.sessions().clone(),

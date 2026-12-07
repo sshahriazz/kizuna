@@ -193,6 +193,9 @@ impl Probe for Postgres {
             let media = kizuna_module_media::pending_migrations(&self.pool)
                 .await
                 .map_err(reason)?;
+            let compliance = kizuna_module_compliance::pending_migrations(&self.pool)
+                .await
+                .map_err(reason)?;
             let audit = kizuna_module_audit::pending_migrations(&self.pool)
                 .await
                 .map_err(reason)?;
@@ -208,13 +211,14 @@ impl Probe for Postgres {
                 + infra.len()
                 + readstate.len()
                 + media.len()
+                + compliance.len()
                 + audit.len()
                 + jobs.len();
             if pending == 0 {
                 Ok(detail)
             } else {
                 Err(format!(
-                    "{detail}: {pending} migration(s) pending (identity {identity:?}, access {access:?}, directory {directory:?}, conversation {conversation:?}, crypto {crypto:?}, messaging {messaging:?}, infra {infra:?}, readstate {readstate:?}, media {media:?}, audit {audit:?}, jobs {jobs:?}); run `kizuna migrate`"
+                    "{detail}: {pending} migration(s) pending (identity {identity:?}, access {access:?}, directory {directory:?}, conversation {conversation:?}, crypto {crypto:?}, messaging {messaging:?}, infra {infra:?}, readstate {readstate:?}, media {media:?}, compliance {compliance:?}, audit {audit:?}, jobs {jobs:?}); run `kizuna migrate`"
                 ))
             }
         })

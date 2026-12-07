@@ -22,6 +22,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 pub mod chain;
+mod dsr;
 mod read;
 mod read_workspace;
 

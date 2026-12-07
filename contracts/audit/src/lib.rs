@@ -50,6 +50,11 @@ pub const TWO_STEP_ADDED: &str = "auth.two_step_added";
 pub const TWO_STEP_REMOVED: &str = "auth.two_step_removed";
 /// A session ended (detail: why).
 pub const SESSION_ENDED: &str = "auth.session_ended";
+/// They asked for an export of their data (slice 14.1; detail: the
+/// request).
+pub const EXPORT_REQUESTED: &str = "privacy.export_requested";
+/// They downloaded their data export (detail: the request).
+pub const EXPORT_DOWNLOADED: &str = "privacy.export_downloaded";
 
 /// An operator ran a durable job again (`kizuna jobs retry`, slice 2.7).
 pub const JOB_RETRIED: &str = "ops.job_retried";
@@ -74,7 +79,7 @@ pub const OPS_ACTIONS: [&str; 4] = [
 /// Every action a person's security activity shows, and the kind it shows
 /// as. With [`OPS_ACTIONS`] the list is closed: an action in neither is
 /// never written.
-pub const ACTIONS: [(&str, SecurityKind); 9] = [
+pub const ACTIONS: [(&str, SecurityKind); 11] = [
     (SIGNED_IN, SecurityKind::SignIn),
     (SIGNED_IN_NEW_DEVICE, SecurityKind::NewDevice),
     (SIGN_IN_FAILED, SecurityKind::FailedSignIn),
@@ -84,6 +89,8 @@ pub const ACTIONS: [(&str, SecurityKind); 9] = [
     (TWO_STEP_ADDED, SecurityKind::MethodChange),
     (TWO_STEP_REMOVED, SecurityKind::MethodChange),
     (SESSION_ENDED, SecurityKind::EndedSession),
+    (EXPORT_REQUESTED, SecurityKind::DataRequest),
+    (EXPORT_DOWNLOADED, SecurityKind::DataRequest),
 ];
 
 /// A workspace's log without view_audit_log there (or not a member).
@@ -240,7 +247,11 @@ mod tests {
     fn every_action_has_one_kind_and_filters_find_them() {
         for (action, kind) in ACTIONS {
             assert_eq!(kind_of(action), kind);
-            assert!(action.starts_with("auth."));
+            assert!(action.starts_with("auth.") || action.starts_with("privacy."));
+            assert_eq!(
+                action.starts_with("privacy."),
+                kind == SecurityKind::DataRequest
+            );
         }
         assert_eq!(kind_of("auth.unknown"), SecurityKind::Unspecified);
         assert_eq!(actions_of(&[]).len(), ACTIONS.len());

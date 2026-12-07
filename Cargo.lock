@@ -4043,6 +4043,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-contract-compliance"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "prost-build",
+ "protox",
+]
+
+[[package]]
 name = "kizuna-contract-conversation"
 version = "0.1.0"
 dependencies = [
@@ -4333,6 +4342,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-module-compliance"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "kizuna-module-conversation"
 version = "0.1.0"
 dependencies = [
@@ -4481,6 +4499,7 @@ dependencies = [
  "axum",
  "bytes",
  "clap",
+ "crc32fast",
  "fastrand",
  "flate2",
  "futures-util",
@@ -4491,6 +4510,7 @@ dependencies = [
  "kizuna-contract-access",
  "kizuna-contract-audit",
  "kizuna-contract-authz",
+ "kizuna-contract-compliance",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
@@ -4504,6 +4524,7 @@ dependencies = [
  "kizuna-kernel",
  "kizuna-module-access",
  "kizuna-module-audit",
+ "kizuna-module-compliance",
  "kizuna-module-conversation",
  "kizuna-module-crypto",
  "kizuna-module-directory",

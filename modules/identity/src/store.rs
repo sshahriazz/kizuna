@@ -15,6 +15,8 @@ use crate::Error;
 use crate::token;
 use crate::verifier::Verified;
 
+#[path = "store_dsr.rs"]
+mod dsr;
 #[path = "store_find.rs"]
 mod find;
 #[path = "store_prefs.rs"]
