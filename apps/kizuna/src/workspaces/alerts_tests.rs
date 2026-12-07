@@ -176,6 +176,7 @@ async fn set(
             prefs: Vec::new(),
             levels,
             dnd_schedule,
+            ..Default::default()
         },
     )
     .await

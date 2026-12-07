@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO readstate.notification_prefs (principal_id, scope_kind, scope_id, email_digest)\n             VALUES ($1, 0, '00000000-0000-0000-0000-000000000000', $2)\n             ON CONFLICT (principal_id, scope_kind, scope_id) DO UPDATE\n               SET email_digest = EXCLUDED.email_digest, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c61d3815c5b5d8c6e8546f42f548811715fe17cf2e3b57dc7124e5911406a91"
+}

@@ -57,6 +57,8 @@ opentelemetry.workspace = true
 prost.workspace = true
 redis.workspace = true
 reqwest.workspace = true
+lettre.workspace = true
+ring.workspace = true
 rustls = { workspace = true, features = ["aws_lc_rs"] }
 semver.workspace = true
 serde.workspace = true

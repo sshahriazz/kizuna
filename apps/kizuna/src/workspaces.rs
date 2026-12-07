@@ -75,6 +75,8 @@ mod history;
 mod inbox;
 mod indexing;
 pub use indexing::Indexer;
+mod digest;
+mod digest_text;
 mod invites;
 mod joining;
 mod leave;
@@ -117,6 +119,7 @@ mod unread;
 pub use alerts::alert_of;
 pub use channel_access::AccessChange;
 pub use channel_mutes::MuteChange;
+pub use digest::{DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, digest_job_of};
 pub use edits::{MessageChange, MessageChanged};
 pub use files::Files;
 pub use group_dms::GroupChange;
@@ -250,6 +253,8 @@ pub struct Workspaces {
     /// The message index (12.2); `None`: search is refused
     /// ([`Workspaces::with_search`]).
     search: Option<std::sync::Arc<dyn crate::search::MessageIndex>>,
+    /// Outgoing mail (13.4); `None`: no digests go ([`Workspaces::with_mail`]).
+    mail: Option<crate::mail::Mail>,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
     /// Who started typing where lately (8.2), to throttle.
@@ -273,6 +278,7 @@ impl Workspaces {
             files: None,
             links: None,
             search: None,
+            mail: None,
             keys: None,
             places: messages::Places::default(),
             typing: typing::Throttle::default(),
@@ -294,6 +300,12 @@ impl Workspaces {
     #[must_use]
     pub fn with_files(self, files: Option<Files>) -> Self {
         Self { files, ..self }
+    }
+
+    /// The same, sending mail with `mail` (none: no digests go).
+    #[must_use]
+    pub fn with_mail(self, mail: Option<crate::mail::Mail>) -> Self {
+        Self { mail, ..self }
     }
 
     /// The same, searching messages in `index` (none: search is refused).

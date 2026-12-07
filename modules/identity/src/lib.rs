@@ -20,6 +20,7 @@
 //!   `kizuna migrate` as the schema owner, never by the serving process).
 
 pub mod directory;
+mod emails;
 pub mod http;
 mod idp_events;
 pub mod places;
@@ -35,7 +36,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub use directory::{
-    AccountDirectory, EventQuery, FakeDirectory, IdpEvent, ServiceKey, ZitadelDirectory,
+    AccountDirectory, EmailsFuture, EventQuery, FakeDirectory, IdpEvent, ServiceKey,
+    ZitadelDirectory,
 };
 pub use places::{FakePlaces, PlaceFinder};
 pub use store::{Ended, Found, NewSession, Ranks, Resolved, RevokeTarget, SessionEnd, Store};

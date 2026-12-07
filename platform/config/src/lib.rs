@@ -12,6 +12,7 @@
 //! configuration (docs/01-SOFTWARE-DESIGN.md §8). Platform layer: infrastructure
 //! endpoints only, no business modules.
 
+mod mail;
 mod openbao;
 
 use std::cell::RefCell;
@@ -22,6 +23,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+
+pub use mail::{MailConfig, SmtpConfig, SmtpTls};
 
 pub use openbao::AppRole;
 
@@ -80,6 +83,8 @@ pub struct Config {
     pub gateway: GatewayConfig,
     pub directory: DirectoryConfig,
     pub geoip: GeoIpConfig,
+    /// Outgoing mail (13.4); off unless `[mail] smtp_host` is set.
+    pub mail: MailConfig,
     /// Where each secret came from (names only, never values).
     pub secret_origins: BTreeMap<String, SecretOrigin>,
     /// Non-fatal problems found while loading (dev fallbacks). Log them once
@@ -426,6 +431,8 @@ struct RawConfig {
     directory: RawDirectory,
     #[serde(default)]
     geoip: RawGeoIp,
+    #[serde(default)]
+    mail: mail::RawMail,
 }
 
 #[derive(Deserialize, Default)]
@@ -1178,6 +1185,7 @@ impl Config {
                 database: geoip_database,
                 download: raw.geoip.download,
             },
+            mail: raw.mail.resolve(secrets)?,
             clients: ClientsConfig {
                 min_version,
                 release_url: raw.clients.release_url,
@@ -1217,6 +1225,7 @@ impl Config {
                     .to_owned(),
             );
         }
+        problems.extend(self.mail.prod_problems());
         let from_files: Vec<_> = self
             .secret_origins
             .iter()

@@ -10,10 +10,10 @@ mod generated {
 }
 
 pub use generated::{
-    Alert, AlertKind, DndSchedule, FetchNotificationPrefs, FetchNotifications, FetchReadStates,
-    InboxCounts, LevelPref, MarkRead, Notification, NotificationKind, NotificationPref,
-    NotificationPrefs, Notifications, NotificationsUpdated, NotifyLevel, ReadMark, ReadState,
-    ReadStates, ScopeKind, SetNotificationPrefs, SetNotificationsRead,
+    Alert, AlertKind, DndSchedule, EmailDigest, FetchNotificationPrefs, FetchNotifications,
+    FetchReadStates, InboxCounts, LevelPref, MarkRead, Notification, NotificationKind,
+    NotificationPref, NotificationPrefs, Notifications, NotificationsUpdated, NotifyLevel,
+    ReadMark, ReadState, ReadStates, ScopeKind, SetNotificationPrefs, SetNotificationsRead,
 };
 pub use prost::Message;
 
@@ -80,6 +80,11 @@ pub const ALL_DAYS: u32 = 0b111_1111;
 pub const TIMEZONE_MAX: usize = 64;
 /// A schedule's times, days or time zone out of shape (13.3).
 pub const BAD_SCHEDULE: &str = "Choose times, days and a time zone from the lists.";
+/// The digest's unsubscribe link, on the server's public address (13.4):
+/// `GET` shows a page with one button, `POST` (the button, or a mail
+/// client's one-click unsubscribe, RFC 8058) turns the digest off. `t` is
+/// the signed token the mail carries.
+pub const UNSUBSCRIBE_PATH: &str = "/v1/email/unsubscribe";
 
 /// Whether `s` is a schedule to keep: times within the day, days within
 /// the week, and a time zone shaped like an IANA name (or empty). The
@@ -139,6 +144,7 @@ mod tests {
                 urgent_bypass: false,
                 timezone: "Asia/Taipei".into(),
             }),
+            email_digest: EmailDigest::Weekly.into(),
         };
         assert_eq!(
             NotificationPrefs::decode(prefs.encode_to_vec().as_slice()).unwrap(),

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT email_digest FROM readstate.notification_prefs\n             WHERE principal_id = $1 AND scope_kind = 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email_digest",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "readstate.notification_prefs",
+            "name": "email_digest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7c02d4284e5058df9b68e056927c0d13168b61a6602df9d2a37b73e672247ffe"
+}

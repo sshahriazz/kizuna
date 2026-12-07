@@ -996,6 +996,15 @@ CREATE TABLE readstate.notifications (          -- in-app inbox
 ) PARTITION BY RANGE (id);                      -- monthly, kept 90 days; DEFAULT partition + alert (§7)
 CREATE INDEX notifications_by_message ON readstate.notifications (principal_id, message_id);
 CREATE INDEX notifications_unread ON readstate.notifications (principal_id, channel_id) WHERE read_at IS NULL;
+-- Built in slice 13.4 (modules/readstate/migrations/0005_email_digest.sql): the setting is email_digest above;
+-- while it is daily or weekly, the next one is due here (08:00 local, readstate.digest_next).
+CREATE TABLE readstate.digests (
+  principal_id  uuid PRIMARY KEY,
+  timezone      text NOT NULL,          -- IANA, checked against pg_timezone_names
+  due_at        timestamptz NOT NULL,   -- the next one
+  sent_at       timestamptz             -- the last one done (sent, or nothing new)
+);
+CREATE INDEX digests_due ON readstate.digests (due_at);
 -- Built in slice 13.3 (modules/readstate/migrations/0004_dnd_schedule.sql): readstate.dnd_at(schedule, at), the
 -- schedule's clock check in its own time zone, run by the alert decision for all of a message's candidates at once.
 -- Built in slice 13.1 (modules/readstate/migrations/0002_notifications.sql): monthly partitions bounded by

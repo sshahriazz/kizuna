@@ -22,8 +22,11 @@ use base64::Engine as _;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 
+#[path = "directory_emails.rs"]
+mod emails;
 #[path = "directory_events.rs"]
 mod events;
+pub use emails::EmailsFuture;
 pub use events::{EventQuery, EventsFuture, IdpEvent};
 
 /// How long a call to the identity server may take.
@@ -51,6 +54,10 @@ pub trait AccountDirectory: Send + Sync + 'static {
     /// The identity server's events of `query`'s types, oldest first
     /// (slice 3.5). `Err`: not readable now; try again later.
     fn security_events<'a>(&'a self, query: EventQuery<'a>) -> EventsFuture<'a>;
+
+    /// The verified email address of each of `subjects` that has one
+    /// (slice 13.4). `Err`: not known now.
+    fn emails<'a>(&'a self, subjects: &'a [String]) -> EmailsFuture<'a>;
 }
 
 /// The service user's key file as ZITADEL issues it (JSON, sometimes
@@ -404,6 +411,10 @@ impl AccountDirectory for ZitadelDirectory {
     fn security_events<'a>(&'a self, query: EventQuery<'a>) -> EventsFuture<'a> {
         Box::pin(self.events(query))
     }
+
+    fn emails<'a>(&'a self, subjects: &'a [String]) -> EmailsFuture<'a> {
+        Box::pin(self.addresses(subjects))
+    }
 }
 
 #[derive(Deserialize)]
@@ -440,6 +451,7 @@ pub struct FakeDirectory {
     down: Mutex<bool>,
     asked: Mutex<Vec<String>>,
     events: events::FakeEvents,
+    emails: emails::FakeEmails,
 }
 
 impl FakeDirectory {
@@ -513,6 +525,10 @@ impl AccountDirectory for FakeDirectory {
 
     fn security_events<'a>(&'a self, query: EventQuery<'a>) -> EventsFuture<'a> {
         Box::pin(async move { self.read_events(query) })
+    }
+
+    fn emails<'a>(&'a self, subjects: &'a [String]) -> EmailsFuture<'a> {
+        Box::pin(async move { self.read_emails(subjects) })
     }
 }
 

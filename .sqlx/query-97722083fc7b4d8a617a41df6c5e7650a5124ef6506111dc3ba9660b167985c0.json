@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE readstate.digests d\n             SET sent_at = now(), due_at = readstate.digest_next(p.email_digest, d.timezone, now())\n             FROM readstate.notification_prefs p\n             WHERE d.principal_id = $1 AND (extract(epoch FROM d.due_at) * 1000)::int8 = $2\n               AND p.principal_id = d.principal_id AND p.scope_kind = 0\n               AND p.email_digest IN ('daily', 'weekly')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97722083fc7b4d8a617a41df6c5e7650a5124ef6506111dc3ba9660b167985c0"
+}

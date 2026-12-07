@@ -450,7 +450,7 @@ context = "readstate"
 store = "NotificationStore"
 slice = "8.3"
 fields = ["scope_kind", "scope_id", "level", "muted_until", "dnd_schedule", "email_digest"]
-notes = "Mute arrives with unread (8.3) so a muted channel never counts as unread; levels, DND schedule and the settings screen are 13.3, the digest 13.4 (audit 2026-12-06). A per-channel override can be cleared ('Use default'). The DND schedule is applied by the server: while it is on, others see the person as Do not disturb (Presence) and OS pushes are held, then delivered as a summary when it ends; mentions marked urgent pass when urgent_bypass is on. Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (never / daily / weekly) on the global row, sent from 13.4. The mock has no per-workspace level. Built 13.3 (docs/02 §9.50): levels (LevelPref; all / mentions / none, DEFAULT clears) globally, per workspace and per channel, the nearest set winning, none set = mentions; dnd_schedule {enabled, from_minute, to_minute, days (bit 0 Monday), urgent_bypass, timezone (IANA, checked against the database's; empty = the profile's, else UTC)} checked by the clock in the database (readstate.dnd_at). Applied to alerts only for now: while the schedule is on no alert goes out (nothing held, no summary), presence doesn't change, and urgent_bypass is kept but nothing is urgent yet (follow-ups, SERVER-WORK §5)."
+notes = "Mute arrives with unread (8.3) so a muted channel never counts as unread; levels, DND schedule and the settings screen are 13.3, the digest 13.4 (audit 2026-12-06). A per-channel override can be cleared ('Use default'). The DND schedule is applied by the server: while it is on, others see the person as Do not disturb (Presence) and OS pushes are held, then delivered as a summary when it ends; mentions marked urgent pass when urgent_bypass is on. Global, per workspace, per channel. dnd_schedule {enabled, from, to, days, urgent_bypass} on the global row. email_digest (never / daily / weekly) on the global row, sent from 13.4. The mock has no per-workspace level. Built 13.3 (docs/02 §9.50): levels (LevelPref; all / mentions / none, DEFAULT clears) globally, per workspace and per channel, the nearest set winning, none set = mentions; dnd_schedule {enabled, from_minute, to_minute, days (bit 0 Monday), urgent_bypass, timezone (IANA, checked against the database's; empty = the profile's, else UTC)} checked by the clock in the database (readstate.dnd_at). Applied to alerts only for now: while the schedule is on no alert goes out (nothing held, no summary), presence doesn't change, and urgent_bypass is kept but nothing is urgent yet (follow-ups, SERVER-WORK §5). Built 13.4 (docs/02 §9.51): email_digest (EmailDigest never / daily / weekly; never until chosen) with its schedule in readstate.digests (08:00 in the profile's time zone, else UTC; daily, or Mondays)."
 
 [[entity]]
 name = "AuditEntry"
@@ -1379,7 +1379,7 @@ slice = "8.3"
 changes = ["NotificationPref"]
 emits = ["readstate.notification_prefs_updated"]
 idempotent = true
-notes = "Mute and unmute from 8.3 (NotificationPref carries only muted and muted_until_ms, 0 = until unmuted; a workspace needs membership, a channel that the person sees it; at most 50); level (all / mentions / none) globally and per channel, DND schedule (13.3), email digest (13.4). A per-channel field set to null clears the override ('Use default'): the stored level is nullable for that. Built 13.3: levels (LevelPref, at most 50, the same scope checks; DEFAULT clears) and an optional DndSchedule (BAD_SCHEDULE for times, days or a time zone the database doesn't know); everything checked before anything is kept; the reply carries what was set."
+notes = "Mute and unmute from 8.3 (NotificationPref carries only muted and muted_until_ms, 0 = until unmuted; a workspace needs membership, a channel that the person sees it; at most 50); level (all / mentions / none) globally and per channel, DND schedule (13.3), email digest (13.4). A per-channel field set to null clears the override ('Use default'): the stored level is nullable for that. Built 13.3: levels (LevelPref, at most 50, the same scope checks; DEFAULT clears) and an optional DndSchedule (BAD_SCHEDULE for times, days or a time zone the database doesn't know); everything checked before anything is kept; the reply carries what was set. Built 13.4: email_digest (UNSPECIFIED leaves it; never / daily / weekly), its first one due at the next 08:00 where the person is."
 
 [[command]]
 name = "media.begin_upload"
@@ -2561,6 +2561,12 @@ name = "media.download"
 context = "media"
 slice = "11.1"
 purpose = "GET /v1/media/files/{id}?token= (a media.authorize_downloads grant): streams the file decrypted; image, video and audio types inline, everything else as an octet-stream attachment, always nosniff with a sandboxing CSP. Built in 11.1; previews (11.2) are files of their own, read the same way. Range requests wait for the desktop's video player."
+
+[[endpoint]]
+name = "readstate.unsubscribe_digest"
+context = "readstate"
+slice = "13.4"
+purpose = "GET / POST /v1/email/unsubscribe?t= (the signed token every digest carries; no session): GET shows one Unsubscribe button, POST (it, or a mail client's one-click unsubscribe, RFC 8058) turns the email digest off and the person's sessions hear readstate.notification_prefs_updated. Built 13.4."
 
 [[endpoint]]
 name = "compliance.download_export"

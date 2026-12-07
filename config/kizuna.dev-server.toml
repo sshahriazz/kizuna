@@ -101,6 +101,19 @@ workspace_creation = "everyone"
 # database = "/data/geoip/dbip-city-lite.mmdb"
 # download = true
 
+# Outgoing mail (slice 13.4: the email digest) to dev's Mailpit (compose
+# kizuna-mail: SMTP mail:1025 on the private network, no TLS, no login;
+# nothing leaves the server). Off until KIZUNA_MAIL_LINK_KEY (32+ random
+# bytes, signs unsubscribe links) is in OpenBao kizuna/dev/app/infra:
+# without it the server won't start with this section on.
+# [mail]
+# smtp_host = "mail"
+# smtp_port = 1025
+# tls = "none"
+# from = "Kizuna dev <noreply@kizuna-dev.bitbound.app>"
+# public_url = "https://kizuna-dev.bitbound.app"
+# link_key_secret = "KIZUNA_MAIL_LINK_KEY"
+
 [telemetry]
 log = "info"
 export = true

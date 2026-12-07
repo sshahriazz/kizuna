@@ -10,6 +10,9 @@
 //! up ([`Live`]). Their handlers do the work through
 //! the workspaces (idempotent: a repeat finds it done) and then tell the
 //! connections here, as a command would.
+//!
+//! Slice 13.4 adds the email digest: the run that finds those due, and one
+//! job per person that sends theirs ([`crate::workspaces::Workspaces::send_digest`]).
 
 use std::sync::Arc;
 
@@ -22,11 +25,13 @@ use crate::gateway::channels::{self, Here};
 use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
 use crate::workspaces::{
-    LINK_CARDS, REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON,
-    Workspaces, job_id_of, link_cards_job_of,
+    DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, LINK_CARDS, REMINDER, Ran, ReminderArgs,
+    SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, Workspaces, digest_job_of, job_id_of,
+    link_cards_job_of,
 };
 
-/// Scheduled messages, reminders, sweeps, the heartbeat: short, IO-bound.
+/// Scheduled messages, reminders, sweeps, digests, the heartbeat: short,
+/// IO-bound.
 pub const DEFAULT: Queue = Queue {
     name: "default",
     concurrency: 4,
@@ -45,7 +50,7 @@ pub const LINKS: Queue = Queue {
 const QUEUES: [(&str, Queue); 2] = [("jobs.default", DEFAULT), ("jobs.links", LINKS)];
 
 /// The recurring jobs.
-const CRON: [Cron; 2] = [HEARTBEAT_CRON, SWEEP_SCHEDULED_CRON];
+const CRON: [Cron; 3] = [HEARTBEAT_CRON, SWEEP_SCHEDULED_CRON, DIGESTS_DUE_CRON];
 
 /// This node's name on the jobs it runs (`locked_by`): its host and
 /// process, so a restarted node is told apart from the one that stopped.
@@ -157,6 +162,27 @@ impl Live {
             Err(e) => Err(Failure::retry(e)),
         }
     }
+
+    /// `notifications.digests_due`: a job for each digest due.
+    async fn digests_due(self, _job: Job) -> Result<(), Failure> {
+        self.workspaces
+            .queue_digests()
+            .await
+            .map(|_| ())
+            .map_err(Failure::retry)
+    }
+
+    /// `notifications.email_digest`: one person's digest.
+    async fn email_digest(self, job: Job) -> Result<(), Failure> {
+        let Some((principal, due_ms)) = digest_job_of(&job.args) else {
+            return Err(Failure::discard("arguments aren't a digest's"));
+        };
+        self.workspaces
+            .send_digest(principal, due_ms)
+            .await
+            .map(|_| ())
+            .map_err(Failure::retry)
+    }
 }
 
 /// The kinds this node runs, each with its handler.
@@ -164,12 +190,15 @@ impl Live {
 pub fn handlers(live: &Live) -> Handlers {
     let (reminding, sending, sweeping, carding) =
         (live.clone(), live.clone(), live.clone(), live.clone());
+    let (finding, digesting) = (live.clone(), live.clone());
     Handlers::new()
         .on(HEARTBEAT, kizuna_module_jobs::heartbeat)
         .on(REMINDER, move |job| reminding.clone().remind(job))
         .on(SEND_SCHEDULED, move |job| sending.clone().send(job))
         .on(SWEEP_SCHEDULED, move |job| sweeping.clone().sweep(job))
         .on(LINK_CARDS, move |job| carding.clone().link_cards(job))
+        .on(DIGESTS_DUE, move |job| finding.clone().digests_due(job))
+        .on(EMAIL_DIGEST, move |job| digesting.clone().email_digest(job))
 }
 
 /// Starts a worker per queue and the upkeep, supervised.
@@ -196,12 +225,14 @@ mod tests {
     use super::*;
 
     /// The kinds [`handlers`] runs.
-    const KINDS: [kizuna_module_jobs::Kind; 5] = [
+    const KINDS: [kizuna_module_jobs::Kind; 7] = [
         HEARTBEAT,
         REMINDER,
         SEND_SCHEDULED,
         SWEEP_SCHEDULED,
         LINK_CARDS,
+        DIGESTS_DUE,
+        EMAIL_DIGEST,
     ];
 
     #[test]

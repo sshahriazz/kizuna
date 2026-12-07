@@ -27,10 +27,12 @@ use std::collections::HashMap;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+pub mod digests;
 pub mod levels;
 pub mod notifications;
 pub mod prefs;
 
+pub use digests::{Digest, Due, UnreadMention};
 pub use levels::{Hush, Level, Schedule};
 pub use notifications::{Kind as NotificationKind, Notification, Which};
 pub use prefs::{Muted, Pref, Scope};

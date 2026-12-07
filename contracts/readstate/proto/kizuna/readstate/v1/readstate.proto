@@ -133,6 +133,18 @@ message DndSchedule {
   string timezone = 6;
 }
 
+// The email digest (13.4): unread mentions, replies and direct messages
+// by email, at 08:00 in the person's time zone (daily, or Mondays). Sent
+// only when something new is unread, to the verified address the identity
+// server has; every one carries a one-click unsubscribe link.
+enum EmailDigest {
+  // In a set: unchanged.
+  EMAIL_DIGEST_UNSPECIFIED = 0;
+  EMAIL_DIGEST_NEVER = 1;
+  EMAIL_DIGEST_DAILY = 2;
+  EMAIL_DIGEST_WEEKLY = 3;
+}
+
 // Mute or unmute (muted false), levels, the schedule. At most PREFS_MAX
 // mutes and PREFS_MAX levels at once; all are checked before any is kept.
 message SetNotificationPrefs {
@@ -141,6 +153,8 @@ message SetNotificationPrefs {
   repeated LevelPref levels = 2;
   // 13.3: set (enabled or not) when present; absent: unchanged.
   optional DndSchedule dnd_schedule = 3;
+  // 13.4: UNSPECIFIED leaves it unchanged.
+  EmailDigest email_digest = 4;
 }
 
 message FetchNotificationPrefs {}
@@ -153,4 +167,7 @@ message NotificationPrefs {
   repeated LevelPref levels = 2;
   // fetch and the event: the schedule, if one was ever saved.
   DndSchedule dnd_schedule = 3;
+  // 13.4. set: what was set (UNSPECIFIED: not asked); fetch and the event:
+  // the setting (NEVER until chosen).
+  EmailDigest email_digest = 4;
 }

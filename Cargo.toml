@@ -185,6 +185,9 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 getrandom = "0.3"
 # SHA-256 for PKCE on the client (already its TLS provider).
 ring = "0.17"
+# Outgoing mail (slice 13.4: the digest): SMTP over tokio, TLS by the ring
+# rustls above with the Mozilla roots; MIT OR Apache-2.0.
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 # The session token in the OS keychain (macOS Keychain, Windows Credential
 # Manager, Linux Secret Service); ADR 027.
 keyring = "4.2"

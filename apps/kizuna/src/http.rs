@@ -133,6 +133,10 @@ pub fn router(state: AppState) -> Router {
         .with_state(state.clone())
         .merge(identity)
         .merge(crate::media_http::router(state.workspaces.clone()))
+        .merge(crate::mail::unsubscribe::router(
+            state.workspaces.clone(),
+            state.gateway.sessions().clone(),
+        ))
         // route_layer: runs after routing, so the route template is known.
         .route_layer(middleware::from_fn_with_state(
             state.metrics.clone(),

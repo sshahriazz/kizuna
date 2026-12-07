@@ -1,10 +1,10 @@
-//! Levels and the do not disturb schedule (slice 13.3; docs/02 §9.50) as
-//! the contract carries them: the conversions [`super::mutes`] sets and
-//! fetches with. The decision itself is readstate's
-//! ([`kizuna_module_readstate::Hush`]).
+//! Levels and the do not disturb schedule (slice 13.3; docs/02 §9.50), and
+//! the email digest's setting (13.4), as the contract carries them: the
+//! conversions [`super::mutes`] sets and fetches with. The decision itself
+//! is readstate's ([`kizuna_module_readstate::Hush`]).
 
 use kizuna_contract_readstate as contract;
-use kizuna_module_readstate::{Level, Schedule, Scope};
+use kizuna_module_readstate::{Digest, Level, Schedule, Scope};
 
 use super::{Error, MALFORMED};
 
@@ -79,6 +79,29 @@ pub(super) fn schedule_of(
     })
 }
 
+/// An asked digest setting: `None` leaves it unchanged.
+///
+/// # Errors
+/// `Invalid` (`MALFORMED`) for one the contract doesn't have.
+pub(super) fn digest_of(asked: i32) -> Result<Option<Digest>, Error> {
+    match contract::EmailDigest::try_from(asked) {
+        Ok(contract::EmailDigest::Unspecified) => Ok(None),
+        Ok(contract::EmailDigest::Never) => Ok(Some(Digest::Never)),
+        Ok(contract::EmailDigest::Daily) => Ok(Some(Digest::Daily)),
+        Ok(contract::EmailDigest::Weekly) => Ok(Some(Digest::Weekly)),
+        Err(_) => Err(Error::Invalid(MALFORMED.into())),
+    }
+}
+
+/// A digest setting on the wire.
+pub(super) fn digest_to_contract(d: Digest) -> contract::EmailDigest {
+    match d {
+        Digest::Never => contract::EmailDigest::Never,
+        Digest::Daily => contract::EmailDigest::Daily,
+        Digest::Weekly => contract::EmailDigest::Weekly,
+    }
+}
+
 /// A kept schedule on the wire.
 pub(super) fn schedule_to_contract(s: &Schedule) -> contract::DndSchedule {
     let unsigned = |v: i32| u32::try_from(v).unwrap_or(0);
@@ -108,6 +131,11 @@ mod tests {
             assert_eq!(level_to_contract(Scope::Global, kept).level(), asked);
         }
         assert!(matches!(level_of(9), Err(Error::Invalid(_))));
+        for d in [Digest::Never, Digest::Daily, Digest::Weekly] {
+            assert_eq!(digest_of(digest_to_contract(d).into()).unwrap(), Some(d));
+        }
+        assert_eq!(digest_of(0).unwrap(), None);
+        assert!(matches!(digest_of(7), Err(Error::Invalid(_))));
 
         let asked = contract::DndSchedule {
             enabled: true,

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO readstate.digests (principal_id, timezone, due_at)\n                 SELECT $1, $3, readstate.digest_next($2, $3, now())\n                 WHERE EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $3)\n                 ON CONFLICT (principal_id) DO UPDATE\n                   SET timezone = EXCLUDED.timezone, due_at = EXCLUDED.due_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "305d0ba82d2d10aec0b34b26d2d449a9b2480c8e946274112f2bbe784ffb60e0"
+}

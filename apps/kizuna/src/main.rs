@@ -16,6 +16,7 @@ mod http;
 mod invite_preview;
 mod jobs_cli;
 mod link_cards;
+mod mail;
 mod media_http;
 mod observability;
 mod ops;
@@ -421,6 +422,14 @@ fn describe_config(config: &Config) -> String {
             .as_deref()
             .unwrap_or("not set: no sending")
     );
+    let _ = match &config.mail.smtp {
+        Some(smtp) => writeln!(
+            out,
+            "mail         {}:{} ({:?}; links to {})",
+            smtp.host, smtp.port, smtp.tls, smtp.public_url
+        ),
+        None => writeln!(out, "mail         off: no digests"),
+    };
     let _ = writeln!(out, "secrets      (name ← source; values never shown)");
     for (name, origin) in &config.secret_origins {
         let _ = writeln!(out, "  {name:<28} ← {}", origin.as_str());
@@ -766,7 +775,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     .with_keys(keys(&config, pool.clone()))
     .with_files(media_http::files(&config))
     .with_link_cards(link_cards::LinkCards::from_default())
-    .with_search(index.clone());
+    .with_search(index.clone())
+    .with_mail(mail::Mail::from_config(&config.mail)?);
     let pruning = kizuna_module_infra::Idempotency::new(pool.clone());
     kernel
         .supervise(TaskSpec::new("infra.idempotency_prune"), move || {

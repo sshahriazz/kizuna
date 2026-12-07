@@ -2,7 +2,8 @@
 //! everywhere, until a time or until unmuted. A muted conversation never
 //! counts as unread (the app applies it: `channel_muted`). Levels and the
 //! do not disturb schedule (13.3, [`super::notify_levels`]) are set and
-//! fetched with them; the digest joins with 13.4.
+//! fetched with them, and the email digest's setting (13.4,
+//! [`super::digest`]).
 //!
 //! Setting anything for a workspace needs membership; for a channel, that
 //! the person can see it (decision cache). Anything else is refused the
@@ -13,7 +14,8 @@ use kizuna_module_readstate::{Muted, Pref, Scope};
 use uuid::Uuid;
 
 use super::notify_levels::{
-    level_of, level_to_contract, schedule_of, schedule_to_contract, scope_to_contract,
+    UTC, digest_of, digest_to_contract, level_of, level_to_contract, schedule_of,
+    schedule_to_contract, scope_to_contract,
 };
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
@@ -99,6 +101,7 @@ impl Workspaces {
                 level,
             ));
         }
+        let digest = digest_of(asked.email_digest)?;
         let schedule = match &asked.dnd_schedule {
             Some(s) if s.timezone.is_empty() => {
                 Some(schedule_of(s, self.timezone(principal).await?)?)
@@ -122,6 +125,22 @@ impl Workspaces {
                 .await
                 .map_err(unavailable)?;
         }
+        if let Some(every) = digest {
+            // At 08:00 where they are: their profile's time zone, or UTC
+            // when it has none the database knows.
+            let zone = self.timezone(principal).await?.filter(|t| !t.is_empty());
+            let r = &self.readstate;
+            let kept = match &zone {
+                Some(zone) => r.set_digest(principal, every, zone).await,
+                None => Ok(false),
+            }
+            .map_err(unavailable)?;
+            if !kept {
+                r.set_digest(principal, every, UTC)
+                    .await
+                    .map_err(unavailable)?;
+            }
+        }
         let mut set = Vec::with_capacity(wanted.len());
         for (scope, muted) in wanted {
             set.push(
@@ -138,6 +157,9 @@ impl Workspaces {
                 .map(|(scope, level)| level_to_contract(scope, level))
                 .collect(),
             dnd_schedule: schedule.as_ref().map(schedule_to_contract),
+            email_digest: digest
+                .map_or(contract::EmailDigest::Unspecified, digest_to_contract)
+                .into(),
         })
     }
 
@@ -161,10 +183,11 @@ impl Workspaces {
         principal: Uuid,
     ) -> Result<contract::NotificationPrefs, Error> {
         let r = &self.readstate;
-        let (mutes, levels, schedule) = tokio::try_join!(
+        let (mutes, levels, schedule, digest) = tokio::try_join!(
             r.mutes(principal),
             r.levels(principal),
-            r.schedule(principal)
+            r.schedule(principal),
+            r.digest(principal)
         )
         .map_err(unavailable)?;
         Ok(contract::NotificationPrefs {
@@ -174,6 +197,7 @@ impl Workspaces {
                 .map(|(scope, level)| level_to_contract(scope, Some(level)))
                 .collect(),
             dnd_schedule: schedule.as_ref().map(schedule_to_contract),
+            email_digest: digest_to_contract(digest).into(),
         })
     }
 }
