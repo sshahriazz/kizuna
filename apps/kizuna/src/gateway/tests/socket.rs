@@ -21,6 +21,7 @@ mod mentions;
 mod messages;
 mod overview;
 mod permissions;
+mod pins;
 mod preferences;
 mod presence;
 mod profiles;
@@ -198,6 +199,7 @@ impl DbNode {
         kizuna_module_media::migrate(&pool).await.unwrap();
         kizuna_module_infra::migrate(&pool).await.unwrap();
         kizuna_module_audit::migrate(&pool).await.unwrap();
+        kizuna_module_jobs::migrate(&pool).await.unwrap();
         let identity = kizuna_module_identity::Identity::new(
             pool.clone(),
             std::sync::Arc::new(kizuna_module_identity::FakeVerifier),

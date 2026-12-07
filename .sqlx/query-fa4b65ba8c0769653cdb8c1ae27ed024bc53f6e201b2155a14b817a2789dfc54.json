@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH flagged AS (\n                 UPDATE messaging.messages\n                 SET flags = CASE WHEN $3::integer > 0 THEN flags | 2 ELSE flags & ~2 END\n                 WHERE channel_id = $1 AND id = $2\n               ), head AS (\n                 UPDATE messaging.channel_heads\n                 SET last_seq = last_seq + 1, pin_count = pin_count + $3::integer, updated_at = now()\n                 WHERE channel_id = $1\n                 RETURNING workspace_id, last_seq, pin_count\n               ), logged AS (\n                 INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)\n                 SELECT $1, head.last_seq, $4, $2 FROM head\n               )\n               SELECT workspace_id, last_seq AS \"last_seq!\", pin_count AS \"pin_count!\"\n               FROM head",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "last_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "pin_count!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "pin_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "fa4b65ba8c0769653cdb8c1ae27ed024bc53f6e201b2155a14b817a2789dfc54"
+}

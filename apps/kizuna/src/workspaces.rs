@@ -76,11 +76,15 @@ mod opening;
 mod overview;
 mod people;
 mod permissions;
+mod pins;
+mod posted;
 mod profiles;
 mod rail;
 mod reactions;
 mod role_grants;
 mod roles;
+mod saved;
+mod scheduled;
 mod send;
 mod sessions;
 #[cfg(test)]
@@ -105,8 +109,11 @@ pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};
 pub use overview::Updated;
 pub use permissions::Affected;
+pub use pins::PinUpdate;
 pub use reactions::ReactionChanged;
 pub use roles::Announced;
+pub use saved::{REMINDER, ReminderArgs};
+pub use scheduled::{Ran, SEND_SCHEDULED, job_id_of};
 pub use send::{Posted, Sent};
 pub use threads::ThreadBegun;
 
@@ -600,6 +607,7 @@ mod tests {
             kizuna_module_media::migrate(&pool).await.unwrap();
             kizuna_module_infra::migrate(&pool).await.unwrap();
             kizuna_module_audit::migrate(&pool).await.unwrap();
+            kizuna_module_jobs::migrate(&pool).await.unwrap();
             Some(Self {
                 admin,
                 name,

@@ -718,7 +718,7 @@ CREATE INDEX messages_broad_mentions ON messaging.messages (channel_id, seq)
 CREATE TABLE messaging.channel_events (
   channel_id  uuid        NOT NULL,
   seq         bigint      NOT NULL,
-  kind        smallint    NOT NULL,            -- 1 created · 2 reacted · 3 edited · 4 deleted · 5 threaded (9.3) · pins later
+  kind        smallint    NOT NULL,            -- 1 created · 2 reacted · 3 edited · 4 deleted · 5 threaded (9.3) · 6 pinned · 7 unpinned (7.5)
   message_id  uuid  ,
   payload     bytea       NOT NULL DEFAULT '\x', -- protobuf of what the change carries beyond its message row; content stays ciphertext.
                                                -- Empty for 'created': the message row (same channel_id, seq) holds the content (slice 2.4)
@@ -758,37 +758,58 @@ CREATE INDEX reactions_by_principal ON messaging.reactions (principal_id, channe
 -- messaging.reaction_counts(jsonb) read the summary as two arrays in first-reacted order, so the app never decodes
 -- jsonb. Whether the reader is among them is one read of reactions_by_principal for the page's reacted messages.
 
-CREATE TABLE messaging.pins (
+CREATE TABLE messaging.pins (                  -- not partitioned
   channel_id  uuid   NOT NULL,
   message_id  uuid   NOT NULL,
   pinned_by   uuid   NOT NULL,
   pinned_at   timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (channel_id, message_id)
 );
+CREATE INDEX pins_by_time ON messaging.pins (channel_id, pinned_at DESC);   -- the pins panel
+-- channel_heads.pin_count integer NOT NULL DEFAULT 0 CHECK (pin_count >= 0): the header's count.
+-- Built in slice 7.5 (modules/messaging/migrations/0009_pins_saved_scheduled.sql). A pin or unpin is one
+-- transaction, as a reaction: the message row locked, the pins row, the message's flags bit1, and the channel's
+-- next seq with pin_count and a channel_events row (kind 6 pinned, 7 unpinned), so resync returns the message
+-- flagged. At most 50 a channel. A pin also posts the "pinned a message" system message in the same
+-- transaction; a delete removes the pin and lowers pin_count in its own statement.
 
-CREATE TABLE messaging.saved_items (
+CREATE TABLE messaging.saved_items (           -- not partitioned
   principal_id  uuid   NOT NULL,
   channel_id    uuid   NOT NULL,
   message_id    uuid   NOT NULL,
-  remind_at     timestamptz,                   -- enqueues a durable reminder job
+  remind_at     timestamptz,                   -- a durable job (jobs.jobs kind messaging.saved_reminder) at this time
+  reminded_at   timestamptz,                   -- set once by that job, only while remind_at is still its time
   done_at       timestamptz,
-  created_at    timestamptz NOT NULL DEFAULT now(),
+  created_at    timestamptz NOT NULL DEFAULT date_trunc('milliseconds', now()),  -- to the ms: the list's cursor
   PRIMARY KEY (principal_id, channel_id, message_id)
 );
+CREATE INDEX saved_by_time
+  ON messaging.saved_items (principal_id, (done_at IS NOT NULL), created_at DESC, message_id DESC);
+-- Built in slice 7.5. At most 5,000 per person. A new reminder time cancels the old job and enqueues another
+-- (unique key "<principal>:<message>", args ids and time only) in the save's transaction; unsave cancels it.
 
-CREATE TABLE messaging.scheduled_messages (
-  id          uuid   PRIMARY KEY,
+CREATE TABLE messaging.scheduled_messages (    -- not partitioned
+  id          uuid   PRIMARY KEY,              -- UUIDv7; also its job's unique key
   author_id   uuid   NOT NULL,
   channel_id  uuid   NOT NULL,
-  key_id      uuid   NOT NULL,
-  body_ct     bytea  NOT NULL,
-  body_nonce  bytea  NOT NULL,
+  key_id      uuid   NOT NULL,                 -- the key the message will have (author's in the workspace; DM: personal)
+  body_ct     bytea  NOT NULL,                 -- AAD = messaging.scheduled_messages.body_ct ‖ id ‖ author ‖ channel ‖ key;
+                                               -- emptied once sent (the message holds it)
+  body_nonce  bytea  NOT NULL CHECK (octet_length(body_nonce) = 12),
   send_at     timestamptz NOT NULL,
   status      text NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','sent','cancelled','failed')),
-  job_id      uuid,                            -- the durable job (jobs.jobs, §5.12) that will send it
-  created_at  timestamptz NOT NULL DEFAULT now()
+  job_id      uuid   NOT NULL,                 -- the durable job (jobs.jobs, §5.12) that will send it (our uuid)
+  message_id  uuid,                            -- sent: the message it became
+  failure     text CHECK (char_length(failure) <= 500),   -- failed: why, for the author
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  CHECK ((status = 'sent') = (message_id IS NOT NULL))
 );
 CREATE INDEX scheduled_by_author ON messaging.scheduled_messages (author_id, send_at) WHERE status = 'scheduled';
+-- Built in slice 7.5. The row and its job (messaging.send_scheduled, args {"scheduled": id}) are written in one
+-- transaction; reschedule and cancel move or end both. At most 100 waiting per author. The job's send
+-- transaction first claims the row (scheduled → sent, under its lock to the commit), then writes the message: a
+-- repeated, rescued or concurrent run finds it sent and writes nothing.
 
 -- Workspace Overview's "Messages this week" (4.6): daily counts, added in the background
 -- from the channel event log, a settled step at a time, never in the send transaction

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messaging.scheduled_messages\n             SET status = 'sent', message_id = $2, body_ct = '\\x', updated_at = now()\n             WHERE id = $1 AND status = 'scheduled'\n             RETURNING 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "?column?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1c18c7e6a3fb523781eff537a9122a70c1745b7563274712e6054026cf56a727"
+}

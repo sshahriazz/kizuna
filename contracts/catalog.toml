@@ -336,7 +336,7 @@ context = "messaging"
 store = "MessageStore"
 slice = "6.1"
 fields = ["channel_id", "last_seq", "last_message_seq", "last_message_id", "last_message_at", "message_count", "pin_count", "recent_author_ids"]
-notes = "recent_author_ids (9.3): the last 3 distinct people who posted, kept on each send, for a thread summary's avatars. For a thread, message_count is its reply count. pin_count (7.5) is not in messaging.channel_heads yet. Fed by the workspace activity stream and the heartbeat's head seqs."
+notes = "recent_author_ids (9.3): the last 3 distinct people who posted, kept on each send, for a thread summary's avatars. For a thread, message_count is its reply count. pin_count (7.5, built: messaging.channel_heads.pin_count, kept with each pin, unpin and delete; ChannelHeadAdvanced.pin_count). Fed by the workspace activity stream and the heartbeat's head seqs."
 
 [[entity]]
 name = "Message"
@@ -375,8 +375,16 @@ name = "SavedItem"
 context = "messaging"
 store = "MessageStore"
 slice = "7.5"
-fields = ["channel_id", "message_id", "remind_at", "done_at", "created_at"]
-notes = "The mock has the Saved view (a placeholder) but no way to save a message; reminders and scheduled messages (7.5) are not in the mock."
+fields = ["channel_id", "message_id", "remind_at", "reminded_at", "done_at", "created_at"]
+notes = "The mock has the Saved view (a placeholder) but no way to save a message; reminders and scheduled messages (7.5) are not in the mock. Built 7.5 (server; contracts/messaging saved.proto, docs/02 §9.31): messaging.saved_items, one row per person and message; reminded_at is set once when the reminder's durable job runs (jobs.jobs kind messaging.saved_reminder)."
+
+[[entity]]
+name = "ScheduledMessage"
+context = "messaging"
+store = "MessageStore"
+slice = "7.5"
+fields = ["id", "channel_id", "body", "send_at", "status", "message_id", "failure", "created_at"]
+notes = "Not in the mock (added with 7.5, server first). Built 7.5 (contracts/messaging scheduled.proto, docs/02 §9.31): messaging.scheduled_messages, the body sealed as the message's will be (own AAD), sent by a durable job (jobs.jobs kind messaging.send_scheduled, args the id only) at send_at, once, even across restarts. status: scheduled, sent, cancelled, failed (failure says why: no post by then, or it couldn't be sent)."
 
 [[entity]]
 name = "TypingState"
@@ -1202,7 +1210,34 @@ slice = "7.5"
 changes = ["SavedItem"]
 emits = ["messaging.saved_updated"]
 idempotent = true
-notes = "Save or unsave a message, set or clear its reminder, mark it done (audit 2026-12-06: SavedItem had no command)."
+notes = "Save or unsave a message, set or clear its reminder, mark it done (audit 2026-12-06: SavedItem had no command). Built 7.5 (saved.proto): SetSaved {channel_id, message_id, saved, remind_at_ms, done} → SavedUpdated {item, removed, reminder}. Saving needs see (CANNOT_SAVE, also for no channel); a message not there NO_SUCH_MESSAGE; at most 5,000 saved (TOO_MANY_SAVED); a reminder in the next 366 days (BAD_REMIND_AT). A reminder is a durable job in the same transaction (ids and time only); a new time or unsave takes it back. Unsaving what isn't saved changes nothing. Rate class save (2/s, burst 10)."
+
+[[command]]
+name = "messaging.schedule_message"
+context = "messaging"
+slice = "7.5"
+changes = ["ScheduledMessage"]
+emits = ["messaging.scheduled_updated"]
+idempotent = false
+notes = "Built 7.5 (scheduled.proto): ScheduleMessage {channel_id, body, send_at_ms} → ScheduledUpdated. Needs post (CANNOT_SCHEDULE, also for no channel); the body checked as a send's; send_at 1 minute to 120 days ahead (BAD_SEND_AT); at most 100 waiting (TOO_MANY_SCHEDULED). At its time the job sends it as the author's message (message_posted, channel_head_advanced), checked again: without post then it fails (FAILED_NO_POST). Rate class schedule (1/s, burst 5)."
+
+[[command]]
+name = "messaging.reschedule_message"
+context = "messaging"
+slice = "7.5"
+changes = ["ScheduledMessage"]
+emits = ["messaging.scheduled_updated"]
+idempotent = true
+notes = "Built 7.5: RescheduleMessage {id, send_at_ms} → ScheduledUpdated; its author's, while it waits (NOT_SCHEDULED, also while its job is sending it); the job moves in the same transaction."
+
+[[command]]
+name = "messaging.cancel_scheduled_message"
+context = "messaging"
+slice = "7.5"
+changes = ["ScheduledMessage"]
+emits = ["messaging.scheduled_updated"]
+idempotent = true
+notes = "Built 7.5: CancelScheduledMessage {id} → ScheduledUpdated (status cancelled); its author's, while it waits (NOT_SCHEDULED); its job is cancelled in the same transaction."
 
 [[command]]
 name = "messaging.add_reaction"
@@ -1227,17 +1262,18 @@ name = "messaging.pin_message"
 context = "messaging"
 slice = "7.5"
 changes = ["Message", "ChannelHead"]
-emits = ["messaging.message_pinned", "messaging.channel_head_advanced"]
+emits = ["messaging.message_pinned", "messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "Also posts the 'pinned a message' system message."
+notes = "Also posts the 'pinned a message' system message. Built 7.5 (pins.proto): PinMessage {channel_id, message_id} → Pinned {changed, seq, pin_count}. Needs pin (members by default, DM participants; CANNOT_PIN, also for no channel); not there or deleted NO_SUCH_MESSAGE; at most 50 a channel (TOO_MANY_PINS). One transaction: the message row locked, the pins row, flags bit1, the head's pin_count and next seq with a channel_events row (kind 6), and SystemEvent.pinned by the pinner (sealed with the workspace's key; a DM: the pinner's), read by them. Twice changes nothing. Rate class pin (1/s, burst 5)."
 
 [[command]]
 name = "messaging.unpin_message"
 context = "messaging"
 slice = "7.5"
 changes = ["Message", "ChannelHead"]
-emits = ["messaging.message_unpinned", "messaging.channel_head_advanced"]
+emits = ["messaging.message_unpinned"]
 idempotent = true
+notes = "Built 7.5: UnpinMessage → Pinned, as pin_message without a system message (event kind 6); the new pin_count is in the event (the next ChannelHeadAdvanced carries it too). A delete unpins in its own statement."
 
 [[command]]
 name = "messaging.start_typing"
@@ -1794,19 +1830,28 @@ name = "messaging.message_pinned"
 context = "messaging"
 slice = "7.5"
 updates = "Message"
+notes = "Built 7.5: PinChanged {channel_id, message_id, principal_id, pin_count, seq} to the channel's subscribers who may see it, in its order; resync returns the message (pinned set) in ChannelDelta.updated."
 
 [[event]]
 name = "messaging.saved_updated"
 context = "messaging"
 slice = "7.5"
 updates = "SavedItem"
-notes = "To the person's other sessions."
+notes = "To the person's other sessions. Built 7.5: SavedUpdated; when a reminder goes off (its job), to all their sessions with reminder true."
 
 [[event]]
 name = "messaging.message_unpinned"
 context = "messaging"
 slice = "7.5"
 updates = "Message"
+notes = "Built 7.5: as message_pinned."
+
+[[event]]
+name = "messaging.scheduled_updated"
+context = "messaging"
+slice = "7.5"
+updates = "ScheduledMessage"
+notes = "Built 7.5: ScheduledUpdated {scheduled} to the author's other sessions; when it is sent or fails (its job), to all of them."
 
 [[event]]
 name = "messaging.thread_started"
@@ -2150,6 +2195,7 @@ context = "messaging"
 slice = "7.5"
 returns = ["Message"]
 paging = "newest pin first"
+notes = "Built 7.5: FetchPins {channel_id} → Pins {pins [Pin {message, pinned_by, pinned_at_ms}]}, at most 50 (one page); needs see (CANNOT_READ); messages opened in one key load, reactions marked 'me'."
 
 [[query]]
 name = "messaging.fetch_saved"
@@ -2157,6 +2203,15 @@ context = "messaging"
 slice = "7.5"
 returns = ["SavedItem", "Message"]
 paging = "newest first, cursor"
+notes = "Built 7.5: FetchSaved {done, before_saved_at_ms, before_message_id, limit (50, at most 100)} → SavedItems {entries [SavedEntry {item, message}], more}; the person's own, open or done; only messages in channels they still see; messages opened in one key load."
+
+[[query]]
+name = "messaging.fetch_scheduled"
+context = "messaging"
+slice = "7.5"
+returns = ["ScheduledMessage"]
+paging = "soonest first, at most 100 (one page)"
+notes = "Built 7.5: FetchScheduled {} → ScheduledMessages; the person's waiting ones, opened."
 
 [[query]]
 name = "messaging.search_messages"

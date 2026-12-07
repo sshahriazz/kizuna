@@ -60,7 +60,8 @@ impl Messaging {
                        recent_author_ids =
                          (ARRAY[$4::uuid] || array_remove(h.recent_author_ids, $4::uuid))[1:$18],
                        updated_at       = now()
-                 RETURNING h.workspace_id, h.last_seq, h.last_message_seq, h.message_count
+                 RETURNING h.workspace_id, h.last_seq, h.last_message_seq, h.message_count,
+                           h.pin_count
                ), msg AS (
                  INSERT INTO messaging.messages
                    (channel_id, id, seq, author_id, kind, reply_to_id, key_id, body_ct,
@@ -77,6 +78,7 @@ impl Messaging {
                SELECT head.workspace_id, head.last_seq AS "last_seq!",
                       head.last_message_seq AS "last_message_seq!",
                       head.message_count AS "message_count!",
+                      head.pin_count AS "pin_count!",
                       t.id AS "q_id?", t.seq AS "q_seq?", t.author_id AS "q_author_id?",
                       t.kind AS "q_kind?", t.reply_to_id AS "q_reply_to_id?",
                       t.key_id AS "q_key_id?", t.body_ct AS "q_body_ct?",
@@ -152,6 +154,7 @@ impl Messaging {
                 last_message_seq: row.last_message_seq,
                 last_message_id: Some(new.id),
                 message_count: row.message_count,
+                pin_count: row.pin_count,
             },
             quoted,
         })

@@ -21,7 +21,7 @@ pub use generated::{
     Latest, MentionKind, MentionNode, Message as ChatMessage, MessageDeleted, MessageEdited,
     MessageKind, MessagePosted, MessageSent, Reacted, ReactionChanged, ReactionCount, Reactors,
     RemoveReaction, Revision, Revisions, RichText, Run, SendMessage, SubscribeChannels, Subscribed,
-    SystemEvent, UpdateDraft, WorkspaceStats, fetch_history, inline, system_event,
+    SystemEvent, SystemPinned, UpdateDraft, WorkspaceStats, fetch_history, inline, system_event,
 };
 pub use prost::Message;
 
@@ -29,7 +29,10 @@ pub mod drafts;
 pub mod edits;
 pub mod formatting;
 pub mod mentions;
+pub mod pins;
 pub mod reactions;
+pub mod saved;
+pub mod scheduled;
 pub mod stats;
 pub mod threads;
 pub mod typing;

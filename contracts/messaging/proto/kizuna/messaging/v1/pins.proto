@@ -1,0 +1,72 @@
+// Pins (slice 7.5; docs/03-DATABASE-DESIGN.md §5.5): messages kept at
+// hand in a channel's pins panel. Message.pinned says a message is one, and
+// ChannelHeadAdvanced.pin_count how many the channel has.
+//
+// | Command.type            | Payload      | Reply ok | Needs               |
+// |-------------------------|--------------|----------|---------------------|
+// | messaging.pin_message   | PinMessage   | Pinned   | pin in the channel  |
+// | messaging.unpin_message | UnpinMessage | Pinned   | pin in the channel  |
+// | messaging.fetch_pins    | FetchPins    | Pins     | see the channel     |
+//
+// | Event.type                 | Payload   | Sent to                                 |
+// |----------------------------|-----------|-----------------------------------------|
+// | messaging.message_pinned   | PinChanged | every session subscribed to the channel |
+// | messaging.message_unpinned | PinChanged | whose person can still see it           |
+//
+// Pinning also posts the system message "<name> pinned a message."
+// (SystemEvent.pinned), delivered as any message (message_posted and
+// channel_head_advanced, which carries the new pin_count). A pin or unpin
+// takes the channel's next seq (never making it unread) and is in the
+// event log, so resync brings the message back with its pinned flag
+// (ChannelDelta.updated). Pinning what is pinned, or unpinning what isn't,
+// changes nothing (Pinned.changed false). Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+import "kizuna/messaging/v1/messages.proto";
+
+message PinMessage {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+}
+
+message UnpinMessage {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+}
+
+message Pinned {
+  // False: it already was so; nothing happened.
+  bool changed = 1;
+  // The seq the pin or unpin took (0 when unchanged).
+  uint64 seq = 2;
+  // The channel's pins now.
+  uint32 pin_count = 3;
+}
+
+message PinChanged {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  // Who pinned or unpinned it.
+  bytes principal_id = 3;
+  // The channel's pins now.
+  uint32 pin_count = 4;
+  // The change's seq in the channel.
+  uint64 seq = 5;
+}
+
+// The channel's pins, newest pin first (at most PINS_MAX: one page).
+message FetchPins {
+  bytes channel_id = 1;
+}
+
+message Pin {
+  Message message = 1;
+  bytes pinned_by = 2;
+  int64 pinned_at_ms = 3;
+}
+
+message Pins {
+  repeated Pin pins = 1;
+}

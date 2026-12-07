@@ -50,6 +50,7 @@ fn opened(m: Stored, key: Option<&DataKey>) -> contract::ChatMessage {
         // Its thread, or the thread a copy came from (9.3), even deleted.
         thread_id: m.thread.map(bytes).unwrap_or_default(),
         sent_from_thread_id: m.sent_from_thread.map(bytes).unwrap_or_default(),
+        pinned: m.pinned,
         ..contract::ChatMessage::default()
     };
     if m.deleted {
@@ -225,6 +226,7 @@ mod tests {
             created_at_ms: 0,
             edited_at_ms: None,
             deleted: false,
+            pinned: false,
             reactions: Vec::new(),
             thread: None,
             sent_from_thread: None,

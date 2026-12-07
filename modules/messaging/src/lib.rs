@@ -29,6 +29,12 @@
 //!   a tombstone in the message's place and takes its revisions,
 //!   reactions, mentions and files with it.
 //!
+//! - **Pins, saved items and scheduled messages** (slice 7.5; [`pins`],
+//!   [`saved`], [`scheduled`]): a pin is an event of the channel (its seq,
+//!   the message's flag, the head's `pin_count`); saved items are a
+//!   person's own list; a scheduled message is sealed as a message is and
+//!   sent by the app's durable job.
+//!
 //! - **The event log** ([`events`], slice 2.4) records every change with
 //!   its seq for 7 days, and [`Messaging::deltas`] ([`deltas`]) answers a
 //!   reconnecting client's cursors from it in one round trip.
@@ -46,8 +52,11 @@ pub mod drafts;
 pub mod edits;
 pub mod events;
 pub mod history;
+pub mod pins;
 mod post;
 pub mod reactions;
+pub mod saved;
+pub mod scheduled;
 pub mod threads;
 pub mod unread;
 
@@ -56,7 +65,10 @@ pub use drafts::{DraftHead, DraftPut, DraftRow, DraftSaved, draft_aad};
 pub use edits::{Deleted, Edit, Edited, Revision};
 pub use events::EventKind;
 pub use history::{Anchor, Page};
+pub use pins::{PinChange, StoredPin};
 pub use reactions::{Reacted, Reaction};
+pub use saved::{Saved, SavedChange, SavedPut};
+pub use scheduled::{NewScheduled, Scheduled, ScheduledStatus, scheduled_aad};
 pub use threads::ThreadHead;
 pub use unread::UnreadHead;
 
@@ -81,6 +93,13 @@ pub enum Error {
     TooManyReactions,
     /// Someone else's message, or a system message, to edit (7.1).
     NotTheAuthor,
+    /// A new pin in a channel that has as many as it may (7.5).
+    TooManyPins,
+    /// A new saved message past the most a person may keep (7.5).
+    TooManySaved,
+    /// A new scheduled message past the most a person may have waiting
+    /// (7.5).
+    TooManyScheduled,
 }
 
 impl std::fmt::Display for Error {
@@ -91,6 +110,11 @@ impl std::fmt::Display for Error {
             Self::NoSuchMessage => f.write_str("the message isn't in the channel"),
             Self::TooManyReactions => f.write_str("the message has as many reactions as it may"),
             Self::NotTheAuthor => f.write_str("only its author edits a message"),
+            Self::TooManyPins => f.write_str("the channel has as many pins as it may"),
+            Self::TooManySaved => f.write_str("the person has as many saved messages as they may"),
+            Self::TooManyScheduled => {
+                f.write_str("the person has as many scheduled messages as they may")
+            }
         }
     }
 }
@@ -265,6 +289,8 @@ pub struct Head {
     pub last_message_seq: i64,
     pub last_message_id: Option<Uuid>,
     pub message_count: i32,
+    /// Messages pinned in it (7.5).
+    pub pin_count: i32,
 }
 
 /// A message as stored (the body still sealed).
@@ -292,6 +318,8 @@ pub struct Stored {
     /// Deleted (7.1): a tombstone in its place, its body, mentions, files
     /// and reactions gone.
     pub deleted: bool,
+    /// Pinned in its channel (7.5).
+    pub pinned: bool,
     /// Its reactions (7.3): each emoji and how many, in the order they
     /// first came.
     pub reactions: Vec<(String, u32)>,
@@ -304,6 +332,8 @@ pub struct Stored {
 /// `messages.flags` bit4: a copy of a thread reply also sent to the
 /// channel (its `thread_id` is the thread it came from).
 pub const FLAG_FROM_THREAD: i32 = 16;
+/// `messages.flags` bit1: the message is pinned in its channel (7.5).
+pub const FLAG_PINNED: i32 = 2;
 /// `messages.flags` bit2: the message has a thread (`thread_id`).
 pub const FLAG_HAS_THREAD: i32 = 4;
 
@@ -356,6 +386,7 @@ impl From<Row> for Stored {
             created_at_ms: r.created_ms,
             edited_at_ms: r.edited_ms,
             deleted: r.deleted,
+            pinned: r.flags & FLAG_PINNED != 0,
             reactions: r
                 .reaction_emojis
                 .into_iter()
@@ -386,7 +417,7 @@ impl Messaging {
     pub async fn head(&self, channel: Uuid) -> Result<Option<Head>, Error> {
         Ok(sqlx::query!(
             "SELECT channel_id, workspace_id, last_seq, last_message_seq, last_message_id,
-                    message_count
+                    message_count, pin_count
              FROM messaging.channel_heads WHERE channel_id = $1",
             channel
         )
@@ -399,6 +430,7 @@ impl Messaging {
             last_message_seq: r.last_message_seq,
             last_message_id: r.last_message_id,
             message_count: r.message_count,
+            pin_count: r.pin_count,
         }))
     }
 

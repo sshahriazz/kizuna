@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT channel_id, workspace_id, last_seq, last_message_seq, last_message_id,\n                      message_count\n               FROM messaging.channel_heads WHERE channel_id = ANY($1)",
+  "query": "SELECT channel_id, workspace_id, last_seq, last_message_seq, last_message_id,\n                      message_count, pin_count\n               FROM messaging.channel_heads WHERE channel_id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "message_count"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "pin_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "pin_count"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "ea9111292dd3055d1a3ffc15a36f9341f3853425e3dfa8a1b2b1c7b9be811fde"
+  "hash": "f56e31c1f10cb851fa726d3e060b893b25b271a4b5d2e60d355032ddb83564f4"
 }

@@ -296,7 +296,7 @@ sends = ["messaging.set_saved"]
 queries = ["messaging.fetch_saved"]
 endpoints = []
 status = "mock"
-notes = "Inbox badge (13.1), Threads (9.4), Saved (7.5). The mock's Saved view is a placeholder and no message action saves: see gaps. Server built 9.4: FollowedThreads.unread_count is followed_threads_unread_count."
+notes = "Inbox badge (13.1), Threads (9.4), Saved (7.5). The mock's Saved view is a placeholder and no message action saves: see gaps. Server built 9.4: FollowedThreads.unread_count is followed_threads_unread_count. Server built 7.5: set_saved (save, unsave, reminder, done; the person's other sessions hear saved_updated, all of them when a reminder goes off) and fetch_saved (open or done, newest first, paged, with the messages)."
 
 [[item]]
 key = "Sidebar › categories with collapse"
@@ -386,7 +386,7 @@ sends = []
 queries = ["messaging.fetch_pins"]
 endpoints = []
 status = "mock"
-notes = "'Pinned messages, 4': author, day and time, text; empty state 'Pin a message (P, or its menu)…'."
+notes = "'Pinned messages, 4': author, day and time, text; empty state 'Pin a message (P, or its menu)…'. Server built 7.5: fetch_pins (newest pin first, at most 50, with pinned_by and pinned_at); ChannelHeadAdvanced.pin_count for the count; message_pinned / message_unpinned live."
 
 [[item]]
 key = "Right panel › files"
@@ -608,7 +608,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Mock: '<name> joined #design.' and '<name> pinned a message.'. No slice names system messages; the server writes them at join (4.2) and pin (7.5)."
+notes = "Mock: '<name> joined #design.' and '<name> pinned a message.'. No slice names system messages; the server writes them at join (4.2) and pin (7.5). Server built 7.5: a pin posts SystemEvent.pinned {message_id} by the pinner."
 
 [[item]]
 key = "Message list › reply quote"
@@ -1915,3 +1915,13 @@ queries = []
 endpoints = []
 status = "mock"
 notes = "Mock backend only (1.11); the live backend refuses simulations."
+
+[[extra]]
+key = "Composer › schedule a message for later, and the scheduled list (not in the mock)"
+slice = "7.5"
+reads = ["ScheduledMessage"]
+sends = ["messaging.schedule_message", "messaging.reschedule_message", "messaging.cancel_scheduled_message"]
+queries = ["messaging.fetch_scheduled"]
+endpoints = []
+status = "mock"
+notes = "Not in the mock: added with 7.5, server first (the desktop UI is left unchanged). Server built 7.5: schedule, move, cancel and list; a durable job sends each at its time, once, even across restarts; the author's sessions hear scheduled_updated."

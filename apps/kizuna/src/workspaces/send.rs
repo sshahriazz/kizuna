@@ -39,46 +39,15 @@ use super::messages::{CANT_SEND_NOW, NOT_SET_UP, bytes, created_ms};
 use super::once::{self, Key};
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
-/// A message just committed, as the contract carries it, and where.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Posted {
-    pub message: contract::ChatMessage,
-    /// A reply's original, opened (7.2); `None` for a message that isn't a
-    /// reply, or whose original couldn't be opened just now (the app then
-    /// reads it by `reply_to_id`).
-    pub quoted: Option<contract::ChatMessage>,
-    pub head: contract::ChannelHeadAdvanced,
-    /// None: a DM (9.1).
-    pub workspace: Option<Uuid>,
-    pub channel: Uuid,
-    /// The people it mentions or replies to directly whose count went up
-    /// (8.3), with their state now: told on every session, if they can
-    /// still see the channel.
-    pub mentioned: Vec<(Uuid, kizuna_contract_readstate::ReadState)>,
-    /// Who was told in the inbox (13.1), and what: told live if they can
-    /// still see the channel.
-    pub told: Vec<(Uuid, kizuna_contract_readstate::Notification)>,
-    /// Who should get an OS notification (13.2), not muted: alerted if
-    /// they can still see the channel and aren't in do not disturb.
-    pub alerts: Vec<(Uuid, kizuna_contract_readstate::Alert)>,
-    /// A reply in a thread (9.3): the thread's summary after it, for its
-    /// channel's subscribers; its head goes only to the thread's
-    /// followers.
-    pub thread: Option<contract::threads::ThreadSummary>,
-    /// Its copy in the thread's channel (`also_to_channel`, 9.3).
-    pub also: Option<Box<Posted>>,
-}
+pub use super::posted::Posted;
 
-impl Posted {
-    /// The sender's reply.
-    #[must_use]
-    pub fn sent(&self) -> contract::MessageSent {
-        contract::MessageSent {
-            id: self.message.id.clone(),
-            seq: self.message.seq,
-            created_at_ms: self.message.created_at_ms,
-        }
-    }
+/// Where a send comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Via {
+    /// A person's command, with its idempotency key if it has one.
+    Command(Option<Key>),
+    /// The job of scheduled message `id` (7.5).
+    Scheduled(Uuid),
 }
 
 /// What a send did.
@@ -324,7 +293,24 @@ impl Workspaces {
         asked: &contract::SendMessage,
         idem: Option<Key>,
     ) -> Result<Sent, Error> {
+        self.send_via(principal, asked, Via::Command(idem)).await
+    }
+
+    /// [`Workspaces::send_message_once`], for a command or for a scheduled
+    /// message's job (7.5): that is claimed in the send's transaction
+    /// (`NotFound` `NOT_SCHEDULED` when it was sent, cancelled or failed
+    /// already, and nothing is written).
+    pub(super) async fn send_via(
+        &self,
+        principal: Uuid,
+        asked: &contract::SendMessage,
+        via: Via,
+    ) -> Result<Sent, Error> {
         const COMMAND: &str = contract::SEND_MESSAGE;
+        let idem = match via {
+            Via::Command(idem) => idem,
+            Via::Scheduled(_) => None,
+        };
         if let Some(sent) = self.replay_send(principal, idem, COMMAND).await? {
             return self.sent_before(sent).await;
         }
@@ -400,6 +386,15 @@ impl Workspaces {
         {
             drop(tx);
             return self.sent_before(sent).await;
+        }
+        // A scheduled message is sent once: claimed first, under its row's
+        // lock until the commit.
+        if let Via::Scheduled(scheduled) = via
+            && !Messaging::claim_scheduled(&mut tx, scheduled, id)
+                .await
+                .map_err(unavailable)?
+        {
+            return Err(Error::NotFound(contract::scheduled::NOT_SCHEDULED.into()));
         }
         // Its files first: none that isn't ready sends anything.
         super::files::attach(&mut tx, &attachments, principal, channel, id).await?;
@@ -575,6 +570,7 @@ pub(super) fn published(w: Written) -> Posted {
         last_message_seq: u64::try_from(w.head.last_message_seq).unwrap_or(0),
         last_message_id: bytes(w.id),
         last_message_at_ms: created_at_ms,
+        pin_count: u32::try_from(w.head.pin_count).unwrap_or(0),
     };
     Posted {
         message,

@@ -1467,6 +1467,7 @@ fn messages_are_read_from_the_wire() {
         last_message_seq: 42,
         last_message_id: message.to_vec(),
         last_message_at_ms: 1_700,
+        pin_count: 0,
     };
     assert_eq!(
         pushed(messaging::CHANNEL_HEAD_ADVANCED, &head.encode_to_vec()),

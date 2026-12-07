@@ -8,8 +8,8 @@
 //! [`Messaging::post`](crate::Messaging::post) in its statement; its row
 //! carries no payload, as the message row (same channel and seq) holds the
 //! content, so the ciphertext isn't written twice. Reactions (7.3), edits
-//! and deletes (7.1) and a thread starting (9.3) point at the message they
-//! changed, whose row is as it is now; pins add theirs with 7.5.
+//! and deletes (7.1), a thread starting (9.3), and pins and unpins (7.5)
+//! point at the message they changed, whose row is as it is now.
 //!
 //! The partitions are made ahead and dropped after `keep_days` by
 //! [`maintain`], which the server runs every hour (the app role may not
@@ -34,6 +34,10 @@ pub enum EventKind {
     Deleted,
     /// A message got a thread (9.3): its row has the thread's id now.
     Threaded,
+    /// A message was pinned (7.5): its row has the flag now.
+    Pinned,
+    /// A message was unpinned (7.5).
+    Unpinned,
 }
 
 impl EventKind {
@@ -45,6 +49,8 @@ impl EventKind {
             Self::Edited => 3,
             Self::Deleted => 4,
             Self::Threaded => 5,
+            Self::Pinned => 6,
+            Self::Unpinned => 7,
         }
     }
 
@@ -57,8 +63,17 @@ impl EventKind {
             3 => Some(Self::Edited),
             4 => Some(Self::Deleted),
             5 => Some(Self::Threaded),
+            6 => Some(Self::Pinned),
+            7 => Some(Self::Unpinned),
             _ => None,
         }
+    }
+
+    /// A change to an earlier message (not a new one): resync sends that
+    /// message as it is now.
+    #[must_use]
+    pub const fn updates(self) -> bool {
+        !matches!(self, Self::Created)
     }
 }
 
@@ -112,10 +127,14 @@ mod tests {
             EventKind::Reacted,
             EventKind::Edited,
             EventKind::Deleted,
+            EventKind::Threaded,
+            EventKind::Pinned,
+            EventKind::Unpinned,
         ] {
             assert_eq!(EventKind::from_db(k.as_db()), Some(k));
         }
         assert_eq!(EventKind::from_db(0), None);
         assert_eq!(EventKind::from_db(99), None);
+        assert!(!EventKind::Created.updates() && EventKind::Pinned.updates());
     }
 }

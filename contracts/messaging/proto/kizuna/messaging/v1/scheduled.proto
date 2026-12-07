@@ -1,0 +1,77 @@
+// Scheduled messages (slice 7.5; docs/03-DATABASE-DESIGN.md §5.5): a
+// message written now and sent later, by a durable job, at its time, even
+// if the server restarted meanwhile, and once.
+//
+// | Command.type                        | Payload                | Reply ok         | Needs                |
+// |-------------------------------------|------------------------|------------------|----------------------|
+// | messaging.schedule_message          | ScheduleMessage        | ScheduledUpdated | post in the channel  |
+// | messaging.reschedule_message        | RescheduleMessage      | ScheduledUpdated | its author           |
+// | messaging.cancel_scheduled_message  | CancelScheduledMessage | ScheduledUpdated | its author           |
+// | messaging.fetch_scheduled           | FetchScheduled         | ScheduledMessages| signed in            |
+//
+// | Event.type                   | Payload          | Sent to                              |
+// |------------------------------|------------------|--------------------------------------|
+// | messaging.scheduled_updated  | ScheduledUpdated | the author's other sessions; when it |
+// |                              |                  | is sent or fails, all of them        |
+//
+// The body is checked as a send's and sealed at once like a message's
+// (never kept in the clear, nor in the job); at its time it is checked
+// again (post in the channel) and sent as the author's message, delivered
+// as any (message_posted, channel_head_advanced). Without post by then,
+// it fails (status FAILED, why in `failure`). Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+import "kizuna/messaging/v1/messages.proto";
+
+message ScheduleMessage {
+  bytes channel_id = 1;
+  Body body = 2;
+  // In the future (at least SEND_AT_MIN_AHEAD_MS) and at most
+  // SEND_AT_MAX_AHEAD_MS ahead, in milliseconds since the epoch.
+  int64 send_at_ms = 3;
+}
+
+message RescheduleMessage {
+  bytes id = 1;
+  int64 send_at_ms = 2;
+}
+
+message CancelScheduledMessage {
+  bytes id = 1;
+}
+
+enum ScheduledStatus {
+  SCHEDULED_STATUS_UNSPECIFIED = 0;
+  SCHEDULED_STATUS_SCHEDULED = 1;
+  SCHEDULED_STATUS_SENT = 2;
+  SCHEDULED_STATUS_CANCELLED = 3;
+  SCHEDULED_STATUS_FAILED = 4;
+}
+
+message ScheduledMessage {
+  bytes id = 1;
+  bytes channel_id = 2;
+  // Absent when it no longer opens (its key is gone) or once sent.
+  Body body = 3;
+  int64 send_at_ms = 4;
+  ScheduledStatus status = 5;
+  // Sent: the message it became.
+  bytes message_id = 6;
+  // Failed: why, for the author.
+  string failure = 7;
+  int64 created_at_ms = 8;
+}
+
+message ScheduledUpdated {
+  ScheduledMessage scheduled = 1;
+}
+
+// The author's messages still to send, soonest first (at most
+// SCHEDULED_MAX: one page).
+message FetchScheduled {}
+
+message ScheduledMessages {
+  repeated ScheduledMessage scheduled = 1;
+}

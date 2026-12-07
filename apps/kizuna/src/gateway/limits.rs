@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 31] = [
+pub const CLASSES: [(&str, Class); 37] = [
     (
         "gateway.ping",
         Class {
@@ -115,6 +115,59 @@ pub const CLASSES: [(&str, Class); 31] = [
             name: "react",
             per_second: 4,
             burst: 10,
+        },
+    ),
+    // Pins (slice 7.5): a pin also posts "pinned a message", so fewer
+    // than reactions; pin and unpin share one bucket.
+    (
+        "messaging.pin_message",
+        Class {
+            name: "pin",
+            per_second: 1,
+            burst: 5,
+        },
+    ),
+    (
+        "messaging.unpin_message",
+        Class {
+            name: "pin",
+            per_second: 1,
+            burst: 5,
+        },
+    ),
+    // Saving (slice 7.5): a click each, one short transaction (and a job
+    // for a reminder).
+    (
+        "messaging.set_saved",
+        Class {
+            name: "save",
+            per_second: 2,
+            burst: 10,
+        },
+    ),
+    // Scheduled messages (slice 7.5): each seals a body or moves a job.
+    (
+        "messaging.schedule_message",
+        Class {
+            name: "schedule",
+            per_second: 1,
+            burst: 5,
+        },
+    ),
+    (
+        "messaging.reschedule_message",
+        Class {
+            name: "schedule",
+            per_second: 1,
+            burst: 5,
+        },
+    ),
+    (
+        "messaging.cancel_scheduled_message",
+        Class {
+            name: "schedule",
+            per_second: 1,
+            burst: 5,
         },
     ),
     // Edit and delete (slice 7.1) share one bucket: each is one
@@ -498,6 +551,18 @@ mod tests {
         assert_eq!(class_of("messaging.edit_message").name, "edit");
         assert_eq!(class_of("messaging.delete_message").name, "edit");
         assert_eq!(class_of("messaging.fetch_revisions").name, "other");
+        assert_eq!(class_of("messaging.pin_message").name, "pin");
+        assert_eq!(class_of("messaging.unpin_message").name, "pin");
+        assert_eq!(class_of("messaging.fetch_pins").name, "other");
+        assert_eq!(class_of("messaging.set_saved").name, "save");
+        assert_eq!(class_of("messaging.fetch_saved").name, "other");
+        assert_eq!(class_of("messaging.schedule_message").name, "schedule");
+        assert_eq!(class_of("messaging.reschedule_message").name, "schedule");
+        assert_eq!(
+            class_of("messaging.cancel_scheduled_message").name,
+            "schedule"
+        );
+        assert_eq!(class_of("messaging.fetch_scheduled").name, "other");
         assert_eq!(class_of("directory.fetch_members").name, "members");
         assert_eq!(class_of("identity.search_people").name, "people");
         assert_eq!(class_of("directory.invite_members").name, "directory");

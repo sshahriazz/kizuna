@@ -182,7 +182,8 @@ impl Messaging {
                  SET deleted_at = now(), body_ct = '\x',
                      mention_user_ids = '{}', mention_role_ids = '{}',
                      mention_everyone = false, mention_here = false,
-                     attachment_ids = '{}', reaction_summary = '{}'::jsonb
+                     attachment_ids = '{}', reaction_summary = '{}'::jsonb,
+                     flags = m.flags & ~2
                  WHERE m.channel_id = $1 AND m.id = $2 AND m.deleted_at IS NULL
                  RETURNING m.seq, m.author_id, old.attachment_ids
                ), revisions AS (
@@ -191,10 +192,15 @@ impl Messaging {
                ), reactions AS (
                  DELETE FROM messaging.reactions
                  WHERE channel_id = $1 AND message_id = $2 AND EXISTS (SELECT 1 FROM gone)
+               ), unpinned AS (
+                 DELETE FROM messaging.pins
+                 WHERE channel_id = $1 AND message_id = $2 AND EXISTS (SELECT 1 FROM gone)
+                 RETURNING 1
                ), head AS (
                  UPDATE messaging.channel_heads h
                  SET last_seq = h.last_seq + 1,
                      message_count = GREATEST(h.message_count - 1, 0),
+                     pin_count = h.pin_count - (SELECT count(*) FROM unpinned)::integer,
                      updated_at = now()
                  WHERE h.channel_id = $1 AND EXISTS (SELECT 1 FROM gone)
                  RETURNING h.workspace_id, h.last_seq

@@ -1,0 +1,79 @@
+// Saved for later, and reminders (slice 7.5; docs/03-DATABASE-DESIGN.md
+// §5.5): a person's own list of messages, each with an optional reminder.
+//
+// | Command.type          | Payload    | Reply ok     | Needs                |
+// |-----------------------|------------|--------------|----------------------|
+// | messaging.set_saved   | SetSaved   | SavedUpdated | see the channel      |
+// | messaging.fetch_saved | FetchSaved | SavedItems   | signed in            |
+//
+// | Event.type             | Payload      | Sent to                              |
+// |------------------------|--------------|--------------------------------------|
+// | messaging.saved_updated | SavedUpdated | the person's other sessions; when a  |
+// |                        |              | reminder goes off, all of them       |
+//
+// A reminder is a durable job: it goes off at remind_at even if the server
+// restarted meanwhile, once, and then SavedItem.reminded_at_ms is set and
+// SavedUpdated.reminder is true. Changing the time or unsaving takes the
+// old reminder back. Unsaving what isn't saved changes nothing. Ids are
+// UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+import "kizuna/messaging/v1/messages.proto";
+
+message SetSaved {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  // False: unsave it (the rest is ignored).
+  bool saved = 3;
+  // When to be reminded (milliseconds since the epoch), in the future and
+  // at most REMIND_AHEAD_MAX_MS ahead; 0: no reminder.
+  int64 remind_at_ms = 4;
+  // Marked done (the Saved view's Completed list).
+  bool done = 5;
+}
+
+message SavedItem {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  // 0: no reminder.
+  int64 remind_at_ms = 3;
+  // When the reminder went off (0: not yet, or none).
+  int64 reminded_at_ms = 4;
+  // When it was marked done (0: not done).
+  int64 done_at_ms = 5;
+  int64 saved_at_ms = 6;
+}
+
+message SavedUpdated {
+  SavedItem item = 1;
+  // Unsaved: only item's ids are set.
+  bool removed = 2;
+  // The reminder went off just now (the app shows it).
+  bool reminder = 3;
+}
+
+// Newest saved first.
+message FetchSaved {
+  // The done ones (Completed) instead of the open ones.
+  bool done = 1;
+  // The next page: older than this saved_at_ms and message (both from the
+  // last entry; 0 and empty: from the newest).
+  int64 before_saved_at_ms = 2;
+  bytes before_message_id = 3;
+  // At most SAVED_PAGE_MAX; 0: SAVED_PAGE_DEFAULT.
+  uint32 limit = 4;
+}
+
+message SavedEntry {
+  SavedItem item = 1;
+  // As now; absent for one that no longer opens (its key is gone).
+  Message message = 2;
+}
+
+message SavedItems {
+  // Only those in channels the person can still see.
+  repeated SavedEntry entries = 1;
+  bool more = 2;
+}

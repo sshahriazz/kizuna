@@ -56,7 +56,7 @@ pub struct MessageChanged {
 /// An edit or a delete.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MessageChange {
-    /// The message as it is now.
+    /// The message as it is now (boxed: a whole message).
     Edited(Box<contract::MessageEdited>),
     Deleted {
         event: contract::MessageDeleted,

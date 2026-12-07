@@ -37,6 +37,7 @@ fn advanced(head: &Head) -> contract::ChannelHeadAdvanced {
         last_message_seq: seq(head.last_message_seq),
         last_message_id: head.last_message_id.map(bytes).unwrap_or_default(),
         last_message_at_ms: head.last_message_id.map_or(0, created_ms),
+        pin_count: u32::try_from(head.pin_count).unwrap_or(0),
     }
 }
 

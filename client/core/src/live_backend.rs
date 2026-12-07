@@ -890,6 +890,8 @@ fn chat_message(m: messaging::ChatMessage) -> Option<ChatMessage> {
         }
         messaging::MessageKind::System => match m.system?.event? {
             messaging::system_event::Event::Joined(_) => MessageKind::Joined,
+            // "pinned a message" (7.5): shown once the client has pins.
+            messaging::system_event::Event::Pinned(_) => return None,
         },
         messaging::MessageKind::Unspecified => return None,
     };

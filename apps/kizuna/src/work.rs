@@ -4,11 +4,23 @@
 //!
 //! Queues and kinds are added with their first consumer; the concurrency
 //! values are per node (cluster-wide limits wait for clustering, 15.5).
+//!
+//! Slice 7.5 adds the messaging kinds: a saved message's reminder and a
+//! scheduled message's send ([`Live`]). Their handlers do the work through
+//! the workspaces (idempotent: a repeat finds it done) and then tell the
+//! connections here, as a command would.
 
 use std::sync::Arc;
 
+use kizuna_contract_messaging::{Message as _, saved, scheduled};
 use kizuna_kernel::{Kernel, TaskSpec};
-use kizuna_module_jobs::{Cron, HEARTBEAT, HEARTBEAT_CRON, Handlers, Jobs, Queue};
+use kizuna_module_jobs::{Cron, Failure, HEARTBEAT, HEARTBEAT_CRON, Handlers, Job, Jobs, Queue};
+use uuid::Uuid;
+
+use crate::gateway::channels::{self, Here};
+use crate::gateway::presence::Presence;
+use crate::gateway::registry::{Push, Sessions};
+use crate::workspaces::{REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, Workspaces, job_id_of};
 
 /// Scheduled messages, reminders, the heartbeat: short, IO-bound.
 pub const DEFAULT: Queue = Queue {
@@ -34,10 +46,85 @@ pub fn node_name() -> String {
     format!("{host}:{}", std::process::id())
 }
 
+/// What the messaging jobs work with: the workspaces, and the
+/// connections here to tell.
+#[derive(Clone)]
+pub struct Live {
+    pub workspaces: Workspaces,
+    pub sessions: Sessions,
+    pub presence: Presence,
+}
+
+impl Live {
+    fn here(&self) -> Here<'_> {
+        Here {
+            sessions: &self.sessions,
+            workspaces: &self.workspaces,
+            presence: &self.presence,
+        }
+    }
+
+    /// Tells every session of `person` (`kind`, `payload`).
+    fn tell(&self, person: Uuid, kind: &'static str, payload: Vec<u8>) {
+        self.sessions
+            .push_to(person, Uuid::nil(), &Push::new(kind, payload));
+    }
+
+    /// `messaging.saved_reminder`: marks it gone off once, and tells the
+    /// person's sessions.
+    async fn remind(self, job: Job) -> Result<(), Failure> {
+        let Some(args) = ReminderArgs::from_json(&job.args) else {
+            return Err(Failure::discard("arguments aren't a reminder's"));
+        };
+        match self.workspaces.remind(&args).await {
+            Ok(Some(reminded)) => {
+                self.tell(
+                    reminded.principal,
+                    saved::SAVED_UPDATED,
+                    reminded.event.encode_to_vec(),
+                );
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(e) => Err(Failure::retry(e)),
+        }
+    }
+
+    /// `messaging.send_scheduled`: sends it once, delivers it, and tells
+    /// its author's sessions.
+    async fn send(self, job: Job) -> Result<(), Failure> {
+        let Some(id) = job_id_of(&job.args) else {
+            return Err(Failure::discard("arguments aren't a scheduled message's"));
+        };
+        let last = job.attempt >= job.max_attempts;
+        match self.workspaces.send_scheduled(id, last).await {
+            Ok(Ran::Sent {
+                posted,
+                author,
+                event,
+            }) => {
+                channels::deliver(self.here(), &posted).await;
+                self.tell(author, scheduled::SCHEDULED_UPDATED, event.encode_to_vec());
+                Ok(())
+            }
+            Ok(Ran::Failed { author, event }) => {
+                self.tell(author, scheduled::SCHEDULED_UPDATED, event.encode_to_vec());
+                Ok(())
+            }
+            Ok(Ran::Nothing) => Ok(()),
+            Err(e) => Err(Failure::retry(e)),
+        }
+    }
+}
+
 /// The kinds this node runs, each with its handler.
 #[must_use]
-pub fn handlers() -> Handlers {
-    Handlers::new().on(HEARTBEAT, kizuna_module_jobs::heartbeat)
+pub fn handlers(live: &Live) -> Handlers {
+    let (reminding, sending) = (live.clone(), live.clone());
+    Handlers::new()
+        .on(HEARTBEAT, kizuna_module_jobs::heartbeat)
+        .on(REMINDER, move |job| reminding.clone().remind(job))
+        .on(SEND_SCHEDULED, move |job| sending.clone().send(job))
 }
 
 /// Starts a worker per queue and the upkeep, supervised.
@@ -63,17 +150,20 @@ pub async fn start(kernel: &Kernel, jobs: &Jobs, handlers: Handlers) {
 mod tests {
     use super::*;
 
+    /// The kinds [`handlers`] runs.
+    const KINDS: [kizuna_module_jobs::Kind; 3] = [HEARTBEAT, REMINDER, SEND_SCHEDULED];
+
     #[test]
     fn every_kind_runs_in_a_queue_this_node_works() {
         let worked: Vec<_> = QUEUES.iter().map(|(_, q)| q.name).collect();
-        for queue in handlers().queue_names() {
-            assert!(worked.contains(&queue), "no worker for queue {queue}");
+        for kind in KINDS {
+            assert!(worked.contains(&kind.queue), "no worker for {}", kind.name);
         }
         for (task, queue) in QUEUES {
             assert_eq!(task, format!("jobs.{}", queue.name));
         }
         for entry in CRON {
-            assert!(handlers().get(entry.kind.name).is_some());
+            assert!(KINDS.iter().any(|k| k.name == entry.kind.name));
         }
         assert!(node_name().contains(':'));
     }

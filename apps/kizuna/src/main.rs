@@ -781,7 +781,6 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         })
         .await;
     let jobs = kizuna_module_jobs::Jobs::new(pool.clone(), &work::node_name());
-    work::start(&kernel, &jobs, work::handlers()).await;
     kernel
         .shutdown()
         .on_stop("postgres", Duration::from_secs(2), move || async move {
@@ -815,6 +814,14 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             PresenceTick(ticking.clone())
         })
         .await;
+    // Durable jobs (2.7): their messaging kinds (7.5) tell the connections
+    // here, so they start once the gateway is made.
+    let live = work::Live {
+        workspaces: workspaces.clone(),
+        sessions: gateway.sessions().clone(),
+        presence: gateway.presence().clone(),
+    };
+    work::start(&kernel, &jobs, work::handlers(&live)).await;
     let rechecking = identity.clone();
     kernel
         .supervise(TaskSpec::new("identity.recheck"), move || {

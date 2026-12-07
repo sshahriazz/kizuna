@@ -83,7 +83,7 @@ impl Messaging {
             .await?;
         let heads = sqlx::query!(
             r#"SELECT channel_id, workspace_id, last_seq, last_message_seq, last_message_id,
-                      message_count
+                      message_count, pin_count
                FROM messaging.channel_heads WHERE channel_id = ANY($1)"#,
             &ids
         )
@@ -101,6 +101,7 @@ impl Messaging {
                         last_message_seq: r.last_message_seq,
                         last_message_id: r.last_message_id,
                         message_count: r.message_count,
+                        pin_count: r.pin_count,
                     },
                 )
             })
@@ -243,29 +244,13 @@ fn since(after: i64, last_seq: i64, events: Option<Vec<EventRow>>, per_channel: 
             (Some(EventKind::Created), Some(m)) => created.push(Stored::from(m)),
             // Its row as it is now; once per message, and not if it is
             // new here too (that row is as new).
-            (
-                Some(
-                    EventKind::Reacted
-                    | EventKind::Edited
-                    | EventKind::Deleted
-                    | EventKind::Threaded,
-                ),
-                Some(m),
-            ) => {
+            (Some(kind), Some(m)) if kind.updates() => {
                 if !updated.iter().any(|u| u.id == m.id) {
                     updated.push(Stored::from(m));
                 }
             }
             // Changed, since gone: nothing to show.
-            (
-                Some(
-                    EventKind::Reacted
-                    | EventKind::Edited
-                    | EventKind::Deleted
-                    | EventKind::Threaded,
-                ),
-                None,
-            ) => {}
+            (Some(kind), None) if kind.updates() => {}
             // A kind this build doesn't know, or a created message that is
             // gone: the client can't apply it, so it loads afresh.
             _ => return Since::Reload,

@@ -48,6 +48,8 @@ mod overview;
 mod people;
 #[path = "commands_permissions.rs"]
 mod permissions;
+#[path = "commands_pins.rs"]
+mod pins;
 #[path = "commands_prefs.rs"]
 mod prefs;
 #[path = "commands_presence.rs"]
@@ -196,6 +198,15 @@ fn handler_name(command_type: &str) -> &'static str {
         messaging::edits::EDIT_MESSAGE => "ws.messaging.edit_message",
         messaging::edits::DELETE_MESSAGE => "ws.messaging.delete_message",
         messaging::edits::FETCH_REVISIONS => "ws.messaging.fetch_revisions",
+        messaging::pins::PIN_MESSAGE => "ws.messaging.pin_message",
+        messaging::pins::UNPIN_MESSAGE => "ws.messaging.unpin_message",
+        messaging::pins::FETCH_PINS => "ws.messaging.fetch_pins",
+        messaging::saved::SET_SAVED => "ws.messaging.set_saved",
+        messaging::saved::FETCH_SAVED => "ws.messaging.fetch_saved",
+        messaging::scheduled::SCHEDULE_MESSAGE => "ws.messaging.schedule_message",
+        messaging::scheduled::RESCHEDULE_MESSAGE => "ws.messaging.reschedule_message",
+        messaging::scheduled::CANCEL_SCHEDULED_MESSAGE => "ws.messaging.cancel_scheduled_message",
+        messaging::scheduled::FETCH_SCHEDULED => "ws.messaging.fetch_scheduled",
         messaging::drafts::UPDATE_DRAFT => "ws.messaging.update_draft",
         messaging::drafts::FETCH_DRAFTS => "ws.messaging.fetch_drafts",
         messaging::drafts::FETCH_DRAFT => "ws.messaging.fetch_draft",
@@ -334,6 +345,17 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         messaging::edits::EDIT_MESSAGE => edits::edit_message(command, commands).await,
         messaging::edits::DELETE_MESSAGE => edits::delete_message(command, commands).await,
         messaging::edits::FETCH_REVISIONS => edits::fetch_revisions(command, commands).await,
+        messaging::pins::PIN_MESSAGE => pins::pin(command, commands, true).await,
+        messaging::pins::UNPIN_MESSAGE => pins::pin(command, commands, false).await,
+        messaging::pins::FETCH_PINS => pins::fetch_pins(command, commands).await,
+        messaging::saved::SET_SAVED => pins::set_saved(command, commands).await,
+        messaging::saved::FETCH_SAVED => pins::fetch_saved(command, commands).await,
+        messaging::scheduled::SCHEDULE_MESSAGE
+        | messaging::scheduled::RESCHEDULE_MESSAGE
+        | messaging::scheduled::CANCEL_SCHEDULED_MESSAGE => {
+            pins::scheduled(command, commands).await
+        }
+        messaging::scheduled::FETCH_SCHEDULED => pins::fetch_scheduled(command, commands).await,
         messaging::drafts::UPDATE_DRAFT => drafts::update_draft(command, commands).await,
         messaging::drafts::FETCH_DRAFTS => drafts::fetch_drafts(command, commands).await,
         messaging::drafts::FETCH_DRAFT => drafts::fetch_draft(command, commands).await,

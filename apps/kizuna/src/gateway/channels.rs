@@ -28,6 +28,8 @@
 //!   subscribed listeners in the channel's order, without a head (it is
 //!   never unread); a delete also tells those whose inbox items it took
 //!   away, and whose mention counts went down.
+//! - A pin or unpin (7.5, [`deliver_pin`]) goes to the same subscribed
+//!   listeners; a pin's system message follows as any message.
 //! - The inbox (13.1): whoever a message or a reaction told hears
 //!   `readstate.notification_created` on every session, if they can see
 //!   the channel now; and `readstate.alert` (13.2) unless they muted it
@@ -41,7 +43,7 @@ use std::sync::Arc;
 use super::presence::Presence;
 use super::registry::{At, Push, Sessions};
 use crate::workspaces::{
-    MessageChange, MessageChanged, Posted, ReactionChanged, ThreadBegun, Workspaces,
+    MessageChange, MessageChanged, PinUpdate, Posted, ReactionChanged, ThreadBegun, Workspaces,
 };
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
@@ -207,6 +209,38 @@ pub async fn deliver_reaction(here: Here<'_>, changed: &ReactionChanged) {
     // The author's inbox (13.1), if they are here and can see it now.
     if listeners.contains(&changed.author) {
         tell_author(here, changed).await;
+    }
+}
+
+/// Tells the connections here about a pin or unpin just committed (7.5):
+/// the change to those subscribed to the channel whose person may see it
+/// now (the pinner's own included), in the channel's order; a pin's
+/// "pinned a message" then goes out as any message ([`deliver`]).
+pub async fn deliver_pin(here: Here<'_>, update: &PinUpdate) {
+    let Here {
+        sessions,
+        workspaces,
+        ..
+    } = here;
+    let listeners = workspaces
+        .listeners(update.workspace, update.channel, &sessions.principals())
+        .await;
+    let push = Push {
+        at: Some(At {
+            workspace: update.workspace,
+            channel: update.channel,
+            seq: update.event.seq,
+        }),
+        kind: if update.pinned {
+            messaging::pins::MESSAGE_PINNED
+        } else {
+            messaging::pins::MESSAGE_UNPINNED
+        },
+        payload: Arc::from(update.event.encode_to_vec()),
+    };
+    sessions.publish_to_subscribed(update.channel, &listeners, &push);
+    if let Some(posted) = &update.posted {
+        deliver(here, posted).await;
     }
 }
 
