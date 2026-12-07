@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.attachments SET preview_id = $2\n             WHERE id = $1 AND state = 'ready' AND preview_id IS NULL\n             RETURNING message_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "message_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "661e374e62d4e9c1cf5a3589a051dc12ec51b254b8a5fa8ec62d83a0f85838e7"
+}

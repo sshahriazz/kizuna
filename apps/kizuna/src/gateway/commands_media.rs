@@ -1,4 +1,5 @@
-//! Files (slice 11.1): begin and cancel an upload, and download links.
+//! Files (slice 11.1): begin and cancel an upload, and download links;
+//! begin a preview (11.2).
 //! The bytes go over HTTP ([`crate::media_http`]). Split from [`super`]
 //! to keep it small.
 
@@ -21,6 +22,26 @@ pub(super) async fn begin_upload(command: &Command, commands: &Commands) -> repl
     match commands
         .workspaces
         .begin_upload(caller.principal, &asked)
+        .await
+    {
+        Ok(begun) => ok(media::UPLOAD_BEGUN_TYPE, begun.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `media.begin_preview` (the uploader's file, unsent): the preview's id
+/// and its one-time upload token (11.2).
+pub(super) async fn begin_preview(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = media::BeginPreview::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .begin_preview(caller.principal, &asked)
         .await
     {
         Ok(begun) => ok(media::UPLOAD_BEGUN_TYPE, begun.encode_to_vec()),

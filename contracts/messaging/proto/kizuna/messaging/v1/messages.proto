@@ -140,9 +140,26 @@ message Attachment {
   // Sniffed from its bytes when stored, never the app's word.
   string content_type = 3;
   uint64 size_bytes = 4;
-  // An image's, when known.
+  // An image's, from its header; a video's, as its sender's app said
+  // (11.2).
   uint32 width = 5;
   uint32 height = 6;
+  // Its preview (11.2): a small image its sender's app made (an image's
+  // thumbnail, a video's poster frame), read with
+  // media.authorize_downloads like a file. None: "preview unavailable".
+  AttachmentPreview preview = 7;
+  // A video's or audio's length, as its sender's app said (0: none).
+  uint32 duration_ms = 8;
+  // A BlurHash to show while the preview loads (empty: none).
+  string blurhash = 9;
+}
+
+message AttachmentPreview {
+  bytes id = 1;
+  // image/png, image/jpeg or image/webp.
+  string content_type = 2;
+  uint32 width = 3;
+  uint32 height = 4;
 }
 
 // One emoji's reactions on a message.

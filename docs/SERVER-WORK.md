@@ -105,7 +105,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ⬜ | 10.5 | Audit log viewer queries | Audit log |
 | ⬜ | 10.6 | Rules screening | Rules before joining |
 | ⬜ | 4.8 | Discover and open join (after 4.5, 10.4, 10.6) | Discover |
-| ⬜ | 11.2 | Previews (thumbnails) | Image previews |
+| ✅ | 11.2 | Previews (thumbnails). **Done 2026-12-07** (docs/02 §9.42): owner decision, the sender's app makes them, the server never decodes: `media.begin_preview` (the uploader's ready, unsent image or video; a video's size, length and BlurHash with it), the preview uploaded as a small file of its own and checked from its header (PNG/JPEG/WebP, 256 KiB, 640 px, the original's shape), `Attachment.preview` / `duration_ms` / `blurhash` on every read, served by `media.authorize_downloads`; no preview: "preview unavailable" | Image previews |
 | ⬜ | 11.3 | Link unfurls | Link cards |
 | ⬜ | 11.4 | Files in a channel | Right panel › files |
 | ⬜ | 11.5 | Avatars and workspace icons | Pictures everywhere |

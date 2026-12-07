@@ -12,6 +12,9 @@
 //!   before their bytes go (so a send can't take one mid-sweep); a deleted
 //!   file keeps its `object_key` until [`Attachments::forget`] says its
 //!   bytes are gone, so a failed delete is tried again.
+//! - **Previews** (11.2, [`crate::previews`]) are rows of their own with
+//!   `preview_of` set: never attached by themselves, they go on their
+//!   original's message with it, and are cancelled and deleted with it.
 
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -29,7 +32,7 @@ pub enum State {
 }
 
 impl State {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Uploading => "uploading",
             Self::Ready => "ready",
@@ -65,6 +68,8 @@ pub struct New {
     pub upload_token_sha256: Vec<u8>,
     /// How long the token is good for.
     pub upload_secs: i64,
+    /// A preview (11.2): the file it shows.
+    pub preview_of: Option<Uuid>,
 }
 
 /// What storing a file learned ([`Attachments::stored`]).
@@ -77,6 +82,15 @@ pub struct Stored {
     pub height: Option<i32>,
     /// `Ready`, or `Quarantined` when a scanner refused it.
     pub state: State,
+}
+
+/// A file's stored preview (11.2), as its original shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    pub id: Uuid,
+    pub content_type: String,
+    pub width: i32,
+    pub height: i32,
 }
 
 /// A file, as stored.
@@ -97,6 +111,14 @@ pub struct Attachment {
     pub sha256: Option<Vec<u8>>,
     pub width: Option<i32>,
     pub height: Option<i32>,
+    /// A preview (11.2): the file it shows.
+    pub preview_of: Option<Uuid>,
+    /// Its stored preview, if any (read with the file; none from
+    /// [`Attachments::claim_upload`]).
+    pub preview: Option<Preview>,
+    /// A video's or audio's length, as its sender's app said.
+    pub duration_ms: Option<i32>,
+    pub blurhash: Option<String>,
 }
 
 /// A row as the queries read it.
@@ -116,10 +138,26 @@ struct Row {
     sha256: Option<Vec<u8>>,
     width: Option<i32>,
     height: Option<i32>,
+    preview_of: Option<Uuid>,
+    duration_ms: Option<i32>,
+    blurhash: Option<String>,
+    p_id: Option<Uuid>,
+    p_type: Option<String>,
+    p_width: Option<i32>,
+    p_height: Option<i32>,
 }
 
 impl From<Row> for Attachment {
     fn from(r: Row) -> Self {
+        let preview = match (r.p_id, r.p_type, r.p_width, r.p_height) {
+            (Some(id), Some(content_type), Some(width), Some(height)) => Some(Preview {
+                id,
+                content_type,
+                width,
+                height,
+            }),
+            _ => None,
+        };
         Self {
             id: r.id,
             workspace_id: r.workspace_id,
@@ -136,6 +174,10 @@ impl From<Row> for Attachment {
             sha256: r.sha256,
             width: r.width,
             height: r.height,
+            preview_of: r.preview_of,
+            preview,
+            duration_ms: r.duration_ms,
+            blurhash: r.blurhash,
         }
     }
 }
@@ -169,9 +211,9 @@ impl Attachments {
             "INSERT INTO media.attachments
                (id, workspace_id, channel_id, uploader_id, state, key_id,
                 filename_ct, filename_nonce, size_bytes, upload_token_sha256,
-                upload_expires_at)
+                upload_expires_at, preview_of)
              VALUES ($1, $2, $3, $4, 'uploading', $5, $6, $7, $8, $9,
-                     now() + $10::bigint * interval '1 second')",
+                     now() + $10::bigint * interval '1 second', $11)",
             new.id,
             new.workspace,
             new.channel,
@@ -182,13 +224,15 @@ impl Attachments {
             new.size,
             new.upload_token_sha256,
             new.upload_secs,
+            new.preview_of,
         )
         .execute(&mut *conn)
         .await?;
         Ok(())
     }
 
-    /// The files of `ids` that exist, in no order.
+    /// The files of `ids` that exist, in no order, each with its stored
+    /// preview.
     ///
     /// # Errors
     /// `Database` when Postgres fails.
@@ -198,10 +242,14 @@ impl Attachments {
         }
         let rows = sqlx::query_as!(
             Row,
-            "SELECT id, workspace_id, channel_id, message_id, uploader_id, state,
-                    object_key, key_id, filename_ct, filename_nonce, content_type,
-                    size_bytes, sha256, width, height
-             FROM media.attachments WHERE id = ANY($1)",
+            r#"SELECT a.id, a.workspace_id, a.channel_id, a.message_id, a.uploader_id, a.state,
+                      a.object_key, a.key_id, a.filename_ct, a.filename_nonce, a.content_type,
+                      a.size_bytes, a.sha256, a.width, a.height, a.preview_of, a.duration_ms,
+                      a.blurhash, p.id AS "p_id?", p.content_type AS "p_type?",
+                      p.width AS "p_width?", p.height AS "p_height?"
+               FROM media.attachments a
+               LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'
+               WHERE a.id = ANY($1)"#,
             ids,
         )
         .fetch_all(&self.pool)
@@ -222,12 +270,14 @@ impl Attachments {
     ) -> Result<Option<Attachment>, Error> {
         Ok(sqlx::query_as!(
             Row,
-            "UPDATE media.attachments SET upload_token_sha256 = NULL
+            r#"UPDATE media.attachments SET upload_token_sha256 = NULL
              WHERE id = $1 AND upload_token_sha256 = $2 AND state = 'uploading'
                AND upload_expires_at > now()
              RETURNING id, workspace_id, channel_id, message_id, uploader_id, state,
                        object_key, key_id, filename_ct, filename_nonce, content_type,
-                       size_bytes, sha256, width, height",
+                       size_bytes, sha256, width, height, preview_of, duration_ms, blurhash,
+                       NULL::uuid AS "p_id?", NULL::text AS "p_type?",
+                       NULL::int4 AS "p_width?", NULL::int4 AS "p_height?""#,
             id,
             token_sha256,
         )
@@ -276,16 +326,23 @@ impl Attachments {
 
     /// Cancels `uploader`'s unsent file `id`: `deleted`, with where its
     /// bytes were (to delete them), or `None` when it isn't theirs, was
-    /// sent or is gone.
+    /// sent or is gone. Its previews are deleted in the same statement
+    /// (their bytes go with the sweep).
     ///
     /// # Errors
     /// `Database` when Postgres fails.
     pub async fn cancel(&self, id: Uuid, uploader: Uuid) -> Result<Option<Sweepable>, Error> {
         let row = sqlx::query!(
-            "UPDATE media.attachments SET state = 'deleted', deleted_at = now()
-             WHERE id = $1 AND uploader_id = $2 AND message_id IS NULL
-               AND state <> 'deleted'
-             RETURNING id, object_key",
+            r#"WITH gone AS (
+                 UPDATE media.attachments SET state = 'deleted', deleted_at = now()
+                 WHERE id = $1 AND uploader_id = $2 AND message_id IS NULL
+                   AND state <> 'deleted'
+                 RETURNING id, object_key
+               ), previews AS (
+                 UPDATE media.attachments SET state = 'deleted', deleted_at = now()
+                 WHERE preview_of IN (SELECT id FROM gone) AND state <> 'deleted'
+               )
+               SELECT id AS "id!", object_key FROM gone"#,
             id,
             uploader,
         )
@@ -298,8 +355,9 @@ impl Attachments {
     }
 
     /// In the send's transaction: puts `uploader`'s `ready`, unsent files
-    /// `ids` in `channel` on `message`. The answer is how many were; fewer
-    /// than asked means some weren't theirs, ready or free (roll back).
+    /// `ids` in `channel` on `message`, with their stored previews. The
+    /// answer is how many were; fewer than asked means some weren't
+    /// theirs, ready or free, or were previews (roll back).
     ///
     /// # Errors
     /// `Database` when Postgres fails.
@@ -313,23 +371,31 @@ impl Attachments {
         if ids.is_empty() {
             return Ok(0);
         }
-        let done = sqlx::query!(
-            "UPDATE media.attachments SET message_id = $4
-             WHERE id = ANY($1) AND uploader_id = $2 AND channel_id = $3
-               AND state = 'ready' AND message_id IS NULL",
+        let done = sqlx::query_scalar!(
+            r#"WITH files AS (
+                 UPDATE media.attachments SET message_id = $4
+                 WHERE id = ANY($1) AND uploader_id = $2 AND channel_id = $3
+                   AND state = 'ready' AND message_id IS NULL AND preview_of IS NULL
+                 RETURNING id
+               ), previews AS (
+                 UPDATE media.attachments SET message_id = $4
+                 WHERE preview_of IN (SELECT id FROM files) AND state = 'ready'
+                   AND message_id IS NULL
+               )
+               SELECT count(*) AS "n!" FROM files"#,
             ids,
             uploader,
             channel,
             message,
         )
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?;
-        Ok(usize::try_from(done.rows_affected()).unwrap_or(usize::MAX))
+        Ok(usize::try_from(done).unwrap_or(usize::MAX))
     }
 
-    /// In the transaction deleting their message (7.1): files `ids` are
-    /// `deleted` (no download is granted any more), with where their bytes
-    /// are, to delete them after the commit.
+    /// In the transaction deleting their message (7.1): files `ids` and
+    /// their previews are `deleted` (no download is granted any more),
+    /// with where their bytes are, to delete them after the commit.
     ///
     /// # Errors
     /// `Database` when Postgres fails.
@@ -342,7 +408,7 @@ impl Attachments {
         }
         let rows = sqlx::query!(
             "UPDATE media.attachments SET state = 'deleted', deleted_at = now()
-             WHERE id = ANY($1) AND state <> 'deleted'
+             WHERE (id = ANY($1) OR preview_of = ANY($1)) AND state <> 'deleted'
              RETURNING id, object_key",
             ids,
         )

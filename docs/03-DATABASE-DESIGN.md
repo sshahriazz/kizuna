@@ -1032,8 +1032,11 @@ CREATE TABLE media.attachments (
   sha256              bytea,                    -- of the plaintext
   width               integer,
   height              integer,
-  duration_ms         integer,                  -- 11.2
-  preview_object_key  text,                     -- 11.2
+  duration_ms         integer,                  -- 11.2: a video's or audio's, as its sender's app said
+  preview_object_key  text,                     -- unused: 11.2 made a preview a row of its own
+  preview_of          uuid,                     -- 11.2: this row is a preview of that file
+  preview_id          uuid,                     -- 11.2: its stored preview
+  blurhash            text CHECK (char_length(blurhash) <= 166),   -- 11.2
   upload_token_sha256 bytea,                    -- the one-time upload token's hash; NULL once claimed
   upload_expires_at   timestamptz NOT NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
@@ -1042,6 +1045,7 @@ CREATE TABLE media.attachments (
 CREATE INDEX attachments_by_channel  ON media.attachments (channel_id, id DESC) WHERE state = 'ready';
 CREATE INDEX attachments_by_uploader ON media.attachments (uploader_id, id);
 CREATE INDEX attachments_orphans     ON media.attachments (created_at) WHERE message_id IS NULL;
+CREATE INDEX attachments_previews    ON media.attachments (preview_of) WHERE preview_of IS NOT NULL;   -- 11.2
 
 -- media.authorize_downloads: a token (kept as its hash) for the files a
 -- person could see when they asked; any node serves the download.
@@ -1071,6 +1075,8 @@ CREATE TABLE media.unfurls (                    -- shared link-preview cache
 3. The send transaction puts the sender's own `ready` files of that channel on the message (`message_id`; `messaging.messages.attachment_ids` keeps their order), all or nothing (§5.5).
 4. `media.authorize_downloads` grants a token (10 min) for the files the person may see now: sent ones in a channel they can see, and their own unsent ones. `GET /v1/media/files/{id}?token=` streams the frames from the bucket and opens each in place; a frame that doesn't open ends the stream. Only image, video and audio types the app shows are served inline; everything else is `application/octet-stream` as an attachment, always with `nosniff`, a sandboxing CSP and `no-store`.
 5. **Sweep** (`media.sweep`, hourly, every node, `SKIP LOCKED`): files unsent a day after they were begun are marked `deleted` first (so a send can't take one mid-sweep), then their bytes go; a deleted row keeps its `object_key` until the delete succeeds, so a failed one is retried. Expired grants go too. Cancel (`media.cancel_upload`, the uploader's unsent file) does the same at once, and so does deleting a message (7.1) for its files, marked `deleted` in the delete's transaction (`attachments_unswept` index); the sweep also takes any deleted file whose bytes remain, at any age.
+
+**Previews (11.2, built; migration `0003_previews.sql`, docs/02 §9.42).** The sender's app makes them; the server never decodes a file. A preview is a row of its own (`preview_of`), begun by `media.begin_preview` for the uploader's own ready, unsent image or video (in the same transaction: the original checked again under its write, a video's size, the length and the BlurHash put on it, an earlier preview still uploading superseded), uploaded and sealed as any file, then checked from its header only (PNG/JPEG/WebP, ≤ 256 KiB, ≤ 640 px, the original's shape either way round within a pixel). Stored, the original's `preview_id` points at it (first wins) and it takes the original's `message_id` if sent meanwhile. Reads join it: `LEFT JOIN media.attachments p ON p.id = a.preview_id AND p.state = 'ready'`. The send attaches originals only (`preview_of IS NULL`) and their stored previews with them; cancel and message delete take the previews too.
 
 Because no file ever sits at rest in plaintext, crypto-shredding covers files too.
 

@@ -11,7 +11,9 @@
 //!   file, key, place and end) and written once, under a random key. More
 //!   or fewer bytes than begun with, or any failure, leaves nothing stored
 //!   and the file `failed`. A clean scan makes it `ready`; an infected one
-//!   `quarantined` (kept, never served).
+//!   `quarantined` (kept, never served). A preview (11.2) must also fit
+//!   its file ([`super::previews::fits`]) before it is kept; a misfit is
+//!   refused `not_allowed` (`BAD_PREVIEW`) like a program.
 //! - **Download** ([`Workspaces::download`]): a grant from
 //!   `media.authorize_downloads` covering the file, which is `ready`; the
 //!   frames are read as they come and each opened in place, so a file is
@@ -22,7 +24,7 @@ use bytes::Bytes;
 use futures_util::stream::{self, BoxStream, Stream, StreamExt as _};
 use kizuna_contract_media::{self as media, MediaError, MediaErrorCode};
 use kizuna_module_crypto::DataKey;
-use kizuna_module_media::check::Check;
+use kizuna_module_media::check::{Check, Checked};
 use kizuna_module_media::pieces::{self, Cut, NONCE, Pieces};
 use kizuna_module_media::scan::Verdict;
 use kizuna_module_media::{Attachment, State, Stored, Writer, blobs};
@@ -60,7 +62,8 @@ impl std::fmt::Debug for Download {
     }
 }
 
-/// Streams `body` into `writer`: cut, checked, scanned, sealed.
+/// Streams `body` into `writer`: cut, checked, scanned, sealed. The
+/// answer is what to record, and what the checks learned.
 async fn stream_in<S, E>(
     mut body: S,
     file: &Attachment,
@@ -68,7 +71,7 @@ async fn stream_in<S, E>(
     writer: &mut Writer,
     files: &super::files::Files,
     object_key: String,
-) -> Result<Stored, MediaError>
+) -> Result<(Stored, Checked), MediaError>
 where
     S: Stream<Item = Result<Bytes, E>> + Unpin,
     E: std::fmt::Display,
@@ -113,14 +116,15 @@ where
             State::Quarantined
         }
     };
-    Ok(Stored {
+    let stored = Stored {
         object_key,
         content_type: checked.content_type.to_owned(),
-        sha256: checked.sha256,
+        sha256: checked.sha256.clone(),
         width: checked.width.and_then(|w| i32::try_from(w).ok()),
         height: checked.height.and_then(|h| i32::try_from(h).ok()),
         state,
-    })
+    };
+    Ok((stored, checked))
 }
 
 impl Workspaces {
@@ -179,9 +183,18 @@ impl Workspaces {
                 return Err(down(e));
             }
         };
-        let streamed = match stream_in(body, &file, key, &mut writer, files, object_key.clone())
-            .await
-        {
+        let streamed =
+            match stream_in(body, &file, key, &mut writer, files, object_key.clone()).await {
+                Ok((stored, checked)) => match file.preview_of {
+                    Some(original) => self
+                        .preview_fits(id, original, &checked)
+                        .await
+                        .map(|()| stored),
+                    None => Ok(stored),
+                },
+                Err(e) => Err(e),
+            };
+        let streamed = match streamed {
             Ok(s) => s,
             Err(e) => {
                 if let Err(a) = writer.abort().await {
@@ -195,7 +208,12 @@ impl Workspaces {
             self.upload_failed(id).await;
             return Err(down(e));
         }
-        let recorded = self.media.stored(id, &streamed).await.map_err(down)?;
+        let recorded = if file.preview_of.is_some() {
+            self.media.preview_stored(id, &streamed).await
+        } else {
+            self.media.stored(id, &streamed).await
+        }
+        .map_err(down)?;
         if !recorded {
             // Cancelled while it streamed: its bytes go too.
             if let Err(e) = files.blobs.delete(&object_key).await {
@@ -210,6 +228,22 @@ impl Workspaces {
         file.width = streamed.width;
         file.height = streamed.height;
         Ok(described(&file, Some(key)))
+    }
+
+    /// Whether preview `id`, as `checked`, fits file `original` (11.2).
+    async fn preview_fits(
+        &self,
+        id: Uuid,
+        original: Uuid,
+        checked: &Checked,
+    ) -> Result<(), MediaError> {
+        let misfit = || refusal(MediaErrorCode::NotAllowed, media::BAD_PREVIEW);
+        let rows = self.media.get(&[original]).await.map_err(down)?;
+        let original = rows.first().ok_or_else(misfit)?;
+        super::previews::fits(checked, original).map_err(|why| {
+            tracing::info!(attachment = %id, ?why, "a preview didn't fit its file");
+            misfit()
+        })
     }
 
     async fn upload_failed(&self, id: Uuid) {

@@ -11,12 +11,34 @@
 // | media.begin_upload        | BeginUpload        | UploadBegun   | post in the channel     |
 // | media.cancel_upload       | CancelUpload       | Attachment    | the uploader, unsent    |
 // | media.authorize_downloads | AuthorizeDownloads | DownloadLinks | see the channel         |
+// | media.begin_preview       | BeginPreview       | UploadBegun   | the uploader, unsent    |
 //
 // | Endpoint                          | Body                  | Answer                               |
 // |-----------------------------------|-----------------------|--------------------------------------|
 // | POST UPLOAD_PATH (Bearer upload)  | the file's bytes      | 200 Attachment (protobuf), or an     |
 // |                                   |                       | error status with MediaError (JSON)  |
 // | GET DOWNLOAD_PATH?token=…         |                       | 200 the file, decrypted              |
+//
+// Previews (slice 11.2; docs/02 §9.42): the **sender's app** makes a
+// file's preview; the server never decodes a file and runs no
+// thumbnailer. For an image: a thumbnail; for a video: a poster frame
+// (one frame, early on). The preview is
+//   - PNG, JPEG or WebP (PREVIEW_TYPES), at most PREVIEW_SIZE_MAX bytes;
+//   - at most PREVIEW_SIDE_MAX pixels a side, and its longer side at least
+//     PREVIEW_SIDE_MIN (or the original's, when that is smaller);
+//   - the original's shape: its width / height as the original's, either
+//     way round (a photo turned by its EXIF orientation), within a pixel
+//     of rounding;
+//   - without metadata (no EXIF, no colour profile beyond sRGB): its size
+//     must show in its first 64 KiB, as the server reads only its header.
+// Begin it with media.begin_preview once the original is ready and before
+// the message is sent, and upload its bytes as a file's (UPLOAD_PATH, the
+// preview's id, its own token). With it come what the server can't read
+// without decoding: a video's width and height (an image's come from its
+// header and win), its duration, and a BlurHash
+// (https://blurha.sh: 1-9 components each way). A preview that doesn't
+// fit is refused (`not_allowed`, BAD_PREVIEW) and the file shows without
+// one ("preview unavailable"); so does one whose upload never came.
 //
 // Ids are UUIDs as 16 bytes.
 syntax = "proto3";
@@ -45,9 +67,12 @@ message Attachment {
   // Sniffed from its bytes, not taken from the app.
   string content_type = 5;
   uint64 size_bytes = 6;
-  // An image's, when known.
+  // An image's, from its header; a video's, as its sender's app said
+  // (11.2).
   uint32 width = 7;
   uint32 height = 8;
+  // A preview (11.2): the file it shows.
+  bytes preview_of = 9;
 }
 
 message BeginUpload {
@@ -66,6 +91,23 @@ message UploadBegun {
   // expires_at_ms.
   string upload_token = 3;
   int64 expires_at_ms = 4;
+}
+
+// A preview of the caller's own file, ready and not yet sent.
+message BeginPreview {
+  // The file it shows.
+  bytes attachment_id = 1;
+  // The preview's size (at most PREVIEW_SIZE_MAX); the upload must be
+  // exactly this.
+  uint64 size_bytes = 2;
+  // The original's width and height, for a video (0 when not known; an
+  // image's come from its header).
+  uint32 width = 3;
+  uint32 height = 4;
+  // A video's or audio's length (at most DURATION_MAX_MS; 0 when none).
+  uint32 duration_ms = 5;
+  // A BlurHash of the preview (empty when none).
+  string blurhash = 6;
 }
 
 message CancelUpload {

@@ -20,6 +20,8 @@
 //! - **Cancel** (`media.cancel_upload`): the uploader's unsent file;
 //!   deleted, then its bytes. Unsent files go after a day anyway (the
 //!   sweep, [`Workspaces::sweep_files`]).
+//! - **Previews** (11.2): begun in [`super::previews`]; a file shows its
+//!   stored one ([`shown`]), or none ("preview unavailable").
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -30,6 +32,7 @@ use kizuna_contract_media as media;
 use kizuna_contract_messaging as contract;
 use kizuna_module_access::Question;
 use kizuna_module_crypto::{DataKey, Owner};
+use kizuna_module_media::previews::Described;
 use kizuna_module_media::scan::Scanner;
 use kizuna_module_media::{Attachment, Attachments, Blobs, New, State};
 use sqlx::PgConnection;
@@ -120,15 +123,27 @@ fn filename(a: &Attachment, key: Option<&DataKey>) -> String {
         .unwrap_or_default()
 }
 
-/// `a` as a message shows it.
+fn unsigned(n: Option<i32>) -> u32 {
+    n.and_then(|n| u32::try_from(n).ok()).unwrap_or(0)
+}
+
+/// `a` as a message shows it, with its stored preview.
 pub(super) fn shown(a: &Attachment, key: Option<&DataKey>) -> contract::Attachment {
     contract::Attachment {
         id: bytes(a.id),
         filename: filename(a, key),
         content_type: a.content_type.clone().unwrap_or_default(),
         size_bytes: u64::try_from(a.size_bytes).unwrap_or(0),
-        width: a.width.and_then(|w| u32::try_from(w).ok()).unwrap_or(0),
-        height: a.height.and_then(|h| u32::try_from(h).ok()).unwrap_or(0),
+        width: unsigned(a.width),
+        height: unsigned(a.height),
+        preview: a.preview.as_ref().map(|p| contract::AttachmentPreview {
+            id: bytes(p.id),
+            content_type: p.content_type.clone(),
+            width: unsigned(Some(p.width)),
+            height: unsigned(Some(p.height)),
+        }),
+        duration_ms: unsigned(a.duration_ms),
+        blurhash: a.blurhash.clone().unwrap_or_default(),
     }
 }
 
@@ -151,6 +166,7 @@ pub(super) fn described(a: &Attachment, key: Option<&DataKey>) -> media::Attachm
         size_bytes: s.size_bytes,
         width: s.width,
         height: s.height,
+        preview_of: a.preview_of.map(bytes).unwrap_or_default(),
     }
 }
 
@@ -225,6 +241,25 @@ impl Workspaces {
         if !may {
             return Err(Error::Forbidden(media::CANNOT_ATTACH));
         }
+        self.begin_file((principal, workspace, channel), &name, size, None)
+            .await
+    }
+
+    /// Begins a file row (`uploading`) of `principal`'s in `place`
+    /// (workspace, channel), its name sealed with their data key; a
+    /// preview's `prepare` runs first in the same transaction and may
+    /// refuse (`Forbidden`, `CANNOT_PREVIEW`).
+    ///
+    /// # Errors
+    /// `Down` when keys aren't set up or OpenBao is down; `Unavailable`
+    /// when a module fails.
+    pub(super) async fn begin_file(
+        &self,
+        (principal, workspace, channel): (Uuid, Option<Uuid>, Uuid),
+        name: &str,
+        size: i64,
+        preview: Option<(Uuid, &Described<'_>)>,
+    ) -> Result<media::UploadBegun, Error> {
         let keys = self.keys.as_ref().ok_or_else(|| {
             Error::Down(media::CANT_UPLOAD_NOW, "no [openbao] transit_key".into())
         })?;
@@ -245,6 +280,15 @@ impl Workspaces {
         let id = Uuid::now_v7();
         let (upload_token, token_sha256) = token()?;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        if let Some((original, described)) = preview {
+            let ready =
+                Attachments::ready_for_preview_in(&mut tx, (original, principal), described)
+                    .await
+                    .map_err(unavailable)?;
+            if !ready {
+                return Err(Error::Forbidden(media::CANNOT_PREVIEW));
+            }
+        }
         let key = keys.settle(&mut tx, prepared).await.map_err(down)?;
         let sealed = key
             .seal(name.as_bytes(), &filename_aad(id, principal, key.id()))
@@ -263,6 +307,7 @@ impl Workspaces {
                 size,
                 upload_token_sha256: token_sha256,
                 upload_secs: secs,
+                preview_of: preview.map(|(original, _)| original),
             },
         )
         .await
@@ -310,92 +355,6 @@ impl Workspaces {
             .ok_or_else(|| unavailable("cancelled file vanished"))?;
         let key = self.file_keys(std::slice::from_ref(row)).await?;
         Ok(described(row, key.get(&row.key_id)))
-    }
-
-    /// A download token for the files of `asked` that `principal` may read
-    /// now, and the rest refused.
-    ///
-    /// # Errors
-    /// `Invalid` for a malformed or repeated id, or too many
-    /// (`TOO_MANY_DOWNLOADS`); `Unavailable` when a module fails.
-    pub async fn authorize_downloads(
-        &self,
-        principal: Uuid,
-        asked: &media::AuthorizeDownloads,
-    ) -> Result<media::DownloadLinks, Error> {
-        let wanted = ids(
-            &asked.attachment_ids,
-            media::DOWNLOADS_MAX,
-            media::TOO_MANY_DOWNLOADS,
-        )?;
-        let rows = self.media.get(&wanted).await.map_err(unavailable)?;
-        let candidates: Vec<&Attachment> = rows
-            .iter()
-            .filter(|a| a.state == State::Ready && a.object_key.is_some())
-            .filter(|a| a.message_id.is_some() || a.uploader_id == principal)
-            .collect();
-        let channels: Vec<Uuid> = {
-            let mut c: Vec<Uuid> = candidates.iter().map(|a| a.channel_id).collect();
-            c.sort_unstable();
-            c.dedup();
-            c
-        };
-        let places = self.places(&channels).await?;
-        let mut seen: HashSet<Uuid> = HashSet::new();
-        for c in channels {
-            let Some(place) = places.get(&c) else {
-                continue;
-            };
-            let may = self
-                .access
-                .authorizer()
-                .check(
-                    principal,
-                    Question::Channel {
-                        workspace: place.workspace(),
-                        channel: self.asked_of(c),
-                        permission: ChannelPermission::View,
-                    },
-                )
-                .await;
-            if may {
-                seen.insert(c);
-            }
-        }
-        let allowed: Vec<Uuid> = candidates
-            .iter()
-            .filter(|a| seen.contains(&a.channel_id))
-            .map(|a| a.id)
-            .collect();
-        let refused = wanted
-            .iter()
-            .filter(|id| !allowed.contains(id))
-            .map(|id| bytes(*id))
-            .collect();
-        if allowed.is_empty() {
-            return Ok(media::DownloadLinks {
-                links: Vec::new(),
-                refused,
-            });
-        }
-        let (token, hash) = token()?;
-        self.media
-            .grant(&hash, principal, &allowed, media::DOWNLOAD_TOKEN_MS / 1000)
-            .await
-            .map_err(unavailable)?;
-        let expires_at_ms = now_ms() + media::DOWNLOAD_TOKEN_MS;
-        let links = allowed
-            .iter()
-            .map(|id| media::DownloadLink {
-                attachment_id: bytes(*id),
-                path: format!(
-                    "{}?token={token}",
-                    media::path_for(media::DOWNLOAD_PATH, &id.to_string())
-                ),
-                expires_at_ms,
-            })
-            .collect();
-        Ok(media::DownloadLinks { links, refused })
     }
 
     /// The data keys of `rows`' names, loaded together.

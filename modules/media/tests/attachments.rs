@@ -21,6 +21,7 @@ fn new(channel: Uuid, uploader: Uuid) -> New {
         size: 1234,
         upload_token_sha256: vec![9; 32],
         upload_secs: 900,
+        preview_of: None,
     }
 }
 

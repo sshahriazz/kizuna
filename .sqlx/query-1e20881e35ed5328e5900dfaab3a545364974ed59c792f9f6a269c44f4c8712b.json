@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.attachments\n               SET state = $2, object_key = $3, content_type = $4, sha256 = $5,\n                   width = $6, height = $7\n               WHERE id = $1 AND state = 'uploading' AND preview_of IS NOT NULL\n               RETURNING preview_of AS \"preview_of!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "preview_of!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "preview_of"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1e20881e35ed5328e5900dfaab3a545364974ed59c792f9f6a269c44f4c8712b"
+}

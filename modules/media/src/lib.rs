@@ -11,6 +11,9 @@
 //!   file, key, place and end; written once to object storage under a
 //!   random key.
 //! - **The scanner port** ([`scan`]): passes a file before it's `ready`.
+//! - **Previews** ([`previews`], 11.2): made by the sender's app, stored
+//!   as small files of their own, checked from their headers
+//!   ([`check::preview_fits`]); nothing is decoded.
 //!
 //! The data keys, who may upload where and who may read what are the
 //! app's; modules never call each other. Queries are checked against the
@@ -23,10 +26,11 @@ pub mod blobs;
 pub mod check;
 mod grants;
 pub mod pieces;
+pub mod previews;
 pub mod scan;
 pub mod sniff;
 
-pub use attachments::{Attachment, Attachments, New, State, Stored, Sweepable};
+pub use attachments::{Attachment, Attachments, New, Preview, State, Stored, Sweepable};
 pub use blobs::{Blobs, StorageError, Writer};
 
 /// A request that failed.

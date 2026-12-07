@@ -10,8 +10,8 @@ mod generated {
 }
 
 pub use generated::{
-    Attachment, AttachmentState, AuthorizeDownloads, BeginUpload, CancelUpload, DownloadLink,
-    DownloadLinks, UploadBegun,
+    Attachment, AttachmentState, AuthorizeDownloads, BeginPreview, BeginUpload, CancelUpload,
+    DownloadLink, DownloadLinks, UploadBegun,
 };
 pub use prost::Message;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,8 @@ pub const BEGIN_UPLOAD: &str = "media.begin_upload";
 pub const CANCEL_UPLOAD: &str = "media.cancel_upload";
 /// `Command.type`: [`AuthorizeDownloads`] → [`DownloadLinks`].
 pub const AUTHORIZE_DOWNLOADS: &str = "media.authorize_downloads";
+/// `Command.type`: [`BeginPreview`] → [`UploadBegun`] (11.2).
+pub const BEGIN_PREVIEW: &str = "media.begin_preview";
 /// [`UploadBegun`] as the reply's `Any`.
 pub const UPLOAD_BEGUN_TYPE: &str = "type.googleapis.com/kizuna.media.v1.UploadBegun";
 /// [`Attachment`] as the reply's `Any`.
@@ -48,6 +50,26 @@ pub const DOWNLOADS_MAX: usize = 100;
 pub const UPLOAD_TOKEN_MS: i64 = 15 * 60 * 1000;
 /// How long a download link is good (ms).
 pub const DOWNLOAD_TOKEN_MS: i64 = 10 * 60 * 1000;
+
+/// A preview's types (11.2), as sniffed from its bytes.
+pub const PREVIEW_TYPES: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+/// The largest preview (256 KiB).
+pub const PREVIEW_SIZE_MAX: u64 = 256 * 1024;
+/// A preview's longest side, in pixels.
+pub const PREVIEW_SIDE_MAX: u32 = 640;
+/// A preview's longer side at least (or the original's, if smaller).
+pub const PREVIEW_SIDE_MIN: u32 = 32;
+/// The longest duration a file says it has (24 hours).
+pub const DURATION_MAX_MS: u32 = 24 * 60 * 60 * 1000;
+/// The longest BlurHash (9 × 9 components).
+pub const BLURHASH_MAX: usize = 4 + 2 * 9 * 9;
+
+/// Not the caller's file, not ready, sent already, not an image or a
+/// video, or it has a preview.
+pub const CANNOT_PREVIEW: &str = "This file can't have a preview.";
+/// A preview that isn't one (see the proto: type, size, shape), or a bad
+/// BlurHash, duration or size.
+pub const BAD_PREVIEW: &str = "This preview doesn't fit its file.";
 
 /// Without post in the channel (or no such channel).
 pub const CANNOT_ATTACH: &str = "You can't add files in this channel.";
@@ -117,6 +139,26 @@ pub enum MediaErrorCode {
     Unavailable,
 }
 
+/// The BlurHash alphabet (base 83).
+const BASE83: &[u8] =
+    b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
+
+/// Whether `hash` is a well-formed BlurHash: base-83 characters, and as
+/// long as its first one says (4 + 2 × x × y for x, y components, 1 to 9
+/// each). Nothing is decoded.
+#[must_use]
+pub fn blurhash_ok(hash: &str) -> bool {
+    let b = hash.as_bytes();
+    if b.len() < 6 || b.len() > BLURHASH_MAX || !b.iter().all(|c| BASE83.contains(c)) {
+        return false;
+    }
+    let Some(size) = BASE83.iter().position(|c| *c == b[0]) else {
+        return false;
+    };
+    let (x, y) = (size % 9 + 1, size / 9 + 1);
+    y <= 9 && b.len() == 4 + 2 * x * y
+}
+
 /// `path` (an endpoint template) for attachment `id` (hex with dashes).
 #[must_use]
 pub fn path_for(path: &str, id: &str) -> String {
@@ -161,6 +203,22 @@ mod tests {
         assert_eq!(filename("a\u{0}b\nc"), Ok("a_b_c".to_owned()));
         for bad in ["", "   ", ".", "..", &"x".repeat(256)] {
             assert_eq!(filename(bad), Err(BAD_FILENAME), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn blurhashes_are_checked_by_shape() {
+        // From blurha.sh: 4 × 3 components.
+        assert!(blurhash_ok("LEHV6nWB2yk8pyo0adR*.7kCMdnj"));
+        assert!(blurhash_ok("00TI:j"));
+        for bad in [
+            "",
+            "LEHV6nWB2yk8pyo0adR*.7kCMdn",
+            "LEHV6nWB2yk8pyo0adR*.7kCMdnj0",
+            "LEHV6nWB2yk8pyo0adR*.7kCMd\\j",
+            "LEHV6nWB2yk8pyo0adR*.7kCMd\"j",
+        ] {
+            assert!(!blurhash_ok(bad), "{bad:?}");
         }
     }
 

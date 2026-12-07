@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, workspace_id, channel_id, message_id, uploader_id, state,\n                    object_key, key_id, filename_ct, filename_nonce, content_type,\n                    size_bytes, sha256, width, height\n             FROM media.attachments WHERE id = ANY($1)",
+  "query": "UPDATE media.attachments SET upload_token_sha256 = NULL\n             WHERE id = $1 AND upload_token_sha256 = $2 AND state = 'uploading'\n               AND upload_expires_at > now()\n             RETURNING id, workspace_id, channel_id, message_id, uploader_id, state,\n                       object_key, key_id, filename_ct, filename_nonce, content_type,\n                       size_bytes, sha256, width, height, preview_of, duration_ms, blurhash,\n                       NULL::uuid AS \"p_id?\", NULL::text AS \"p_type?\",\n                       NULL::int4 AS \"p_width?\", NULL::int4 AS \"p_height?\"",
   "describe": {
     "columns": [
       {
@@ -167,11 +167,69 @@
             "name": "height"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "preview_of",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "preview_of"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "duration_ms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "blurhash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media.attachments",
+            "name": "blurhash"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "p_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "p_type?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "p_width?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
+        "name": "p_height?",
+        "type_info": "Int4",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid",
+        "Bytea"
       ]
     },
     "nullable": [
@@ -189,8 +247,15 @@
       false,
       true,
       true,
-      true
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
     ]
   },
-  "hash": "35de2bf11d16ebd245ef2dc3efbd6995bf6d4b530a108d23be4fd35f16b0e962"
+  "hash": "384d99141a79a3acc583cf4c15e99b0ac19688421aaa9cc6efb519d6515f8d7a"
 }

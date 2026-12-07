@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.attachments\n             SET width = CASE WHEN width IS NULL OR height IS NULL THEN $3 ELSE width END,\n                 height = CASE WHEN width IS NULL OR height IS NULL THEN $4 ELSE height END,\n                 duration_ms = $5, blurhash = $6\n             WHERE id = $1 AND uploader_id = $2 AND state = 'ready' AND message_id IS NULL\n               AND preview_of IS NULL AND preview_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f894c6ce8a5f28419073d8db5fa8e7fe52ffc20747055d8615c19b9468677d6f"
+}

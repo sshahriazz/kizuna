@@ -648,7 +648,7 @@ sends = ["media.authorize_downloads"]
 queries = []
 endpoints = ["media.download"]
 status = "mock"
-notes = "Images (thumbnails and lightbox 11.2) and files (name, size)."
+notes = "Images (thumbnails and lightbox 11.2) and files (name, size). Server built 11.2: Attachment.preview {id, content_type, width, height} (read with media.authorize_downloads), duration_ms and blurhash; no preview: show 'preview unavailable' (or the BlurHash). The app makes previews when it sends (media.begin_preview, then the upload endpoint)."
 
 [[item]]
 key = "Message list › link unfurl cards"

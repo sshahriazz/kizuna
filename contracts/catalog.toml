@@ -400,6 +400,7 @@ context = "media"
 store = "MessageStore"
 slice = "11.1"
 fields = ["id", "channel_id", "message_id", "uploader_id", "state", "filename", "content_type", "size_bytes", "width", "height", "duration_ms", "has_preview"]
+notes = "has_preview is Attachment.preview (11.2): the stored preview's id, type and size, read like a file; with duration_ms and blurhash. Built 11.2 (docs/02 §9.42): the sender's app makes previews; the server checks them from their headers and never decodes."
 
 [[entity]]
 name = "Unfurl"
@@ -1330,6 +1331,15 @@ idempotent = true
 notes = "Built (11.1): needs post in the channel (else FORBIDDEN CANNOT_ATTACH, one answer for no channel). The name (cleaned, at most 255 characters) and size (at most 100 MB); returns the file's id, the media.upload path and a one-time upload token (15 min). The bytes go up through the server (media.upload), which answers with the file ready (or quarantined by a scanner); no presigned URLs, no quarantine bucket (owner's decision, 2026-12-06)."
 
 [[command]]
+name = "media.begin_preview"
+context = "media"
+slice = "11.2"
+changes = ["Attachment"]
+emits = []
+idempotent = true
+notes = "Not in the mock (the app makes previews as it sends; owner decision 2026-12-07). Built 11.2 (media.proto BeginPreview → UploadBegun): the uploader's own ready, unsent image or video with no stored preview (else FORBIDDEN CANNOT_PREVIEW); the preview's size (at most 256 KiB), a video's width and height, a length (at most 24 h) and a BlurHash, checked by shape (INVALID BAD_PREVIEW). Its bytes go to media.upload like a file's; there it must be PNG, JPEG or WebP, at most 640 px, the original's shape (else not_allowed BAD_PREVIEW, nothing kept). Rate class media."
+
+[[command]]
 name = "media.cancel_upload"
 context = "media"
 slice = "11.1"
@@ -1920,7 +1930,7 @@ name = "media.attachment_updated"
 context = "media"
 slice = "11.1"
 updates = "Attachment"
-notes = "Not sent in 11.1: begin and the upload's answer carry the state (uploading → ready, or quarantined / failed). Comes when a scanner runs after the upload (a file quarantined later), and with 11.2's previews."
+notes = "Not sent in 11.1 or 11.2: begin and the upload's answer carry the state (uploading → ready, or quarantined / failed), and a preview is made before the send, so the message carries it. Comes when a scanner runs after the upload (a file quarantined later), or a preview lands after its message was sent (shown on the next read until then)."
 
 [[event]]
 name = "media.unfurl_ready"
@@ -2409,13 +2419,13 @@ purpose = "unauthenticated, rate-limited per IP: previews an invite (workspace, 
 name = "media.upload"
 context = "media"
 slice = "11.1"
-purpose = "POST /v1/media/uploads/{id} with the upload token (Bearer): the file's raw bytes, checked as they stream (real type from its bytes, programs refused, exact size), encrypted in 64 KiB chunks and stored once; answers the file (protobuf) or a status with a MediaError (JSON). Built in 11.1."
+purpose = "POST /v1/media/uploads/{id} with the upload token (Bearer): the file's raw bytes, checked as they stream (real type from its bytes, programs refused, exact size), encrypted in 64 KiB chunks and stored once; answers the file (protobuf) or a status with a MediaError (JSON). Built in 11.1; a preview (11.2) goes up the same way and must also fit its file (not_allowed BAD_PREVIEW)."
 
 [[endpoint]]
 name = "media.download"
 context = "media"
 slice = "11.1"
-purpose = "GET /v1/media/files/{id}?token= (a media.authorize_downloads grant): streams the file decrypted; image, video and audio types inline, everything else as an octet-stream attachment, always nosniff with a sandboxing CSP. Previews and Range requests with 11.2. Built in 11.1."
+purpose = "GET /v1/media/files/{id}?token= (a media.authorize_downloads grant): streams the file decrypted; image, video and audio types inline, everything else as an octet-stream attachment, always nosniff with a sandboxing CSP. Built in 11.1; previews (11.2) are files of their own, read the same way. Range requests wait for the desktop's video player."
 
 [[endpoint]]
 name = "compliance.download_export"

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media.attachments SET state = 'deleted', deleted_at = now()\n                     WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "838c03f09d9a708b339e4f540dde52d4f0a49ee5db983ae7a198b36fdae81fc8"
+}

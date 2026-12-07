@@ -77,6 +77,28 @@ async fn a_file_goes_up_over_http_and_comes_back_to_the_channel() {
     assert_eq!(put.headers()["content-type"], media::PROTOBUF);
     let file = media::Attachment::decode(put.bytes().await.unwrap().as_ref()).unwrap();
     assert_eq!(file.content_type, "text/plain; charset=utf-8");
+    // Text has no preview (11.2).
+    send(
+        &mut as_ada,
+        &identity_command(
+            20,
+            media::BEGIN_PREVIEW,
+            media::BeginPreview {
+                attachment_id: file.id.clone(),
+                size_bytes: 100,
+                ..media::BeginPreview::default()
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Error(e)) = reply_past_events(&mut as_ada).await.result else {
+        panic!("no preview for text")
+    };
+    assert_eq!(
+        (e.code(), e.message.as_str()),
+        (ErrorCode::Forbidden, media::CANNOT_PREVIEW)
+    );
     let again = http
         .post(&url)
         .bearer_auth(&begun.upload_token)

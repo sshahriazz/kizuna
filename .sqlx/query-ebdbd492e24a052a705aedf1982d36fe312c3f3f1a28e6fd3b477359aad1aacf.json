@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH files AS (\n                 UPDATE media.attachments SET message_id = $4\n                 WHERE id = ANY($1) AND uploader_id = $2 AND channel_id = $3\n                   AND state = 'ready' AND message_id IS NULL AND preview_of IS NULL\n                 RETURNING id\n               ), previews AS (\n                 UPDATE media.attachments SET message_id = $4\n                 WHERE preview_of IN (SELECT id FROM files) AND state = 'ready'\n                   AND message_id IS NULL\n               )\n               SELECT count(*) AS \"n!\" FROM files",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ebdbd492e24a052a705aedf1982d36fe312c3f3f1a28e6fd3b477359aad1aacf"
+}
