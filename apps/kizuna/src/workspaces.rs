@@ -73,6 +73,7 @@ mod inbox;
 mod invites;
 mod joining;
 mod leave;
+mod link_cards;
 mod members;
 mod mentions;
 mod messages;
@@ -113,6 +114,7 @@ pub use invites::Joined;
 pub use joining::{SidebarChange, backfill_joined};
 
 pub use leave::Departed;
+pub use link_cards::{CardsChanged, LINK_CARDS, link_cards_job_of};
 pub use moderation::Sanctioned;
 #[cfg(test)]
 pub use once::KEY_REUSED;
@@ -232,6 +234,9 @@ pub struct Workspaces {
     audit: kizuna_module_audit::Audit,
     /// Where files' bytes go; `None`: uploads refused ([`Workspaces::with_files`]).
     files: Option<Files>,
+    /// The link fetcher (11.3); `None`: no message gets cards
+    /// ([`Workspaces::with_link_cards`]).
+    links: Option<crate::link_cards::LinkCards>,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
     /// Who started typing where lately (8.2), to throttle.
@@ -253,6 +258,7 @@ impl Workspaces {
             media: Attachments::new(pool.clone()),
             audit: kizuna_module_audit::Audit::new(pool.clone()),
             files: None,
+            links: None,
             keys: None,
             places: messages::Places::default(),
             typing: typing::Throttle::default(),
@@ -516,6 +522,7 @@ fn to_contract(
             .iter()
             .map(|id| id.as_bytes().to_vec())
             .collect(),
+        link_cards_off: w.link_cards_off,
     }
 }
 

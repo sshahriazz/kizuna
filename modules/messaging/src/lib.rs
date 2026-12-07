@@ -52,6 +52,7 @@ pub mod drafts;
 pub mod edits;
 pub mod events;
 pub mod history;
+pub mod link_cards;
 pub mod moderation;
 pub mod pins;
 mod post;
@@ -66,6 +67,7 @@ pub use drafts::{DraftHead, DraftPut, DraftRow, DraftSaved, draft_aad};
 pub use edits::{Deleted, Edit, Edited, Revision};
 pub use events::EventKind;
 pub use history::{Anchor, Page};
+pub use link_cards::{CardsSet, SealedCards, link_cards_aad};
 pub use pins::{PinChange, StoredPin};
 pub use reactions::{Reacted, Reaction};
 pub use saved::{Saved, SavedChange, SavedPut};
@@ -328,8 +330,12 @@ pub struct Stored {
     pub thread: Option<Uuid>,
     /// A copy of a reply in this thread, also sent to the channel (9.3).
     pub sent_from_thread: Option<Uuid>,
+    /// It has link cards (11.3; [`Messaging::link_cards`]).
+    pub link_cards: bool,
 }
 
+/// `messages.flags` bit5: the message has link cards (11.3).
+pub const FLAG_LINK_CARDS: i32 = 32;
 /// `messages.flags` bit4: a copy of a thread reply also sent to the
 /// channel (its `thread_id` is the thread it came from).
 pub const FLAG_FROM_THREAD: i32 = 16;
@@ -396,6 +402,7 @@ impl From<Row> for Stored {
                 .collect(),
             thread: r.thread_id.filter(|_| r.flags & FLAG_FROM_THREAD == 0),
             sent_from_thread: r.thread_id.filter(|_| r.flags & FLAG_FROM_THREAD != 0),
+            link_cards: r.flags & FLAG_LINK_CARDS != 0,
         }
     }
 }

@@ -232,6 +232,8 @@ impl Workspaces {
             channel
         };
         let id = Uuid::now_v7();
+        // Its links get cards after the commit (11.3).
+        let has_links = !contract::link_cards::links(&body).is_empty();
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         // The key first: the message only for a new one (docs/03 §5.5).
         if let Some(sent) =
@@ -320,6 +322,15 @@ impl Workspaces {
         let told = ReadStates::notify_in(&mut tx, &told)
             .await
             .map_err(unavailable)?;
+        if has_links {
+            let fetch = super::link_cards::job_args(channel, id);
+            kizuna_module_jobs::enqueue_in(
+                &mut tx,
+                &kizuna_module_jobs::New::of(super::link_cards::LINK_CARDS).args(fetch),
+            )
+            .await
+            .map_err(unavailable)?;
+        }
         tx.commit().await.map_err(unavailable)?;
         if let Some(pending) = &made {
             self.access.committed(pending);

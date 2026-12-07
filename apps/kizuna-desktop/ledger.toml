@@ -658,7 +658,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = ""
+notes = "Server built 11.3: Message.link_cards (url, site, title, description; no image) on every read, made after the send; live as messaging.link_cards_updated (empty: taken away). Nothing to send: the server finds a message's links itself. Workspace.link_cards_off: the admins' switch (Workspace settings, update_workspace)."
 
 [[item]]
 key = "Message list › code blocks"

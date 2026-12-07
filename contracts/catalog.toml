@@ -410,6 +410,7 @@ context = "media"
 store = "MessageStore"
 slice = "11.3"
 fields = ["url", "message_id", "site", "title", "description", "has_image"]
+notes = "Built 11.3 (docs/02 §9.43) as Message.link_cards: LinkCard {url, site, title, description} in messages.proto, at most 3 per message; no image (owner decision 2026-12-07: the mock shows none, so has_image is always false and nothing is fetched beyond a page's head). Made by the server after the send (durable job messaging.link_cards) through the guarded fetcher; stored sealed with the message's key in messaging.link_cards (messaging owns it, not media); workspace admins can turn them off (Workspace.link_cards_off)."
 
 [[entity]]
 name = "ReadState"
@@ -815,7 +816,7 @@ slice = "4.1"
 changes = ["Workspace"]
 emits = ["directory.workspace_updated"]
 idempotent = true
-notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6). Built 4.6 (contracts/directory workspaces.proto, docs/02 §9.23): UpdateWorkspace {workspace_id, optional name (1–100, the slug stays), optional description (≤ 500, empty clears), optional icon_colour (0–7) or clear_icon_colour, default_channel_id (a channel every member can see)} → Workspace; needs manage_workspace. One statement merging the settings under the row lock; nothing written or told when nothing changed."
+notes = "name, description, icon colour, default channel: Workspace settings → Overview (slice 4.6). 11.3 adds optional link_cards_off (Workspace.link_cards_off): admins turn the workspace's link cards off; its messages' cards go at their next edit or fetch, and nothing is fetched. Built 4.6 (contracts/directory workspaces.proto, docs/02 §9.23): UpdateWorkspace {workspace_id, optional name (1–100, the slug stays), optional description (≤ 500, empty clears), optional icon_colour (0–7) or clear_icon_colour, default_channel_id (a channel every member can see)} → Workspace; needs manage_workspace. One statement merging the settings under the row lock; nothing written or told when nothing changed."
 
 [[command]]
 name = "directory.transfer_ownership"
@@ -1954,10 +1955,11 @@ updates = "Attachment"
 notes = "Not sent in 11.1 or 11.2: begin and the upload's answer carry the state (uploading → ready, or quarantined / failed), and a preview is made before the send, so the message carries it. Comes when a scanner runs after the upload (a file quarantined later), or a preview lands after its message was sent (shown on the next read until then)."
 
 [[event]]
-name = "media.unfurl_ready"
-context = "media"
+name = "messaging.link_cards_updated"
+context = "messaging"
 slice = "11.3"
 updates = "Unfurl"
+notes = "Was media.unfurl_ready. Built 11.3 (contracts/messaging link_cards.proto, docs/02 §9.43): LinkCardsUpdated {channel_id, message_id, seq, cards} to the channel's subscribers who may see it now, in the channel's order (a channel event of kind 8: resync returns the message with its cards in ChannelDelta.updated). Empty cards: taken away (an edit without the link, or the workspace turned them off)."
 
 [[event]]
 name = "compliance.data_request_updated"

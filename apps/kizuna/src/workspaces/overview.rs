@@ -95,6 +95,7 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
         clear_icon_colour: asked.clear_icon_colour,
         default_channel,
         default_channels,
+        link_cards_off: asked.link_cards_off,
     })
 }
 

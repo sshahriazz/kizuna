@@ -14,6 +14,7 @@ mod geoip;
 mod http;
 mod invite_preview;
 mod jobs_cli;
+mod link_cards;
 mod media_http;
 mod observability;
 mod ops;
@@ -730,7 +731,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
         config.directory.clone(),
     )
     .with_keys(keys(&config, pool.clone()))
-    .with_files(media_http::files(&config));
+    .with_files(media_http::files(&config))
+    .with_link_cards(link_cards::LinkCards::from_default());
     let pruning = kizuna_module_infra::Idempotency::new(pool.clone());
     kernel
         .supervise(TaskSpec::new("infra.idempotency_prune"), move || {

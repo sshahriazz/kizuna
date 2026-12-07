@@ -17,6 +17,9 @@
 //!   edited one carries `edited_at_ms`.
 //! - **Files** (11.1): a page's files are read in one query and their
 //!   names opened in the same key load ([`super::files::shown`]).
+//! - **Link cards** (11.3): those of a page's messages that have them are
+//!   read in one query and opened in the same key load
+//!   ([`super::link_cards::open_cards`]).
 //! - **Quotes** ([`Workspaces::open_with_quoted`]): the originals a page's
 //!   replies quote that aren't in it are read by `(channel, id)` in one
 //!   statement and opened with the page, in the same key load.
@@ -147,6 +150,20 @@ impl Workspaces {
         } else {
             self.media.get(&file_ids).await.map_err(unavailable)?
         };
+        // Their link cards (11.3), sealed with their keys.
+        let carded: Vec<Uuid> = stored
+            .iter()
+            .filter(|m| m.link_cards && !m.deleted)
+            .map(|m| m.id)
+            .collect();
+        let cards = if carded.is_empty() {
+            HashMap::new()
+        } else {
+            self.messaging
+                .link_cards(&carded)
+                .await
+                .map_err(unavailable)?
+        };
         // A tombstone has nothing to open.
         let mut ids: Vec<Uuid> = stored
             .iter()
@@ -154,6 +171,7 @@ impl Workspaces {
             .map(|m| m.key_id)
             .collect();
         ids.extend(files.iter().map(|f| f.key_id));
+        ids.extend(cards.values().map(|c| c.key_id));
         ids.sort_unstable();
         ids.dedup();
         let keys = vault.load(&ids).await.map_err(|e| match e {
@@ -173,8 +191,12 @@ impl Workspaces {
                     .filter_map(|id| files.get(id).cloned())
                     .collect();
                 let key = keys.get(&m.key_id);
+                let at = (m.channel_id, m.id);
                 let mut out = opened(m, key);
                 out.attachments = attachments;
+                if let Some(sealed) = cards.get(&at.1).filter(|_| !out.unreadable) {
+                    out.link_cards = super::link_cards::open_cards(sealed, &keys, at);
+                }
                 out
             })
             .collect())
@@ -230,6 +252,7 @@ mod tests {
             reactions: Vec::new(),
             thread: None,
             sent_from_thread: None,
+            link_cards: false,
         }
     }
 

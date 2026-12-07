@@ -8,8 +8,9 @@
 //! [`Messaging::post`](crate::Messaging::post) in its statement; its row
 //! carries no payload, as the message row (same channel and seq) holds the
 //! content, so the ciphertext isn't written twice. Reactions (7.3), edits
-//! and deletes (7.1), a thread starting (9.3), and pins and unpins (7.5)
-//! point at the message they changed, whose row is as it is now.
+//! and deletes (7.1), a thread starting (9.3), pins and unpins (7.5) and
+//! link cards (11.3) point at the message they changed, whose row is as it
+//! is now.
 //!
 //! The partitions are made ahead and dropped after `keep_days` by
 //! [`maintain`], which the server runs every hour (the app role may not
@@ -38,6 +39,9 @@ pub enum EventKind {
     Pinned,
     /// A message was unpinned (7.5).
     Unpinned,
+    /// A message's link cards came or changed (11.3): its row has the
+    /// flag, and `link_cards` its cards, now.
+    LinkCards,
 }
 
 impl EventKind {
@@ -51,6 +55,7 @@ impl EventKind {
             Self::Threaded => 5,
             Self::Pinned => 6,
             Self::Unpinned => 7,
+            Self::LinkCards => 8,
         }
     }
 
@@ -65,6 +70,7 @@ impl EventKind {
             5 => Some(Self::Threaded),
             6 => Some(Self::Pinned),
             7 => Some(Self::Unpinned),
+            8 => Some(Self::LinkCards),
             _ => None,
         }
     }
@@ -130,6 +136,7 @@ mod tests {
             EventKind::Threaded,
             EventKind::Pinned,
             EventKind::Unpinned,
+            EventKind::LinkCards,
         ] {
             assert_eq!(EventKind::from_db(k.as_db()), Some(k));
         }

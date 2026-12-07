@@ -30,6 +30,7 @@ pub mod drafts;
 pub mod edits;
 pub mod formatting;
 pub mod held;
+pub mod link_cards;
 pub mod mentions;
 pub mod pins;
 pub mod reactions;

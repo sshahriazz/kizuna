@@ -30,6 +30,8 @@
 //!   away, and whose mention counts went down.
 //! - A pin or unpin (7.5, [`deliver_pin`]) goes to the same subscribed
 //!   listeners; a pin's system message follows as any message.
+//! - A message's link cards (11.3, [`deliver_link_cards`]) go to the same
+//!   subscribed listeners, in the channel's order.
 //! - The inbox (13.1): whoever a message or a reaction told hears
 //!   `readstate.notification_created` on every session, if they can see
 //!   the channel now; and `readstate.alert` (13.2) unless they muted it
@@ -43,7 +45,8 @@ use std::sync::Arc;
 use super::presence::Presence;
 use super::registry::{At, Push, Sessions};
 use crate::workspaces::{
-    MessageChange, MessageChanged, PinUpdate, Posted, ReactionChanged, ThreadBegun, Workspaces,
+    CardsChanged, MessageChange, MessageChanged, PinUpdate, Posted, ReactionChanged, ThreadBegun,
+    Workspaces,
 };
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
@@ -261,6 +264,29 @@ pub async fn deliver_pin(here: Here<'_>, update: &PinUpdate) {
     if let Some(posted) = &update.posted {
         deliver(here, posted).await;
     }
+}
+
+/// Tells the connections here about a message's link cards just stored
+/// (11.3): to those subscribed to the channel whose person may see it now.
+pub async fn deliver_link_cards(here: Here<'_>, changed: &CardsChanged) {
+    let Here {
+        sessions,
+        workspaces,
+        ..
+    } = here;
+    let listeners = workspaces
+        .listeners(changed.workspace, changed.channel, &sessions.principals())
+        .await;
+    let push = Push {
+        at: Some(At {
+            workspace: changed.workspace,
+            channel: changed.channel,
+            seq: changed.event.seq,
+        }),
+        kind: messaging::link_cards::LINK_CARDS_UPDATED,
+        payload: Arc::from(changed.event.encode_to_vec()),
+    };
+    sessions.publish_to_subscribed(changed.channel, &listeners, &push);
 }
 
 /// The message's author hears their inbox change: a new notification

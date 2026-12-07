@@ -19,6 +19,8 @@ pub struct Changes {
     pub default_channel: Option<Uuid>,
     /// A team's default channels (5.2); an empty list clears them.
     pub default_channels: Option<Vec<Uuid>>,
+    /// Link cards off, or back on (11.3).
+    pub link_cards_off: Option<bool>,
 }
 
 impl Directory {
@@ -41,7 +43,8 @@ impl Directory {
                              'description', $3::text,
                              'icon_colour', $4::int,
                              'default_channel_id', $6::uuid,
-                             'default_channel_ids', to_jsonb($7::uuid[]))) AS settings
+                             'default_channel_ids', to_jsonb($7::uuid[]),
+                             'link_cards_off', $8::bool)) AS settings
                FROM directory.workspaces
                WHERE id = $1 AND deleted_at IS NULL
                FOR UPDATE
@@ -57,11 +60,28 @@ impl Directory {
             changes.clear_icon_colour,
             changes.default_channel,
             changes.default_channels.as_deref() as Option<&[Uuid]>,
+            changes.link_cards_off,
         )
         .execute(&mut *conn)
         .await?
         .rows_affected();
         Ok(changed > 0)
+    }
+
+    /// Whether `workspace`'s admins turned link cards off (11.3); a
+    /// workspace that is gone has none either.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn link_cards_off(&self, workspace: Uuid) -> Result<bool, Error> {
+        let off = sqlx::query_scalar!(
+            r#"SELECT coalesce((settings ->> 'link_cards_off')::bool, false) AS "off!"
+               FROM directory.workspaces WHERE id = $1 AND deleted_at IS NULL"#,
+            workspace
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(off.unwrap_or(true))
     }
 
     /// Takes `channel` out of `workspace`'s default channels (it was

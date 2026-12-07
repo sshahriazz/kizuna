@@ -22,8 +22,8 @@ use crate::gateway::channels::{self, Here};
 use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
 use crate::workspaces::{
-    REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, Workspaces,
-    job_id_of,
+    LINK_CARDS, REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON,
+    Workspaces, job_id_of, link_cards_job_of,
 };
 
 /// Scheduled messages, reminders, sweeps, the heartbeat: short, IO-bound.
@@ -33,8 +33,16 @@ pub const DEFAULT: Queue = Queue {
     per_second: None,
 };
 
+/// Link cards (11.3): outside fetches, slow at worst (seconds each), kept
+/// apart so they never hold up the default queue.
+pub const LINKS: Queue = Queue {
+    name: "links",
+    concurrency: 2,
+    per_second: None,
+};
+
 /// Every queue this node works, with its task's name.
-const QUEUES: [(&str, Queue); 1] = [("jobs.default", DEFAULT)];
+const QUEUES: [(&str, Queue); 2] = [("jobs.default", DEFAULT), ("jobs.links", LINKS)];
 
 /// The recurring jobs.
 const CRON: [Cron; 2] = [HEARTBEAT_CRON, SWEEP_SCHEDULED_CRON];
@@ -133,17 +141,35 @@ impl Live {
         }
         Ok(())
     }
+
+    /// `messaging.link_cards`: makes a message's cards and tells its
+    /// channel's subscribers if they changed.
+    async fn link_cards(self, job: Job) -> Result<(), Failure> {
+        let Some((channel, message)) = link_cards_job_of(&job.args) else {
+            return Err(Failure::discard("arguments aren't a message's"));
+        };
+        match self.workspaces.make_link_cards(channel, message).await {
+            Ok(Some(changed)) => {
+                channels::deliver_link_cards(self.here(), &changed).await;
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(e) => Err(Failure::retry(e)),
+        }
+    }
 }
 
 /// The kinds this node runs, each with its handler.
 #[must_use]
 pub fn handlers(live: &Live) -> Handlers {
-    let (reminding, sending, sweeping) = (live.clone(), live.clone(), live.clone());
+    let (reminding, sending, sweeping, carding) =
+        (live.clone(), live.clone(), live.clone(), live.clone());
     Handlers::new()
         .on(HEARTBEAT, kizuna_module_jobs::heartbeat)
         .on(REMINDER, move |job| reminding.clone().remind(job))
         .on(SEND_SCHEDULED, move |job| sending.clone().send(job))
         .on(SWEEP_SCHEDULED, move |job| sweeping.clone().sweep(job))
+        .on(LINK_CARDS, move |job| carding.clone().link_cards(job))
 }
 
 /// Starts a worker per queue and the upkeep, supervised.
@@ -170,8 +196,13 @@ mod tests {
     use super::*;
 
     /// The kinds [`handlers`] runs.
-    const KINDS: [kizuna_module_jobs::Kind; 4] =
-        [HEARTBEAT, REMINDER, SEND_SCHEDULED, SWEEP_SCHEDULED];
+    const KINDS: [kizuna_module_jobs::Kind; 5] = [
+        HEARTBEAT,
+        REMINDER,
+        SEND_SCHEDULED,
+        SWEEP_SCHEDULED,
+        LINK_CARDS,
+    ];
 
     #[test]
     fn every_kind_runs_in_a_queue_this_node_works() {

@@ -4460,6 +4460,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "governor",
+ "html5ever",
  "kizuna-build-info",
  "kizuna-config",
  "kizuna-contract-access",

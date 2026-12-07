@@ -327,6 +327,7 @@ mod tests {
             description: "Books".into(),
             icon_colour: Some(3),
             default_channel_ids: vec![vec![4; 16]],
+            link_cards_off: true,
         };
         let list = MyWorkspaces {
             workspaces: vec![ws.clone()],

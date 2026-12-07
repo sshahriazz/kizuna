@@ -108,6 +108,9 @@ message Workspace {
   // A team's default channels (5.2): newcomers are put in them, besides
   // the default channel. Public channels of the workspace.
   repeated bytes default_channel_ids = 13;
+  // Its admins turned link cards off (11.3): no page is fetched for its
+  // messages' links.
+  bool link_cards_off = 14;
 }
 
 // The little of a channel the rail and the empty workspace need; the
@@ -144,6 +147,8 @@ message UpdateWorkspace {
   // DEFAULT_CHANNELS_MAX public channels; an empty list clears them.
   // Absent: unchanged.
   optional ChannelIds default_channel_ids = 7;
+  // Link cards off, or back on (11.3). Absent: unchanged.
+  optional bool link_cards_off = 8;
 }
 
 // A list of channels (a field that may be absent).

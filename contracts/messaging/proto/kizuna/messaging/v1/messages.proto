@@ -131,6 +131,21 @@ message Message {
   bytes sent_from_thread_id = 20;
   // Pinned in its channel (7.5; messaging.fetch_pins lists them).
   bool pinned = 21;
+  // Cards for its first links (11.3; link_cards.proto), as fetched after
+  // it was sent; empty: none (yet, or link cards are off).
+  repeated LinkCard link_cards = 22;
+}
+
+// A link's card (11.3): what the page says of itself, without images.
+message LinkCard {
+  // The link as the message has it.
+  string url = 1;
+  // og:site_name, else the page's host.
+  string site = 2;
+  // og:title or twitter:title, else its <title>.
+  string title = 3;
+  // og:description, twitter:description or its description meta tag.
+  string description = 4;
 }
 
 // A file on a message (11.1): media's attachment as a message shows it.

@@ -374,6 +374,8 @@ pub(crate) async fn member_view(
                   ARRAY(SELECT jsonb_array_elements_text(
                           coalesce(w.settings -> 'default_channel_ids', '[]'))::uuid)
                     AS "default_channel_ids!",
+                  coalesce((w.settings ->> 'link_cards_off')::bool, false)
+                    AS "link_cards_off!",
                   (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                   (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
            FROM directory.members m
@@ -402,6 +404,7 @@ pub(crate) async fn member_view(
             description: r.description.unwrap_or_default(),
             icon_colour: r.icon_colour,
             default_channel_ids: r.default_channel_ids,
+            link_cards_off: r.link_cards_off,
         }
     }))
 }

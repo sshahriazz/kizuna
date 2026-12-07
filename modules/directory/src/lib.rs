@@ -93,6 +93,8 @@ pub struct Workspace {
     pub icon_colour: Option<i32>,
     /// A team's default channels (5.2): newcomers are put in them.
     pub default_channel_ids: Vec<Uuid>,
+    /// Its admins turned link cards off (11.3).
+    pub link_cards_off: bool,
 }
 
 /// The stored visibility, else where `kind` starts.
@@ -214,6 +216,7 @@ impl Directory {
                 description: String::new(),
                 icon_colour: None,
                 default_channel_ids: Vec::new(),
+                link_cards_off: false,
             },
             facts,
         ))
@@ -236,6 +239,8 @@ impl Directory {
                       ARRAY(SELECT jsonb_array_elements_text(
                               coalesce(w.settings -> 'default_channel_ids', '[]'))::uuid)
                         AS "default_channel_ids!",
+                      coalesce((w.settings ->> 'link_cards_off')::bool, false)
+                        AS "link_cards_off!",
                       (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                       (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
                FROM directory.members m
@@ -265,6 +270,7 @@ impl Directory {
                     description: r.description.unwrap_or_default(),
                     icon_colour: r.icon_colour,
                     default_channel_ids: r.default_channel_ids,
+                    link_cards_off: r.link_cards_off,
                 }
             })
             .collect())

@@ -1,0 +1,39 @@
+// Link cards (slice 11.3; docs/02 §9.43): a card under a message for the
+// first links it has (LINK_CARDS_MAX): the page's site, title and
+// description, as its OpenGraph / Twitter meta tags or its <title> say.
+// Message.link_cards carries them on every read.
+//
+// | Event.type                   | Payload          | Sent to                                 |
+// |------------------------------|------------------|-----------------------------------------|
+// | messaging.link_cards_updated | LinkCardsUpdated | every session subscribed to the channel |
+// |                              |                  | whose person can still see it           |
+//
+// The server fetches the pages after the message commits (a durable job),
+// through a fetcher that refuses private, loopback, link-local, CGNAT,
+// multicast and cloud-metadata addresses (also after redirects), with
+// caps on redirects, bytes and time, and no cookies. Cards come without
+// images. A workspace's admins can turn them off
+// (directory UpdateWorkspace.link_cards_off); then nothing is fetched.
+// Cards are stored sealed with the message's key; an edit fetches them
+// again, a delete takes them. A change takes the channel's next seq
+// (never unread) and is in the event log, so resync brings the message
+// back with its cards (ChannelDelta.updated). Ids are UUIDs as 16 bytes.
+syntax = "proto3";
+
+package kizuna.messaging.v1;
+
+import "kizuna/messaging/v1/messages.proto";
+
+// A message's cards changed (they came, or an edit changed or took them).
+message LinkCardsUpdated {
+  bytes channel_id = 1;
+  bytes message_id = 2;
+  uint64 seq = 3;
+  // All of them now; empty: none.
+  repeated LinkCard cards = 4;
+}
+
+// A message's cards as stored (sealed with its key).
+message LinkCards {
+  repeated LinkCard cards = 1;
+}

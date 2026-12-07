@@ -78,7 +78,7 @@ fn named(channel: &[u8], message: &[u8]) -> Result<(Uuid, Uuid), Error> {
 impl Workspaces {
     /// The message `(channel, id)` as stored, if there is one (a
     /// tombstone included).
-    async fn stored(&self, at: (Uuid, Uuid)) -> Result<Option<Stored>, Error> {
+    pub(super) async fn stored(&self, at: (Uuid, Uuid)) -> Result<Option<Stored>, Error> {
         Ok(self
             .messaging
             .quoted(&[at])
@@ -176,6 +176,8 @@ impl Workspaces {
             kizuna_module_messaging::Error::NotTheAuthor => Error::Forbidden(e::CANNOT_EDIT),
             other => unavailable(other),
         })?;
+        // Its cards are made again from the new words (11.3).
+        super::link_cards::enqueue_in(&mut tx, &body, (channel, id), stored.link_cards).await?;
         tx.commit().await.map_err(unavailable)?;
         let seq = u64::try_from(edited.seq).unwrap_or(0);
         let reply = contract::Edited {

@@ -183,7 +183,7 @@ impl Messaging {
                      mention_user_ids = '{}', mention_role_ids = '{}',
                      mention_everyone = false, mention_here = false,
                      attachment_ids = '{}', reaction_summary = '{}'::jsonb,
-                     flags = m.flags & ~2
+                     flags = m.flags & ~34
                  WHERE m.channel_id = $1 AND m.id = $2 AND m.deleted_at IS NULL
                  RETURNING m.seq, m.author_id, old.attachment_ids
                ), revisions AS (
@@ -192,6 +192,9 @@ impl Messaging {
                ), reactions AS (
                  DELETE FROM messaging.reactions
                  WHERE channel_id = $1 AND message_id = $2 AND EXISTS (SELECT 1 FROM gone)
+               ), cards AS (
+                 DELETE FROM messaging.link_cards
+                 WHERE message_id = $2 AND EXISTS (SELECT 1 FROM gone)
                ), unpinned AS (
                  DELETE FROM messaging.pins
                  WHERE channel_id = $1 AND message_id = $2 AND EXISTS (SELECT 1 FROM gone)

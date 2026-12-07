@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH flagged AS (\n                 UPDATE messaging.messages m\n                 SET flags = CASE WHEN $3::uuid IS NULL THEN m.flags & ~32 ELSE m.flags | 32 END\n                 WHERE m.channel_id = $1 AND m.id = $2 AND m.deleted_at IS NULL\n                 RETURNING m.id\n               ), kept AS (\n                 INSERT INTO messaging.link_cards (message_id, channel_id, key_id, cards_ct, cards_nonce)\n                 SELECT $2, $1, $3, $4, $5 FROM flagged WHERE $3::uuid IS NOT NULL\n                 ON CONFLICT (message_id) DO UPDATE\n                   SET key_id = excluded.key_id, cards_ct = excluded.cards_ct,\n                       cards_nonce = excluded.cards_nonce, fetched_at = now()\n               ), dropped AS (\n                 DELETE FROM messaging.link_cards\n                 WHERE message_id = $2 AND $3::uuid IS NULL AND EXISTS (SELECT 1 FROM flagged)\n               ), head AS (\n                 UPDATE messaging.channel_heads h\n                 SET last_seq = h.last_seq + 1, updated_at = now()\n                 WHERE h.channel_id = $1 AND EXISTS (SELECT 1 FROM flagged)\n                 RETURNING h.workspace_id, h.last_seq\n               ), logged AS (\n                 INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)\n                 SELECT $1, head.last_seq, $6, $2 FROM head\n               )\n               SELECT workspace_id, last_seq AS \"seq!\" FROM head",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "messaging.channel_heads",
+            "name": "last_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Bytea",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "6c5bb2109f65b116e5bbab7e8c090447016aaf928bd3acbbf35051afb5c76059"
+}

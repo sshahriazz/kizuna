@@ -323,7 +323,7 @@ CREATE TABLE directory.workspaces (
   data_region    text NOT NULL,                -- residency: pins workspace to a cell
   sensitivity    text NOT NULL DEFAULT 'standard'
                    CHECK (sensitivity IN ('standard','confidential','regulated_phi')),
-  settings       jsonb NOT NULL DEFAULT '{}'::jsonb, -- description, icon_colour, default_channel_id; visibility ('private' | 'public', 5.1; joining by it from 4.8), channel_list ('joined' | 'all', 5.1), default_channel_ids (5.2): starting values by kind (design/workspace-kinds.md)
+  settings       jsonb NOT NULL DEFAULT '{}'::jsonb, -- description, icon_colour, default_channel_id; visibility ('private' | 'public', 5.1; joining by it from 4.8), channel_list ('joined' | 'all', 5.1), default_channel_ids (5.2): starting values by kind (design/workspace-kinds.md); link_cards_off (11.3)
   member_count   integer NOT NULL DEFAULT 0 CHECK (member_count >= 0),
                                                -- active members, kept in step with directory.members in
                                                -- the same transaction (never counted on read)
@@ -695,6 +695,7 @@ CREATE TABLE messaging.messages (
   kind                  smallint NOT NULL DEFAULT 0,  -- 0 default · 1 reply · 2 system (3 thread_starter: unused, 9.3 keeps the root's kind)
   flags                 integer  NOT NULL DEFAULT 0,  -- bit0 edited · bit1 pinned · bit2 has_thread
                                                       -- bit3 suppress_embeds · bit4 also_sent_from_thread
+                                                      -- bit5 has link cards (11.3: a messaging.link_cards row)
   reply_to_id           uuid  ,                -- kind 1 (7.2): a message of the SAME channel, checked in the send's statement
                                                -- (no FK across hash partitions); rows are never removed (a delete tombstones),
                                                -- so a quote always resolves, to a tombstone after 7.1
@@ -723,11 +724,25 @@ CREATE INDEX messages_by_author ON messaging.messages (author_id, id);   -- DSR 
 CREATE INDEX messages_broad_mentions ON messaging.messages (channel_id, seq)
   WHERE mention_everyone OR cardinality(mention_role_ids) > 0;            -- @everyone / @role counts on read
 
+-- A message's link cards (11.3, migration 0013, docs/02 §9.43): made after the send by a durable job,
+-- sealed with the message's key (AAD: tag ‖ channel ‖ message ‖ key), so no link or page text is at rest
+-- in the clear. Set with flags bit5, the channel's next seq and a kind 8 event in one statement; a delete
+-- takes the row. Fetched pages are cached per link in memory only (moka, 1 h).
+CREATE TABLE messaging.link_cards (
+  message_id   uuid        PRIMARY KEY,
+  channel_id   uuid        NOT NULL,
+  key_id       uuid        NOT NULL,             -- the message's DEK
+  cards_ct     bytea       NOT NULL,             -- messaging.v1.LinkCards, sealed
+  cards_nonce  bytea       NOT NULL CHECK (octet_length(cards_nonce) = 12),
+  fetched_at   timestamptz NOT NULL DEFAULT now()
+);
+
 -- Ordered, short-lived log of ALL channel changes, for resync (7 days).
 CREATE TABLE messaging.channel_events (
   channel_id  uuid        NOT NULL,
   seq         bigint      NOT NULL,
   kind        smallint    NOT NULL,            -- 1 created · 2 reacted · 3 edited · 4 deleted · 5 threaded (9.3) · 6 pinned · 7 unpinned (7.5)
+                                               -- 8 link cards (11.3)
   message_id  uuid  ,
   payload     bytea       NOT NULL DEFAULT '\x', -- protobuf of what the change carries beyond its message row; content stays ciphertext.
                                                -- Empty for 'created': the message row (same channel_id, seq) holds the content (slice 2.4)
@@ -1066,16 +1081,8 @@ CREATE TABLE media.download_grants (
 );
 CREATE INDEX download_grants_expiry ON media.download_grants (expires_at);
 
--- Later (link previews, 11.3):
-CREATE TABLE media.unfurls (                    -- shared link-preview cache
-  url_hash     bytea PRIMARY KEY,               -- SHA-256(normalised URL)
-  url          text  NOT NULL,
-  title        text,
-  description  text,
-  image_object_key text,
-  fetched_at   timestamptz NOT NULL DEFAULT now(),
-  expires_at   timestamptz NOT NULL
-);
+-- Link previews (11.3) are not a media table: a message's cards are kept sealed with it in
+-- messaging.link_cards (§5.5), and the shared per-link cache is in memory (no image, so no object).
 ```
 
 **File flow (11.1).**
