@@ -28,6 +28,7 @@ async fn say(w: &Workspaces, who: Uuid, channel: Uuid, text: &str, reply_to: Vec
             reply_to_id: reply_to,
             attachment_ids: Vec::new(),
             also_to_channel: false,
+            new_post: None,
         },
     )
     .await

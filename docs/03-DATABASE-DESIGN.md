@@ -594,6 +594,7 @@ CREATE TABLE conversation.channels (
   updated_at          timestamptz NOT NULL DEFAULT now(),
   archived_at         timestamptz,
   archived_by         uuid,                    -- → identity.principals (5.3; the audit log, 10.5)
+  pinned_at           timestamptz,             -- a forum post pinned (9.5); pinned posts list first
   CHECK (kind NOT IN ('dm','group_dm') OR workspace_id IS NULL),
   CHECK (kind IN ('dm','group_dm','thread') OR workspace_id IS NOT NULL),
   CHECK ((kind = 'thread') = (parent_id IS NOT NULL))
@@ -643,14 +644,21 @@ CREATE TABLE conversation.forum_tags (
   id          uuid   PRIMARY KEY,
   channel_id  uuid   NOT NULL REFERENCES conversation.channels(id) ON DELETE CASCADE,
   name        text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 32),
-  emoji       text,
+  emoji       text CHECK (char_length(emoji) <= 32),
   position    integer NOT NULL DEFAULT 0
 );
+CREATE UNIQUE INDEX forum_tags_name ON conversation.forum_tags (channel_id, lower(name));
 CREATE TABLE conversation.thread_tags (
   thread_id   uuid   NOT NULL REFERENCES conversation.channels(id) ON DELETE CASCADE,
   tag_id      uuid   NOT NULL REFERENCES conversation.forum_tags(id) ON DELETE CASCADE,
   PRIMARY KEY (thread_id, tag_id)
 );
+CREATE INDEX thread_tags_by_tag ON conversation.thread_tags (tag_id, thread_id);
+-- Built 9.5 (conversation migration 0006, docs/02 §9.34): a forum's posts are its threads,
+-- titled in channels.name, with no root_message_id (the first message is the thread's own
+-- first); at most 20 tags per forum and 5 per post (application limits); a tag removed
+-- comes off its posts by the cascade. Votes are the 👍 count in the first message's
+-- reaction_summary; no vote table.
 ```
 
 **Who can see a channel is not stored here** (slice 2.9, Zanzibar-native): it is the channel's access list (`access.channel_access`, §5.3). A channel is **public** when the base role "Member" is a viewer and **private** otherwise; the `is_private` the client gets is derived from that by the server, never stored, so there is one answer to "who can see this". Adding someone to a private channel adds them as a viewer and poster; "leave" removes your own entries (access through a role stays: hide the channel instead). `channel_members` keeps only what SpiceDB doesn't: DM and group DM participants (the source of the `participant` relationships), thread followers, and (5.2) the public channels a member of a workspace whose `channel_list` is `joined` (a team) has in their sidebar. That last is a sidebar subscription, not access: leaving a public channel doesn't change who may see it. Built 5.2 part 1: a team's sidebar (`channel_list` joined) lists the channels the person joined, the default channel (#general: no row; everyone is in it and stays) and the private channels they can see; a new team's creator joins its template channels, a channel's creator joins it, and newcomers join `settings.default_channel_ids` (a new team's is #random) in the invite's transaction. A community's sidebar lists every channel the person can see, `hidden_channels` flagged. Unread counts follow the sidebar. Leaving a workspace deletes the person's rows for its channels in the leave's transaction. Built 5.2 part 2: private channels with `member_ids` at creation and the minimal people-only list (`access.set_channel_access` / `remove_channel_access`, docs/02 §9.25); a new community's private #moderators.

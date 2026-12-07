@@ -24,7 +24,7 @@
 
 use futures_util::future::join_all;
 use kizuna_contract_authz::{Capability, ChannelPermission};
-use kizuna_contract_conversation::{self as conv, ChannelKind, OFFERED_KINDS, TOPIC_MAX};
+use kizuna_contract_conversation::{self as conv, CREATABLE_KINDS, ChannelKind, TOPIC_MAX};
 use kizuna_module_access::{Change, Resource, Store, outbox};
 use kizuna_module_conversation::{self as conversation, Conversation, NewChannel};
 use uuid::Uuid;
@@ -285,7 +285,7 @@ impl Workspaces {
         }
         let kind = match ChannelKind::try_from(asked.kind) {
             Ok(ChannelKind::Unspecified) => ChannelKind::Text,
-            Ok(kind) if OFFERED_KINDS.contains(&kind) => kind,
+            Ok(kind) if CREATABLE_KINDS.contains(&kind) => kind,
             _ => return Err(Error::Invalid(conv::KIND_NOT_YET.into())),
         };
         // A private channel's first people: members of the workspace.

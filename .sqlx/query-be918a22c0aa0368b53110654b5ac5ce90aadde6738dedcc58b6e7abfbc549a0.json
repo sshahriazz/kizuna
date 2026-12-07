@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.channels\n               SET name = $2,\n                   pinned_at = CASE WHEN $3::boolean IS NULL THEN pinned_at\n                                    WHEN $3 THEN now() ELSE NULL END,\n                   updated_at = now()\n               WHERE id = $1\n               RETURNING (extract(epoch FROM pinned_at) * 1000)::bigint",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "int8",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "be918a22c0aa0368b53110654b5ac5ce90aadde6738dedcc58b6e7abfbc549a0"
+}

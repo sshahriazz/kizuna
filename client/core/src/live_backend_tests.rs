@@ -256,6 +256,7 @@ async fn a_refused_send_is_retried_with_its_own_key() {
         id: [3u8; 16].to_vec(),
         seq: 7,
         created_at_ms: 1_700,
+        channel_id: Vec::new(),
     };
     write(
         &mut ws,
@@ -1344,12 +1345,14 @@ fn messages_are_read_from_the_wire() {
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
             also_to_channel: false,
+            new_post: None,
         }
     );
     let sent = messaging::MessageSent {
         id: message.to_vec(),
         seq: 42,
         created_at_ms: 1_700,
+        channel_id: Vec::new(),
     };
     assert_eq!(
         result(

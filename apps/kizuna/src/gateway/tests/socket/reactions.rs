@@ -55,6 +55,7 @@ async fn subscribers_hear_a_reaction_in_the_channels_order() {
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
                 also_to_channel: false,
+                new_post: None,
             }
             .encode_to_vec(),
         ),

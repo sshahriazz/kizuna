@@ -3,6 +3,8 @@
 //! `joined_at` is where an unread thread never read starts
 //! ([`super::threads`] keeps them).
 
+use std::collections::HashSet;
+
 use uuid::Uuid;
 
 use super::{Conversation, Error, Thread};
@@ -56,5 +58,29 @@ impl Conversation {
                 since_ms: r.since_ms,
             })
             .collect())
+    }
+
+    /// Those of `threads` that `principal` follows.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn followed_among(
+        &self,
+        principal: Uuid,
+        threads: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Error> {
+        if threads.is_empty() {
+            return Ok(HashSet::new());
+        }
+        Ok(sqlx::query_scalar!(
+            "SELECT channel_id FROM conversation.channel_members
+             WHERE principal_id = $1 AND channel_id = ANY($2) AND following",
+            principal,
+            threads
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .collect())
     }
 }

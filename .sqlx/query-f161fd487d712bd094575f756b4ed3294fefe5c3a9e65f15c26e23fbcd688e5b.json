@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.forum_tags SET name = replace(id::text, '-', '') WHERE channel_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f161fd487d712bd094575f756b4ed3294fefe5c3a9e65f15c26e23fbcd688e5b"
+}

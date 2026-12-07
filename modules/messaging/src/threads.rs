@@ -47,6 +47,15 @@ pub struct ThreadHead {
     pub recent_author_ids: Vec<Uuid>,
 }
 
+/// A thread's first message (9.5: a forum post's) and its count of one
+/// reaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct First {
+    pub thread: Uuid,
+    pub id: Uuid,
+    pub reactions: i64,
+}
+
 impl Messaging {
     /// Message `id` of `channel`, if it is there and not deleted, locked
     /// until the caller's transaction ends (two making its thread at once
@@ -154,6 +163,35 @@ impl Messaging {
                 last_message_seq: r.last_message_seq,
                 last_message_id: r.last_message_id,
                 recent_author_ids: r.recent_author_ids,
+            })
+            .collect())
+    }
+
+    /// The first message of each of `threads` that has one (seq 1: a
+    /// forum post's, 9.5) with its count of `emoji` reactions (a post's
+    /// votes): one primary-key probe each.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn firsts(&self, threads: &[Uuid], emoji: &str) -> Result<Vec<First>, Error> {
+        if threads.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT channel_id, id,
+                      coalesce((reaction_summary -> $2 ->> 0)::bigint, 0) AS "count!"
+               FROM messaging.messages WHERE channel_id = ANY($1) AND seq = 1"#,
+            threads,
+            emoji
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| First {
+                thread: r.channel_id,
+                id: r.id,
+                reactions: r.count,
             })
             .collect())
     }

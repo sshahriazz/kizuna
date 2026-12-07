@@ -62,6 +62,8 @@ mod drafts;
 mod edits;
 mod files;
 mod followed;
+mod forum_posts;
+mod forums;
 mod group_dms;
 mod history;
 mod inbox;
@@ -1298,7 +1300,9 @@ mod tests {
             ),
             Err(Error::Invalid(conv::BAD_PRIVATE_MEMBERS.into()))
         );
-        for kind in [conv::ChannelKind::Forum, conv::ChannelKind::Announcement] {
+        // Forum is made from 9.5 (workspaces/forums_tests.rs).
+        {
+            let kind = conv::ChannelKind::Announcement;
             assert_eq!(
                 refused(
                     workspaces
@@ -1374,7 +1378,7 @@ mod tests {
                     .create_channel(
                         cy,
                         &conv::CreateChannel {
-                            kind: conv::ChannelKind::Forum.into(),
+                            kind: conv::ChannelKind::Announcement.into(),
                             private: true,
                             ..create(&made.id, "Bad Name")
                         }

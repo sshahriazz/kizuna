@@ -49,6 +49,7 @@ async fn send(w: &Workspaces, who: Uuid, channel: Uuid, text: &str) {
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
             also_to_channel: false,
+            new_post: None,
         },
     )
     .await

@@ -33,6 +33,8 @@ pub struct Posted {
     pub thread: Option<contract::threads::ThreadSummary>,
     /// Its copy in the thread's channel (`also_to_channel`, 9.3).
     pub also: Option<Box<Posted>>,
+    /// The forum post it made (9.5), for the forum's subscribers.
+    pub created: Option<kizuna_contract_conversation::forums::ThreadCreated>,
 }
 
 impl Posted {
@@ -43,6 +45,7 @@ impl Posted {
             id: self.message.id.clone(),
             seq: self.message.seq,
             created_at_ms: self.message.created_at_ms,
+            channel_id: self.channel.as_bytes().to_vec(),
         }
     }
 }

@@ -52,6 +52,7 @@ async fn a_mention_reaches_every_session_and_read_on_one_clears_the_others() {
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
                 also_to_channel: false,
+                new_post: None,
             }
             .encode_to_vec(),
         ),

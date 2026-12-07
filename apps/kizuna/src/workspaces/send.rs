@@ -327,6 +327,8 @@ impl Workspaces {
             .map_err(|why| Error::Invalid(why.into()))?;
         let text = body.text.clone();
         let reply_to = reply_to(&asked.reply_to_id)?;
+        // A new forum post (9.5): its title and tags.
+        let new_post = super::forums::asked_post(asked)?;
         // Counted before anything is read: too many is refused alike.
         contract::mentions(&text).map_err(|why| Error::Invalid(why.into()))?;
         let Some(place) = self.places(&[channel]).await?.remove(&channel) else {
@@ -348,13 +350,14 @@ impl Workspaces {
         if !may {
             return Err(Error::Forbidden(contract::CANNOT_POST));
         }
+        self.check_forum(channel, new_post.is_some())?;
         let mentions = match &place {
             Place::Workspace(ws) => self.kept_mentions(principal, (*ws, channel), &text).await?,
             Place::Dm(people) => super::mentions::dm_mentions(&text, people)?,
         };
         // A reply in a thread (9.3): its thread, and whose message it is
         // under (told of the reply).
-        let thread = self.thread_of(channel).await?;
+        let mut thread = self.thread_of(channel).await?;
         let root_author = match &thread {
             Some(Thread {
                 parent,
@@ -378,11 +381,17 @@ impl Workspaces {
             None => Owner::Personal(principal),
         };
         let key = keys.prepare(owner).await.map_err(key_error)?;
+        // Where it goes: the channel, or the new post's thread.
+        let target = if new_post.is_some() {
+            Uuid::now_v7()
+        } else {
+            channel
+        };
         let id = Uuid::now_v7();
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         // The key first: the message only for a new one (docs/03 §5.5).
         if let Some(sent) =
-            once::claimed_send(&mut tx, principal, idem, COMMAND, channel, id).await?
+            once::claimed_send(&mut tx, principal, idem, COMMAND, target, id).await?
         {
             drop(tx);
             return self.sent_before(sent).await;
@@ -398,11 +407,21 @@ impl Workspaces {
         }
         // Its files first: none that isn't ready sends anything.
         super::files::attach(&mut tx, &attachments, principal, channel, id).await?;
+        // The post its first message makes, with its parent fact.
+        let made = match &new_post {
+            Some(post) => {
+                let (t, pending) =
+                    Self::make_post_in(&mut tx, channel, post, (target, principal)).await?;
+                thread = Some(t);
+                Some(pending)
+            }
+            None => None,
+        };
         let mut written = write(
             keys,
             &mut tx,
             key,
-            (ws, channel, id),
+            (ws, target, id),
             principal,
             Content::Body {
                 body: body.clone(),
@@ -425,19 +444,21 @@ impl Workspaces {
                 .collect(),
         };
         let mentioned =
-            ReadStates::count_mentions(&mut tx, &counted, (channel, ws), written.head.last_seq)
+            ReadStates::count_mentions(&mut tx, &counted, (target, ws), written.head.last_seq)
                 .await
                 .map_err(unavailable)?;
         let mut told = written.told();
         let replied = match &thread {
             Some(thread) => {
-                let also = asked.also_to_channel.then(|| Content::Body {
-                    body,
-                    reply_to: None,
-                    mentions: Mentions::default(),
-                    attachments: Vec::new(),
-                    from_thread: Some(thread.id),
-                });
+                // Not a forum post's: a forum takes posts only.
+                let also =
+                    (asked.also_to_channel && thread.root.is_some()).then(|| Content::Body {
+                        body,
+                        reply_to: None,
+                        mentions: Mentions::default(),
+                        attachments: Vec::new(),
+                        from_thread: Some(thread.id),
+                    });
                 let found = (thread, root_author);
                 Some(Self::replied_in(keys, &mut tx, found, &written, also, &mut told).await?)
             }
@@ -447,10 +468,18 @@ impl Workspaces {
             .await
             .map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)?;
+        if let Some(pending) = &made {
+            self.access.committed(pending);
+            tracing::info!(post = %target, forum = %channel, by = %principal, "forum post made");
+        }
         let quoted = self.quote(written.quoted.take()).await;
         let mut posted = published(written);
         posted.quoted = quoted;
         if let Some(replied) = replied {
+            if let (Some(post), Some(t)) = (&new_post, &thread) {
+                let first = &posted.message;
+                posted.created = Some(super::forums::created(t, post, &replied.summary, first));
+            }
             posted.thread = Some(replied.summary);
             posted.also = replied.also.map(|copy| Box::new(published(copy)));
         }
@@ -510,6 +539,7 @@ impl Workspaces {
             id: bytes(id),
             seq: u64::try_from(seq).unwrap_or(0),
             created_at_ms: created_ms(id),
+            channel_id: bytes(channel),
         }))
     }
 }
@@ -583,6 +613,7 @@ pub(super) fn published(w: Written) -> Posted {
         alerts: Vec::new(),
         thread: None,
         also: None,
+        created: None,
     }
 }
 

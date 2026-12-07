@@ -850,7 +850,7 @@ sends = []
 queries = ["conversation.fetch_forum_posts"]
 endpoints = []
 status = "mock"
-notes = "No 'new post' in the mock."
+notes = "No 'new post' in the mock. Server built 9.5: conversation.fetch_forum_posts (posts with the forum's tags, cursor), a post made by messaging.send_message with new_post (title, tags), conversation.thread_created to the forum."
 
 [[item]]
 key = "Forum channel grid › posts"
@@ -860,7 +860,7 @@ sends = []
 queries = ["conversation.fetch_forum_posts"]
 endpoints = []
 status = "mock"
-notes = "Title, author, tags, preview, replies, 👍 votes (the root's reaction count), posted, last activity, Pinned."
+notes = "Title, author, tags, preview, replies, 👍 votes (the root's reaction count), posted, last activity, Pinned. Server built 9.5: ForumPost {thread, title, tag_ids, pinned_at_ms, reply_count, last_activity_ms, votes, recent_author_ids, first (opened)}; pins by conversation.update_forum_post."
 
 [[item]]
 key = "Forum channel grid › tags"
@@ -870,7 +870,7 @@ sends = []
 queries = ["conversation.fetch_forum_posts"]
 endpoints = []
 status = "mock"
-notes = ""
+notes = "Server built 9.5: ForumPosts.tags (the forum's, in order), the tag filter (any of them), conversation.set_forum_tags (manage)."
 
 [[item]]
 key = "Forum channel grid › sort"
@@ -880,7 +880,7 @@ sends = []
 queries = ["conversation.fetch_forum_posts"]
 endpoints = []
 status = "mock"
-notes = "Latest activity, Newest, Most replies, Most votes (server-side, so paging stays right)."
+notes = "Latest activity, Newest, Most replies, Most votes (server-side, so paging stays right). Server built 9.5: ForumSort ACTIVITY, NEWEST, REPLIES, VOTES with pinned first and a ForumCursor."
 
 # ── People ────────────────────────────────────────────────────────────────
 

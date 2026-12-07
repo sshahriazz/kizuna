@@ -201,12 +201,27 @@ message SendMessage {
   // the channel too (Message.sent_from_thread_id). Ignored outside a
   // thread.
   bool also_to_channel = 5;
+  // A new forum post (9.5): channel_id is the forum, and this message is
+  // the first of a new post (a thread of the forum) with this title and
+  // tags, made in the same transaction (once per idempotency key, as the
+  // message). MessageSent.channel_id is the post's. Unset in a forum: the
+  // send is refused (START_A_POST, the conversation contract's forums).
+  NewForumPost new_post = 6;
+}
+
+// A forum post's title (the conversation contract's post_title rules) and
+// some of the forum's tags (at most POST_TAGS_MAX).
+message NewForumPost {
+  string title = 1;
+  repeated bytes tag_ids = 2;
 }
 
 message MessageSent {
   bytes id = 1;
   uint64 seq = 2;
   int64 created_at_ms = 3;
+  // Where it went: the channel asked, or a new forum post's (9.5).
+  bytes channel_id = 4;
 }
 
 message MessagePosted {

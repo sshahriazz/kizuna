@@ -41,6 +41,7 @@ async fn try_say(
                 rich: None,
             }),
             also_to_channel: also,
+            new_post: None,
             ..messaging::SendMessage::default()
         },
     )

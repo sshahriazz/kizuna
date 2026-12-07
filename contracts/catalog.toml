@@ -329,6 +329,7 @@ context = "conversation"
 store = "ChannelStore"
 slice = "9.5"
 fields = ["id", "channel_id", "name", "emoji", "position"]
+notes = "Built 9.5 (contracts/conversation forums.proto, docs/02 §9.34): conversation.forum_tags (name 1-32 characters, unique in the forum whatever its case; emoji optional; position) and conversation.thread_tags (a post's, at most 5); at most 20 per forum, set as a whole list with conversation.set_forum_tags; a tag removed comes off its posts."
 
 [[entity]]
 name = "ChannelHead"
@@ -1042,7 +1043,7 @@ slice = "5.1"
 changes = ["Channel"]
 emits = ["conversation.channel_created"]
 idempotent = true
-notes = "name, category, kind (text; forum from 9.5, announcement from 10.4), private (5.2); kinds the server doesn't offer yet are refused (5.1: the contract's OFFERED_KINDS; ServerInfo.features once apps and servers may differ). Needs create_channels (a team's members, a community's Admins; workspace kinds §5); the creator manages the new channel. Reaches every member who can see it (conversation.channel_created). Private (5.2 part 2): CreateChannel.member_ids (members of the workspace, at most PRIVATE_MEMBERS_MAX = 50, else BAD_PRIVATE_MEMBERS) can post in it, the creator manages it, the base role can't see it; only its people hear of it. A new community starts with a private #moderators (Moderators and Admins)."
+notes = "name, category, kind (text; forum from 9.5 (built: the server makes forums, CREATABLE_KINDS; the apps keep showing 'Coming soon' until their forum screens are live, OFFERED_KINDS), announcement from 10.4), private (5.2); kinds the server doesn't offer yet are refused (5.1: the contract's OFFERED_KINDS; ServerInfo.features once apps and servers may differ). Needs create_channels (a team's members, a community's Admins; workspace kinds §5); the creator manages the new channel. Reaches every member who can see it (conversation.channel_created). Private (5.2 part 2): CreateChannel.member_ids (members of the workspace, at most PRIVATE_MEMBERS_MAX = 50, else BAD_PRIVATE_MEMBERS) can post in it, the creator manages it, the base role can't see it; only its people hear of it. A new community starts with a private #moderators (Moderators and Admins)."
 
 [[command]]
 name = "conversation.create_category"
@@ -1060,7 +1061,7 @@ slice = "5.3"
 changes = ["Channel"]
 emits = ["conversation.channel_updated"]
 idempotent = true
-notes = "rename, topic, position (5.3); slow mode (10.4); a group DM is named with conversation.rename_group_dm (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first). Built 5.3 (contracts/conversation settings.proto, docs/02 §9.26): UpdateChannel {channel_id, optional name, optional topic, optional place {category_id, position}} → ChannelUpdated {workspace_id, channel_id, name, topic, places}. Name and topic need manage on the channel (NO_MANAGE); a move needs manage_channels (NO_ARRANGE), is serialized per workspace and renumbers the categories it touches; places lists every channel it shifted. Each member hears only the channels they can see. The same again: nothing changes."
+notes = "rename, topic, position (5.3); slow mode (10.4); a group DM is named with conversation.rename_group_dm (9.2); pin or unpin a forum post (pinned_at, 9.5; pinned posts list first; built as conversation.update_forum_post). Built 5.3 (contracts/conversation settings.proto, docs/02 §9.26): UpdateChannel {channel_id, optional name, optional topic, optional place {category_id, position}} → ChannelUpdated {workspace_id, channel_id, name, topic, places}. Name and topic need manage on the channel (NO_MANAGE); a move needs manage_channels (NO_ARRANGE), is serialized per workspace and renumbers the categories it touches; places lists every channel it shifted. Each member hears only the channels they can see. The same again: nothing changes."
 
 [[command]]
 name = "conversation.archive_channel"
@@ -1174,7 +1175,7 @@ slice = "6.1"
 changes = ["Message", "ChannelHead"]
 emits = ["messaging.message_posted", "messaging.channel_head_advanced"]
 idempotent = true
-notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Threads (9.3, built): channel_id may be a thread (post in its parent); the reply is a message of the thread (its own seq and head; the parent's head and unread don't move), the replier follows the thread and has read their reply, and the root's author gets a reply notification. also_to_channel puts a copy in the parent channel in the same transaction (sealed with the reply's key, Message.sent_from_thread_id set, no mentions or files: they count once, in the thread), which moves the channel's head. The channel hears thread_updated. Extended: next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
+notes = "The idempotency key makes Retry and the offline outbox safe (6.3, 6.7). Replies (7.2, built): reply_to_id names a message of the same channel (checked in the send's statement; else NOT_FOUND NO_SUCH_MESSAGE and nothing is written), the message is kind reply, sealed with that kind in its AAD. Mentions (7.4, built): tokens in the body's text (<@id>, <@&id>, <!here>, <!channel>/<!everyone>; the contract's `mentions`), at most 50 people and roles (else INVALID TOO_MANY_MENTIONS); the server keeps active members of the workspace, mentionable roles of it (not the base role), and any role, @here and @channel only with the channel's mention_everyone. The rest is dropped and the message still sent. Files (11.1, built): attachment_ids, the sender's own ready files of that channel (at most 10), put on the message in the send's transaction, all or nothing (else INVALID NOT_READY); with files the text may be empty; Message.attachments carries them on every read. Formatted bodies (6.4, built): Body.rich, Kizuna markdown AST v1 (formatting.proto: paragraph, bullet / ordered items nested 0-2, quote and code lines with a language; runs with bold, italic, strike, code, spoiler and http(s)/mailto links; mention nodes), checked by formatting::checked (node allowlist, no marks or mentions in code, no line breaks, control or hidden characters in runs, at most 500 blocks and 2,000 inlines; else INVALID with BAD_FORMAT, BAD_LINK or TOO_COMPLEX); the server writes Body.text from the blocks (mentions as their tokens) and drops rich for plain paragraphs. Edits follow the same rules. Threads (9.3, built): channel_id may be a thread (post in its parent); the reply is a message of the thread (its own seq and head; the parent's head and unread don't move), the replier follows the thread and has read their reply, and the root's author gets a reply notification. also_to_channel puts a copy in the parent channel in the same transaction (sealed with the reply's key, Message.sent_from_thread_id set, no mentions or files: they count once, in the thread), which moves the channel's head. The channel hears thread_updated. Forum posts (9.5, built): to a forum, only with new_post (NewForumPost {title, tag_ids}: the contract's post_title rules, at most 5 of the forum's tags), which makes the post (a thread of the forum, the author following it) and puts this message first in it, in the send's transaction and once per idempotency key; MessageSent.channel_id is the post's id (always the channel the message went in). A send to a forum without it is START_A_POST, new_post elsewhere NOT_A_FORUM, a tag not the forum's NO_SUCH_TAG; also_to_channel is ignored in a post. The forum hears conversation.thread_created. Extended: next_post_at in the reply under slow mode (10.4), held for review by automod (10.4), urgent (13.3)."
 
 [[command]]
 name = "messaging.edit_message"
@@ -1782,8 +1783,23 @@ notes = "Built 9.3: ThreadFollowing {thread_id, following} to the caller's other
 [[event]]
 name = "conversation.thread_created"
 context = "conversation"
-slice = "9.3"
+slice = "9.5"
 updates = "Channel"
+notes = "Built 9.5: ThreadCreated {ForumPost} when a post is made (its first message, messaging.send_message with new_post), to the forum's subscribers who can see it, before the post's own events (its head to its author, thread_updated to the forum). Thread.following is false in it. Threads under a message (9.3) are told by messaging.thread_started instead."
+
+[[event]]
+name = "conversation.forum_post_updated"
+context = "conversation"
+slice = "9.5"
+updates = "Channel"
+notes = "Built 9.5: ForumPostUpdated {channel_id, post_id, title, tag_ids, pinned_at_ms} after conversation.update_forum_post changed something, to the forum's subscribers who can see it (the caller's sessions included)."
+
+[[event]]
+name = "conversation.forum_tags_updated"
+context = "conversation"
+slice = "9.5"
+updates = "ForumTag"
+notes = "Built 9.5: ForumTags {channel_id, tags in order} after conversation.set_forum_tags changed them, to the forum's subscribers who can see it (the caller's sessions included)."
 
 [[event]]
 name = "messaging.message_posted"
@@ -2149,7 +2165,25 @@ context = "conversation"
 slice = "9.5"
 returns = ["Channel", "ChannelHead", "Message", "ForumTag"]
 paging = "sort (latest activity, newest, most replies, most votes) + tag filter, cursor"
-notes = "Pinned posts first. A vote is a 👍 on the post's first message (its reaction_summary, 7.3); no separate vote store."
+notes = "Pinned posts first. A vote is a 👍 on the post's first message (its reaction_summary, 7.3); no separate vote store. Built 9.5 (contracts/conversation forums.proto, docs/02 §9.34): FetchForumPosts {channel_id, sort (activity, newest, replies, votes), tag_ids (any of them), after (ForumCursor {pinned, key, post_id}), limit (30 by default, at most 100)} → ForumPosts {posts, tags (the forum's, in order), next (unset: no more)}; each ForumPost {Thread, title, tag_ids, pinned_at_ms, reply_count (the first message isn't one), last_activity_ms, votes, recent_author_ids, last_message_seq, first (LastMessage, opened)}. Ordered pinned first, then the sort's value, then the newest id, all descending; ties keep their place across pages. Needs see (NO_SUCH_FORUM otherwise, the same for a channel that isn't a forum). A fixed number of reads; sorted in memory over the forum's posts."
+
+[[command]]
+name = "conversation.set_forum_tags"
+context = "conversation"
+slice = "9.5"
+changes = ["ForumTag"]
+emits = ["conversation.forum_tags_updated"]
+idempotent = true
+notes = "Built 9.5: SetForumTags {channel_id, tags in order (id empty: new)} → ForumTags; needs manage on the forum (NO_MANAGE_FORUM); at most 20 (TOO_MANY_TAGS), names by the contract's tag rules and unique whatever their case (TAG_TAKEN), ids the forum's (NO_SUCH_TAG); one transaction with the forum's row locked; a tag left out is deleted and comes off its posts. The same list again tells nobody."
+
+[[command]]
+name = "conversation.update_forum_post"
+context = "conversation"
+slice = "9.5"
+changes = ["Channel", "ForumTag"]
+emits = ["conversation.forum_post_updated"]
+idempotent = true
+notes = "Built 9.5: UpdateForumPost {post_id, optional title, optional tags (TagIds), optional pinned} → ForumPostUpdated; the title and tags by its author or whoever manages the forum, the pin (pinned_at) only by the latter (CANT_CHANGE_POST); a post the caller can't see is NO_SUCH_POST. The catalog first put the pin in conversation.update_channel; a post's own command keeps who may do what in one place. The same again tells nobody."
 
 [[query]]
 name = "conversation.search_channels"

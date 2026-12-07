@@ -37,6 +37,7 @@ async fn say(
             reply_to_id: reply_to,
             attachment_ids: Vec::new(),
             also_to_channel: false,
+            new_post: None,
         },
     )
     .await

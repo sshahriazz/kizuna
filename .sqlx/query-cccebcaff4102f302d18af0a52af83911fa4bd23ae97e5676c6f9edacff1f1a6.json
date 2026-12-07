@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO conversation.thread_tags (thread_id, tag_id)\n             SELECT $1, t.id FROM conversation.forum_tags t\n             WHERE t.channel_id = $2 AND t.id = ANY($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cccebcaff4102f302d18af0a52af83911fa4bd23ae97e5676c6f9edacff1f1a6"
+}

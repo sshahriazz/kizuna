@@ -167,6 +167,8 @@ impl Workspaces {
         else {
             return Err(Error::Forbidden(sch::CANNOT_SCHEDULE));
         };
+        // A forum takes posts only (9.5); a post can't be scheduled.
+        self.check_forum(channel, false)?;
         let keys = self
             .keys
             .as_ref()
@@ -362,6 +364,7 @@ impl Workspaces {
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
             also_to_channel: false,
+            new_post: None,
         };
         match self.send_via(s.author, &asked, Via::Scheduled(id)).await {
             Ok(Sent::New(posted)) => {

@@ -23,6 +23,7 @@ pub use generated::{
 pub use prost::Message;
 
 pub mod details;
+pub mod forums;
 pub mod group_dms;
 pub mod joining;
 pub mod settings;
@@ -101,7 +102,12 @@ pub const NO_SUCH_CATEGORY: &str = "That category doesn't exist any more.";
 pub const TOPIC_TOO_LONG: &str = "Keep the topic to 1024 characters or fewer.";
 
 /// The kinds this server offers when creating a channel (5.1: text).
+/// The apps show the rest as "Coming soon".
 pub const OFFERED_KINDS: [ChannelKind; 1] = [ChannelKind::Text];
+
+/// The kinds the server creates: [`OFFERED_KINDS`] and those whose server
+/// side is built but whose screens in the apps are not yet (9.5: forum).
+pub const CREATABLE_KINDS: [ChannelKind; 2] = [ChannelKind::Text, ChannelKind::Forum];
 
 /// Who may post in a template channel, besides managers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

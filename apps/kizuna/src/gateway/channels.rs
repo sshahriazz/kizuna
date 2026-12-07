@@ -71,6 +71,25 @@ impl Here<'_> {
 /// Tells the connections here about a message just committed, and about
 /// its copy in the channel when a thread reply was also sent there (9.3).
 pub async fn deliver(here: Here<'_>, posted: &Posted) {
+    // A new forum post (9.5): the forum hears of it first.
+    if let Some(created) = &posted.created
+        && let Some(forum) = created
+            .post
+            .as_ref()
+            .and_then(|p| p.thread.as_ref())
+            .and_then(|t| uuid::Uuid::from_slice(&t.channel_id).ok())
+    {
+        let listeners = here
+            .workspaces
+            .listeners(posted.workspace, forum, &here.sessions.principals())
+            .await;
+        let push = Push::new(
+            kizuna_contract_conversation::forums::THREAD_CREATED,
+            created.encode_to_vec(),
+        );
+        here.sessions
+            .publish_to_subscribed(forum, &listeners, &push);
+    }
     deliver_one(here, posted).await;
     if let Some(also) = &posted.also {
         deliver_one(here, also).await;

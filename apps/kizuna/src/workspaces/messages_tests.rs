@@ -60,6 +60,7 @@ async fn send(w: &Workspaces, who: Uuid, channel: Uuid, text: &str) -> Result<Po
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
             also_to_channel: false,
+            new_post: None,
         },
     )
     .await
@@ -401,6 +402,7 @@ async fn who_cannot_post_is_refused_and_nothing_is_written() {
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
                 also_to_channel: false,
+                new_post: None,
             },
         )
         .await,

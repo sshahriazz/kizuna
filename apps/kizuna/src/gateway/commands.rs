@@ -36,6 +36,8 @@ mod drafts;
 mod edits;
 #[path = "commands_media.rs"]
 mod files;
+#[path = "commands_forums.rs"]
+mod forums;
 #[path = "commands_group_dms.rs"]
 mod group_dms;
 #[path = "commands_invitees.rs"]
@@ -187,6 +189,9 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::threads::CREATE_THREAD => "ws.conversation.create_thread",
         conversation::threads::SET_THREAD_FOLLOWING => "ws.conversation.set_thread_following",
         conversation::threads::FETCH_FOLLOWED_THREADS => "ws.conversation.fetch_followed_threads",
+        conversation::forums::FETCH_FORUM_POSTS => "ws.conversation.fetch_forum_posts",
+        conversation::forums::SET_FORUM_TAGS => "ws.conversation.set_forum_tags",
+        conversation::forums::UPDATE_FORUM_POST => "ws.conversation.update_forum_post",
         messaging::SUBSCRIBE_CHANNELS => "ws.messaging.subscribe_channels",
         messaging::SEND_MESSAGE => "ws.messaging.send_message",
         messaging::FETCH_HISTORY => "ws.messaging.fetch_history",
@@ -332,6 +337,13 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         }
         conversation::threads::FETCH_FOLLOWED_THREADS => {
             threads::fetch_followed_threads(command, commands).await
+        }
+        conversation::forums::FETCH_FORUM_POSTS => {
+            forums::fetch_forum_posts(command, commands).await
+        }
+        conversation::forums::SET_FORUM_TAGS => forums::set_forum_tags(command, commands).await,
+        conversation::forums::UPDATE_FORUM_POST => {
+            forums::update_forum_post(command, commands).await
         }
         messaging::SUBSCRIBE_CHANNELS => subscribe_channels(command, commands).await,
         messaging::SEND_MESSAGE => send_message(command, commands).await,

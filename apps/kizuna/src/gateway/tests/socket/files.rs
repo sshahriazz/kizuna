@@ -125,6 +125,7 @@ async fn a_file_goes_up_over_http_and_comes_back_to_the_channel() {
                 reply_to_id: Vec::new(),
                 attachment_ids: vec![file.id.clone()],
                 also_to_channel: false,
+                new_post: None,
             }
             .encode_to_vec(),
         ),

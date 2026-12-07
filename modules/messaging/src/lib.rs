@@ -69,7 +69,7 @@ pub use pins::{PinChange, StoredPin};
 pub use reactions::{Reacted, Reaction};
 pub use saved::{Saved, SavedChange, SavedPut};
 pub use scheduled::{NewScheduled, Scheduled, ScheduledStatus, scheduled_aad};
-pub use threads::ThreadHead;
+pub use threads::{First, ThreadHead};
 pub use unread::UnreadHead;
 
 /// The most messages one [`Messaging::page`] returns (the app's page is

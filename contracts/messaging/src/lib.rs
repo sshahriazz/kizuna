@@ -19,7 +19,7 @@ pub use generated::{
     DraftSaved, DraftUpdate, DraftUpdated, Drafts, EditMessage, Edited, FetchChannelDeltas,
     FetchDraft, FetchDrafts, FetchHistory, FetchReactions, FetchRevisions, FetchWorkspaceStats,
     History, Inline, Joined, Latest, MentionKind, MentionNode, Message as ChatMessage,
-    MessageDeleted, MessageEdited, MessageKind, MessagePosted, MessageSent, Reacted,
+    MessageDeleted, MessageEdited, MessageKind, MessagePosted, MessageSent, NewForumPost, Reacted,
     ReactionChanged, ReactionCount, Reactors, RemoveReaction, Revision, Revisions, RichText, Run,
     SendMessage, SubscribeChannels, Subscribed, SystemEvent, SystemPinned, UpdateDraft,
     WorkspaceStats, fetch_history, inline, system_event,
@@ -187,6 +187,7 @@ mod tests {
             reply_to_id: vec![9; 16],
             attachment_ids: vec![vec![3; 16]],
             also_to_channel: true,
+            new_post: None,
         };
         assert_eq!(
             SendMessage::decode(sent.encode_to_vec().as_slice()).unwrap(),

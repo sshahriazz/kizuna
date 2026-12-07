@@ -33,6 +33,7 @@ async fn a_mention_alerts_unless_do_not_disturb() {
                 reply_to_id: Vec::new(),
                 attachment_ids: Vec::new(),
                 also_to_channel: false,
+                new_post: None,
             }
             .encode_to_vec(),
         )

@@ -1,0 +1,136 @@
+// Forums (slice 9.5; docs/03 §5.4): a forum channel's posts are threads
+// (threads.proto) with a title and some of the forum's tags. A post is
+// made by its first message: messaging.send_message to the forum with
+// SendMessage.new_post (one transaction, once per idempotency key). Its
+// replies are sends to the post's id, as in any thread. Votes are 👍 on
+// the post's first message (messaging.add_reaction).
+//
+// | Command.type                     | Payload          | Reply ok         | Needs                               |
+// |----------------------------------|------------------|------------------|-------------------------------------|
+// | conversation.fetch_forum_posts   | FetchForumPosts  | ForumPosts       | see the forum                       |
+// | conversation.set_forum_tags      | SetForumTags     | ForumTags        | manage the forum                    |
+// | conversation.update_forum_post   | UpdateForumPost  | ForumPostUpdated | its author or manage (pin: manage)  |
+//
+// | Event.type                        | Payload          | Sent to                                     |
+// |-----------------------------------|------------------|---------------------------------------------|
+// | conversation.thread_created       | ThreadCreated    | the forum's subscribers who can see it      |
+// | conversation.forum_post_updated   | ForumPostUpdated | the forum's subscribers who can see it      |
+// | conversation.forum_tags_updated   | ForumTags        | the forum's subscribers who can see it      |
+//
+// Ids are UUIDs as 16 bytes (empty: none); times are Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.conversation.v1;
+
+import "kizuna/conversation/v1/dms.proto";
+import "kizuna/conversation/v1/threads.proto";
+
+// One of a forum's tags.
+message ForumTag {
+  bytes id = 1;
+  bytes channel_id = 2;
+  // FORUM_TAG_NAME_MAX characters at most, one line; unique in the
+  // forum whatever its case.
+  string name = 3;
+  // Optional; at most FORUM_TAG_EMOJI_MAX characters.
+  string emoji = 4;
+  // 0 first.
+  int32 position = 5;
+}
+
+// A post as the grid shows it.
+message ForumPost {
+  // The post's thread (channel_id: the forum; no root_message_id).
+  Thread thread = 1;
+  string title = 2;
+  // Some of the forum's tags, in the forum's order.
+  repeated bytes tag_ids = 3;
+  // 0: not pinned. Pinned posts list first.
+  int64 pinned_at_ms = 4;
+  // Replies (the first message isn't one).
+  uint32 reply_count = 5;
+  // The last message, else when it was made.
+  int64 last_activity_ms = 6;
+  // 👍 on the first message.
+  uint32 votes = 7;
+  // The last few distinct writers, newest first.
+  repeated bytes recent_author_ids = 8;
+  uint64 last_message_seq = 9;
+  // The first message, opened (the preview); unset when gone.
+  LastMessage first = 10;
+}
+
+enum ForumSort {
+  // The last message first.
+  FORUM_SORT_ACTIVITY = 0;
+  // The newest post first.
+  FORUM_SORT_NEWEST = 1;
+  FORUM_SORT_REPLIES = 2;
+  FORUM_SORT_VOTES = 3;
+}
+
+// Where a page ended: the last post's place in the order.
+message ForumCursor {
+  bool pinned = 1;
+  // The sort's value for it (ms, a reply count or votes).
+  int64 key = 2;
+  bytes post_id = 3;
+}
+
+message FetchForumPosts {
+  bytes channel_id = 1;
+  ForumSort sort = 2;
+  // Posts with any of these tags; none: all posts.
+  repeated bytes tag_ids = 3;
+  // The previous page's next; unset: the first page.
+  ForumCursor after = 4;
+  // 0: FORUM_PAGE_DEFAULT (30); at most FORUM_PAGE_MAX (100).
+  uint32 limit = 5;
+}
+
+message ForumPosts {
+  repeated ForumPost posts = 1;
+  // The forum's tags, in order (every page).
+  repeated ForumTag tags = 2;
+  // Unset: no more.
+  ForumCursor next = 3;
+}
+
+// A post just made, to the forum's subscribers (following: false).
+message ThreadCreated {
+  ForumPost post = 1;
+}
+
+// A forum's tags, in order, replacing what it had: a tag without an id is
+// new, one left out is removed (and taken off its posts). At most
+// FORUM_TAGS_MAX.
+message SetForumTags {
+  bytes channel_id = 1;
+  repeated ForumTag tags = 2;
+}
+
+message ForumTags {
+  bytes channel_id = 1;
+  repeated ForumTag tags = 2;
+}
+
+message TagIds {
+  repeated bytes ids = 1;
+}
+
+// A post's title or tags (its author, or whoever manages the forum), or
+// its pin (whoever manages the forum). Unset fields stay.
+message UpdateForumPost {
+  bytes post_id = 1;
+  optional string title = 2;
+  TagIds tags = 3;
+  optional bool pinned = 4;
+}
+
+message ForumPostUpdated {
+  bytes channel_id = 1;
+  bytes post_id = 2;
+  string title = 3;
+  repeated bytes tag_ids = 4;
+  int64 pinned_at_ms = 5;
+}

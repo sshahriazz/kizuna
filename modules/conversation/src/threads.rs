@@ -49,7 +49,7 @@ pub struct Thread {
 }
 
 /// `thread`'s parent fact.
-fn parent_fact(thread: Uuid, parent: Uuid) -> Tuple {
+pub(crate) fn parent_fact(thread: Uuid, parent: Uuid) -> Tuple {
     tuple::thread_parent(&thread.to_string(), &parent.to_string())
 }
 

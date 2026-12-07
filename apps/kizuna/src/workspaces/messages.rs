@@ -134,6 +134,12 @@ impl Workspaces {
         Ok(out)
     }
 
+    /// Whether `channel` is a forum (9.5), from the cache
+    /// [`Workspaces::places`] fills (not in it: no).
+    pub(super) fn is_forum(&self, channel: Uuid) -> bool {
+        self.places.0.get(&channel).is_some_and(|l| l.forum)
+    }
+
     /// The channel permission questions about `channel` name: a thread's
     /// parent (a thread has its parent's permissions, 9.3; asked of it,
     /// a revocation there counts at once and the decision is shared),
@@ -333,7 +339,12 @@ impl Workspaces {
                 return Vec::new();
             }
         };
-        // Who may read a thread is who may read its parent (9.3).
+        // Who may read a thread is who may read its parent (9.3): where it
+        // is comes from the place cache, filled if need be (a forum post
+        // just made, 9.5, isn't in it yet).
+        if let Err(e) = self.places(&[channel]).await {
+            tracing::warn!(error = %e, %channel, "channel not placed: asked about itself");
+        }
         let asked = self.asked_of(channel);
         self.who_see(members, workspace, asked, true).await
     }

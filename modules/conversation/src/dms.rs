@@ -42,6 +42,8 @@ pub struct Located {
     /// A thread's parent (9.3): its permissions are its parent's; `None`
     /// for any other channel.
     pub parent: Option<Uuid>,
+    /// A forum (9.5): messages go in its posts, not in it.
+    pub forum: bool,
 }
 
 /// A DM as one of its participants has it.
@@ -86,18 +88,18 @@ impl Conversation {
             r#"WITH asked AS (
                  SELECT c.id, c.parent_id, coalesce(p.id, c.id) AS home,
                         coalesce(c.workspace_id, p.workspace_id) AS workspace_id,
-                        coalesce(p.kind, c.kind) AS home_kind
+                        coalesce(p.kind, c.kind) AS home_kind, c.kind = 'forum' AS forum
                  FROM conversation.channels c
                  LEFT JOIN conversation.channels p ON p.id = c.parent_id
                  WHERE c.id = ANY($1) AND c.archived_at IS NULL AND p.archived_at IS NULL
                )
-               SELECT a.id AS "id!", a.parent_id, a.workspace_id,
+               SELECT a.id AS "id!", a.parent_id, a.workspace_id, a.forum AS "forum!",
                       array_remove(array_agg(m.principal_id), NULL) AS "people!"
                FROM asked a
                LEFT JOIN conversation.channel_members m
                  ON m.channel_id = a.home AND a.home_kind IN ('dm', 'group_dm')
                WHERE a.workspace_id IS NOT NULL OR a.home_kind IN ('dm', 'group_dm')
-               GROUP BY a.id, a.parent_id, a.workspace_id"#,
+               GROUP BY a.id, a.parent_id, a.workspace_id, a.forum"#,
             channels
         )
         .fetch_all(&self.pool)
@@ -114,6 +116,7 @@ impl Conversation {
                     Located {
                         place,
                         parent: r.parent_id,
+                        forum: r.forum,
                     },
                 )
             })

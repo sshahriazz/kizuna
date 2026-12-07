@@ -2,13 +2,15 @@
 //! channel's order; a reply goes to the thread's subscribers, its head to
 //! its followers and its summary to the channel; a copy also sent to the
 //! channel is a message there; following tells the other sessions, and
-//! the threads inbox (9.4) lists only what is followed.
+//! the threads inbox (9.4) lists only what is followed. A forum (9.5)
+//! hears a new post made by its first message.
 
 use kizuna_contract_conversation::threads::{
     CHANNEL_MEMBER_UPDATED, CREATE_THREAD, CreateThread, FETCH_FOLLOWED_THREADS,
     FOLLOWED_THREADS_TYPE, FetchFollowedThreads, FollowedThreads, SET_THREAD_FOLLOWING,
     SetThreadFollowing, THREAD_TYPE, Thread, ThreadFollowing,
 };
+use kizuna_contract_conversation::{self as conv, forums};
 use kizuna_contract_directory::{self as directory, Message as _};
 use kizuna_contract_messaging as messaging;
 use kizuna_contract_messaging::threads::{
@@ -33,6 +35,7 @@ fn say(req_id: u64, channel: &[u8], text: &str, also: bool) -> Frame {
             reply_to_id: Vec::new(),
             attachment_ids: Vec::new(),
             also_to_channel: also,
+            new_post: None,
         }
         .encode_to_vec(),
     )
@@ -53,7 +56,11 @@ async fn answered(ws: &mut Client, n: usize) -> (Vec<u8>, String, Vec<Heard>) {
             }
             Some(Body::Event(e)) => events.push((e.r#type, e.payload)),
             Some(Body::Heartbeat(_)) => {}
-            other => panic!("a reply or an event, got {other:?}"),
+            other => panic!(
+                "a reply and {n} events, got {other:?} after {:?} and {}",
+                events.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+                answer.is_some()
+            ),
         }
     }
     let (value, type_url) = answer.unwrap();
@@ -208,5 +215,124 @@ async fn a_thread_is_told_where_it_belongs() {
     assert!(inbox.threads.is_empty());
     send(&mut ws, &command(10, "gateway.ping")).await;
     assert_eq!(next_reply(&mut ws).await.req_id, 10, "no event before it");
+    node.stop().await;
+}
+
+/// A forum post (9.5) made by its first message: the forum hears it
+/// made, then the post's summary; the grid lists it; a tag change is told.
+#[tokio::test]
+async fn a_forum_hears_a_new_post() {
+    let Some(node) = DbNode::start_for_messages().await else {
+        return;
+    };
+    let ada = node.sign_in_admin("ada", "Ada's Mac").await;
+    let (mut ws, _) = node.open_as(&ada.token).await;
+    send(
+        &mut ws,
+        &identity_command(
+            1,
+            directory::CREATE_WORKSPACE,
+            directory::CreateWorkspace {
+                name: "Studio".into(),
+                kind: directory::Kind::Team.into(),
+            }
+            .encode_to_vec(),
+        ),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut ws).await.result else {
+        panic!("the workspace")
+    };
+    let made = directory::Workspace::decode(any.value.as_slice()).unwrap();
+    node.relay_all().await;
+    let ideas = conv::CreateChannel {
+        workspace_id: made.id.clone(),
+        name: "ideas".into(),
+        kind: conv::ChannelKind::Forum.into(),
+        ..conv::CreateChannel::default()
+    };
+    send(
+        &mut ws,
+        &identity_command(2, conv::CREATE_CHANNEL, ideas.encode_to_vec()),
+    )
+    .await;
+    let Some(reply::Result::Ok(any)) = reply_past_events(&mut ws).await.result else {
+        panic!("the forum")
+    };
+    let forum = conv::Channel::decode(any.value.as_slice()).unwrap().id;
+    node.relay_all().await;
+    subscribe(&mut ws, 3, vec![forum.clone()]).await;
+
+    // Its tags: answered, and told to the forum's subscribers.
+    let tags = forums::SetForumTags {
+        channel_id: forum.clone(),
+        tags: vec![forums::ForumTag {
+            name: "Design".into(),
+            ..forums::ForumTag::default()
+        }],
+    };
+    send(
+        &mut ws,
+        &identity_command(4, forums::SET_FORUM_TAGS, tags.encode_to_vec()),
+    )
+    .await;
+    let (value, type_url, heard) = answered(&mut ws, 1).await;
+    assert_eq!(type_url, forums::FORUM_TAGS_TYPE);
+    let design = forums::ForumTags::decode(value.as_slice()).unwrap().tags[0]
+        .id
+        .clone();
+    assert_eq!(heard[0].0, forums::FORUM_TAGS_UPDATED);
+
+    // A post: made with its first message; the forum hears it made, its
+    // author the post's head, and the forum its summary.
+    let asked = messaging::SendMessage {
+        channel_id: forum.clone(),
+        body: Some(messaging::Body {
+            text: "please".into(),
+            rich: None,
+        }),
+        new_post: Some(messaging::NewForumPost {
+            title: "Dark mode".into(),
+            tag_ids: vec![design.clone()],
+        }),
+        ..messaging::SendMessage::default()
+    };
+    send(
+        &mut ws,
+        &identity_command(5, messaging::SEND_MESSAGE, asked.encode_to_vec()),
+    )
+    .await;
+    let (sent, heard) = sent(&mut ws, 3).await;
+    assert_ne!(sent.channel_id, forum, "the post's own");
+    assert_eq!(heard[0].0, forums::THREAD_CREATED);
+    let post = forums::ThreadCreated::decode(heard[0].1.as_slice())
+        .unwrap()
+        .post
+        .unwrap();
+    assert_eq!(
+        (post.title.as_str(), post.tag_ids.clone()),
+        ("Dark mode", vec![design.clone()])
+    );
+    assert_eq!(post.thread.unwrap().id, sent.channel_id);
+    assert_eq!(heard[1].0, messaging::CHANNEL_HEAD_ADVANCED);
+    assert_eq!(heard[2].0, THREAD_UPDATED);
+
+    // The grid lists it.
+    let fetch = forums::FetchForumPosts {
+        channel_id: forum.clone(),
+        ..forums::FetchForumPosts::default()
+    };
+    send(
+        &mut ws,
+        &identity_command(6, forums::FETCH_FORUM_POSTS, fetch.encode_to_vec()),
+    )
+    .await;
+    let (value, type_url, _) = answered(&mut ws, 0).await;
+    assert_eq!(type_url, forums::FORUM_POSTS_TYPE);
+    let grid = forums::ForumPosts::decode(value.as_slice()).unwrap();
+    assert_eq!(grid.posts.len(), 1);
+    assert_eq!(grid.posts[0].first.as_ref().unwrap().text, "please");
+    send(&mut ws, &command(7, "gateway.ping")).await;
+    assert_eq!(next_reply(&mut ws).await.req_id, 7, "no event before it");
     node.stop().await;
 }
