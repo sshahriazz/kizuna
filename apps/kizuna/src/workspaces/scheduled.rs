@@ -13,6 +13,10 @@
 //!   transaction, so a repeated, rescued or concurrent run finds it sent
 //!   and writes nothing. OpenBao or the database down: the job tries
 //!   again; on its last try it fails (`FAILED_GAVE_UP`).
+//! - **The sweep** ([`SWEEP_SCHEDULED`], every 5 minutes) fails
+//!   (`FAILED_GAVE_UP`) each one past its time whose job no longer waits or
+//!   runs: discarded when its leases ran out on its last attempt, or by an
+//!   operator. So none stays scheduled for ever, and its author is told.
 //! - **Reschedule and cancel** are its author's, while it waits; each
 //!   moves or ends the job in the same transaction. One being sent just
 //!   now can't be moved or cancelled (`NOT_SCHEDULED`).
@@ -25,7 +29,7 @@ use std::time::Duration;
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging::{self as contract, Message as _, scheduled as sch};
 use kizuna_module_crypto::Owner;
-use kizuna_module_jobs::{Kind, New};
+use kizuna_module_jobs::{Cron, Kind, New};
 use kizuna_module_messaging::{Messaging, NewScheduled, Scheduled, ScheduledStatus, scheduled_aad};
 use uuid::Uuid;
 
@@ -41,6 +45,28 @@ pub const SEND_SCHEDULED: Kind = Kind {
     timeout: Duration::from_secs(60),
     priority: 0,
 };
+
+/// The sweep: fails waiting messages whose job gave up (no arguments).
+pub const SWEEP_SCHEDULED: Kind = Kind {
+    name: "messaging.sweep_scheduled",
+    queue: "default",
+    max_attempts: 1,
+    timeout: Duration::from_secs(60),
+    priority: 0,
+};
+
+/// The sweep's cron entry: every 5 minutes.
+pub const SWEEP_SCHEDULED_CRON: Cron = Cron {
+    name: "messaging.sweep_scheduled",
+    every: Duration::from_secs(300),
+    kind: SWEEP_SCHEDULED,
+};
+
+/// The sweep looks only at messages this far past their time: a job that
+/// is fine has claimed its message well before.
+const SWEEP_GRACE_MS: i64 = 60_000;
+/// At most this many a sweep (the next one takes the rest).
+const SWEEP_BATCH: i64 = 200;
 
 /// What a scheduled message's job did.
 #[derive(Debug, Clone, PartialEq)]
@@ -364,6 +390,38 @@ impl Workspaces {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// The sweep: fails each message past its time (by a minute) whose
+    /// job no longer waits or runs, and says whom to tell what. A message
+    /// whose job sends it meanwhile is sent, not failed (the end is
+    /// guarded by its status).
+    ///
+    /// # Errors
+    /// `Unavailable`: the database failed (the next sweep tries again).
+    pub async fn sweep_scheduled(&self) -> Result<Vec<(Uuid, sch::ScheduledUpdated)>, Error> {
+        let due = self
+            .messaging
+            .overdue_scheduled(now_ms() - SWEEP_GRACE_MS, SWEEP_BATCH)
+            .await
+            .map_err(unavailable)?;
+        if due.is_empty() {
+            return Ok(Vec::new());
+        }
+        let jobs: Vec<Uuid> = due.iter().map(|s| s.job_id).collect();
+        let pending = kizuna_module_jobs::pending(&self.pool, &jobs)
+            .await
+            .map_err(unavailable)?;
+        let mut tell = Vec::new();
+        for s in due.iter().filter(|s| !pending.contains(&s.job_id)) {
+            if let Ran::Failed { author, event } =
+                self.fail_scheduled(s, sch::FAILED_GAVE_UP).await?
+            {
+                tracing::warn!(scheduled = %s.id, "a scheduled message's job gave up");
+                tell.push((author, event));
+            }
+        }
+        Ok(tell)
     }
 
     /// Ends `s` as failed for `why`, if it still waits.

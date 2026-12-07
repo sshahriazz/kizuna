@@ -113,7 +113,7 @@ pub use pins::PinUpdate;
 pub use reactions::ReactionChanged;
 pub use roles::Announced;
 pub use saved::{REMINDER, ReminderArgs};
-pub use scheduled::{Ran, SEND_SCHEDULED, job_id_of};
+pub use scheduled::{Ran, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, job_id_of};
 pub use send::{Posted, Sent};
 pub use threads::ThreadBegun;
 

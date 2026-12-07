@@ -54,7 +54,7 @@ pub use kind::{Enqueued, Kind, New, Queue};
 pub use metrics::METRICS;
 pub use store::{
     Claimed, LEASE, LOST, Rescued, backoff, cancel_in, claim, complete, enqueue_in, extend, fail,
-    prune, reschedule_in, rescue,
+    pending, prune, reschedule_in, rescue,
 };
 pub use upkeep::Upkeep;
 pub use worker::{Failure, Handler, Handlers, Job, Worker};

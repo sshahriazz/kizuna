@@ -135,6 +135,22 @@ pub async fn reschedule_in(
     Ok(n > 0)
 }
 
+/// Which of `ids` are still pending (`available` or `running`): the rest
+/// finished, were cancelled or discarded, or are gone. For a caller that
+/// keeps a job's id with its own row, to find rows whose job gave up.
+///
+/// # Errors
+/// [`Error::Database`].
+pub async fn pending(pool: &PgPool, ids: &[Uuid]) -> Result<Vec<Uuid>, Error> {
+    let rows = sqlx::query_scalar!(
+        "SELECT id FROM jobs.jobs WHERE id = ANY($1) AND state IN ('available', 'running')",
+        ids
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
 /// A job a worker claimed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Claimed {

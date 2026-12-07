@@ -206,6 +206,35 @@ impl Messaging {
         Ok(rows.into_iter().map(|r| scheduled_of!(r)).collect())
     }
 
+    /// Messages still waiting whose time was before `before_ms`, soonest
+    /// first, at most `limit` (the sweep's: their jobs should have sent
+    /// them by now).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn overdue_scheduled(
+        &self,
+        before_ms: i64,
+        limit: i64,
+    ) -> Result<Vec<Scheduled>, Error> {
+        let rows = sqlx::query!(
+            r#"SELECT id, author_id, channel_id, key_id, body_ct, body_nonce, status, job_id,
+                      message_id, failure,
+                      (extract(epoch FROM send_at) * 1000)::bigint AS "send_ms!",
+                      (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!"
+               FROM messaging.scheduled_messages
+               WHERE status = 'scheduled'
+                 AND send_at < 'epoch'::timestamptz + $1::bigint * interval '1 millisecond'
+               ORDER BY send_at, id
+               LIMIT $2"#,
+            before_ms,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|r| scheduled_of!(r)).collect())
+    }
+
     /// Moves `author`'s waiting message `id` to `send_at_ms`, in the
     /// caller's transaction; `None` if it isn't theirs or isn't waiting.
     ///

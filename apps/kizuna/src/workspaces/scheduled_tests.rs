@@ -335,3 +335,78 @@ async fn scheduled_messages_move_cancel_and_race() {
     ));
     world.finish().await;
 }
+
+/// A message whose job gave up (its leases ran out on its last attempt,
+/// so the upkeep discarded it) doesn't stay scheduled: the sweep fails it
+/// (`FAILED_GAVE_UP`) and says to tell its author; one whose job still
+/// waits is left alone, and a second sweep does nothing.
+#[tokio::test]
+async fn a_message_whose_job_gave_up_fails_in_the_sweep() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let kek: Arc<dyn Kek> = Arc::new(FakeKek::new());
+    let w = service(&world, &access).with_keys(Some(Keys::new(
+        world.pool.clone(),
+        kek,
+        KeyCacheConfig::default(),
+    )));
+    let ada = Uuid::now_v7();
+    let made = w
+        .create(ada, "Studio", directory::Kind::Team)
+        .await
+        .unwrap();
+    relay_all(&access).await;
+    let general = made.default_channel.as_ref().unwrap().id.clone();
+    let at = now_ms() + 120_000;
+    let mut ids = Vec::new();
+    for text in ["given up", "still waiting"] {
+        let kept = w
+            .schedule_message(ada, &schedule(&general, text, at))
+            .await
+            .unwrap()
+            .scheduled
+            .unwrap();
+        ids.push(kept.id);
+    }
+    assert!(w.sweep_scheduled().await.unwrap().is_empty(), "none due");
+
+    // The first one's node claims its job on its last attempt and stops.
+    due(&world, &ids[0]).await;
+    let node = Jobs::new(world.pool.clone(), "node-a:1");
+    let claimed = kizuna_module_jobs::claim(node.pool(), "default", 10, node.node())
+        .await
+        .unwrap();
+    assert_eq!(claimed.len(), 1);
+    sqlx::query(
+        "UPDATE jobs.jobs SET attempt = max_attempts, locked_until = now() - interval '1 second'
+         WHERE state = 'running'",
+    )
+    .execute(&world.pool)
+    .await
+    .unwrap();
+    let rescued = kizuna_module_jobs::rescue(node.pool(), 100).await.unwrap();
+    assert!(rescued.len() == 1 && rescued[0].discarded);
+    assert_eq!(job(&world, &ids[0]).await.0, "discarded");
+
+    // Both are past their time; the second's job still waits (retrying).
+    sqlx::query("UPDATE messaging.scheduled_messages SET send_at = now() - interval '2 minutes'")
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    let failed = w.sweep_scheduled().await.unwrap();
+    assert_eq!(failed.len(), 1);
+    let (author, event) = &failed[0];
+    assert_eq!(*author, ada);
+    let gone = event.scheduled.as_ref().unwrap();
+    assert_eq!(gone.id, ids[0]);
+    assert_eq!(gone.status(), sch::ScheduledStatus::Failed);
+    assert_eq!(gone.failure, sch::FAILED_GAVE_UP);
+    let waiting = w.fetch_scheduled(ada).await.unwrap().scheduled;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].id, ids[1]);
+    assert!(w.sweep_scheduled().await.unwrap().is_empty(), "once");
+    assert_eq!(said(&w, ada, &general, "given up").await, 0);
+    world.finish().await;
+}

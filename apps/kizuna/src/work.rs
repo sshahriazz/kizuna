@@ -5,8 +5,9 @@
 //! Queues and kinds are added with their first consumer; the concurrency
 //! values are per node (cluster-wide limits wait for clustering, 15.5).
 //!
-//! Slice 7.5 adds the messaging kinds: a saved message's reminder and a
-//! scheduled message's send ([`Live`]). Their handlers do the work through
+//! Slice 7.5 adds the messaging kinds: a saved message's reminder, a
+//! scheduled message's send, and the sweep that fails those whose job gave
+//! up ([`Live`]). Their handlers do the work through
 //! the workspaces (idempotent: a repeat finds it done) and then tell the
 //! connections here, as a command would.
 
@@ -20,9 +21,12 @@ use uuid::Uuid;
 use crate::gateway::channels::{self, Here};
 use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
-use crate::workspaces::{REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, Workspaces, job_id_of};
+use crate::workspaces::{
+    REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, Workspaces,
+    job_id_of,
+};
 
-/// Scheduled messages, reminders, the heartbeat: short, IO-bound.
+/// Scheduled messages, reminders, sweeps, the heartbeat: short, IO-bound.
 pub const DEFAULT: Queue = Queue {
     name: "default",
     concurrency: 4,
@@ -33,7 +37,7 @@ pub const DEFAULT: Queue = Queue {
 const QUEUES: [(&str, Queue); 1] = [("jobs.default", DEFAULT)];
 
 /// The recurring jobs.
-const CRON: [Cron; 1] = [HEARTBEAT_CRON];
+const CRON: [Cron; 2] = [HEARTBEAT_CRON, SWEEP_SCHEDULED_CRON];
 
 /// This node's name on the jobs it runs (`locked_by`): its host and
 /// process, so a restarted node is told apart from the one that stopped.
@@ -115,16 +119,31 @@ impl Live {
             Err(e) => Err(Failure::retry(e)),
         }
     }
+
+    /// `messaging.sweep_scheduled`: fails the waiting messages whose job
+    /// gave up, and tells each author's sessions.
+    async fn sweep(self, _job: Job) -> Result<(), Failure> {
+        let failed = self
+            .workspaces
+            .sweep_scheduled()
+            .await
+            .map_err(Failure::retry)?;
+        for (author, event) in failed {
+            self.tell(author, scheduled::SCHEDULED_UPDATED, event.encode_to_vec());
+        }
+        Ok(())
+    }
 }
 
 /// The kinds this node runs, each with its handler.
 #[must_use]
 pub fn handlers(live: &Live) -> Handlers {
-    let (reminding, sending) = (live.clone(), live.clone());
+    let (reminding, sending, sweeping) = (live.clone(), live.clone(), live.clone());
     Handlers::new()
         .on(HEARTBEAT, kizuna_module_jobs::heartbeat)
         .on(REMINDER, move |job| reminding.clone().remind(job))
         .on(SEND_SCHEDULED, move |job| sending.clone().send(job))
+        .on(SWEEP_SCHEDULED, move |job| sweeping.clone().sweep(job))
 }
 
 /// Starts a worker per queue and the upkeep, supervised.
@@ -151,7 +170,8 @@ mod tests {
     use super::*;
 
     /// The kinds [`handlers`] runs.
-    const KINDS: [kizuna_module_jobs::Kind; 3] = [HEARTBEAT, REMINDER, SEND_SCHEDULED];
+    const KINDS: [kizuna_module_jobs::Kind; 4] =
+        [HEARTBEAT, REMINDER, SEND_SCHEDULED, SWEEP_SCHEDULED];
 
     #[test]
     fn every_kind_runs_in_a_queue_this_node_works() {

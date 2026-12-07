@@ -806,10 +806,13 @@ CREATE TABLE messaging.scheduled_messages (    -- not partitioned
   CHECK ((status = 'sent') = (message_id IS NOT NULL))
 );
 CREATE INDEX scheduled_by_author ON messaging.scheduled_messages (author_id, send_at) WHERE status = 'scheduled';
+CREATE INDEX scheduled_due ON messaging.scheduled_messages (send_at) WHERE status = 'scheduled';   -- the sweep (0012)
 -- Built in slice 7.5. The row and its job (messaging.send_scheduled, args {"scheduled": id}) are written in one
 -- transaction; reschedule and cancel move or end both. At most 100 waiting per author. The job's send
 -- transaction first claims the row (scheduled → sent, under its lock to the commit), then writes the message: a
--- repeated, rescued or concurrent run finds it sent and writes nothing.
+-- repeated, rescued or concurrent run finds it sent and writes nothing. Every 5 minutes a sweep
+-- (messaging.sweep_scheduled, cron) fails the rows a minute past send_at whose job is no longer pending
+-- (discarded: its leases ran out on its last attempt, or an operator), so none stays 'scheduled'.
 
 -- Workspace Overview's "Messages this week" (4.6): daily counts, added in the background
 -- from the channel event log, a settled step at a time, never in the send transaction
