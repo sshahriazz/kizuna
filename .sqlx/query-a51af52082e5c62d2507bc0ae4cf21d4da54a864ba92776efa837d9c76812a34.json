@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.role_id, (extract(epoch FROM m.until) * 1000)::int8 AS until_ms\n               FROM access.member_roles m JOIN access.roles r ON r.id = m.role_id\n               WHERE m.workspace_id = $1 AND m.principal_id = $2\n                 AND (m.until IS NULL OR m.until > now())\n               ORDER BY r.position DESC, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.member_roles",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "until_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "a51af52082e5c62d2507bc0ae4cf21d4da54a864ba92776efa837d9c76812a34"
+}

@@ -54,6 +54,8 @@ mod profile;
 mod reactions;
 #[path = "commands_readstate.rs"]
 mod read;
+#[path = "commands_roles.rs"]
+mod roles;
 #[path = "commands_typing.rs"]
 mod typing;
 
@@ -137,6 +139,13 @@ fn handler_name(command_type: &str) -> &'static str {
         kizuna_contract_access::FETCH_ROLES => "ws.access.fetch_roles",
         kizuna_contract_access::SET_CHANNEL_ACCESS => "ws.access.set_channel_access",
         kizuna_contract_access::REMOVE_CHANNEL_ACCESS => "ws.access.remove_channel_access",
+        kizuna_contract_access::roles::CREATE_ROLE => "ws.access.create_role",
+        kizuna_contract_access::roles::UPDATE_ROLE => "ws.access.update_role",
+        kizuna_contract_access::roles::REORDER_ROLES => "ws.access.reorder_roles",
+        kizuna_contract_access::roles::DELETE_ROLE => "ws.access.delete_role",
+        kizuna_contract_access::roles::SET_MEMBER_ROLES => "ws.access.set_member_roles",
+        kizuna_contract_access::roles::GRANT => "ws.access.grant",
+        kizuna_contract_access::roles::REVOKE => "ws.access.revoke",
         readstate::MARK_READ => "ws.readstate.mark_read",
         readstate::FETCH_READ_STATES => "ws.readstate.fetch_read_states",
         readstate::SET_NOTIFICATION_PREFS => "ws.readstate.set_notification_prefs",
@@ -227,6 +236,17 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         kizuna_contract_access::REMOVE_CHANNEL_ACCESS => {
             joining::remove_channel_access(command, commands).await
         }
+        kizuna_contract_access::roles::CREATE_ROLE => roles::create_role(command, commands).await,
+        kizuna_contract_access::roles::UPDATE_ROLE => roles::update_role(command, commands).await,
+        kizuna_contract_access::roles::REORDER_ROLES => {
+            roles::reorder_roles(command, commands).await
+        }
+        kizuna_contract_access::roles::DELETE_ROLE => roles::delete_role(command, commands).await,
+        kizuna_contract_access::roles::SET_MEMBER_ROLES => {
+            roles::set_member_roles(command, commands).await
+        }
+        kizuna_contract_access::roles::GRANT => roles::grant(command, commands).await,
+        kizuna_contract_access::roles::REVOKE => roles::revoke(command, commands).await,
         readstate::MARK_READ => read::mark_read(command, commands).await,
         readstate::FETCH_READ_STATES => read::fetch_read_states(command, commands).await,
         readstate::SET_NOTIFICATION_PREFS => read::set_notification_prefs(command, commands).await,

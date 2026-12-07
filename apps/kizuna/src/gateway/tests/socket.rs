@@ -26,6 +26,7 @@ mod rail;
 mod reactions;
 mod replies;
 mod resume;
+mod roles;
 mod sign_in;
 mod typing;
 mod unread;

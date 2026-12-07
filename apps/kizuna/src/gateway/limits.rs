@@ -35,7 +35,7 @@ pub struct Class {
 /// The classes, by command type prefix (first match wins); [`OTHER`] for
 /// the rest. Commands arrive with their slices; their classes are here
 /// already so the limits are one table.
-pub const CLASSES: [(&str, Class); 29] = [
+pub const CLASSES: [(&str, Class); 30] = [
     (
         "gateway.ping",
         Class {
@@ -323,6 +323,16 @@ pub const CLASSES: [(&str, Class); 29] = [
             burst: 10,
         },
     ),
+    // Roles, grants and channel access (slices 7.4, 10.1-10.3): admin
+    // edits and the settings pages' reads; a handful of statements each.
+    (
+        "access.",
+        Class {
+            name: "access",
+            per_second: 5,
+            burst: 20,
+        },
+    ),
     // Security activity (slice 3.5): opened now and then, a page per
     // scroll; each page is one index range read and a capped count.
     (
@@ -484,6 +494,8 @@ mod tests {
         assert_eq!(class_of("identity.fetch_sessions").name, "other");
         assert_eq!(class_of("identity.update_layout").name, "prefs");
         assert_eq!(class_of("audit.fetch_audit_events").name, "audit");
+        assert_eq!(class_of("access.grant").name, "access");
+        assert_eq!(class_of("access.fetch_roles").name, "access");
         assert_eq!(class_of("search.messages").name, "search");
         assert_eq!(class_of("media.begin_upload").name, "media");
         assert_eq!(

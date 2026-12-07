@@ -1,8 +1,8 @@
 // Roles (docs/03-DATABASE-DESIGN.md §5.3; ADR 028): a workspace's roles,
 // groups of people. First read by the `@` picker (7.4), which offers the
-// mentionable ones; Settings → Roles (3.4, 10.1) extends the answer with
-// what each may do (WorkspaceGrant), member counts and the editor's
-// commands.
+// mentionable ones; Settings → Roles (10.1) reads the same answer with
+// who can do what (WorkspaceGrant), how many hold each role and where the
+// caller stands in the order. The editor's commands are role_editor.proto.
 //
 // | Command.type        | Payload    | Reply ok | Needs                                |
 // |---------------------|------------|----------|--------------------------------------|
@@ -21,6 +21,24 @@ message FetchRoles {
 message Roles {
   // Most senior first (position descending); the base role last.
   repeated Role roles = 1;
+  // Who can do what (10.1): every grant in force, to a role or a person.
+  repeated WorkspaceGrant grants = 2;
+  // The position of the caller's most senior role (0: the base role only;
+  // the owner: 2147483647). They may change only roles below it.
+  int32 my_position = 3;
+}
+
+// One checkbox of Settings → Roles ("who can do what"), or a capability
+// shared with one person, for good or until a time.
+message WorkspaceGrant {
+  bytes workspace_id = 1;
+  // A capability name (contracts/authz Capability), e.g. "ban_members".
+  string capability = 2;
+  // Exactly one of the two: the role, or the person.
+  bytes role_id = 3;
+  bytes principal_id = 4;
+  // Unix ms; 0: for good.
+  int64 until_ms = 5;
 }
 
 message Role {
@@ -39,4 +57,6 @@ message Role {
   bool hoist = 7;
   // Anyone who may post may mention it (the base role never is).
   bool mentionable = 8;
+  // How many hold it now (10.1; the base role: every member).
+  uint32 member_count = 9;
 }

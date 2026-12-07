@@ -31,6 +31,9 @@ pub use channels::Level;
 #[path = "store_reads.rs"]
 mod reads;
 pub use reads::{MentionRole, RoleRow};
+#[path = "store_roles.rs"]
+mod roles;
+pub use roles::{GrantRow, Held, RoleEdit};
 
 /// A new role (not the base role).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -506,7 +509,7 @@ impl Store {
     }
 
     /// `who` no longer may use `capability` (directly; a role they hold
-    /// still may).
+    /// still may). Whether it was granted.
     ///
     /// # Errors
     /// The database failed.
@@ -515,7 +518,7 @@ impl Store {
         workspace: Uuid,
         capability: Capability,
         who: Who,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let mut tx = self.pool.begin().await?;
         let gone = sqlx::query!(
             "DELETE FROM access.workspace_grants
@@ -538,7 +541,8 @@ impl Store {
             })
             .into_iter()
             .collect();
-        self.finish(tx, workspace, &changes).await
+        self.finish(tx, workspace, &changes).await?;
+        Ok(gone > 0)
     }
 
     // ── Channel access ────────────────────────────────────────────────────

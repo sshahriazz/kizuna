@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE access.roles r SET position = u.position, updated_at = now()\n             FROM UNNEST($2::uuid[], $3::int4[]) AS u(id, position)\n             WHERE r.id = u.id AND r.workspace_id = $1 AND r.position <> u.position\n             RETURNING r.id, r.name, r.color, r.position, r.is_base, r.hoist, r.mentionable",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "color",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "color"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_base",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "is_base"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "hoist",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "hoist"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "mentionable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "access.roles",
+            "name": "mentionable"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b5e32d6bd98bb17ff23b2df4fadf2ff1a468686320ef93348d069f406f678b7a"
+}

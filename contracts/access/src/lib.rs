@@ -1,9 +1,9 @@
 //! Contract for roles and channel access (docs/03 §5.3; ADR 028): the
 //! protobuf payloads of the access commands on the WebSocket gateway, from
-//! `proto/kizuna/access/v1/roles.proto` and `channel_access.proto` (5.2;
-//! the op tables are there). First
-//! used by the `@` picker (slice 7.4); Settings → Roles extends it (3.4,
-//! 10.1).
+//! `proto/kizuna/access/v1/roles.proto`, `role_editor.proto` (10.1,
+//! [`roles`]) and `channel_access.proto` (5.2; the op tables are there).
+//! First used by the `@` picker (slice 7.4); Settings → Roles extends it
+//! (10.1).
 
 /// Generated from `proto/kizuna/access/v1/roles.proto`.
 #[allow(clippy::all, missing_docs)]
@@ -16,8 +16,12 @@ pub use generated::{
     SetChannelAccess,
 };
 pub use prost::Message;
+pub use roles::WorkspaceGrant;
 
-/// `Command.type`: [`FetchRoles`] → [`Roles`] (an active member).
+pub mod roles;
+
+/// `Command.type`: [`FetchRoles`] → [`Roles`] (an active member; with
+/// every grant, member counts and the caller's position from 10.1).
 pub const FETCH_ROLES: &str = "access.fetch_roles";
 /// [`Roles`] as the reply's `Any`.
 pub const ROLES_TYPE: &str = "type.googleapis.com/kizuna.access.v1.Roles";
@@ -68,6 +72,12 @@ mod tests {
                     ..Role::default()
                 },
             ],
+            grants: vec![WorkspaceGrant {
+                capability: "ban_members".into(),
+                role_id: vec![1; 16],
+                ..WorkspaceGrant::default()
+            }],
+            my_position: 4,
         };
         assert_eq!(
             Roles::decode(roles.encode_to_vec().as_slice()).unwrap(),

@@ -973,6 +973,20 @@ Work that must happen eventually, across crashes and deploys. Code: `modules/job
 - **Cost:** a claim and a finish per job (two statements); an idle worker polls once a second with an index-only probe of the ready index; the upkeep runs the rescue every 5 s, the counts every 30 s and cron when an entry is due.
 - **Deferred to clustering (15.5):** pausing a queue and concurrency limits across nodes.
 
+### 9.35 Roles: the editor, the order, who can do what (slice 10.1)
+
+Settings → Roles. Code: `apps/kizuna/src/workspaces/roles.rs` (making, changing, ordering, deleting), `role_grants.rs` (grants, who holds which), `modules/access/src/store_roles.rs`, `apps/kizuna/src/gateway/commands_roles.rs`. Contract: `contracts/access/proto/kizuna/access/v1/role_editor.proto` (and `roles.proto` for the read).
+
+- **Roles are groups of people** (Zanzibar-native, docs/03 §5.3): what a role may do is its grants (`access.grant` / `access.revoke`, one matrix checkbox each; also a capability shared with one person, for good or until a time, at most a year away), each written to SpiceDB through the authz outbox in the change's transaction. Who holds a role is `access.set_member_roles` (the whole set: those not named go; each for good or until a time).
+- **Who may:** a member with `manage_roles` (decision cache). **The order stays in application code** (`access.roles.position`, never a relationship): nobody changes a role at or above their own most senior one (`ROLE_ABOVE`), nor grants to or changes the roles of someone at or above them (`PERSON_ABOVE`; changing one's own roles below one's own is allowed); the owner, a person, is above every role. Nobody shares a capability they don't have (`NOT_YOURS_TO_SHARE`).
+- **Making one** (`create_role`): it lands just above the base role (every other role moves up one, the workspace's roles locked meanwhile), so it is below whoever made it; a member with no role of their own can't (`NO_ROLE_OF_YOUR_OWN`). At most 250 roles. **Ordering** (`reorder_roles`) names every role but the base role, most senior first; positions become n…1; the roles at or above the caller's must stay first, in their order. **Deleting** takes who holds it, its grants and its channel access in one transaction (the revocations deny at once). The base role ("Member", everyone's) keeps its name and place, can't be given or deleted (`BASE_ROLE_FIXED`); its grants change like any role's.
+- **Read:** `access.fetch_roles` gives every role with `member_count` (a grouped count of live holds on the primary key; not stored, since roles held for a while end without a write; the base role's is the workspace's members), every grant in force, and `my_position` (the owner: `i32::MAX`), so the editor disables what the caller can't change.
+- **Told:** every member hears `access.role_created` / `role_updated` (a reorder sends one per role that moved) / `role_deleted`, `role_assigned` / `role_unassigned` (the member's whole set), `grant_set` / `grant_removed`; not the session that asked, and nobody when nothing changed.
+- **Caches:** revocations (a grant or role taken, a role deleted) deny at commit, before SpiceDB has them; a role's revocation denies everyone in the workspace until the relay has it (milliseconds; docs/03 §5.3 step 2). Grants count once the relay has written them, and Watch moves the decision cache (§12.6).
+- **Audit:** the workspace audit log arrives with 10.5; until then each change is logged (`role created`, `grant set`, …).
+- **Not built:** the default Guest role the catalog mentions (guests are their own later slice, workspace kinds Q7; a Guest role can't limit anyone while every member holds the base role).
+- **Cost:** a few statements per change; one push per member. Rate class `access`.
+
 ---
 
 ## 10. Failure model

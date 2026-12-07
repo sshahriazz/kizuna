@@ -3,6 +3,7 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let protos = [
         "proto/kizuna/access/v1/roles.proto",
+        "proto/kizuna/access/v1/role_editor.proto",
         "proto/kizuna/access/v1/channel_access.proto",
     ];
     for p in &protos {

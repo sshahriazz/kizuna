@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.roles (id, workspace_id, name, color, position, hoist, mentionable)\n             VALUES ($1, $2, $3, $4, 1, $5, $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int4",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "49b99b31608d09d8595bfb19336aa90ed0e6f811de8b126d95bfd7fb8cdea224"
+}

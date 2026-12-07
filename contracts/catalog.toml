@@ -226,7 +226,7 @@ context = "access"
 store = "AccessStore"
 slice = "4.1"
 fields = ["id", "workspace_id", "name", "colour", "position", "is_base", "hoist", "mentionable", "member_count"]
-notes = "member_count is kept by the server (10.1, 'N members'). 10.1 also adds the default Guest role (limited grants), backfilled for existing workspaces (audit 2026-12-06: the mock shows Guests). Roles are groups of people (Zanzibar-native, 2.9; docs/03 §5.3): what a role may do is its WorkspaceGrant rows, where it may go is ChannelAccess. 4.1 creates the defaults: the base role 'Member' (every member holds it), Admin and Moderator; the owner is a person, not a role. The editor arrives at 10.1."
+notes = "member_count is kept by the server (10.1, 'N members'). The audit (2026-12-06: the mock shows Guests) asked 10.1 for a default Guest role; deferred at 10.1 to the guests slice (workspace kinds Q7): while every member holds the base role, a Guest role can't limit anyone. Roles are groups of people (Zanzibar-native, 2.9; docs/03 §5.3): what a role may do is its WorkspaceGrant rows, where it may go is ChannelAccess. 4.1 creates the defaults: the base role 'Member' (every member holds it), Admin and Moderator; the owner is a person, not a role. The editor arrives at 10.1."
 
 [[entity]]
 name = "RoleAssignment"
@@ -892,7 +892,7 @@ slice = "10.1"
 changes = ["Role"]
 emits = ["access.role_updated"]
 idempotent = true
-notes = "name, colour, mentionable. The matrix's checkboxes are access.grant / access.revoke. The role-position rule is checked server-side. Creating one is access.create_role."
+notes = "name, colour, mentionable. The matrix's checkboxes are access.grant / access.revoke. The role-position rule is checked server-side. Creating one is access.create_role. Built 10.1 (contracts/access role_editor.proto, docs/02 §9.35): UpdateRole {role_id, name, colour, clear_colour, mentionable, hoist} → Role; needs manage_roles and the role below the caller's most senior (ROLE_ABOVE; the owner is above all); the base role keeps its name and place (BASE_ROLE_FIXED). Nothing changed: nobody told."
 
 [[command]]
 name = "access.create_role"
@@ -901,7 +901,7 @@ slice = "10.1"
 changes = ["Role"]
 emits = ["access.role_created"]
 idempotent = true
-notes = "Name and colour; it starts with no grants, just above the base role. Needs manage_roles; the position rule applies."
+notes = "Name and colour; it starts with no grants, just above the base role. Needs manage_roles; the position rule applies. Built 10.1: CreateRole {workspace_id, name, colour, mentionable, hoist} → Role at position 1 (every other role moves up one); a caller with no role of their own can't (NO_ROLE_OF_YOUR_OWN); at most 250 roles."
 
 [[command]]
 name = "access.reorder_roles"
@@ -910,6 +910,7 @@ slice = "10.1"
 changes = ["Role"]
 emits = ["access.role_updated"]
 idempotent = true
+notes = "Built 10.1: ReorderRoles {workspace_id, role_ids: every role but the base role, most senior first} → Roles; positions become n…1; roles at or above the caller's stay first in their order (ROLE_ABOVE); one role_updated per role that moved."
 
 [[command]]
 name = "access.delete_role"
@@ -918,7 +919,7 @@ slice = "10.1"
 changes = ["Role", "RoleAssignment", "WorkspaceGrant"]
 emits = ["access.role_deleted", "access.role_unassigned", "access.grant_removed"]
 idempotent = true
-notes = "Removes who holds it and what it may do; from 10.2 also the channels it's on (access.channel_access_removed)."
+notes = "Removes who holds it and what it may do; from 10.2 also the channels it's on (access.channel_access_removed). Built 10.1: DeleteRole {role_id} → RoleDeleted; the role below the caller's; its holders, grants and channel access go in one transaction with the outbox (revocations at once)."
 
 [[command]]
 name = "access.set_member_roles"
@@ -927,6 +928,7 @@ slice = "10.1"
 changes = ["RoleAssignment"]
 emits = ["access.role_assigned", "access.role_unassigned"]
 idempotent = true
+notes = "Built 10.1: SetMemberRoles {workspace_id, principal_id, roles: [{role_id, until_ms}]} → MemberRoles (the whole set; not named: taken); each role given or taken below the caller's, the person below the caller (or the caller), at most 50, ends at most a year away. role_assigned when one was added, else role_unassigned, to every member."
 
 [[command]]
 name = "access.grant"
@@ -935,7 +937,7 @@ slice = "10.1"
 changes = ["WorkspaceGrant"]
 emits = ["access.grant_set"]
 idempotent = true
-notes = "A role or a person may use a capability, for good or until a time (a matrix checkbox; sharing on the fly)."
+notes = "A role or a person may use a capability, for good or until a time (a matrix checkbox; sharing on the fly). Built 10.1: Grant {workspace_id, capability, role_id | principal_id, until_ms} → WorkspaceGrant; the role or person below the caller's position, and only a capability the caller has (NOT_YOURS_TO_SHARE); grant_set to every member."
 
 [[command]]
 name = "access.revoke"
@@ -944,6 +946,7 @@ slice = "10.1"
 changes = ["WorkspaceGrant"]
 emits = ["access.grant_removed"]
 idempotent = true
+notes = "Built 10.1: Revoke {workspace_id, capability, role_id | principal_id} → WorkspaceGrant; same checks as access.grant; not granted: nothing changes, nobody told."
 
 [[command]]
 name = "access.set_channel_access"
@@ -2005,7 +2008,7 @@ context = "access"
 slice = "7.4"
 returns = ["Role", "RoleAssignment", "WorkspaceGrant"]
 paging = "none (a workspace's roles); assignments for the requested members"
-notes = "First built in 7.4 for the @ picker (contracts/access roles.proto): any member reads the roles, most senior first, base role last. member_count, WorkspaceGrant and the editor come with Settings → Roles (3.4, 10.1); assignments are on directory.fetch_members' Member.role_ids."
+notes = "First built in 7.4 for the @ picker (contracts/access roles.proto): any member reads the roles, most senior first, base role last. Built 10.1: Role.member_count (a grouped count of live holds; the base role's is the workspace's members), Roles.grants (every WorkspaceGrant in force, to roles and people) and Roles.my_position (the caller's most senior role; the owner i32::MAX) so the editor disables what's at or above it; assignments are on directory.fetch_members' Member.role_ids."
 
 [[query]]
 name = "directory.fetch_my_workspaces"

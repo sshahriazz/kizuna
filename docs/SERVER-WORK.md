@@ -98,7 +98,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | ⬜ | 9.3 | Threads (threads are channels), thread summaries | Thread panel, "12 replies · last 3m ago" |
 | ⬜ | 9.4 | Followed threads, unread | Threads inbox |
 | ⬜ | 9.5 | Forum posts, tags, sort | Forum grid |
-| ⬜ | 10.1 | Roles: editor, order, grants | Roles screens |
+| ✅ | 10.1 | Roles: editor, order, grants. **Done 2026-12-07** (docs/02 §9.35): `access.create_role` / `update_role` / `reorder_roles` / `delete_role`, `set_member_roles` (for good or until a time), `grant` / `revoke` (a role or one person, with ends) through the authz outbox; the role-position rule in application code (nobody changes a role or person at or above their own); `fetch_roles` with member counts, every grant and the caller's position; every member hears each change. The default Guest role is deferred to the guests slice (owner decision) | Roles screens |
 | ⬜ | 10.2 | Channel access (see, post, manage), mutes | Channel access |
 | ⬜ | 10.3 | Effective permissions pushed to clients | Controls hidden or disabled, saying why |
 | ⬜ | 10.4 | Moderation: bans, timeouts, slow mode, automod | Members › kick/ban/timeout, moderation, slow-mode countdown |

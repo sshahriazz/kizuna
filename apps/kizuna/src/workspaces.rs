@@ -76,6 +76,8 @@ mod people;
 mod profiles;
 mod rail;
 mod reactions;
+mod role_grants;
+mod roles;
 mod send;
 mod sessions;
 mod status;
@@ -96,6 +98,7 @@ pub use once::KEY_REUSED;
 pub use once::{Done, Key, key};
 pub use overview::Updated;
 pub use reactions::ReactionChanged;
+pub use roles::Announced;
 pub use send::{Posted, Sent};
 
 /// The answer to a request that doesn't decode, or whose ids aren't ids

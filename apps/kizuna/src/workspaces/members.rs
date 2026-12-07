@@ -17,7 +17,8 @@
 //!   directory's), the gateway how the asker sees each one, and identity
 //!   orders by group, presence, then name, with each group's total, in
 //!   its one statement. Still four reads.
-//! - **Roles:** one statement, most senior first.
+//! - **Roles:** most senior first, with their counts and every grant in
+//!   force (10.1): three statements at once.
 
 use std::collections::{HashMap, HashSet};
 
@@ -193,7 +194,8 @@ impl Workspaces {
     }
 
     /// The asked workspace's roles, most senior first, as `principal` (a
-    /// member) reads them.
+    /// member) reads them: with how many hold each, every grant in force
+    /// and the caller's position (10.1).
     ///
     /// # Errors
     /// `Invalid` for a malformed id; `Forbidden` (`NOT_A_MEMBER`);
@@ -203,30 +205,10 @@ impl Workspaces {
         principal: Uuid,
         asked: &roles::FetchRoles,
     ) -> Result<roles::Roles, Error> {
-        let workspace = self
-            .member_of(principal, &asked.workspace_id, roles::NOT_A_MEMBER)
-            .await?;
-        let rows = self
-            .access
-            .store()
-            .roles(workspace)
-            .await
-            .map_err(unavailable)?;
-        Ok(roles::Roles {
-            roles: rows
-                .into_iter()
-                .map(|r| roles::Role {
-                    id: r.id.as_bytes().to_vec(),
-                    workspace_id: workspace.as_bytes().to_vec(),
-                    name: r.name,
-                    colour: r.color,
-                    position: r.position,
-                    is_base: r.is_base,
-                    hoist: r.hoist,
-                    mentionable: r.mentionable,
-                })
-                .collect(),
-        })
+        let workspace =
+            Uuid::from_slice(&asked.workspace_id).map_err(|_| Error::Invalid(MALFORMED.into()))?;
+        let standing = self.standing(principal, workspace).await?;
+        self.roles_of_workspace(standing).await
     }
 }
 

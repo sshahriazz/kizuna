@@ -1,0 +1,116 @@
+// The role editor (slice 10.1; docs/03 §5.3): Settings → Roles. Roles are
+// groups of people (Zanzibar-native, owner decision 2026-12-05); what a
+// role may do is its grants, written to SpiceDB through the authz outbox.
+// The order is the application's: nobody changes a role at or above their
+// own most senior one, nor the roles of someone at or above them (the
+// owner, a person, is above every role).
+//
+// | Command.type             | Payload        | Reply ok       | Needs                          |
+// |--------------------------|----------------|----------------|--------------------------------|
+// | access.create_role       | CreateRole     | Role           | manage_roles; a role of one's  |
+// |                          |                |                | own (it lands just above the   |
+// |                          |                |                | base role)                     |
+// | access.update_role       | UpdateRole     | Role           | manage_roles; the role below   |
+// | access.reorder_roles     | ReorderRoles   | Roles          | manage_roles; roles at or above|
+// |                          |                |                | one's own stay where they are  |
+// | access.delete_role       | DeleteRole     | RoleDeleted    | manage_roles; the role below   |
+// | access.set_member_roles  | SetMemberRoles | MemberRoles    | manage_roles; each role changed|
+// |                          |                |                | below, the person below        |
+// | access.grant             | Grant          | WorkspaceGrant | manage_roles; the role or      |
+// |                          |                |                | person below; the capability   |
+// |                          |                |                | one's own                      |
+// | access.revoke            | Revoke         | WorkspaceGrant | as access.grant                |
+//
+// | Event.type             | Payload        | Sent to                                     |
+// |------------------------|----------------|---------------------------------------------|
+// | access.role_created    | Role           | every member (not the session that asked)   |
+// | access.role_updated    | Role           | every member; a reorder sends one per role  |
+// |                        |                | that moved                                  |
+// | access.role_deleted    | RoleDeleted    | every member                                |
+// | access.role_assigned   | MemberRoles    | every member, when a role was added (the    |
+// |                        |                | whole set: replace what you had)            |
+// | access.role_unassigned | MemberRoles    | every member, when roles were only taken    |
+// | access.grant_set       | WorkspaceGrant | every member                                |
+// | access.grant_removed   | WorkspaceGrant | every member                                |
+//
+// Ids are UUIDs as 16 bytes; times Unix milliseconds.
+syntax = "proto3";
+
+package kizuna.access.v1;
+
+message CreateRole {
+  bytes workspace_id = 1;
+  // 1 to 64 characters, one line.
+  string name = 2;
+  // 0xRRGGBB; unset: no colour.
+  optional int32 colour = 3;
+  bool mentionable = 4;
+  bool hoist = 5;
+}
+
+// Only what is set changes.
+message UpdateRole {
+  bytes role_id = 1;
+  optional string name = 2;
+  optional int32 colour = 3;
+  // Takes the colour away (colour is then ignored).
+  bool clear_colour = 4;
+  optional bool mentionable = 5;
+  optional bool hoist = 6;
+}
+
+// Every role but the base role, most senior first.
+message ReorderRoles {
+  bytes workspace_id = 1;
+  repeated bytes role_ids = 2;
+}
+
+message DeleteRole {
+  bytes role_id = 1;
+}
+
+message RoleDeleted {
+  bytes workspace_id = 1;
+  bytes role_id = 2;
+}
+
+// A role someone holds, for good (until_ms 0) or until a time.
+message HeldRole {
+  bytes role_id = 1;
+  int64 until_ms = 2;
+}
+
+// The roles a member holds besides the base role, all of them: those not
+// named are taken away.
+message SetMemberRoles {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  repeated HeldRole roles = 3;
+}
+
+message MemberRoles {
+  bytes workspace_id = 1;
+  bytes principal_id = 2;
+  // Most senior first.
+  repeated HeldRole roles = 3;
+}
+
+// A role or a person may use a capability, for good (until_ms 0) or until
+// a time; given again, the end is replaced.
+message Grant {
+  bytes workspace_id = 1;
+  string capability = 2;
+  // Exactly one of the two.
+  bytes role_id = 3;
+  bytes principal_id = 4;
+  int64 until_ms = 5;
+}
+
+// The role or person no longer may (directly; a role a person holds still
+// may). Not granted: nothing changes.
+message Revoke {
+  bytes workspace_id = 1;
+  string capability = 2;
+  bytes role_id = 3;
+  bytes principal_id = 4;
+}

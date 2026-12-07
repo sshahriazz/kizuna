@@ -1260,7 +1260,7 @@ sends = []
 queries = ["access.fetch_roles"]
 endpoints = []
 status = "mock"
-notes = "No 'create role' in the mock (its empty state mentions one)."
+notes = "No 'create role' in the mock (its empty state mentions one). Server built 10.1: access.fetch_roles gives each role's member_count, every grant in force (Roles.grants) and the caller's position (my_position) to disable roles at or above it."
 
 [[item]]
 key = "Roles › editor"
@@ -1270,7 +1270,7 @@ sends = ["access.update_role", "access.delete_role", "access.create_role"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Name, colour (8), mentionable, Delete role (not Owner or Member). The mock doesn't audit renames."
+notes = "Name, colour (8), mentionable, Delete role (not Owner or Member). The mock doesn't audit renames. Server built 10.1: access.create_role (lands just above Member), update_role (name, colour, mentionable, hoist), delete_role; refused for a role at or above the caller's own (ROLE_ABOVE) and for Member (BASE_ROLE_FIXED); every member hears role_created / role_updated / role_deleted."
 
 [[item]]
 key = "Roles › hierarchy drag"
@@ -1280,7 +1280,7 @@ sends = ["access.reorder_roles"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Drag or ⌥⇧↑ / ⌥⇧↓; Owner stays first."
+notes = "Drag or ⌥⇧↑ / ⌥⇧↓; Owner stays first. Server built 10.1: access.reorder_roles with every role but Member, most senior first; roles at or above the caller's can't move; one role_updated per role that moved."
 
 [[item]]
 key = "Roles › permission matrix"
@@ -1290,7 +1290,7 @@ sends = ["access.grant", "access.revoke"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Who can do what: 13 capabilities × roles (a checkbox is a grant); Owner always on. Seeing and posting are per channel (Channel access). No sharing with one person here yet."
+notes = "Who can do what: 13 capabilities × roles (a checkbox is a grant); Owner always on. Seeing and posting are per channel (Channel access). No sharing with one person here yet. Server built 10.1: a checkbox is access.grant / access.revoke {capability, role_id}; also to one person (principal_id) for good or until a time; only what the caller can do and for roles below theirs; grant_set / grant_removed to every member."
 
 [[item]]
 key = "Channel access"
@@ -1360,7 +1360,7 @@ sends = ["access.set_member_roles"]
 queries = []
 endpoints = []
 status = "mock"
-notes = ""
+notes = "Server built 10.1: access.set_member_roles (the member's whole set, each for good or until a time; roles and person below the caller); role_assigned / role_unassigned to every member."
 
 [[item]]
 key = "Members › kick/ban/timeout"
