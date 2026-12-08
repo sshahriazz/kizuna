@@ -1,6 +1,6 @@
 //! Kizuna's rich-text model (slice 1.4, ADR 026): the document behind every
 //! text field and the composer, editing commands, and conversion to and from
-//! HTML, markdown and plain text. No GPUI: the view lives in `kizuna-ui-kit`.
+//! HTML, markdown and plain text. No GPUI: the view lives in the kit (`client/ui-kit`, rebuilt in v2).
 //!
 //! Built on proven crates rather than a home-grown core: Loro holds the
 //! document (rich text with marks, stable cursors, undo, mergeable updates

@@ -2,7 +2,7 @@
 #
 # PAUSED until v2 is usable every day (V4.6): v1's desktop app is archived in
 # archive/ui-v1/ and not built (task P5), so every job below is skipped with
-# `if: false`. To restore: remove the three `if: false  # paused` lines (and
+# `if: false`. To restore: remove the three `if: false # paused` lines (and
 # put back publish's own condition), once v2's app is in apps/kizuna-desktop.
 # Server releases are unaffected: they are the Server image workflow.
 #
