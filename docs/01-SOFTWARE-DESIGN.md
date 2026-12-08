@@ -131,7 +131,7 @@ Phase numbers refer to §9.
 
 ### 2.2 Explicitly out of scope (for now)
 
-- Mobile and web clients. GPUI targets macOS, Windows and Linux desktops. The protocol is client-agnostic, so mobile and web can come later as separate clients.
+- Mobile and web clients. GPUI targets macOS, Windows and Linux desktops. The protocol is client-agnostic, so mobile and web can come later: Flutter mobile and Flutter web, reusing the portable client crates (API integration, data layer, UI logic) rather than rewriting them (ADR 038). No Flutter code is built now.
 - End-to-end encryption by default. It conflicts with server-side search, retention, legal hold and eDiscovery, which our compliance targets require. Optional E2EE DMs are a possible future ADR.
 - Federation between deployments.
 - Payments and billing.
@@ -154,7 +154,7 @@ Phase numbers refer to §9.
 
 1. **Let it crash, contain it, recover it.** Each connection, channel, user and background job is isolated: a task that is restarted if it panics, or, for long-lived state, a kameo actor under a supervisor. A failure restarts the smallest unit possible. Durable state lives outside tasks and actors, so a restart costs a reload and nothing is lost. A failing dependency (Postgres, NATS, OpenBao, SpiceDB) gets a circuit breaker, not a restart: it never restarts the gateway or drops sockets (ADR 030; Architecture §5–§7)
 2. **Everything is a Command or an Event.** Every user action, without exception, is a typed Command over one protocol. Every state change is a typed Event. There are no hidden endpoints. The UI, tests, bots and AI agents all use the same Command catalogue, which is what makes the system *AI-ready by construction* (§10).
-3. **UI-first, contract-first, per slice.** Each slice starts as a GPUI screen against a mock backend. Then we define the protocol contract, build the server and implement the command in the live backend (§9.1). The protocol stays at v0, with breaking changes allowed, until the first tester build (ADR 035).
+3. **Contract-first, live-first, per slice.** Each slice defines the protocol contract, builds the server, then builds the screen against the real server (§9.1). The mock backend is a test fixture, never a second UI (ADR 039). (v1 built each screen against a mock first; that UI is being archived, ADR 039.) The protocol stays at v0, with breaking changes allowed, until the first tester build (ADR 035).
 4. **Bounded contexts are hard boundaries.** Contexts talk only through Commands and Events. They never share tables or call each other's internals. Crate dependencies enforce this at compile time (Architecture §3.2). Inside the monolith one transaction may write to several contexts' schemas (ADR 033).
 5. **Secure by default.** Deny by default. Encrypt in transit and at rest, with application-level encryption for user content. Audit every security-relevant action. Collect the minimum data. No `unsafe` in application crates.
 6. **Observable by default.** Every Command carries a trace context. Every actor exports mailbox depth, processing time and restart counts. If we cannot see it, it is not done.
@@ -370,6 +370,7 @@ The layers as built today (2026-12-08). What is marked **planned** is not built 
 ### 6.2 Design system (`client/ui-kit`)
 
 > The concrete design language (palette, type, spacing, motion, components, voice) is defined in [04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md); tokens live in `docs/design/design-tokens.json` and become `client/ui-kit` constants in slice 1.1.
+> This section and docs/04 describe v1's kit. Desktop v2 keeps the proven kit internals but replaces the design language, the tokens and every visual component (ADR 039); work-list tasks D1–D8 rewrite docs/04 for it.
 
 
 - **Tokens:** colour (semantic: `bg.surface`, `text.muted`, `accent`, `danger`, `presence.online`…), spacing (4-px scale), radii, type scale (Inter/system UI plus a monospace for code), elevation, motion durations. Light and dark themes, plus high contrast.
@@ -379,6 +380,8 @@ The layers as built today (2026-12-08). What is marked **planned** is not built 
 - **Internationalisation:** every user-facing string is in a resource file from day one (Fluent). RTL is not supported in v1, but the layout is built to allow it.
 
 ### 6.3 Screen inventory (designed in Phase 1, wired phase by phase)
+
+v1 designed these screens in Phase 1 against the mock and wired them phase by phase. Desktop v2 builds each one live, and this list, `docs/design/screen-inventory.md` and the contract catalog are its completeness list: nothing here goes missing unless the owner drops it, but v1's look is reference, not spec (ADR 039).
 
 Every screen has these states: **loading (skeleton) · empty · populated · error · offline · reconnecting · permission-denied**.
 
@@ -462,7 +465,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 - The selection toolbar is a roving-focus toolbar with state ("Bold, on").
 - Screen readers get the text with caret and selection, plus the current formatting context ("in bulleted list, level 2").
 
-**Drafts.** One draft per channel and thread, kept in the LocalStore and restored on return, with its scroll position. Drafts **sync across devices** (6.4): each edit is a Loro update, stored per user and channel on the server and pushed to the user's other sessions, which merge it. Two devices editing the same draft offline merge rather than overwrite. Sending or clearing a draft deletes it everywhere. *Built on the server in 6.4:* `messaging.update_draft` / `fetch_drafts` / `fetch_draft` and the `messaging.draft_updated` event (docs/02 §9.15); updates are sealed with the person's own key and never read by the server; a snapshot compacts them, and a draft that was cleared elsewhere is dropped before newer updates apply.
+**Drafts.** One draft per channel and thread, kept in the local store (planned, O3) and restored on return, with its scroll position. Drafts **sync across devices** (6.4): each edit is a Loro update, stored per user and channel on the server and pushed to the user's other sessions, which merge it. Two devices editing the same draft offline merge rather than overwrite. Sending or clearing a draft deletes it everywhere. *Built on the server in 6.4:* `messaging.update_draft` / `fetch_drafts` / `fetch_draft` and the `messaging.draft_updated` event (docs/02 §9.15); updates are sealed with the person's own key and never read by the server; a snapshot compacts them, and a draft that was cleared elsewhere is dropped before newer updates apply.
 
 ---
 
@@ -474,7 +477,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 | Authorization | SpiceDB schema (`contracts/authz/schema.zed`) validated against `spicedb serve-testing` in CI; in-memory `Authorizer` for unit tests | The permission model matches the spec (Database doc §5.3) |
 | Runtime | Deterministic harness (paused Tokio clock) | Panicking tasks restarted, circuit breakers, restart limits, backpressure |
 | Protocol | Golden files + `cargo-fuzz` on decoders; `buf breaking` from the first tester build | Wire compatibility; malformed input never panics |
-| Conformance | One suite run against `MockBackend` and `LiveBackend` | The mock behaves like the server |
+| Conformance | One suite run against `MockBackend` and `LiveBackend` (planned: a test for every catalog entry, C17 and C19–C25) | The mock behaves like the server |
 | Repository | `sqlx` + testcontainers Postgres | Queries, migrations, per-channel sequencing, idempotency-first insert, partitioning |
 | UI | GPUI `TestAppContext` + Gallery screenshots | Views react correctly to Store changes; no visual regressions |
 | End-to-end | Headless client(s) against a real server in compose | Full slices: "A sends, B receives within X ms" |
@@ -546,14 +549,14 @@ Data residency is not part of v1. It comes with a second region (cells, ADR 014)
 ### 9.1 The slice loop (applies to every slice)
 
 ```
- ① Design UI in GPUI against MockBackend (all states)  ──►  review screen
- ② Define contract: Commands/Events in proto + golden tests (v0 until the first tester build)
- ③ Build server: handler + task/actor placement + storage + audit + metrics
- ④ Implement the command in LiveBackend; the conformance suite passes on both backends
+ ① Define contract: Commands/Events in proto + golden tests (v0 until the first tester build)
+ ② Build server: handler + task/actor placement + storage + audit + metrics
+ ③ Client path: the command in the client's wire mapping, with its conformance test
+ ④ Build the screen from the kit against the real server (all states)  ──►  review screen
  ⑤ Verify: unit + integration + e2e + demo script  ──►  merge
 ```
 
-Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**. The app swaps the whole backend at once, never per feature; commands the server doesn't implement yet return `UNAVAILABLE` (§6.1).
+Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**. v1 ran this loop UI-first, drawing the screen against `MockBackend` before the contract existed; desktop v2 builds every screen live, and the mock stays a test fixture for engine and screen tests, the Gallery and `just shots` (ADR 039). The server answers a command it doesn't implement with `UNAVAILABLE`. Today, with a server configured, the desktop's `HybridBackend` lets the mock answer the commands the server lacks; C18 deletes it, and from then on the app always talks to the server (§6.1).
 
 ### 9.2 Phases and slices
 
@@ -587,16 +590,16 @@ flowchart LR
 
 | Risk / decision | Notes | Mitigation / default |
 |---|---|---|
-| GPUI is pre-1.0 and its API changes | GPUI evolves with Zed; breaking changes happen | Pin the git revision; isolate GPUI usage to `ui-kit` and `desktop`; `client-core` has no GPUI dependency |
-| No mobile or web client | GPUI is desktop only | The protocol is client-agnostic; plan a separate mobile client later |
-| Component library | Build our own `ui-kit` or adopt an existing GPUI kit | **Decided (2026-12-03, ADR 024): our own `client/ui-kit`.** GPUI Kit 0.12 was evaluated and not adopted; the cost is building text input, lists and overlays ourselves, so those get early, dedicated slices in Phase 1 |
+| GPUI is pre-1.0 and its API changes | GPUI evolves with Zed; breaking changes happen | The published `gpui-pre` crate, pinned exactly (`=0.3.15` today); each weekly release is taken in its own commit through the gate (ADR 039; the first is work-list task P3). `client-core` and `rich-text` have no GPUI dependency; ADR 038's portable crates will be refused it by `check-boundaries` (planned, C3), so a GPUI change touches only `session`, the kit and the screens |
+| No mobile or web client | GPUI is desktop only | The protocol is client-agnostic. Flutter mobile and Flutter web come later and reuse the portable client crates through Dart build hooks, replacing only the GPUI binding, the I/O host, the kit and the screens (ADR 038; work-list step F.1 picks the binding). Nothing Flutter is built now |
+| Component library | Build our own `ui-kit` or adopt an existing GPUI kit | **Decided (2026-12-03, ADR 024): our own `client/ui-kit`**, kept for the design language by ADR 039. GPUI Kit 0.12 was evaluated and not adopted as *the* kit; the cost was building text input, lists and overlays ourselves, so those got early, dedicated slices in Phase 1. **Planned:** gpui-component (GPUI Kit) for complex widgets behind our kit, if the R2 spike approves them; task A3 then amends ADR 024 |
 | Postgres message storage at very large scale | One cluster has limits (Database doc §8) | `MessageStore` port; **Citus** distributes the `messaging` tables by `channel_id` when the trigger metrics are hit (app-level sharding or Apache Cassandra remain fallbacks; ScyllaDB is no longer open source) |
 | Job system maturity | Our own queue (slice 2.7, 2026-12-07) is young and small: a bug in it could lose or repeat work | It is small on purpose (one table, `SKIP LOCKED` claims, leases, a rescue) and follows Oban's proven model; tests against real Postgres cover a rolled-back enqueue, two claimers, retries, the rescue of a job whose node died, cron across two nodes and the prune. Handlers are idempotent, so a repeat is harmless. Apalis was planned and dropped before it was added (its own pool can't join the caller's transaction) |
 | Small box (1 vCPU / 2 GB) | Every component competes for one core and 2 GB | Memory budget per component (Architecture §12.1), CPU-heavy work capped by semaphores, load shedding by priority, and the §1.4 targets checked in CI with a container limited to `--cpus=1 --memory=2g` |
 | Supporting-services host | OpenSearch (JVM), OpenObserve, ZITADEL and SpiceDB need RAM the 2 GB app node doesn't have | They run on the Dokploy server (12 GB / 2 vCPU, ADR 016), off the hot path. If it is down, signed-in users keep chatting on cached decisions and keys; new sign-ins and search wait for it (§1.4; Architecture §10) |
 | Identity provider (ZITADEL) | Its domain can never change (passkeys are bound to it); open sign-up invites abuse (spam accounts); AGPL-3.0 | Sign-up abuse: email verification, rate limits, and ZITADEL's lockout policy before real users (slice 16.1). AGPL: run unmodified as a separate service. Hostnames fixed before the first sign-up (`idm-dev.bitbound.app`, `idm.bitbound.app`). Everything references our own `principal_id`; `external_identities` maps `(issuer, subject)`, and the `TokenVerifier` port keeps the IdP swappable (ADR 027) |
 | Authorization service (SpiceDB) | A second system to run; it can't share a transaction with Postgres | Postgres stays the authority; SpiceDB is fed by an authz outbox, reconciled nightly and rebuildable, so it needs no backup. Decisions are cached per (principal, channel); unreachable → uncached checks are denied (ADR 028) |
-| Mock drift | `MockBackend` encodes guesses that the server will contradict | One conformance suite runs on both backends; the backend swaps as a whole; Phase 10–19 mock screens are sketches (§6.1) |
+| Mock drift | `MockBackend` encodes guesses that the server will contradict | In v2 the mock is a test fixture only and no screen is built against it, so its guesses never become the UX (ADR 039); where it and the server disagree, the server is the spec. Conformance tests on both backends are planned with the catalog work (C17, C19–C25). Until C18 deletes `HybridBackend`, the mock still answers what the server lacks (§6.1) |
 | OpenObserve licence | AGPL-3.0 | Approved by policy (principle 9); Kizuna is open source, so AGPL terms cost nothing. Telemetry is plain OTLP, so swapping to Quickwit (Apache-2.0) stays a configuration change |
 | Local-first sync engines (ElectricSQL etc.) | Could they replace our sync layer? | Evaluated in Architecture §15.2: **not adopted**. They conflict with server-held encryption keys and the permission model, they are TypeScript-first, and they add a service. We borrow their ideas instead. Revisit if collaborative documents or a web client arrive |
 | Open-source licence drift | Upstream projects can relicense (Vault, Redis, Elasticsearch, ScyllaDB all did) | Licence register reviewed quarterly; every infra piece sits behind a port with a named fallback (Architecture §2.2) |

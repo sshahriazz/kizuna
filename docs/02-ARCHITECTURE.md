@@ -165,10 +165,10 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 | Malware scanning | **Off at the design point** (ClamAV needs about 1 GB+ RAM). `Scanner` port; ClamAV ⚠ can be plugged in on a bigger box | GPL-2.0 (separate daemon) | any ICAP scanner | n/a |
 | Image processing | `image` crate (sandboxed child process, concurrency 1) | MIT/Apache-2.0 | n/a | n/a |
 | Video thumbnails | **Off at the design point**. FFmpeg ⚠ (LGPL build, separate process) later | LGPL-2.1 | skip video thumbnails | GPL FFmpeg builds |
-| Desktop UI | **GPUI** 0.2 | Apache-2.0 | n/a | n/a |
-| UI components | **our own `client/ui-kit`** (ADR 024) | n/a | n/a | GPUI Kit / gpui-component 0.12 (Apache-2.0): evaluated, not adopted |
+| Desktop UI | **GPUI**, the published `gpui-pre` crate (0.3.15, pinned exactly; each weekly release taken in its own commit through the gate, ADR 039) | Apache-2.0 | n/a | n/a |
+| UI components | **our own `client/ui-kit`** for the design language (ADR 024, kept by ADR 039). **Planned:** gpui-component (GPUI Kit, Longbridge) for complex widgets behind the kit, if the R2 spike approves them; task A3 then amends ADR 024 | n/a · Apache-2.0 | n/a | GPUI Kit / gpui-component 0.12 as *the* kit (ADR 024): its theme can't carry our depth and motion systems |
 | **Rich-text editor** (composer and every text field) | **Loro** 1.19 (document, marks, cursors, undo, mergeable drafts) · **html5ever** 0.40 + markup5ever_rcdom (paste HTML) · **pulldown-cmark** 0.13 (paste markdown) · **unicode-segmentation** (graphemes, words) · **arboard** 3.7 (HTML clipboard) · our own GPUI view (ADR 026) | MIT · MIT/Apache-2.0 · MIT · MIT/Apache-2.0 · MIT/Apache-2.0 (Loro pulls in `imbl`, MPL-2.0) | yrs (Yjs, MIT) for the document | Own document model and CRDT (a solved problem, not ours to own) |
-| Client local DB | rusqlite + SQLCipher (community) | MIT + BSD-3-Clause | n/a | n/a |
+| Client local DB | **Planned** (O3): rusqlite + SQLCipher (community) | MIT + BSD-3-Clause | n/a | n/a |
 | Client keychain | keyring | MIT/Apache-2.0 | n/a | n/a |
 | Voice SFU (optional) | str0m | MIT/Apache-2.0 | n/a | n/a |
 | MCP (agents) | rmcp (official Rust MCP SDK) | Apache-2.0 | n/a | n/a |
@@ -198,7 +198,7 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 | **Platform** | `platform/*` | Generic plumbing with **zero business logic**: build info, task runtime (`kernel`), telemetry, config, test kit | other platform crates, external crates | contracts, modules, client, apps |
 | **Contracts** | `contracts/*` | One crate per context: its *published* commands, replies and events (protobuf-generated) + `contracts/envelope` (wire frame) | `contracts/envelope`, external crates | platform, modules, client, apps |
 | **Server modules** | `modules/*` | One crate per bounded context (identity, directory, messaging…): types, handlers, storage, migrations, and the **ports it needs** (traits it defines itself) | platform, **its own contract**, contracts of modules whose events/commands it consumes | **any other module**, client, apps |
-| **Client foundation** | `client/*` | `client-core` (backend trait, sync engine, local store), `rich-text` (editor model: Loro document, editing, HTML/markdown in and out), `ui-kit` (design system) | platform, contracts | features, apps |
+| **Client foundation** | `client/*` | `client-core` (the `Backend` trait and its types, `MockBackend`, rules, and today the live connection, HTTP and the keychain), `session` (the stores, driven as one GPUI entity), `rich-text` (editor model: Loro document, editing, HTML/markdown in and out), `ui-kit` (design system). **Planned** (ADR 038; §15.1): the I/O moves to `host-native` (C1), the stores to `store` (C2), the orchestration to `engine` (C13); no local store exists yet (O3) | platform, contracts | features, apps |
 | **Client features** | `features/*` | One crate per UI feature area (onboarding, messaging pane, settings…): views + stores for that feature only | client foundation, platform, contracts | **any other feature**, modules, apps |
 | **Apps** | `apps/*` | Composition roots: `kizuna` (server) and `kizuna-desktop` (client). Wire modules/features together and **implement ports by adapting one module's contract to another's port** | everything | n/a |
 | **Tooling** | `xtask`, `tools/*` | boundary check, codegen, load generator, chaos runner | anything (never shipped) | n/a |
@@ -227,12 +227,15 @@ kizuna/
 ├─ modules/
 │  └─ identity/ …             # one per context; each has MODULE.md, migrations/, tests/
 ├─ client/
-│  ├─ core/                   # (Phase 1) Backend trait, Mock/Live backends, sync engine, local store
+│  ├─ core/                   # (Phase 1) Backend trait, Mock/Live/Hybrid backends, rules, sign-in, keychain
+│  ├─ session/                # (1.11) the stores (workspaces, channels, messages, people) as one GPUI entity
 │  ├─ rich-text/              # editor model, no GPUI (1.4): Loro document, selection, input rules, undo, IME composition, HTML + markdown import/export, clipboard decisions
 │  ├─ ui-kit/                 # tokens, themes, fonts, motion, size classes (1.1); focus, shortcut registry, ⌘/ sheet (1.2); a11y prefs, text size, tree snapshots (1.3); text editor view + clipboard (1.4); components (1.5+)
 │  └─ ui-gallery/             # the Gallery (every token and component, live) and the accessibility inspector; dev builds only (the desktop's `dev-tools` feature), so release builds never compile it
+│                             # planned (ADR 038, §15.1): protocol/, store/, engine/, view/, host-native/
 ├─ features/
 │  └─ onboarding/ …           # (Phase 1+) one per UI feature area
+│                             # v1's ui-kit, ui-gallery, features/* and kizuna-desktop move to archive/ui-v1/ (P5) and are rebuilt for v2 (ADR 039)
 ├─ apps/
 │  ├─ kizuna/                 # server binary (composition root)
 │  └─ kizuna-desktop/         # desktop binary (composition root)
@@ -543,7 +546,7 @@ On one node, every deploy reconnects every client, and replay buffers are in mem
 
 Full-jitter exponential backoff (base 250 ms, cap 30 s). An immediate retry happens on network-change events. On `Control.Reconnect{after_ms}` (drain), the client waits a random time in `[0, after_ms]` so thousands of clients do not reconnect at the same moment.
 
-**Built in slice 2.3** (`client/core/src/live_backend.rs`): the backoff and `Control.Reconnect` as above; HTTP 429 waits `Retry-After` plus up to a second; Retry (the launch screen's) skips the wait; `Control.UpdateRequired` stops it until Retry. Commands sent while not connected wait in an outbox; commands unanswered when a connection drops are sent again with the same idempotency key. The round trip is `Hello` → `Welcome`, then a ping with every heartbeat. The connection runs on its own thread (a current-thread Tokio runtime) behind the sans-IO `Backend` trait. Until the server has a command, the desktop's `HybridBackend` lets the on-device mock answer it while the real connection is up, so nothing the mock showed goes missing (owner decision 2026-12-04); a build with no server configured keeps the mock alone (Developer → Network). Network-change events are not wired yet.
+**Built in slice 2.3** (`client/core/src/live_backend.rs`): the backoff and `Control.Reconnect` as above; HTTP 429 waits `Retry-After` plus up to a second; Retry (the launch screen's) skips the wait; `Control.UpdateRequired` stops it until Retry. Commands sent while not connected wait in an outbox; commands unanswered when a connection drops are sent again with the same idempotency key. The round trip is `Hello` → `Welcome`, then a ping with every heartbeat. The connection runs on its own thread (a current-thread Tokio runtime) behind the sans-IO `Backend` trait. Until the server has a command, the desktop's `HybridBackend` lets the on-device mock answer it while the real connection is up, so nothing the mock showed goes missing (owner decision 2026-12-04); a build with no server configured keeps the mock alone (Developer → Network). This is v1's arrangement: desktop v2 is built live first, with the mock as a test fixture only, and C18 deletes `HybridBackend` (ADR 039). Network-change events are not wired yet.
 
 ### 9.4 Read state and unread (ADR 036)
 
@@ -1672,7 +1675,7 @@ client/ui-kit, client/ui-gallery, features/*, apps/kizuna-desktop   ── v2 (A
 | TLS | rustls with the Mozilla root set compiled in (`webpki-roots`, `client/core/src/gateway.rs`). The OS trust store via `rustls-platform-verifier` is not used yet (no task) |
 | Assets | fonts (Inter, JetBrains Mono: SIL OFL 1.1) and icons (Lucide: ISC) embedded at compile time; Fluent translations will be too (none exist yet) |
 | Secrets | OS keychain through `keyring` (Keychain / Credential Manager / Secret Service) |
-| Updates | self-update: download the new binary, verify its **ed25519 signature**, atomically swap, relaunch. Release channels: stable / beta. Until the updater exists, the minimum-version handshake in `Hello` tells old clients to update (ADR 035) |
+| Updates | Two release channels, **dev** and **prod** ([RELEASING.md](RELEASING.md), `.github/workflows/release.yml`): dev pre-releases `X.Y.Z-dev.N` ("Kizuna Dev") from pushes to `main`, prod releases `X.Y.Z` ("Kizuna") from `vX.Y.Z` tags, both on GitHub Releases with SHA256SUMS, signed ad hoc only (no Developer ID or code-signing certificate yet), and installable side by side. Desktop dev releases pause from the v1 archive (P5) until v2 is usable every day (S13, ADR 039). **Planned** (no slice yet): self-update that downloads the new binary, verifies its **ed25519 signature**, swaps it atomically and relaunches. Until then the minimum-version handshake in `Hello` tells old clients to update (ADR 035) |
 | Targets | macOS (universal aarch64 + x86_64), Windows (x86_64, aarch64), Linux (x86_64, aarch64) |
 | Size / memory targets | < 40 MB on disk, < 250 MB RAM with 5 workspaces open |
 
