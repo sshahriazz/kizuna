@@ -789,31 +789,31 @@
    "value": {
     "light": "#1c150c66",
     "dark": "#00000099",
-    "high-contrast-light": "#1c150c66",
+    "high-contrast-light": "#1c150c99",
     "high-contrast-dark": "#000000cc"
    },
    "oklch": {
     "light": "oklch(0.200 0.020 72 / 0.40)",
     "dark": "#00000099",
-    "high-contrast-light": "oklch(0.200 0.020 72 / 0.40)",
+    "high-contrast-light": "oklch(0.200 0.020 72 / 0.60)",
     "high-contrast-dark": "#000000cc"
    }
   },
   {
    "name": "rim-light",
    "group": "effect",
-   "usage": "Top-edge highlight on raised surfaces in dark themes.",
+   "usage": "Top-edge highlight on raised surfaces in the dark theme (none in high contrast, §4.1).",
    "value": {
     "light": "#ffffff00",
     "dark": "#ffffff0f",
     "high-contrast-light": "#ffffff00",
-    "high-contrast-dark": "#ffffff1a"
+    "high-contrast-dark": "#ffffff00"
    },
    "oklch": {
     "light": "#ffffff00",
     "dark": "#ffffff0f",
     "high-contrast-light": "#ffffff00",
-    "high-contrast-dark": "#ffffff1a"
+    "high-contrast-dark": "#ffffff00"
    }
   },
   {
@@ -1176,7 +1176,7 @@
   {
    "name": "focus-ring",
    "group": "accent",
-   "usage": "2 px keyboard focus ring with a 2 px offset (3:1).",
+   "usage": "2 px keyboard focus ring, drawn inside the control over a 2 px bg-app halo (ring-focus, §4.1) (3:1).",
    "value": {
     "light": "#007c79",
     "dark": "#48c7c3",

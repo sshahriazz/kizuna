@@ -100,8 +100,8 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 | `bg-app` | `#fefaf7` | `#191512` | `#ffffff` | `#090705` | Main pane and message list (surface 0). |
 | `bg-raised` | `#fffdfa` | `#211d18` | `#ffffff` | `#14110e` | Cards, attachments, the composer (surface 1); with border-subtle and a soft shadow. |
 | `bg-overlay` | `#fffffe` | `#28241e` | `#ffffff` | `#181512` | Menus, popovers, dialogs, toasts (surface 2). |
-| `scrim` | `#1c150c66` | `#00000099` | `#1c150c66` | `#000000cc` | Backdrop behind modals. |
-| `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff1a` | Top-edge highlight on raised surfaces in dark themes. |
+| `scrim` | `#1c150c66` | `#00000099` | `#1c150c99` | `#000000cc` | Backdrop behind modals. |
+| `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff00` | Top-edge highlight on raised surfaces in the dark theme (none in high contrast, §4.1). |
 | `shadow-ink` | `#5c3c18` | `#000000` | `#5c3c18` | `#000000` | Colour of every drop shadow, only ever at a level's opacity (§4.1): warm brown in light, black in dark. |
 | `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` | The highlight that sweeps over skeleton blocks (bg-control). |
 | `bg-hover` | `#372b1d0e` | `#f9f4ee0f` | `#372b1d1a` | `#f9f4ee1f` | State layer: hovered rows, messages, items and ghost buttons. |
@@ -123,7 +123,7 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 | `accent-border` | `#84d7d4` | `#004f4d` | `#16716f` | `#51b0ad` | Edge of accent-subtle fills (your reaction chip). |
 | `accent-text` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` | Links and accent labels. |
 | `text-on-accent` | `#ffffff` | `#12100e` | `#ffffff` | `#000000` | Text and icons on accent-solid. |
-| `focus-ring` | `#007c79` | `#48c7c3` | `#005351` | `#81ede8` | 2 px keyboard focus ring with a 2 px offset (3:1). |
+| `focus-ring` | `#007c79` | `#48c7c3` | `#005351` | `#81ede8` | 2 px keyboard focus ring, drawn inside the control over a 2 px bg-app halo (ring-focus, §4.1) (3:1). |
 | `mention-bg` | `#eaf9f8` | `#002322` | `#eaf9f8` | `#02201f` | Row of a message that mentions you, with an accent-solid bar on its left edge. |
 | `mention-pill-bg` | `#cff0ee` | `#003432` | `#cff0ee` | `#004140` | The inline @name or @here pill. |
 | `mention-pill-text` | `#003634` | `#d1f8f5` | `#002b2a` | `#ffffff` | Text of the @name pill. |
@@ -233,7 +233,7 @@ Sizes and line heights are in px at 100 % (one px = one GPUI logical pixel). The
 | `body-compact` | Figtree | 14 / 20 | 400 | 0 | proportional | Message text in compact density (§6) |
 
 - **Density.** §6 (Density, D3) owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
-- **Tracking is 0 everywhere,** because GPUI 0.3.15's `TextStyle` has no letter-spacing. The identity page tightened `title` by −0.01em (−0.2 px at 20 px); GPUI can't draw that, and the difference is too small to fake. If GPUI gains letter-spacing, `title` and `display` take −0.01em.
+- **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). The identity page tightened `title` by −0.01em (−0.2 px at 20 px); GPUI can't draw that, and the difference is too small to fake. If GPUI gains letter-spacing, `title` and `display` take −0.01em.
 - **Italic** is a style of a role, not a role: `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
 - **Hierarchy** comes from weight and colour first, size second. The message list uses only `body`, `body-strong`, `small`, `caption`, `micro` and `code`. Text colours (`text-primary`, `text-secondary`, `text-muted`, `accent-text`) belong to §2.
 - **Minimum size.** `micro` (11 px) is for badges, key caps and the gutter time only. Text people read is never below `caption` (12.5 px), and paragraphs are never below `small` (13.5 px).
