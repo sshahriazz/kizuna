@@ -1,0 +1,201 @@
+<div class="topbar"><div class="wrap">
+  <a class="brand" href="index.html">Kizuna v2 · identity</a>
+  <nav aria-label="Sections">
+    <a href="#screen">Screen</a><a href="#principles">Principles</a><a href="#colour">Colour</a><a href="#hc">High contrast</a>
+    <a href="#type">Type</a><a href="#shape">Shape</a><a href="#motion">Motion</a><a href="#icons">Icons</a><a href="#emoji">Emoji</a><a href="#contrast">Contrast</a>
+  </nav>
+  <span class="others"><a href="washi.html">Washi</a><a href="sumi.html">Sumi</a><b>Matsuri</b></span>
+</div></div>
+
+<div class="wrap">
+<header class="hero">
+  <div>
+    <h1>Matsuri<span class="kanji">祭り</span></h1>
+    <p class="meaning">A festival: lanterns, colour, people together. Kizuna as the place your communities gather, where every person has a colour and a reaction feels like a cheer.</p>
+    <ul class="words" aria-label="Personality"><li>Bright</li><li>Bouncy</li><li>Bold</li><li>Together</li></ul>
+  </div>
+  <div class="card">
+    <table class="tbl">
+      <tr><td class="muted">Accent</td><td><b>Fuchsia</b>, hue 352</td></tr>
+      <tr><td class="muted">Neutrals</td><td>Plum-tinted (hue 312, chroma up to 0.03)</td></tr>
+      <tr><td class="muted">Type</td><td>Plus Jakarta Sans, Bricolage Grotesque for titles, Space Mono</td></tr>
+      <tr><td class="muted">Shape</td><td>Chunky: 2 px outlines, 10–22 px radii, rounded-square avatars</td></tr>
+      <tr><td class="muted">Density</td><td>Medium: 14.5 px body, 34 px rows, 40 px avatars</td></tr>
+      <tr><td class="muted">Depth</td><td>Stickers: hard offset shadows with no blur</td></tr>
+      <tr><td class="muted">Motion</td><td>Springy: overshoot on delight only; 80–330 ms</td></tr>
+      <tr><td class="muted">Icons · emoji</td><td>Phosphor duotone · Fluent Emoji 3D</td></tr>
+    </table>
+  </div>
+</header>
+
+<section id="screen">
+  <h2>The channel, light and dark</h2>
+  <p class="lead">The same channel as a gathering: names wear their person's colour, avatars and workspaces are pastel stickers, reactions are chunky buttons you want to press, code sits on a dark card in both themes. Hover the rows and messages.</p>
+  <div class="cols">
+    <div><p class="frame-label">Light</p>{{chat:light}}</div>
+    <div><p class="frame-label">Dark <span class="muted">a night festival: deep plum</span></p>{{chat:dark}}</div>
+  </div>
+</section>
+
+<section id="principles">
+  <h2>Personality and principles</h2>
+  <p class="lead"><b>Bright, bouncy, bold, together.</b> Matsuri is for communities first: lots of people, lots of reactions, lots of joy. It is loud where people are (names, avatars, reactions) and calm where you read.</p>
+  <ol class="principles">
+    <li><b>Celebrate people.</b><span>Everyone gets one of six colours. Names, avatars and the typing dots carry it, so a busy channel reads as faces, not text.</span></li>
+    <li><b>Chunky and pressable.</b><span>2 px outlines, big radii and hard offset shadows make controls look like stickers; pressing one flattens its shadow.</span></li>
+    <li><b>Bounce with meaning.</b><span>Springs overshoot only for delight: sending, reacting, a toast. Navigation (panels, switching channels, scrolling) never bounces.</span></li>
+    <li><b>Loud accent, small doses.</b><span>Fuchsia is you and your actions. The canvas stays a soft plum-white, so the colour has somewhere to land.</span></li>
+    <li><b>Play stops at the message.</b><span>Text is always calm and readable at 14.5 px with generous line height; decoration lives around it, never inside it.</span></li>
+  </ol>
+</section>
+
+<section id="colour">
+  <h2>Colour</h2>
+  <p class="lead">Neutrals carry a little plum (hue 312) so the greys feel festive rather than corporate; the dark theme is a deep night plum. The accent is fuchsia, as far from indigo, blurple and aubergine as a vivid colour can be. People get six pastel hues (avatars, with dark text) and six strong hues (names), all checked against the surfaces they sit on.</p>
+  {{palette}}
+  {{tokens}}
+</section>
+
+<section id="hc">
+  <h2>High contrast</h2>
+  <p class="lead">White or black surfaces, text at 7:1 or more, outlines at 4.5:1. Names keep their person colour at 7:1; the fuchsia deepens to a wine colour (light) or softens to a pale pink (dark).</p>
+  <div class="cols">
+    <div><p class="frame-label">High contrast, light</p>{{crop:hc-light}}</div>
+    <div><p class="frame-label">High contrast, dark</p>{{crop:hc-dark}}</div>
+  </div>
+</section>
+
+<section id="type">
+  <h2>Typography</h2>
+  <p class="lead">A modern, open sans with real personality in its bold weights, and a characterful grotesque for names of places. Weight carries the energy: names are ExtraBold, body stays Regular.</p>
+  <div class="cols3">
+    <div class="card fontcard"><h4>Interface · Plus Jakarta Sans</h4><div class="specimen" style="font-family:var(--font-ui);font-weight:800">Together</div><div class="glyphs">Aa Bb Gg Qq Rr 0123456789 @#&amp;</div><p class="small muted">Tokotype. SIL Open Font License 1.1. Static TTFs in the upstream repository. Has <code>tnum</code> (checked in the font).</p></div>
+    <div class="card fontcard"><h4>Titles · Bricolage Grotesque</h4><div class="specimen" style="font-family:var(--font-display);font-weight:800">Tea Circle</div><div class="glyphs" style="font-family:var(--font-display);font-weight:700">Aa Bb Gg Qq Rr 0123456789</div><p class="small muted">Mathieu Triay. SIL Open Font License 1.1. Variable upstream; use one or two static instances (ExtraBold at a display optical size), cut once if the repository doesn't ship them.</p></div>
+    <div class="card fontcard"><h4>Code · Space Mono</h4><div class="specimen" style="font-family:var(--font-mono);font-size:30px">let gap = 8;</div><div class="glyphs" style="font-family:var(--font-mono)">0O 1lI {} [] =&gt; != 0123456789</div><p class="small muted">Colophon Foundry for Google. SIL Open Font License 1.1. Static (400, 700). Quirky and retro, which suits code shared in a community.</p></div>
+  </div>
+  <h3>Ramp</h3>
+  <div class="ramp">
+    <div class="ramp-row"><div class="spec"><b>Display</b>Bricolage 800 · 34/38 · −4 %</div><div style="font:800 34px/38px var(--font-display);letter-spacing:-0.04em">Welcome to Tea Circle!</div></div>
+    <div class="ramp-row"><div class="spec"><b>Title</b>Bricolage 800 · 23/28 · −2.5 %</div><div style="font:800 23px/28px var(--font-display);letter-spacing:-0.025em">design</div></div>
+    <div class="ramp-row"><div class="spec"><b>Heading</b>Jakarta 800 · 16/22</div><div style="font:800 16px/22px var(--font-ui)">Notifications for this channel</div></div>
+    <div class="ramp-row"><div class="spec"><b>Body</b>Jakarta 400 · 14.5/22.5</div><div style="font:400 14.5px/22.5px var(--font-ui)">Pushed the new rail spacing to the gallery. Groups breathe a lot more now.</div></div>
+    <div class="ramp-row"><div class="spec"><b>Name</b>Jakarta 800 · 14.5/22 · person colour</div><div style="font:800 14.5px/22px var(--font-ui)"><span style="color:var(--person-1)">Aiko Tanaka</span> · <span style="color:var(--person-4)">Priya Nair</span> · <span style="color:var(--person-5)">Lars Eriksen</span></div></div>
+    <div class="ramp-row"><div class="spec"><b>Small</b>Jakarta 500 · 13/20</div><div style="font:500 13px/20px var(--font-ui)">spacing-audit.pdf · Last reply 2 h ago</div></div>
+    <div class="ramp-row"><div class="spec"><b>Caption</b>Jakarta 800 · 12/16 · tnum</div><div style="font:800 12px/16px var(--font-ui);font-variant-numeric:tabular-nums;color:var(--text-muted)">09:14 · 12 members · TODAY</div></div>
+    <div class="ramp-row"><div class="spec"><b>Code</b>Space Mono 400 · 12.5/20</div><div style="font:400 12.5px/20px var(--font-mono)">rail.gap(tokens.space(Space::Group))</div></div>
+  </div>
+  <h3>Numerals</h3>
+  <div class="cols3">
+    <div class="nums"><span>Proportional (body)</span><span>1,111 · 2,048</span><span>Tabular (times, counts)</span><span style="font-variant-numeric:tabular-nums;font-weight:800">11:11 · 20:48</span></div>
+    <p class="small muted">Counts on badges and reactions are ExtraBold tabular figures, so a reaction going from 9 to 10 doesn't wobble.</p>
+  </div>
+</section>
+
+<section id="shape">
+  <h2>Shape, space, density and depth</h2>
+  <p class="lead">Chunky: every interactive thing has a 2 px outline and a big radius, and sits on a hard shadow like a sticker on a page. An 8 px rhythm on a 4 px grid; medium density.</p>
+  <h3>Corner radius</h3>
+  <div class="radii">
+    <figure><div class="shape" style="border-radius:6px;width:56px;height:36px"></div>6 · inline code</figure>
+    <figure><div class="shape" style="border-radius:10px"></div>10 · small buttons, badges 8</figure>
+    <figure><div class="shape" style="border-radius:12px"></div>12 · rows, reactions, chips</figure>
+    <figure><div class="shape" style="border-radius:14px;width:64px;height:64px"></div>14 · avatars (rounded square)</figure>
+    <figure><div class="shape" style="border-radius:16px"></div>16 · cards, messages, workspaces</figure>
+    <figure><div class="shape" style="border-radius:22px;width:110px;height:80px"></div>20–22 · composer, dialogs</figure>
+  </div>
+  <h3>Spacing (4 px grid, 8 px rhythm)</h3>
+  <div class="space">
+    <figure><i style="width:4px;height:4px"></i>4</figure><figure><i style="width:8px;height:8px"></i>8</figure><figure><i style="width:12px;height:12px"></i>12</figure>
+    <figure><i style="width:16px;height:16px"></i>16</figure><figure><i style="width:20px;height:20px"></i>20</figure><figure><i style="width:24px;height:24px"></i>24</figure><figure><i style="width:32px;height:32px"></i>32</figure><figure><i style="width:48px;height:48px"></i>48</figure>
+  </div>
+  <h3>Density</h3>
+  <table class="tbl" style="max-width:760px">
+    <thead><tr><th>Part</th><th>Default</th><th>Compact</th></tr></thead>
+    <tbody>
+      <tr><td>Sidebar row</td><td>34 px, 14.5 px text</td><td>30 px</td></tr>
+      <tr><td>Message</td><td>40 px avatar, 6 px padding, 10 px between people</td><td>32 px avatar, 3 px, 6 px</td></tr>
+      <tr><td>Rail tile</td><td>48 px in a 76 px rail</td><td>40 px in 64 px</td></tr>
+      <tr><td>Header and composer</td><td>62 px; composer 14 px from the edges</td><td>52 px; 10 px</td></tr>
+    </tbody>
+  </table>
+  <h3>Elevation and light</h3>
+  <p class="small muted">Depth is a hard shadow straight down with zero blur: 2 px for chips, 3 px for cards and buttons, 4 px for the composer, 5 px plus one soft 22 px shadow for overlays. Zero-blur shadows are the cheapest GPUI draws, and pressing a button removes its shadow instead of moving it.</p>
+  <div class="elev">
+    <figure style="background:var(--bg-sunken)"><b>Sunken</b>Inputs. No shadow.</figure>
+    <figure style="border-color:var(--border-strong)"><b>Level 0</b>Page, rows.</figure>
+    <figure style="border-color:var(--border-strong);box-shadow:var(--sh-react)"><b>Level 1</b>Reactions, chips: 2 px.</figure>
+    <figure style="border-color:var(--border-strong);box-shadow:var(--sh-card)"><b>Level 2</b>Cards, buttons: 3 px.</figure>
+    <figure style="border-color:var(--border-strong);box-shadow:var(--sh-overlay);background:var(--bg-overlay)"><b>Level 3</b>Menus, toasts: 5 px + soft.</figure>
+  </div>
+</section>
+
+<section id="motion">
+  <h2>Motion</h2>
+  <p class="lead"><b>Springy and celebratory, on cue.</b> Delight gets a spring with a real overshoot: a sent message's plane flies off and a new one pops back, a reaction springs past full size with a burst of dots, a toast bounces up. Everyday things stay fast and flat: hover 80 ms, press 60 ms, panels 240 ms with no bounce. Exits are shorter than entrances. With Reduce motion on, springs and bursts become 100 ms fades.</p>
+  <div class="cols">
+    <table class="tbl">
+      <thead><tr><th>Token</th><th>Value</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td><code>hover</code></td><td>80 ms</td><td>Row, button and chip colour</td></tr>
+        <tr><td><code>press</code></td><td>60 ms</td><td>The hard shadow flattens to 0</td></tr>
+        <tr><td><code>quick</code></td><td>80–160 ms</td><td>Chip colour, count cross-fade, message fade-in</td></tr>
+        <tr><td><code>panel</code></td><td>240 ms (exit 160)</td><td>Panels and sheets; no overshoot</td></tr>
+        <tr><td><code>pop</code></td><td>280–330 ms</td><td>Reactions, the send icon, toasts, the unread pill</td></tr>
+        <tr><td><code>burst</code></td><td>390 ms</td><td>The ring of dots around a new reaction (SVG)</td></tr>
+        <tr><td><code>exit</code></td><td>140 ms</td><td>Toasts and pills fading away</td></tr>
+        <tr><td><code>reduced</code></td><td>100 ms fade (exit 80)</td><td>Replaces every spring and movement</td></tr>
+      </tbody>
+    </table>
+    <table class="tbl">
+      <thead><tr><th>Curve</th><th>Value</th><th>Character</th></tr></thead>
+      <tbody>
+        <tr><td><code>spring-pop</code></td><td>stiffness 420, damping 14 (ζ ≈ 0.34)</td><td>Reactions, send icon: a big, single overshoot</td></tr>
+        <tr><td><code>spring-bounce</code></td><td>stiffness 320, damping 20 (ζ ≈ 0.56)</td><td>Toasts, the unread pill</td></tr>
+        <tr><td><code>spring-firm</code></td><td>stiffness 300, damping 34 (ζ ≈ 0.98)</td><td>Panels and switches: retargetable, no bounce</td></tr>
+        <tr><td><code>ease-out-quick</code></td><td><code>cubic-bezier(.4,0,1,1)</code></td><td>Exits</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Live demos</h3>
+  <p class="small muted">Each loops. The right-hand stage of each pair is the reduce-motion version; with Reduce motion on in your OS the left ones switch too. Boxes never use transforms (GPUI divs have none): they change opacity, colour, size or offset; only SVG (icons, the burst, the typing dots) scales, rotates and moves.</p>
+  <div class="mo-grid">
+    <figure class="mo-card"><div class="mo-stage wide free"><button class="kbtn primary">Send</button><button class="kbtn">Cancel</button><div class="mo-list"><a class="k-row">{{icon:hash}}<span>Hover me</span></a><a class="k-row is-active">{{icon:hash}}<span>Selected</span></a></div></div><figcaption><b>Hover and press</b>Hover colour in 80 ms. Press flattens the 3 px hard shadow to nothing in 60 ms, so the button looks pushed in without moving.</figcaption></figure>
+    <figure class="mo-card">{{demo:send}}<figcaption><b>Message send</b>The plane flies off (160 ms) and a new one springs back (<code>spring-pop</code>). The message fades in (160 ms) with a fuchsia outline and wash that settle in 520 ms.</figcaption></figure>
+    <figure class="mo-card">{{demo:arrive}}<figcaption><b>Message arrive</b>Fades in (160 ms) with a pink wash that settles (500 ms). The typing dots of that person stop first.</figcaption></figure>
+    <figure class="mo-card">{{demo:react}}<figcaption><b>Reaction</b>The chip turns fuchsia (80 ms); the emoji springs from 50 % past 125 % (<code>spring-pop</code>, in a fixed box); a ring of dots bursts out and fades (SVG, 390 ms).</figcaption></figure>
+    <figure class="mo-card">{{demo:panel}}<figcaption><b>Panel open</b>Navigation doesn't bounce: 240 ms with <code>spring-firm</code>, out in 160 ms. Reduced: appears and fades.</figcaption></figure>
+    <figure class="mo-card">{{demo:toast}}<figcaption><b>Toast in and out</b>Springs up from the edge with one overshoot (300 ms), fades out in place (140 ms).</figcaption></figure>
+    <figure class="mo-card">{{demo:pill}}<figcaption><b>Unread pill</b>Bounces down into place (280 ms), fades out when read (140 ms).</figcaption></figure>
+  </div>
+</section>
+
+<section id="icons">
+  <h2>Icons</h2>
+  <p class="lead"><b>Phosphor, duotone</b> (MIT): a regular outline plus a 20 % fill of the same colour, so icons have a little body, like stickers. Drawn on a 256 grid, used at 16–24 px. Duotone still draws as one colour (the fill is the same colour at 20 % alpha), so it works with GPUI's single-colour SVG icons.</p>
+  {{icongrid}}
+  <h3>Micro-animations</h3>
+  <div class="mo-grid">
+    <figure class="mo-card">{{icondemo:bell}}<figcaption><b>Bell</b>A jingle: grows a little and swings five times, dying away (690 ms). Reduced: a tint.</figcaption></figure>
+    <figure class="mo-card">{{icondemo:send}}<figcaption><b>Send</b>Flies off up and right, and a new plane springs in from nothing (480 ms).</figcaption></figure>
+    <figure class="mo-card">{{icondemo:smile}}<figcaption><b>Reaction</b>A happy wiggle: grows to 122 % and rocks side to side (450 ms).</figcaption></figure>
+  </div>
+  <div class="licence">{{notice}}</div>
+</section>
+
+<section id="emoji">
+  <h2>Emoji</h2>
+  <div class="cols">
+    <div>
+      <p><b>Fluent Emoji, 3D</b> (Microsoft, MIT). Soft, glossy, toy-like: the most joyful open set, and its look matches Matsuri's stickers. Full coverage with skin tones. The repository also has flat and high-contrast styles, so high-contrast themes can switch to flat.</p>
+      <p>Emoji feel alive here: reactions spring in, and hovering a big emoji could play a short loop. The 3D set is PNG (256 px), so it is drawn as images; a pop is a size change inside a fixed box. Whether short animated loops are affordable is V0.7(a)'s question (sprite sheets or GIFs only while visible and hovered).</p>
+    </div>
+    <div class="card" style="display:flex;gap:16px;flex-wrap:wrap">{{emoji:thumbs|e-big}}{{emoji:party|e-big}}{{emoji:eyes|e-big}}{{emoji:heart|e-big}}{{emoji:sparkles|e-big}}{{emoji:rocket|e-big}}</div>
+  </div>
+</section>
+
+<section id="contrast">
+  <h2>Contrast</h2>
+  <p class="lead">Every pair this page draws is checked against WCAG 2.2 by <code>python3 docs/design/identity/contrast.py</code>: body text 4.5:1, UI parts 3:1 (7:1 and 4.5:1 in high contrast), including every person colour on the surfaces names appear on.</p>
+  {{contrast}}
+</section>
+</div>

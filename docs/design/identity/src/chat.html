@@ -1,0 +1,115 @@
+<div class="k-app" role="group" aria-label="Sample chat screen">
+  <div class="k-rail" role="group" aria-label="Workspaces">
+    <div class="k-rail-item" title="Direct messages"><span class="k-tile plain" style="border-style:solid">{{icon:dm}}</span><span class="k-badge">2</span></div>
+    <div class="k-rail-sep"></div>
+    <div class="k-rail-item is-active" title="Kizuna Core (team)"><i class="k-pill"></i><span class="k-tile" style="--tile-bg:var(--accent-solid);--tile-fg:var(--text-on-accent)">KC</span></div>
+    <div class="k-rail-item has-unread" title="Tea Circle (community), unread"><i class="k-pill"></i><span class="k-tile" style="--tile-bg:var(--avatar-3)">TC</span></div>
+    <div class="k-rail-item" title="Rust Tokyo (community), 3 mentions"><span class="k-tile" style="--tile-bg:var(--avatar-5)">RT</span><span class="k-badge">3</span></div>
+    <div class="k-rail-item" title="Open Studio (team)"><span class="k-tile" style="--tile-bg:var(--avatar-6)">OS</span></div>
+    <div class="k-rail-item" title="Create a workspace"><span class="k-tile plain">{{icon:plus}}</span></div>
+    <div class="k-rail-item" title="Discover communities"><span class="k-tile plain">{{icon:compass}}</span></div>
+  </div>
+
+  <div class="k-side" role="group" aria-label="Channels">
+    <div class="k-side-head"><span class="k-ws-name">Kizuna Core</span>{{icon:chevron}}</div>
+    <div class="k-side-list">
+      <a class="k-row">{{icon:inbox}}<span>Inbox</span><span class="k-end"><span class="k-count">4</span></span></a>
+      <a class="k-row">{{icon:threads}}<span>Threads</span></a>
+      <div class="k-cat">{{icon:chevron}}<span>Product</span></div>
+      <a class="k-row is-active">{{icon:hash}}<span>design</span></a>
+      <a class="k-row is-unread">{{icon:hash}}<span>general</span></a>
+      <a class="k-row is-unread">{{icon:lock}}<span>launch-plan</span><span class="k-end"><span class="k-badge">2</span></span></a>
+      <a class="k-row is-muted">{{icon:hash}}<span>random</span><span class="k-end">{{icon:bell-off}}</span></a>
+      <div class="k-cat">{{icon:chevron}}<span>Engineering</span></div>
+      <a class="k-row">{{icon:hash}}<span>server</span></a>
+      <a class="k-row is-unread">{{icon:hash}}<span>client</span></a>
+      <a class="k-row is-muted">{{icon:hash}}<span>ops-alerts</span><span class="k-end">{{icon:bell-off}}</span></a>
+      <div class="k-cat">{{icon:chevron}}<span>Direct messages</span></div>
+      <a class="k-row is-unread"><span class="k-av sm a1">AT<i class="k-presence online" title="Online"></i></span><span>Aiko Tanaka</span><span class="k-end"><span class="k-badge">1</span></span></a>
+      <a class="k-row"><span class="k-av sm a2">MR<i class="k-presence idle" title="Away"></i></span><span>Mateo Ruiz</span></a>
+      <a class="k-row"><span class="k-av sm a4">PN<i class="k-presence dnd" title="Do not disturb"></i></span><span>Priya Nair</span></a>
+      <a class="k-row is-muted"><span class="k-av sm a5">LE<i class="k-presence offline" title="Offline"></i></span><span>Lars Eriksen</span></a>
+    </div>
+    <div class="k-me"><span class="k-av sm a6">NK<i class="k-presence online" title="Online"></i></span><span><b>Noa Kim</b><span>Reviewing v2</span></span></div>
+  </div>
+
+  <div class="k-main">
+    <div class="k-head">
+      {{icon:hash}}<h3 class="k-title">design</h3><span class="k-topic">Shapes, colour and motion for desktop v2</span>
+      <div class="k-head-actions">
+        <span class="k-stack"><span class="faces"><span class="k-av a1">AT</span><span class="k-av a2">MR</span><span class="k-av a4">PN</span></span>12</span>
+        <button class="k-ibtn" title="Search">{{icon:search}}</button>
+        <button class="k-ibtn" title="Notifications">{{icon:bell}}</button>
+        <button class="k-ibtn" title="Members">{{icon:users}}</button>
+      </div>
+    </div>
+
+    <div class="k-log">
+      <article class="k-msg">
+        <span class="k-av a1">AT</span>
+        <div>
+          <div class="k-meta"><b class="k-name p1">Aiko Tanaka</b><time>Yesterday 17:42</time></div>
+          <p class="k-text">Pushed the new rail spacing to the gallery. Groups breathe a lot more now.</p>
+          <div class="k-reacts">
+            <span class="k-react is-mine">{{emoji:thumbs}}<span>3</span></span>
+            <span class="k-react">{{emoji:party}}<span>2</span></span>
+            <span class="k-react" title="Add reaction">{{icon:smile}}</span>
+          </div>
+        </div>
+      </article>
+      <article class="k-msg is-cont">
+        <time class="k-gutter">17:43</time>
+        <div>
+          <p class="k-text">Screenshots are in the thread.</p>
+          <span class="k-thread">{{icon:threads}}3 replies <span>Last reply 2 h ago</span></span>
+        </div>
+      </article>
+
+      <div class="k-day"><span>Today</span></div>
+      <article class="k-msg is-mention">
+        <span class="k-av a2">MR</span>
+        <div>
+          <div class="k-meta"><b class="k-name p2">Mateo Ruiz</b><time>09:14</time></div>
+          <div class="k-quote">{{icon:reply}}<b>Aiko Tanaka</b><span>Pushed the new rail spacing to the gallery…</span></div>
+          <p class="k-text">Looks great. <span class="k-mention">@Noa</span> can we try 8 px between groups before Friday?</p>
+        </div>
+      </article>
+      <article class="k-msg">
+        <span class="k-av a4">PN</span>
+        <div>
+          <div class="k-meta"><b class="k-name p4">Priya Nair</b><time>09:20</time></div>
+          <p class="k-text">Here’s the audit with before and after.</p>
+          <div class="k-file"><span class="k-fi">{{icon:file}}</span><span class="k-fn"><b>spacing-audit.pdf</b><span>PDF · 2.4 MB</span></span><button class="k-ibtn" title="Download">{{icon:download}}</button></div>
+        </div>
+      </article>
+      <article class="k-msg">
+        <span class="k-av a5">LE</span>
+        <div>
+          <div class="k-meta"><b class="k-name p5">Lars Eriksen</b><time>09:26</time></div>
+          <pre class="k-code"><span class="kw">let</span> gap = space(Group); <span class="cm">// 8 px</span>
+rail.gap(gap).child(<span class="st">"spaces"</span>)</pre>
+        </div>
+      </article>
+      <article class="k-msg">
+        <span class="k-av a6">NK</span>
+        <div>
+          <div class="k-meta"><b class="k-name p6">Noa Kim</b><time>09:31</time><span class="k-check" title="Sent">{{icon:check}}</span></div>
+          <p class="k-text">On it, 8 px it is. {{emoji:eyes}}</p>
+        </div>
+      </article>
+    </div>
+
+    <div class="k-typing"><span class="k-dots" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Aiko</b> and <b>Mateo</b> are typing…</span></div>
+    <div class="k-composer">
+      <div class="k-field">Message #design</div>
+      <div class="k-bar">
+        <button class="k-ibtn" title="Add">{{icon:plus}}</button>
+        <span class="sep"></span>
+        <button class="k-ibtn" title="Mention">{{icon:at}}</button>
+        <button class="k-ibtn" title="Emoji">{{icon:smile}}</button>
+        <button class="k-ibtn" title="Attach">{{icon:paperclip}}</button>
+        <button class="k-send" title="Send">{{icon:send}}</button>
+      </div>
+    </div>
+  </div>
+</div>

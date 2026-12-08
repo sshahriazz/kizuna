@@ -1,0 +1,162 @@
+/* Washi: warm and friendly. Soft paper layers, round shapes, comfortable density,
+   motion that eases in and settles. Colours come from washi.json.
+   The variables are declared again on every theme scope so that the colour
+   variables they refer to resolve inside that scope (a dark frame on a light page). */
+.d-washi, .d-washi .t-light, .d-washi .t-dark, .d-washi .t-hcl, .d-washi .t-hcd {
+  --font-ui: "Figtree", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+  --font-emoji: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  --hero-weight: 600; --hero-tracking: -0.025em; --h2-weight: 600; --h2-tracking: -0.01em;
+
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px;
+  --r-chip: 999px; --r-react: 999px; --r-toast: 999px; --badge-r: 999px;
+  --bw: 1px; --btn-h: 38px; --btn-r: 12px; --frame-r: 22px;
+  --composer-r: 18px; --composer-m: 16px; --composer-bw: 1px;
+
+  --sh-card: 0 1px 2px rgb(var(--shadow) / calc(var(--shadow-a) * 0.9)), 0 6px 14px -6px rgb(var(--shadow) / calc(var(--shadow-a) * 1.1));
+  --sh-raised: 0 2px 4px rgb(var(--shadow) / calc(var(--shadow-a) * 0.8)), 0 10px 18px -8px rgb(var(--shadow) / calc(var(--shadow-a) * 1.4));
+  --sh-overlay: 0 4px 8px rgb(var(--shadow) / calc(var(--shadow-a) * 0.6)), 0 16px 24px -10px rgb(var(--shadow) / calc(var(--shadow-a) * 1.6));
+  --sh-button: 0 1px 2px rgb(var(--shadow) / calc(var(--shadow-a) * 1.1));
+  --sh-pressed: 0 0 0 rgb(var(--shadow) / 0);
+  --sh-composer: 0 2px 4px rgb(var(--shadow) / calc(var(--shadow-a) * 0.6)), 0 8px 16px -8px rgb(var(--shadow) / calc(var(--shadow-a) * 1.2));
+
+  --t-hover: 120ms; --t-press: 70ms; --ease-hover: cubic-bezier(0.25, 0.8, 0.3, 1);
+
+  --rail-w: 72px; --rail-gap: 10px; --rail-tile: 44px; --rail-tile-r: 50%; --rail-active: var(--accent-solid);
+  --side-w: 250px; --side-pad: 10px; --head-h: 58px; --fs-ws: 19px; --ws-weight: 600;
+  --row-h: 34px; --row-r: 11px; --row-pad: 10px; --row-gap: 1px; --row-icon-gap: 10px; --fs-side: 14.5px;
+  --fs-body: 15px; --lh-body: 1.5; --fs-small: 13.5px; --fs-meta: 12.5px;
+  --fs-title: 20px; --title-weight: 600; --title-tracking: -0.01em; --fs-code: 13px;
+  --cat-gap: 16px; --cat-font: 600 12.5px/1 var(--font-ui);
+  --av: 38px; --av-r: 50%; --av-sm: 24px; --av-sm-r: 50%; --ibtn: 34px;
+  --day-gap: 14px; --day-font: 600 12.5px/1.6 var(--font-ui); --day-pad: 2px 12px; --day-border: 1px; --day-bg: var(--bg-raised);
+  --msg-gap: 14px; --msg-pad-x: 22px; --msg-pad-y: 6px; --group-gap: 8px; --cont-pad: 0px;
+  --mention-bar: 3px; --mention-bar-r: 0 3px 3px 0; --react-h: 28px;
+}
+.d-washi .k-msg { margin: 0 8px; border-radius: 14px; padding-left: 14px; padding-right: 14px; }
+.d-washi .k-day { margin-left: 22px; margin-right: 22px; }
+.d-washi .k-tile { font-family: var(--font-ui); font-weight: 700; }
+.d-washi .k-file .k-fi { border-radius: 12px; }
+.d-washi .k-head > .ic { color: var(--accent-text); }
+.d-washi .k-title { font-style: normal; }
+.d-washi .k-composer { box-shadow: var(--sh-composer); }
+
+/* typing dots: a soft opacity wave, no movement */
+.d-washi .k-dots i { animation: wa-dot 1.4s ease-in-out infinite; opacity: 0.35; }
+.d-washi .k-dots i:nth-child(2) { animation-delay: 0.18s; }
+.d-washi .k-dots i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes wa-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .d-washi .k-dots i { animation: none; opacity: 0.7; } }
+
+/* ---- message send (4 s loop): room is made at once, the message fades in tinted, then the tint settles */
+.d-washi .demo-send .mo-draft { animation: wa-draft 4s infinite; }
+.d-washi .demo-send .mine { animation: wa-sent 4s infinite; }
+.d-washi .demo-send .mo-sendbtn { animation: wa-sendbtn 4s infinite; }
+@keyframes wa-draft { 0%, 40% { opacity: 1; } 42%, 96% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes wa-sendbtn { 0%, 39% { background: var(--accent-solid); } 40%, 43% { background: var(--accent-solid-hover); } 46%, 100% { background: var(--accent-solid); } }
+@keyframes wa-sent {
+  0%, 41.9% { max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; }
+  42% { max-height: 60px; padding-top: 6px; padding-bottom: 6px; border-width: 1px; opacity: 0; background: var(--accent-subtle); border-color: var(--accent-border); animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1); }
+  47% { opacity: 1; background: var(--accent-subtle); border-color: var(--accent-border); animation-timing-function: ease-in-out; }
+  62%, 92% { opacity: 1; background: var(--bg-raised); border-color: var(--border-subtle); max-height: 60px; }
+  96%, 100% { opacity: 0; max-height: 60px; }
+}
+/* ---- message arrive (4 s loop) */
+.d-washi .demo-arrive .new { animation: wa-arrive 4s infinite; }
+@keyframes wa-arrive {
+  0%, 29.9% { max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; }
+  30% { max-height: 60px; padding-top: 6px; padding-bottom: 6px; border-width: 1px; opacity: 0; background: var(--accent-subtle); animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1); }
+  35.5% { opacity: 1; background: var(--accent-subtle); animation-timing-function: ease-in-out; }
+  55%, 92% { opacity: 1; background: var(--bg-raised); max-height: 60px; }
+  96%, 100% { opacity: 0; max-height: 60px; }
+}
+/* ---- reaction (3 s loop): colour change, the emoji grows with a small overshoot, the count cross-fades */
+.d-washi .mo-burst { display: none; }
+.d-washi .demo-react .mo-react { animation: wa-chip 3s infinite; }
+.d-washi .demo-react .mo-ebox > * { animation: wa-pop 3s infinite; }
+.d-washi .demo-react .c1 { animation: wa-c1 3s infinite; }
+.d-washi .demo-react .c2 { animation: wa-c2 3s infinite; }
+@keyframes wa-chip {
+  0%, 20% { background: var(--bg-raised); border-color: var(--border-subtle); color: var(--text-secondary); }
+  24%, 88% { background: var(--accent-subtle); border-color: var(--accent-border); color: var(--accent-text); }
+  92%, 100% { background: var(--bg-raised); border-color: var(--border-subtle); color: var(--text-secondary); }
+}
+@keyframes wa-pop {
+  0%, 20% { width: 22px; height: 22px; font-size: 19px; }
+  21% { width: 14px; height: 14px; font-size: 12px; animation-timing-function: cubic-bezier(0.3, 1.6, 0.6, 1); }
+  28.3%, 100% { width: 22px; height: 22px; font-size: 19px; }
+}
+@keyframes wa-c1 { 0%, 20% { opacity: 1; } 24%, 90% { opacity: 0; } 94%, 100% { opacity: 1; } }
+@keyframes wa-c2 { 0%, 20% { opacity: 0; } 24%, 90% { opacity: 1; } 94%, 100% { opacity: 0; } }
+/* ---- panel open (4 s loop): width with a soft ease (no overshoot), contents fade in after; exit is shorter */
+.d-washi .demo-panel .mo-panel { animation: wa-panel 4s infinite; }
+.d-washi .demo-panel .mo-panel > * { animation: wa-panel-in 4s infinite; }
+@keyframes wa-panel {
+  0%, 15% { width: 0; animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1); }
+  21.5%, 70% { width: 120px; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  74.5%, 100% { width: 0; }
+}
+@keyframes wa-panel-in { 0%, 16.5% { opacity: 0; } 21.5%, 68% { opacity: 1; } 70%, 100% { opacity: 0; } }
+/* ---- toast (4 s loop): rises 12 px and fades in (220 ms); fades out (140 ms) where it is */
+.d-washi .demo-toast .mo-toast { animation: wa-toast 4s infinite; }
+@keyframes wa-toast {
+  0%, 15% { bottom: 0; opacity: 0; animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1); }
+  20.5%, 70% { bottom: 12px; opacity: 1; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  73.5%, 100% { bottom: 12px; opacity: 0; }
+}
+/* ---- unread pill (4 s loop): drops 8 px into place and fades in; fades out */
+.d-washi .demo-pill .mo-pill { animation: wa-pill 4s infinite; }
+@keyframes wa-pill {
+  0%, 15% { top: 0; opacity: 0; animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1); }
+  20.5%, 70% { top: 8px; opacity: 1; animation-timing-function: cubic-bezier(0.4, 0, 1, 1); }
+  73.5%, 100% { top: 8px; opacity: 0; }
+}
+/* ---- icons: SVG transforms only */
+.d-washi .ib-bell { transform-origin: 50% 12%; animation: wa-bell 3s infinite; }
+@keyframes wa-bell {
+  0%, 20% { transform: rotate(0); }
+  25% { transform: rotate(14deg); } 30% { transform: rotate(-10deg); } 35% { transform: rotate(6deg); }
+  40% { transform: rotate(-3deg); } 44%, 100% { transform: rotate(0); }
+}
+.d-washi .ib-send { animation: wa-send-icon 3s infinite; }
+@keyframes wa-send-icon {
+  0%, 20% { transform: translate(0, 0); opacity: 1; }
+  27% { transform: translate(4px, -4px); opacity: 0.85; animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1); }
+  37%, 100% { transform: translate(0, 0); opacity: 1; }
+}
+.d-washi .ib-smile { animation: wa-smile 3s infinite; }
+@keyframes wa-smile {
+  0%, 20% { transform: scale(1); }
+  27% { transform: scale(1.18); animation-timing-function: cubic-bezier(0.25, 0.8, 0.3, 1); }
+  36%, 100% { transform: scale(1); }
+}
+
+/* @reduced */
+.d-washi .demo-send.mo-reduced .mine { animation-name: wa-sent-r; }
+.d-washi .demo-arrive.mo-reduced .new { animation-name: wa-arrive-r; }
+.d-washi .demo-react.mo-reduced .mo-ebox > * { animation: none; }
+.d-washi .demo-panel.mo-reduced .mo-panel { animation-name: wa-panel-r; }
+.d-washi .demo-panel.mo-reduced .mo-panel > * { animation-name: wa-panel-in-r; }
+.d-washi .demo-toast.mo-reduced .mo-toast { animation-name: wa-fade-r; bottom: 12px; }
+.d-washi .demo-pill.mo-reduced .mo-pill { animation-name: wa-fade-r; top: 8px; }
+.d-washi .idemo-bell.mo-reduced .ib-bell { animation-name: wa-tint-r; }
+.d-washi .idemo-send.mo-reduced .ib-send { animation-name: wa-tint-r; }
+.d-washi .idemo-smile.mo-reduced .ib-smile { animation-name: wa-tint-r; }
+/* @end */
+@keyframes wa-sent-r {
+  0%, 41.9% { max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; }
+  42% { max-height: 60px; padding-top: 6px; padding-bottom: 6px; border-width: 1px; opacity: 0; }
+  44.5%, 92% { opacity: 1; max-height: 60px; }
+  96%, 100% { opacity: 0; max-height: 60px; }
+}
+@keyframes wa-arrive-r {
+  0%, 29.9% { max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; }
+  30% { max-height: 60px; padding-top: 6px; padding-bottom: 6px; border-width: 1px; opacity: 0; }
+  32.5%, 92% { opacity: 1; max-height: 60px; }
+  96%, 100% { opacity: 0; max-height: 60px; }
+}
+@keyframes wa-panel-r { 0%, 14.9% { width: 0; } 15%, 72.4% { width: 120px; } 72.5%, 100% { width: 0; } }
+@keyframes wa-panel-in-r { 0%, 15% { opacity: 0; } 17.5%, 70% { opacity: 1; } 72.5%, 100% { opacity: 0; } }
+@keyframes wa-fade-r { 0%, 15% { opacity: 0; } 17.5%, 70% { opacity: 1; } 72%, 100% { opacity: 0; } }
+@keyframes wa-tint-r { 0%, 20% { color: var(--text-primary); } 24%, 40% { color: var(--accent-text); } 44%, 100% { color: var(--text-primary); } }

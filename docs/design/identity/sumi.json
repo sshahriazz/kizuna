@@ -1,0 +1,210 @@
+{
+  "id": "sumi",
+  "name": "Sumi",
+  "note": "Precise and technical: graphite neutrals with almost no tint, a signal-orange accent that carries ink-black text. Values are OKLCH [L, C, h]; contrast.py fits chroma to sRGB.",
+  "ladders": {
+    "light": {
+      "L": [0.995, 0.978, 0.958, 0.938, 0.915, 0.885, 0.835, 0.740, 0.620, 0.580, 0.500, 0.200],
+      "C": [0.10, 0.18, 0.28, 0.38, 0.48, 0.58, 0.70, 0.85, 1.00, 1.00, 0.85, 0.45]
+    },
+    "dark": {
+      "L": [0.150, 0.178, 0.205, 0.232, 0.260, 0.295, 0.345, 0.430, 0.620, 0.680, 0.770, 0.950],
+      "C": [0.20, 0.25, 0.32, 0.40, 0.48, 0.56, 0.66, 0.80, 1.00, 0.95, 0.80, 0.30]
+    }
+  },
+  "scales": {
+    "neutral": {
+      "hue": 240,
+      "chroma": [0.002, 0.003, 0.003, 0.004, 0.004, 0.004, 0.005, 0.005, 0.005, 0.005, 0.005, 0.004]
+    },
+    "accent": {
+      "hue": 47,
+      "chroma": 0.19,
+      "steps": {
+        "light": { "9": [0.640, 0.195], "10": [0.690, 0.185], "11": [0.520, 0.150], "12": [0.320, 0.090] },
+        "dark": { "9": [0.700, 0.185], "10": [0.750, 0.165], "11": [0.780, 0.140], "12": [0.940, 0.045] }
+      }
+    },
+    "success": {
+      "hue": 150,
+      "chroma": 0.14,
+      "steps": {
+        "light": { "9": [0.560, 0.140], "11": [0.470, 0.120] },
+        "dark": { "9": [0.720, 0.160], "11": [0.800, 0.130] }
+      }
+    },
+    "warning": {
+      "hue": 95,
+      "chroma": 0.12,
+      "steps": {
+        "light": { "9": [0.600, 0.120], "11": [0.480, 0.100] },
+        "dark": { "9": [0.860, 0.160], "11": [0.880, 0.130] }
+      }
+    },
+    "danger": {
+      "hue": 20,
+      "chroma": 0.18,
+      "steps": {
+        "light": { "9": [0.530, 0.190], "10": [0.480, 0.175], "11": [0.500, 0.170] },
+        "dark": { "9": [0.560, 0.180], "10": [0.520, 0.170], "11": [0.760, 0.130] }
+      }
+    },
+    "info": {
+      "hue": 235,
+      "chroma": 0.12,
+      "steps": {
+        "light": { "9": [0.560, 0.130], "11": [0.480, 0.120] },
+        "dark": { "9": [0.720, 0.120], "11": [0.800, 0.100] }
+      }
+    }
+  },
+  "people": {
+    "hues": [25, 85, 150, 200, 255, 310],
+    "light": { "avatar": [0.500, 0.060], "text": [0.460, 0.080] },
+    "dark": { "avatar": [0.480, 0.060], "text": [0.800, 0.070] },
+    "hc-light": { "avatar": [0.380, 0.060], "text": [0.360, 0.080] },
+    "hc-dark": { "avatar": [0.380, 0.060], "text": [0.880, 0.060] }
+  },
+  "themes": {
+    "light": {
+      "base": "light",
+      "shadow": [16, 20, 24, 0.1],
+      "tokens": {
+        "bg.app": "neutral.1",
+        "bg.sidebar": "neutral.2",
+        "bg.rail": "neutral.3",
+        "bg.raised": "neutral.1",
+        "bg.sunken": "neutral.2",
+        "bg.overlay": "neutral.1",
+        "bg.selected": "neutral.5",
+        "bg.mention": "accent.2",
+        "text.secondary": [0.380, 0.005, 240],
+        "text.on-accent": "neutral.12",
+        "focus.ring": "accent.11",
+        "badge.bg": "neutral.12",
+        "badge.text": "neutral.1",
+        "unread.dot": "accent.11",
+        "code.bg": "neutral.2",
+        "code.keyword": "accent.11",
+        "code.string": "info.11",
+        "code.comment": [0.500, 0.005, 240]
+      }
+    },
+    "dark": {
+      "base": "dark",
+      "shadow": [0, 0, 0, 0.6],
+      "tokens": {
+        "bg.rail": [0.130, 0.002, 240],
+        "bg.sidebar": "neutral.1",
+        "bg.app": "neutral.2",
+        "bg.raised": "neutral.3",
+        "bg.overlay": "neutral.4",
+        "bg.sunken": "neutral.1",
+        "bg.hover": "neutral.4",
+        "bg.pressed": "neutral.5",
+        "bg.selected": "neutral.6",
+        "bg.mention": "accent.2",
+        "text.secondary": "neutral.11",
+        "text.muted": [0.700, 0.005, 240],
+        "text.on-accent": "neutral.1",
+        "focus.ring": "accent.9",
+        "badge.bg": "neutral.12",
+        "badge.text": "neutral.1",
+        "unread.dot": "accent.9",
+        "code.bg": "neutral.1",
+        "code.string": "info.11",
+        "code.comment": [0.700, 0.005, 240]
+      }
+    },
+    "hc-light": {
+      "extends": "light",
+      "high_contrast": true,
+      "tokens": {
+        "bg.app": "#ffffff",
+        "bg.raised": "#ffffff",
+        "bg.overlay": "#ffffff",
+        "bg.sidebar": "neutral.1",
+        "bg.rail": "neutral.2",
+        "bg.sunken": "neutral.1",
+        "bg.hover": "neutral.3",
+        "bg.pressed": "neutral.4",
+        "bg.selected": "neutral.4",
+        "bg.mention": "accent.2",
+        "border.subtle": [0.550, 0.005, 240],
+        "border.strong": [0.400, 0.005, 240],
+        "border.control": [0.400, 0.005, 240],
+        "text.primary": "#000000",
+        "text.secondary": [0.250, 0.004, 240],
+        "text.muted": [0.330, 0.004, 240],
+        "accent.solid": [0.440, 0.130, 47],
+        "accent.solid.hover": [0.380, 0.115, 47],
+        "accent.text": [0.400, 0.120, 47],
+        "text.on-accent": "#ffffff",
+        "focus.ring": [0.400, 0.120, 47],
+        "mention.bg": "accent.4",
+        "mention.text": [0.300, 0.090, 47],
+        "badge.bg": "#000000",
+        "badge.text": "#ffffff",
+        "unread.dot": "#000000",
+        "success.text": [0.370, 0.090, 150],
+        "warning.text": [0.380, 0.080, 95],
+        "danger.text": [0.400, 0.150, 20],
+        "info.text": [0.380, 0.110, 235],
+        "success.solid": [0.440, 0.110, 150],
+        "warning.solid": [0.460, 0.095, 95],
+        "danger.solid": [0.440, 0.160, 20],
+        "info.solid": [0.440, 0.120, 235],
+        "presence.offline": [0.440, 0.005, 240],
+        "code.keyword": [0.400, 0.120, 47],
+        "code.string": [0.380, 0.110, 235],
+        "code.comment": [0.330, 0.004, 240]
+      }
+    },
+    "hc-dark": {
+      "extends": "dark",
+      "high_contrast": true,
+      "tokens": {
+        "bg.rail": "#000000",
+        "bg.sidebar": "#000000",
+        "bg.app": "#000000",
+        "bg.raised": [0.170, 0.003, 240],
+        "bg.overlay": [0.200, 0.003, 240],
+        "bg.sunken": "#000000",
+        "bg.hover": [0.270, 0.004, 240],
+        "bg.pressed": [0.320, 0.004, 240],
+        "bg.selected": [0.320, 0.004, 240],
+        "bg.mention": [0.220, 0.045, 47],
+        "border.subtle": [0.550, 0.004, 240],
+        "border.strong": [0.720, 0.004, 240],
+        "border.control": [0.740, 0.004, 240],
+        "text.primary": "#ffffff",
+        "text.secondary": [0.930, 0.003, 240],
+        "text.muted": [0.870, 0.004, 240],
+        "accent.solid": [0.800, 0.150, 47],
+        "accent.solid.hover": [0.860, 0.120, 47],
+        "accent.text": [0.840, 0.120, 47],
+        "text.on-accent": "#000000",
+        "focus.ring": [0.840, 0.130, 47],
+        "mention.bg": [0.340, 0.080, 47],
+        "mention.text": "#ffffff",
+        "badge.bg": "#ffffff",
+        "badge.text": "#000000",
+        "unread.dot": "#ffffff",
+        "success.text": [0.870, 0.120, 150],
+        "warning.text": [0.900, 0.130, 95],
+        "danger.text": [0.840, 0.090, 20],
+        "info.text": [0.860, 0.080, 235],
+        "success.solid": [0.800, 0.160, 150],
+        "warning.solid": [0.880, 0.160, 95],
+        "danger.solid": [0.760, 0.130, 20],
+        "info.solid": [0.800, 0.110, 235],
+        "text.on-danger": "#000000",
+        "presence.offline": [0.760, 0.004, 240],
+        "code.bg": "#000000",
+        "code.keyword": [0.840, 0.120, 47],
+        "code.string": [0.860, 0.080, 235],
+        "code.comment": [0.840, 0.004, 240]
+      }
+    }
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "id": "washi",
+  "name": "Washi",
+  "note": "Warm and friendly: warm paper neutrals, a deep tea-green teal accent. Values are OKLCH [L, C, h]; contrast.py fits chroma to sRGB.",
+  "ladders": {
+    "light": {
+      "L": [0.988, 0.972, 0.952, 0.930, 0.906, 0.874, 0.826, 0.750, 0.600, 0.550, 0.480, 0.245],
+      "C": [0.12, 0.20, 0.32, 0.42, 0.52, 0.62, 0.74, 0.88, 1.00, 0.95, 0.90, 0.55]
+    },
+    "dark": {
+      "L": [0.175, 0.200, 0.232, 0.262, 0.292, 0.330, 0.385, 0.470, 0.600, 0.650, 0.800, 0.945],
+      "C": [0.25, 0.30, 0.40, 0.50, 0.60, 0.65, 0.75, 0.85, 1.00, 0.95, 0.80, 0.40]
+    }
+  },
+  "scales": {
+    "neutral": {
+      "hue": 72,
+      "chroma": [0.006, 0.009, 0.011, 0.012, 0.013, 0.014, 0.016, 0.017, 0.018, 0.017, 0.016, 0.013]
+    },
+    "accent": {
+      "hue": 192,
+      "chroma": 0.11,
+      "steps": {
+        "light": { "2": [0.972, 0.016], "3": [0.952, 0.026], "4": [0.930, 0.034], "5": [0.906, 0.042], "9": [0.530, 0.105], "10": [0.480, 0.095], "11": [0.470, 0.090], "12": [0.300, 0.055] },
+        "dark": { "9": [0.760, 0.110], "10": [0.820, 0.100], "11": [0.820, 0.095], "12": [0.950, 0.040] }
+      }
+    },
+    "success": {
+      "hue": 145,
+      "chroma": 0.13,
+      "steps": {
+        "light": { "9": [0.560, 0.130], "11": [0.470, 0.110] },
+        "dark": { "9": [0.700, 0.150], "11": [0.820, 0.120] }
+      }
+    },
+    "warning": {
+      "hue": 70,
+      "chroma": 0.13,
+      "steps": {
+        "light": { "9": [0.640, 0.135], "11": [0.500, 0.100] },
+        "dark": { "9": [0.780, 0.140], "11": [0.840, 0.110] }
+      }
+    },
+    "danger": {
+      "hue": 28,
+      "chroma": 0.16,
+      "steps": {
+        "light": { "9": [0.540, 0.170], "10": [0.490, 0.160], "11": [0.500, 0.150] },
+        "dark": { "9": [0.560, 0.160], "10": [0.520, 0.150], "11": [0.800, 0.100] }
+      }
+    },
+    "info": {
+      "hue": 248,
+      "chroma": 0.12,
+      "steps": {
+        "light": { "9": [0.550, 0.130], "11": [0.480, 0.120] },
+        "dark": { "9": [0.720, 0.120], "11": [0.820, 0.090] }
+      }
+    }
+  },
+  "people": {
+    "hues": [30, 75, 140, 200, 255, 320],
+    "light": { "avatar": [0.520, 0.100], "text": [0.460, 0.110] },
+    "dark": { "avatar": [0.500, 0.090], "text": [0.800, 0.090] },
+    "hc-light": { "avatar": [0.380, 0.090], "text": [0.360, 0.100] },
+    "hc-dark": { "avatar": [0.380, 0.090], "text": [0.880, 0.070] }
+  },
+  "themes": {
+    "light": {
+      "base": "light",
+      "shadow": [92, 60, 24, 0.1],
+      "tokens": {
+        "bg.app": "neutral.1",
+        "bg.sidebar": "neutral.2",
+        "bg.rail": "neutral.3",
+        "bg.raised": [0.997, 0.004, 85],
+        "bg.sunken": "neutral.2",
+        "bg.overlay": [0.997, 0.004, 85],
+        "bg.selected": "accent.4",
+        "text.secondary": [0.380, 0.015, 72],
+        "text.muted": "neutral.11",
+        "code.bg": "neutral.2",
+        "code.keyword": "accent.11",
+        "code.string": "success.11",
+        "code.comment": [0.500, 0.016, 72]
+      }
+    },
+    "dark": {
+      "base": "dark",
+      "shadow": [0, 0, 0, 0.5],
+      "tokens": {
+        "bg.rail": [0.155, 0.008, 72],
+        "bg.sidebar": "neutral.1",
+        "bg.app": "neutral.2",
+        "bg.raised": "neutral.3",
+        "bg.overlay": "neutral.4",
+        "bg.sunken": "neutral.1",
+        "bg.hover": "neutral.4",
+        "bg.pressed": "neutral.5",
+        "bg.selected": "accent.4",
+        "bg.mention": "accent.2",
+        "text.secondary": "neutral.11",
+        "text.muted": [0.710, 0.014, 72],
+        "text.on-accent": "neutral.1",
+        "code.bg": "neutral.1",
+        "code.comment": [0.710, 0.014, 72]
+      }
+    },
+    "hc-light": {
+      "extends": "light",
+      "high_contrast": true,
+      "tokens": {
+        "bg.app": "#ffffff",
+        "bg.raised": "#ffffff",
+        "bg.overlay": "#ffffff",
+        "bg.sidebar": "neutral.1",
+        "bg.rail": "neutral.2",
+        "bg.sunken": "neutral.1",
+        "bg.hover": "neutral.3",
+        "bg.pressed": "neutral.4",
+        "bg.selected": "accent.3",
+        "bg.mention": "accent.2",
+        "border.subtle": [0.550, 0.016, 72],
+        "border.strong": [0.420, 0.016, 72],
+        "border.control": [0.400, 0.016, 72],
+        "text.primary": [0.150, 0.010, 72],
+        "text.secondary": [0.260, 0.012, 72],
+        "text.muted": [0.340, 0.012, 72],
+        "accent.solid": [0.400, 0.080, 192],
+        "accent.solid.hover": [0.340, 0.070, 192],
+        "accent.text": [0.360, 0.075, 192],
+        "focus.ring": [0.400, 0.080, 192],
+        "mention.bg": "accent.4",
+        "mention.text": [0.260, 0.050, 192],
+        "success.text": [0.360, 0.090, 145],
+        "warning.text": [0.380, 0.080, 70],
+        "danger.text": [0.380, 0.130, 28],
+        "info.text": [0.360, 0.110, 248],
+        "success.solid": [0.440, 0.110, 145],
+        "warning.solid": [0.460, 0.100, 70],
+        "danger.solid": [0.440, 0.150, 28],
+        "info.solid": [0.440, 0.130, 248],
+        "presence.offline": [0.440, 0.010, 72],
+        "code.keyword": [0.360, 0.075, 192],
+        "code.string": [0.360, 0.090, 145],
+        "code.comment": [0.340, 0.012, 72]
+      }
+    },
+    "hc-dark": {
+      "extends": "dark",
+      "high_contrast": true,
+      "tokens": {
+        "bg.rail": "#000000",
+        "bg.sidebar": "#000000",
+        "bg.app": [0.130, 0.006, 72],
+        "bg.raised": [0.180, 0.008, 72],
+        "bg.overlay": [0.200, 0.008, 72],
+        "bg.sunken": "#000000",
+        "bg.hover": [0.270, 0.010, 72],
+        "bg.pressed": [0.320, 0.012, 72],
+        "bg.selected": [0.300, 0.050, 192],
+        "bg.mention": [0.220, 0.035, 192],
+        "border.subtle": [0.550, 0.014, 72],
+        "border.strong": [0.700, 0.014, 72],
+        "border.control": [0.740, 0.014, 72],
+        "text.primary": "#ffffff",
+        "text.secondary": [0.930, 0.008, 72],
+        "text.muted": [0.870, 0.010, 72],
+        "accent.solid": [0.860, 0.100, 192],
+        "accent.solid.hover": [0.920, 0.070, 192],
+        "accent.text": [0.880, 0.080, 192],
+        "text.on-accent": "#000000",
+        "focus.ring": [0.880, 0.100, 192],
+        "mention.bg": [0.320, 0.060, 192],
+        "mention.text": "#ffffff",
+        "success.text": [0.880, 0.110, 145],
+        "warning.text": [0.880, 0.110, 70],
+        "danger.text": [0.860, 0.090, 28],
+        "info.text": [0.870, 0.080, 248],
+        "success.solid": [0.800, 0.150, 145],
+        "warning.solid": [0.840, 0.140, 70],
+        "danger.solid": [0.780, 0.120, 28],
+        "info.solid": [0.800, 0.110, 248],
+        "text.on-danger": "#000000",
+        "presence.offline": [0.760, 0.010, 72],
+        "code.bg": "#000000",
+        "code.keyword": [0.880, 0.080, 192],
+        "code.string": [0.880, 0.110, 145],
+        "code.comment": [0.840, 0.010, 72]
+      }
+    }
+  }
+}

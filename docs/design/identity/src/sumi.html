@@ -1,0 +1,197 @@
+<div class="topbar"><div class="wrap">
+  <a class="brand" href="index.html">Kizuna v2 · identity</a>
+  <nav aria-label="Sections">
+    <a href="#screen">Screen</a><a href="#principles">Principles</a><a href="#colour">Colour</a><a href="#hc">High contrast</a>
+    <a href="#type">Type</a><a href="#shape">Shape</a><a href="#motion">Motion</a><a href="#icons">Icons</a><a href="#emoji">Emoji</a><a href="#contrast">Contrast</a>
+  </nav>
+  <span class="others"><a href="washi.html">Washi</a><b>Sumi</b><a href="matsuri.html">Matsuri</a></span>
+</div></div>
+
+<div class="wrap">
+<header class="hero">
+  <div>
+    <h1>Sumi<span class="kanji">墨</span></h1>
+    <p class="meaning">Ink: one black, ground fine, and a red seal where it matters. Kizuna as a precise instrument for people who live on the keyboard.</p>
+    <ul class="words" aria-label="Personality"><li>Precise</li><li>Quiet</li><li>Quick</li><li>Exact</li></ul>
+  </div>
+  <div class="card">
+    <table class="tbl">
+      <tr><td class="muted">Accent</td><td><b>Signal orange</b>, hue 47, with ink-black text</td></tr>
+      <tr><td class="muted">Neutrals</td><td>Graphite, almost untinted (hue 240, chroma ≤ 0.005)</td></tr>
+      <tr><td class="muted">Type</td><td>IBM Plex Sans and IBM Plex Mono</td></tr>
+      <tr><td class="muted">Shape</td><td>Sharp: 2–6 px radii, square avatars</td></tr>
+      <tr><td class="muted">Density</td><td>Compact: 14 px body, 26 px rows</td></tr>
+      <tr><td class="muted">Depth</td><td>Flat: hairlines and tone; only overlays cast a shadow</td></tr>
+      <tr><td class="muted">Motion</td><td>Instant or nearly: 0–120 ms, linear, never overshoots</td></tr>
+      <tr><td class="muted">Icons · emoji</td><td>Bootstrap Icons (16 px grid) · Fluent Emoji flat</td></tr>
+    </table>
+  </div>
+</header>
+
+<section id="screen">
+  <h2>The channel, light and dark</h2>
+  <p class="lead">The same channel, drawn as an instrument: times lead each line in mono, categories are labels, the active workspace is a 2 px orange edge, and the only colour is what needs you. More of the conversation fits on screen than in the other two directions.</p>
+  <div class="cols">
+    <div><p class="frame-label">Light</p>{{chat:light}}</div>
+    <div><p class="frame-label">Dark <span class="muted">graphite, near black</span></p>{{chat:dark}}</div>
+  </div>
+</section>
+
+<section id="principles">
+  <h2>Personality and principles</h2>
+  <p class="lead"><b>Precise, quiet, quick, exact.</b> Sumi treats the app as a tool: dense, aligned, fast, and silent until something needs you. It suits teams that run their work in chat and people who never leave the keyboard.</p>
+  <ol class="principles">
+    <li><b>Information first.</b><span>Density, alignment and tabular numbers. Every pixel shows the conversation or helps you move through it.</span></li>
+    <li><b>Lines, not shadows.</b><span>Structure is drawn with 1 px hairlines and steps of tone. Only things that float (menus, toasts) cast a shadow.</span></li>
+    <li><b>Orange is a signal.</b><span>Signal orange marks the active place, your focus and what needs you, on small areas only. Everything else is graphite.</span></li>
+    <li><b>Instant.</b><span>Hover, press, selection and new messages have no animation. What does move finishes within 120 ms, in a straight line, and never overshoots.</span></li>
+    <li><b>Keyboard native.</b><span>Shortcuts are shown where the action is (⌘K by the workspace name); focus is a crisp 2 px ring, always visible.</span></li>
+  </ol>
+</section>
+
+<section id="colour">
+  <h2>Colour</h2>
+  <p class="lead">Graphite neutrals with almost no hue (chroma at most 0.005), so the screen reads as ink on paper or chalk on slate. The accent is signal orange; it is too bright for white text, so it carries ink-black text (5.0:1 light, 6.9:1 dark), like warning tape and lab equipment. Danger is pushed towards crimson (hue 20) and always comes with an icon, so it never reads as the accent.</p>
+  {{palette}}
+  {{tokens}}
+</section>
+
+<section id="hc">
+  <h2>High contrast</h2>
+  <p class="lead">Pure black and white surfaces, text at 7:1 or more, borders and controls at 4.5:1. In light high contrast the orange darkens to a burnt orange that carries white text; in dark it turns to a pale orange that carries black.</p>
+  <div class="cols">
+    <div><p class="frame-label">High contrast, light</p>{{crop:hc-light}}</div>
+    <div><p class="frame-label">High contrast, dark</p>{{crop:hc-dark}}</div>
+  </div>
+</section>
+
+<section id="type">
+  <h2>Typography</h2>
+  <p class="lead">One engineered family in two voices. Plex Sans for reading, Plex Mono for everything measured: times, counts, labels and code. Plex's default figures are already tabular (every digit is 600 units wide, checked in the font), so numbers line up without a feature switch.</p>
+  <div class="cols3">
+    <div class="card fontcard"><h4>Interface · IBM Plex Sans</h4><div class="specimen" style="font-family:var(--font-ui);font-weight:600">Exact signal</div><div class="glyphs">Aa Bb Gg Qq Rr 0123456789 @#&amp;</div><p class="small muted">Mike Abbink with Bold Monday, for IBM. SIL Open Font License 1.1. Static OTF and TTF files in many weights from the upstream repository.</p></div>
+    <div class="card fontcard"><h4>Meta and code · IBM Plex Mono</h4><div class="specimen" style="font-family:var(--font-mono);font-size:32px">09:14 0x2A</div><div class="glyphs" style="font-family:var(--font-mono)">0O 1lI {} [] =&gt; != 0123456789</div><p class="small muted">SIL Open Font License 1.1. Static. Slashed zero with <code>zero</code>.</p></div>
+    <div class="card fontcard"><h4>Why not a display face</h4><p class="small">Sumi has no second personality for headings. Titles are Plex Sans SemiBold with tighter tracking; hierarchy comes from weight, colour and the mono labels, not from a change of voice.</p></div>
+  </div>
+  <h3>Ramp</h3>
+  <div class="ramp">
+    <div class="ramp-row"><div class="spec"><b>Display</b>Plex Sans 600 · 28/34 · −2 %</div><div style="font:600 28px/34px var(--font-ui);letter-spacing:-0.02em">Welcome to Rust Tokyo</div></div>
+    <div class="ramp-row"><div class="spec"><b>Title</b>Plex Sans 600 · 15/20</div><div style="font:600 15px/20px var(--font-ui)">design</div></div>
+    <div class="ramp-row"><div class="spec"><b>Heading</b>Plex Sans 600 · 14/20</div><div style="font:600 14px/20px var(--font-ui)">Notifications for this channel</div></div>
+    <div class="ramp-row"><div class="spec"><b>Body</b>Plex Sans 400 · 14/20</div><div style="font:400 14px/20px var(--font-ui)">Pushed the new rail spacing to the gallery. Groups breathe a lot more now.</div></div>
+    <div class="ramp-row"><div class="spec"><b>Small</b>Plex Sans 400 · 12.5/18</div><div style="font:400 12.5px/18px var(--font-ui)">spacing-audit.pdf · Last reply 2 h ago</div></div>
+    <div class="ramp-row"><div class="spec"><b>Label</b>Plex Mono 500 · 10.5/14 · caps +8 %</div><div style="font:500 10.5px/14px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)">Engineering · Today · Direct messages</div></div>
+    <div class="ramp-row"><div class="spec"><b>Meta</b>Plex Mono 400 · 11.5/16</div><div style="font:400 11.5px/16px var(--font-mono);color:var(--text-muted)">09:14 · 12 · 2.4 MB</div></div>
+    <div class="ramp-row"><div class="spec"><b>Code</b>Plex Mono 400 · 12.5/19</div><div style="font:400 12.5px/19px var(--font-mono)">rail.gap(tokens.space(Space::Group))</div></div>
+  </div>
+  <h3>Numerals</h3>
+  <div class="cols3">
+    <div class="nums"><span>Plex Sans (default)</span><span>11:11 · 20:48</span><span>Plex Mono, slashed zero</span><span style="font-family:var(--font-mono);font-feature-settings:'zero'">10:08 · 0x00</span></div>
+    <p class="small muted">Times lead each message in mono, so a busy channel reads as a log you can scan down the left edge.</p>
+  </div>
+</section>
+
+<section id="shape">
+  <h2>Shape, space, density and depth</h2>
+  <p class="lead">Sharp but not hostile: 2–6 px radii take the edge off without softening. A strict 4 px grid; compact by default. Flat: depth is a step of tone and a hairline, and only overlays cast one tight shadow.</p>
+  <h3>Corner radius</h3>
+  <div class="radii">
+    <figure><div class="shape" style="border-radius:2px;width:56px;height:36px"></div>2 · badges, chips, code</figure>
+    <figure><div class="shape" style="border-radius:3px"></div>3 · rows, reactions</figure>
+    <figure><div class="shape" style="border-radius:4px"></div>4 · buttons, inputs, cards, avatars</figure>
+    <figure><div class="shape" style="border-radius:6px;width:110px;height:80px"></div>6 · menus, dialogs</figure>
+    <figure><div class="shape" style="border-radius:999px;width:64px;height:24px"></div>round · switches only</figure>
+  </div>
+  <h3>Spacing (4 px grid)</h3>
+  <div class="space">
+    <figure><i style="width:2px;height:2px"></i>2</figure><figure><i style="width:4px;height:4px"></i>4</figure><figure><i style="width:8px;height:8px"></i>8</figure><figure><i style="width:12px;height:12px"></i>12</figure>
+    <figure><i style="width:16px;height:16px"></i>16</figure><figure><i style="width:24px;height:24px"></i>24</figure><figure><i style="width:32px;height:32px"></i>32</figure>
+  </div>
+  <h3>Density</h3>
+  <table class="tbl" style="max-width:760px">
+    <thead><tr><th>Part</th><th>Compact (default)</th><th>Comfortable</th></tr></thead>
+    <tbody>
+      <tr><td>Sidebar row</td><td>26 px, 13 px text</td><td>30 px</td></tr>
+      <tr><td>Message</td><td>28 px avatar, 3 px padding, 6 px between people</td><td>32 px avatar, 5 px, 10 px</td></tr>
+      <tr><td>Rail tile</td><td>34 px in a 56 px rail</td><td>38 px in 60 px</td></tr>
+      <tr><td>Header and composer</td><td>44 px; composer 12 px from the edges</td><td>50 px; 16 px</td></tr>
+    </tbody>
+  </table>
+  <h3>Elevation and light</h3>
+  <p class="small muted">No light source and no soft shadows. Levels are tone steps (lighter upwards in dark, white on grey in light) separated by hairlines. Overlays add one 12 px shadow, the cheapest shadow that still separates a menu from the page.</p>
+  <div class="elev">
+    <figure style="background:var(--bg-sunken)"><b>Sunken</b>Inputs, code.</figure>
+    <figure><b>Level 0</b>Page. Hairline edges.</figure>
+    <figure style="background:var(--bg-raised);border-color:var(--border-strong)"><b>Level 1</b>Cards, files: strong hairline.</figure>
+    <figure style="background:var(--bg-overlay);box-shadow:var(--sh-overlay);border-color:var(--border-strong)"><b>Level 2</b>Menus, toasts: one shadow.</figure>
+  </div>
+</section>
+
+<section id="motion">
+  <h2>Motion</h2>
+  <p class="lead"><b>Instant and exact.</b> Frequent actions have no animation at all: hover, press, selection, a new message. What moves (panels, toasts) finishes within 120 ms on a straight curve and never overshoots; exits take 60–80 ms. Colour marks change instead of moving things: a sent message keeps an orange edge for 400 ms. Reduce motion changes little, because almost nothing moves: panels and toasts appear in place.</p>
+  <div class="cols">
+    <table class="tbl">
+      <thead><tr><th>Token</th><th>Value</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td><code>instant</code></td><td>0 ms</td><td>Hover, press, selection, chip state, a message appearing</td></tr>
+        <tr><td><code>tick</code></td><td>80 ms</td><td>Cross-fades (counts), toast and pill entrances</td></tr>
+        <tr><td><code>quick</code></td><td>120 ms</td><td>Panels and sheets opening</td></tr>
+        <tr><td><code>exit</code></td><td>60–80 ms, linear</td><td>Everything leaving</td></tr>
+        <tr><td><code>mark</code></td><td>300–400 ms, colour only</td><td>A commit mark or highlight fading to neutral</td></tr>
+        <tr><td><code>loop</code></td><td>3 steps a second</td><td>Typing indicator; drawn at a capped frame rate</td></tr>
+        <tr><td><code>reduced</code></td><td>60 ms fade</td><td>Replaces the little movement there is</td></tr>
+      </tbody>
+    </table>
+    <table class="tbl">
+      <thead><tr><th>Curve</th><th>Value</th><th>Character</th></tr></thead>
+      <tbody>
+        <tr><td><code>ease-exact</code></td><td><code>cubic-bezier(.2,0,0,1)</code></td><td>Entrances: fast start, firm stop</td></tr>
+        <tr><td><code>linear</code></td><td><code>linear</code></td><td>Exits and colour marks</td></tr>
+        <tr><td><code>spring-critical</code></td><td>stiffness 500, damping 45 (ζ ≈ 1.0)</td><td>Dragged items only; retargetable, never overshoots</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Live demos</h3>
+  <p class="small muted">Each loops. The right-hand stage of each pair is the reduce-motion version; with Reduce motion on in your OS the left ones switch too. Boxes never use transforms (GPUI divs have none): they change opacity, colour, size or offset; only SVG icons scale and rotate.</p>
+  <div class="mo-grid">
+    <figure class="mo-card"><div class="mo-stage wide free"><button class="kbtn primary">Send</button><button class="kbtn">Cancel</button><div class="mo-list"><a class="k-row">{{icon:hash}}<span>Hover me</span></a><a class="k-row is-active">{{icon:hash}}<span>Selected</span></a></div></div><figcaption><b>Hover and press</b>Both instant: the next frame shows the hover or pressed tone. Pressing a primary button shows the deeper orange.</figcaption></figure>
+    <figure class="mo-card">{{demo:send}}<figcaption><b>Message send</b>The draft clears and the message appears in the same frame. A 3 px orange commit mark on its edge fades to the border colour over 400 ms (colour, not movement).</figcaption></figure>
+    <figure class="mo-card">{{demo:arrive}}<figcaption><b>Message arrive</b>Appears at once with an accent-subtle wash that clears in 300 ms. Scrolled up, nothing moves; the unread pill appears instead.</figcaption></figure>
+    <figure class="mo-card">{{demo:react}}<figcaption><b>Reaction</b>No pop. The chip flips state in one frame and the count cross-fades in 80 ms.</figcaption></figure>
+    <figure class="mo-card">{{demo:panel}}<figcaption><b>Panel open</b>The thread pane opens in 120 ms (<code>ease-exact</code>), contents shown with it; closes in 80 ms. Reduced: appears and disappears at once.</figcaption></figure>
+    <figure class="mo-card">{{demo:toast}}<figcaption><b>Toast in and out</b>Fades in with a 4 px rise (80 ms), fades out in place (60 ms).</figcaption></figure>
+    <figure class="mo-card">{{demo:pill}}<figcaption><b>Unread pill</b>Drops 4 px and fades in (80 ms); out in 60 ms.</figcaption></figure>
+  </div>
+</section>
+
+<section id="icons">
+  <h2>Icons</h2>
+  <p class="lead"><b>Bootstrap Icons</b> (MIT): drawn on a 16 px grid, so at 16 px every edge lands on a pixel and nothing blurs, which suits a dense screen. Solid, even weight, geometric. Icons are SVG; their micro-animations are short SVG transforms with no re-render.</p>
+  {{icongrid}}
+  <h3>Micro-animations</h3>
+  <div class="mo-grid">
+    <figure class="mo-card">{{icondemo:bell}}<figcaption><b>Bell</b>One quick tick back and forth (±10°, 240 ms, linear), then still: a notification, not a celebration. Reduced: a tint.</figcaption></figure>
+    <figure class="mo-card">{{icondemo:send}}<figcaption><b>Send</b>The arrow steps 3 px forward and back (120 ms) as the message commits.</figcaption></figure>
+    <figure class="mo-card">{{icondemo:smile}}<figcaption><b>Reaction</b>A press: the face dips to 88 % and returns (130 ms), like a key.</figcaption></figure>
+  </div>
+  <div class="licence">{{notice}}</div>
+</section>
+
+<section id="emoji">
+  <h2>Emoji</h2>
+  <div class="cols">
+    <div>
+      <p><b>Fluent Emoji, flat</b> (Microsoft, MIT). Clean vector shapes with no gradients or gloss, so emoji sit quietly beside Plex and the icons instead of shouting. Full coverage with skin tones; the set also has a high-contrast monochrome style, which suits Sumi's high-contrast themes.</p>
+      <p>Static, always. Emoji are content in Sumi, not decoration: no pops, no animated variants. That also makes them the cheapest choice to draw (V0.7(a) still measures rasterising them for GPUI).</p>
+    </div>
+    <div class="card" style="display:flex;gap:16px;flex-wrap:wrap">{{emoji:thumbs|e-big}}{{emoji:party|e-big}}{{emoji:eyes|e-big}}{{emoji:heart|e-big}}{{emoji:sparkles|e-big}}{{emoji:rocket|e-big}}</div>
+  </div>
+</section>
+
+<section id="contrast">
+  <h2>Contrast</h2>
+  <p class="lead">Every pair this page draws is checked against WCAG 2.2 by <code>python3 docs/design/identity/contrast.py</code>: body text 4.5:1, UI parts 3:1 (7:1 and 4.5:1 in high contrast).</p>
+  {{contrast}}
+</section>
+</div>

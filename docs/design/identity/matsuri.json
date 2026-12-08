@@ -1,0 +1,210 @@
+{
+  "id": "matsuri",
+  "name": "Matsuri",
+  "note": "Expressive and playful: plum-tinted neutrals, a fuchsia accent, pastel people colours. Values are OKLCH [L, C, h]; contrast.py fits chroma to sRGB.",
+  "ladders": {
+    "light": {
+      "L": [0.990, 0.972, 0.950, 0.928, 0.904, 0.870, 0.815, 0.730, 0.600, 0.550, 0.470, 0.230],
+      "C": [0.12, 0.20, 0.30, 0.40, 0.50, 0.60, 0.72, 0.86, 1.00, 0.97, 0.92, 0.55]
+    },
+    "dark": {
+      "L": [0.180, 0.208, 0.240, 0.270, 0.300, 0.338, 0.392, 0.478, 0.620, 0.670, 0.810, 0.955],
+      "C": [0.30, 0.34, 0.42, 0.50, 0.58, 0.64, 0.74, 0.85, 1.00, 0.95, 0.75, 0.30]
+    }
+  },
+  "scales": {
+    "neutral": {
+      "hue": 312,
+      "chroma": [0.008, 0.012, 0.016, 0.018, 0.020, 0.022, 0.024, 0.025, 0.026, 0.025, 0.024, 0.030]
+    },
+    "accent": {
+      "hue": 352,
+      "chroma": 0.22,
+      "steps": {
+        "light": { "9": [0.560, 0.225], "10": [0.510, 0.210], "11": [0.500, 0.200], "12": [0.310, 0.120] },
+        "dark": { "9": [0.740, 0.170], "10": [0.790, 0.145], "11": [0.810, 0.125], "12": [0.950, 0.040] }
+      }
+    },
+    "success": {
+      "hue": 162,
+      "chroma": 0.14,
+      "steps": {
+        "light": { "9": [0.580, 0.130], "11": [0.480, 0.110] },
+        "dark": { "9": [0.770, 0.150], "11": [0.840, 0.120] }
+      }
+    },
+    "warning": {
+      "hue": 72,
+      "chroma": 0.15,
+      "steps": {
+        "light": { "9": [0.640, 0.150], "11": [0.500, 0.110] },
+        "dark": { "9": [0.820, 0.150], "11": [0.860, 0.120] }
+      }
+    },
+    "danger": {
+      "hue": 32,
+      "chroma": 0.19,
+      "steps": {
+        "light": { "9": [0.550, 0.190], "10": [0.500, 0.180], "11": [0.510, 0.180] },
+        "dark": { "9": [0.560, 0.180], "10": [0.520, 0.170], "11": [0.800, 0.110] }
+      }
+    },
+    "info": {
+      "hue": 236,
+      "chroma": 0.13,
+      "steps": {
+        "light": { "9": [0.580, 0.130], "11": [0.490, 0.120] },
+        "dark": { "9": [0.760, 0.120], "11": [0.840, 0.090] }
+      }
+    }
+  },
+  "people": {
+    "hues": [22, 75, 150, 205, 262, 310],
+    "light": { "avatar": [0.870, 0.090], "text": [0.500, 0.150] },
+    "dark": { "avatar": [0.760, 0.110], "text": [0.820, 0.110] },
+    "hc-light": { "avatar": [0.900, 0.070], "text": [0.380, 0.120] },
+    "hc-dark": { "avatar": [0.850, 0.090], "text": [0.880, 0.090] }
+  },
+  "themes": {
+    "light": {
+      "base": "light",
+      "shadow": [70, 20, 90, 0.12],
+      "tokens": {
+        "bg.app": "neutral.1",
+        "bg.sidebar": "neutral.2",
+        "bg.rail": "neutral.3",
+        "bg.raised": "#ffffff",
+        "bg.sunken": "neutral.2",
+        "bg.overlay": "#ffffff",
+        "bg.selected": "accent.4",
+        "bg.mention": "accent.2",
+        "border.subtle": "neutral.6",
+        "border.strong": "neutral.8",
+        "text.secondary": [0.370, 0.025, 312],
+        "text.on-avatar": [0.240, 0.030, 312],
+        "unread.dot": "accent.9",
+        "code.bg": [0.240, 0.030, 312],
+        "code.text": [0.950, 0.010, 312],
+        "code.keyword": [0.800, 0.120, 352],
+        "code.string": [0.840, 0.120, 162],
+        "code.comment": [0.760, 0.025, 312]
+      }
+    },
+    "dark": {
+      "base": "dark",
+      "shadow": [0, 0, 0, 0.55],
+      "tokens": {
+        "bg.rail": [0.160, 0.026, 312],
+        "bg.sidebar": "neutral.1",
+        "bg.app": "neutral.2",
+        "bg.raised": "neutral.3",
+        "bg.overlay": "neutral.4",
+        "bg.sunken": "neutral.1",
+        "bg.hover": "neutral.4",
+        "bg.pressed": "neutral.5",
+        "bg.selected": "accent.4",
+        "bg.mention": "accent.2",
+        "text.secondary": "neutral.11",
+        "text.muted": [0.730, 0.022, 312],
+        "text.on-accent": "neutral.1",
+        "text.on-avatar": [0.200, 0.030, 312],
+        "unread.dot": "accent.9",
+        "code.bg": [0.140, 0.025, 312],
+        "code.text": [0.950, 0.010, 312],
+        "code.keyword": [0.800, 0.120, 352],
+        "code.string": [0.840, 0.120, 162],
+        "code.comment": [0.740, 0.022, 312]
+      }
+    },
+    "hc-light": {
+      "extends": "light",
+      "high_contrast": true,
+      "tokens": {
+        "bg.app": "#ffffff",
+        "bg.raised": "#ffffff",
+        "bg.overlay": "#ffffff",
+        "bg.sidebar": "neutral.1",
+        "bg.rail": "neutral.2",
+        "bg.sunken": "neutral.1",
+        "bg.hover": "neutral.3",
+        "bg.pressed": "neutral.4",
+        "bg.selected": "accent.3",
+        "bg.mention": "accent.2",
+        "border.subtle": [0.520, 0.025, 312],
+        "border.strong": [0.380, 0.025, 312],
+        "border.control": [0.380, 0.025, 312],
+        "text.primary": [0.150, 0.025, 312],
+        "text.secondary": [0.260, 0.025, 312],
+        "text.muted": [0.330, 0.025, 312],
+        "accent.solid": [0.420, 0.170, 352],
+        "accent.solid.hover": [0.360, 0.150, 352],
+        "accent.text": [0.400, 0.160, 352],
+        "focus.ring": [0.400, 0.160, 352],
+        "mention.bg": "accent.4",
+        "mention.text": [0.300, 0.120, 352],
+        "unread.dot": [0.400, 0.160, 352],
+        "text.on-avatar": [0.150, 0.025, 312],
+        "success.text": [0.370, 0.090, 162],
+        "warning.text": [0.380, 0.085, 72],
+        "danger.text": [0.400, 0.150, 32],
+        "info.text": [0.380, 0.110, 236],
+        "success.solid": [0.450, 0.110, 162],
+        "warning.solid": [0.470, 0.100, 72],
+        "danger.solid": [0.440, 0.160, 32],
+        "info.solid": [0.450, 0.120, 236],
+        "presence.offline": [0.440, 0.020, 312],
+        "code.bg": [0.150, 0.025, 312],
+        "code.text": "#ffffff",
+        "code.keyword": [0.860, 0.090, 352],
+        "code.string": [0.880, 0.100, 162],
+        "code.comment": [0.840, 0.020, 312]
+      }
+    },
+    "hc-dark": {
+      "extends": "dark",
+      "high_contrast": true,
+      "tokens": {
+        "bg.rail": "#000000",
+        "bg.sidebar": "#000000",
+        "bg.app": [0.130, 0.020, 312],
+        "bg.raised": [0.180, 0.024, 312],
+        "bg.overlay": [0.210, 0.026, 312],
+        "bg.sunken": "#000000",
+        "bg.hover": [0.280, 0.030, 312],
+        "bg.pressed": [0.330, 0.032, 312],
+        "bg.selected": [0.320, 0.080, 352],
+        "bg.mention": [0.230, 0.060, 352],
+        "border.subtle": [0.560, 0.022, 312],
+        "border.strong": [0.720, 0.020, 312],
+        "border.control": [0.750, 0.020, 312],
+        "text.primary": "#ffffff",
+        "text.secondary": [0.930, 0.012, 312],
+        "text.muted": [0.880, 0.014, 312],
+        "accent.solid": [0.840, 0.110, 352],
+        "accent.solid.hover": [0.900, 0.075, 352],
+        "accent.text": [0.870, 0.090, 352],
+        "text.on-accent": "#000000",
+        "focus.ring": [0.870, 0.100, 352],
+        "mention.bg": [0.360, 0.110, 352],
+        "mention.text": "#ffffff",
+        "unread.dot": [0.870, 0.100, 352],
+        "text.on-avatar": "#000000",
+        "success.text": [0.880, 0.110, 162],
+        "warning.text": [0.880, 0.110, 72],
+        "danger.text": [0.860, 0.090, 32],
+        "info.text": [0.870, 0.080, 236],
+        "success.solid": [0.810, 0.140, 162],
+        "warning.solid": [0.840, 0.140, 72],
+        "danger.solid": [0.780, 0.130, 32],
+        "info.solid": [0.800, 0.110, 236],
+        "text.on-danger": "#000000",
+        "presence.offline": [0.760, 0.020, 312],
+        "code.bg": "#000000",
+        "code.text": "#ffffff",
+        "code.keyword": [0.870, 0.100, 352],
+        "code.string": [0.880, 0.110, 162],
+        "code.comment": [0.850, 0.014, 312]
+      }
+    }
+  }
+}

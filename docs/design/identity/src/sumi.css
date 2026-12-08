@@ -1,0 +1,144 @@
+/* Sumi: precise and technical. Graphite and hairlines, small radii, compact
+   density, flat depth, motion that is instant or nearly so and never overshoots.
+   Colours come from sumi.json. The variables are declared again on every theme
+   scope so the colour variables they refer to resolve inside that scope. */
+.d-sumi, .d-sumi .t-light, .d-sumi .t-dark, .d-sumi .t-hcl, .d-sumi .t-hcd {
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  --hero-weight: 600; --hero-tracking: -0.035em; --h2-weight: 600; --h2-tracking: -0.02em;
+
+  --r-xs: 2px; --r-sm: 4px; --r-md: 4px; --r-lg: 6px;
+  --r-chip: 3px; --r-react: 3px; --r-toast: 4px; --badge-r: 3px;
+  --bw: 1px; --btn-h: 30px; --btn-r: 4px; --frame-r: 8px;
+  --composer-r: 4px; --composer-m: 12px; --composer-bw: 1px;
+
+  --sh-card: none;
+  --sh-raised: 0 1px 2px rgb(var(--shadow) / var(--shadow-a));
+  --sh-overlay: 0 4px 12px rgb(var(--shadow) / calc(var(--shadow-a) * 1.2));
+  --sh-button: none; --sh-pressed: none; --sh-composer: none;
+
+  --t-hover: 0ms; --t-press: 0ms; --ease-hover: linear;
+
+  --rail-w: 56px; --rail-gap: 6px; --rail-tile: 34px; --rail-tile-r: 4px; --rail-border: 1px; --rail-active: var(--accent-solid);
+  --side-w: 236px; --side-pad: 6px; --head-h: 44px; --fs-ws: 14px; --ws-weight: 600;
+  --row-h: 26px; --row-r: 3px; --row-pad: 8px; --row-gap: 0px; --row-icon-gap: 8px; --fs-side: 13px;
+  --fs-body: 14px; --lh-body: 1.45; --fs-small: 12.5px; --fs-meta: 11.5px;
+  --fs-title: 15px; --title-weight: 600; --title-tracking: 0; --fs-code: 12.5px;
+  --cat-gap: 12px; --cat-font: 500 10.5px/1 var(--font-mono); --cat-tracking: 0.08em; --cat-case: uppercase;
+  --av: 28px; --av-r: 4px; --av-sm: 18px; --av-sm-r: 3px; --av-stack-r: 3px; --ibtn: 28px;
+  --day-gap: 10px; --day-font: 500 10.5px/1.6 var(--font-mono); --day-case: uppercase;
+  --msg-gap: 10px; --msg-pad-x: 16px; --msg-pad-y: 3px; --group-gap: 6px; --cont-pad: 0px;
+  --mention-bar: 2px; --react-h: 22px; --name-weight: 600;
+  --gutter-font: var(--font-mono); --time-font: var(--font-mono); --dot-r: 1px;
+}
+.d-sumi .k-day::before { flex: 0 0 0; }
+.d-sumi .k-day { gap: 8px; }
+.d-sumi .k-tile { font: 600 12px var(--font-mono); letter-spacing: 0; }
+.d-sumi .k-rail-item .k-pill { width: 2px; border-radius: 0; }
+.d-sumi .k-presence { border-radius: 2px; width: 9px; height: 9px; right: -2px; bottom: -2px; }
+.d-sumi .k-presence.idle { background: linear-gradient(135deg, var(--cut) 0 45%, var(--presence-idle) 46%); }
+.d-sumi .k-presence.dnd { background: linear-gradient(var(--cut), var(--cut)) center / 5px 2px no-repeat, var(--presence-dnd); }
+.d-sumi .k-head > .ic { width: 16px; height: 16px; }
+.d-sumi .k-ibtn .ic { width: 16px; height: 16px; }
+.d-sumi .k-meta time { order: -1; min-width: 34px; }
+.d-sumi .k-msg { grid-template-columns: var(--av) minmax(0, 1fr); }
+.d-sumi .k-code { border-left: 2px solid var(--border-strong); }
+.d-sumi .k-file { max-width: 380px; padding: 6px 8px; gap: 10px; }
+.d-sumi .k-file .k-fi { width: 30px; height: 30px; }
+.d-sumi .k-file .k-fi .ic { width: 16px; height: 16px; }
+.d-sumi .k-emoji { width: 14px; height: 14px; }
+.d-sumi .k-react .ic { width: 14px; height: 14px; }
+.d-sumi .k-send { width: 28px; height: 28px; }
+.d-sumi .k-send .ic { width: 14px; height: 14px; }
+.d-sumi .k-field { padding: 9px 12px 2px; }
+.d-sumi .k-bar { padding: 2px 4px 4px; }
+.d-sumi .k-bar .k-ibtn { --ibtn: 26px; }
+.d-sumi .k-side-head .k-ws-name::after { content: "⌘K"; margin-left: 8px; font: 500 10.5px var(--font-mono); color: var(--text-muted); border: 1px solid var(--border-subtle); border-radius: 3px; padding: 1px 4px; vertical-align: 1px; }
+.d-sumi .words li { font-family: var(--font-mono); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* typing: one square lit at a time, stepping at about 3 fps */
+.d-sumi .k-dots i { width: 4px; height: 4px; opacity: 0.3; animation: su-dot 0.9s infinite; }
+.d-sumi .k-dots i:nth-child(2) { animation-delay: 0.3s; }
+.d-sumi .k-dots i:nth-child(3) { animation-delay: 0.6s; }
+@keyframes su-dot { 0%, 33.2% { opacity: 1; } 33.3%, 100% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .d-sumi .k-dots i { animation: none; opacity: 0.7; } }
+
+/* ---- message send (4 s loop): the draft clears and the message appears at once;
+        a 3 px commit mark on its edge fades from orange to the border colour (400 ms) */
+.d-sumi .demo-send .mo-draft { animation: su-draft 4s infinite; }
+.d-sumi .demo-send .mine { animation: su-sent 4s infinite; border-left-width: 3px; }
+@keyframes su-draft { 0%, 39.9% { opacity: 1; } 40%, 99.9% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes su-sent {
+  0%, 39.9% { max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; }
+  40% { max-height: 60px; padding-top: 6px; padding-bottom: 6px; border-width: 1px 1px 1px 3px; opacity: 1; border-left-color: var(--accent-solid); }
+  50%, 94% { border-width: 1px 1px 1px 3px; border-left-color: var(--border-subtle); opacity: 1; max-height: 60px; }
+  94.1%, 100% { opacity: 0; max-height: 60px; }
+}
+/* ---- message arrive: appears at once, its background flashes accent-subtle and clears in 300 ms */
+.d-sumi .demo-arrive .new { animation: su-arrive 4s infinite; }
+@keyframes su-arrive {
+  0%, 29.9% { max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0; }
+  30% { max-height: 60px; padding-top: 6px; padding-bottom: 6px; border-width: 1px; opacity: 1; background: var(--accent-subtle); }
+  37.5%, 94% { background: var(--bg-raised); opacity: 1; max-height: 60px; }
+  94.1%, 100% { opacity: 0; max-height: 60px; }
+}
+/* ---- reaction (3 s loop): state flips at once, the count cross-fades in 80 ms; no pop */
+.d-sumi .mo-burst { display: none; }
+.d-sumi .demo-react .mo-react { animation: su-chip 3s infinite; height: 28px; padding: 0 8px; font-family: var(--font-mono); font-size: 13px; }
+.d-sumi .demo-react .mo-ebox, .d-sumi .demo-react .mo-ebox > * { width: 18px; height: 18px; font-size: 16px; line-height: 18px; }
+.d-sumi .demo-react .c1 { animation: su-c1 3s infinite; }
+.d-sumi .demo-react .c2 { animation: su-c2 3s infinite; }
+@keyframes su-chip {
+  0%, 19.9% { background: var(--bg-raised); border-color: var(--border-subtle); color: var(--text-secondary); }
+  20%, 89.9% { background: var(--accent-subtle); border-color: var(--accent-border); color: var(--accent-text); }
+  90%, 100% { background: var(--bg-raised); border-color: var(--border-subtle); color: var(--text-secondary); }
+}
+@keyframes su-c1 { 0%, 20% { opacity: 1; } 22.7%, 90% { opacity: 0; } 92%, 100% { opacity: 1; } }
+@keyframes su-c2 { 0%, 20% { opacity: 0; } 22.7%, 90% { opacity: 1; } 92%, 100% { opacity: 0; } }
+/* ---- panel: 120 ms open, 80 ms close, contents shown with the panel */
+.d-sumi .demo-panel .mo-panel { animation: su-panel 4s infinite; }
+@keyframes su-panel {
+  0%, 15% { width: 0; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  18%, 70% { width: 120px; animation-timing-function: linear; }
+  72%, 100% { width: 0; }
+}
+/* ---- toast: fades in with a 4 px rise (80 ms), fades out in 60 ms */
+.d-sumi .demo-toast .mo-toast { animation: su-toast 4s infinite; }
+@keyframes su-toast {
+  0%, 15% { bottom: 8px; opacity: 0; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  17%, 70% { bottom: 12px; opacity: 1; animation-timing-function: linear; }
+  71.5%, 100% { bottom: 12px; opacity: 0; }
+}
+/* ---- unread pill: 4 px drop and fade (80 ms), out in 60 ms */
+.d-sumi .demo-pill .mo-pill { animation: su-pill 4s infinite; border-radius: 3px; font-family: var(--font-mono); font-weight: 500; }
+@keyframes su-pill {
+  0%, 15% { top: 4px; opacity: 0; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  17%, 70% { top: 8px; opacity: 1; animation-timing-function: linear; }
+  71.5%, 100% { top: 8px; opacity: 0; }
+}
+/* ---- icons: short, linear, no overshoot */
+.d-sumi .ib-bell { transform-origin: 50% 10%; animation: su-bell 3s infinite; }
+@keyframes su-bell {
+  0%, 20% { transform: rotate(0); } 21.3% { transform: rotate(10deg); } 24% { transform: rotate(-10deg); }
+  26.7% { transform: rotate(10deg); } 28% , 100% { transform: rotate(0); }
+}
+.d-sumi .ib-send { animation: su-send-icon 3s infinite; }
+@keyframes su-send-icon {
+  0%, 20% { transform: translateX(0); } 22% { transform: translateX(3px); animation-timing-function: linear; } 24%, 100% { transform: translateX(0); }
+}
+.d-sumi .ib-smile { animation: su-smile 3s infinite; }
+@keyframes su-smile { 0%, 20% { transform: scale(1); } 21.3% { transform: scale(0.88); } 24.3%, 100% { transform: scale(1); } }
+
+/* @reduced */
+.d-sumi .demo-panel.mo-reduced .mo-panel { animation-name: su-panel-r; }
+.d-sumi .demo-toast.mo-reduced .mo-toast { animation-name: su-fade-r; bottom: 12px; }
+.d-sumi .demo-pill.mo-reduced .mo-pill { animation-name: su-fade-r; top: 8px; }
+.d-sumi .idemo-bell.mo-reduced .ib-bell { animation-name: su-tint-r; }
+.d-sumi .idemo-send.mo-reduced .ib-send { animation-name: su-tint-r; }
+.d-sumi .idemo-smile.mo-reduced .ib-smile { animation-name: su-tint-r; }
+/* @end */
+@keyframes su-panel-r { 0%, 14.9% { width: 0; } 15%, 71.9% { width: 120px; } 72%, 100% { width: 0; } }
+@keyframes su-fade-r { 0%, 15% { opacity: 0; } 16.5%, 70% { opacity: 1; } 71.5%, 100% { opacity: 0; } }
+@keyframes su-tint-r { 0%, 19.9% { color: var(--text-primary); } 20%, 39.9% { color: var(--accent-text); } 40%, 100% { color: var(--text-primary); } }

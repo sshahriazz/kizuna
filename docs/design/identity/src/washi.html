@@ -1,0 +1,201 @@
+<div class="topbar"><div class="wrap">
+  <a class="brand" href="index.html">Kizuna v2 · identity</a>
+  <nav aria-label="Sections">
+    <a href="#screen">Screen</a><a href="#principles">Principles</a><a href="#colour">Colour</a><a href="#hc">High contrast</a>
+    <a href="#type">Type</a><a href="#shape">Shape</a><a href="#motion">Motion</a><a href="#icons">Icons</a><a href="#emoji">Emoji</a><a href="#contrast">Contrast</a>
+  </nav>
+  <span class="others"><b>Washi</b><a href="sumi.html">Sumi</a><a href="matsuri.html">Matsuri</a></span>
+</div></div>
+
+<div class="wrap">
+<header class="hero">
+  <div>
+    <h1>Washi<span class="kanji">和紙</span></h1>
+    <p class="meaning">Japanese hand-made paper: warm, soft and strong. Kizuna as a well-kept notebook you share with the people you work and play with.</p>
+    <ul class="words" aria-label="Personality"><li>Warm</li><li>Unhurried</li><li>Kind</li><li>Crafted</li></ul>
+  </div>
+  <div class="card">
+    <table class="tbl">
+      <tr><td class="muted">Accent</td><td><b>Tea-green teal</b>, hue 192</td></tr>
+      <tr><td class="muted">Neutrals</td><td>Warm paper, hue 72</td></tr>
+      <tr><td class="muted">Type</td><td>Figtree, Fraunces for titles, DM Mono</td></tr>
+      <tr><td class="muted">Shape</td><td>Round and soft: 10–20 px radii, round avatars</td></tr>
+      <tr><td class="muted">Density</td><td>Comfortable: 15 px body, 34 px rows</td></tr>
+      <tr><td class="muted">Depth</td><td>Paper layers: low, warm, soft shadows</td></tr>
+      <tr><td class="muted">Motion</td><td>Eases in and settles; 120–260 ms; no bounce</td></tr>
+      <tr><td class="muted">Icons · emoji</td><td>Tabler outline 1.75 · Noto Color Emoji</td></tr>
+    </table>
+  </div>
+</header>
+
+<section id="screen">
+  <h2>The channel, light and dark</h2>
+  <p class="lead">A Team workspace's channel: the rail with an unread dot and a mention count, categories with unread, muted and private channels, a day divider, a reply, a mention of you, reactions, a file, code, someone typing. Hover the rows and messages.</p>
+  <div class="cols">
+    <div><p class="frame-label">Light</p>{{chat:light}}</div>
+    <div><p class="frame-label">Dark <span class="muted">lamplight, not black</span></p>{{chat:dark}}</div>
+  </div>
+</section>
+
+<section id="principles">
+  <h2>Personality and principles</h2>
+  <p class="lead"><b>Warm, unhurried, kind, crafted.</b> Washi is for people who live in their chat all day and want it to feel like a calm room with good light: warm paper instead of cold glass, round shapes, generous space, words that sound like a person.</p>
+  <ol class="principles">
+    <li><b>Paper, not glass.</b><span>Surfaces are sheets of warm paper laid on each other. Depth comes from soft, low shadows and a hairline edge, never from blur or glow.</span></li>
+    <li><b>Room to breathe.</b><span>Comfortable by default: 15 px text, 34 px rows, space between people. A compact setting exists, but the default is relaxed.</span></li>
+    <li><b>One calm colour.</b><span>Tea-green marks only you, what you can act on and what needs you. Everything else is paper and ink.</span></li>
+    <li><b>Soft, settling motion.</b><span>Things ease in and settle, like paper landing on a desk. Nothing bounces except a small lift when someone reacts.</span></li>
+    <li><b>Kind words.</b><span>States say what happened and what to do, in plain words: “Couldn’t send. Try again.” Never codes, never blame.</span></li>
+  </ol>
+</section>
+
+<section id="colour">
+  <h2>Colour</h2>
+  <p class="lead">Neutrals are warm paper (OKLCH hue 72, chroma up to 0.018), so greys read as paper and ink, not steel. The accent is a deep tea-green teal: calm, unusual in chat apps, and far from both indigo and the warm terracottas. Each scale has 12 steps with one role per step (Radix's model); the saturated steps 9–10 cover only small areas.</p>
+  {{palette}}
+  {{tokens}}
+</section>
+
+<section id="hc">
+  <h2>High contrast</h2>
+  <p class="lead">The same design with stronger values: text at 7:1 or more, borders and controls at 4.5:1, white or near-black surfaces, every border visible. Both appearances exist because macOS's “Increase contrast” works in light and dark alike.</p>
+  <div class="cols">
+    <div><p class="frame-label">High contrast, light</p>{{crop:hc-light}}</div>
+    <div><p class="frame-label">High contrast, dark</p>{{crop:hc-dark}}</div>
+  </div>
+</section>
+
+<section id="type">
+  <h2>Typography</h2>
+  <p class="lead">A friendly, open sans for everything you read and type, and a soft serif only for names of places (workspace and channel titles, empty states) so they feel like headings in a notebook. Static font files only.</p>
+  <div class="cols3">
+    <div class="card fontcard"><h4>Interface · Figtree</h4><div class="specimen" style="font-family:var(--font-ui)">Bonds, kindly</div><div class="glyphs" style="font-family:var(--font-ui)">Aa Bb Gg Qq Rr 0123456789 @#&amp;</div><p class="small muted">Erik Kennedy. SIL Open Font License 1.1. Static TTFs in the upstream repository. Has <code>tnum</code> for tabular numbers (checked in the font).</p></div>
+    <div class="card fontcard"><h4>Titles · Fraunces</h4><div class="specimen" style="font-family:var(--font-display);font-weight:600">Tea Circle</div><div class="glyphs" style="font-family:var(--font-display)">Aa Bb Gg Qq Rr 0123456789</div><p class="small muted">Undercase Type. SIL Open Font License 1.1. Variable upstream; use one static instance (SemiBold at a mid optical size), cut once with fontTools if the repository doesn't ship it.</p></div>
+    <div class="card fontcard"><h4>Code · DM Mono</h4><div class="specimen" style="font-family:var(--font-mono);font-size:32px">let gap = 8;</div><div class="glyphs" style="font-family:var(--font-mono)">0O 1lI {} [] =&gt; != 0123456789</div><p class="small muted">Colophon Foundry for Google. SIL Open Font License 1.1. Static (300, 400, 500). Soft, round mono that matches Figtree.</p></div>
+  </div>
+  <h3>Ramp</h3>
+  <div class="ramp">
+    <div class="ramp-row"><div class="spec"><b>Display</b>Fraunces 600 · 32/38</div><div style="font:600 32px/38px var(--font-display)">Welcome to Tea Circle</div></div>
+    <div class="ramp-row"><div class="spec"><b>Title</b>Fraunces 600 · 20/26</div><div style="font:600 20px/26px var(--font-display)">design</div></div>
+    <div class="ramp-row"><div class="spec"><b>Heading</b>Figtree 700 · 16/22</div><div style="font:700 16px/22px var(--font-ui)">Notifications for this channel</div></div>
+    <div class="ramp-row"><div class="spec"><b>Body</b>Figtree 400 · 15/22</div><div style="font:400 15px/22px var(--font-ui)">Pushed the new rail spacing to the gallery. Groups breathe a lot more now.</div></div>
+    <div class="ramp-row"><div class="spec"><b>Body strong</b>Figtree 700 · 15/22</div><div style="font:700 15px/22px var(--font-ui)">Aiko Tanaka · #general</div></div>
+    <div class="ramp-row"><div class="spec"><b>Small</b>Figtree 500 · 13.5/20</div><div style="font:500 13.5px/20px var(--font-ui)">spacing-audit.pdf · Last reply 2 h ago</div></div>
+    <div class="ramp-row"><div class="spec"><b>Caption</b>Figtree 600 · 12.5/16 · tnum</div><div style="font:600 12.5px/16px var(--font-ui);font-variant-numeric:tabular-nums;color:var(--text-muted)">09:14 · 12 members · Yesterday</div></div>
+    <div class="ramp-row"><div class="spec"><b>Code</b>DM Mono 400 · 13/21</div><div style="font:400 13px/21px var(--font-mono)">rail.gap(tokens.space(Space::Group))</div></div>
+  </div>
+  <h3>Numerals</h3>
+  <div class="cols3">
+    <div class="nums"><span>Proportional (body)</span><span>1,111 · 2,048</span><span>Tabular (times, counts)</span><span style="font-variant-numeric:tabular-nums">11:11 · 20:48</span></div>
+    <p class="small muted">Times, counts and badges use Figtree's tabular figures so columns and badges don't jitter as numbers change. Body text keeps proportional figures. Hierarchy comes from weight and colour before size.</p>
+  </div>
+</section>
+
+<section id="shape">
+  <h2>Shape, space, density and depth</h2>
+  <p class="lead">Round and soft, never bubbly: radii grow with the size of the thing. Everything sits on a 4 px grid with an 8 px rhythm. Depth is paper on paper, lit from above.</p>
+  <h3>Corner radius</h3>
+  <div class="radii">
+    <figure><div class="shape" style="border-radius:6px;width:56px;height:36px"></div>6 · badges, inline code</figure>
+    <figure><div class="shape" style="border-radius:10px"></div>10 · buttons, inputs, rows</figure>
+    <figure><div class="shape" style="border-radius:14px"></div>14 · cards, files, messages</figure>
+    <figure><div class="shape" style="border-radius:18px"></div>18 · composer</figure>
+    <figure><div class="shape" style="border-radius:20px;width:110px;height:80px"></div>20 · dialogs, menus</figure>
+    <figure><div class="shape" style="border-radius:999px;width:64px;height:64px"></div>round · avatars, chips, workspaces</figure>
+  </div>
+  <h3>Spacing (4 px grid)</h3>
+  <div class="space">
+    <figure><i style="width:4px;height:4px"></i>4</figure><figure><i style="width:8px;height:8px"></i>8</figure><figure><i style="width:12px;height:12px"></i>12</figure>
+    <figure><i style="width:16px;height:16px"></i>16</figure><figure><i style="width:24px;height:24px"></i>24</figure><figure><i style="width:32px;height:32px"></i>32</figure><figure><i style="width:48px;height:48px"></i>48</figure>
+  </div>
+  <h3>Density</h3>
+  <table class="tbl" style="max-width:760px">
+    <thead><tr><th>Part</th><th>Comfortable (default)</th><th>Compact</th></tr></thead>
+    <tbody>
+      <tr><td>Sidebar row</td><td>34 px, 14.5 px text</td><td>30 px</td></tr>
+      <tr><td>Message</td><td>38 px avatar, 6 px padding, 8 px between people</td><td>32 px avatar, 3 px, 4 px</td></tr>
+      <tr><td>Rail tile</td><td>44 px in a 72 px rail</td><td>40 px in 64 px</td></tr>
+      <tr><td>Header and composer</td><td>58 px; composer 16 px from the edges</td><td>48 px; 12 px</td></tr>
+    </tbody>
+  </table>
+  <h3>Elevation and light</h3>
+  <p class="small muted">Light comes from above. Each layer is a little lighter (light theme) or a little brighter (dark), with a soft warm shadow whose blur stays at 24 px or less (GPUI's shadow cost grows with blur). No blur behind surfaces, no glow.</p>
+  <div class="elev">
+    <figure style="background:var(--bg-sunken)"><b>Sunken</b>Inputs, code. No shadow.</figure>
+    <figure><b>Level 0</b>Page, rows. Hairline edge only.</figure>
+    <figure style="box-shadow:var(--sh-card)"><b>Level 1</b>Cards, files, reactions.</figure>
+    <figure style="box-shadow:var(--sh-raised)"><b>Level 2</b>Composer, pills.</figure>
+    <figure style="background:var(--bg-overlay);box-shadow:var(--sh-overlay)"><b>Level 3</b>Menus, popovers, toasts.</figure>
+  </div>
+</section>
+
+<section id="motion">
+  <h2>Motion</h2>
+  <p class="lead"><b>Soft and settling.</b> Things fade and ease into place, then settle (a new message arrives tinted and the tint fades away). Frequent actions are near-instant; movement and fades are separate; exits are about two thirds of entrances. With “Reduce motion” on, movement becomes a 100 ms fade and loops stop.</p>
+  <div class="cols">
+    <table class="tbl">
+      <thead><tr><th>Token</th><th>Value</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td><code>instant</code></td><td>0 ms</td><td>Selection, typing, scrolling, focus ring</td></tr>
+        <tr><td><code>hover</code></td><td>120 ms, linear colour</td><td>Row and button hover</td></tr>
+        <tr><td><code>press</code></td><td>70 ms</td><td>Shadow flattens, fill deepens</td></tr>
+        <tr><td><code>quick</code></td><td>140 ms</td><td>Reaction chip colour, count cross-fade, exits of small things</td></tr>
+        <tr><td><code>base</code></td><td>200–220 ms</td><td>Message fade-in, toast and pill entrances</td></tr>
+        <tr><td><code>gentle</code></td><td>260 ms (exit 180)</td><td>Panels and sheets</td></tr>
+        <tr><td><code>settle</code></td><td>600 ms</td><td>A tint fading back to paper (colour only)</td></tr>
+        <tr><td><code>reduced</code></td><td>100 ms fade (exit 80)</td><td>Replaces every movement under Reduce motion</td></tr>
+      </tbody>
+    </table>
+    <table class="tbl">
+      <thead><tr><th>Curve</th><th>Value</th><th>Character</th></tr></thead>
+      <tbody>
+        <tr><td><code>ease-in-soft</code></td><td><code>cubic-bezier(.25,.8,.3,1)</code></td><td>Entrances: quick start, long soft landing</td></tr>
+        <tr><td><code>ease-out-soft</code></td><td><code>cubic-bezier(.4,0,1,1)</code></td><td>Exits: leave without lingering</td></tr>
+        <tr><td><code>spring-gentle</code></td><td>stiffness 260, damping 30 (ζ ≈ 0.93)</td><td>Panels; retargetable, no overshoot</td></tr>
+        <tr><td><code>spring-lift</code></td><td>stiffness 380, damping 22 (ζ ≈ 0.56)</td><td>Reactions only: one small overshoot</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Live demos</h3>
+  <p class="small muted">Each loops. The right-hand stage of each pair is the reduce-motion version; with Reduce motion on in your OS the left ones switch too. Boxes never use transforms (GPUI divs have none): they change opacity, colour, size or offset; only SVG icons scale and rotate.</p>
+  <div class="mo-grid">
+    <figure class="mo-card"><div class="mo-stage wide free"><button class="kbtn primary">Send</button><button class="kbtn">Cancel</button><div class="mo-list"><a class="k-row">{{icon:hash}}<span>Hover me</span></a><a class="k-row is-active">{{icon:hash}}<span>Selected</span></a></div></div><figcaption><b>Hover and press</b>Hover fades colour in 120 ms; rows in dense lists are the same. Press flattens the shadow and deepens the fill in 70 ms. No movement.</figcaption></figure>
+    <figure class="mo-card">{{demo:send}}<figcaption><b>Message send</b>The draft clears (80 ms). Room is made at once, the message fades in over 200 ms with a tea tint, and the tint settles over 600 ms. <code>base</code> + <code>settle</code></figcaption></figure>
+    <figure class="mo-card">{{demo:arrive}}<figcaption><b>Message arrive</b>Same as send without the draft: fade in 200 ms with a tint that settles. If you are scrolled up, nothing moves; the unread pill appears instead.</figcaption></figure>
+    <figure class="mo-card">{{demo:react}}<figcaption><b>Reaction</b>The chip turns tea-green (140 ms), the emoji grows from 60 % with one small overshoot (<code>spring-lift</code>, inside a fixed box so nothing around it moves) and the count cross-fades.</figcaption></figure>
+    <figure class="mo-card">{{demo:panel}}<figcaption><b>Panel open</b>The thread pane widens with <code>spring-gentle</code> (about 260 ms), its content fades in 60 ms later; closing is 180 ms. Reduced: it appears at full width and fades.</figcaption></figure>
+    <figure class="mo-card">{{demo:toast}}<figcaption><b>Toast in and out</b>Rises 12 px and fades in (220 ms), stays, fades out in place (140 ms). Reduced: fades only.</figcaption></figure>
+    <figure class="mo-card">{{demo:pill}}<figcaption><b>Unread pill</b>“3 new messages” drops 8 px into place and fades in (220 ms), fades out when read (140 ms).</figcaption></figure>
+  </div>
+</section>
+
+<section id="icons">
+  <h2>Icons</h2>
+  <p class="lead"><b>Tabler Icons, outline</b> (MIT): round caps and joins, drawn on a 24 px grid, used at 16–20 px with the stroke set to 1.75 so they sit with Figtree's weight. Friendly without being cartoonish. Icons are SVG, so their micro-animations are SVG transforms that cost no re-render.</p>
+  {{icongrid}}
+  <h3>Micro-animations</h3>
+  <div class="mo-grid">
+    <figure class="mo-card">{{icondemo:bell}}<figcaption><b>Bell</b>A notification arrives: one swing that dies away (700 ms, from the top). Reduced: a short tint.</figcaption></figure>
+    <figure class="mo-card">{{icondemo:send}}<figcaption><b>Send</b>The plane nudges 4 px forward and returns (340 ms) as the message leaves.</figcaption></figure>
+    <figure class="mo-card">{{icondemo:smile}}<figcaption><b>Reaction</b>The add-reaction face lifts to 118 % on hover and settles (240 ms).</figcaption></figure>
+  </div>
+  <div class="licence">{{notice}}</div>
+</section>
+
+<section id="emoji">
+  <h2>Emoji</h2>
+  <div class="cols">
+    <div>
+      <p><b>Noto Color Emoji</b> (Google, SIL Open Font License 1.1; the image sources are Apache 2.0). Round, warm and friendly, the closest match to Figtree's shapes, with complete coverage and skin tones. Static by default.</p>
+      <p>Animation stays rare and gentle: a reaction lifts once (as in the demo). Noto's animated set is Lottie, which GPUI can't play; spike V0.7(a) decides whether big moments get frames. Until then, Washi doesn't need them.</p>
+    </div>
+    <div class="card" style="font:40px/1.3 var(--font-emoji);display:flex;gap:16px;flex-wrap:wrap">{{emoji:thumbs|e-big}}{{emoji:party|e-big}}{{emoji:eyes|e-big}}{{emoji:heart|e-big}}{{emoji:sparkles|e-big}}{{emoji:rocket|e-big}}</div>
+  </div>
+</section>
+
+<section id="contrast">
+  <h2>Contrast</h2>
+  <p class="lead">Every pair this page draws is checked against WCAG 2.2 by <code>python3 docs/design/identity/contrast.py</code>: body text 4.5:1, UI parts 3:1 (7:1 and 4.5:1 in high contrast).</p>
+  {{contrast}}
+</section>
+</div>

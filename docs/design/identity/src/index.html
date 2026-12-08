@@ -1,0 +1,76 @@
+<div class="wrap">
+<header class="hero">
+  <div>
+    <h1>Kizuna v2: three identity directions</h1>
+    <p class="meaning">Desktop v2 gets a new visual identity. These are three complete candidates, each with its own palette (light, dark and high contrast, all contrast-checked), typefaces, shape, density, depth, motion, icons and emoji, and the same channel drawn in each. Pick one, or name what to take from each (step Q1).</p>
+  </div>
+</header>
+
+<div class="dirs">
+  <article class="dir d-washi t-light">
+    <h2>Washi<small>和紙 · paper</small></h2>
+    <p class="tag">Warm and friendly. Warm paper, a tea-green teal, round shapes, comfortable space, motion that eases in and settles.</p>
+    <ul class="words"><li>Warm</li><li>Unhurried</li><li>Kind</li><li>Crafted</li></ul>
+    <div>{{strip:washi}}</div>
+    <div class="typesample"><div class="t1">Tea Circle</div><div class="t2">Figtree for reading and typing, Fraunces for the names of places.</div><div class="t3">DM Mono · rail.gap(8)</div></div>
+    {{crop:washi:light}}
+    {{crop:washi:dark}}
+    <a class="open" href="washi.html">Open Washi →</a>
+  </article>
+
+  <article class="dir d-sumi t-light">
+    <h2>Sumi<small>墨 · ink</small></h2>
+    <p class="tag">Precise and technical. Graphite and hairlines, signal orange with ink text, sharp corners, compact, instant motion.</p>
+    <ul class="words"><li>Precise</li><li>Quiet</li><li>Quick</li><li>Exact</li></ul>
+    <div>{{strip:sumi}}</div>
+    <div class="typesample"><div class="t1">Rust Tokyo</div><div class="t2">IBM Plex Sans for reading; Plex Mono for times, counts and labels.</div><div class="t3">IBM Plex Mono · 09:14 · 0x2A</div></div>
+    {{crop:sumi:light}}
+    {{crop:sumi:dark}}
+    <a class="open" href="sumi.html">Open Sumi →</a>
+  </article>
+
+  <article class="dir d-matsuri t-light">
+    <h2>Matsuri<small>祭り · festival</small></h2>
+    <p class="tag">Expressive and playful. Plum-tinted neutrals, fuchsia, a colour per person, chunky sticker shapes, springs on delight.</p>
+    <ul class="words"><li>Bright</li><li>Bouncy</li><li>Bold</li><li>Together</li></ul>
+    <div>{{strip:matsuri}}</div>
+    <div class="typesample"><div class="t1">Tea Circle!</div><div class="t2">Plus Jakarta Sans for reading; Bricolage Grotesque for titles.</div><div class="t3">Space Mono · let gap = 8;</div></div>
+    {{crop:matsuri:light}}
+    {{crop:matsuri:dark}}
+    <a class="open" href="matsuri.html">Open Matsuri →</a>
+  </article>
+</div>
+<p class="small muted">Strips: neutral and accent scales (12 steps, light then dark), then success, warning, danger and info.</p>
+
+<section id="tradeoffs">
+  <h2>Trade-offs</h2>
+  <div class="scroll-x">
+  <table class="tbl tradeoffs">
+    <thead><tr><th></th><th>Washi</th><th>Sumi</th><th>Matsuri</th></tr></thead>
+    <tbody>
+      <tr><td>Accent</td><td>Tea-green teal (hue 192)</td><td>Signal orange (hue 47), ink text on it</td><td>Fuchsia (hue 352)</td></tr>
+      <tr><td>Neutrals</td><td>Warm paper; dark is lamplight brown-black</td><td>Graphite, untinted; dark is near black</td><td>Plum-tinted; dark is night plum</td></tr>
+      <tr><td>Type</td><td>Figtree + Fraunces + DM Mono</td><td>IBM Plex Sans + Plex Mono</td><td>Plus Jakarta Sans + Bricolage Grotesque + Space Mono</td></tr>
+      <tr><td>Shape</td><td>Round, soft: 10–20 px, round avatars</td><td>Sharp: 2–6 px, square avatars</td><td>Chunky: 2 px outlines, 10–22 px, rounded squares</td></tr>
+      <tr><td>Density</td><td>Comfortable (15 px, 34 px rows)</td><td>Compact (14 px, 26 px rows)</td><td>Medium (14.5 px, 34 px rows)</td></tr>
+      <tr><td>Depth</td><td>Soft warm shadows (≤ 24 px blur)</td><td>Flat: tone and hairlines; one shadow on overlays</td><td>Hard zero-blur “sticker” shadows</td></tr>
+      <tr><td>Motion</td><td>Eases and settles, 120–260 ms, one small lift on reactions</td><td>Instant; 0–120 ms, linear, never overshoots</td><td>Springs with overshoot on delight; flat for navigation</td></tr>
+      <tr><td>Icons · emoji</td><td>Tabler outline · Noto Color Emoji</td><td>Bootstrap Icons · Fluent flat</td><td>Phosphor duotone · Fluent 3D</td></tr>
+      <tr><td>Best for</td><td>Both halves: teams who live in it all day and friendly communities</td><td>Work teams, power users, keyboard people, long sessions</td><td>Communities, younger and social groups, Discover</td></tr>
+      <tr><td>Risks</td><td>Could feel soft or “cosy” to engineering teams; serif titles are a taste call</td><td>Can feel cold for communities; orange sits near danger (kept apart by hue and icons)</td><td>Loud for a work day; most motion to build and keep honest; 3D emoji are images</td></tr>
+      <tr><td>GPUI cost</td><td>Low: soft shadows kept small, few springs</td><td>Lowest: almost no animation, no blur</td><td>Medium: springs and bursts (SVG, cheap) but more of them; zero-blur shadows are cheap</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>Recommendation</h3>
+  <div class="rec">
+    <p><b>Washi, with two borrowings.</b> Kizuna is both a workplace (Teams) and a meeting place (Communities); Washi is the only direction that fits both without a mode switch: warm enough for a community, calm and readable enough for a full working day, and cheap to draw. Its teal on warm paper is also the most distinctive of the three next to the chat apps people already use.</p>
+    <p>Borrow from <b>Sumi</b> its compact density as Washi's compact setting (mono times, 26–30 px rows, keyboard hints), and from <b>Matsuri</b> per-person name colours as an option and the burst of dots on a new reaction. Both fit Washi's palette because every person colour is already contrast-checked in all three.</p>
+  </div>
+</section>
+
+<section>
+  <h2>How these pages are made</h2>
+  <p>Palettes are data (<code>washi.json</code>, <code>sumi.json</code>, <code>matsuri.json</code>); <code>python3 docs/design/identity/contrast.py</code> checks every pair the pages draw in light, dark and both high-contrast themes, and <code>python3 docs/design/identity/build.py</code> writes these pages from <code>src/</code>. Fonts and Fluent emoji load from public CDNs for preview only; nothing is bundled. See <code>README.md</code>.</p>
+</section>
+</div>
