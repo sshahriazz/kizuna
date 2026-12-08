@@ -17,6 +17,8 @@ pub struct Memory {
     docs: Mutex<HashMap<Uuid, Doc>>,
     /// Versions of removed messages (an older put doesn't bring one back).
     removed: Mutex<HashMap<Uuid, i64>>,
+    /// What the last search ranked higher: (own channels, contacts).
+    boosts: Mutex<(Vec<Uuid>, Vec<Uuid>)>,
     leaky: bool,
 }
 
@@ -37,6 +39,12 @@ impl Memory {
 
     pub fn len(&self) -> usize {
         self.docs.lock().unwrap().len()
+    }
+
+    /// The channels and people the last search asked to rank higher
+    /// (this index keeps its newest-first order).
+    pub fn last_boosts(&self) -> (Vec<Uuid>, Vec<Uuid>) {
+        self.boosts.lock().unwrap().clone()
     }
 
     fn matches(doc: &Doc, f: &Find<'_>) -> bool {
@@ -117,6 +125,7 @@ impl MessageIndex for Memory {
 
     fn find<'a>(&'a self, f: &'a Find<'a>) -> BoxFuture<'a, Result<Vec<Found>, IndexError>> {
         Box::pin(async move {
+            *self.boosts.lock().unwrap() = (f.boost_channels.to_vec(), f.boost_authors.to_vec());
             // Leaky: as if every channel had been asked for.
             let channels: Vec<Uuid> = if self.leaky {
                 self.docs

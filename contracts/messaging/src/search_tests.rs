@@ -52,7 +52,11 @@ fn words_match_with_a_few_typos_first_letter_right() {
     assert!(matches("cat", "cot"));
     assert!(!matches("bat", "cat")); // the first letter must be right
     assert!(!matches("ok", "on")); // short words: exact only
-    assert!(!matches("deployment", "deploy"));
+    assert!(matches("deployment", "deploy")); // it begins it
+    assert!(matches("planning", "plan"));
+    assert!(!matches("planning", "pl")); // too short to be a prefix
+    assert!(!matches("replan", "plan")); // a prefix, not any part
+    assert!(!matches("deploy", "deployment"));
     assert_eq!(typos_allowed(2), 0);
     assert_eq!(typos_allowed(5), 1);
     assert_eq!(typos_allowed(6), 2);
@@ -88,8 +92,17 @@ fn a_snippet_shows_the_matches_around_the_first() {
         .collect();
     assert_eq!(got, "deplyo");
     // Words with apostrophes and other scripts.
+    // Han and hiragana one at a time, as the index's tokenizer splits
+    // them; katakana and hangul stay runs.
     assert_eq!(
         words("Don't stop: 東京 café"),
-        ["don't", "stop", "東京", "café"]
+        ["don't", "stop", "東", "京", "café"]
     );
+    assert_eq!(words("会議は明日"), ["会", "議", "は", "明", "日"]);
+    assert_eq!(words("カタカナ 한국어"), ["カタカナ", "한국어"]);
+    assert_eq!(words("abc東京"), ["abc", "東", "京"]);
+    // A run of ideographs is highlighted where it matches, not as one word.
+    let q = parse("会議").unwrap();
+    assert_eq!(q.words, ["会", "議"]);
+    assert_eq!(matched("明日の会議", &q), [(3, 5)]);
 }

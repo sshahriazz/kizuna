@@ -14,6 +14,11 @@
 //!   names among the caller's (in the workspace asked, if any), `has:`,
 //!   `before:` / `after:`.
 //! - **Pages** by offset (the cursor), up to [`search::RESULTS_MAX`].
+//! - **Ranking** (follow-up of 12.2): messages in the caller's own
+//!   channels (those they are a member of, and those they have read: a
+//!   community's need no joining) and by people they have DMs with rank
+//!   higher; three indexed reads, only for a search with words, and none
+//!   of it is a filter (if they fail, the search goes on unranked).
 
 use std::collections::{HashMap, HashSet};
 
@@ -30,6 +35,10 @@ use crate::search::{Find, IndexError};
 const IN_CANDIDATES: u32 = 50;
 /// People a `from:` name is looked for among.
 const FROM_CANDIDATES: u32 = 10;
+/// The most of the caller's channels a search ranks higher.
+const OWN_CHANNELS_MAX: i64 = 500;
+/// The most DM contacts a search ranks higher.
+const CONTACTS_MAX: usize = 200;
 
 fn index_error(e: IndexError) -> Error {
     match e {
@@ -85,6 +94,11 @@ impl Workspaces {
         if size == 0 || channels.is_empty() || (!query.from.is_empty() && authors.is_empty()) {
             return Ok(MessageMatches::default());
         }
+        let (own, contacts) = if query.has_text() {
+            self.ranking(principal, &channels).await
+        } else {
+            (Vec::new(), Vec::new())
+        };
         // One more than asked: whether there is a next page.
         let found = index
             .find(&Find {
@@ -92,6 +106,8 @@ impl Workspaces {
                 channels: &channels,
                 authors: &authors,
                 workspace,
+                boost_channels: &own,
+                boost_authors: &contacts,
                 from,
                 size: size + 1,
             })
@@ -154,6 +170,53 @@ impl Workspaces {
                 String::new()
             },
         })
+    }
+
+    /// What ranks higher for `principal`: their own channels among
+    /// `channels` (a member of, or read), and the people they have DMs
+    /// with. Empty when a read
+    /// fails (ranking is never a filter).
+    async fn ranking(&self, principal: Uuid, channels: &[Uuid]) -> (Vec<Uuid>, Vec<Uuid>) {
+        let asked: HashSet<Uuid> = channels.iter().copied().collect();
+        let mut own: Vec<Uuid> = match self
+            .conversation
+            .member_of(principal, OWN_CHANNELS_MAX)
+            .await
+        {
+            Ok(own) => own.into_iter().filter(|c| asked.contains(c)).collect(),
+            Err(e) => {
+                tracing::warn!(error = %e, "search: own channels not read; unranked");
+                Vec::new()
+            }
+        };
+        // And those they have read (a community's channels need no joining).
+        match self.readstate.states(principal, channels).await {
+            Ok(states) => own.extend(
+                states
+                    .into_iter()
+                    .filter(|s| s.last_read_seq.is_some())
+                    .map(|s| s.channel_id),
+            ),
+            Err(e) => tracing::warn!(error = %e, "search: read channels not read; unranked"),
+        }
+        own.sort_unstable();
+        own.dedup();
+        own.truncate(usize::try_from(OWN_CHANNELS_MAX).unwrap_or(usize::MAX));
+        let mut people: Vec<Uuid> = match self.conversation.dms_of(principal).await {
+            Ok(dms) => dms
+                .into_iter()
+                .flat_map(|d| d.others)
+                .filter(|p| *p != principal)
+                .collect(),
+            Err(e) => {
+                tracing::warn!(error = %e, "search: DM contacts not read; unranked");
+                Vec::new()
+            }
+        };
+        people.sort_unstable();
+        people.dedup();
+        people.truncate(CONTACTS_MAX);
+        (own, people)
     }
 
     /// The ids of the channels the caller can see named exactly `names`
@@ -230,3 +293,7 @@ mod backfill_tests;
 #[cfg(test)]
 #[path = "relay_wake_tests.rs"]
 mod relay_wake_tests;
+
+#[cfg(test)]
+#[path = "search_ranking_tests.rs"]
+mod ranking_tests;

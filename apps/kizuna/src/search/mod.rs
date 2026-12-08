@@ -65,6 +65,11 @@ pub struct Find<'a> {
     /// Only by these people (`from:`); empty: anyone.
     pub authors: &'a [Uuid],
     pub workspace: Option<Uuid>,
+    /// Ranked higher (12.2 relevance): the caller's own channels among
+    /// `channels` (those they are a member of, or have read).
+    pub boost_channels: &'a [Uuid],
+    /// Ranked higher: the people the caller has DMs with.
+    pub boost_authors: &'a [Uuid],
     /// Skip this many, then take `size`.
     pub from: u32,
     pub size: u32,

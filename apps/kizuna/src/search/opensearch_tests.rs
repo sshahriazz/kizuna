@@ -50,15 +50,35 @@ fn a_query_always_filters_by_channel_and_allows_typos() {
         channels: &channels,
         authors: &authors,
         workspace: None,
+        boost_channels: &channels[..1],
+        boost_authors: &authors,
         from: 20,
         size: 21,
     });
-    let inner = &body["query"]["function_score"]["query"]["bool"]["must"][0]["bool"];
+    let scored = &body["query"]["function_score"];
+    let inner = &scored["query"]["bool"]["must"][0]["bool"];
     let must = inner["must"].as_array().unwrap();
     assert_eq!(must.len(), 3);
-    assert_eq!(must[0]["match"]["body"]["fuzziness"], "AUTO");
-    assert_eq!(must[0]["match"]["body"]["prefix_length"], 1);
+    // A word: itself (typos allowed) or the start of a longer one.
+    let either = must[0]["bool"]["should"].as_array().unwrap();
+    assert_eq!(either[0]["match"]["body"]["fuzziness"], "AUTO");
+    assert_eq!(either[0]["match"]["body"]["prefix_length"], 1);
+    assert_eq!(either[1]["match_bool_prefix"]["body"]["query"], "deploy");
+    assert_eq!(must[0]["bool"]["minimum_should_match"], 1);
     assert_eq!(must[2]["match_phrase"]["body"], "release notes");
+    // The caller's own channels and DM contacts rank higher.
+    let functions = scored["functions"].as_array().unwrap();
+    assert!(functions[0]["gauss"]["created_at"].is_object());
+    assert_eq!(
+        functions[1]["filter"]["terms"]["channel_id"],
+        json!([channels[0].to_string()])
+    );
+    assert_eq!(functions[1]["weight"], super::OWN_CHANNEL_WEIGHT);
+    assert_eq!(
+        functions[2]["filter"]["terms"]["author_id"][0],
+        authors[0].to_string()
+    );
+    assert_eq!(scored["score_mode"], "multiply");
     let filter = inner["filter"].as_array().unwrap();
     assert_eq!(
         filter[0]["terms"]["channel_id"],
@@ -83,6 +103,8 @@ fn a_query_always_filters_by_channel_and_allows_typos() {
         channels: &channels,
         authors: &[],
         workspace: Some(Uuid::nil()),
+        boost_channels: &channels,
+        boost_authors: &[],
         from: 0,
         size: 5,
     });
@@ -166,6 +188,8 @@ async fn round_trip_on_a_real_opensearch() {
                     channels: &[seen],
                     authors: &[],
                     workspace: None,
+                    boost_channels: &[],
+                    boost_authors: &[],
                     from: 0,
                     size: 10,
                 })
@@ -176,6 +200,12 @@ async fn round_trip_on_a_real_opensearch() {
     let typo = find(&search::parse("delpoy fridy").unwrap()).await;
     assert_eq!(
         typo.iter().map(|f| f.message).collect::<Vec<_>>(),
+        [a.message]
+    );
+    // From three letters, the start of a word (as typed so far).
+    let begun = find(&search::parse("deploy relea").unwrap()).await;
+    assert_eq!(
+        begun.iter().map(|f| f.message).collect::<Vec<_>>(),
         [a.message]
     );
     let phrase = find(&search::parse("\"release notes\" has:file").unwrap()).await;

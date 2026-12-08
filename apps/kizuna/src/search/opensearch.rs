@@ -12,14 +12,19 @@
 //!   reflects (`external_gte`), so a late or repeated event never puts an
 //!   older message back.
 //! - **Queries:** each word must match, a little misspelt allowed
-//!   (`fuzziness: AUTO`, first letter right); each phrase as written;
-//!   filters on channel (always), author, workspace, what it has and when;
-//!   best first with newer messages ahead (a decay over 30 days).
+//!   (`fuzziness: AUTO`, first letter right) or, from three letters, as
+//!   the start of a longer word (`match_bool_prefix`, scored lower); each
+//!   phrase as written; filters on channel (always), author, workspace,
+//!   what it has and when. Best first: BM25, the words as one phrase
+//!   ahead, newer messages ahead (a decay over 30 days), the caller's own
+//!   channels (×1.5) and people they have DMs with (×1.25) ahead. No
+//!   plugin and no mapping change (the stock image, `kizuna-messages-v1`).
 
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use kizuna_config::OpenSearchConfig;
+use kizuna_contract_messaging::search;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -140,6 +145,31 @@ pub fn bulk_failure(body: &Value) -> Option<IndexError> {
     })
 }
 
+/// How much more a message in one of the caller's own channels counts.
+pub const OWN_CHANNEL_WEIGHT: f64 = 1.5;
+/// How much more a message by someone the caller has DMs with counts.
+pub const CONTACT_WEIGHT: f64 = 1.25;
+/// How much a word's prefix match counts against a whole word's.
+const PREFIX_BOOST: f64 = 0.5;
+
+/// One query word: the word, a little misspelt, or (from
+/// [`search::PREFIX_MIN`] letters) the start of a longer one.
+fn word_query(word: &str) -> Value {
+    let whole = json!({ "match": { "body": {
+        "query": word, "fuzziness": "AUTO", "prefix_length": 1
+    } } });
+    if word.chars().count() < search::PREFIX_MIN {
+        return whole;
+    }
+    json!({ "bool": {
+        "should": [
+            whole,
+            { "match_bool_prefix": { "body": { "query": word, "boost": PREFIX_BOOST } } }
+        ],
+        "minimum_should_match": 1
+    } })
+}
+
 /// The query for every document by `author` (their erasure).
 #[must_use]
 pub fn author_query_json(author: Uuid) -> Value {
@@ -154,15 +184,7 @@ fn ids(list: &[Uuid]) -> Vec<String> {
 #[must_use]
 pub fn query_json(find: &Find<'_>) -> Value {
     let q = find.query;
-    let mut must: Vec<Value> = q
-        .words
-        .iter()
-        .map(|w| {
-            json!({ "match": { "body": {
-                "query": w, "fuzziness": "AUTO", "prefix_length": 1
-            } } })
-        })
-        .collect();
+    let mut must: Vec<Value> = q.words.iter().map(|w| word_query(w)).collect();
     must.extend(
         q.phrases
             .iter()
@@ -200,12 +222,26 @@ pub fn query_json(find: &Find<'_>) -> Value {
         } else {
             bool_query
         };
+        let mut functions = vec![json!({ "gauss": { "created_at": {
+            "origin": "now", "scale": "30d", "decay": 0.5
+        } } })];
+        if !find.boost_channels.is_empty() {
+            functions.push(json!({
+                "filter": { "terms": { "channel_id": ids(find.boost_channels) } },
+                "weight": OWN_CHANNEL_WEIGHT
+            }));
+        }
+        if !find.boost_authors.is_empty() {
+            functions.push(json!({
+                "filter": { "terms": { "author_id": ids(find.boost_authors) } },
+                "weight": CONTACT_WEIGHT
+            }));
+        }
         (
             json!({ "function_score": {
                 "query": boosted,
-                "functions": [{ "gauss": { "created_at": {
-                    "origin": "now", "scale": "30d", "decay": 0.5
-                } } }],
+                "functions": functions,
+                "score_mode": "multiply",
                 "boost_mode": "multiply"
             } }),
             json!(["_score", { "created_at": "desc" }, { "message_id": "asc" }]),

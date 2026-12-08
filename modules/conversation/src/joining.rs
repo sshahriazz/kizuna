@@ -109,6 +109,24 @@ impl Conversation {
         .collect())
     }
 
+    /// Up to `limit` of the channels `principal` is a member of anywhere:
+    /// joined channels, private ones they were added to, DMs and group
+    /// DMs, followed threads (message search ranks these first, 12.2).
+    /// One range of `channel_members_by_principal`.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn member_of(&self, principal: Uuid, limit: i64) -> Result<Vec<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT channel_id FROM conversation.channel_members
+             WHERE principal_id = $1 ORDER BY joined_at DESC LIMIT $2",
+            principal,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// How many people joined each of `channels` (those with nobody are
     /// left out). One range of the primary key per channel.
     ///

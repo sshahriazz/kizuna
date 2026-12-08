@@ -8,10 +8,15 @@
 //!   `before:YYYY-MM-DD` and `after:YYYY-MM-DD` (UTC days, each excluding
 //!   the day named). Anything else with a colon (`12:30`, a link) is words.
 //! - **Words** are runs of letters and digits (an apostrophe inside one
-//!   stays), compared ignoring case, as the index splits them.
+//!   stays), compared ignoring case, as the index splits them; each Han
+//!   ideograph and each hiragana is a word of its own (as the index's
+//!   standard tokenizer splits Chinese and Japanese).
 //! - **Typo tolerance:** a word matches one within 1 edit (3 to 5
 //!   letters) or 2 edits (6 or more), the first letter right; a swap of
 //!   two letters is one edit. The index searches the same way.
+//! - **Prefixes:** a word of [`PREFIX_MIN`] letters or more also matches
+//!   the words it begins (`plan`: `planning`), so a search finds what is
+//!   still being typed.
 
 pub use super::generated::{Highlight, MessageHit, MessageMatches, SearchMessages};
 
@@ -30,6 +35,8 @@ pub const LIMIT_DEFAULT: u32 = 20;
 pub const LIMIT_MAX: u32 = 50;
 /// How deep pages go: results past this many aren't served.
 pub const RESULTS_MAX: u32 = 500;
+/// A query word this long or longer also matches the words it begins.
+pub const PREFIX_MIN: usize = 3;
 /// About how long a snippet is, in characters.
 pub const SNIPPET_CHARS: usize = 200;
 
@@ -223,6 +230,18 @@ fn word_char(c: char) -> bool {
     c.is_alphanumeric()
 }
 
+/// Whether `c` is a word by itself: a Han ideograph or a hiragana, which
+/// the standard tokenizer (Unicode word breaks) takes one at a time.
+fn alone(c: char) -> bool {
+    matches!(u32::from(c),
+        0x3040..=0x309F          // hiragana
+        | 0x3400..=0x4DBF        // CJK extension A
+        | 0x4E00..=0x9FFF        // CJK unified ideographs
+        | 0xF900..=0xFAFF        // CJK compatibility ideographs
+        | 0x2_0000..=0x3_134F    // CJK extensions B to G
+    )
+}
+
 /// `text`'s words: (start, end) in characters, and the word in lower case.
 fn spans(text: &str) -> Vec<(usize, usize, String)> {
     let chars: Vec<char> = text.chars().collect();
@@ -234,12 +253,19 @@ fn spans(text: &str) -> Vec<(usize, usize, String)> {
             continue;
         }
         let start = i;
-        while i < chars.len()
-            && (word_char(chars[i])
-                || (matches!(chars[i], '\'' | '’')
-                    && chars.get(i + 1).is_some_and(|c| word_char(*c))))
-        {
+        if alone(chars[i]) {
             i += 1;
+        } else {
+            while i < chars.len()
+                && !alone(chars[i])
+                && (word_char(chars[i])
+                    || (matches!(chars[i], '\'' | '’')
+                        && chars
+                            .get(i + 1)
+                            .is_some_and(|c| word_char(*c) && !alone(*c))))
+            {
+                i += 1;
+            }
         }
         let word: String = chars[start..i].iter().collect();
         out.push((start, i, word.to_lowercase()));
@@ -264,10 +290,11 @@ pub const fn typos_allowed(len: usize) -> usize {
 }
 
 /// Whether `word` (lower case) matches the query word `term`: the same,
-/// or within [`typos_allowed`] edits with the first letter right.
+/// begun by it (a `term` of [`PREFIX_MIN`] letters or more), or within
+/// [`typos_allowed`] edits with the first letter right.
 #[must_use]
 pub fn matches(word: &str, term: &str) -> bool {
-    if word == term {
+    if word == term || (term.chars().count() >= PREFIX_MIN && word.starts_with(term)) {
         return true;
     }
     let (w, t): (Vec<char>, Vec<char>) = (word.chars().collect(), term.chars().collect());
