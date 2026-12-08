@@ -1,7 +1,9 @@
 //! Account erasure requests and the erasure ledger (slice 14.2) against a
 //! real PostgreSQL 18 (`KIZUNA_TEST_DATABASE_URL`; skipped without it).
 
-use kizuna_module_compliance::{Compliance, Kind, LedgerEntry, Status, USER_ERASURE};
+use kizuna_module_compliance::{
+    Compliance, Kind, LedgerEntry, OVERDUE_AFTER_HOURS, Status, USER_ERASURE,
+};
 use uuid::Uuid;
 
 mod common;
@@ -119,6 +121,48 @@ async fn the_ledger_keeps_one_entry_per_erasure() {
             .await
             .is_err()
     );
+    drop(conn);
+    db.drop().await;
+}
+
+/// An erasure still waiting or running a day after its grace period ended
+/// (its job gave up) is overdue; one just due, or done, isn't.
+#[tokio::test]
+async fn an_erasure_that_gave_up_is_counted_overdue() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let c = Compliance::new(db.pool.clone());
+    let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+    let mut conn = db.pool.acquire().await.unwrap();
+    let (stuck, _) = Compliance::request_erasure_in(&mut conn, ada, 0, 30)
+        .await
+        .unwrap();
+    let (fresh, _) = Compliance::request_erasure_in(&mut conn, bo, 0, 30)
+        .await
+        .unwrap();
+    assert_eq!(c.start_erasure(stuck.id).await.unwrap(), Some(ada));
+    assert_eq!(c.overdue_erasures().await.unwrap(), 0, "just due");
+
+    let back = |id: Uuid, hours: i32| {
+        sqlx::query(
+            "UPDATE compliance.dsr_requests
+             SET grace_ends_at = now() - make_interval(hours => $2) WHERE id = $1",
+        )
+        .bind(id)
+        .bind(hours)
+    };
+    back(stuck.id, OVERDUE_AFTER_HOURS + 1)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    back(fresh.id, OVERDUE_AFTER_HOURS - 1)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(c.overdue_erasures().await.unwrap(), 1);
+    c.erasure_done(stuck.id, &[7; 32]).await.unwrap().unwrap();
+    assert_eq!(c.overdue_erasures().await.unwrap(), 0, "done");
     drop(conn);
     db.drop().await;
 }

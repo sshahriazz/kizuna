@@ -4345,6 +4345,7 @@ dependencies = [
 name = "kizuna-module-compliance"
 version = "0.1.0"
 dependencies = [
+ "opentelemetry",
  "sqlx",
  "tokio",
  "uuid",

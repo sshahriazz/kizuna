@@ -18,7 +18,8 @@
 //!
 //! Slice 14.2 adds account erasure ([`erasure`]: asked for, a grace period
 //! in which it can be undone, then carried out by the app) and the erasure
-//! ledger ([`ledger`]).
+//! ledger ([`ledger`]). An erasure still not done a day after its grace
+//! period (its job gave up) is counted for an alert ([`metrics`]).
 //!
 //! Who may ask is the app's to check; modules never call each other.
 //! Queries are checked against the schema at compile time
@@ -154,8 +155,11 @@ macro_rules! request_of {
 
 mod erasure;
 pub mod ledger;
+pub mod metrics;
 
+pub use erasure::OVERDUE_AFTER_HOURS;
 pub use ledger::{LedgerEntry, USER_ERASURE};
+pub use metrics::METRICS;
 
 /// The compliance module. Cheap to clone.
 #[derive(Clone)]

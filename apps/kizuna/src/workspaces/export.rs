@@ -45,7 +45,8 @@ pub const DATA_EXPORT: Kind = Kind {
     priority: 0,
 };
 
-/// Deletes the archives whose download time is over.
+/// Deletes the archives whose download time is over, and counts the
+/// overdue erasures (`kizuna.compliance.erasures.overdue`).
 pub const EXPORTS_SWEEP: Kind = Kind {
     name: "compliance.exports_sweep",
     queue: "default",

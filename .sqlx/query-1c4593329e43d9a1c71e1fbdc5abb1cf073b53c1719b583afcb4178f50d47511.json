@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM compliance.dsr_requests\n               WHERE kind = 'erasure' AND status IN ('grace_period', 'running')\n                 AND grace_ends_at < now() - make_interval(hours => $1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1c4593329e43d9a1c71e1fbdc5abb1cf073b53c1719b583afcb4178f50d47511"
+}

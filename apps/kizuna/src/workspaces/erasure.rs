@@ -12,7 +12,9 @@
 //!   it is cancelled with its job, in one transaction; asked again, the
 //!   same answer. Audited.
 //! - **The job** (`erasure_run.rs`): every step is idempotent and the job
-//!   is retried until it is done.
+//!   is retried until it is done. One that gave up leaves its request
+//!   running: the hourly compliance sweep counts those
+//!   ([`Workspaces::count_overdue_erasures`]) for an alert.
 //!
 //! Nothing irreversible happens before the grace period is over.
 
@@ -130,6 +132,28 @@ impl Workspaces {
             Some(r) if r.status == Status::Cancelled => Ok(described(&r)),
             Some(r) if r.status == Status::Running => Err(Error::Forbidden(TOO_LATE_TO_UNDO)),
             _ => Err(Error::NotFound(NOTHING_TO_UNDO.into())),
+        }
+    }
+
+    /// Counts the overdue erasures (their job gave up) for the
+    /// `kizuna-erasure-overdue` alert; how many, `None` if the count
+    /// failed (logged; the next sweep counts again).
+    pub async fn count_overdue_erasures(&self) -> Option<u64> {
+        match self.compliance.overdue_erasures().await {
+            Ok(n) => {
+                kizuna_module_compliance::metrics::erasures_overdue(n);
+                if n > 0 {
+                    tracing::error!(
+                        overdue = n,
+                        "account erasures are overdue: retry their jobs (kizuna jobs ls --state discarded)"
+                    );
+                }
+                Some(n)
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "overdue erasures weren't counted");
+                None
+            }
         }
     }
 }

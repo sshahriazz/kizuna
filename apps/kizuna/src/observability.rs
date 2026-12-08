@@ -87,6 +87,10 @@ pub const ALERTS: &[(&str, &str)] = &[
         "events-relay-stuck.json",
         include_str!("../../../deploy/openobserve/alerts/events-relay-stuck.json"),
     ),
+    (
+        "erasure-overdue.json",
+        include_str!("../../../deploy/openobserve/alerts/erasure-overdue.json"),
+    ),
 ];
 
 struct Api {
@@ -420,8 +424,8 @@ fn report(result: Result<String>, ok: &mut bool) {
 mod tests {
     use super::*;
 
-    /// The metric streams the kernel, the gateway, access, crypto, jobs
-    /// and the event bus export (OpenObserve turns `.` into `_`), and those the backup jobs
+    /// The metric streams the kernel, the gateway, access, crypto, jobs,
+    /// the event bus and compliance export (OpenObserve turns `.` into `_`), and those the backup jobs
     /// push (deploy/backup/metrics.txt, already in OpenObserve's form).
     fn kernel_streams() -> Vec<String> {
         let backups = include_str!("../../../deploy/backup/metrics.txt")
@@ -436,6 +440,7 @@ mod tests {
             .chain(kizuna_module_crypto::METRICS.iter())
             .chain(kizuna_module_jobs::METRICS.iter())
             .chain(crate::events::metrics::METRICS.iter())
+            .chain(kizuna_module_compliance::METRICS.iter())
             .map(|m| m.replace('.', "_"))
             .chain(backups)
             .collect()

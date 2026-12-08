@@ -1,0 +1,38 @@
+{
+  "name": "kizuna-erasure-overdue",
+  "description": "An account erasure is still not done a day after its grace period ended: its job gave up (20 attempts) and the request stays `running`, so the person's data keys may not be destroyed yet. It keeps firing until it is done. Run `kizuna jobs ls --state discarded` (kind compliance.erase_account), `kizuna jobs show <id>` for each attempt's error; once the cause is fixed, `kizuna jobs retry <id>` (every step of the erasure is safe to repeat).",
+  "enabled": true,
+  "stream_type": "metrics",
+  "stream_name": "kizuna_compliance_erasures_overdue",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "promql",
+    "promql": "max(max_over_time(kizuna_compliance_erasures_overdue[2h]))",
+    "promql_condition": {
+      "column": "value",
+      "operator": ">",
+      "value": 0
+    }
+  },
+  "trigger_condition": {
+    "period": 120,
+    "frequency": 60,
+    "frequency_type": "minutes",
+    "operator": ">=",
+    "threshold": 1,
+    "silence": 360
+  },
+  "destinations": [
+    "kizuna-operators"
+  ],
+  "creates_incident": false,
+  "priority": 1,
+  "tags": [
+    "kizuna",
+    "compliance"
+  ],
+  "runbook_url": "https://github.com/sshahriazz/kizuna/blob/main/docs/02-ARCHITECTURE.md#953-account-erasure-slice-142",
+  "row_template": "",
+  "row_template_type": "String",
+  "tz_offset": 0
+}

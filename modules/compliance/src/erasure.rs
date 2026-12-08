@@ -16,6 +16,11 @@ use uuid::Uuid;
 
 use crate::{Artifact, Compliance, Error, Kind, Request, Status};
 
+/// An erasure not done this many hours after its grace period ended is
+/// overdue: its job (20 attempts, backed off up to an hour each) has given
+/// up well before then.
+pub const OVERDUE_AFTER_HOURS: i32 = 24;
+
 impl Compliance {
     /// In the caller's transaction: `principal` asks to be erased once
     /// `grace_days` have passed (due within `due_days`): a new request
@@ -128,6 +133,24 @@ impl Compliance {
         )
         .fetch_optional(&self.pool)
         .await?)
+    }
+
+    /// How many erasures are overdue: waiting or running more than
+    /// [`OVERDUE_AFTER_HOURS`] after their grace period ended (an operator
+    /// retries the job, `kizuna jobs retry`).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn overdue_erasures(&self) -> Result<u64, Error> {
+        let n = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM compliance.dsr_requests
+               WHERE kind = 'erasure' AND status IN ('grace_period', 'running')
+                 AND grace_ends_at < now() - make_interval(hours => $1)"#,
+            OVERDUE_AFTER_HOURS
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(u64::try_from(n).unwrap_or(0))
     }
 
     /// Erasure `id` is carried out; `evidence` is the SHA-256 of what was

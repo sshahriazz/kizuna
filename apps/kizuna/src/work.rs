@@ -247,9 +247,10 @@ impl Live {
         }
     }
 
-    /// `compliance.exports_sweep`: deletes expired archives and tells
-    /// their owners' sessions.
+    /// `compliance.exports_sweep`: counts the overdue erasures (for their
+    /// alert), deletes expired archives and tells their owners' sessions.
     async fn exports_sweep(self, _job: Job) -> Result<(), Failure> {
+        self.workspaces.count_overdue_erasures().await;
         let expired = self
             .workspaces
             .sweep_exports()
