@@ -27,9 +27,13 @@ pub struct Posted {
     /// Who should get an OS notification (13.2), not muted: alerted if
     /// they can still see the channel and aren't in do not disturb.
     pub alerts: Vec<(Uuid, kizuna_contract_readstate::Alert)>,
-    /// An urgent mention (13.3): `@here` / `@everyone` from someone who may
-    /// manage the workspace; alerts those it reaches at delivery
-    /// ([`super::Workspaces::urgent_alerts`]).
+    /// A broad mention (13.3): an `@here` / `@everyone` kept (its author
+    /// may mention everyone there); alerts those it reaches at delivery,
+    /// as a mention ([`super::Workspaces::broad_alerts`]).
+    pub broad: bool,
+    /// An urgent mention (13.3): a broad one from someone who may manage
+    /// the workspace; it also passes the schedule of those whose urgent
+    /// bypass is on.
     pub urgent: bool,
     /// A reply in a thread (9.3): the thread's summary after it, for its
     /// channel's subscribers; its head goes only to the thread's

@@ -72,7 +72,7 @@ async fn put(w: &Workspaces, cy: Uuid, how: Cy) {
 /// Whether `posted` alerts `cy` (at the send or at delivery, `here` being
 /// connected), and marked urgent.
 async fn alert_for(w: &Workspaces, here: &[Uuid], posted: &Posted, cy: Uuid) -> Option<bool> {
-    let at_delivery = w.urgent_alerts(posted, here).await;
+    let at_delivery = w.broad_alerts(posted, here).await;
     posted
         .alerts
         .iter()
@@ -85,8 +85,9 @@ async fn alert_for(w: &Workspaces, here: &[Uuid], posted: &Posted, cy: Uuid) -> 
 /// it is marked urgent) by a DM, a group DM, and an `@everyone` or
 /// `@here` from Ada, who manages the workspace; not by a direct mention,
 /// even Ada's, nor by Bo's `@everyone`. Outside her schedule the same
-/// alert as ever (an admin's `@everyone` alerts as a mention); with the
-/// bypass off, nothing passes; never through a mute or level nothing.
+/// alert as ever (anyone's `@everyone` alerts as a mention, Bo's too);
+/// with the bypass off, nothing passes; never through a mute or level
+/// nothing.
 #[tokio::test]
 async fn urgent_mentions_pass_the_schedule_and_nothing_else_does() {
     let Some(world) = World::new().await else {
@@ -145,7 +146,7 @@ async fn urgent_mentions_pass_the_schedule_and_nothing_else_does() {
     ];
     let urgent_kind = [true, true, true, true, false, false, false];
     // Outside the schedule, at the default level: who is alerted at all.
-    let alerts_free = [true, true, true, true, true, false, true];
+    let alerts_free = [true, true, true, true, true, true, true];
 
     for how in [
         Cy::Free,
@@ -161,7 +162,10 @@ async fn urgent_mentions_pass_the_schedule_and_nothing_else_does() {
                 assert!(posted.urgent, "{what} is urgent");
             }
             if i == 5 {
-                assert!(!posted.urgent, "{what} isn't");
+                assert!(
+                    posted.broad && !posted.urgent,
+                    "{what} is broad, not urgent"
+                );
             }
             let want = match how {
                 Cy::Free => alerts_free[i].then_some(false),
@@ -178,7 +182,7 @@ async fn urgent_mentions_pass_the_schedule_and_nothing_else_does() {
     // Never its author; an admin's @everyone alerts Bo as a mention.
     put(&w, cy, Cy::Free).await;
     let drill = say(&w, ada, &general, "<!channel> again").await;
-    let got = w.urgent_alerts(&drill, &here).await;
+    let got = w.broad_alerts(&drill, &here).await;
     let mut who: Vec<Uuid> = got.iter().map(|(p, _)| *p).collect();
     who.sort_unstable();
     let mut want = vec![bo, cy];

@@ -381,12 +381,13 @@ impl Workspaces {
             _ => Vec::new(),
         };
         posted.alerts = self.post_alerts(&posted, &others).await;
-        // An @here / @everyone kept, by someone who may manage the
-        // workspace: an urgent mention (13.3).
+        // An @here / @everyone kept: a broad mention, alerting at level
+        // mentions; by someone who may manage the workspace, urgent too
+        // (13.3).
+        posted.broad =
+            ws.is_some() && (posted.message.mention_everyone || posted.message.mention_here);
         posted.urgent = match ws {
-            Some(w) if posted.message.mention_everyone || posted.message.mention_here => {
-                self.may(principal, w, Capability::ManageWorkspace).await
-            }
+            Some(w) if posted.broad => self.may(principal, w, Capability::ManageWorkspace).await,
             _ => false,
         };
         posted.next_post_at_ms = next_post_at_ms;
@@ -494,6 +495,7 @@ pub(super) fn published(w: Written) -> Posted {
         mentioned: Vec::new(),
         told: Vec::new(),
         alerts: Vec::new(),
+        broad: false,
         urgent: false,
         thread: None,
         also: None,

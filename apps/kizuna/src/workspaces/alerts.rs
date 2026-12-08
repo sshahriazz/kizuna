@@ -16,12 +16,15 @@
 //!   [`kizuna_module_readstate::Hush`]), here; can't see the channel now,
 //!   or chose do not disturb, at delivery (the gateway knows who is
 //!   connected and their presence).
-//! - **Urgent mentions** (13.3): a message in a DM or group DM, and an
-//!   `@here` / `@everyone` from someone who may manage the workspace
-//!   ([`Workspaces::urgent_alerts`], decided at delivery among the people
-//!   connected who may see it). They pass the schedule of those whose
-//!   urgent bypass is on (marked `urgent`), never a mute, level nothing or
-//!   a do not disturb chosen in presence. Nothing else passes.
+//! - **Broad mentions** (13.3): an `@here` / `@everyone` its author may
+//!   send alerts everyone it reaches at level mentions, as a mention
+//!   ([`Workspaces::broad_alerts`], decided at delivery among the people
+//!   connected who may see it), with the usual mute, level and schedule.
+//! - **Urgent mentions** (13.3): a message in a DM or group DM, and a
+//!   broad mention from someone who may manage the workspace. They pass
+//!   the schedule of those whose urgent bypass is on (marked `urgent`),
+//!   never a mute, level nothing or a do not disturb chosen in presence.
+//!   Nothing else passes.
 
 use std::collections::HashMap;
 
@@ -195,16 +198,17 @@ impl Workspaces {
             .collect()
     }
 
-    /// The alerts of an urgent `@here` / `@everyone` (13.3, `posted.urgent`)
+    /// The alerts of a broad `@here` / `@everyone` (13.3, `posted.broad`)
     /// to those of `listeners` (connected, may see it) it doesn't already
-    /// alert or tell, never its author: as a mention, through their
-    /// schedule when their urgent bypass is on.
-    pub async fn urgent_alerts(
+    /// alert or tell, never its author: as a mention at level mentions;
+    /// an urgent one (`posted.urgent`) also through their schedule when
+    /// their urgent bypass is on.
+    pub async fn broad_alerts(
         &self,
         posted: &Posted,
         listeners: &[Uuid],
     ) -> Vec<(Uuid, contract::Alert)> {
-        if !posted.urgent {
+        if !posted.broad {
             return Vec::new();
         }
         let m = &posted.message;
@@ -241,8 +245,12 @@ impl Workspaces {
             .filter_map(|p| {
                 let h = hush.get(&p).copied().unwrap_or(Hush::DEFAULT);
                 let mut alert = alert.clone();
-                alert.urgent = h.breaks_through();
-                h.lets_urgent(Level::Mentions).then_some((p, alert))
+                if posted.urgent {
+                    alert.urgent = h.breaks_through();
+                    h.lets_urgent(Level::Mentions).then_some((p, alert))
+                } else {
+                    h.lets(Level::Mentions).then_some((p, alert))
+                }
             })
             .collect()
     }
