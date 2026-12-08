@@ -167,15 +167,16 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ✅ | D5 | Icons: set and licence, sizes, stroke; the micro-animation catalogue (which icons move, how, when), all SVG transforms | S (no build) | D4 | docs/04 §8 | Catalogue table | V0.4 | 24 |
 | ⬜ | D6 | Emoji: set and licence, sizes, static and animated (per R1), picker behaviour, reactions | S (no build) | D4, R1 | docs/04 emoji section | Section written | V0.4 | 13 |
 | ✅ | D7 | Tokens v2: `design-tokens.json` v2 with its generators, the contrast report and the HTML reference rebuilt. Written to `docs/design/v2/` while v1 still builds (v1's `tokens_match_design` test pins `docs/design/design-tokens.json`); P5 moves it into place | M (no build) | D1, D2, D3, D4 | `docs/design/v2/` (`design-tokens.json`, `tokens.py`, `contrast-report.txt`, `design-language.html` and its builder), `docs/design/palette.*` (shadow and other tokens §4–§7 need), docs/04 cross-references (not §8) | Generated; contrast report clean | V0.4 | 29 |
-| 🚧 | D8 | Components and states: anatomy of every v2 component, the state matrix, voice and tone | M (no build) | D5, D7 | docs/04 §9–§12 | Every component in docs/04 v2 | V0.4 | 23 |
+| ✅ | D8 | Components and states: anatomy of every v2 component, the state matrix, voice and tone | M (no build) | D5, D7 | docs/04 §9–§12 | Every component in docs/04 v2 | V0.4 | 23 |
 | ⬜ | D9 | The look-and-feel review checklist | S (no build) | Q2 | CLIENT-WORK.md (K7 checklist) | Checklist in the plan | K7 | 8 |
+| 🚧 | D10 | D8's follow-ups outside §9–§12: soft-button wording in §2.2; pending and failed message tints in the contrast checks; the drop tint named in §7; tooltips at once on keyboard focus; tokens for toast timings, the status bar and attachment size; a §7 row for the launch mark; a forum glyph in §8; §13 rewritten for v2 | S (no build) | D8 | `docs/design/palette.py`, the token generator modules, docs/04 §2, §5, §7, §8, §13 | `palette.py` and `tokens.py --check` green; no raw values left in §9 | V0.4 | 9 |
 
 ## Q. Owner checkpoints
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
 | ✅ | Q1 | **Owner:** choose the identity direction (or mix) | S (no build) | D0 | owner | Choice written in the plan's decisions | — | 32 |
-| ⬜ | Q2 | **Owner:** sign off design language v2.0 (the HTML reference) | S (no build) | D6, D8 | owner | docs/04 marked v2.0 | V0.4 | 9 |
+| ⬜ | Q2 | **Owner:** sign off design language v2.0 (the HTML reference) | S (no build) | D6, D8, D10 | owner | docs/04 marked v2.0 | V0.4 | 9 |
 | ⬜ | S7 | **Owner + review:** the reference slice against the checklist, on macOS; bench under the floor; VoiceOver | S (no build) | S6, D9, T5 | owner | Passed | V3 | 7 |
 
 ## A. Architecture records
