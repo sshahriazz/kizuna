@@ -50,6 +50,7 @@ kizuna-module-audit = { path = "modules/audit" }
 kizuna-module-jobs = { path = "modules/jobs" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
+kizuna-client-host-native = { path = "client/host-native" }
 kizuna-rich-text = { path = "client/rich-text" }
 kizuna-session = { path = "client/session" }
 kizuna-client-store = { path = "client/store" }

@@ -1,10 +1,13 @@
 #![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
 
-use std::io::Read as _;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpListener;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use kizuna_client_core::sign_in::{CALLBACK_PATH, parse_query};
 use kizuna_contract_identity::{Platform, Principal, SCHEMA_VERSION, SignedIn};
 
 use super::*;
@@ -282,27 +285,6 @@ fn no_server_is_unreachable() {
         start("http://127.0.0.1:9", Flow::SignIn),
         Err(SignInError::Unreachable(_))
     ));
-}
-
-#[test]
-fn query_strings_round_trip() {
-    let pairs = [
-        ("redirect_uri", "http://127.0.0.1:5/callback".to_owned()),
-        ("scope", "openid profile".to_owned()),
-    ];
-    let query = encode_query(&pairs);
-    assert_eq!(
-        query,
-        "redirect_uri=http%3A%2F%2F127.0.0.1%3A5%2Fcallback&scope=openid%20profile"
-    );
-    let back = parse_query(&query);
-    assert_eq!(back[1], ("scope".to_owned(), "openid profile".to_owned()));
-    assert_eq!(decode("a+b%2"), "a b%2", "a broken escape stays as it is");
-    assert_eq!(decode("%E2%9C%93%"), "✓%");
-    assert_eq!(
-        host_of("https://idm-dev.bitbound.app/path"),
-        "idm-dev.bitbound.app"
-    );
 }
 
 #[test]

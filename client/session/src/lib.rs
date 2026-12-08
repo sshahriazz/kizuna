@@ -70,14 +70,15 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
-    ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, HybridBackend,
-    Invite, LiveBackend, MessageKind, MockBackend, Network, Platform, Profile, Push, Reply,
-    RevokeTarget, SOMEONE, ServerInfo, SignedOutReason, Simulation, Status, Workspace,
-    WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
-    invite_defaults, invites, messages, profiles,
+    ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Invite,
+    MessageKind, MockBackend, Network, Platform, Profile, Push, Reply, RevokeTarget, SOMEONE,
+    ServerInfo, SignedOutReason, Simulation, Status, Workspace, WorkspaceChannels, WorkspaceKind,
+    WorkspacePolicy, WorkspaceVisibility, channels, invite_defaults, invites, messages, profiles,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
-pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
+pub use kizuna_client_core::vault::{MemoryVault, StoredSession, Vault};
+pub use kizuna_client_host_native::keychain::Keychain;
+pub use kizuna_client_host_native::{HybridBackend, LiveBackend};
 pub use screen_state::{ScreenState, screen_state};
 use std::sync::Arc;
 
@@ -246,7 +247,7 @@ fn find_identity_host(session: &Entity<Session>, base_url: String, cx: &mut App)
     cx.spawn(async move |cx| {
         let answer = cx
             .background_executor()
-            .spawn(async move { kizuna_client_core::sign_in::sign_in_config(&base_url) })
+            .spawn(async move { kizuna_client_host_native::sign_in::sign_in_config(&base_url) })
             .await;
         let Ok(config) = answer else { return };
         let _ = session.update(cx, |s, cx| {
@@ -266,7 +267,7 @@ fn refresh_principal(session: &Entity<Session>, base_url: String, token: String,
         let asked = token.clone();
         let answer = cx
             .background_executor()
-            .spawn(async move { kizuna_client_core::sign_in::me(&base_url, &asked) })
+            .spawn(async move { kizuna_client_host_native::sign_in::me(&base_url, &asked) })
             .await;
         let Ok(principal) = answer else { return };
         let _ = session.update(cx, |s, cx| {
@@ -769,7 +770,7 @@ impl Session {
         let input = input.into();
         match self.base_url.clone().filter(|_| self.live) {
             Some(base) => cx.background_executor().spawn(async move {
-                kizuna_client_core::invite_preview::preview_invite(&base, &input)
+                kizuna_client_host_native::invite_preview::preview_invite(&base, &input)
             }),
             None => Task::ready(Err(PreviewFailure {
                 code: Some(InviteErrorCode::Unavailable),
@@ -893,7 +894,7 @@ impl Session {
             let (base, token) = (base.clone(), account.token);
             cx.background_executor()
                 .spawn(async move {
-                    let _ = kizuna_client_core::sign_in::sign_out(&base, &token);
+                    let _ = kizuna_client_host_native::sign_in::sign_out(&base, &token);
                 })
                 .detach();
         }

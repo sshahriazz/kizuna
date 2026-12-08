@@ -50,13 +50,13 @@ use kizuna_contract_identity::profiles;
 use kizuna_contract_identity::sessions::{self, Message as _};
 use kizuna_contract_messaging as messaging;
 
-use crate::backend::{
+use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
+use kizuna_client_core::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
     ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Invite,
     MessageKind, NOT_RESENT, Profile, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason,
     Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
-use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 
 /// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);

@@ -3215,12 +3215,26 @@ version = "0.1.0"
 name = "kizuna-client-core"
 version = "0.1.0"
 dependencies = [
+ "fastrand",
+ "kizuna-contract-conversation",
+ "kizuna-contract-directory",
+ "kizuna-contract-identity",
+ "kizuna-contract-messaging",
+ "serde",
+ "tokio",
+]
+
+[[package]]
+name = "kizuna-client-host-native"
+version = "0.1.0"
+dependencies = [
  "base64 0.23.1",
  "fastrand",
  "futures-util",
  "getrandom 0.3.4",
  "keyring",
  "kizuna-build-info",
+ "kizuna-client-core",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
@@ -3701,6 +3715,7 @@ dependencies = [
  "gpui-pre",
  "kizuna-build-info",
  "kizuna-client-core",
+ "kizuna-client-host-native",
  "kizuna-client-store",
 ]
 

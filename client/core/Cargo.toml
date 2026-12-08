@@ -1,41 +1,27 @@
 [package]
 name = "kizuna-client-core"
-description = "Client foundation: server connectivity, sync engine and local store (no GPUI)."
+description = "Portable client foundation (ADR 038): domain types, the Backend and Vault traits, MockBackend (a test fixture), rules, pure sign-in helpers. No GPUI, no I/O."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-base64.workspace = true
-getrandom.workspace = true
-# Signing in (slice 3.1): the server's identity API, PKCE, the keychain.
+# Ids and invite codes in the mock, from its own seeded generator.
+fastrand.workspace = true
+# Invites and workspaces (slices 4.1, 4.2).
 kizuna-contract-directory.workspace = true
 # Channels and categories (slice 5.1).
 kizuna-contract-conversation.workspace = true
+# Signing in (slice 3.1): the server's identity API.
 kizuna-contract-identity.workspace = true
 # Messages (slice 6.1).
 kizuna-contract-messaging.workspace = true
-keyring.workspace = true
-ring.workspace = true
-# Release channel and the server a release build talks to.
-kizuna-build-info.workspace = true
-kizuna-contract-envelope.workspace = true
-kizuna-contract-health.workspace = true
-# The gateway handshake (slice 2.2): tungstenite over our own rustls stream.
-rustls = { workspace = true, features = ["ring", "tls12"] }
-# The live connection (slice 2.3) runs on its own Tokio thread.
-fastrand.workspace = true
-futures-util = { workspace = true, features = ["sink"] }
-tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros"] }
-tokio-rustls.workspace = true
-tokio-tungstenite.workspace = true
-# Small state kept between runs (slice 1.9).
 serde.workspace = true
-serde_json.workspace = true
-tungstenite.workspace = true
-ureq.workspace = true
-webpki-roots.workspace = true
+# Backend::news hands out a Notify: Tokio's sync only (no runtime, no
+# sockets). Not inherited: the workspace's Tokio adds rt-multi-thread, net
+# and signal, and inherited features only add.
+tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [lints]
 workspace = true

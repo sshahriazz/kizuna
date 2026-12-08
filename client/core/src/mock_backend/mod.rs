@@ -36,20 +36,22 @@
 //!   checked as the server checks them.
 //! - **Messages** (slice 6.1): subscribing keeps the channels the mock
 //!   person can see (refusing the rest, and more than
-//!   [`messages::SUBSCRIBE_MAX`] at once). Sending checks the body and
-//!   posting rights as the server does, counts against the posting
-//!   allowance, gives each channel's messages their own sequence, and
-//!   posts to the subscribers (this connection, when it subscribes: the
-//!   sender's own sessions hear their messages too) with the channel's new
-//!   head, after the reply. Sent again with the same id (on reconnect, or
-//!   Retry: [`Backend::resend`], slice 6.3), it answers the same and posts
-//!   nothing more; a refused send kept nothing, so sent again it posts.
-//!   Joining by invite moves #general on (its "joined" message). Profiles
-//!   are the mock people's ([`crate::mock::PEOPLE`]).
+//!   [`crate::backend::messages::SUBSCRIBE_MAX`] at once). Sending checks
+//!   the body and posting rights as the server does, counts against the
+//!   posting allowance, gives each channel's messages their own sequence,
+//!   and posts to the subscribers (this connection, when it subscribes:
+//!   the sender's own sessions hear their messages too) with the
+//!   channel's new head, after the reply. Sent again with the same id (on
+//!   reconnect, or Retry: [`crate::backend::Backend::resend`], slice 6.3),
+//!   it answers the same and posts nothing more; a refused send kept
+//!   nothing, so sent again it posts. Joining by invite moves #general on
+//!   (its "joined" message). Profiles are the mock people's
+//!   ([`crate::mock::PEOPLE`]).
 //! - **History** (slice 6.2): each channel keeps its messages; pages are
 //!   read from the newest, before or after a seq, or around a seq or a
-//!   message, at most [`messages::HISTORY_PAGE_MAX`] at once, as the
-//!   server reads them. A channel the mock person can't see is refused.
+//!   message, at most [`crate::backend::messages::HISTORY_PAGE_MAX`] at
+//!   once, as the server reads them. A channel the mock person can't see
+//!   is refused.
 //!   [`MockBackend::with_history`] starts every channel with that many
 //!   messages by the mock people (tests and the frame bench).
 

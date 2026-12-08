@@ -97,7 +97,7 @@ soak connections="10000":
     #!/usr/bin/env bash
     set -euo pipefail
     cargo build -q -p kizuna-server
-    cargo build -q --release -p kizuna-client-core --example gateway_soak
+    cargo build -q --release -p kizuna-client-host-native --example gateway_soak
     ulimit -n 10240
     KIZUNA__GATEWAY__MAX_SESSIONS=$(( {{connections}} + 1000 )) \
     KIZUNA__GATEWAY__IP_CONNECTS_PER_MINUTE=1000000 \

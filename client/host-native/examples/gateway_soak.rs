@@ -18,7 +18,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt as _, StreamExt as _};
-use kizuna_client_core::backend::{Backend as _, Event, LiveBackend, Status};
+use kizuna_client_core::backend::{Backend as _, Event, Status};
+use kizuna_client_host_native::LiveBackend;
 use kizuna_contract_envelope::{Body, Device, Heartbeat, Hello, decode, encode, frame};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -70,7 +71,7 @@ struct Counts {
 }
 
 fn soak(server: &str, connections: u64, hold: u64, ramp: u64) -> Result<(), String> {
-    let url = kizuna_client_core::gateway::ws_url(server)?;
+    let url = kizuna_client_host_native::gateway::ws_url(server)?;
     let addr = url
         .trim_start_matches("ws://")
         .split('/')

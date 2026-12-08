@@ -8,20 +8,18 @@
 //! to ask again. That keeps backends free of any runtime, makes the mock
 //! deterministic (tests drive it with a fake clock), and lets the app run
 //! it wherever it likes: the desktop drives it from GPUI timers
-//! (`kizuna-session`). The live backend ([`crate::live_backend`], slice
-//! 2.3) runs the connection on its own Tokio thread behind the same calls,
-//! and says when it has news ([`Backend::news`]) instead of a wake time.
-//! Until the server has every command, the app runs the
-//! [`HybridBackend`]: the live connection, with the mock answering what
-//! the server can't yet.
+//! (`kizuna-session`). The live backend (`kizuna_client_host_native::LiveBackend`,
+//! slice 2.3) runs the connection on its own Tokio thread behind the same
+//! calls, and says when it has news ([`Backend::news`]) instead of a wake
+//! time. Until the server has every command, the app runs the
+//! `HybridBackend` (host-native too): the live connection, with the mock
+//! answering what the server can't yet.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub use kizuna_contract_identity::sessions::Platform;
 
-pub use crate::hybrid_backend::{HybridBackend, Side};
-pub use crate::live_backend::LiveBackend;
 pub use crate::mock_backend::{MOCK_EPOCH_MS, MockBackend, Network, RATE_LIMIT_FOR, Simulation};
 /// Wakes whoever drives a backend that has news ([`Backend::news`]).
 pub use tokio::sync::Notify;
@@ -405,7 +403,9 @@ impl ChannelKind {
         kizuna_contract_conversation::OFFERED_KINDS.contains(&self.to_wire())
     }
 
-    pub(crate) fn to_wire(self) -> kizuna_contract_conversation::ChannelKind {
+    /// The contract's kind (what the wire carries).
+    #[must_use]
+    pub fn to_wire(self) -> kizuna_contract_conversation::ChannelKind {
         use kizuna_contract_conversation::ChannelKind as Wire;
         match self {
             Self::Text => Wire::Text,
@@ -415,7 +415,8 @@ impl ChannelKind {
     }
 
     /// From the wire; unspecified is text.
-    pub(crate) fn from_wire(kind: kizuna_contract_conversation::ChannelKind) -> Self {
+    #[must_use]
+    pub fn from_wire(kind: kizuna_contract_conversation::ChannelKind) -> Self {
         use kizuna_contract_conversation::ChannelKind as Wire;
         match kind {
             Wire::Announcement => Self::Announcement,

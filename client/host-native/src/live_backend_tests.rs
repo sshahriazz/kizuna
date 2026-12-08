@@ -602,7 +602,7 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     use kizuna_contract_envelope::Event as WireEvent;
     use kizuna_contract_identity::sessions::{self, Message as _};
 
-    use crate::backend::{DeviceSession, Platform, Push, RevokeTarget};
+    use kizuna_client_core::backend::{DeviceSession, Platform, Push, RevokeTarget};
 
     let (base, mut conns) = gateway().await;
     let mut backend = LiveBackend::start_with(&base, "1.2.3", Some("kzs_me".to_owned())).unwrap();
@@ -868,7 +868,7 @@ fn workspaces_are_read_from_the_wire() {
 fn invites_are_read_from_the_wire() {
     use kizuna_contract_directory as directory;
 
-    use crate::backend::Invite;
+    use kizuna_client_core::backend::Invite;
     let space = [7u8; 16];
     let ada = [9u8; 16];
     let wire_invite = directory::Invite {

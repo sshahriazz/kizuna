@@ -1,0 +1,43 @@
+[package]
+name = "kizuna-client-host-native"
+description = "The desktop client's I/O (ADR 038): the live connection on its socket thread, HTTP calls, the browser sign-in loopback, the OS keychain and state files. The portable logic is kizuna-client-core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The portable half: types, the Backend and Vault traits, the mock.
+kizuna-client-core.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+# Signing in (slice 3.1): the server's identity API, PKCE, the keychain.
+kizuna-contract-directory.workspace = true
+# Channels and categories (slice 5.1).
+kizuna-contract-conversation.workspace = true
+kizuna-contract-identity.workspace = true
+# Messages (slice 6.1).
+kizuna-contract-messaging.workspace = true
+keyring.workspace = true
+ring.workspace = true
+# Release channel and the server a release build talks to.
+kizuna-build-info.workspace = true
+kizuna-contract-envelope.workspace = true
+kizuna-contract-health.workspace = true
+# The gateway handshake (slice 2.2): tungstenite over our own rustls stream.
+rustls = { workspace = true, features = ["ring", "tls12"] }
+# The live connection (slice 2.3) runs on its own Tokio thread.
+fastrand.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
+tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros"] }
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+# Small state kept between runs (slice 1.9).
+serde.workspace = true
+serde_json.workspace = true
+tungstenite.workspace = true
+ureq.workspace = true
+webpki-roots.workspace = true
+
+[lints]
+workspace = true

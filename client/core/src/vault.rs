@@ -1,6 +1,8 @@
-//! Where the session is kept between runs (slice 3.1, ADR 027): the OS
-//! keychain (macOS Keychain, Windows Credential Manager, Linux Secret
-//! Service), one entry per server. Never a file, never a log.
+//! Where the session is kept between runs (slice 3.1, ADR 027): one
+//! entry per server, never a file, never a log. The [`Vault`] trait is
+//! portable; the OS keychain behind it is
+//! `kizuna_client_host_native::keychain`, and [`MemoryVault`] keeps it in
+//! memory.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -49,69 +51,6 @@ pub trait Vault: Send + Sync {
     /// again is the same device in the person's session list).
     fn device(&self, server: &str) -> Option<String>;
     fn set_device(&self, server: &str, device_id: &str);
-}
-
-/// The OS keychain, under this build's name ("Kizuna", "Kizuna Dev").
-pub struct Keychain {
-    service: String,
-}
-
-impl Keychain {
-    #[must_use]
-    pub fn for_this_build() -> Self {
-        let service = match kizuna_build_info::CHANNEL {
-            "prod" | "" => "Kizuna".to_owned(),
-            channel => format!("Kizuna {}{}", channel[..1].to_uppercase(), &channel[1..]),
-        };
-        Self { service }
-    }
-
-    fn entry(&self, server: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(&self.service, server.trim_end_matches('/'))
-            .map_err(|e| format!("keychain: {e}"))
-    }
-
-    fn device_entry(&self, server: &str) -> Option<keyring::Entry> {
-        keyring::Entry::new(
-            &format!("{} device", self.service),
-            server.trim_end_matches('/'),
-        )
-        .ok()
-    }
-}
-
-impl Vault for Keychain {
-    fn load(&self, server: &str) -> Result<Option<StoredSession>, String> {
-        match self.entry(server)?.get_password() {
-            Ok(json) => Ok(serde_json::from_str(&json).ok()),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("keychain: {e}")),
-        }
-    }
-
-    fn save(&self, server: &str, session: &StoredSession) -> Result<(), String> {
-        let json = serde_json::to_string(session).map_err(|e| format!("keychain: {e}"))?;
-        self.entry(server)?
-            .set_password(&json)
-            .map_err(|e| format!("keychain: {e}"))
-    }
-
-    fn delete(&self, server: &str) -> Result<(), String> {
-        match self.entry(server)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("keychain: {e}")),
-        }
-    }
-
-    fn device(&self, server: &str) -> Option<String> {
-        self.device_entry(server)?.get_password().ok()
-    }
-
-    fn set_device(&self, server: &str, device_id: &str) {
-        if let Some(entry) = self.device_entry(server) {
-            let _ = entry.set_password(device_id);
-        }
-    }
 }
 
 /// Kept in memory only (tests; a keychain that can't be used).

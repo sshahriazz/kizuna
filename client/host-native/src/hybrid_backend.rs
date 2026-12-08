@@ -29,10 +29,10 @@ use std::time::Instant;
 
 use tokio::sync::Notify;
 
-use crate::backend::{
+use crate::live_backend::LiveBackend;
+use kizuna_client_core::backend::{
     Backend, BackendError, Command, CommandId, Event, MockBackend, NOT_RESENT, Simulation, Status,
 };
-use crate::live_backend::LiveBackend;
 
 /// How many commands answered with an error can be sent again (Retry);
 /// older ones are forgotten.
@@ -132,7 +132,7 @@ impl HybridBackend {
         &mut self,
         side: Side,
         inner: CommandId,
-        result: Result<crate::backend::Reply, BackendError>,
+        result: Result<kizuna_client_core::backend::Reply, BackendError>,
         out: &mut Vec<Event>,
     ) {
         let Some(id) = self.app_id(side, inner, true) else {
@@ -272,7 +272,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::backend::{BackendError, Reply, RevokeTarget};
+    use kizuna_client_core::backend::{BackendError, Reply, RevokeTarget};
 
     fn post() -> Command {
         Command::Post {
@@ -316,7 +316,7 @@ mod tests {
             },
             Command::FetchHistory {
                 channel: "c".to_owned(),
-                anchor: crate::backend::HistoryAnchor::Latest,
+                anchor: kizuna_client_core::backend::HistoryAnchor::Latest,
                 limit: 0,
             },
         ] {
@@ -463,7 +463,7 @@ mod tests {
             hybrid.poll(later).as_slice(),
             [Event::Reply(r, Err(BackendError::RateLimited { .. }))] if *r == post_id
         ));
-        let after = t + crate::mock_backend::RATE_LIMIT_FOR + Duration::from_secs(1);
+        let after = t + kizuna_client_core::backend::RATE_LIMIT_FOR + Duration::from_secs(1);
         hybrid.resend(post_id, post(), after);
         let posted = hybrid.poll(after + Duration::from_secs(1));
         assert!(
@@ -477,7 +477,10 @@ mod tests {
         let mut hybrid = unreachable_server();
         let now = Instant::now();
         assert!(!hybrid.simulate(Simulation::RestartServer, now));
-        assert!(!hybrid.simulate(Simulation::Network(crate::backend::Network::Offline), now));
+        assert!(!hybrid.simulate(
+            Simulation::Network(kizuna_client_core::backend::Network::Offline),
+            now
+        ));
         assert!(hybrid.simulate(Simulation::RateLimit, now));
     }
 

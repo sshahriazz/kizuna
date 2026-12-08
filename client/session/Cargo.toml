@@ -12,6 +12,8 @@ kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
 # The stores it drives (C2).
 kizuna-client-store.workspace = true
+# The live connection, HTTP calls and the keychain (C1).
+kizuna-client-host-native.workspace = true
 
 [features]
 # `init_as_server`: a backend standing in for a signed-in server (tests).
