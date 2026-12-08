@@ -153,7 +153,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | 🚧 | P2 | Record v1's floor on 0.3.15: add a full-redraw case to `app_frames`; run `just bench-app` and `just bench-list`; accept `just shots`. v1's accessibility snapshots are already committed; `just a11y` opens real windows, so agents never run it (owner only) | M | P1 | `apps/kizuna-desktop/benches`, Baselines table | Numbers in CLIENT-WORK.md's Baselines | V0.1 | 37 |
 | ⬜ | P3 🔍 | GPUI 0.3.16: bump every `gpui-pre*` pin; check, clippy and nextest the client crates; compare shots and bench with P2 (headless only; the owner may run `just a11y` when convenient) | S | P2 | workspace `Cargo.toml`, `Cargo.lock` | On 0.3.16; shots unchanged or reviewed; bench no worse | V1.0 | 35 |
 | ⬜ | P4 | Tag `ui-v1`, and write in CLIENT-WORK.md how to build and run it from the tag | S (no build) | P3 | git tag | Tag pushed locally; the run note in the plan | V0.1 | 34 |
-| ⬜ | P5 🔍 | Archive v1: move its UI crates to `archive/ui-v1/` outside the workspace. Remove their recipes and CI jobs, pause the desktop dev release, and keep `check-boundaries` and the licence checks green | M | P4 | `features/*`, `client/ui-kit`, `client/ui-gallery`, `apps/kizuna-desktop`, `justfile`, `.github/workflows/{ci,release}.yml` | Workspace builds and tests green without v1; the release job skips the desktop | V0.2 | 33 |
+| ⬜ | P5 🔍 | Archive v1: move its UI crates to `archive/ui-v1/` outside the workspace. Remove their recipes and CI jobs, pause the desktop dev release, and keep `check-boundaries` and the licence checks green. Also cut `client/session` loose from the kit (K0 found it imports `kizuna_ui_kit::screen::ScreenState` at `lib.rs:86`, and its tests initialise the kit): `ScreenState` moves into `client/session`, the app-wide screen state that redraws every window goes, the tests stop initialising the kit | M | P4 | `features/*`, `client/ui-kit`, `client/ui-gallery`, `apps/kizuna-desktop`, `justfile`, `.github/workflows/{ci,release}.yml`, `client/session` (`Cargo.toml`, `lib.rs`, `tests.rs`) | Workspace builds and tests green without v1; the release job skips the desktop | V0.2 | 33 |
 
 ## D. Design language v2
 
@@ -229,30 +229,34 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 ## K. Kit v2
 
+The port audit is [docs/design/kit-v2-port-audit.md](design/kit-v2-port-audit.md) (K0). Every port carries its behaviour tests into `client/ui-kit/tests` with small fixture views, so no port waits on the Gallery.
+
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| 🚧 | K0 | Port audit: each v1 kit module marked port (proven internals) or rebuild, and what changes to fit the kit rules | S (no build) | — | CLIENT-WORK.md (audit table) | Audit table in the plan | K0 | 26 |
-| ⬜ | K1 | Kit v2 crate: theme generated from tokens v2, motion tokens on `Theme`, shadows once per theme | M | P5, P3, D7 | `client/ui-kit` (new crate) | Theme snapshot test; contrast green | K1 | 27 |
+| ✅ | K0 | Port audit: each v1 kit module marked port (proven internals) or rebuild, and what changes to fit the kit rules | S (no build) | — | CLIENT-WORK.md (audit table) | Audit table in the plan | K0 | 26 |
+| ⬜ | K1 | Kit v2 crate: theme generated from tokens v2, motion tokens on `Theme`, shadows once per theme; also fonts, typography, responsive size classes, the `Icon` enum and `Tone` (per K0) | M | P5, P3, D7 | `client/ui-kit` (new crate), `ui-kit/src/{fonts,typography,responsive,tokens}` | Theme snapshot test; contrast green | K1 | 27 |
 | ⬜ | K2 🔍 | Foundation: the press core ported, shared traits, prelude, builders that read the theme, the state order pinned by tests | M | K1, K0 | `ui-kit/src/{press,traits,prelude}` | Tests green | K2 | 25 |
 | ⬜ | K3 | Gallery v2 and the component registry (a missing component fails a test) | S | K2 | `client/ui-gallery` (new), `ui-kit/src/registry.rs` | Gallery runs; registry test | K8 | 23 |
 | ⬜ | K4 🔍 | Motion: retargetable springs, `Presence`, caller-owned transition state, reduce-motion rules, loops as SVG transforms or `with_max_fps` | M | K1, D4, R2 | `ui-kit/src/motion/` | Double toggle doesn't jump; loop render-count test | K3 | 22 |
-| ⬜ | K5 | Port focus and F6 regions, accessibility preferences, the shortcut registry | M | K2 | `ui-kit/src/{focus,a11y,shortcuts}` | Ported tests green | K4 | 22 |
-| ⬜ | K6 🔍 | Port the overlay stack (layers, placement, focus in and out) onto `Presence` | M | K4, K5 | `ui-kit/src/overlay/` | Ported tests green | K4 | 20 |
-| ⬜ | K7 🔍 | Port the virtual list onto `list()` with `splice`, `remeasure_items` and height estimates | M | K2 | `ui-kit/src/virtual_list/` | Ported tests green | K4 | 20 |
-| ⬜ | K8 🔍 | Port the text editor, clipboard and fonts | M | K5 | `ui-kit/src/text_editor/`, `clipboard`, `fonts` | Ported tests green; IME checked on macOS | K4 | 19 |
-| ⬜ | K9 | Port the pane arrangement and splitters | S | K2, K4 | `ui-kit/src/shell/` | Ported tests green | K4 | 15 |
+| ⬜ | K5 | Port focus and F6 regions, accessibility preferences, the shortcut registry | M | K2 | `ui-kit/src/{focus,a11y,shortcuts}` | Ported tests green; its behaviour tests moved from the v1 Gallery into `client/ui-kit/tests` with small fixture views | K4 | 22 |
+| ⬜ | K6 🔍 | Port the overlay stack (layers, placement, focus in and out) onto `Presence` | M | K4, K5 | `ui-kit/src/overlay/` | Ported tests green; its behaviour tests moved from the v1 Gallery into `client/ui-kit/tests` with small fixture views | K4 | 20 |
+| ⬜ | K7 🔍 | Port the virtual list onto `list()` with `splice`, `remeasure_items` and height estimates; the scrollbar comes with it | M | K2, K4, K5 | `ui-kit/src/virtual_list/`, `ui-kit/src/scroll/` | Ported tests green; its behaviour tests moved from the v1 Gallery into `client/ui-kit/tests` with small fixture views | K4 | 20 |
+| ⬜ | K8a 🔍 | Port the text editor's core (editing, selection, IME, commands) and the clipboard | M | K5 | `ui-kit/src/text_editor/` (core), `clipboard` | Ported tests green; IME checked on macOS | K4 | 19 |
+| ⬜ | K8b 🔍 | Port the editor's menus, selection toolbar and link dialog onto the v2 overlays and menus (K0: they are tangled with the overlay stack) | M | K8a, K6, K15 | `ui-kit/src/text_editor/{menus,link}` | Ported tests green; its behaviour tests in `client/ui-kit/tests` | K4 | 8 |
+| ⬜ | K9 | Port the pane arrangement and splitters, and the pane header | S | K2, K4, K5 | `ui-kit/src/shell/` | Ported tests green; its behaviour tests moved from the v1 Gallery into `client/ui-kit/tests` with small fixture views | K4 | 15 |
 | ⬜ | K10 | Icons and their micro-animations (SVG transforms) | S | K3, K4, D5, T1, T2 | `ui-kit/src/icon/` | Gallery page; render-count test | K5 | 20 |
 | ⬜ | K11 | Text, headings, dividers, cards, panels, page body, scroll area | M | K3, D8, T1, T2 | `ui-kit/src/{text,heading,layout,card,scroll}` | Gallery pages, accessibility, shots | K5 | 21 |
 | ⬜ | K12 | Buttons, icon buttons, links, toolbar | S | K10, K11 | `ui-kit/src/{button,link,toolbar}` | Gallery pages, accessibility, shots | K5 | 19 |
 | ⬜ | K13 | Checkbox, switch, radio, tabs, segmented control (springs that can be interrupted) | S | K12, K4 | `ui-kit/src/choice/` | Gallery pages, accessibility, shots | K5 | 17 |
-| ⬜ | K14 | Text field, form field, hints, rules, setting row | S | K8, K12 | `ui-kit/src/form/` | Gallery pages, accessibility, shots | K5 | 17 |
+| ⬜ | K14 | Text field, form field, hints, rules, setting row | S | K8a, K12 | `ui-kit/src/form/` | Gallery pages, accessibility, shots | K5 | 17 |
 | ⬜ | K15 | Menus, list box, select | S | K6, K12 | `ui-kit/src/menu/` | Gallery pages, accessibility, shots | K5 | 17 |
 | ⬜ | K16 | Popover, tooltip, dialog, sheet, toast | M | K6, K12 | `ui-kit/src/overlay/{popover,tooltip,dialog,sheet,toast}` | Gallery pages, accessibility, shots | K5 | 18 |
 | ⬜ | K17 | List item, nav item, section header, unread dot and pill | S | K7, K12 | `ui-kit/src/list_item/` | Gallery pages, accessibility, shots | K5 | 17 |
-| ⬜ | K18 | Avatar, avatar stack, presence, badges, chips, reaction chip (status triplets, person hues) | S | K11, D1 | `ui-kit/src/{avatar,badge,chip}` | Gallery pages, accessibility, shots | K5, K6 | 17 |
+| ⬜ | K18 | Avatar, avatar stack, presence, badges, chips, reaction chip (status triplets, person hues), tile and avatar button | S | K11, D1 | `ui-kit/src/{avatar,badge,chip}` | Gallery pages, accessibility, shots | K5, K6 | 17 |
 | ⬜ | K19 | Banner, callout, empty and error states, skeleton, spinner (SVG), progress, the screen-state frame | S | K11, K4 | `ui-kit/src/status/` | Gallery pages, accessibility, shots | K5 | 17 |
 | ⬜ | K20 🔍 | Emoji: the renderer (static and animated, per R1) and the picker | M | R1, D6, K7, K16 | `ui-kit/src/emoji/` | Frame time with 50 visible within budget; Gallery | K5 | 12 |
 | ⬜ | K21 | The gpui-component bridge: `init`, theme sync, wrappers; only the kit may name it | S | R2, K1, A3 | `ui-kit/src/borrowed/`, `boundaries.rs` | A probe import in `features/` fails the check | G2 | 3 |
+| ⬜ | K23 | The shortcut sheet (⌘/), on the v2 overlays and the shortcut registry (K0: no task had it) | S | K5, K16 | `ui-kit/src/shortcut_sheet/` | Gallery page, accessibility, shots | K5 | 6 |
 | ⬜ | K22 | Images: decoded and scaled down off the main thread, cached by size, freed from the atlas when they leave (GPUI decodes at full size) (added 2026-12-08, found by A1) | S | K3, K4 | `ui-kit/src/media/` | Memory test: scrolling 1,000 images keeps the atlas bounded; Gallery | — | 12 |
 
 ## T. Gates
@@ -274,7 +278,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ⬜ | S2 🔍 | The shell as cached regions (rail, sidebar, header, main, right panel, status bar), splitters, F6, adaptive layout; live workspaces and channels | M | S1, K9, K17, K18, K11 | `apps/kizuna-desktop/src/shell/` | Render-count: a connection update redraws only the status bar | V2.2 | 14 |
 | ⬜ | S3 | Channel view models: rows, grouping, day and new-messages dividers, labels, accessibility text | M | C30, C21, C22, C31 | `client/view/src/channel/` | Plain-Rust tests | V3 | 14 |
 | ⬜ | S4 🔍 | The message list, live: history, grouping, dividers, the jump pill, replies, mentions, reactions, edits, tombstones, attachments, code, typing, read state | M | S2, S3, K7, K18, T3, C23, C24, K22 | `features/messaging` (new) | Every row kind in shots; bench-list under the floor | V3.1 | 12 |
-| ⬜ | S5 🔍 | The composer: rich text, drafts, reply and edit modes, mentions, emoji, attachments with progress, optimistic send | M | S4, K14, K15, K20, C24 | `features/composer` (new) | Conformance and engine tests per command | V3.2 | 10 |
+| ⬜ | S5 🔍 | The composer: rich text, drafts, reply and edit modes, mentions, emoji, attachments with progress, optimistic send | M | S4, K14, K15, K20, C24, K8b | `features/composer` (new) | Conformance and engine tests per command | V3.2 | 10 |
 | ⬜ | S6 | Motion for the channel: send and arrive, reaction pop, unread pill, hover toolbar, icon micro-animations, animated emoji | S | S4, S5, K10, K20 | `features/messaging`, `features/composer` | Reduce motion respected; render-count tests | V3.3 | 8 |
 | ⬜ | S8 | DMs and group DMs, live | M | S7, C21 | `features/dms` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.1 | 6 |
 | ⬜ | S9 | Threads and the threads inbox, live | M | S7, C21, C22 | `features/threads` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.2 | 6 |
