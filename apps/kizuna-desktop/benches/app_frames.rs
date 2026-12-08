@@ -10,6 +10,9 @@
 //! - **switching:** opening channels in turn;
 //! - **panels:** the sidebar, then the right panel, closing and opening
 //!   (each frame of the animation);
+//! - **redraw:** full redraws, every cached view bypassed (the frame GPUI
+//!   draws after any click, focus change or resize: `window.refresh()`),
+//!   on the shell as the other phases leave it;
 //! - **history** (slice 6.2): a real channel (the simulated server as the
 //!   server) with 100,000 messages, scrolled up with the wheel through
 //!   several pages of history as they load. Each frame is the wheel, the
@@ -58,6 +61,8 @@ enum Input {
     Toggle(bool),
     /// 16 ms pass (an animation frame).
     Tick,
+    /// A full redraw: every cached view draws again.
+    Redraw,
 }
 
 fn main() -> ExitCode {
@@ -119,6 +124,8 @@ fn main() -> ExitCode {
         panels.extend(std::iter::repeat_n(Input::Tick, 30));
     }
     phases.push(("panels", panels));
+    // Full redraws, as after a click, a focus change or a resize.
+    phases.push(("redraw", vec![Input::Redraw; 100]));
 
     for _ in 0..WARM_UP {
         frame(&mut cx, window, &app, None);
@@ -254,7 +261,7 @@ fn frame(
                         });
                     }
                 }
-                Some(Input::Tick) => window.refresh(),
+                Some(Input::Tick | Input::Redraw) => window.refresh(),
                 Some(Input::Open(channel)) => {
                     if let Some(shell) = app.read(cx).shell_view() {
                         shell.update(cx, |s, cx| s.open(Route::Channel(channel), cx));
