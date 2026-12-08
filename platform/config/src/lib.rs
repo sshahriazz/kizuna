@@ -12,6 +12,7 @@
 //! configuration (docs/01-SOFTWARE-DESIGN.md §8). Platform layer: infrastructure
 //! endpoints only, no business modules.
 
+mod compliance;
 mod mail;
 mod openbao;
 
@@ -24,6 +25,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+pub use compliance::ComplianceConfig;
 pub use mail::{MailConfig, SmtpConfig, SmtpTls};
 
 pub use openbao::AppRole;
@@ -85,6 +87,8 @@ pub struct Config {
     pub geoip: GeoIpConfig,
     /// Outgoing mail (13.4); off unless `[mail] smtp_host` is set.
     pub mail: MailConfig,
+    /// Data-subject requests (14.x): the erasure ledger's subject key.
+    pub compliance: ComplianceConfig,
     /// Where each secret came from (names only, never values).
     pub secret_origins: BTreeMap<String, SecretOrigin>,
     /// Non-fatal problems found while loading (dev fallbacks). Log them once
@@ -433,6 +437,8 @@ struct RawConfig {
     geoip: RawGeoIp,
     #[serde(default)]
     mail: mail::RawMail,
+    #[serde(default)]
+    compliance: compliance::RawCompliance,
 }
 
 #[derive(Deserialize, Default)]
@@ -947,6 +953,7 @@ impl Config {
     }
 
     fn resolve(raw: RawConfig, secrets: &SecretSource) -> Result<Self> {
+        let (compliance, compliance_warning) = raw.compliance.resolve(secrets)?;
         let environment = raw.deployment.environment.trim().to_owned();
         if environment.is_empty()
             || environment.len() > 16
@@ -1186,12 +1193,13 @@ impl Config {
                 download: raw.geoip.download,
             },
             mail: raw.mail.resolve(secrets)?,
+            compliance,
             clients: ClientsConfig {
                 min_version,
                 release_url: raw.clients.release_url,
             },
             secret_origins: secrets.origins(),
-            warnings: Vec::new(),
+            warnings: compliance_warning.into_iter().collect(),
         }
         .checked()
     }

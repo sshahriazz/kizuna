@@ -15,7 +15,7 @@ use kizuna_module_crypto::{KeyCacheConfig, Keys};
 use kizuna_module_identity::FakeDirectory;
 use uuid::Uuid;
 
-use super::super::erasure_ledger::{object_of, replay_erasures};
+use super::super::erasure_ledger::{SubjectKey, object_of, replay_erasures, subject_ref};
 use super::super::files::tests::Team;
 use super::super::indexing::Indexer;
 use super::super::tests::relay_all;
@@ -134,7 +134,8 @@ async fn deleting_my_account_waits_out_its_grace_then_erases_me_for_good() {
     let w =
         t.w.clone()
             .with_search(Some(index.clone()))
-            .with_mail(Some(mail));
+            .with_mail(Some(mail))
+            .with_subject_key(Some(SubjectKey::new(&[9; 32])));
     let indexer = Indexer::new(w.clone(), index.clone());
     let idp = Arc::new(FakeDirectory::default());
     idp.set_email("bo", "bo@example.org");
@@ -343,8 +344,12 @@ async fn deleting_my_account_waits_out_its_grace_then_erases_me_for_good() {
         ]
     );
 
-    // The ledger: in Postgres and copied to object storage.
+    // The ledger: in Postgres and copied to object storage, naming Bo by
+    // a keyed hash only.
     let entry = w.compliance.ledger_entry(id).await.unwrap().unwrap();
+    let keyed = subject_ref(Some(&SubjectKey::new(&[9; 32])), t.bo);
+    assert_eq!(entry.subject_ref, keyed.0);
+    assert_eq!(entry.subject_form, "hmac-sha256");
     let mut listed = entry.key_ids.clone();
     listed.sort();
     let mut expected = key_ids.clone();
@@ -424,6 +429,10 @@ async fn an_owner_is_erased_and_their_workspace_kept() {
         erased.notice, "no_mail",
         "no relay: no notice, erased all the same"
     );
+    // No subject key: the ledger says its hash is the unkeyed one.
+    let entry = t.w.compliance.ledger_entry(id).await.unwrap().unwrap();
+    assert_eq!(entry.subject_form, "sha256");
+    assert_eq!(entry.subject_ref, subject_ref(None, t.ada).0);
     assert!(idp.deleted().is_empty());
     let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM directory.workspaces WHERE id = $1")
         .bind(Uuid::from_slice(&t.workspace).unwrap())

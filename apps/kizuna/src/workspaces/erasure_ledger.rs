@@ -13,14 +13,17 @@
 //!   be read fails the migration: serving keys an erasure destroyed would
 //!   be worse than not starting.
 //!
-//! Neither copy holds personal data: key ids, and a SHA-256 of the
-//! person's id ([`subject_ref`]).
+//! Neither copy holds personal data: key ids, and a hash of the person's
+//! id ([`subject_ref`]): an HMAC-SHA256 with the server's subject key
+//! (`[compliance] subject_key_secret`), so a list of ids doesn't tell
+//! whose entry it is; without the key, an unkeyed SHA-256 as before. Each
+//! entry says which (`subject_form`).
 
 use std::collections::BTreeMap;
 
-use aws_lc_rs::digest;
+use aws_lc_rs::{digest, hmac};
 use bytes::Bytes;
-use kizuna_module_compliance::{Compliance, LedgerEntry};
+use kizuna_module_compliance::{Compliance, LedgerEntry, SUBJECT_HMAC_SHA256, SUBJECT_SHA256};
 use kizuna_module_crypto::Keys;
 use kizuna_module_media::Blobs;
 use serde_json::{Value, json};
@@ -30,14 +33,44 @@ use uuid::Uuid;
 /// Where the copies are, in the files bucket.
 pub const LEDGER_PREFIX: &str = "erasure-ledger";
 
-/// The ledger's reference to `principal`: SHA-256 over a fixed label and
-/// their id (no personal data; the same person always gives the same).
+/// What the subject hash covers before the person's id.
+const SUBJECT_LABEL: &[u8] = b"kizuna.erasure.subject.v1\0";
+
+/// The key of the ledger's subject hash (HMAC-SHA256). Never printed.
+#[derive(Clone)]
+pub struct SubjectKey(hmac::Key);
+
+impl SubjectKey {
+    #[must_use]
+    pub fn new(secret: &[u8]) -> Self {
+        Self(hmac::Key::new(hmac::HMAC_SHA256, secret))
+    }
+}
+
+impl std::fmt::Debug for SubjectKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SubjectKey([redacted])")
+    }
+}
+
+/// The ledger's reference to `principal` and how it was made: an
+/// HMAC-SHA256 with `key` over a fixed label and their id, or without a
+/// key the SHA-256 of the same (no personal data either way; the same
+/// person and key always give the same).
 #[must_use]
-pub fn subject_ref(principal: Uuid) -> Vec<u8> {
-    let mut ctx = digest::Context::new(&digest::SHA256);
-    ctx.update(b"kizuna.erasure.subject.v1\0");
-    ctx.update(principal.as_bytes());
-    ctx.finish().as_ref().to_vec()
+pub fn subject_ref(key: Option<&SubjectKey>, principal: Uuid) -> (Vec<u8>, &'static str) {
+    let mut data = SUBJECT_LABEL.to_vec();
+    data.extend_from_slice(principal.as_bytes());
+    match key {
+        Some(SubjectKey(key)) => (
+            hmac::sign(key, &data).as_ref().to_vec(),
+            SUBJECT_HMAC_SHA256,
+        ),
+        None => (
+            digest::digest(&digest::SHA256, &data).as_ref().to_vec(),
+            SUBJECT_SHA256,
+        ),
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -68,6 +101,7 @@ pub fn to_json(e: &LedgerEntry) -> Value {
         "key_ids": e.key_ids.iter().map(Uuid::to_string).collect::<Vec<_>>(),
         "reason": e.reason,
         "subject_ref": hex(&e.subject_ref),
+        "subject_form": e.subject_form,
         "executed_at_ms": e.executed_at_ms,
     })
 }
@@ -85,6 +119,11 @@ pub fn from_json(v: &Value) -> Option<LedgerEntry> {
             .collect::<Option<Vec<_>>>()?,
         reason: v["reason"].as_str()?.to_owned(),
         subject_ref: unhex(v["subject_ref"].as_str()?)?,
+        // Copies from before the form was recorded were unkeyed.
+        subject_form: v["subject_form"]
+            .as_str()
+            .unwrap_or(SUBJECT_SHA256)
+            .to_owned(),
         executed_at_ms: v["executed_at_ms"].as_i64()?,
     })
 }
@@ -186,20 +225,48 @@ mod tests {
 
     #[test]
     fn an_entry_round_trips_through_its_copy() {
+        let key = SubjectKey::new(&[7; 32]);
+        let (subject, form) = subject_ref(Some(&key), Uuid::now_v7());
         let e = LedgerEntry {
             id: Uuid::now_v7(),
             key_ids: vec![Uuid::now_v7(), Uuid::now_v7()],
             reason: "user_erasure".into(),
-            subject_ref: subject_ref(Uuid::now_v7()),
+            subject_ref: subject,
+            subject_form: form.into(),
             executed_at_ms: 1_765_000_000_000,
         };
         assert_eq!(from_json(&to_json(&e)), Some(e.clone()));
         assert_eq!(e.subject_ref.len(), 32);
         assert!(object_of(e.id).starts_with("erasure-ledger/"));
         assert_eq!(from_json(&json!({ "id": "x" })), None);
+        // A copy from before the form was recorded reads as unkeyed.
+        let mut old = to_json(&e);
+        old.as_object_mut().unwrap().remove("subject_form");
+        assert_eq!(from_json(&old).unwrap().subject_form, SUBJECT_SHA256);
+        assert_eq!(format!("{key:?}"), "SubjectKey([redacted])");
+    }
+
+    #[test]
+    fn the_subject_hash_is_keyed_when_a_key_is_set() {
         let who = Uuid::now_v7();
-        assert_eq!(subject_ref(who), subject_ref(who));
-        assert_ne!(subject_ref(who), subject_ref(Uuid::now_v7()));
+        let key = SubjectKey::new(&[7; 32]);
+        let (keyed, form) = subject_ref(Some(&key), who);
+        assert_eq!(form, SUBJECT_HMAC_SHA256);
+        assert_eq!(keyed.len(), 32);
+        assert_eq!(subject_ref(Some(&key), who).0, keyed, "the same each time");
+        assert_ne!(subject_ref(Some(&key), Uuid::now_v7()).0, keyed);
+        assert_ne!(
+            subject_ref(Some(&SubjectKey::new(&[8; 32])), who).0,
+            keyed,
+            "another key, another hash"
+        );
+        // Without a key: the unkeyed SHA-256, as entries before the key.
+        let (plain, form) = subject_ref(None, who);
+        assert_eq!(form, SUBJECT_SHA256);
+        assert_ne!(plain, keyed);
+        let mut data = SUBJECT_LABEL.to_vec();
+        data.extend_from_slice(who.as_bytes());
+        assert_eq!(plain, digest::digest(&digest::SHA256, &data).as_ref());
         assert_eq!(unhex("0aff"), Some(vec![10, 255]));
         assert_eq!(unhex("0"), None);
     }

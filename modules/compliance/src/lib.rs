@@ -158,7 +158,7 @@ pub mod ledger;
 pub mod metrics;
 
 pub use erasure::OVERDUE_AFTER_HOURS;
-pub use ledger::{LedgerEntry, USER_ERASURE};
+pub use ledger::{LedgerEntry, SUBJECT_HMAC_SHA256, SUBJECT_SHA256, USER_ERASURE};
 pub use metrics::METRICS;
 
 /// The compliance module. Cheap to clone.

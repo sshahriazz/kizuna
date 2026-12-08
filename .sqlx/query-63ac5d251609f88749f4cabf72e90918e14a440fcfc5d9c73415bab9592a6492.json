@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, key_ids, reason, subject_ref,\n                 (extract(epoch FROM executed_at) * 1000)::bigint AS \"executed_at_ms!\"\n               FROM compliance.erasure_ledger WHERE id = $1",
+  "query": "SELECT id, key_ids, reason, subject_ref, subject_form,\n                 (extract(epoch FROM executed_at) * 1000)::bigint AS \"executed_at_ms!\"\n               FROM compliance.erasure_ledger WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "subject_form",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "compliance.erasure_ledger",
+            "name": "subject_form"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "executed_at_ms!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -64,8 +75,9 @@
       false,
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "d886fd21371deb720bc993263201a8c3bc44b6b4617ec40e9db8bcd53616a8e0"
+  "hash": "63ac5d251609f88749f4cabf72e90918e14a440fcfc5d9c73415bab9592a6492"
 }

@@ -783,7 +783,14 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     .with_files(media_http::files(&config))
     .with_link_cards(link_cards::LinkCards::from_default())
     .with_search(index.clone())
-    .with_mail(mail::Mail::from_config(&config.mail)?);
+    .with_mail(mail::Mail::from_config(&config.mail)?)
+    .with_subject_key(
+        config
+            .compliance
+            .subject_key
+            .as_ref()
+            .map(|k| workspaces::erasure_ledger::SubjectKey::new(k.expose().as_bytes())),
+    );
     let pruning = kizuna_module_infra::Idempotency::new(pool.clone());
     kernel
         .supervise(TaskSpec::new("infra.idempotency_prune"), move || {

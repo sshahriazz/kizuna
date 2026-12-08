@@ -175,11 +175,13 @@ impl Workspaces {
         let destroyed = Keys::destroy_person_in(&mut tx, principal)
             .await
             .map_err(unavailable)?;
+        let (subject, form) = subject_ref(self.subject_key.as_ref(), principal);
         let entry = LedgerEntry {
             id,
             key_ids: destroyed.clone(),
             reason: USER_ERASURE.into(),
-            subject_ref: subject_ref(principal),
+            subject_ref: subject,
+            subject_form: form.into(),
             executed_at_ms: now_ms(),
         };
         // A repeat (keys gone already) keeps the first entry.

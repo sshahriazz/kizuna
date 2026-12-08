@@ -114,6 +114,13 @@ workspace_creation = "everyone"
 # public_url = "https://kizuna-dev.bitbound.app"
 # link_key_secret = "KIZUNA_MAIL_LINK_KEY"
 
+# Erasure (14.2): the erasure ledger names a person by an HMAC of their id
+# with this key (32+ random bytes), so a list of ids doesn't tell whose entry
+# it is. Until the secret exists the server starts all the same, with an
+# unkeyed hash and a warning.
+[compliance]
+subject_key_secret = "KIZUNA_ERASURE_SUBJECT_KEY"
+
 [telemetry]
 log = "info"
 export = true

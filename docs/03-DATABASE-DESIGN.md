@@ -1204,13 +1204,17 @@ CREATE TABLE compliance.consents (
 
 -- ── Erasure ledger: main Postgres (contains no secrets), mirrored to the kizuna-ledger bucket ──
 -- Built in slice 14.2 (modules/compliance/migrations/0002_erasure.sql): the app may only
--- SELECT and INSERT; subject_ref is a SHA-256 (32 bytes) of a fixed label and the id;
+-- SELECT and INSERT; subject_ref is an HMAC-SHA256 (32 bytes) of a fixed label and the id
+-- with [compliance] subject_key_secret, or the unkeyed SHA-256 while no key is configured;
+-- subject_form says which (0003_ledger_subject_form.sql, 2026-12-08);
 -- the copy is erasure-ledger/{id}.json in the files bucket (Architecture §9.53).
 CREATE TABLE compliance.erasure_ledger (        -- append-only; replayed after ANY restore
   id            uuid   PRIMARY KEY,             -- the erasure request's id
   key_ids       uuid[] NOT NULL,                -- crypto.data_keys ids destroyed
   reason        text NOT NULL CHECK (reason IN ('user_erasure','workspace_deletion','retention')),
   subject_ref   bytea NOT NULL,                 -- HMAC(principal_id/workspace_id): no PII in the ledger
+  subject_form  text NOT NULL DEFAULT 'sha256'  -- 'hmac-sha256' (keyed) or 'sha256' (no key yet)
+                CHECK (subject_form IN ('sha256','hmac-sha256')),
   executed_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX dsr_one_open_erasure ON compliance.dsr_requests (principal_id)

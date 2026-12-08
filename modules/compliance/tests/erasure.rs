@@ -2,7 +2,7 @@
 //! real PostgreSQL 18 (`KIZUNA_TEST_DATABASE_URL`; skipped without it).
 
 use kizuna_module_compliance::{
-    Compliance, Kind, LedgerEntry, OVERDUE_AFTER_HOURS, Status, USER_ERASURE,
+    Compliance, Kind, LedgerEntry, OVERDUE_AFTER_HOURS, SUBJECT_HMAC_SHA256, Status, USER_ERASURE,
 };
 use uuid::Uuid;
 
@@ -91,6 +91,7 @@ async fn the_ledger_keeps_one_entry_per_erasure() {
         key_ids: vec![Uuid::now_v7(), Uuid::now_v7()],
         reason: USER_ERASURE.into(),
         subject_ref: vec![1; 32],
+        subject_form: SUBJECT_HMAC_SHA256.into(),
         executed_at_ms: 1_765_000_000_000,
     };
     let mut conn = db.pool.acquire().await.unwrap();
@@ -110,14 +111,25 @@ async fn the_ledger_keeps_one_entry_per_erasure() {
     );
     assert_eq!(c.ledger_entry(entry.id).await.unwrap(), Some(entry.clone()));
     assert_eq!(c.ledger().await.unwrap(), std::slice::from_ref(&entry));
-    // Not personal data: a subject that isn't a 32-byte hash is refused.
+    // Not personal data: a subject that isn't a 32-byte hash is refused,
+    // and so is a form that isn't known.
     let bad = LedgerEntry {
         id: Uuid::now_v7(),
         subject_ref: vec![1; 16],
-        ..entry
+        ..entry.clone()
     };
     assert!(
         Compliance::record_erasure_in(&mut conn, &bad)
+            .await
+            .is_err()
+    );
+    let unknown = LedgerEntry {
+        id: Uuid::now_v7(),
+        subject_form: "md5".into(),
+        ..entry
+    };
+    assert!(
+        Compliance::record_erasure_in(&mut conn, &unknown)
             .await
             .is_err()
     );

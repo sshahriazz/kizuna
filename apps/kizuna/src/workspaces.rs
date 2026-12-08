@@ -274,6 +274,9 @@ pub struct Workspaces {
     mail: Option<crate::mail::Mail>,
     /// Data-subject requests (14.1).
     compliance: Compliance,
+    /// Keys the erasure ledger's subject hash (14.2); `None`: unkeyed
+    /// ([`Workspaces::with_subject_key`]).
+    subject_key: Option<erasure_ledger::SubjectKey>,
     /// Each channel's workspace (it never changes), so a send needn't ask.
     places: messages::Places,
     /// Who started typing where lately (8.2), to throttle.
@@ -299,6 +302,7 @@ impl Workspaces {
             search: None,
             mail: None,
             compliance: Compliance::new(pool.clone()),
+            subject_key: None,
             keys: None,
             places: messages::Places::default(),
             typing: typing::Throttle::default(),
@@ -326,6 +330,16 @@ impl Workspaces {
     #[must_use]
     pub fn with_mail(self, mail: Option<crate::mail::Mail>) -> Self {
         Self { mail, ..self }
+    }
+
+    /// The same, keying the erasure ledger's subject hash with `key`
+    /// (none: the unkeyed SHA-256).
+    #[must_use]
+    pub fn with_subject_key(self, subject_key: Option<erasure_ledger::SubjectKey>) -> Self {
+        Self {
+            subject_key,
+            ..self
+        }
     }
 
     /// The same, searching messages in `index` (none: search is refused).
