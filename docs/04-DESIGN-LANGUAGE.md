@@ -517,58 +517,253 @@ Every token that changes:
 
 ## 7. Motion
 
-Motion explains **cause and effect**: where something came from, where it went, and that your action worked. It is never decoration.
+Washi's motion is soft and settling: things fade and ease into place, then settle, like paper landing on a desk. Motion explains **cause and effect** (where something came from, where it went, that your action worked) and is never decoration. Frequent actions are instant. The one moment of play is borrowed from Matsuri: a small burst when you add a reaction.
+
+Everything here is drawn within what GPUI can do cheaply. Boxes (divs) have no transform, so they change only **opacity, colour, size and offset**. Only SVG scales, rotates and moves, and an SVG `with_timed_transformation` costs no re-render. Every `with_animation` and `with_spring` re-renders its view and every view above it, each frame, so animated things are small leaf views under thin parents.
 
 ### 7.1 Principles
 
-1. **Instant feedback.** Every input gets a visible response within one frame, and it completes within 120 ms (`duration-fast`).
-2. **Physical and interruptible.** Anything the user can interrupt or drag uses a **spring**. GPUI springs keep their velocity when retargeted, so a reversed gesture never jumps.
-3. **Directional.** Things enter from where they live and leave the way they came: menus from their anchor, the right panel from the right, toasts from below, the next workspace from its side of the rail.
-4. **Fast in, gentle out.** Entrances use `ease-enter`; exits use `ease-exit` at about 75 % of the entrance duration.
-5. **Never block or shift reading.** Animation never delays input, and the message list never moves under the reader's eye.
-6. **Respect the person.** With the OS "reduce motion" setting, GPUI renders end states (no frames scheduled); we additionally swap movement for opacity fades of 80 ms or less. Decorative loops (typing dots, shimmer) run at 60 fps max (`with_max_fps`) to save battery and pause when the window is hidden.
+1. **Instant where it's frequent.** Hover, press, selection, focus, typing, scrolling, channel and workspace switches, resizing and theme changes have no animation at all. They change within one frame.
+2. **Fade first, move little.** Opacity and colour do most of the work. Movement is kept apart from fades and stays short: at most 16 px. The exceptions travel their own size (panes, sheets, the connection banner, gaps closing, the tab underline), plus the reaction burst and an item being dragged (§7.2.4).
+3. **Ease in, then settle.** Entrances start quickly and land softly (`ease-enter`). Panels and other things that can be interrupted use springs that barely overshoot. Only the reaction emoji overshoots visibly (`spring-lift`), and only by about 5 % of its size.
+4. **Exits are shorter and stay put.** An exit takes about two thirds of its entrance and fades where it is. Panes and sheets go back the way they came. A leaving element takes no clicks and no focus.
+5. **Reading never moves.** Rows in the message list never slide. A new message makes its room at once and fades in. Text never re-wraps during an animation: a pane that changes the main pane's width does so in one step (§7.3).
+6. **Interruptible.** A spring retargets and keeps its velocity, so a toggle pressed twice reverses smoothly. A timed animation that is interrupted jumps to its end, and the next one starts from there.
+7. **Loops only while something is in progress.** Typing dots, skeletons and spinners loop while their process runs and stop when it ends. Nothing loops, pulses or blinks for attention: not unread, not mentions, not errors.
+8. **Delight only at moments.** The reaction pop and burst play only when *you* add a reaction. Nothing else celebrates.
+9. **Played once.** Transition state is owned by the caller (the kit's rule from K4), so a virtualised row that scrolls out and back doesn't replay its animation, and nothing animates on first appearance unless it is entering.
+10. **Respect reduce motion.** Every item has a reduce-motion version (§7.2.5 and the catalogue's last column). Under it, nothing moves, scales or loops.
 
 ### 7.2 Tokens
 
-| Durations | | Easing | | Springs (stiffness, damping, mass) | |
-|---|---|---|---|---|---|
-| `duration-instant` | 80 ms | `ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | `spring-snappy` | 500, 40, 1 (ζ 0.89): toggles, small controls |
-| `duration-fast` | 120 ms | `ease-enter` | `cubic-bezier(0.05, 0.7, 0.1, 1)` | `spring-gentle` | 220, 26, 1 (ζ 0.88): panels, reorder, banners |
-| `duration-base` | 180 ms | `ease-exit` | `cubic-bezier(0.3, 0, 0.8, 0.15)` | `spring-bouncy` | 400, 18, 1 (ζ 0.45): delight only |
-| `duration-moderate` | 240 ms | `ease-linear` | progress, loops | | |
-| `duration-slow` | 320 ms | | | | |
-| `duration-deliberate` | 420 ms (onboarding only) · `duration-loop` 1200 ms | | | | |
+All motion values are tokens on the theme (task K1), so tests can set them to zero. A screen never uses a raw duration, curve or spring.
 
-**GPUI mapping.** Containers animate **position, size, opacity and colour** (`with_animation` / `with_spring` on `left/top`, `w/h`, `opacity`, `Hsla`). **Scale and rotation** apply to SVG (icons, emoji, presence shapes) through `Transformation`. Easing curves are implemented as `Fn(f32) -> f32` in `ui-kit`; the springs are `SpringConfig::new(k, c, m)`.
+#### 7.2.1 Durations, by distance and size
+
+Choose the duration by how far something travels and how big it is. The exit is about two thirds of the entrance.
+
+| Token | In | Exit | Distance | Size of the thing | Used for |
+|---|---|---|---|---|---|
+| `duration-instant` | 0 ms | 0 ms | none | any | Hover, press, selection, focus ring, typing, scrolling, channel and workspace switch, resize, theme change, presence |
+| `duration-micro` | 80 ms | 60 ms | ≤ 4 px | ≤ 24 px: dots, checks, digits, tooltips | Count cross-fades, a badge appearing, check marks, tooltips, the pending note |
+| `duration-small` | 140 ms | 100 ms | ≤ 8 px | ≤ 64 px tall: chips, menu items, a line of text | Menus, reaction chips, the typing line, a failed state, a pane's content fading in, the quick switcher |
+| `duration-medium` | 200 ms | 140 ms | ≤ 16 px | up to about 480 px: a message, a popover, a toast, a dialog | Messages fading in, popovers, the emoji picker, dialogs, toasts, the "N new messages" pill |
+| `duration-large` | 260 ms | 180 ms | an edge-to-edge travel or a size change over 200 px | panes, sheets, scrims | Scrims; the time `spring-settle` roughly takes (panes and sheets use the spring, not this duration) |
+| `duration-page` | 360 ms | 240 ms | none (fade only) | a whole window's content | Signing in to the shell, onboarding steps. Rare by design |
+
+Special durations:
+
+| Token | Value | Used for |
+|---|---|---|
+| `duration-settle` | 600 ms | A tint fading back to the surface (colour only, nothing moves): a sent or arrived message, a jumped-to message, a dropped item |
+| `duration-burst` | 390 ms | The reaction burst (borrowed from Matsuri as is) |
+| `duration-loop` | 1400 ms | One period of the typing wave |
+| `duration-pulse` | 1600 ms | One period of the skeleton pulse (there and back) |
+| `duration-spin` | 900 ms | One turn of the spinner |
+| `duration-reduced` | 100 ms in, 80 ms out | The reduced fade (§7.2.5) |
+| `delay-tooltip` | 500 ms | Hover or keyboard focus before a tooltip shows; for 300 ms after one hides, the next shows at once |
+| `delay-pending` | 500 ms | A sending message waits this long before "Sending…" shows, so fast sends never flash it |
+| `delay-content` | 60 ms | A pane's content starts fading in this long after its surface starts to open |
+
+#### 7.2.2 Easing curves
+
+The kit implements each curve as `Fn(f32) -> f32` (a cubic-bezier solver) for `with_animation`. SVG timed transformations accept only GPUI's fixed `Easing` enum, so each curve names its nearest match.
+
+| Token | Value | Character | Used for | SVG `Easing` |
+|---|---|---|---|---|
+| `ease-enter` | `cubic-bezier(0.25, 0.8, 0.3, 1)` | Quick start, long soft landing | Everything entering: fades in, rises, the burst | `EaseOutQuint` |
+| `ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | Leaves without lingering | Everything leaving | `Quadratic` |
+| `ease-move` | `cubic-bezier(0.45, 0, 0.2, 1)` | Gentle start and end | Something on screen changing state in place: chip colour, a failed tint, a count | `EaseInOut` |
+| `ease-settle` | `cubic-bezier(0.42, 0, 0.58, 1)` | Even, unhurried | Tints settling (`duration-settle`), the typing wave, the skeleton pulse | `EaseInOut` |
+| `ease-linear` | `linear` | Constant | The spinner, the reduced fade, determinate progress | `Linear` |
+
+#### 7.2.3 Springs
+
+Use a spring for anything that can be interrupted or retargeted: panes, sheets, the switch knob, the tab underline, the gap while reordering. A newly mounted spring starts at its target, so an entering element passes `SpringAnimation::from(start)` (the kit's `Presence` does this). Mass is always 1. The epsilon is 0.25 px for sizes and offsets and 0.005 for opacity, so springs stop asking for frames once the change is invisible.
+
+| Token | Stiffness, damping, mass | Damping ratio ζ | Overshoot | Time to 95 % / 99 % | Used for |
+|---|---|---|---|---|---|
+| `spring-settle` | 260, 30, 1 | 0.93 | none visible (under 0.1 %) | about 260 / 350 ms | Panes and the sidebar opening, sheets, the toast stack closing a gap, the connection banner, scrolling to the latest message |
+| `spring-snug` | 500, 42, 1 | 0.94 | none visible | about 200 / 270 ms | Small controls and closing: the switch knob, the tab and category underline, the reorder gap, determinate progress, panes closing |
+| `spring-lift` | 380, 22, 1 | 0.56 | about 12 % of the travel (from 60 %: peaks near 105 %) | about 125 ms to 95 %, settled by about 500 ms | **Delight only:** the reaction emoji you add |
+
+Under reduce motion GPUI snaps every spring to its target; entrances then use the reduced fade.
+
+#### 7.2.4 Movement apart from fades
+
+What moves, how far, and how. Nothing else moves: messages, rows, typing dots, counts, badges and presence only fade or change colour.
+
+| What | Moves | How far | How (GPUI) |
+|---|---|---|---|
+| Menus, popovers, the emoji picker | Away from their anchor, toward where they open | 4 px | Offset (`top` or `left`) on the overlay |
+| Quick switcher | Up | 4 px | Offset |
+| Dialog | Up | 8 px | Offset |
+| Toast | Up from the window's bottom edge | 12 px | Offset |
+| "N new messages" pill | Toward its resting place, from the edge it is attached to | 8 px | Offset |
+| Pane over the main pane, sheet, compact sidebar | In from its window edge (compact sheets: from the bottom) | Its full width (or height) | Offset, `spring-settle` |
+| Pane beside the main pane, the sidebar | Its surface widens inside its slot; its content stays at full width, clipped | Its width | Size, `spring-settle` |
+| Connection banner | Grows down from under the title bar, pushing content | Its height (at most 40 px) | Size |
+| Toast stack, when one leaves | The others close the gap | One toast's height | Offset, `spring-settle` |
+| Reaction emoji you add | Grows in place from 60 % in a fixed box, so nothing around it moves | At most about 9 px | Drawn size of the emoji, `spring-lift` |
+| Reaction burst | A ring of 8 dots expands | Ring radius 15 → 35 px | SVG scale |
+| Switch knob | Across its track | The track's travel | Offset, `spring-snug` |
+| Tab or category underline | To the new tab | The distance between tabs; its width changes to fit | Offset and width, `spring-snug` |
+| Reorder gap | Rows after the gap shift to make room | One row's height | Size of a placeholder, `spring-snug` |
+| Check mark | Grows in | 60 % → 100 % | SVG scale |
+| Drag preview | Follows the pointer | Wherever it goes | No animation (GPUI's drag preview) |
+| Icons | See §8 (task D5) | | SVG transforms only |
+
+#### 7.2.5 Reduce motion
+
+GPUI already honours the OS setting: under it, `with_animation` draws its end state (or a loop's start state), springs snap to their targets, SVG timed transformations draw their `from` pose, and GIFs stop. The kit adds one thing: entrances that would otherwise pop in get the **reduced fade**, opacity only, `duration-reduced` (100 ms in, 80 ms out), `ease-linear`.
+
+GPUI skips `with_animation` entirely under reduce motion, so the kit drives the reduced fade itself: a small leaf requests about six frames with `request_animation_frame`, which is allowed because it only changes opacity and always ends. It is the kit's only hand-written frame loop. Every other kit animation must go through `with_animation`, `with_spring` or an SVG timed transformation.
+
+| Under reduce motion | Becomes |
+|---|---|
+| Movement or size change of something entering (overlays, panes, sheets, toasts, the pill, messages) | The reduced fade, at the end position and size |
+| Movement or size change of something leaving | The reduced fade out, where it is, then removed |
+| Movement of something that stays (knob, underline, reorder gap, toast stack, scrolling) | Instant |
+| Colour changes and cross-fades (chip colour, counts, failed tint) | Instant |
+| A tint that carries meaning (a jumped-to message) | Shown at full strength for 1 s, then removed at once (a timer, not an animation) |
+| A tint that only decorates (a sent or arrived message settling) | Not shown |
+| `spring-lift` and the burst | None |
+| Loops (typing dots, skeleton, spinner) | Static: dots at 70 % opacity, skeleton at full opacity, the spinner's icon still with its text label |
 
 ### 7.3 Choreography catalogue
 
-| Moment | Motion | Tokens |
+**Cost classes** (the "Cost" column), cheapest first:
+
+| Class | What runs each frame | Allowed for |
 |---|---|---|
-| **Send a message** (optimistic) | Appears instantly at 85 % opacity (`opacity-pending`: as faint as every text colour allows while passing AA, 7:1 in high contrast) with "Sending…" under it (queued while offline: the same, with the queued note); on the server ack the note goes and the message eases to 100 %. On failure: a `danger` icon plus Retry, with **no shake** | `duration-base`, `ease-standard` |
-| **New incoming message** (at bottom) | Fades in and rises 4 px (scrolled up: no motion; the "N new messages" pill counts it) | `duration-fast`, `ease-enter` |
-| **New messages while scrolled up** | "N new messages ↓" pill slides up 8 px from the composer edge; clicking it scrolls smoothly to the first unread | `spring-gentle` |
-| **Reaction added** | Emoji pops (SVG scale 0.6 → 1, slight overshoot); its count rolls vertically | `spring-bouncy`; count `duration-fast` |
-| **Typing indicator** | Three dots in a wave (opacity 0.3 → 1, 2-px lift), staggered 150 ms, synced app-wide | `duration-loop`, `repeat_synced`, 60 fps |
-| **Unread pill appears / changes** | Appears by growing from 0 (bouncy); count changes roll up 8 px | `spring-bouncy` / `duration-fast` |
-| **Presence changes** | Colour and shape cross-fade; when someone in your DMs comes **online**, one soft ring ripples out once (never loops) | `duration-moderate` |
-| **Hover a card or attachment** | Lifts 1 px, level 1 → 2 | `duration-fast`, `ease-standard` |
-| **Press a button** | Sinks: `shadow-pressed` plus 1 px down; springs back on release | `spring-snappy` |
-| **Menu / popover** | Fades in and travels 4 px from its anchor side; exits fade only | `duration-fast` `ease-enter`; exit `duration-instant` `ease-exit` |
-| **Tooltip** | Fades after a 400 ms hover delay; instant between neighbouring tooltips | `duration-instant` |
-| **Right panel** (thread, members) | Beside the main pane: grows from nothing to its width as its content (always full width, so nothing reflows) slides in from the right; over the main pane: slides in its full width from the window's right edge as the scrim fades in. Closing runs it backwards; a closing panel takes no clicks. Only opening and closing move: dragging its splitter or resizing the window follows at once, and a panel that moves from beside the main pane to over it (the window narrowed) stays open | `spring-gentle` |
-| **Modal / quick switcher** | Scrim fades; dialog rises 8 px and fades | `spring-gentle`; exit 180 ms `ease-exit` |
-| **Sheet** | Slides in from the window's edge, its full width (compact windows: from the bottom, its full height), and fades; exits fade with its scrim | `spring-gentle`; exit 180 ms `ease-exit` |
-| **Toast** | Rises 16 px from bottom-right; auto-dismiss fades with 8 px drift | `spring-gentle`; exit `duration-base` `ease-exit` |
-| **Connection banner** | Slides down from under the title bar, pushing content gently (never overlapping it) | `spring-gentle` |
-| **Channel switch** | Cross-fade of the message pane only (no slide, so reading stays calm); the sidebar selection bar glides to the new row | `duration-fast`; bar `spring-snappy` |
-| **Workspace switch** | Shared-axis: the pane slides 24 px in the direction of the rail order and cross-fades | `duration-slow`, `ease-standard` |
-| **Sidebar collapse / resize** | Collapsing and showing it (and a compact window's sidebar opening over the main pane) move like the right panel, from the left, out from behind the rail; dragging the splitter follows the pointer directly | `spring-gentle` |
-| **Drag to reorder** | Lifted item to level 5 + 2 % size; others make room; drop settles into place | `spring-gentle` |
-| **Loading** | Skeleton shimmer: a soft highlight sweeps left to right, synced app-wide (one clock for every loop: shimmer, spinner, indeterminate bar) | `duration-loop`, `ease-linear` |
-| **Toggle** (checkbox, switch) | The check grows in; the knob slides to its side. Only when the value changes, never on first appearance | `spring-snappy` |
-| **Theme change** | Whole window cross-fades | `duration-moderate` |
-| **List load** | First screen of items fades in with a 20-ms stagger, at most 6 items (the rest appear at once) | `duration-fast`, `ease-enter` |
+| **None** | Nothing: the change happens in one render (GPUI may already redraw for a click, focus change or resize) | Anything |
+| **GPU** | No render or layout: GPUI moves an SVG sprite in the scene it already has and presents it | Loops and icon motion |
+| **Leaf** | A small view (an overlay, the pill, a toast, a burst) plus its thin parents; cached siblings are reused | One-shots; loops only with `with_max_fps(30)` |
+| **Row** | The message list's frame, with every other visible row reused from its cache (rows that animate must be cached views, task K7) | One-shots up to `duration-settle` |
+| **Region** | One cached region: the sidebar, the message list, a pane, the rail | One-shots up to `duration-page`, never loops, never on frequent actions, one at a time |
+| **Window** | A full redraw every frame | Never |
+
+The **GPUI method** column names `with_animation` (timed, eased), `with_spring` (retargetable), `SVG timed` (`with_timed_transformation`) or "none". "Presence" means the kit keeps the leaving element mounted until its exit ends, because GPUI has no exit API.
+
+| # | Moment | Element | What changes | Token | GPUI method | Cost | Reduce motion |
+|---|---|---|---|---|---|---|---|
+| **Panes, overlays and windows** | | | | | | | |
+| 1 | Pane opens beside the main pane (thread, members, details) | Pane surface and content | The main pane narrows at once (one re-wrap). The surface widens from 0 to its width inside its slot, anchored to the outer edge. Its content, laid out at full width and clipped, fades in after `delay-content` | Surface `spring-settle`; content `duration-small`, `ease-enter` | `with_spring` (width), `with_animation` (opacity) | Region (the pane only; the main pane lays out once) | Reduced fade at full width |
+| 2 | Pane closes beside the main pane | Pane surface and content | Content fades out, the surface narrows to 0, then the main pane widens at once | Content `duration-small` exit; surface `spring-snug` | `with_spring`, Presence | Region | Reduced fade out, then removed |
+| 3 | Pane opens over the main pane (narrow window), or the sidebar in a compact window | Pane, scrim | Slides in its full width from its window edge; the scrim fades in. Closing runs backwards | Pane `spring-settle`; scrim `duration-large`, `ease-enter` | `with_spring` (offset), `with_animation` (scrim opacity), Presence | Region (pane) + Leaf (scrim) | Pane and scrim take the reduced fade together |
+| 4 | Sidebar collapses or shows | Sidebar | Like row 1 and 2, from the left, out from behind the rail. Dragging a splitter follows the pointer with no animation | `spring-settle` / `spring-snug` | `with_spring` | Region | Instant, then the reduced fade on the sidebar's content |
+| 5 | Sheet opens or closes | Sheet, scrim | Slides in its full width from the window's edge (compact: its full height from the bottom); the scrim fades. Exit fades out with its scrim | In `spring-settle`; exit `duration-large` exit, `ease-exit` | `with_spring`, `with_animation`, Presence | Region (sheet) + Leaf (scrim) | Reduced fade |
+| 6 | Dialog opens | Dialog, scrim | Scrim fades in; the dialog fades in and rises 8 px | Dialog `duration-medium`, `ease-enter`; scrim `duration-large` | `with_animation` (opacity, `top`) | Leaf (overlay layer) | Reduced fade |
+| 7 | Dialog closes | Dialog, scrim | Both fade out where they are | `duration-medium` exit, `ease-exit` | `with_animation`, Presence | Leaf | Reduced fade out |
+| 8 | Quick switcher opens; closes | Switcher | Fades in and rises 4 px. Choosing a result closes it at once (the destination is the feedback); Esc fades it out | In `duration-small`, `ease-enter`; Esc `duration-micro` exit | `with_animation`, Presence | Leaf | Reduced fade in; closing instant |
+| 9 | Popover opens; closes (profile card, link preview, the emoji picker) | Popover | Fades in and moves 4 px away from its anchor; exits fade where they are | In `duration-medium`, `ease-enter`; out `duration-medium` exit, `ease-exit` | `with_animation`, Presence | Leaf | Reduced fade |
+| 10 | Menu opens; closes (context menu, dropdown, select) | Menu | Fades in and moves 4 px from its anchor side; a submenu fades only. Choosing an item closes it at once; Esc or clicking away fades it out | In `duration-small`, `ease-enter`; out `duration-small` exit | `with_animation`, Presence | Leaf | Reduced fade in; closing instant |
+| 11 | Tooltip shows; hides | Tooltip | After `delay-tooltip`, fades in with no movement. Moving to a neighbour within 300 ms swaps it at once | `duration-micro` in and exit | `with_animation`, Presence | Leaf | Instant |
+| 12 | Toast arrives | Toast | Rises 12 px from the bottom edge and fades in | `duration-medium`, `ease-enter` | `with_animation` (opacity, `bottom`) | Leaf (toast layer) | Reduced fade |
+| 13 | Toast leaves (timed out or dismissed) | Toast, the stack | Fades out where it is; the toasts behind it close the gap | `duration-medium` exit, `ease-exit`; gap `spring-settle` | `with_animation`, Presence; `with_spring` (offsets) | Leaf | Reduced fade out; gap closes at once |
+| 14 | Connection banner appears; goes | Banner, content below | Grows down from under the title bar, pushing content (never overlapping it); its text fades in after. Going: text fades, then it shrinks | `spring-settle`; text `duration-small` | `with_spring` (height), `with_animation` | Region (the list's viewport gets shorter; text doesn't re-wrap) | At full height with the reduced fade; going is instant |
+| 15 | Files dragged over the window | Drop zone overlay | Fades in; its border is at full strength at once. Fades out on leave or drop | `duration-small` in and exit | `with_animation`, Presence | Leaf | Instant |
+| 16 | Window resize | Everything | Nothing animates. Layout follows at once; a size-class change (a pane moving from beside the main pane to over it) happens at once and the pane stays open; a running pane animation jumps to its end | `duration-instant` | none | None beyond GPUI's own full redraw on resize | Same |
+| 17 | Theme change (light, dark, high contrast, from the OS or settings) | Whole window | Swaps at once in one full redraw. A cross-fade would need the window drawn twice per frame, which GPUI can't do cheaply | `duration-instant` | none | None (one full redraw) | Same |
+| **Navigation** | | | | | | | |
+| 18 | Switch channel (click, keyboard, quick switcher) | Message pane, header, composer, sidebar selection | Everything swaps at once; the selection highlight moves at once. No fade, no slide: this is the most frequent action | `duration-instant` | none | None | Same |
+| 19 | Switch workspace | Rail selection, sidebar, main area | Swaps at once, like row 18 | `duration-instant` | none | None | Same |
+| 20 | Content replaces a skeleton (a channel or list loading for the first time) | The list's container | Fades in once. Switching back to a loaded channel shows it at once (row 18) | `duration-small`, `ease-enter` | `with_animation` (opacity) | Region, once per load | Instant |
+| 21 | Sign-in to the shell; onboarding steps | The window's content | The old screen goes, the new one fades in (never two screens mounted at once) | `duration-page`, `ease-enter` | `with_animation` | Region, rare | Reduced fade |
+| 22 | Jump to a message (a reply, a search result, a pin, the first unread far away) | Target row | The list jumps there; the row shows the highlight tint, which settles back to its surface | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Tint for 1 s, then removed at once |
+| 23 | Scroll to the latest (the pill, End) | Message list | Within two screens: the scroll offset glides to the bottom. Farther: it jumps | `spring-settle` | `with_spring` on the scroll offset | Region | Jumps |
+| **Messages** | | | | | | | |
+| 24 | You send: the draft clears | Composer | The text clears at once. The send icon's nudge belongs to §8 (D5) | `duration-instant` | none | None | Same |
+| 25 | You send: the message appears (pending) | Your new row | Room is made at once (the list follows its tail); the row fades in with the fresh tint (the accent's subtle step, §2) and keeps it while pending. Queued while offline: the same, with the queued note | `duration-medium`, `ease-enter` | `with_animation` (opacity) | Row | Reduced fade; no tint |
+| 26 | Still pending after `delay-pending` | "Sending…" note | Fades in under the message | `duration-micro` | `with_animation` | Row | Instant |
+| 27 | Confirmed (the server's ack) | Your row | The note goes at once; the tint settles back to the surface, starting when the fade-in has ended | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Instant (no tint was shown) |
+| 28 | Sending failed | Your row | The tint turns to the danger tint (danger's subtle step, §2); the danger icon and "Couldn't send. Try again." appear. No shake and no movement | `duration-small`, `ease-move` | `with_animation` (colour, opacity) | Row | Instant |
+| 29 | Try again | Your row | Back to row 25's pending state: the danger tint changes to the fresh tint | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
+| 30 | A message arrives while you are at the bottom | New row | Like rows 25 and 27: room made at once, fades in with the fresh tint, the tint settles. If another arrived within the last second, the new one fades in with no tint, so a busy channel stays calm | `duration-medium` + `duration-settle` | `with_animation` | Row | Reduced fade; no tint |
+| 31 | A message arrives while you are scrolled up | Message list | Nothing moves: the list keeps its anchor. Row 32 counts it | `duration-instant` | none | None | Same |
+| 32 | "N new messages" pill appears | Pill | Fades in and moves 8 px toward its resting place | `duration-medium`, `ease-enter` | `with_animation` (opacity, offset), Presence | Leaf (the pill is its own view over the list) | Reduced fade |
+| 33 | The pill's count changes | Number | The old number fades out as the new one fades in, in the same place | `duration-micro`, `ease-move` | `with_animation` | Leaf | Instant |
+| 34 | The pill goes (read, or scrolled to the bottom) | Pill | Fades out where it is | `duration-medium` exit, `ease-exit` | Presence | Leaf | Reduced fade out |
+| 35 | A message is deleted | Row | Fades out, then the gap closes at once | `duration-small` exit, `ease-exit` | `with_animation`, Presence (owned by the list, K7) | Row | Removed at once |
+| 36 | A message is edited | Row | The text and "(edited)" change at once | `duration-instant` | none | Row, once | Same |
+| 37 | Someone starts or stops typing | Typing line (its space is reserved, so the list never moves) | Fades in; fades out when they stop, or just before their message fades in | `duration-small` in and exit | `with_animation`, Presence | Leaf | Instant |
+| 38 | Typing dots | Three dots | An opacity wave, 35 % → 100 % → 35 %, each dot 180 ms behind the one before; the phase is shared app-wide | `duration-loop`, `ease-settle` | `with_animation` with `repeat_synced` and `with_max_fps(30)` in a leaf view. Moves to an SVG timed transformation (GPU) when GPUI gains a phase offset (§7.5) | Leaf, 30 renders a second while visible | Static at 70 % |
+| **Feedback** | | | | | | | |
+| 39 | Hover (rows, buttons, chips, cards, attachments) | Background, border, text colour | Changes at once; no lift, no movement | `duration-instant` | none (GPUI hover style) | None (GPUI re-renders the region once on enter and leave) | Same |
+| 40 | Press | Fill and shadow | The fill deepens and the shadow flattens at once; back at once on release. No movement | `duration-instant` | none | None (a mouse-down already redraws the window) | Same |
+| 41 | Focus ring | Ring | Appears and moves at once; never animates | `duration-instant` | none | None (a focus change already redraws the window) | Same |
+| 42 | Switch toggled | Knob, track | The knob slides across; the track's colour changes. Only when the value changes, never on first appearance | Knob `spring-snug`; colour `duration-small`, `ease-move` | `with_spring` (offset), `with_animation` (colour) | Region (a settings page; not a hot path) | Instant |
+| 43 | Checkbox or radio toggled | Check mark or dot (SVG) | Grows from 60 % and fades in; unchecking fades it out. Only on a value change | `duration-micro`, `ease-enter` | `with_animation` driving the SVG's `with_transformation` | Leaf | Instant |
+| 44 | Tab, segmented control or emoji-picker category changes | Underline | Moves to the new tab and fits its width | `spring-snug` | `with_spring` (offset, width) | Region (the tab bar) | Instant |
+| 45 | Sidebar category collapses or expands | Rows, chevron | Rows appear or go at once (fixed-height list). The chevron's turn is in §8 (D5) | `duration-instant` | none | None | Same |
+| 46 | Determinate progress (an upload) | Fill | Follows each new value smoothly and retargets on the next | `spring-snug` | `with_spring` (width) | Leaf | Jumps |
+| **Unread and presence** | | | | | | | |
+| 47 | Unread dot appears or goes (sidebar row, rail) | Dot | At once: it is a state, not an event | `duration-instant` | none | None | Same |
+| 48 | Mention badge appears or goes | Badge | Fades in; goes at once when read | `duration-micro` | `with_animation` | Region (sidebar or rail), once | Instant |
+| 49 | A badge counts up or down | Number | Cross-fades in place; a width change (9 → 10) happens at once. If the count changed less than 500 ms ago, the change is instant, so a busy channel doesn't flicker | `duration-micro`, `ease-move` | `with_animation` | Region, once | Instant |
+| 50 | Someone's presence changes | Presence mark (shape and colour) | Swaps at once. No ripple, no pulse | `duration-instant` | none | None | Same |
+| **Reactions** | | | | | | | |
+| 51 | You add a reaction: the chip | Chip | If new, it fades in (chips after it shift at once); its colour turns to "yours" | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
+| 52 | You add a reaction: the emoji | Emoji in a fixed box | Grows from 60 % with one small overshoot; nothing around it moves. Emoji are images or colour glyphs, which take no transform, so its drawn size changes | `spring-lift` | `with_spring` with `.from(0.6)` | Row | Instant, no growth |
+| 53 | You add a reaction: the count | Number | Cross-fades | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
+| 54 | You add a reaction: **the burst** (Matsuri's) | 8 dots in `accent.solid`, evenly on a ring, as one monochrome SVG centred on the emoji, drawn above the chip and outside its bounds, with no hit area | The ring scales from 50 % to 115 % (radius 15 → 35 px) as its alpha goes from 1 to 0. Plays once, only for your own add, never for others' reactions or on replay | `duration-burst`, `ease-enter` | `with_animation` in a leaf `Burst` view, setting the SVG's `with_transformation` (scale, alpha) each frame, `with_max_fps(60)`. GPU only once GPUI has one-shot timed transformations (§7.5) | Leaf, about 24 frames | None |
+| 55 | Someone else reacts | Chip, count | A new chip fades in; an existing count cross-fades. No pop and no burst | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
+| 56 | You remove your reaction | Chip, count | The colour turns back and the count cross-fades. At 0 the chip fades out, then the chips after it close the gap at once | `duration-small` (exit for the fade-out) | `with_animation`, Presence | Row | Instant |
+| **Emoji picker** | | | | | | | |
+| 57 | Picker opens and closes | Picker | As a popover (row 9). Picking an emoji closes it at once; the reaction (rows 51–54) is the feedback | Row 9's | Row 9's | Leaf | Row 9's |
+| 58 | Hovering or moving through the grid | Cell, preview | The cell's background and the preview area change at once | `duration-instant` | none | None | Same |
+| 59 | Searching, changing category | Grid | Results change at once; a category jump scrolls the grid at once; the category underline is row 44 | `duration-instant` | none | None | Same |
+| 60 | Skin tone selector | Small popover | As a popover (row 9) at `duration-small` | `duration-small` | `with_animation`, Presence | Leaf | Reduced fade |
+| 61 | Animated emoji in the picker and in messages | | Designed in the emoji section (task D6, spike R1), not here | | | | |
+| **Loading** | | | | | | | |
+| 62 | Skeleton | Skeleton bars, each a monochrome SVG rectangle sized by layout | A soft, synced pulse: alpha 100 % → 55 % → 100 %, all bars in phase app-wide. A pulse, not a sweep: a travelling highlight would need layout changes on divs every frame, or an SVG moving far from its start bounds, which GPUI clips | `duration-pulse`, `ease-settle` | SVG timed (alpha, `alternate()`, `EaseInOut`, `with_max_fps(30)`) | GPU | Static at full opacity |
+| 63 | Spinner | Spinner icon (SVG) | Turns clockwise | `duration-spin`, `ease-linear` | SVG timed (`TimedTransformation::rotation`, `with_max_fps(60)`) | GPU | Static, with its text label |
+| **Drag and drop** | | | | | | | |
+| 64 | Pick up (reorder channels, categories, workspaces, pins) | Item, drag preview | The item in place dims to a placeholder at once; the preview, at the raised elevation, follows the pointer directly | `duration-instant` | none (GPUI drag preview) | None beyond GPUI's own redraw on each move while dragging | Same |
+| 65 | Others make room | Placeholder gap | The gap moves to where the item would land; the rows after it shift | `spring-snug` | `with_spring` (placeholder height) | Region (the list; the window already redraws while dragging) | Instant |
+| 66 | Drop | Item | The preview goes; the item is in its new place at once, and a tint settles on it | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row or Region, once | No tint |
+| 67 | Cancel (Esc, or dropped outside) | Gap, item | The gap closes back to the item's old place; the preview goes at once | `spring-snug` | `with_spring` | Region | Instant |
+| **Later tasks** | | | | | | | |
+| 68 | Icon micro-animations (bell, send, add reaction, chevron and others) | Icons | Designed in §8 (task D5): SVG transforms only, durations and curves from §7.2, one-shot at a moment or a loop only while in progress | §7.2 tokens | SVG (see §7.5 for one-shots) | GPU or Leaf | Defined per icon in §8; static or a short tint |
+
+### 7.4 Rules and frame budget
+
+- **Nothing loops for attention.** Loops are only the typing dots, the skeleton and the spinner, and only while their process runs. Unread, mentions, errors, calls and presence never pulse, blink or ripple.
+- **Delight only at moments.** `spring-lift` and the burst are the only overshoot and the only celebration, and they play only when you add a reaction. A new delight moment needs the owner's approval and a row in §7.3.
+- **No animation on frequent actions:** hover, press, selection, focus, typing, scrolling, switching channels or workspaces, resizing.
+- **Text never re-wraps during an animation.** Width changes that reflow the message list happen in one step.
+- **Loops in a view** (`with_animation` with `repeat` or `repeat_synced`) are leaf views with `with_max_fps(30)` or `with_steps`. A loop in a region view is a bug, caught by K4's render-count test.
+- **Off screen, nothing runs.** An animation in a row that leaves the visible list, in a hidden pane, or in a window that is minimised or hidden stops asking for frames. When it comes back it shows its end state (or the loop's current phase).
+- **Tests zero the tokens.** With motion tokens at zero every animation draws its end state at once, so screen tests and `just shots` are deterministic.
+
+**Frame budget per animation**, measured in a release build with GPUI's `profiler` feature on the reference Mac (the baselines in `docs/CLIENT-WORK.md`):
+
+| Cost class | CPU per animated frame (render, layout and paint of what it re-renders) | At once |
+|---|---|---|
+| GPU | 0 ms of render; presents limited by `with_max_fps` (30 for pulses, 60 for spins) | Any number |
+| Leaf | ≤ 1 ms | Up to 8; a ninth starts at its end state |
+| Row | ≤ 2 ms | Up to 4 rows in the visible list; more start at their end state |
+| Region | ≤ 3 ms | One; a second starts at its end state |
+| Whole frame, everything together | ≤ 8 ms, so 120 Hz displays keep up | |
+
+### 7.5 Hooks for later tasks, and what GPUI lacks
+
+**Later tasks.**
+- **Icon micro-animations (D5, §8).** §8 lists which icons move, how and when, using only SVG transforms and the tokens above. Row 68 is its place in this catalogue. D5 must allow for the first gap below: one-shot icon motion runs as `with_animation` in a leaf until GPUI has one-shot timed transformations.
+- **Animated emoji (D6, spike R1).** The emoji section decides whether emoji animate, which ones, when (only visible, hovered, or at a moment) and the cost with 50 on screen. It must follow §7.4 (no loops for attention; budget per class) and §7.2.5 (static under reduce motion). This section's reaction pop (row 52) works on static emoji and doesn't depend on R1.
+
+**What GPUI 0.3.16 lacks, and what we do instead.** These are not blockers; each has a fallback above.
+
+| Gap | Effect here | Fallback now | What would fix it |
+|---|---|---|---|
+| SVG timed transformations only repeat, phase-locked to an app-wide clock the kit can't read | One-shot SVG motion (the burst, check marks, D5's icon moments) can't start at zero, so it can't run as GPU-only | `with_animation` in a leaf view, setting `with_transformation` each frame | A one-shot `TimedTransformation` that starts at first paint |
+| No phase offset for timed transformations | The typing dots' stagger can't be done as SVG | `with_animation` with `repeat_synced`, `with_max_fps(30)`, in a leaf | A phase offset on `TimedTransformation` |
+| Timed transformations take only the fixed `Easing` enum | Washi's curves are approximated on SVG (§7.2.2) | Nearest enum member | A custom easing function |
+| Reduce motion skips `with_animation` entirely | No built-in way to keep a short fade under reduce motion | The kit's reduced fade (§7.2.5), a hand-written six-frame loop | A per-animation reduce-motion policy, such as "fade allowed" |
+| No exit animations | Leaving elements vanish | The kit's `Presence` keeps them mounted until the exit ends | n/a (kit-owned by design) |
+| No transform on boxes | Boxes can't scale or rotate (no dialog zoom, no chip pop) | Opacity, colour, size and offset only; the emoji's drawn size in a fixed box | n/a (designed around it) |
+| No snapshot of a window or layer to cross-fade | Theme and screen changes can't cross-fade cheaply | Instant (rows 17–19) or fade-in only (row 21) | n/a (instant is the choice) |
+| Timed SVGs are clipped by the bounds of their starting pose | A shimmer sweep can't travel across a skeleton | The synced pulse (row 62) | n/a |
 
 ## 8. Iconography
 
