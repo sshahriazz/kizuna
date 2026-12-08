@@ -1,0 +1,155 @@
+//! The mock reads no clock and owns its randomness: wall times come from
+//! the caller's `now`, ids and invite codes from a seeded generator.
+
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::backend::Invite;
+use crate::mock_backend::MOCK_EPOCH_MS;
+
+/// Sends `command` at `at` and returns its answer.
+fn answer_at(b: &mut MockBackend, command: Command, at: Instant) -> Result<Reply, BackendError> {
+    let id = b.send(command, at);
+    match b.poll(at + BASE_RTT).pop() {
+        Some(Event::Reply(got, result)) if got == id => result,
+        other => panic!("an answer, got {other:?}"),
+    }
+}
+
+fn make_at(b: &mut MockBackend, at: Instant) -> Workspace {
+    let Ok(Reply::WorkspaceCreated(w)) = answer_at(
+        b,
+        Command::CreateWorkspace {
+            name: "Acme".into(),
+            kind: WorkspaceKind::Team,
+        },
+        at,
+    ) else {
+        panic!("made")
+    };
+    w
+}
+
+fn invite_at(b: &mut MockBackend, workspace: &str, at: Instant) -> Invite {
+    let Ok(Reply::Invite(invite)) = answer_at(
+        b,
+        Command::CreateInvite {
+            workspace: workspace.into(),
+            expires_in_s: 1_800,
+            max_uses: 0,
+        },
+        at,
+    ) else {
+        panic!("an invite")
+    };
+    invite
+}
+
+fn invites_at(b: &mut MockBackend, workspace: &str, at: Instant) -> Vec<Invite> {
+    let Ok(Reply::Invites(list)) = answer_at(
+        b,
+        Command::FetchInvites {
+            workspace: workspace.into(),
+        },
+        at,
+    ) else {
+        panic!("the list")
+    };
+    list
+}
+
+#[test]
+fn the_wall_clock_moves_with_the_callers_time() {
+    const WALL: i64 = 1_000_000_000_000;
+    let t = Instant::now();
+    let mut b = MockBackend::connected().with_wall_clock(WALL);
+    let w = make_at(&mut b, t);
+    assert_eq!((w.created_at_ms, w.joined_at_ms), (WALL, WALL));
+    let Ok(Reply::ChannelCreated(made)) = answer_at(
+        &mut b,
+        text(&w.id, "later", None),
+        t + Duration::from_secs(5),
+    ) else {
+        panic!("made")
+    };
+    assert_eq!(made.created_at_ms, WALL + 5_000);
+}
+
+#[test]
+fn without_a_wall_clock_the_mock_starts_at_its_epoch() {
+    let mut b = MockBackend::connected();
+    assert_eq!(make_at(&mut b, Instant::now()).created_at_ms, MOCK_EPOCH_MS);
+
+    // Made at `t`: its first instant is `t`, whenever commands arrive.
+    let t = Instant::now();
+    let mut b = MockBackend::new(t);
+    b.poll(t + CONNECT);
+    let w = make_at(&mut b, t + Duration::from_secs(2));
+    assert_eq!(w.created_at_ms, MOCK_EPOCH_MS + 2_000);
+}
+
+#[test]
+fn invites_expire_on_the_mocks_clock() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected();
+    let w = make_at(&mut b, t);
+    let made = invite_at(&mut b, &w.id, t);
+    assert_eq!(made.expires_at_ms, Some(MOCK_EPOCH_MS + 1_800_000));
+    assert_eq!(invites_at(&mut b, &w.id, t), vec![made]);
+    let gone = t + Duration::from_secs(1_801);
+    assert_eq!(invites_at(&mut b, &w.id, gone), vec![]);
+}
+
+#[test]
+fn sessions_count_back_from_the_mocks_clock() {
+    const WALL: i64 = 1_800_000_000_000;
+    let mut b = MockBackend::connected().with_wall_clock(WALL);
+    assert_eq!(
+        answer_at(&mut b, Command::FetchSessions, Instant::now()),
+        Ok(Reply::Sessions(crate::mock::device_sessions(WALL)))
+    );
+}
+
+/// Workspace, channel and invite ids and the invite's code, from a fresh
+/// mock given the same calls.
+fn made_by(b: &mut MockBackend, t: Instant) -> [String; 4] {
+    let w = make_at(b, t);
+    let Ok(Reply::ChannelCreated(channel)) = answer_at(b, text(&w.id, "plans", None), t) else {
+        panic!("made")
+    };
+    let invite = invite_at(b, &w.id, t);
+    [w.id, channel.id, invite.code, invite.workspace_id]
+}
+
+#[test]
+fn the_same_calls_give_the_same_ids() {
+    let t = Instant::now();
+    let first = made_by(&mut MockBackend::connected(), t);
+    let again = made_by(&mut MockBackend::connected(), t + Duration::from_secs(60));
+    assert_eq!(first, again);
+    assert_ne!(first[0], first[1], "each draw is new");
+    for n in 1..=5 {
+        assert!(!first.contains(&foreign_id(n)), "never a test's id");
+    }
+}
+
+#[test]
+fn a_refused_channel_draws_no_id() {
+    let t = Instant::now();
+    let channel_id = |refused_first: bool| {
+        let mut b = MockBackend::connected();
+        let w = make_at(&mut b, t);
+        if refused_first {
+            assert_eq!(
+                answer_at(&mut b, text(&w.id, "general", None), t),
+                refused(&kizuna_contract_conversation::channel_taken("general"))
+            );
+        }
+        let Ok(Reply::ChannelCreated(made)) = answer_at(&mut b, text(&w.id, "plans", None), t)
+        else {
+            panic!("made")
+        };
+        made.id
+    };
+    assert_eq!(channel_id(true), channel_id(false));
+}

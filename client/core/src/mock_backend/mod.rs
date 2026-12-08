@@ -1,7 +1,10 @@
 //! A simulated server (slice 1.11): answers every command after a delay,
 //! and simulates the faults the Developer menu picks. Deterministic: it
-//! uses no clock or randomness of its own, so the same calls at the same
-//! times always give the same events.
+//! reads no clock and draws its ids and invite codes from its own seeded
+//! generator, so the same calls at the same times always give the same
+//! events. Wall times (messages, workspaces, invites, sessions) count from
+//! [`MOCK_EPOCH_MS`] (or [`MockBackend::with_wall_clock`]) by the times
+//! the caller passes in.
 //!
 //! - **Network**
 //!   - *Normal:* replies after [`BASE_RTT`].
@@ -19,8 +22,8 @@
 //!   [`RATE_LIMIT_FOR`].
 //! - **Sessions** (slice 3.3): the mock person's devices
 //!   ([`crate::mock::device_sessions`]); revoking takes them off the list.
-//!   Their "last active" times are counted back from the wall clock when
-//!   the list is asked for (the one value here that reads a clock).
+//!   Their "last active" times are counted back from the mock's wall
+//!   time when the list is asked for.
 //! - **Workspaces, invites** (slices 4.1, 4.2): made, listed and joined as
 //!   the server does.
 //! - **Channels and categories** (slice 5.1): every workspace starts from
@@ -51,15 +54,17 @@
 //!   messages by the mock people (tests and the frame bench).
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use kizuna_contract_conversation::Posters;
 
+use self::clock::WallClock;
 use crate::backend::{
     BackendError, Category, Channel, ChatMessage, Command, CommandId, Event, Invite, Push, Reply,
     Status, Workspace, WorkspacePolicy,
 };
 
+mod clock;
 mod directory;
 mod messaging;
 mod serve;
@@ -85,6 +90,12 @@ pub const SEND_BURST: u32 = 10;
 pub const SEND_PER_SECOND: u32 = 5;
 /// *Hit the rate limit* refuses posts this long.
 pub const RATE_LIMIT_FOR: Duration = Duration::from_secs(5);
+/// The mock's wall time at its first instant, unless
+/// [`MockBackend::with_wall_clock`] says otherwise:
+/// 2026-01-01T00:00:00Z, in ms since the Unix epoch.
+pub const MOCK_EPOCH_MS: i64 = 1_767_225_600_000;
+/// Seeds the mock's ids and invite codes.
+const MOCK_SEED: u64 = 0x6b69_7a75_6e61;
 
 /// The network the mock simulates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -223,6 +234,12 @@ pub struct MockBackend {
     fresh: Vec<Push>,
     /// Pushes on their way, each arriving at its time (after its reply).
     pushes: Vec<(Instant, Push)>,
+    /// Wall time from the caller's `now`.
+    clock: WallClock,
+    /// The wall time of the command being answered (ms since the epoch).
+    now_ms: i64,
+    /// Where ids and invite codes come from.
+    rng: fastrand::Rng,
 }
 
 /// A workspace's channels and categories as the mock server keeps them.
@@ -238,9 +255,21 @@ impl MockBackend {
     #[must_use]
     pub fn new(now: Instant) -> Self {
         Self {
+            connect_at: Some(now + CONNECT),
+            clock: WallClock {
+                origin: Some(now),
+                unix_ms: MOCK_EPOCH_MS,
+            },
+            ..Self::at_rest()
+        }
+    }
+
+    /// Nothing done yet, connecting, with no time seen.
+    fn at_rest() -> Self {
+        Self {
             network: Network::Normal,
             status: Status::Connecting,
-            connect_at: Some(now + CONNECT),
+            connect_at: None,
             down_until: None,
             in_flight: Vec::new(),
             outbox: VecDeque::new(),
@@ -265,7 +294,24 @@ impl MockBackend {
             sent: HashMap::new(),
             fresh: Vec::new(),
             pushes: Vec::new(),
+            clock: WallClock {
+                origin: None,
+                unix_ms: MOCK_EPOCH_MS,
+            },
+            now_ms: MOCK_EPOCH_MS,
+            rng: fastrand::Rng::with_seed(MOCK_SEED),
         }
+    }
+
+    /// The wall time (ms since the Unix epoch) at the mock's first
+    /// instant: the `now` given to [`Self::new`], or the first one a
+    /// command arrives with. Later times move on from it by the caller's
+    /// `now`. Without it, [`MOCK_EPOCH_MS`].
+    #[must_use]
+    pub fn with_wall_clock(mut self, unix_ms: i64) -> Self {
+        self.clock.unix_ms = unix_ms;
+        self.now_ms = unix_ms;
+        self
     }
 
     /// From now on, who may create workspaces (tests of a server that
@@ -275,8 +321,8 @@ impl MockBackend {
     }
 
     /// Every channel starts with `n` messages by the mock people, a few
-    /// minutes apart and ending just now (tests and the frame bench: a
-    /// 100,000-message channel).
+    /// minutes apart and ending just before the channel is first read
+    /// (tests and the frame bench: a 100,000-message channel).
     #[must_use]
     pub fn with_history(mut self, n: u64) -> Self {
         self.set_history(n);
@@ -293,8 +339,7 @@ impl MockBackend {
     pub fn connected() -> Self {
         Self {
             status: Status::Connected { rtt: BASE_RTT },
-            connect_at: None,
-            ..Self::new(Instant::now())
+            ..Self::at_rest()
         }
     }
 
@@ -354,10 +399,4 @@ impl MockBackend {
         let secs = 1u64 << attempt.saturating_sub(1).min(5);
         Duration::from_secs(secs).min(BACKOFF_MAX)
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }

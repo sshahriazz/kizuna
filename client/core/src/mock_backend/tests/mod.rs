@@ -11,8 +11,16 @@ use crate::backend::{
 };
 
 mod channels;
+mod clock;
 mod directory;
 mod messaging;
+
+/// The id of someone else's workspace (made by the test, not the mock):
+/// UUID-shaped literals, distinct from the ids the mock's seeded generator
+/// draws (`the_same_calls_give_the_same_ids` checks).
+fn foreign_id(n: u32) -> String {
+    format!("{n:08x}-0000-7000-8000-{n:012x}")
+}
 
 fn post(text: &str) -> Command {
     Command::Post {

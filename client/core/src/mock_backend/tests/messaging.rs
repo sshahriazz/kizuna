@@ -6,7 +6,6 @@ use super::*;
 use crate::backend::{
     History, HistoryAnchor, Invite, NOT_RESENT, Profile, Push, messages, profiles,
 };
-use crate::mock_backend::messaging::mock_uuid;
 
 /// Slice 6.1: sending checks the body and posting rights, sequences
 /// each channel, and posts to subscribers after the reply; subscribing
@@ -115,12 +114,13 @@ fn members_post_where_the_base_role_may() {
     let mut b = MockBackend::connected();
     let mine = make(&mut b, "Mine", WorkspaceKind::Team);
     let community = Workspace {
-        id: mock_uuid(),
+        id: foreign_id(5),
         owner_id: "someone".into(),
         kind: WorkspaceKind::Community,
         default_channel: None,
-        ..mine
+        ..mine.clone()
     };
+    assert_ne!(community.id, mine.id);
     b.add_invite_to(
         community.clone(),
         Invite {

@@ -4,7 +4,6 @@ use std::time::Instant;
 
 use super::*;
 use crate::backend::{Invite, WorkspaceKind};
-use crate::mock_backend::messaging::mock_uuid;
 
 #[test]
 fn invites_work_like_the_server_s() {
@@ -62,11 +61,12 @@ fn invites_work_like_the_server_s() {
 
     // Someone else's workspace: joined once; again is fine; used up.
     let theirs = Workspace {
-        id: mock_uuid(),
+        id: foreign_id(1),
         name: "Garden".into(),
         member_count: 4,
         ..mine.clone()
     };
+    assert_ne!(theirs.id, mine.id);
     b.add_invite_to(
         theirs.clone(),
         Invite {
@@ -106,9 +106,10 @@ fn invites_work_like_the_server_s() {
     assert!(revoked.revoked);
     // Someone else's revoked invite says why, and who to ask.
     let elsewhere = Workspace {
-        id: mock_uuid(),
+        id: foreign_id(2),
         ..theirs
     };
+    assert_ne!(elsewhere.id, mine.id);
     b.add_invite_to(
         elsewhere.clone(),
         Invite {

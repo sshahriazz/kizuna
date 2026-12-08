@@ -22,7 +22,7 @@ pub use kizuna_contract_identity::sessions::Platform;
 
 pub use crate::hybrid_backend::{HybridBackend, Side};
 pub use crate::live_backend::LiveBackend;
-pub use crate::mock_backend::{MockBackend, Network, Simulation};
+pub use crate::mock_backend::{MOCK_EPOCH_MS, MockBackend, Network, RATE_LIMIT_FOR, Simulation};
 /// Wakes whoever drives a backend that has news ([`Backend::news`]).
 pub use tokio::sync::Notify;
 

@@ -1,16 +1,17 @@
 //! Workspaces, invites, channels, categories and sessions, made and
 //! checked as the server does.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::HashMap;
 
 use kizuna_contract_conversation::{self as conversation, Posters};
 
-use super::messaging::mock_uuid;
-use super::{MockBackend, Structure, now_ms};
+use super::messaging::uuid;
+use super::{MockBackend, Structure};
 use crate::backend::{
     BackendError, Category, Channel, ChannelKind, ChannelList, ChannelRef, Invite, MessageKind,
     Reply, Workspace, WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
 };
+
 impl MockBackend {
     /// A workspace made as the server would: the name checked the same
     /// way, owned by the mock person, with #general.
@@ -26,9 +27,7 @@ impl MockBackend {
         }
         let name = kizuna_contract_directory::workspace_name(name)
             .map_err(|why| BackendError::Server(why.to_owned()))?;
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let now_ms = self.now_ms;
         let base =
             kizuna_contract_directory::slug_base(&name).unwrap_or_else(|| "workspace".into());
         let taken = |slug: &str| self.workspaces.iter().any(|w| w.slug == slug);
@@ -43,7 +42,7 @@ impl MockBackend {
             .find(|s| !taken(s))
             .unwrap_or(base);
         let mut made = Workspace {
-            id: mock_uuid(),
+            id: self.next_uuid(),
             slug,
             name,
             kind,
@@ -54,7 +53,7 @@ impl MockBackend {
             joined_at_ms: now_ms,
             visibility: WorkspaceVisibility::default_for(kind),
         };
-        let structure = Structure::template(&made);
+        let structure = Structure::template(&made, &mut self.rng);
         made.default_channel = structure.general();
         self.channels.insert(made.id.clone(), structure);
         self.workspaces.push(made.clone());
@@ -69,18 +68,11 @@ impl MockBackend {
             .ok_or_else(|| BackendError::Server(conversation::NOT_A_MEMBER.to_owned()))
     }
 
-    /// The structure of `w`, made from its template the first time.
-    fn structure(&mut self, w: &Workspace) -> &mut Structure {
-        self.channels
-            .entry(w.id.clone())
-            .or_insert_with(|| Structure::template(w))
-    }
-
     /// What the mock person sees of `workspace` (a member).
     pub(super) fn fetch_channels(&mut self, workspace: &str) -> Result<Reply, BackendError> {
         let w = self.member_of(workspace)?.clone();
         let admin = is_admin(&w);
-        let structure = self.structure(&w);
+        let structure = structure_of(&mut self.channels, &mut self.rng, &w);
         let mut list = WorkspaceChannels {
             workspace_id: w.id.clone(),
             categories: structure.categories.clone(),
@@ -128,7 +120,7 @@ impl MockBackend {
         if topic.chars().count() > conversation::TOPIC_MAX {
             return refuse(crate::backend::channels::TOPIC_TOO_LONG);
         }
-        let structure = self.structure(&w);
+        let structure = structure_of(&mut self.channels, &mut self.rng, &w);
         let category = category.filter(|c| !c.is_empty());
         if let Some(id) = category
             && !structure.categories.iter().any(|c| c.id == id)
@@ -146,7 +138,7 @@ impl MockBackend {
             .max()
             .unwrap_or(0);
         let made = Channel {
-            id: mock_uuid(),
+            id: uuid(&mut self.rng),
             workspace_id: w.id.clone(),
             kind,
             category_id: category.map(str::to_owned),
@@ -156,7 +148,7 @@ impl MockBackend {
             member_count: w.member_count,
             is_private: false,
             created_by: Some(crate::mock::ME.to_owned()),
-            created_at_ms: now_ms(),
+            created_at_ms: self.now_ms,
             can_post: true,
         };
         structure.channels.push((made.clone(), Posters::Everyone));
@@ -175,7 +167,7 @@ impl MockBackend {
         }
         let name = conversation::category_name(name)
             .map_err(|why| BackendError::Server(why.to_owned()))?;
-        let structure = self.structure(&w);
+        let structure = structure_of(&mut self.channels, &mut self.rng, &w);
         let folded = name.to_lowercase();
         if let Some(have) = structure
             .categories
@@ -187,7 +179,7 @@ impl MockBackend {
             )));
         }
         let made = Category {
-            id: mock_uuid(),
+            id: uuid(&mut self.rng),
             workspace_id: w.id.clone(),
             name,
             position: structure
@@ -220,9 +212,9 @@ impl MockBackend {
                 "Choose how long the invite lasts and how many can use it from the lists.".into(),
             ));
         }
-        let now = now_ms();
+        let now = self.now_ms;
         let made = Invite {
-            code: code_from(fastrand::u64(..).to_le_bytes()),
+            code: code_from(self.rng.u64(..).to_le_bytes()),
             workspace_id: w.id.clone(),
             created_by: crate::mock::ME.to_owned(),
             created_by_name: crate::mock::person_by_id(crate::mock::ME).name.to_owned(),
@@ -267,7 +259,7 @@ impl MockBackend {
         if let Some(w) = self.workspaces.iter().find(|w| w.id == workspace.id) {
             return Ok(Reply::Joined(w.clone()));
         }
-        if let Some(problem) = usable(invite) {
+        if let Some(problem) = usable(invite, self.now_ms) {
             return Err(BackendError::Server(
                 problem.message(&invite.created_by_name),
             ));
@@ -275,11 +267,11 @@ impl MockBackend {
         invite.uses += 1;
         workspace.member_count += 1;
         let mut joined = workspace.clone();
-        joined.joined_at_ms = now_ms();
+        joined.joined_at_ms = self.now_ms;
         self.workspaces.push(joined.clone());
         // The server writes "joined #general": that channel moves on. The
         // joiner subscribes to it only once it shows, so hears nothing.
-        let general = self.structure(&joined).general();
+        let general = structure_of(&mut self.channels, &mut self.rng, &joined).general();
         if let Some(general) = general {
             self.write(&general.id, crate::mock::ME, MessageKind::Joined);
         }
@@ -291,20 +283,31 @@ impl MockBackend {
     /// It gets its kind's template (keeping its #general's id, if it has
     /// one), as the server made it.
     pub fn add_invite_to(&mut self, workspace: Workspace, invite: Invite) {
-        self.structure(&workspace);
+        structure_of(&mut self.channels, &mut self.rng, &workspace);
         self.invites.push((invite, workspace));
     }
 
-    /// The mock person's sessions still signed in.
+    /// The mock person's sessions still signed in, their "last active"
+    /// times counted back from the mock's wall time.
     pub(super) fn sessions(&self) -> Vec<crate::backend::DeviceSession> {
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-        crate::mock::device_sessions(now_ms)
+        crate::mock::device_sessions(self.now_ms)
             .into_iter()
             .filter(|s| !self.revoked.contains(&s.id))
             .collect()
     }
+}
+
+/// The structure of `w` in `channels`, made from its template (ids from
+/// `rng`) the first time. A function of the two fields, not of the whole
+/// mock, so ids can be drawn while the structure is borrowed.
+fn structure_of<'a>(
+    channels: &'a mut HashMap<String, Structure>,
+    rng: &mut fastrand::Rng,
+    w: &Workspace,
+) -> &'a mut Structure {
+    channels
+        .entry(w.id.clone())
+        .or_insert_with(|| Structure::template(w, rng))
 }
 
 fn canonical(code: &str) -> Result<String, BackendError> {
@@ -315,12 +318,15 @@ fn canonical(code: &str) -> Result<String, BackendError> {
     }
 }
 
-/// Why `invite` can't be used now, if it can't.
-pub(super) fn usable(invite: &Invite) -> Option<kizuna_contract_directory::invites::Problem> {
+/// Why `invite` can't be used at `now_ms`, if it can't.
+pub(super) fn usable(
+    invite: &Invite,
+    now_ms: i64,
+) -> Option<kizuna_contract_directory::invites::Problem> {
     use kizuna_contract_directory::invites::Problem;
     if invite.revoked {
         Some(Problem::Revoked)
-    } else if invite.expires_at_ms.is_some_and(|e| e <= now_ms()) {
+    } else if invite.expires_at_ms.is_some_and(|e| e <= now_ms) {
         Some(Problem::Expired)
     } else if invite.max_uses.is_some_and(|m| invite.uses >= m) {
         Some(Problem::UsedUp)
@@ -342,43 +348,45 @@ fn may_create_channels(w: &Workspace) -> bool {
 
 impl Structure {
     /// `w`'s kind's template, made by its owner when it was made; its
-    /// #general keeps the id the workspace already names.
-    fn template(w: &Workspace) -> Self {
-        let channel = |name: &str, category: Option<&str>, position: i32| Channel {
-            id: match &w.default_channel {
-                Some(general) if general.name == name => general.id.clone(),
-                _ => mock_uuid(),
-            },
-            workspace_id: w.id.clone(),
-            kind: ChannelKind::Text,
-            category_id: category.map(str::to_owned),
-            name: name.to_owned(),
-            topic: String::new(),
-            position,
-            member_count: w.member_count,
-            is_private: false,
-            created_by: Some(w.owner_id.clone()),
-            created_at_ms: w.created_at_ms,
-            can_post: true,
-        };
+    /// #general keeps the id the workspace already names; the others' ids
+    /// come from `rng`.
+    fn template(w: &Workspace, rng: &mut fastrand::Rng) -> Self {
+        let channel =
+            |rng: &mut fastrand::Rng, name: &str, category: Option<&str>, position: i32| Channel {
+                id: match &w.default_channel {
+                    Some(general) if general.name == name => general.id.clone(),
+                    _ => uuid(rng),
+                },
+                workspace_id: w.id.clone(),
+                kind: ChannelKind::Text,
+                category_id: category.map(str::to_owned),
+                name: name.to_owned(),
+                topic: String::new(),
+                position,
+                member_count: w.member_count,
+                is_private: false,
+                created_by: Some(w.owner_id.clone()),
+                created_at_ms: w.created_at_ms,
+                can_post: true,
+            };
         let mut categories = Vec::new();
         let mut channels = Vec::new();
         match w.kind {
             WorkspaceKind::Team => {
                 for (position, (name, posters)) in (0..).zip(conversation::TEAM_CHANNELS) {
-                    channels.push((channel(name, None, position), posters));
+                    channels.push((channel(rng, name, None, position), posters));
                 }
             }
             WorkspaceKind::Community => {
                 for (position, (name, inside)) in (0..).zip(conversation::COMMUNITY_CATEGORIES) {
                     let category = Category {
-                        id: mock_uuid(),
+                        id: uuid(rng),
                         workspace_id: w.id.clone(),
                         name: name.to_owned(),
                         position,
                     };
                     for (at, (name, posters)) in (0..).zip(inside) {
-                        channels.push((channel(name, Some(&category.id), at), *posters));
+                        channels.push((channel(rng, name, Some(&category.id), at), *posters));
                     }
                     categories.push(category);
                 }

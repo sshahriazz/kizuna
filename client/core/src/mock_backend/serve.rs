@@ -14,7 +14,9 @@ use crate::backend::{
 
 impl MockBackend {
     /// Sends `command` now: its answer comes after the network's delay.
+    /// What it makes is stamped with the wall time at `now`.
     pub(super) fn dispatch(&mut self, id: CommandId, command: Command, now: Instant) {
+        self.now_ms = self.clock.at(now);
         self.dispatched += 1;
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
         let limited = match command {
@@ -82,7 +84,9 @@ impl MockBackend {
                         .iter()
                         .rev()
                         .map(|(i, _)| i)
-                        .filter(|i| i.workspace_id == *workspace && usable(i).is_none())
+                        .filter(|i| {
+                            i.workspace_id == *workspace && usable(i, self.now_ms).is_none()
+                        })
                         .cloned()
                         .collect(),
                 )),

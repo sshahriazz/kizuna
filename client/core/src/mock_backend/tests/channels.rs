@@ -4,7 +4,6 @@ use kizuna_contract_conversation as conversation;
 
 use super::*;
 use crate::backend::{ChannelList, Invite, WorkspaceVisibility};
-use crate::mock_backend::messaging::mock_uuid;
 
 /// Slice 5.1: a team is Slack-shaped: #general and #random, no
 /// categories; its owner creates channels, checked as the server does.
@@ -177,15 +176,16 @@ fn a_member_sees_what_the_base_role_may_do() {
         created_at_ms: 1,
         revoked: false,
     };
-    let theirs = |kind: WorkspaceKind| Workspace {
-        id: mock_uuid(),
+    let theirs = |kind: WorkspaceKind, n: u32| Workspace {
+        id: foreign_id(n),
         owner_id: "someone".into(),
         kind,
         member_count: 4,
         default_channel: None,
         ..mine.clone()
     };
-    let community = theirs(WorkspaceKind::Community);
+    let community = theirs(WorkspaceKind::Community, 3);
+    assert_ne!(community.id, mine.id);
     b.add_invite_to(community.clone(), invite("8XK2PQ7M4D9R", &community));
     assert_eq!(
         answer(
@@ -234,7 +234,8 @@ fn a_member_sees_what_the_base_role_may_do() {
         refused(conversation::NO_CATEGORIES)
     );
 
-    let team = theirs(WorkspaceKind::Team);
+    let team = theirs(WorkspaceKind::Team, 4);
+    assert_ne!(team.id, mine.id);
     b.add_invite_to(team.clone(), invite("3RTY0000EXPD", &team));
     answer(
         &mut b,

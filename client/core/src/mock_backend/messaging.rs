@@ -3,14 +3,19 @@
 
 use kizuna_contract_conversation::Posters;
 
+use super::MockBackend;
 use super::directory::is_admin;
-use super::{MockBackend, now_ms};
 use crate::backend::{
     BackendError, Channel, ChannelHead, ChatMessage, CommandId, History, HistoryAnchor,
     MessageKind, Profile, Push, Reply, Workspace, messages, profiles,
 };
 
 impl MockBackend {
+    /// The next id for something the mock makes.
+    pub(super) fn next_uuid(&mut self) -> String {
+        uuid(&mut self.rng)
+    }
+
     /// A channel the mock person can see, with its workspace and whether
     /// they may post in it.
     fn visible(&self, channel: &str) -> Option<(&Workspace, &Channel, bool)> {
@@ -93,22 +98,24 @@ impl MockBackend {
     /// `channel`'s messages, oldest first (made with its starting history
     /// the first time they're needed).
     fn log(&mut self, channel: &str) -> &mut Vec<ChatMessage> {
-        let n = self.history;
+        let (n, now_ms) = (self.history, self.now_ms);
         self.log
             .entry(channel.to_owned())
-            .or_insert_with(|| seeded(channel, n, now_ms()))
+            .or_insert_with(|| seeded(channel, n, now_ms, &mut self.rng))
     }
 
     /// Adds a message by `author` to `channel`'s, the next in order.
     pub(super) fn write(&mut self, channel: &str, author: &str, kind: MessageKind) -> ChatMessage {
+        let id = self.next_uuid();
+        let created_at_ms = self.now_ms;
         let log = self.log(channel);
         let message = ChatMessage {
             channel_id: channel.to_owned(),
-            id: mock_uuid(),
+            id,
             seq: log.len() as u64 + 1,
             author_id: author.to_owned(),
             kind,
-            created_at_ms: now_ms(),
+            created_at_ms,
         };
         log.push(message.clone());
         message
@@ -198,8 +205,8 @@ const SAID: [&str; 8] = [
 ];
 
 /// `n` messages in `channel` by the mock people, seven minutes apart, the
-/// last a minute before `now_ms`.
-fn seeded(channel: &str, n: u64, now_ms: i64) -> Vec<ChatMessage> {
+/// last a minute before `now_ms`; their ids drawn from `rng`.
+fn seeded(channel: &str, n: u64, now_ms: i64, rng: &mut fastrand::Rng) -> Vec<ChatMessage> {
     const STEP: i64 = 7 * 60_000;
     let people = &crate::mock::PEOPLE[..6];
     (1..=n)
@@ -208,7 +215,7 @@ fn seeded(channel: &str, n: u64, now_ms: i64) -> Vec<ChatMessage> {
             let back = i64::try_from(n - seq).unwrap_or(i64::MAX / STEP);
             ChatMessage {
                 channel_id: channel.to_owned(),
-                id: mock_uuid(),
+                id: uuid(rng),
                 seq,
                 author_id: people[i % people.len()].id.to_owned(),
                 kind: MessageKind::Text(SAID[(i * 5) % SAID.len()].to_owned()),
@@ -218,9 +225,9 @@ fn seeded(channel: &str, n: u64, now_ms: i64) -> Vec<ChatMessage> {
         .collect()
 }
 
-/// A random UUID-shaped id (the mock's own things).
-pub(super) fn mock_uuid() -> String {
-    let hex = format!("{:016x}{:016x}", fastrand::u64(..), fastrand::u64(..));
+/// A UUID-shaped id drawn from `rng` (the mock's own things).
+pub(super) fn uuid(rng: &mut fastrand::Rng) -> String {
+    let hex = format!("{:016x}{:016x}", rng.u64(..), rng.u64(..));
     format!(
         "{}-{}-{}-{}-{}",
         &hex[..8],
