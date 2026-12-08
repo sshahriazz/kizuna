@@ -150,8 +150,8 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
 | ✅ | P1 | Free build room: delete the build caches of worktrees no session uses, and `target/debug/incremental` when no build runs | S (no build) | — | (build caches only) | Room for 3 builders; free space recorded here. **2026-12-08:** 23 → 42 GB free (two idle worktree caches, 46 + 43 GB, and `target/debug/incremental`, 14 GB). Builders compile only the crates they own (`-p …`), so each worktree's target stays small | — | 38 |
-| ⬜ | P2 | Record v1's floor on 0.3.15: add a full-redraw case to `app_frames`; run `just bench-app` and `just bench-list`; accept `just shots` and the accessibility snapshots | M | P1 | `apps/kizuna-desktop/benches`, Baselines table | Numbers in CLIENT-WORK.md's Baselines | V0.1 | 37 |
-| ⬜ | P3 🔍 | GPUI 0.3.16: bump every `gpui-pre*` pin; check, clippy and nextest the client crates; compare shots and bench with P2 | S | P2 | workspace `Cargo.toml`, `Cargo.lock` | On 0.3.16; shots unchanged or reviewed; bench no worse | V1.0 | 35 |
+| ⬜ | P2 | Record v1's floor on 0.3.15: add a full-redraw case to `app_frames`; run `just bench-app` and `just bench-list`; accept `just shots`. v1's accessibility snapshots are already committed; `just a11y` opens real windows, so agents never run it (owner only) | M | P1 | `apps/kizuna-desktop/benches`, Baselines table | Numbers in CLIENT-WORK.md's Baselines | V0.1 | 37 |
+| ⬜ | P3 🔍 | GPUI 0.3.16: bump every `gpui-pre*` pin; check, clippy and nextest the client crates; compare shots and bench with P2 (headless only; the owner may run `just a11y` when convenient) | S | P2 | workspace `Cargo.toml`, `Cargo.lock` | On 0.3.16; shots unchanged or reviewed; bench no worse | V1.0 | 35 |
 | ⬜ | P4 | Tag `ui-v1`, and write in CLIENT-WORK.md how to build and run it from the tag | S (no build) | P3 | git tag | Tag pushed locally; the run note in the plan | V0.1 | 34 |
 | ⬜ | P5 🔍 | Archive v1: move its UI crates to `archive/ui-v1/` outside the workspace. Remove their recipes and CI jobs, pause the desktop dev release, and keep `check-boundaries` and the licence checks green | M | P4 | `features/*`, `client/ui-kit`, `client/ui-gallery`, `apps/kizuna-desktop`, `justfile`, `.github/workflows/{ci,release}.yml` | Workspace builds and tests green without v1; the release job skips the desktop | V0.2 | 33 |
 
@@ -256,7 +256,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
 | ⬜ | T1 | v2 bans: no raw sizes, colours or durations, no `with_animation` and no gpui-component outside the kit; v2 files ≤ 500 lines | S | P5, C3 | `xtask/src/boundaries.rs` | Probe violations fail | V1.8 | 22 |
-| ⬜ | T2 | `just shots` and the accessibility snapshots on the v2 Gallery | S | K3 | `ui-gallery/tests/shots`, accessibility snapshots | Baselines accepted | V1.8 | 22 |
+| ⬜ | T2 | `just shots` and headless accessibility checks (every tab stop named, roles, contrast) on the v2 Gallery; real-window snapshots stay owner-run | S | K3 | `ui-gallery/tests/shots`, accessibility snapshots | Baselines accepted | V1.8 | 22 |
 | ⬜ | T3 | `just bench-list` on the v2 virtual list | S | K7 | `ui-gallery/benches` | Under v1's floor | V1.8 | 18 |
 | ⬜ | T4 | `just ledger` becomes catalog coverage: every entry has a client path; every inventory item has a v2 screen or a phase | S | C12 | `xtask` ledger check, `contracts/catalog.toml` reader | Check runs and lists gaps | V1.8 | 19 |
 | ⬜ | T5 | `just bench-app` on v2: cached frames, a full redraw, render counts, the `profiler` feature | S | S2, C16 | `apps/kizuna-desktop/benches` | Under v1's floor | V1.8 | 8 |
