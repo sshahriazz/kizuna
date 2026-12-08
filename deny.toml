@@ -63,6 +63,9 @@ deny = [
     { crate = "prometheus-client", reason = "ADR 025: OpenObserve only, no Prometheus path" },
     { crate = "opentelemetry-prometheus", reason = "ADR 025: OpenObserve only, no Prometheus path" },
     { crate = "metrics-exporter-prometheus", reason = "ADR 025: OpenObserve only, no Prometheus path" },
+    # ADR 024 (amended 2026-12-09): parts we want are copied into client/ui-kit/src/vendored/, never depended on.
+    { crate = "gpui-component", reason = "ADR 024: copy into the kit, no dependency (+5.7 MiB, +338 s clean build)" },
+    { crate = "gpui-base", reason = "ADR 024: copy into the kit, no dependency (carries lsp-types, ropey beta, html5ever 0.27)" },
 ]
 
 [sources]

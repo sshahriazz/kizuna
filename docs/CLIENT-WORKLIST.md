@@ -47,7 +47,7 @@ flowchart LR
   P5 --> KIT[K1-K9 kit foundation, motion, ported internals]
   DL --> KIT
   R --> KIT
-  KIT --> COMP[K10-K21 components, emoji, borrowed widgets]
+  KIT --> COMP[K10-K21 components, emoji, copied widgets]
   CORE --> APP[S1-S2 app and shell, live]
   COMP --> APP
   APP --> REF[S3-S6 the channel at full polish]
@@ -75,7 +75,7 @@ A task's wave is one more than the deepest wave among the tasks it needs. Everyt
 | 4 | P4, D7, D5, R2, R1 |
 | 5 | P5, D8, D6, A3 |
 | 6 | C1, C2, K1, Q2 |
-| 7 | C3, K2, K4, D9, K21 |
+| 7 | C3, K2, K4, D9 |
 | 8 | C4, C5, K3, K5, T1, K7, K9 |
 | 9 | C6, T2, K6, K8, T3 |
 | 10 | C7, K11, K10 |
@@ -166,7 +166,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ✅ | D3 | Space, size, shape, density and depth: the grid, radii, elevation and light, pane and dialog widths, label columns | S (no build) | Q1 | docs/04 §4–§6 | Size tokens listed | V0.4 | 30 |
 | ✅ | D4 | Motion v2: durations by distance, easings, springs, movement apart from fades, each one's reduce-motion rule, the choreography catalogue | S (no build) | Q1 | docs/04 §7 | Catalogue table | V0.4 | 30 |
 | ✅ | D5 | Icons: set and licence, sizes, stroke; the micro-animation catalogue (which icons move, how, when), all SVG transforms | S (no build) | D4 | docs/04 §8 | Catalogue table | V0.4 | 24 |
-| 🚧 | D6 | Emoji: set and licence, sizes, static and animated (per R1), picker behaviour, reactions | S (no build) | D4, R1 | docs/04 emoji section | Section written | V0.4 | 13 |
+| ✅ | D6 | Emoji: set and licence, sizes, static and animated (per R1), picker behaviour, reactions | S (no build) | D4, R1 | docs/04 emoji section | Section written. **2026-12-09:** §8.8 written, critiqued from three lenses (41 issues, 40 fixed); 11 new tokens (`size-emoji-*`, `emoji-fps`, `emoji-max-playing`, `emoji-hover-max`); owner questions carried to Q2 | V0.4 | 13 |
 | ✅ | D7 | Tokens v2: `design-tokens.json` v2 with its generators, the contrast report and the HTML reference rebuilt. Written to `docs/design/v2/` while v1 still builds (v1's `tokens_match_design` test pins `docs/design/design-tokens.json`); P5 moves it into place | M (no build) | D1, D2, D3, D4 | `docs/design/v2/` (`design-tokens.json`, `tokens.py`, `contrast-report.txt`, `design-language.html` and its builder), `docs/design/palette.*` (shadow and other tokens §4–§7 need), docs/04 cross-references (not §8) | Generated; contrast report clean | V0.4 | 29 |
 | ✅ | D8 | Components and states: anatomy of every v2 component, the state matrix, voice and tone | M (no build) | D5, D7 | docs/04 §9–§12 | Every component in docs/04 v2 | V0.4 | 23 |
 | ⬜ | D9 | The look-and-feel review checklist, applied to each identity | S (no build) | Q2 | CLIENT-WORK.md (K7 checklist) | Checklist in the plan | K7 | 8 |
@@ -190,7 +190,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 |---|---|---|---|---|---|---|---|---|
 | ✅ | A1 | ADR 038 portable client core; docs/02 §15 and docs/01 §6.1 brought in line with the code | S (no build) | — | docs/02 §15 and §17, docs/01 §6.1 | ADR merged | V0.6 | 1 |
 | ✅ | A2 | ADR 039 desktop v2: live first, kit v2, the rendering model, the archive, the review rules | S (no build) | — | docs/02 §17 | ADR merged | V0.6 | 1 |
-| ⬜ | A3 | Amend ADR 024 with R2's numbers: our kit for the design language, gpui-component for approved widgets | S (no build) | R2 | docs/02 §17 (ADR 024) | ADR amended | G0 | 4 |
+| ✅ | A3 | Amend ADR 024 with R2's numbers: our kit for the design language and, by the owner's choice (2026-12-09), no gpui-component dependency: parts copied into the kit under Apache-2.0; `deny.toml` bans both crates | S (no build) | R2 | docs/02 §17 (ADR 024) and its table row, docs/01 §11, docs/04 (copied widgets), `deny.toml`, CLIENT-WORK.md V1.G | ADR amended | G0 | 4 |
 | ✅ | A4 | Bring the rest of docs/01 and docs/02 in line with ADR 039: docs/01 §3 principle 3, §9.1 (the slice loop), §11 (risk rows); docs/02's technology table (client-core, gpui-component rows) and §15.3's release channels (added 2026-12-08, found by A1) | S (no build) | A2 | docs/01 §3, §9.1, §11; docs/02 §1–§3 tables, §15.3 | No statement contradicts ADR 038 or 039 | V0.6 | 1 |
 
 ## R. Spikes
@@ -198,7 +198,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
 | ✅ | R1 | Animated emoji spike: the set's licence; sprite sheets against GIFs playing only when visible against a small Lottie player; frame time with 50 on screen; reduce motion | M | P3 | scratch | Verdict and numbers in the plan | V0.7a | 15 |
-| 🚧 | R2 | gpui-component spike (G1): theme bridge, a 100,000-row table, the date picker; release size, build time, accessibility, shots; gpui-base motion compared; the "look at" modules triaged | M | P3 | scratch | Verdict per widget in the plan | G1 | 24 |
+| ✅ | R2 | gpui-component spike (G1): theme bridge, a 100,000-row table, the date picker; release size, build time, accessibility, shots; gpui-base motion compared; the "look at" modules triaged | M | P3 | scratch; write-up in `docs/design/spikes/r2-gpui-component.md` | Verdict per widget in the plan. **2026-12-09:** every claim verified by two independent checks (corrections in the write-up); owner chose copy, no dependency (A3) | G1 | 24 |
 
 ## C. Core (portable)
 
@@ -244,7 +244,7 @@ The port audit is [docs/design/kit-v2-port-audit.md](design/kit-v2-port-audit.md
 | ⬜ | K1 | Kit v2 crate: theme generated from tokens v2 for all three identities (Matsuri the default) × four themes × two densities, switchable at run time, motion tokens on `Theme`, shadows once per theme; also the fonts of all three identities, typography, responsive size classes, the `Icon` enum and `Tone` (per K0) | M | P5, P3, D7, D11, D12, D13 | `client/ui-kit` (new crate), `ui-kit/src/{fonts,typography,responsive,tokens}` | Theme snapshot test; contrast green; switching identity redraws once and changes no layout code | K1 | 27 |
 | ⬜ | K2 🔍 | Foundation: the press core ported, shared traits, prelude, builders that read the theme, the state order pinned by tests | M | K1, K0 | `ui-kit/src/{press,traits,prelude}` | Tests green | K2 | 25 |
 | ⬜ | K3 | Gallery v2 and the component registry (a missing component fails a test), with an identity, theme and density switch | S | K2 | `client/ui-gallery` (new), `ui-kit/src/registry.rs` | Gallery runs; registry test | K8 | 23 |
-| ⬜ | K4 🔍 | Motion: retargetable springs, `Presence`, caller-owned transition state, reduce-motion rules, loops as SVG transforms or `with_max_fps` | M | K1, D4, R2 | `ui-kit/src/motion/` | Double toggle doesn't jump; loop render-count test | K3 | 22 |
+| ⬜ | K4 🔍 | Motion: retargetable springs, `Presence`, caller-owned transition state, reduce-motion rules, loops as SVG transforms or `with_max_fps`; start from a copy of gpui-base 0.13's motion module (A3), adapted to docs/04 §7 (caller-owned state for springs and `Presence` too, the reduced fade, `duration-reduced`, cost classes); this first copy sets up `ui-kit/src/vendored/` with the Apache-2.0 licence and NOTICE | M | K1, D4, R2 | `ui-kit/src/motion/`, `ui-kit/src/vendored/` | Double toggle doesn't jump; loop render-count test | K3 | 22 |
 | ⬜ | K5 | Port focus and F6 regions, accessibility preferences, the shortcut registry | M | K2 | `ui-kit/src/{focus,a11y,shortcuts}` | Ported tests green; its behaviour tests moved from the v1 Gallery into `client/ui-kit/tests` with small fixture views | K4 | 22 |
 | ⬜ | K6 🔍 | Port the overlay stack (layers, placement, focus in and out) onto `Presence` | M | K4, K5 | `ui-kit/src/overlay/` | Ported tests green; its behaviour tests moved from the v1 Gallery into `client/ui-kit/tests` with small fixture views | K4 | 20 |
 | ⬜ | K7 🔍 | Port the virtual list onto `list()` with `splice`, `remeasure_items` and height estimates; the scrollbar comes with it | M | K2, K4, K5 | `ui-kit/src/virtual_list/`, `ui-kit/src/scroll/` | Ported tests green; its behaviour tests moved from the v1 Gallery into `client/ui-kit/tests` with small fixture views | K4 | 20 |
@@ -262,7 +262,7 @@ The port audit is [docs/design/kit-v2-port-audit.md](design/kit-v2-port-audit.md
 | ⬜ | K18 | Avatar, avatar stack, presence, badges, chips, reaction chip (status triplets, person hues), tile and avatar button | S | K11, D1 | `ui-kit/src/{avatar,badge,chip}` | Gallery pages, accessibility, shots | K5, K6 | 17 |
 | ⬜ | K19 | Banner, callout, empty and error states, skeleton, spinner (SVG), progress, the screen-state frame | S | K11, K4 | `ui-kit/src/status/` | Gallery pages, accessibility, shots | K5 | 17 |
 | ⬜ | K20 🔍 | Emoji: the renderer (static and animated, per R1) and the picker | M | R1, D6, K7, K16 | `ui-kit/src/emoji/` | Frame time with 50 visible within budget; Gallery | K5 | 12 |
-| ⬜ | K21 | The gpui-component bridge: `init`, theme sync, wrappers; only the kit may name it | S | R2, K1, A3 | `ui-kit/src/borrowed/`, `boundaries.rs` | A probe import in `features/` fails the check | G2 | 3 |
+| ⬜ | K21 | Copied and rebuilt widgets (A3: no gpui-component dependency): the data table on our virtual list (virtualised rows and columns, sort, resize, keyboard, Grid/Row/Cell roles, cell labels required) and the calendar and time field from gpui-base's logic, copied with its notice, with a visible, announced keyboard cursor, a grid role and localised names | M | A3, K4, K7, K15, K16 | `ui-kit/src/{table,calendar}`, `ui-kit/src/vendored/` | Gallery pages; 100,000-row table within §7.4's frame budget; a date picked by keyboard alone; the accessibility tree shows the grid, rows, cells and the calendar's cursor | G2, G3 | 3 |
 | ⬜ | K23 | The shortcut sheet (⌘/), on the v2 overlays and the shortcut registry (K0: no task had it) | S | K5, K16 | `ui-kit/src/shortcut_sheet/` | Gallery page, accessibility, shots | K5 | 6 |
 | ⬜ | K22 | Images: decoded and scaled down off the main thread, cached by size, freed from the atlas when they leave (GPUI decodes at full size) (added 2026-12-08, found by A1) | S | K3, K4 | `ui-kit/src/media/` | Memory test: scrolling 1,000 images keeps the atlas bounded; Gallery | — | 12 |
 
@@ -271,7 +271,7 @@ The port audit is [docs/design/kit-v2-port-audit.md](design/kit-v2-port-audit.md
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
 | ✅ | T0 | Keep `contracts/catalog.toml` checked after P5 archived v1's ledger test: `cargo xtask check-catalog` (unique names, references resolve, slice order, no dead entries), in `just check` and CI | S | P5 | `xtask/src/catalog.rs`, `xtask` main, `justfile`, `.github/workflows/ci.yml` | Probe violations fail; the catalog passes | V0.2 | 17 |
-| ⬜ | T1 | v2 bans: no raw sizes, colours or durations, no `with_animation` and no gpui-component outside the kit; v2 files ≤ 500 lines | S | P5, C3 | `xtask/src/boundaries.rs` | Probe violations fail | V1.8 | 22 |
+| ⬜ | T1 | v2 bans: no raw sizes, colours or durations, no `with_animation` outside the kit; v2 files ≤ 500 lines (gpui-component and gpui-base are banned everywhere by `deny.toml`, A3) | S | P5, C3 | `xtask/src/boundaries.rs` | Probe violations fail | V1.8 | 22 |
 | ⬜ | T2 | `just shots` and headless accessibility checks (every tab stop named, roles, contrast) on the v2 Gallery; real-window snapshots stay owner-run | S | K3 | `ui-gallery/tests/shots`, accessibility snapshots | Baselines accepted | V1.8 | 22 |
 | ⬜ | T3 | `just bench-list` on the v2 virtual list | S | K7 | `ui-gallery/benches` | Under v1's floor | V1.8 | 18 |
 | ⬜ | T4 | `just ledger` becomes catalog coverage: every entry has a client path; every inventory item has a v2 screen or a phase. Also from T0: whether derived values, local state, commands, queries and endpoints are used (24 derived and 11 local entries have no reader without the client); a way to mark HTTP-only commands (e.g. `identity.sign_out`) so done slices can require contract consts; and run `check-catalog` in CI when only `ROADMAP.md` changes (ci.yml ignores `**.md`) | S | C12, T0 | `xtask` ledger check, `contracts/catalog.toml` reader | Check runs and lists gaps | V1.8 | 19 |

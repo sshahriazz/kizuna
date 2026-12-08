@@ -100,7 +100,7 @@ Paths are relative to the `gpui-pre` crate.
   - a per-person hue palette with the local user's hue reserved;
   - a component registry that drives previews;
   - short motion (at most about 150 ms, hover instant).
-- **gpui-component 0.12–0.13 (GPUI Kit, Longbridge):** Apache-2.0, and it pins the same `gpui-pre`. ADR 024 rejected it as *the* kit; V1.G uses it for complex widgets behind ours. Patterns worth taking:
+- **gpui-component 0.12–0.13 (GPUI Kit, Longbridge):** Apache-2.0, and it pins the same `gpui-pre`. ADR 024 rejected it as *the* kit, and R2 (V1.G) as a dependency for complex widgets; the kit copies a few of its parts. Patterns worth taking:
   - a fixed state order (instance styles, then value states, then disabled last), pinned by tests;
   - a `Presence` helper (entering, present, exiting, absent) that keeps an element mounted until its exit animation ends;
   - transition state owned by the caller, so a virtualised row that scrolls out and back doesn't restart its animation;
@@ -131,7 +131,7 @@ client/host-native       ── I/O: socket thread (tokio-tungstenite + rustls),
                             sign-in loopback, later the SQLite + SQLCipher cache
 client/session           ── the GPUI binding, thin: drives the engine, one small entity per topic
 client/ui-kit (v2)       ── tokens v2 → theme; components with shared traits; motion; ported internals;
-                            gpui-component widgets wrapped inside (V1.G)
+                            parts of gpui-base copied in (V1.G)
 client/ui-gallery (v2)   ── every component, every state, theme and density; driven by the registry
 features/* (v2)          one crate per area: screens drawn from view models and the kit only
 apps/kizuna-desktop (v2) composition root: windows, launch, update, wiring; no screen logic
@@ -289,7 +289,7 @@ The look comes from design language v2 (V0.4). The kit makes every screen keep t
 4. **One builder shape everywhere:**
    - a constructor taking the id and the required content, then `.variant()`, `.size()`, `.disabled()` and `.on_…()`;
    - every interactive component has the §10 states: hover, pressed, focus and disabled, plus loading and selected where they apply.
-5. **Borrowed widgets stay behind the kit.** gpui-component (V1.G) is named only inside `client/ui-kit`; screens use our wrappers.
+5. **Copied code stays inside the kit.** Code copied from gpui-base (V1.G) lives in `client/ui-kit/src/vendored/` with its Apache-2.0 notice and a header naming the source crate and version; no crate depends on gpui-component or gpui-base (`deny.toml`).
 6. **Three built-in identities, one token system** (owner, 2026-12-09; replaces "one palette" of 2026-12-08). Matsuri (the default), Washi and Sumi each switch the whole identity: colours (four themes each: light, dark, high-contrast light and dark), fonts, shapes, shadows and depth, density values, motion character and the icon weight (one library, Phosphor). Screens never know which identity is active: colour, size, shape and motion come from the tokens alone, and the saturated accent stays on small areas. There is no saturation setting. Emoji are one set (Noto) in every identity; compact density, per-person name colours and the reaction burst are features of every identity, drawn in its style.
 
 | Status | Step | What | Done when |
@@ -304,9 +304,22 @@ The look comes from design language v2 (V0.4). The kit makes every screen keep t
 | ⬜ | K8 | **Component registry:** a `Component` trait (scope, status, description, preview), kept by hand and checked by a test (no new dependency). It drives the Gallery, `just shots` and the keyboard tests | A missing component fails a test |
 | ⬜ | K7 | The look-and-feel review, written as a checklist in this file. Each screen is checked in light, dark and high contrast; at three densities; with text at 90–130 %; in narrow and wide windows; and by keyboard only. Check it in the Gallery and in the app, against docs/04. V2–V4 run the review per screen; fixes go into the kit first and the screen second | Checklist in this file; used from V2 on |
 
-### V1.G Complex widgets from gpui-component, behind the kit
+### V1.G Complex widgets: gpui-component measured, parts copied (no dependency)
 
 Owner, 2026-12-08: use more of the published GPUI ecosystem to build richer UI. Zed's own UI crates are GPL and unpublished, so gpui-component is the candidate: GPUI Kit, Longbridge, Apache-2.0. It already uses AccessKit roles (`Role::Button`, `TextInput`, `Tree`, `Slider` and more), and 0.13 pins `gpui-pre =0.3.16`.
+
+**Outcome (R2 measured 2026-12-08/09, every claim verified by two independent checks; owner, 2026-12-09: copy, no dependency).** gpui-component 0.13 is not a dependency. It would double the release build (+5.73 MiB, +109 %), add 338 s (+121 %) to a clean build at two jobs and 110 crates on macOS that no feature turns off; depending on gpui-base alone doesn't help, because the base holds most of the heavy crates (lsp-types, ropey 2.0 beta, markdown, html5ever 0.27, jiff 1) and not the data table. What we take is copied into `client/ui-kit/src/vendored/` under Apache-2.0:
+
+| Part | What we do | Task |
+|---|---|---|
+| Motion (gpui-base `motion`) | Copy and adapt to docs/04 §7: only its `TransitionState` is caller-owned (springs, `Presence` and keyframes keep element-keyed state, so they reset in virtualised rows), `Presence`, springs and keyframes jump to the end under reduce motion (§7.5 wants the reduced fade), `Continue` keeps the full duration (we want `duration-reduced`), and nothing knows our cost classes | K4 |
+| Data table | Ours, on our virtual list (theirs measured 0.71 / 1.22 / 1.91 ms median / p99 / max at 100,000 rows; our list 0.71 / 1.13 / 1.49). Their table code (about 5,350 lines) is reference: Grid, Row and Cell roles, required cell labels, the keyboard model | K21 |
+| Calendar and time field | Copy gpui-base's `CalendarState` logic (~1,260 lines) and `TimeField`; add a visible, announced keyboard cursor, a grid role and localised names (their date picker can't pick by keyboard; screen readers see no days) | K21 |
+| Slider, tree, colour picker | Copy from gpui-base when the screen that needs it is built | K21, then per screen |
+| Charts | Checked again at slice 4.6 (gpui-base has the plot primitives; the charts themselves are gpui-component's) | 4.6 |
+| Highlighting | Decided in 6.6 with its own size measurement | 6.6 |
+
+Write-up and verification: [docs/design/spikes/r2-gpui-component.md](design/spikes/r2-gpui-component.md). The rest of this section is the plan as it stood before the spike.
 
 ADR 024's reasons still hold for everything that carries the design language: buttons, choices, menus, overlays, toasts, the text editor, the virtual list, the shell, the screen states. So G borrows only widgets that are costly to build and that we don't have, and wraps each inside the kit (rule 5).
 
@@ -338,10 +351,10 @@ A "keep ours" module can move to "borrow" only if G1 shows it beats ours on acce
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | G1 | A measured spike on a branch, after V1.0 (so both sides are on 0.3.16); thrown away if it fails. (1) Add gpui-component 0.13 as a dependency of `client/ui-kit` only. (2) Bridge the theme from our tokens in all three themes, following theme changes. (3) Draw a 100,000-row table and the date picker in the Gallery. (4) Measure the release size (`just dist`) and the clean build time against today; the accessibility names and roles; how `just shots` compares with docs/04; and the table's frame time. (5) Compare gpui-base's motion module (`Presence`, springs, transition state) with K6's needs. (6) Try each "look at" module in the Gallery and move it to borrow or not needed. **If the size budget is exceeded, the theme can't match docs/04, or accessibility falls short:** copy the few widgets we need into the kit instead (Apache-2.0 allows it, with the licence notice) | Numbers and a verdict per widget in this file |
-| ⬜ | G2 | The bridge: `client/ui-kit/src/borrowed/` is the only place that names `gpui_component`. It holds `init`, the theme sync and the wrappers. `check-boundaries` refuses the crate anywhere else, and `cargo deny` and the licence list cover it | A probe import in `features/` fails the check |
-| ⬜ | G3 | Each approved widget lands when its screen is built (kit rule 2), with a kit wrapper, a Gallery page, an accessibility test and shots. First the audit-log table (10.5), then the date and time pickers (7.5, 13.3), the charts (4.6), the colour picker (10.1) and highlighting (6.6) | One row per widget here as it lands |
-| ⬜ | G4 | Upgrades in step: the weekly GPUI bump (V1.0) waits for a matching gpui-component release. If it lags by more than two weekly releases, copy what we use into the kit and drop the dependency | Rule written in ADR 024; checked at each bump |
+| ✅ | G1 | A measured spike on a branch, after V1.0 (so both sides are on 0.3.16); thrown away if it fails. (1) Add gpui-component 0.13 as a dependency of `client/ui-kit` only. (2) Bridge the theme from our tokens in all three themes, following theme changes. (3) Draw a 100,000-row table and the date picker in the Gallery. (4) Measure the release size (`just dist`) and the clean build time against today; the accessibility names and roles; how `just shots` compares with docs/04; and the table's frame time. (5) Compare gpui-base's motion module (`Presence`, springs, transition state) with K6's needs. (6) Try each "look at" module in the Gallery and move it to borrow or not needed. **If the size budget is exceeded, the theme can't match docs/04, or accessibility falls short:** copy the few widgets we need into the kit instead (Apache-2.0 allows it, with the licence notice) | Numbers and a verdict per widget in this file |
+| ✅ | G2 | ~~The bridge in `client/ui-kit/src/borrowed/`~~ No bridge (2026-12-09): `deny.toml` bans gpui-component and gpui-base; copied code goes in `client/ui-kit/src/vendored/` with the Apache-2.0 licence, a NOTICE, and a header in each file naming the source crate and version (the first copy, K4, sets the folder up) | Ban in `deny.toml` (A3) |
+| ⬜ | G3 | Each copied or rebuilt widget lands when its screen is built (kit rule 2), with a Gallery page, an accessibility test and shots. First the data table (10.5) and the date and time pickers (7.5, 13.3) in K21, then the colour picker (10.1); charts re-checked at 4.6; highlighting decided in 6.6 | One row per widget here as it lands |
+| ✅ | G4 | ~~Upgrades in step with gpui-component~~ Not needed (2026-12-09): no dependency; copied code is ours and moves with each GPUI bump | n/a |
 
 ### V1.8 Gates for v2
 
@@ -461,7 +474,8 @@ The kit and screens are GPUI and aren't reused. Flutter writes its widgets, a Da
 | ✅ | macOS first: design, shots and VoiceOver on macOS; Windows and Linux checked at V3 and V4.6 (2026-12-08) | n/a (decided) |
 | ✅ | Parallel work: 3 compiling agents plus 2 that don't compile, after freeing unused build caches; an independent reviewer agent for risky tasks (2026-12-08) | n/a (decided). Rules in the work list |
 | ✅ | GPUI follows the latest `gpui-pre` weekly release, each in its own commit through the gate (2026-12-08) | n/a (decided). V1.0 takes 0.3.16 |
-| ✅ | Use gpui-component for complex widgets, behind our kit (2026-12-08) | n/a (decided). G1 measures it and decides per widget |
+| ✅ | ~~Use gpui-component for complex widgets, behind our kit (2026-12-08)~~ superseded 2026-12-09 by the row below | n/a |
+| ✅ | **No gpui-component dependency; copy what we need** (owner, 2026-12-09, after R2 was measured and verified): +5.73 MiB (+109 %), +338 s clean build and 110 crates weren't worth one data table. gpui-base's motion module and calendar logic are copied into `ui-kit/src/vendored/` (Apache-2.0); the data table is ours on our virtual list; `deny.toml` bans both crates | n/a (decided). ADR 024 amended (A3); K4, K21 |
 | ✅ | The web client is Flutter web, not React (2026-12-08) | n/a (decided) |
 | ✅ | Flutter builds and bundles the Rust core with **Dart build hooks** (`hook/build.dart`, code assets; Dart 3.10+, Flutter 3.38+), not Cargokit or per-platform Gradle, CMake and CocoaPods scripts (2026-12-08) | n/a (decided). The core's crates must keep building as a `cdylib` for every Flutter target; C0.5's checks grow mobile targets when F.1 starts |
 | ✅ | Scope: the UI layer only. The server, contracts, `client-core`, the stores and rich text are kept, and the proven kit internals are ported (2026-12-08) | n/a (decided) |

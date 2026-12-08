@@ -216,7 +216,9 @@ loader). Full lists: `deps-added-macos.txt`, `deps-added-all-targets.txt`,
 (`speech`, `syntect`, `tree-sitter-*`, `decimal`, `inspector`,
 `test-support`, `gpui-fast`); gpui-base's are `decimal`, `inspector`,
 `test-support`. lsp-types, ropey, markdown, notify, rust-i18n, html5ever,
-jiff 1 are unconditional in both crates. LTO strips unused code from the
+jiff 1 are unconditional (verification: notify, rust-i18n and
+similar come from gpui-component, html5ever 0.27 from gpui-base, the rest
+from both; rust-embed from gpui-kit-assets). LTO strips unused code from the
 binary, but every one of them is compiled.
 
 ## Verdicts per widget
@@ -281,3 +283,65 @@ binary, but every one of them is compiled.
 - G4's rule: the weekly GPUI bump waits for a matching gpui-component; if
   it lags by more than two weekly releases, copy what we use and drop it.
   (It has kept pace so far: 0.7 → 0.13 weekly, October to December 2026.)
+
+## Verification and decision (2026-12-09)
+
+Seven claims were each checked by two independent reviewers working from
+the crates' own manifests and source, with `cargo tree --offline` on the
+spike's lock file (nothing rebuilt). Every claim held; the corrections:
+
+- **Dependencies.** Exactly 110 crates are added counting normal edges
+  (109 new plus the root package swapped), 106 counting build edges too.
+  rust-i18n's toml, serde-saphyr and globwalk/ignore come through its proc
+  macro, so they run at compile time and aren't linked into the app.
+- **Licences.** `deny.toml`'s `all-features = true` applies to workspace
+  members, not dependencies, so the spike's run covered gpui-component's
+  default features only. A separate run with every feature turned on (214
+  added crates) also passes; one warning: tree-sitter-graphql 0.1.0 has no
+  licence field (its LICENSE is MIT). Also present: ISC and Zlib. notify 9
+  is CC0-1.0 only, which `deny.toml` allows but which isn't OSI-approved,
+  so under the project's OSI-only rule it would have needed an exception.
+- **Date picker.** True for the default picker as measured. With `presets`
+  the popup adds named buttons, and with a time precision it holds a
+  gpui-base `TimeField` that Tab reaches (role TimeInput). In every mode
+  the calendar days are unreachable by keyboard from the picker and
+  invisible to screen readers.
+- **Theme gaps.** gpui-base defines `ShadowTokens` (sm, md, lg), but
+  `Theme` stores only a bool, no component reads the tokens, and only
+  Button honours the bool. The outside focus ring is the default;
+  `focus_ring = false` gives a tinted border, never a 2-px inside ring.
+  `Size` has a fifth `Size(Pixels)` variant, partly honoured (`input_h`
+  ignores it). The 250-ms dialog constant applies to the default SlideDown
+  entrance only (Fade and FadeSlide use `MotionTokens.duration_normal`);
+  the 150-ms one is the dropdown enter shared by Select, Combobox and the
+  date picker. About 15 components read `MotionTokens`.
+- **Reduce motion.** gpui-base reads the OS setting once at `init` on
+  macOS and Windows (call `apply_system_reduce_motion` again to follow a
+  change) and asynchronously over the portal on Linux, where it keeps
+  following.
+- **Motion.** gpui-base has no frame loop of its own: it calls
+  `window.request_animation_frame()` each sample, which re-renders the
+  calling view like `with_animation` does, but isn't gated on reduce
+  motion. Only `TransitionState` is caller-owned; `spring()`, `Presence`
+  and keyframes keep element-keyed state (lost in virtualised rows) and
+  jump to the end under reduce motion whatever their policy. `Continue`
+  keeps the full duration and `Stagger` only computes delays.
+
+**gpui-base on its own** was checked as an option and isn't one: it adds
+50 crates (274 to 324 on macOS) and already holds the heavy ones
+(lsp-types, ropey =2.0.0-beta.1, markdown, html5ever 0.27 with
+markup5ever_rcdom and xml5ever, jiff 1.1, smol), none optional; dropping
+gpui-component removes only 59 lighter crates. The virtualised data table
+isn't in the base at all (its `table.rs` is a 424-line static semantic
+table); it lives in gpui-component's `src/table/` (about 5,350 lines,
+44 `cx.theme()` calls, its own menu, icons and `t!`). The slider, tree,
+colour picker, time field, calendar logic and motion are in the base.
+
+**Decision (owner, 2026-12-09): copy, no dependency.** ADR 024 is amended
+(work-list A3): `deny.toml` bans gpui-component and gpui-base; gpui-base's
+motion module (K4) and calendar logic (K21) are copied into
+`client/ui-kit/src/vendored/` under Apache-2.0 and fixed where this spike
+found them short; the data table is ours on our virtual list (K21); the
+slider, tree, time field and colour picker are copied when their screen is
+built; charts are checked again at slice 4.6. The "What ADR 024's
+amendment should say" section above is superseded by this one.
