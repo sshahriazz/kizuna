@@ -80,8 +80,8 @@ arboard = { version = "3.7", default-features = false }
 # ── UI: GPUI from Zed's current published prerelease line, pinned exactly (pre-1.0, API moves)
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16" }
-# Local wall-clock times ("10:42") for messages (slice 6.1); GPUI already builds
-# it with `clock` (MIT/Apache-2.0).
+# Local wall-clock times ("10:42") for v1's messages (slice 6.1), until P5
+# archives v1; v2 uses jiff, which GPUI already builds (MIT/Apache-2.0).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # ── server runtime and infrastructure clients (TLS: rustls + aws-lc-rs everywhere)

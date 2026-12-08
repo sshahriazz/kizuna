@@ -12,12 +12,12 @@ yanked = "deny"
 # ignore = [{ id = "RUSTSEC-YYYY-NNNN", reason = "..." }]
 ignore = [
     # chrono: an "unmaintained" notice (no vulnerability), published 2026-12-05.
-    # GPUI and object_store depend on it, so it can't leave the tree yet; our
-    # own use is one function (`clock` in apps/kizuna-desktop/src/shell/
-    # server_messages.rs, local "10:42" times). Expires: when GPUI or
-    # object_store drop chrono, or at the 6.4 review, whichever comes first;
-    # then move `clock` to a maintained crate (e.g. jiff).
-    { id = "RUSTSEC-2026-0543", reason = "transitive via gpui and object_store; unmaintained notice only, no vulnerability" },
+    # GPUI dropped it in 0.3.16 (it uses jiff now). Left: object_store (server)
+    # and v1's desktop shell (`apps/kizuna-desktop/src/shell/server_messages.rs`,
+    # local "10:42" times), which work-list task P5 archives; v2 formats times
+    # with jiff, already in the tree through GPUI. Expires: when object_store
+    # drops chrono, or at the 6.4 review, whichever comes first.
+    { id = "RUSTSEC-2026-0543", reason = "used by object_store and by v1's desktop shell until P5 archives it; unmaintained notice only, no vulnerability" },
 ]
 
 [licenses]
