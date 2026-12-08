@@ -99,7 +99,6 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 | `bg-app` | `#fefaf7` | `#191512` | `#ffffff` | `#090705` | Main pane and message list (surface 0). |
 | `bg-raised` | `#fffdfa` | `#211d18` | `#ffffff` | `#14110e` | Cards, attachments, the composer (surface 1); with border-subtle and a soft shadow. |
 | `bg-overlay` | `#fffffe` | `#28241e` | `#ffffff` | `#181512` | Menus, popovers, dialogs, toasts (surface 2). |
-| `bg-sidebar-translucent` | `#faf5efcc` | `#12100eb2` | `#fefaf7` | `#000000` | Sidebar and rail over window vibrancy; opaque fallback is bg-sidebar. |
 | `scrim` | `#1c150c66` | `#00000099` | `#1c150c66` | `#000000cc` | Backdrop behind modals. |
 | `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff1a` | Top-edge highlight on raised surfaces in dark themes. |
 | `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` | The highlight that sweeps over skeleton blocks (bg-control). |
@@ -848,10 +847,9 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 - WCAG 2.2 AA everywhere; the **high-contrast theme** meets 7:1 for text and 4.5:1 for UI shapes (verified, §2).
 - Target size ≥ 24 × 24 px (WCAG 2.5.8); rows and buttons are 32 px tall.
 - Colour is never the only signal (presence shapes, unread weight, error icons + text).
-- Respects OS settings: reduce motion, increase contrast, reduce transparency (vibrancy off), and text size (the whole type ramp scales 90–130 %).
+- Respects OS settings: reduce motion, increase contrast, and text size (the whole type ramp scales 90–130 %).
   - **Reduce motion:** animations show their end state (GPUI's `reduce_motion`, read from the OS at start and whenever a window becomes active).
   - **Increase contrast:** "Follow system" switches to the high-contrast theme; an explicit theme choice still wins.
-  - **Reduce transparency:** recorded and shown in the inspector; it matters once translucent surfaces (vibrancy) arrive, which then fall back to opaque `bg-sidebar`.
   - **Text size:** type is set in rems, and the window's rem follows the OS size (where the OS has one for apps) or the person's own: **⌘+ / ⌘− / ⌘0** step 10 % between 90 % and 130 %. Spacing does not scale; rows grow with their text (minimum heights, never fixed ones).
 
 ### 11.2 Keyboard model

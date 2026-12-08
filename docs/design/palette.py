@@ -185,7 +185,6 @@ TOKENS = [
     ("bg-app", "neutral.1", "neutral.2", "Main pane and message list (surface 0)."),
     ("bg-raised", [0.995, 0.005, 85], "neutral.3", "Cards, attachments, the composer (surface 1); with border-subtle and a soft shadow."),
     ("bg-overlay", [0.999, 0.003, 85], "neutral.4", "Menus, popovers, dialogs, toasts (surface 2)."),
-    ("bg-sidebar-translucent", "@bg-sidebar/0.8", "@bg-sidebar/0.7", "Sidebar and rail over window vibrancy; opaque fallback is bg-sidebar."),
     ("scrim", [0.200, 0.020, 72, 0.40], "#00000099", "Backdrop behind modals."),
     ("rim-light", "#ffffff00", "#ffffff0f", "Top-edge highlight on raised surfaces in dark themes."),
     ("shimmer", "#ffffff99", "#ffffff0f", "The highlight that sweeps over skeleton blocks (bg-control)."),
@@ -248,7 +247,7 @@ PEOPLE_TOKENS = ([(f"avatar-{i}", f"Avatar fallback fill, hue {h}; picked by acc
 HC = {
     "high-contrast-light": {
         "bg-app": "#ffffff", "bg-raised": "#ffffff", "bg-overlay": "#ffffff", "bg-sidebar": "neutral.1",
-        "bg-rail": "neutral.2", "bg-sunken": "neutral.1", "bg-sidebar-translucent": "@bg-sidebar",
+        "bg-rail": "neutral.2", "bg-sunken": "neutral.1",
         "bg-hover": [*INK_L, 0.10], "bg-control": [*INK_L, 0.07], "bg-pressed": [*INK_L, 0.16],
         "bg-selected": "accent.3", "mention-bg": "accent.2", "bg-highlight": [0.940, 0.070, 90],
         "text-selection": "accent.9/0.30", "shimmer": "#ffffff99",
@@ -268,7 +267,7 @@ HC = {
     "high-contrast-dark": {
         "bg-rail": "#000000", "bg-sidebar": "#000000", "bg-sunken": "#000000",
         "bg-app": [0.130, 0.006, 72], "bg-raised": [0.180, 0.008, 72], "bg-overlay": [0.200, 0.008, 72],
-        "bg-sidebar-translucent": "@bg-sidebar", "scrim": "#000000cc", "rim-light": "#ffffff1a", "shimmer": "#ffffff1a",
+        "scrim": "#000000cc", "rim-light": "#ffffff1a", "shimmer": "#ffffff1a",
         "bg-hover": [*INK_D, 0.12], "bg-control": [*INK_D, 0.10], "bg-pressed": [*INK_D, 0.18],
         "bg-selected": [0.300, 0.050, 192], "mention-bg": [0.220, 0.035, 192], "bg-highlight": [0.250, 0.050, 80],
         "text-selection": "accent.9/0.40",
@@ -405,7 +404,7 @@ def run_checks(full=False):
 # ------------------------------------------------------------------ output
 
 
-GROUP_OF = {n: "effect" for n in ("bg-sidebar-translucent", "scrim", "rim-light", "shimmer")}
+GROUP_OF = {n: "effect" for n in ("scrim", "rim-light", "shimmer")}
 GROUP_OF.update({n: "state" for n in ("bg-hover", "bg-control", "bg-pressed", "bg-selected", "bg-highlight",
                                      "text-selection")})
 GROUP_OF.update({"text-on-accent": "accent", "focus-ring": "accent", "text-on-danger": "status",

@@ -783,23 +783,6 @@
    }
   },
   {
-   "name": "bg-sidebar-translucent",
-   "group": "effect",
-   "usage": "Sidebar and rail over window vibrancy; opaque fallback is bg-sidebar.",
-   "value": {
-    "light": "#faf5efcc",
-    "dark": "#12100eb2",
-    "high-contrast-light": "#fefaf7",
-    "high-contrast-dark": "#000000"
-   },
-   "oklch": {
-    "light": "oklch(0.972 0.009 72 / 0.80)",
-    "dark": "oklch(0.175 0.006 72 / 0.70)",
-    "high-contrast-light": "oklch(0.988 0.006 72)",
-    "high-contrast-dark": "#000000"
-   }
-  },
-  {
    "name": "scrim",
    "group": "effect",
    "usage": "Backdrop behind modals.",
