@@ -363,7 +363,7 @@ mod tests {
     use super::*;
 
     /// The kinds [`handlers`] runs.
-    const KINDS: [kizuna_module_jobs::Kind; 12] = [
+    const KINDS: [kizuna_module_jobs::Kind; 13] = [
         HEARTBEAT,
         REMINDER,
         SEND_SCHEDULED,
@@ -376,6 +376,7 @@ mod tests {
         ERASE_ACCOUNT,
         SEARCH_REINDEX,
         SEARCH_CATCH_UP,
+        DND_ENDS,
     ];
 
     #[test]
