@@ -263,10 +263,11 @@ The port audit is [docs/design/kit-v2-port-audit.md](design/kit-v2-port-audit.md
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
+| 🚧 | T0 | Keep `contracts/catalog.toml` checked after P5 archived v1's ledger test: `cargo xtask check-catalog` (unique names, references resolve, slice order, no dead entries), in `just check` and CI | S | P5 | `xtask/src/catalog.rs`, `xtask` main, `justfile`, `.github/workflows/ci.yml` | Probe violations fail; the catalog passes | V0.2 | 17 |
 | ⬜ | T1 | v2 bans: no raw sizes, colours or durations, no `with_animation` and no gpui-component outside the kit; v2 files ≤ 500 lines | S | P5, C3 | `xtask/src/boundaries.rs` | Probe violations fail | V1.8 | 22 |
 | ⬜ | T2 | `just shots` and headless accessibility checks (every tab stop named, roles, contrast) on the v2 Gallery; real-window snapshots stay owner-run | S | K3 | `ui-gallery/tests/shots`, accessibility snapshots | Baselines accepted | V1.8 | 22 |
 | ⬜ | T3 | `just bench-list` on the v2 virtual list | S | K7 | `ui-gallery/benches` | Under v1's floor | V1.8 | 18 |
-| ⬜ | T4 | `just ledger` becomes catalog coverage: every entry has a client path; every inventory item has a v2 screen or a phase | S | C12 | `xtask` ledger check, `contracts/catalog.toml` reader | Check runs and lists gaps | V1.8 | 19 |
+| ⬜ | T4 | `just ledger` becomes catalog coverage: every entry has a client path; every inventory item has a v2 screen or a phase | S | C12, T0 | `xtask` ledger check, `contracts/catalog.toml` reader | Check runs and lists gaps | V1.8 | 19 |
 | ⬜ | T5 | `just bench-app` on v2: cached frames, a full redraw, render counts, the `profiler` feature | S | S2, C16 | `apps/kizuna-desktop/benches` | Under v1's floor | V1.8 | 8 |
 | ⬜ | T6 | CI runs every v2 gate | S | T1, T2, T3, T4, C4 | `.github/workflows/ci.yml` | CI green | V1.8 | 17 |
 
