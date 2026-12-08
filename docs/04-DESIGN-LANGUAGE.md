@@ -121,71 +121,232 @@ Surfaces step from back to front: **rail < sunken < sidebar < app < raised < ove
 - Minimum UI text is 11 px (Micro), for pills only. Readable content is never below 13 px.
 - User font-size setting scales the whole type ramp (90 %–130 %).
 
-## 4. Spacing, shape and elevation
+## 4. Spacing, size, shape and elevation
 
-**Spacing scale (4-px grid):** `0 · 2 · 4 · 6 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64`. Component padding uses 4–16; layout gaps use 16–32.
+Washi is sheets of warm paper laid on each other: a 4-px grid with an 8-px rhythm, round shapes whose radius grows with the size of the thing, hairline edges and soft, low shadows from one light above. Views use only the tokens below, never a raw number. A token marked **D** has a second value in compact density; §6 lists every one of them, and only there.
 
-**Corner radius (soft, not bubbly):**
+### Grid and space
 
-| Token | Value | Used by |
+- **Base unit 4 px; rhythm 8 px.** Gaps between groups and regions are multiples of 8 where they can be.
+- **Half steps** (2, 6, 10, 14) exist for insets inside controls and rows, where Washi's round shapes need them. They are never used for gaps between regions.
+- **Heights of controls and rows are even**, so text and icons centre on whole pixels.
+- **Spacing does not scale with text size** (§11.1): rows have minimum heights and grow with their text.
+
+| Token | px | Use |
 |---|---|---|
-| `radius.sm` | 4 px | Badges, inline code, small chips |
-| `radius.md` | 6 px | Buttons, inputs, menu items, sidebar rows |
-| `radius.lg` | 8 px | Cards, popovers, attachment previews, the composer |
-| `radius.xl` | 12 px | Modals, the quick switcher |
-| `radius.full` | 9999 | Avatars, presence dots, pills |
+| `space-0` | 0 | No gap |
+| `space-0-5` | 2 | Gaps between nav rows; optical nudges |
+| `space-1` | 4 | Icon to a small label; padding inside the selection toolbar |
+| `space-1-5` | 6 | Inside chips and badges; label above a field |
+| `space-2` | 8 | Default gap between controls; menu and composer inner padding; message plate margin |
+| `space-2-5` | 10 | Row padding and icon gap in nav rows; sidebar inset |
+| `space-3` | 12 | Card and popover padding; gap inside cards |
+| `space-3-5` | 14 | Message plate inner padding; avatar to text |
+| `space-4` | 16 | Composer from the pane edges; section gap in the sidebar; toast from the window edges |
+| `space-5` | 20 | Pane header padding |
+| `space-6` | 24 | Dialog padding; gap between form sections |
+| `space-8` | 32 | Gap between page sections (settings) |
+| `space-10` | 40 | Empty-state spacing |
+| `space-12` | 48 | Onboarding and large empty states |
+| `space-16` | 64 | Onboarding only |
 
-### 4.1 Depth: quiet, layered, one light source
+Roles: inside a control 4–14 · between controls 8 · between groups 16–24 · between regions and page sections 24–48.
 
-Kizuna is calm but **not flat**. Depth tells you what sits above what and what you can touch.
+### Sizes
 
-- **One light source**, above the screen. Every elevated surface casts **two shadow layers**: a tight *ambient* shadow (contact) and a soft *key* shadow (distance). One blurry shadow looks fake; two layers look physical.
-- **A hairline edge** on every raised surface (`border.subtle`), so depth survives low-contrast displays.
-- **Dark themes keep their depth.** Shadows can't be seen on near-black, so each level gets a **lighter surface** (`ink.1` → `ink.4`), darker and larger shadows, and a faint **rim light** (`inset 0 1px 0`, white 6 %) on the top edge, the way light catches a raised object.
-- **High contrast** replaces shadows with solid outlines (1–2 px, white 18–45 %), because shadows aren't a reliable cue there.
+Every fixed size is a token. Controls that sit side by side share a height, so a button, an input and a select line up.
 
-| Level | Token | Used by | Light | Dark |
-|---|---|---|---|---|
-| 0 base | `shadow-0` | panes, list rows | none (border only) | none |
-| 1 raised | `shadow-1` | cards, attachments, composer, message hover toolbar | `0 1 1 /4%` + `0 1 3 /8%` | `0 1 2 /40%` + rim |
-| 2 lifted | `shadow-2` | hovered card, focused composer, selected attachment | `0 2 4 /5%` + `0 6 16 /10%` | `0 2 6 /45%` + `0 8 20 /35%` + rim |
-| 3 overlay | `shadow-3` | menus, popovers, tooltips, emoji picker | `0 4 8 /6%` + `0 14 32 /14%` | `0 6 14 /50%` + `0 18 40 /45%` + rim |
-| 4 modal | `shadow-4` | dialogs, quick switcher (over `scrim`) | `0 8 16 /8%` + `0 28 64 /20%` | `0 10 24 /55%` + `0 32 72 /60%` + rim |
-| 5 drag | `shadow-5` | an item being dragged | `0 12 24 /12%` + `0 40 80 /26%` | `0 14 32 /60%` + `0 44 96 /70%` + rim |
+**Controls and rows**
 
-(Values are `x y blur / opacity`; exact strings per theme are in `docs/design/design-tokens.json`.)
+| Token | px | Use |
+|---|---|---|
+| `size-control` | 38 **D** | Buttons, inputs, selects, segmented controls, field triggers |
+| `size-control-sm` | 30 **D** | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
+| `size-icon-button` | 34 **D** | Icon buttons in headers and toolbars |
+| `size-tool` | 28 | Floating and selection toolbar tools |
+| `size-row-nav` | 34 **D** | Sidebar and side-navigation rows |
+| `size-row-menu` | 32 **D** | Menu, list-box and mention-picker rows |
+| `size-row-line` | 40 **D** | One-line list rows with an avatar (members, people, search results) |
+| `size-row-table` | 48 | Table rows |
+| `size-tab` | 38 | Tabs |
+| `size-chip` | 32 **D** | Filter and removable chips |
+| `size-reaction` | 28 **D** | Reaction chips |
+| `size-check` | 18 **D** | Checkbox box and radio circle |
+| `size-switch` | 36 × 22 | Switch track (knob 16, 3 px inset) |
+| `size-badge` | 18 | Count badge height and minimum width |
+| `size-dot` | 8 | Unread dot, badge without a count |
+| `size-progress` | 4 | Progress bar track |
+| `size-scrollbar` | 6 (8 hovered) | Scroll thumb; its track is 12 |
+
+**Icons** (Tabler, on a 24-px grid; which glyph goes where is §8)
+
+| Token | px | Use |
+|---|---|---|
+| `size-icon-xs` | 12 | Section chevrons, the × in a chip |
+| `size-icon-sm` | 14 | Inline with Small text: reply quote, read check, toned text |
+| `size-icon-md` | 16 | Rows, menus, buttons with a label, inputs |
+| `size-icon-control` | 18 **D** | Icon buttons, header actions, composer tools |
+| `size-icon-lg` | 20 | Rail tiles, file tiles, toolbar emphasis |
+| `size-icon-xl` | 24 | A spinner on its own |
+| `size-icon-empty` | 32 | Empty and error states |
+
+**Avatars and presence.** Avatars are round at every size: 16 · 20 · 24 · 28 · 32 · 38 · 44 · 64 · 96 (`size-avatar-16` … `size-avatar-96`). Two are density tokens: `size-avatar-message` 38 **D** (the message column) and `size-avatar-row` 24 **D** (DMs in the sidebar, avatar stacks).
+
+| Avatar | Presence badge | Ring (in the surface colour) |
+|---|---|---|
+| 16–24 | 8 | 2 |
+| 28–44 | 12 | 2 |
+| 64 | 14 | 3 |
+| 96 | 18 | 3 |
+
+**Hit targets.** Every pointer target is at least **24 × 24 px** (WCAG 2.5.8) in both densities and every size class. A drawing smaller than that (a presence badge, a chip's ×, an unread dot) either belongs to a larger target (the whole chip) or gets an invisible hit area of 24 × 24 centred on it. Compact density never goes below 24: Sumi's 22-px reactions become 24.
+
+### Radii
+
+Round and soft, never bubbly: the radius grows with the size of the thing.
+
+| Token | px | Used by |
+|---|---|---|
+| `radius-xs` | 6 | Badges with square ends (labels, tags), inline code, mention chips in text, key caps, tooltips, checkboxes, skeleton blocks |
+| `radius-sm` | 10 | Buttons, inputs, selects, icon buttons, nav and menu rows, segmented options, toolbar tools, file and icon tiles under 40 px |
+| `radius-md` | 14 | Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px |
+| `radius-lg` | 18 | The composer, menus, popovers, toasts, the floating toolbar |
+| `radius-xl` | 20 | Dialogs, sheets (inner corners only), the quick switcher |
+| `radius-full` | 9999 | Avatars, presence, workspace tiles, chips, reactions, count badges, pills, switches, progress bars, the day-divider label |
+
+Rules:
+- **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-sm`); the composer (`radius-lg`) around its send button (`radius-sm`).
+- **Per corner.** GPUI sets each corner on its own; use it rather than drawing tricks: the rail's active pill (right corners 4, left 0), a sheet (inner corners `radius-xl`, the edge it slides from 0), the mention bar (right corners 3), joined buttons in a group (outer corners only).
+- **GPUI clips to rectangles, not to rounded corners.** A child that touches a rounded edge gets the matching corners itself: an image in a card, a header band in a dialog, a selected row at the top of a menu.
+- **Window corners are the OS's.** Kizuna never draws its own window frame radius.
+
+### Borders and lines
+
+| Width | Colour token | Used for |
+|---|---|---|
+| 1 px | `border-subtle` | Every edge of a raised surface, dividers, pane edges, splitters at rest, table rules |
+| 1 px | `border-strong` | Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover |
+| 1 px | `border-control` | Inputs, checkboxes, radios, switch tracks, the composer (≥ 3:1 against their surface) |
+| 2 px | `focus-ring` | The keyboard focus ring (over a 2-px halo in `bg-app`, drawn inside the control); the splitter while focused or dragged |
+| 2 px | `accent-solid` | The selected tab's bar, the drop line while dragging |
+| 3 px | `accent-solid` | The mention bar on a message that mentions you |
+| 3 px | a tone | The left bar of a toast or a toned panel |
+
+- Borders are drawn **inside** an element's bounds in GPUI, so adding or thickening one never moves anything; a state change never changes a border's width (hover changes its colour only).
+- A hairline is 1 logical pixel, 2 device pixels on Retina.
+- Dashed lines (GPUI `border_dashed`) are only for "add" places: the add-workspace tile, a drop zone.
+- A labelled divider ("Today", "New messages") centres its label between two 1-px rules; the label sits on a `radius-full` paper chip (`bg-raised`, `border-subtle`).
+
+### 4.1 Depth: paper layers, one light source
+
+Depth tells you what sits above what and what you can touch. Washi's depth is paper on paper: **each layer is a lighter sheet with a hairline edge and a soft, low, warm shadow**. Never blur behind a surface, never a glow.
+
+- **One light source, straight above the screen.** Every drop shadow falls downwards: x offset 0, y offset > 0. Nothing is lit from the side or from below.
+- **Two layers per level:** a tight *contact* shadow and a soft *key* shadow whose negative spread keeps it under the sheet, so it reads as paper resting close to the page, not floating.
+- **A hairline edge** (`border-subtle`) on every raised surface, so depth survives low-contrast displays and high contrast.
+- **Tone climbs with the level.** Light theme: the page is warm paper and raised sheets are brighter paper (`bg-raised`, `bg-overlay`). Dark theme ("lamplight"): each level is a step lighter: `bg-rail` < `bg-sidebar` < `bg-app` < `bg-raised` < `bg-overlay`.
+
+**Levels**
+
+| Level | Token | Used by | Surface |
+|---|---|---|---|
+| 0 page | `shadow-0` | Panes, rows, messages, reactions, chips, inputs (sunken), code blocks (sunken) | `bg-app`, `bg-sidebar`, `bg-rail`, `bg-sunken` |
+| 1 sheet | `shadow-1` | Cards, files, link previews and attachments in messages | `bg-raised` |
+| 2 lifted | `shadow-2` | The composer, a hovered card, the "N new messages" pill, the floating message toolbar, a selected attachment | `bg-raised` |
+| 3 overlay | `shadow-3` | Menus, popovers, tooltips, toasts, the selection toolbar, a sidebar or right panel over the main pane | `bg-overlay` |
+| 4 modal | `shadow-4` | Dialogs, sheets and the quick switcher (over `scrim`); an item being dragged | `bg-overlay` |
+
+**GPUI values.** Each layer is one `BoxShadow { color, offset, blur_radius, spread_radius, inset }`. GPUI's `blur_radius` is the Gaussian **sigma**, half of a CSS blur: the HTML reference (D7) doubles it. The colour is `shadow-ink` at the opacity shown. The shadow follows the element's own corner radii.
+
+| Token | Light: (x, y) · blur · spread · opacity | Dark: the same with black `shadow-ink` |
+|---|---|---|
+| `shadow-0` | none | none |
+| `shadow-1` | (0, 1) · 1 · 0 · 9 % + (0, 6) · 7 · −6 · 11 % | (0, 1) · 1 · 0 · 45 % + (0, 6) · 7 · −6 · 55 % |
+| `shadow-2` | (0, 2) · 2 · 0 · 8 % + (0, 10) · 9 · −8 · 14 % | (0, 2) · 2 · 0 · 40 % + (0, 10) · 9 · −8 · 70 % + rim |
+| `shadow-3` | (0, 4) · 4 · 0 · 6 % + (0, 16) · 12 · −10 · 16 % | (0, 4) · 4 · 0 · 30 % + (0, 16) · 12 · −10 · 80 % + rim |
+| `shadow-4` | (0, 6) · 6 · 0 · 8 % + (0, 24) · 12 · −8 · 20 % | (0, 6) · 6 · 0 · 40 % + (0, 24) · 12 · −8 · 85 % + rim |
+| `shadow-button` | (0, 1) · 1 · 0 · 11 % | (0, 1) · 1 · 0 · 55 % |
+| `shadow-pressed` | none: the shadow flattens | none |
+| rim (dark only) | n/a | (0, 1) · 0 · 0, **inset**, `rim-light` |
+
+In CSS terms the light `shadow-1` is `0 1px 2px` + `0 6px 14px -6px`; the values are Washi's sample page converted.
+
+**Dark themes keep their depth** through tone first: shadows barely show on dark surfaces, so the level is carried by the lighter surface, the hairline edge and, from level 2, a faint **rim light** (an inset 1-px line along the top edge, the way a lamp catches the edge of a sheet). The shadows are black and stronger so they still separate an overlay from the page.
+
+**High contrast (light and dark)** has no soft shadows: they are not a reliable cue there. Instead:
+- levels 1 and 2: the surface's edge turns `border-strong`;
+- levels 3 and 4: the edge turns `border-strong`, plus a 1-px outline outside it in the same colour (a `BoxShadow` with blur 0 and spread 1, cheap, and it moves no layout), so an overlay has a 2-px edge;
+- no rim; the scrim is darker (D1's `scrim`).
+
+**Cost.** GPUI draws each layer as a quad covering the shape grown by three times its blur, so cost grows with blur and area. So:
+- blur never above 12 (24 in CSS terms);
+- at most two drop layers plus the rim per surface;
+- **no shadow on anything repeated in a list** (rows, messages, reactions): a list is level 0, and a message's attachments are the only level-1 sheets inside it;
+- the theme builds each level's `Vec<BoxShadow>` once and hands out references; no view builds shadows while drawing.
 
 **Materials and tactile details**
 
 | Element | Treatment |
 |---|---|
-| **Sidebar + rail** | Window vibrancy on macOS (`WindowBackgroundAppearance::Blurred`) and Mica on Windows 11, under `bg.sidebar.translucent`; the desktop wallpaper glows through faintly. Linux and "reduce transparency" fall back to the opaque `bg.sidebar` |
-| **Primary button** | `shadow-button`: a 1-px white top highlight (16 %) plus a contact shadow, so it reads as pressable. **Pressed:** `shadow-pressed`, an inset shadow so the surface *sinks*, plus 1 px of downward travel |
-| **Keyboard focus** | `ring-focus` on controls: a 2-px ring over a 2-px halo (`bg-app`-like: white, ink, black in high contrast), drawn **inside** the control as inset shadows. It paints above the control's fill, so a neighbour can't cover it, a container's clip or scroll area can't cut it off, and no control needs spare padding around it; the halo keeps it visible on an accent fill. A bordered control's border takes `focus-ring` too. Text fields use the same ring; only the composer keeps `glow-focus` (ring + soft 5-px glow, outside) together with `shadow-2` |
-| **Cards and attachments** | Rest at level 1. On hover they **lift** to level 2 and travel 1 px up (`duration-fast`, `ease-standard`) |
-| **Modals** | Level 4 over `scrim` (40 % light, 60 % dark) |
-| **Dragged items** | Level 5, grow by 2 % (size spring), and the rest of the list makes room with `spring-gentle` |
+| **Sidebar and rail** | Opaque paper (`bg-sidebar`, `bg-rail`). Washi has no window vibrancy or blur: paper, not glass |
+| **Buttons** | Primary and secondary rest at `shadow-button`. **Pressed:** the shadow flattens to `shadow-pressed` and the fill deepens (how fast: §7) |
+| **Keyboard focus** | `ring-focus`: a 2-px `focus-ring` over a 2-px `bg-app` halo, drawn **inside** the control as inset shadows, so a neighbour can't cover it, a clip or scroll area can't cut it off, and no control needs spare padding round it. A bordered control's border takes `focus-ring` too. The composer uses the same ring (Washi has no glow) |
+| **Composer** | `bg-raised`, `border-control`, `radius-lg`, `shadow-2` at rest and while focused (focus adds the ring) |
+| **Cards and attachments** | Rest at level 1; hovered, level 2 and `border-strong` |
+| **Modals** | Level 4 over `scrim` |
+| **Dragged items** | Level 4. No scale: GPUI divs have no transform, and resizing a box would reflow it |
 
-Rules: elevation always matches meaning (a menu is never level 1, a card never level 4). No coloured glows except the composer's focus glow, no gradients beyond the rim light, and shadows always come from above.
+Rules: elevation always matches meaning (a menu is never level 1, a card never level 4). No glows, no gradients, no blur behind surfaces; shadows always fall downwards.
 
 ## 5. Layout
 
-| Region | Default | Range | Notes |
-|---|---|---|---|
-| Workspace rail | 64 px | fixed | 40-px workspace icons, `radius.lg`; active = 4-px accent pill on the left edge |
-| Sidebar | 264 px | 220–360 px, collapsible | Section headers Caption uppercase-free, sentence case |
-| Main pane | flexible | min 480 px | Message list max reading width 860 px in wide windows |
-| Right panel | 360 px | 320–520 px, closable | Threads, members, details, search results |
-| Title bar | 40 px | n/a | Native traffic lights on macOS; search field centred |
-| Channel header | 48 px | n/a | Name (Title 3), topic (Small, muted), actions on the right |
-| Composer | min 44 px | grows to 40 % of pane | `radius.lg`, `bg.sunken`, focus = accent ring |
+The window, left to right: the workspace rail, the sidebar, the main pane, and the right panel when open. Heights and widths below are tokens; **D** marks the ones that change with density (§6).
 
-Pane sizes persist per window. Below 900 px wide the right panel overlays instead of pushing; below 700 px the sidebar collapses to the rail.
+| Region | Token | Default | Range | Notes |
+|---|---|---|---|---|
+| Workspace rail | `layout-rail` | 72 **D** | fixed | Round workspace tiles (`size-rail-tile` 44 **D**), `space-rail-gap` 10 **D** apart, 12 from the top. Active: a 4-px `accent-solid` pill on the rail's left edge, 62 % of the tile tall, right corners rounded. Unread: the same pill 8 px tall in `unread-dot` |
+| Title bar | `layout-titlebar` | 40 | fixed | Native traffic lights on macOS; the search field centred |
+| Sidebar | `layout-sidebar` | 248 **D** | 220–360, collapsible | Head as tall as the pane header, with the workspace name. Rows inset `space-sidebar-inset` 10 **D**. Section headings in sentence case |
+| Pane header | `layout-header` | 58 **D** | fixed | Title (§3), topic in Small `text-muted` after a 1-px divider, actions on the right; padding 20 left, 12 right |
+| Main pane | `layout-main-min` | flexible | min 480 | The message list is capped at `layout-reading-max` 860 and centred in wide windows |
+| Right panel | `layout-panel` | 360 | 320–520, closable | Threads, members, details, search results |
+| Composer | n/a | one text line + its tool row | grows to 40 % of the pane | `space-composer-edge` 16 **D** from the pane's sides and bottom; field padding 12 × 14 **D** |
+| Typing line | n/a | 24 | fixed | Between the list and the composer |
 
+**Messages in the list.** Each message is a row with a rounded plate (`radius-md`) inset `space-message-plate` 8 **D** from the pane's edges, with `space-message-x` 14 **D** padding inside it, so content starts 22 px (compact 16) from the edge. Avatar column `size-avatar-message` 38 **D**, `space-avatar-gap` 14 **D** to the text; `space-message-y` 6 **D** above and below each message; `space-message-group` 8 **D** more above a run by a new author. Continuations keep the avatar column empty. Day dividers sit `space-day` 14 **D** above and below. The plate shows on hover, on a mention of you (with the mention bar) and at the keyboard's place.
+
+Behaviour (as built in v1; kept for v2):
 - **Who gives up width.** The main pane keeps 480 px whenever it can: the right panel narrows first (to 320), then the sidebar (to 220); if the panel still doesn't fit beside them, it overlays the main pane instead. The saved sizes never change by themselves: widen the window and the panes come back.
-- **Splitters.** The edge between the sidebar or the right panel and the main pane is a 1-px `border.subtle` line with an 8-px grab area (resize cursor; `border.strong` wash on hover, `focus.ring` line while focused or dragged). It is a focusable separator: ← → move it 8 px, Home and End take the pane to its narrowest and widest, Enter collapses the sidebar and brings it back at its old width; dragging the sidebar below half its minimum collapses it, and a double click restores the default width. A collapsed sidebar keeps its splitter beside the rail.
-- **Show and hide.** ⌘⇧D shows or hides the sidebar (compact windows: over the main pane); ⌘. the right panel (focus goes into it). Esc closes whichever is over the main pane. Overlaid panes use elevation 3.
-- **Saved.** Sizes, the collapsed sidebar and the open right panel are saved shortly after a change and restored at the next start.
+- **Splitters.** The edge between the sidebar or the right panel and the main pane is a 1-px `border-subtle` line with an 8-px grab area (resize cursor; `border-strong` on hover, `focus-ring` while focused or dragged). It is a focusable separator: ← → move it 8 px, Home and End take the pane to its narrowest and widest, Enter collapses the sidebar and brings it back at its old width; dragging the sidebar below half its minimum collapses it, and a double click restores the default width. A collapsed sidebar keeps its splitter beside the rail.
+- **Show and hide.** ⌘⇧D shows or hides the sidebar (compact windows: over the main pane); ⌘. the right panel (focus goes into it). Esc closes whichever is over the main pane. Panes over the main pane are level 3 (§4.1).
+- **Saved.** Sizes, the collapsed sidebar and the open right panel are saved shortly after a change and restored at the next start. A saved width wins over the density's default; changing density never moves a pane the person has sized.
+
+### Overlay and dialog widths
+
+| Surface | Width | Height | Padding |
+|---|---|---|---|
+| Tooltip | content, max 280 | content | 8 × 4 |
+| Menu | 220–320 (lists 280) | up to 320, then it scrolls | 8 |
+| Popover | 220–360 | up to 85 % of the window | 12 |
+| Toast | 360 | content | 12 × 16 |
+| Alert dialog (a question) | `size-dialog-sm` 400 | content | 24 |
+| Dialog (a form, a setting) | `size-dialog-md` 480 | up to 85 % | 24 |
+| Wide dialog (pickers, invites, the quick switcher) | `size-dialog-lg` 640 | up to 85 % | 24 |
+| Sheet | `size-sheet` 400, full height | full | 24 |
+
+Menus, popovers and toasts stay 8 px (toasts 16 px) inside the window and flip when there is no room. In compact windows (§5.1) dialogs go full width less 16 px each side, and sheets come from the bottom at full width and 85 % of the height.
+
+### Label columns and forms
+
+| Where | Label | Field | Gap |
+|---|---|---|---|
+| Settings rows, wide windows | Left column, 200 px (`size-label-column`), top-aligned with the field's first line | Flexible, up to 360 (`size-field-max`) | 16 |
+| Settings rows, medium windows | Left column, 160 px (`size-label-column-medium`) | Flexible, up to 360 | 12 |
+| Compact windows, and every dialog | Above the field | Full width | 6 |
+
+- A settings page is at most 720 px wide (`layout-content-max`) and centred; form sections are 24 apart, page sections 32.
+- A hint or error under a checkbox, radio or switch lines up with its label, not with the control: its indent is `size-check` plus `space-2`.
+- Controls in a row share `size-control`, so labels, fields and buttons align on one line.
 
 ### 5.1 Adaptive layout (every window size)
 
@@ -193,28 +354,71 @@ Kizuna adapts its **layout** to the window, never by scaling the UI. Every scree
 
 | Size class | Window width | Layout |
 |---|---|---|
-| **Compact** | < 700 px (min 360) | One column. Sidebar collapses to the rail (opens as an overlay); the right panel, pickers and secondary panes open as full-height sheets; multi-column grids reflow to one column; dialogs go full width with a 16-px margin |
+| **Compact** | < 700 px (min 360) | One column. The sidebar collapses to the rail (opens as an overlay); the right panel, pickers and secondary panes open as full-height sheets; multi-column grids reflow to one column; dialogs go full width with a 16-px margin; form labels go above their fields |
 | **Medium** | 700–899 px | Sidebar beside the main pane; the right panel overlays the main pane instead of pushing it |
-| **Wide** | ≥ 900 px | Full layout: rail, sidebar, main pane, pushing right panel; message list capped at the 860-px reading width and centred |
-| **Short** (height) | < 560 px | Tighter vertical rhythm: header 40 px, composer max 30 % of the pane, banners collapse to one line |
+| **Wide** | ≥ 900 px | Full layout: rail, sidebar, main pane, pushing right panel; the message list capped at the 860-px reading width and centred |
+| **Short** (height) | < 560 px | Tighter vertical rhythm whatever the density: headers at the compact 44 px, the composer at most 30 % of the pane, banners collapse to one line |
+
+Breakpoints are tokens: `layout-breakpoint-medium` 700, `layout-breakpoint-wide` 900, `layout-breakpoint-short` 560; window minimum `layout-window-min-width` 360 × `layout-window-min-height` 480.
 
 Rules:
 - **Reflow, don't shrink.** Text never shrinks below its type role to make something fit; content wraps, grids drop columns, and toolbars move overflow actions into a "More" menu.
 - **No horizontal scrolling** of UI. Only code blocks, wide tables and images may scroll sideways, inside their own container.
-- **Fluid inside fixed outside.** Rails, headers and controls keep their token sizes; the space between and the content area flex. Minimum targets (24 × 24) hold at every size.
+- **Fluid inside, fixed outside.** Rails, headers and controls keep their token sizes; the space between and the content area flex. Minimum targets (24 × 24) hold at every size.
+- **Size class and density are separate.** A narrow window never switches density, and density never changes the breakpoints.
 - **Text scaling** (90–130 %) and size classes compose: a larger text size reaches the next-smaller class sooner, by design.
 - **Same keyboard model in every class:** a collapsed sidebar or sheet is still reachable with F6 and closes with Esc.
-- `client/ui-kit` computes the class from the window (`SizeClass`), so views branch on the class, never on raw pixel widths. Window minimum: 360 × 480 (`layout-window-min-*`).
+- `client/ui-kit` computes the class from the window (`SizeClass`), so views branch on the class, never on raw pixel widths.
 
 ## 6. Density
 
-| | Comfortable (default) | Compact |
+Two densities: **Comfortable**, the default, is Washi's own spacing; **Compact** is Sumi's compact spacing worn by Washi. It is one setting for the whole app (Settings → Appearance), applied at once to every window and saved with the other appearance preferences.
+
+**Only space and size change.** Shapes, radii, colours, type families and weights, shadows, border widths, icon stroke, motion, the 24-px minimum target, breakpoints and layout behaviour are the same in both. Compact keeps Washi's round avatars and tiles; it borrows Sumi's spacing, not its square shapes.
+
+**How it is built.** The theme carries the density, and every **D** token resolves through it. Components never take a "compact" flag of their own (v1's `.compact()` and the list item's own `Density` enum go); a component that comes in sizes takes one `Size`, which is separate from density. The Gallery shows every component at both densities.
+
+Every token that changes:
+
+| Token | Comfortable (default) | Compact |
 |---|---|---|
-| Message body | 14 / 20 | 13 / 18 |
-| Avatar in message | 36 px | 24 px (and inline with the name) |
-| Message group gap | 16 px | 8 px |
-| Sidebar row height | 32 px | 26 px |
-| Grouping window | same author within 5 min | same |
+| `size-control` | 38 | 30 |
+| `size-control-sm` | 30 | 26 |
+| `size-icon-button` | 34 | 28 |
+| `size-icon-control` | 18 | 16 |
+| `size-row-nav` | 34 | 26 |
+| `size-row-menu` | 32 | 26 |
+| `size-row-line` | 40 | 32 |
+| `size-chip` | 32 | 26 |
+| `size-reaction` | 28 | 24 |
+| `size-check` | 18 | 16 |
+| `size-avatar-message` | 38 | 28 |
+| `size-avatar-row` | 24 | 20 |
+| `size-rail-tile` | 44 | 34 |
+| `layout-rail` | 72 | 56 |
+| `layout-sidebar` (default width) | 248 | 236 |
+| `layout-header` | 58 | 44 |
+| `space-rail-gap` | 10 | 6 |
+| `space-sidebar-inset` | 10 | 6 |
+| `space-row-x` (padding in nav and menu rows) | 10 | 8 |
+| `space-row-icon` (icon to label in rows) | 10 | 8 |
+| `space-row-gap` (between nav rows) | 2 | 0 |
+| `space-section` (above a sidebar section heading) | 16 | 12 |
+| `space-message-plate` (plate from the pane edge) | 8 | 4 |
+| `space-message-x` (padding inside the plate) | 14 | 12 |
+| `space-message-y` (above and below each message) | 6 | 4 |
+| `space-message-group` (more above a new author's run) | 8 | 4 |
+| `space-avatar-gap` (avatar to text) | 14 | 10 |
+| `space-day` (above and below a day divider) | 14 | 10 |
+| `space-composer-edge` | 16 | 12 |
+| `space-composer-field` (field padding, vertical × horizontal) | 12 × 14 | 8 × 12 |
+| `space-button-x` (button side padding) | 16 | 12 |
+| Message text | §3 Body | §3's compact body (D2) |
+| Sidebar row text | §3's row role | §3's compact row role (D2) |
+
+- **Grouping window:** consecutive messages by one author within 5 minutes form a run, in both densities.
+- **The compact message keeps its avatar column** (28 px, beside the text, as in Sumi); it is no longer inline with the name as in v1.
+- Gaps between people come out the same as Sumi's: 4 + 4 + 4 = 12 px in compact, against 6 + 8 + 6 = 20 px in comfortable.
 
 ## 7. Motion
 
