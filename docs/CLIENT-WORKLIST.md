@@ -204,8 +204,8 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| ⬜ | C1 🔍 | Split `client-core`: I/O moves to `client/host-native`; `MockBackend` takes the time from its caller | M | P5 | `client/core`, `client/host-native` (new) | `client-core` has no I/O dependency; tests green | C0.3 | 31 |
-| ⬜ | C2 | Move the stores to `client/store`, unchanged, with their tests | S | P5 | `client/store` (new), the stores in `client/session/src` | Tests green | C1.1 | 30 |
+| 🚧 | C1 🔍 | Split `client-core`: I/O moves to `client/host-native`; `MockBackend` takes the time from its caller | M | P5 | `client/core`, `client/host-native` (new) | `client-core` has no I/O dependency; tests green | C0.3 | 31 |
+| 🚧 | C2 | Move the stores to `client/store`, unchanged, with their tests | S | P5 | `client/store` (new), the stores in `client/session/src` | Tests green | C1.1 | 30 |
 | ⬜ | C33 | Session guards lost with v1 (P5 review): a session test that `Event::UpdateRequired` reaches `SessionEvent::UpdateRequired`; on `SignedOut` the session also calls `prefs.forget_account()` (v1 did it in the app; `client/core/src/prefs.rs:60`), with a test; `ScreenState`'s distinct-ids test sorts before dedup and checks labels | S | C1, C2 | `client/session` (`lib.rs` sign-out and events, `tests.rs`, `screen_state.rs`) | The three tests fail on a broken mapping and pass now | C0.3 | 20 |
 | ⬜ | C3 | Mark portable crates; `check-boundaries` refuses them GPUI, sockets, threads, clock reads and the keychain | S | C1, C2 | `xtask/src/boundaries.rs`, crate metadata | A probe dependency fails the check | C0.4 | 29 |
 | ⬜ | C4 | `just portable`: wasm32 check of every portable crate, in CI | S | C3 | `justfile`, `rust-toolchain.toml`, `ci.yml` | CI job green | C0.5 | 28 |
