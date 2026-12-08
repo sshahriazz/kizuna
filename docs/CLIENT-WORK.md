@@ -206,7 +206,7 @@ Builds follow the machine-heat rule: `CARGO_BUILD_JOBS=2`, `--test-threads 2`, n
 | Raw sizes, colours and durations in v2 screens | n/a | 0 from the first screen (a hard check, not a ratchet) | V1.8 |
 | Files over 500 lines in v2 crates | n/a | 0 (new files ≤ 500) | every phase |
 | Client logic checked for wasm32 in CI | 0 lines (5,800 checked by hand) | all portable crates | V1.C0 → V1.C3 |
-| v1's frame times, the floor v2 must beat | cached: typing 0.6 ms, pointer 0.5 ms (2026-12-04); full redraw and `bench-list` to record (V0.1) | v2 at or below v1 on every measure | V0.1, then every phase |
+| v1's frame times, the floor v2 must beat | on 0.3.15, 2026-12-08, median / p99 / max in ms. `bench-app`: typing 0.70 / 1.13 / 3.10; pointer 0.46 / 0.64 / 2.89; switching 2.74 / 9.61 / 10.20; panels 1.15 / 3.37 / 4.70; full redraw 1.12 / 1.21 / 1.25; history (100,000 messages) 1.47 / 2.78 / 5.98. `bench-list` frame work 1.07 / 1.85 / 2.89 (GPU and copy back, not judged: 6.28 / 9.03 / 37.50). 237 shots accepted, copied to `target/ui-v1-reference-shots/` | v2 at or below v1 on every measure | V0.1, then every phase |
 | GPUI version | `gpui-pre` 0.3.15 (0.3.16 out 2026-12-07) | the latest weekly snapshot | V1.0, then weekly |
 
 ## V0. Freeze v1 and design v2 (no app code)
