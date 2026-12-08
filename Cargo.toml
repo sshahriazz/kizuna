@@ -2,7 +2,10 @@
 resolver = "3"
 # Members are globs so adding a module, contract, feature or app never edits this file
 # (no merge hotspot for parallel work). Layers and rules: docs/02-ARCHITECTURE.md §3.
-members = ["apps/*", "platform/*", "modules/*", "contracts/*", "client/*", "features/*", "xtask"]
+# `features/*` returns with v2's first feature crate.
+members = ["apps/*", "platform/*", "modules/*", "contracts/*", "client/*", "xtask"]
+# v1's UI, kept for reading and porting only (archive/ui-v1/README.md): never built.
+exclude = ["archive"]
 
 [workspace.package]
 version = "0.1.0"
@@ -47,22 +50,8 @@ kizuna-module-audit = { path = "modules/audit" }
 kizuna-module-jobs = { path = "modules/jobs" }
 # ── client foundation
 kizuna-client-core = { path = "client/core" }
-# Without the Gallery and inspector; the desktop app turns them on (`dev-tools`).
-kizuna-ui-kit = { path = "client/ui-kit" }
-# The Gallery and the accessibility inspector (dev builds only).
-kizuna-ui-gallery = { path = "client/ui-gallery" }
 kizuna-rich-text = { path = "client/rich-text" }
 kizuna-session = { path = "client/session" }
-# ── client features (one per UI area; never depend on each other)
-kizuna-feature-admin = { path = "features/admin" }
-kizuna-feature-agents = { path = "features/agents" }
-kizuna-feature-conversations = { path = "features/conversations" }
-kizuna-feature-messaging = { path = "features/messaging" }
-kizuna-feature-notifications = { path = "features/notifications" }
-kizuna-feature-onboarding = { path = "features/onboarding" }
-kizuna-feature-overlays = { path = "features/overlays" }
-kizuna-feature-people = { path = "features/people" }
-kizuna-feature-settings = { path = "features/settings" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
 # Loro: rich text with marks, stable cursors, undo; drafts sync between devices later.
@@ -80,9 +69,6 @@ arboard = { version = "3.7", default-features = false }
 # ── UI: GPUI from Zed's current published prerelease line, pinned exactly (pre-1.0, API moves)
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16" }
-# Local wall-clock times ("10:42") for v1's messages (slice 6.1), until P5
-# archives v1; v2 uses jiff, which GPUI already builds (MIT/Apache-2.0).
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # ── server runtime and infrastructure clients (TLS: rustls + aws-lc-rs everywhere)
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
@@ -131,7 +117,8 @@ moka = { version = "0.12", default-features = false, features = ["sync"] }
 # One blocking reqwest client is shared by the three exporters (one helper thread).
 # OpenObserve is the only backend: no Prometheus/Grafana crates or endpoints (ADR 025).
 tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
-# The `log` facade GPUI reports through; the desktop prints it (apps/kizuna-desktop/src/logging.rs).
+# The `log` facade GPUI reports through; the desktop app prints it (v1's, archived:
+# archive/ui-v1/apps/kizuna-desktop/src/logging.rs).
 log = { version = "0.4", features = ["std"] }
 # macOS accessibility settings and tree activation, through safe bindings only
 # (the workspace forbids `unsafe`). Same versions GPUI's macOS backend uses.

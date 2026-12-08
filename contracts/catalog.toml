@@ -23,8 +23,9 @@
 # lives under identity, typing under messaging, and each search query under the context whose
 # data it returns.
 #
-# Read with apps/kizuna-desktop/ledger.toml; both are checked by apps/kizuna-desktop/tests/ledger.rs
-# (`just ledger`). The method: docs/design/client-contract.md.
+# Read with v1's ledger.toml, which apps/kizuna-desktop/tests/ledger.rs checked against it (`just
+# ledger`); both are archived in archive/ui-v1/ and docs/design/transition-ledger.md is frozen at
+# `ui-v1` (task P5). The method: docs/design/client-contract.md.
 
 # ── Contexts ──────────────────────────────────────────────────────────────
 

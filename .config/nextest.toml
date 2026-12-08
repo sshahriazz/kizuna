@@ -1,7 +1,8 @@
-# a11y_tree opens real windows on the main thread (macOS); it runs on its own
-# (`just a11y`, on a Mac), not under nextest.
+# v1's a11y_tree test opened real windows on the main thread (macOS), so it
+# was kept out of nextest with `default-filter = "not binary(a11y_tree)"`.
+# It is archived in archive/ui-v1/ (task P5), and nextest rejects a filter
+# that names no binary, so the filter returns with v2's window tests.
 [profile.default]
-default-filter = "not binary(a11y_tree)"
 
 # CI: a test still running after 2 minutes is stopped and named (rather than
 # the job timing out silently), and every test runs even after a failure.

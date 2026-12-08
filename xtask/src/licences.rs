@@ -16,21 +16,21 @@ use serde_json::Value;
 type CrateKey = (String, String);
 
 /// (binary name, manifest, output) for every binary we ship.
-const BINARIES: &[(&str, &str, &str)] = &[
-    (
-        "kizuna",
-        "apps/kizuna/Cargo.toml",
-        "apps/kizuna/licenses.json",
-    ),
-    (
-        "kizuna-desktop",
-        "apps/kizuna-desktop/Cargo.toml",
-        "apps/kizuna-desktop/licenses.json",
-    ),
-];
+///
+/// The desktop app is skipped until v2's exists: v1's (with its
+/// `licenses.json`) is archived in `archive/ui-v1/` and no longer built
+/// (task P5). v2's app adds its entry back here:
+/// `("kizuna-desktop", "apps/kizuna-desktop/Cargo.toml", "apps/kizuna-desktop/licenses.json")`.
+const BINARIES: &[(&str, &str, &str)] = &[(
+    "kizuna",
+    "apps/kizuna/Cargo.toml",
+    "apps/kizuna/licenses.json",
+)];
 
 /// Non-crate software embedded in a binary: (binary, name, version, SPDX,
-/// licence name, source, licence file).
+/// licence name, source, licence file). The desktop's entries are v1's
+/// assets and go unread while the desktop is skipped ([`BINARIES`]); v2's
+/// app updates them to its kit's fonts and icons.
 const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
     (
         "kizuna-desktop",
