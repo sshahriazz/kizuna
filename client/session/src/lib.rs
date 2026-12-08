@@ -14,8 +14,8 @@
 //! It also keeps the rest of the UI in step with the connection:
 //!
 //! - **Screens** show offline or reconnecting (a banner over what was
-//!   saved) through the UI kit's screen state; Developer → Screen state can
-//!   still force any state.
+//!   saved): they read [`Session::screen_state`] from the session they
+//!   observe, so a connection change wakes only those views.
 //! - **Screen readers** hear each change ([`Session::announcement`], drawn
 //!   as a live region by the app): offline, connection lost, back online,
 //!   and what views add with [`Session::announce`] (a message that couldn't
@@ -59,6 +59,7 @@
 mod channel_store;
 mod message_store;
 mod people_store;
+mod screen_state;
 mod workspaces;
 
 use std::collections::BTreeSet;
@@ -83,7 +84,7 @@ pub use kizuna_client_core::backend::{
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::vault::{Keychain, MemoryVault, StoredSession, Vault};
-use kizuna_ui_kit::screen::{self, ScreenState};
+pub use screen_state::{ScreenState, screen_state};
 use std::sync::Arc;
 
 /// What views hear from the session.
@@ -940,6 +941,14 @@ impl Session {
         self.status
     }
 
+    /// What screens show for the connection now ([`screen_state`]):
+    /// populated, or offline or reconnecting with a banner over what was
+    /// saved.
+    #[must_use]
+    pub fn screen_state(&self) -> ScreenState {
+        screen_state(self.status, self.was_down)
+    }
+
     /// Commands waiting in the outbox for the connection.
     #[must_use]
     pub fn waiting(&self) -> usize {
@@ -1205,20 +1214,6 @@ impl Session {
             self.queued.clear();
             self.messages.connected();
         }
-        screen::set_connection_state(screen_state(status, self.was_down), cx);
-    }
-}
-
-/// What screens show for `status`: content, with a banner while offline or
-/// reconnecting (connecting again after being down counts as
-/// reconnecting; connecting at start shows what was saved).
-#[must_use]
-pub fn screen_state(status: Status, was_down: bool) -> ScreenState {
-    match status {
-        Status::Offline => ScreenState::Offline,
-        Status::Reconnecting { .. } => ScreenState::Reconnecting,
-        Status::Connecting if was_down => ScreenState::Reconnecting,
-        Status::Connecting | Status::Connected { .. } => ScreenState::Populated,
     }
 }
 

@@ -2,20 +2,21 @@ use std::time::Duration;
 
 use gpui::TestAppContext;
 use kizuna_client_core::backend::Command;
-use kizuna_ui_kit::screen::{self, ScreenState};
 
 use super::*;
 
 fn start(cx: &mut TestAppContext) -> Entity<Session> {
-    cx.update(|cx| {
-        kizuna_ui_kit::init(cx);
-        init_mock(cx)
-    })
+    cx.update(init_mock)
 }
 
 fn wait(cx: &mut TestAppContext, ms: u64) {
     cx.executor().advance_clock(Duration::from_millis(ms));
     cx.run_until_parked();
+}
+
+/// What screens show, as the session says.
+fn shown(session: &Entity<Session>, cx: &mut TestAppContext) -> ScreenState {
+    session.read_with(cx, |s, _| s.screen_state())
 }
 
 fn said(session: &Entity<Session>, cx: &mut TestAppContext) -> Option<String> {
@@ -37,7 +38,7 @@ fn it_connects_at_start(cx: &mut TestAppContext) {
     assert_eq!(session.read_with(cx, |s, _| s.status()), Status::Connecting);
     wait(cx, 300);
     assert!(session.read_with(cx, |s, _| s.status().is_connected()));
-    assert_eq!(cx.update(|cx| screen::state(cx)), ScreenState::Populated);
+    assert_eq!(shown(&session, cx), ScreenState::Populated);
     assert_eq!(said(&session, cx), None);
 }
 
@@ -51,7 +52,7 @@ fn offline_and_back(cx: &mut TestAppContext) {
         s.simulate(Simulation::Network(Network::Offline), cx)
     });
     cx.run_until_parked();
-    assert_eq!(cx.update(|cx| screen::state(cx)), ScreenState::Offline);
+    assert_eq!(shown(&session, cx), ScreenState::Offline);
     assert!(said(&session, cx).unwrap().starts_with("You're offline."));
 
     let id = session.update(cx, |s, cx| s.send(post(), cx));
@@ -62,7 +63,7 @@ fn offline_and_back(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(
-        cx.update(|cx| screen::state(cx)),
+        shown(&session, cx),
         ScreenState::Reconnecting,
         "connecting again after being down"
     );
@@ -74,7 +75,7 @@ fn offline_and_back(cx: &mut TestAppContext) {
         })
     });
     wait(cx, 300);
-    assert_eq!(cx.update(|cx| screen::state(cx)), ScreenState::Populated);
+    assert_eq!(shown(&session, cx), ScreenState::Populated);
     assert_eq!(
         said(&session, cx).as_deref(),
         Some("Connected again. Sending 1 waiting message.")
@@ -95,7 +96,7 @@ fn a_server_restart(cx: &mut TestAppContext) {
     wait(cx, 300);
     session.update(cx, |s, cx| s.simulate(Simulation::RestartServer, cx));
     cx.run_until_parked();
-    assert_eq!(cx.update(|cx| screen::state(cx)), ScreenState::Reconnecting);
+    assert_eq!(shown(&session, cx), ScreenState::Reconnecting);
     assert_eq!(
         said(&session, cx).as_deref(),
         Some("Lost the connection to the server. Reconnecting…")
@@ -111,23 +112,7 @@ fn a_server_restart(cx: &mut TestAppContext) {
     wait(cx, 2000);
     assert!(session.read_with(cx, |s, _| s.status().is_connected()));
     assert_eq!(said(&session, cx).as_deref(), Some("Connected again."));
-    assert_eq!(cx.update(|cx| screen::state(cx)), ScreenState::Populated);
-}
-
-/// Developer → Screen state wins over the connection until "Follow the
-/// connection".
-#[gpui::test]
-fn a_forced_state_wins_until_released(cx: &mut TestAppContext) {
-    let session = start(cx);
-    wait(cx, 300);
-    cx.update(|cx| screen::set_state(ScreenState::Empty, cx));
-    session.update(cx, |s, cx| {
-        s.simulate(Simulation::Network(Network::Offline), cx)
-    });
-    cx.run_until_parked();
-    assert_eq!(cx.update(|cx| screen::state(cx)), ScreenState::Empty);
-    cx.update(screen::follow_connection);
-    assert_eq!(cx.update(|cx| screen::state(cx)), ScreenState::Offline);
+    assert_eq!(shown(&session, cx), ScreenState::Populated);
 }
 
 /// The same words can be said twice (a second failure).
@@ -207,7 +192,6 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
         visibility: WorkspaceVisibility::Private,
     };
     let session = cx.update(|cx| {
-        kizuna_ui_kit::init(cx);
         let mut backend = MockBackend::connected();
         backend.add_invite_to(
             garden.clone(),
@@ -297,10 +281,7 @@ fn listen(
 }
 
 fn connected_mock(cx: &mut TestAppContext) -> Entity<Session> {
-    cx.update(|cx| {
-        kizuna_ui_kit::init(cx);
-        init(Box::new(MockBackend::connected()), cx)
-    })
+    cx.update(|cx| init(Box::new(MockBackend::connected()), cx))
 }
 
 /// The workspace made through the session.
@@ -535,7 +516,6 @@ fn channels_are_fetched_again_on_welcome_and_forgotten_on_sign_out(cx: &mut Test
     let inject = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let session = cx.update(|cx| {
-        kizuna_ui_kit::init(cx);
         init(
             Box::new(Injecting {
                 mock: MockBackend::connected(),
@@ -608,7 +588,6 @@ fn signed_in_with(
     let inject = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let sent = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let session = cx.update(|cx| {
-        kizuna_ui_kit::init(cx);
         init(
             Box::new(Injecting {
                 mock,
@@ -904,7 +883,6 @@ fn retry_sends_again_with_the_same_key(cx: &mut TestAppContext) {
     let lost: Shared<CommandId> = Shared::default();
     let resent: Shared<CommandId> = Shared::default();
     let session = cx.update(|cx| {
-        kizuna_ui_kit::init(cx);
         init(
             Box::new(Injecting {
                 mock: MockBackend::connected(),
