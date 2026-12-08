@@ -53,6 +53,8 @@ kizuna-telemetry.workspace = true
 maxminddb.workspace = true
 flate2.workspace = true
 html5ever.workspace = true
+# The data export opens a person's drafts (Loro documents) as text (14.1).
+loro.workspace = true
 moka.workspace = true
 object_store.workspace = true
 opentelemetry.workspace = true
@@ -78,6 +80,8 @@ zeroize.workspace = true
 fastrand.workspace = true
 kizuna-contract-authz = { workspace = true, features = ["testing"] }
 kizuna-module-crypto = { workspace = true, features = ["testing"] }
+# Drafts as the apps write them, for the export's test.
+kizuna-rich-text.workspace = true
 opentelemetry_sdk.workspace = true
 tokio-tungstenite.workspace = true
 tower.workspace = true

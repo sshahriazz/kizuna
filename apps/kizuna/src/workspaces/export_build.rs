@@ -185,6 +185,9 @@ impl Workspaces {
                 "files.json" => {
                     doc.insert("names".into(), Value::Object(names.clone()));
                 }
+                "unsent.json" => {
+                    doc.insert("words".into(), self.unsent_words(principal).await?);
+                }
                 _ => {}
             }
             archive
@@ -227,7 +230,7 @@ impl Workspaces {
             "generated_at": crate::zip::rfc3339(made_at_ms),
             "notes": [
                 "Times in table rows are as stored (UTC); message files use RFC 3339 UTC.",
-                "Columns holding encrypted text are left out of table rows; the text is opened where it is yours: messages, edits, file names, your status.",
+                "Columns holding encrypted text are left out of table rows; the text is opened where it is yours: messages, edits, file names, your status, and in unsent.json's \"words\" your drafts, scheduled and held messages.",
                 "Formatting in messages is given as its plain text."
             ],
             "tables": tables,

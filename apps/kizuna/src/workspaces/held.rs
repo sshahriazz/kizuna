@@ -155,7 +155,7 @@ impl Workspaces {
 
     /// `rows` with their words opened (`None` for one that doesn't open
     /// now, or was rejected).
-    async fn opened_held(&self, rows: &[HeldRow]) -> Result<Vec<h::HeldMessage>, Error> {
+    pub(super) async fn opened_held(&self, rows: &[HeldRow]) -> Result<Vec<h::HeldMessage>, Error> {
         let keys = self
             .keys
             .as_ref()

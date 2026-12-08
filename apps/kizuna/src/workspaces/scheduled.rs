@@ -311,7 +311,10 @@ impl Workspaces {
     ///
     /// # Errors
     /// `Down` when keys can't be had now; `Unavailable` when crypto fails.
-    async fn open_scheduled(&self, s: &Scheduled) -> Result<Option<contract::Body>, Error> {
+    pub(super) async fn open_scheduled(
+        &self,
+        s: &Scheduled,
+    ) -> Result<Option<contract::Body>, Error> {
         if s.body_ct.is_empty() {
             return Ok(None);
         }

@@ -65,6 +65,56 @@ fn json(entries: &HashMap<String, Vec<u8>>, name: &str) -> Value {
     serde_json::from_slice(entries.get(name).unwrap_or_else(|| panic!("{name}"))).unwrap()
 }
 
+/// Ada's unsent words in #general: a draft from two devices (Loro, as
+/// the apps write it), a message for tomorrow, one automod held.
+async fn unsent(t: &Team) {
+    use kizuna_rich_text::{Document, Marks, Mention};
+    let mut phone = Document::new();
+    phone.insert_text(0, "not sent yet, ", &Marks::default());
+    phone.commit();
+    let first = phone.export().unwrap();
+    let mut laptop = Document::import(&first).unwrap();
+    laptop.insert_mention(laptop.text().len() - 1, &Mention::user("b", "Bo"));
+    laptop.commit();
+    let second = laptop.export().unwrap();
+    for update in [first, second] {
+        t.w.update_draft(
+            t.ada,
+            &contract::UpdateDraft {
+                channel_id: t.general.clone(),
+                update,
+                ..contract::UpdateDraft::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let body = |text: &str| contract::Body {
+        text: text.into(),
+        rich: None,
+    };
+    t.w.schedule_message(
+        t.ada,
+        &contract::scheduled::ScheduleMessage {
+            channel_id: t.general.clone(),
+            body: Some(body("for tomorrow")),
+            send_at_ms: super::super::files::now_ms() + 86_400_000,
+        },
+    )
+    .await
+    .unwrap();
+    let ws = Uuid::from_slice(&t.workspace).unwrap();
+    let ch = Uuid::from_slice(&t.general).unwrap();
+    t.w.hold(
+        t.ada,
+        (ws, ch),
+        (&body("held back"), None, &[]),
+        "held".into(),
+    )
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn my_data_is_exported_whole_and_only_to_me() {
     let Some(t) = Team::new(2).await else {
@@ -111,6 +161,7 @@ async fn my_data_is_exported_whole_and_only_to_me() {
         .unwrap();
     relay_all(&t.access).await;
     send(&t, t.ada, &dm.channel_id, "a private word", &[]).await;
+    unsent(&t).await;
 
     // Asked for: preparing; asking again is the same one.
     let asked = t.w.request_data_export(t.ada).await.unwrap();
@@ -238,6 +289,14 @@ async fn my_data_is_exported_whole_and_only_to_me() {
     let files = json(&entries, "files.json");
     assert_eq!(files["names"][file_id.to_string()]["name"], "notes.txt");
     assert_eq!(files["media.attachments"].as_array().unwrap().len(), 1);
+
+    // Her unsent words, opened: the draft merged from both devices.
+    let words = &json(&entries, "unsent.json")["words"];
+    assert_eq!(words["drafts"][0]["channel_id"], ch.to_string());
+    assert_eq!(words["drafts"][0]["text"], "not sent yet, @Bo");
+    assert_eq!(words["scheduled"][0]["text"], "for tomorrow");
+    assert_eq!(words["held"][0]["text"], "held back");
+    assert_eq!(words["held"][0]["status"], "pending");
 
     // Her rows: no secrets in them.
     let account = json(&entries, "account.json");

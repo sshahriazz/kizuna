@@ -35,7 +35,10 @@ mod channels;
 pub use channels::Level;
 #[path = "store_moderation.rs"]
 mod moderation;
-pub use moderation::{AutomodRow, BanRow, HeldRow, TimeoutRow};
+pub use moderation::{AutomodRow, BanRow, TimeoutRow};
+#[path = "store_held.rs"]
+mod held;
+pub use held::HeldRow;
 #[path = "store_reads.rs"]
 mod reads;
 pub use reads::{MentionRole, RoleRow};

@@ -206,6 +206,27 @@ impl Messaging {
         Ok(rows.into_iter().map(|r| scheduled_of!(r)).collect())
     }
 
+    /// Every message `author` scheduled, whatever became of it, oldest
+    /// first (their data export; a sent or cancelled one's body is empty).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn scheduled_by(&self, author: Uuid) -> Result<Vec<Scheduled>, Error> {
+        let rows = sqlx::query!(
+            r#"SELECT id, author_id, channel_id, key_id, body_ct, body_nonce, status, job_id,
+                      message_id, failure,
+                      (extract(epoch FROM send_at) * 1000)::bigint AS "send_ms!",
+                      (extract(epoch FROM created_at) * 1000)::bigint AS "created_ms!"
+               FROM messaging.scheduled_messages
+               WHERE author_id = $1
+               ORDER BY created_at, id"#,
+            author
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|r| scheduled_of!(r)).collect())
+    }
+
     /// Messages still waiting whose time was before `before_ms`, soonest
     /// first, at most `limit` (the sweep's: their jobs should have sent
     /// them by now).
