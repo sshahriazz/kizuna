@@ -165,7 +165,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ✅ | D3 | Space, size, shape, density and depth: the grid, radii, elevation and light, pane and dialog widths, label columns | S (no build) | Q1 | docs/04 §4–§6 | Size tokens listed | V0.4 | 30 |
 | ✅ | D4 | Motion v2: durations by distance, easings, springs, movement apart from fades, each one's reduce-motion rule, the choreography catalogue | S (no build) | Q1 | docs/04 §7 | Catalogue table | V0.4 | 30 |
 | ✅ | D5 | Icons: set and licence, sizes, stroke; the micro-animation catalogue (which icons move, how, when), all SVG transforms | S (no build) | D4 | docs/04 §8 | Catalogue table | V0.4 | 24 |
-| ⬜ | D6 | Emoji: set and licence, sizes, static and animated (per R1), picker behaviour, reactions | S (no build) | D4, R1 | docs/04 emoji section | Section written | V0.4 | 13 |
+| 🚧 | D6 | Emoji: set and licence, sizes, static and animated (per R1), picker behaviour, reactions | S (no build) | D4, R1 | docs/04 emoji section | Section written | V0.4 | 13 |
 | ✅ | D7 | Tokens v2: `design-tokens.json` v2 with its generators, the contrast report and the HTML reference rebuilt. Written to `docs/design/v2/` while v1 still builds (v1's `tokens_match_design` test pins `docs/design/design-tokens.json`); P5 moves it into place | M (no build) | D1, D2, D3, D4 | `docs/design/v2/` (`design-tokens.json`, `tokens.py`, `contrast-report.txt`, `design-language.html` and its builder), `docs/design/palette.*` (shadow and other tokens §4–§7 need), docs/04 cross-references (not §8) | Generated; contrast report clean | V0.4 | 29 |
 | ✅ | D8 | Components and states: anatomy of every v2 component, the state matrix, voice and tone | M (no build) | D5, D7 | docs/04 §9–§12 | Every component in docs/04 v2 | V0.4 | 23 |
 | ⬜ | D9 | The look-and-feel review checklist | S (no build) | Q2 | CLIENT-WORK.md (K7 checklist) | Checklist in the plan | K7 | 8 |
@@ -192,7 +192,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| 🚧 | R1 | Animated emoji spike: the set's licence; sprite sheets against GIFs playing only when visible against a small Lottie player; frame time with 50 on screen; reduce motion | M | P3 | scratch | Verdict and numbers in the plan | V0.7a | 15 |
+| ✅ | R1 | Animated emoji spike: the set's licence; sprite sheets against GIFs playing only when visible against a small Lottie player; frame time with 50 on screen; reduce motion | M | P3 | scratch | Verdict and numbers in the plan | V0.7a | 15 |
 | 🚧 | R2 | gpui-component spike (G1): theme bridge, a 100,000-row table, the date picker; release size, build time, accessibility, shots; gpui-base motion compared; the "look at" modules triaged | M | P3 | scratch | Verdict per widget in the plan | G1 | 24 |
 
 ## C. Core (portable)
