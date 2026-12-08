@@ -138,3 +138,19 @@ pub(super) async fn set_discover_hidden(command: &Command, commands: &Commands) 
         Err(err) => refused(&err),
     }
 }
+
+/// `directory.fetch_discover_hidden` (a server admin).
+pub(super) async fn fetch_discover_hidden(command: &Command, commands: &Commands) -> reply::Result {
+    let (caller, asked) = match asked::<d::FetchDiscoverHidden>(command, commands) {
+        Ok(found) => found,
+        Err(refused) => return refused,
+    };
+    match commands
+        .workspaces
+        .fetch_discover_hidden(caller.principal, &asked)
+        .await
+    {
+        Ok(hidden) => ok(d::HIDDEN_WORKSPACES_TYPE, hidden.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}

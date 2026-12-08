@@ -63,6 +63,7 @@ mod channels;
 mod common;
 mod deltas;
 mod discover;
+mod discover_hidden;
 mod dms;
 mod downloads;
 mod drafts;

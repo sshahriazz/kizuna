@@ -196,6 +196,7 @@ fn handler_name(command_type: &str) -> &'static str {
         directory::discover::PREVIEW_WORKSPACE => "ws.directory.preview_workspace",
         directory::discover::JOIN_WORKSPACE => "ws.directory.join_workspace",
         directory::discover::SET_DISCOVER_HIDDEN => "ws.directory.set_discover_hidden",
+        directory::discover::FETCH_DISCOVER_HIDDEN => "ws.directory.fetch_discover_hidden",
         kizuna_contract_compliance::REQUEST_DATA_EXPORT => "ws.compliance.request_data_export",
         kizuna_contract_compliance::FETCH_DATA_REQUESTS => "ws.compliance.fetch_data_requests",
         kizuna_contract_compliance::REQUEST_ACCOUNT_ERASURE => {
@@ -378,6 +379,9 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         directory::discover::JOIN_WORKSPACE => discover::join_workspace(command, commands).await,
         directory::discover::SET_DISCOVER_HIDDEN => {
             discover::set_discover_hidden(command, commands).await
+        }
+        directory::discover::FETCH_DISCOVER_HIDDEN => {
+            discover::fetch_discover_hidden(command, commands).await
         }
         kizuna_contract_compliance::REQUEST_DATA_EXPORT => {
             compliance::request_data_export(command, commands).await

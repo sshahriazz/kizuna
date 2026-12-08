@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT h.id, h.name, h.description AS \"description!\", h.icon_colour,\n                      h.member_count, h.created_at_ms AS \"created_at_ms!\",\n                      h.hidden_at_ms AS \"hidden_at_ms!\", h.discover_hidden_by\n               FROM (\n                 SELECT w.id, w.name, coalesce(w.settings ->> 'description', '') AS description,\n                        (w.settings ->> 'icon_colour')::int AS icon_colour, w.member_count,\n                        (extract(epoch FROM w.created_at) * 1000)::int8 AS created_at_ms,\n                        (extract(epoch FROM w.discover_hidden_at) * 1000)::int8 AS hidden_at_ms,\n                        w.discover_hidden_by\n                 FROM directory.workspaces w\n                 WHERE w.discover_hidden_at IS NOT NULL AND w.deleted_at IS NULL\n               ) h\n               WHERE $1::int8 IS NULL OR (h.hidden_at_ms, h.id) < ($1, $2::uuid)\n               ORDER BY h.hidden_at_ms DESC, h.id DESC\n               LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "icon_colour",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "member_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "member_count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "hidden_at_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "discover_hidden_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "discover_hidden_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "d391125a3914d00f825889dd6c3abe27015fedb5bb6d7d000bdddc31a1d29d4f"
+}

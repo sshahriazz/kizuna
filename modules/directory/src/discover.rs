@@ -37,23 +37,53 @@ pub struct Listed {
     pub created_at_ms: i64,
 }
 
-/// `query` as an `ILIKE` pattern matching it anywhere (its `%`, `_` and
-/// `\` taken literally); `None` for an empty one.
-fn pattern(query: &str) -> Option<String> {
+/// A community hidden from Discover: its card, when and by whom.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hidden {
+    pub listed: Listed,
+    pub hidden_at_ms: i64,
+    pub hidden_by: Option<Uuid>,
+}
+
+/// `query` (trimmed) for `ILIKE` patterns, its `%`, `_` and `\` taken
+/// literally; `None` for an empty one.
+fn escaped(query: &str) -> Option<String> {
     let q = query.trim();
     if q.is_empty() {
         return None;
     }
     let mut out = String::with_capacity(q.len() + 2);
-    out.push('%');
     for c in q.chars() {
         if matches!(c, '%' | '_' | '\\') {
             out.push('\\');
         }
         out.push(c);
     }
-    out.push('%');
     Some(out)
+}
+
+/// `query` as an `ILIKE` pattern matching it anywhere; `None` for an
+/// empty one.
+fn pattern(query: &str) -> Option<String> {
+    escaped(query).map(|q| format!("%{q}%"))
+}
+
+/// How well a search matches, as `ILIKE` patterns: the name starts with
+/// it, a word of the name does (after a space), the name or description
+/// has it anywhere. All `None` for an empty search.
+struct Patterns {
+    starts: Option<String>,
+    word: Option<String>,
+    anywhere: Option<String>,
+}
+
+fn patterns(query: &str) -> Patterns {
+    let q = escaped(query);
+    Patterns {
+        starts: q.as_ref().map(|q| format!("{q}%")),
+        word: q.as_ref().map(|q| format!("% {q}%")),
+        anywhere: pattern(query),
+    }
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -63,8 +93,11 @@ fn secs(rules: Listing) -> f64 {
 
 impl Directory {
     /// The listed communities matching `query` (name or description; empty:
-    /// all), most members first, a page of `limit` after `offset`, and how
-    /// many match. Those in `except` (rules screening off) are left out.
+    /// all), a page of `limit` after `offset`, and how many match. With a
+    /// query the best matches come first (the name starts with it, then a
+    /// word of the name does, then the name has it, then only the
+    /// description does), then most members; without, most members first.
+    /// Those in `except` (rules screening off) are left out.
     ///
     /// # Errors
     /// The database failed.
@@ -75,6 +108,7 @@ impl Directory {
         except: &[Uuid],
         (offset, limit): (i64, i64),
     ) -> Result<(Vec<Listed>, i64), Error> {
+        let found = patterns(query);
         let rows = sqlx::query!(
             r#"SELECT w.id, w.name, w.settings ->> 'description' AS "description!",
                       (w.settings ->> 'icon_colour')::int AS icon_colour, w.member_count,
@@ -90,14 +124,20 @@ impl Directory {
                  AND w.id <> ALL($3)
                  AND ($4::text IS NULL OR w.name ILIKE $4
                       OR w.settings ->> 'description' ILIKE $4)
-               ORDER BY w.member_count DESC, w.id
+               ORDER BY CASE WHEN $4 IS NULL OR w.name ILIKE $7 THEN 0
+                             WHEN w.name ILIKE $8 THEN 1
+                             WHEN w.name ILIKE $4 THEN 2
+                             ELSE 3 END,
+                        w.member_count DESC, w.id
                OFFSET $5 LIMIT $6"#,
             secs(rules),
             rules.min_members,
             except,
-            pattern(query),
+            found.anywhere,
             offset,
-            limit
+            limit,
+            found.starts,
+            found.word,
         )
         .fetch_all(&self.pool)
         .await?;
@@ -218,14 +258,73 @@ impl Directory {
     }
 }
 
+impl Directory {
+    /// Up to `limit` communities hidden from Discover (not deleted), the
+    /// most recently hidden first (then the higher id), after `before`
+    /// (`(hidden_at_ms, id)`; `None`: from the newest).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn discover_hidden(
+        &self,
+        before: Option<(i64, Uuid)>,
+        limit: i64,
+    ) -> Result<Vec<Hidden>, Error> {
+        let (before_ms, before_id) = before.unzip();
+        let rows = sqlx::query!(
+            r#"SELECT h.id, h.name, h.description AS "description!", h.icon_colour,
+                      h.member_count, h.created_at_ms AS "created_at_ms!",
+                      h.hidden_at_ms AS "hidden_at_ms!", h.discover_hidden_by
+               FROM (
+                 SELECT w.id, w.name, coalesce(w.settings ->> 'description', '') AS description,
+                        (w.settings ->> 'icon_colour')::int AS icon_colour, w.member_count,
+                        (extract(epoch FROM w.created_at) * 1000)::int8 AS created_at_ms,
+                        (extract(epoch FROM w.discover_hidden_at) * 1000)::int8 AS hidden_at_ms,
+                        w.discover_hidden_by
+                 FROM directory.workspaces w
+                 WHERE w.discover_hidden_at IS NOT NULL AND w.deleted_at IS NULL
+               ) h
+               WHERE $1::int8 IS NULL OR (h.hidden_at_ms, h.id) < ($1, $2::uuid)
+               ORDER BY h.hidden_at_ms DESC, h.id DESC
+               LIMIT $3"#,
+            before_ms,
+            before_id,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Hidden {
+                listed: Listed {
+                    id: r.id,
+                    name: r.name,
+                    description: r.description,
+                    icon_colour: r.icon_colour,
+                    member_count: r.member_count,
+                    created_at_ms: r.created_at_ms,
+                },
+                hidden_at_ms: r.hidden_at_ms,
+                hidden_by: r.discover_hidden_by,
+            })
+            .collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::pattern;
+    use super::{pattern, patterns};
 
     #[test]
     fn a_search_is_taken_literally() {
         assert_eq!(pattern("  "), None);
         assert_eq!(pattern("book club").as_deref(), Some("%book club%"));
         assert_eq!(pattern("50%_off\\").as_deref(), Some("%50\\%\\_off\\\\%"));
+        let p = patterns(" chess ");
+        assert_eq!(
+            (p.starts.as_deref(), p.word.as_deref()),
+            (Some("chess%"), Some("% chess%"))
+        );
+        assert!(patterns("").starts.is_none());
     }
 }

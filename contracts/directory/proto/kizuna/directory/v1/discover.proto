@@ -12,6 +12,7 @@
 // | directory.join_workspace      | JoinWorkspace      | Workspace           | signed in; listed|
 // |                               |                    |                     | not banned       |
 // | directory.set_discover_hidden | SetDiscoverHidden  | DiscoverHidden      | a server admin   |
+// | directory.fetch_discover_hidden | FetchDiscoverHidden | HiddenWorkspaces | a server admin   |
 //
 // Joining is as accepting an invite: the joiner's other sessions hear
 // directory.member_joined, #general hears "joined", and a newcomer is
@@ -45,7 +46,9 @@ message Discovered {
   bool joined = 7;
 }
 
-// Most members first.
+// With a query, the best matches first (the name starts with it, then a
+// word of the name does, then the name has it, then only the description
+// does), then most members; without, most members first.
 message DiscoveredWorkspaces {
   repeated Discovered workspaces = 1;
   // How many match.
@@ -78,4 +81,31 @@ message SetDiscoverHidden {
 message DiscoverHidden {
   bytes workspace_id = 1;
   bool hidden = 2;
+}
+
+// The communities hidden from Discover, the most recently hidden first
+// (a server admin's list; the columns were kept from 4.8). Any hidden
+// community, whatever else would list it.
+message FetchDiscoverHidden {
+  // Where the last page ended (its last one's hidden_at_ms and id): both
+  // or neither; neither starts from the newest.
+  int64 before_ms = 1;
+  bytes before_id = 2;
+  // 1 to HIDDEN_PAGE_MAX; 0 means HIDDEN_PAGE_DEFAULT.
+  uint32 limit = 3;
+}
+
+message HiddenWorkspace {
+  // Its card, as Discover would show it (joined: the caller is a member).
+  Discovered workspace = 1;
+  int64 hidden_at_ms = 2;
+  // The server admin who hid it (identity.fetch_profiles for the name);
+  // empty if unknown.
+  bytes hidden_by = 3;
+}
+
+message HiddenWorkspaces {
+  repeated HiddenWorkspace workspaces = 1;
+  // There are more after the last.
+  bool more = 2;
 }

@@ -385,3 +385,43 @@ async fn only_the_owner_changes_who_may_find_a_community() {
     );
     world.finish().await;
 }
+
+/// A search lists the best matches first (the name starts with it, then a
+/// word of the name does, then the name has it, then only the
+/// description does), then most members; no search: most members first.
+#[tokio::test]
+async fn discover_ranks_a_search_by_how_well_it_matches() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let w = keyed(&world, &access);
+    let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+    // Bigger as the match gets worse, so size alone would reverse them.
+    for (name, description, members) in [
+        ("Chess club", "Weekly", 2),
+        ("Tuesday chess", "Weekly", 30),
+        ("Bookchess", "Weekly", 40),
+        ("Games", "Chess and go", 50),
+    ] {
+        let made = w.create(ada, name, Kind::Community).await.unwrap();
+        relay_all(&access).await;
+        ready(&world, &w, &made, description).await;
+        sqlx::query("UPDATE directory.workspaces SET member_count = $2 WHERE id = $1")
+            .bind(id_of(&made))
+            .bind(members)
+            .execute(&world.pool)
+            .await
+            .unwrap();
+    }
+    relay_all(&access).await;
+    assert_eq!(
+        found(&w, bo, "chess").await,
+        ["Chess club", "Tuesday chess", "Bookchess", "Games"]
+    );
+    assert_eq!(
+        found(&w, bo, "").await,
+        ["Games", "Bookchess", "Tuesday chess", "Chess club"]
+    );
+    world.finish().await;
+}

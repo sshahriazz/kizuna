@@ -2412,7 +2412,7 @@ context = "directory"
 slice = "4.8"
 returns = ["DiscoverListing"]
 paging = "most members first, offset and limit (24 by default, at most 50), with the total; optional text filter on name and description"
-notes = "Built 4.8: DiscoverWorkspaces {query (at most 64 characters, QUERY_TOO_LONG; matched anywhere in the name or description, ignoring case; % and _ taken literally), offset, limit} → DiscoveredWorkspaces {workspaces, total}; any signed-in person. One query on directory.workspaces (partial index workspaces_discover), the communities with screening off left out by access's list."
+notes = "Built 4.8: DiscoverWorkspaces {query (at most 64 characters, QUERY_TOO_LONG; matched anywhere in the name or description, ignoring case; % and _ taken literally), offset, limit} → DiscoveredWorkspaces {workspaces, total}; any signed-in person. One query on directory.workspaces (partial index workspaces_discover), the communities with screening off left out by access's list. Follow-up (2026-12-08): with a query, the best matches first (the name starts with it, then a word of the name does, then the name has it, then only the description does), then most members."
 
 [[query]]
 name = "directory.preview_workspace"
@@ -2421,6 +2421,14 @@ slice = "4.8"
 returns = ["DiscoverListing"]
 paging = "none"
 notes = "Built 4.8: PreviewWorkspace {workspace_id} → WorkspacePreview {workspace (Discovered), channel_names (the channels everyone there sees, at most 50), rules_screening}; any signed-in person, for a listed community (NOT_LISTED otherwise). Names only: no messages before joining."
+
+[[query]]
+name = "directory.fetch_discover_hidden"
+context = "directory"
+slice = "4.8"
+returns = ["DiscoverListing"]
+paging = "the most recently hidden first, keyset (before_ms + before_id, both or neither), 50 by default, at most 100, with more"
+notes = "Follow-up to 4.8 (2026-12-08; contracts/directory discover.proto, docs/02 §9.41): FetchDiscoverHidden {before_ms, before_id, limit} → HiddenWorkspaces {workspaces, more}; each HiddenWorkspace {workspace (Discovered: its card; joined: the caller is a member), hidden_at_ms, hidden_by (the server admin; identity.fetch_profiles for the name)}. Every community hidden and not deleted, whatever else would list it. A server admin only (NOT_SERVER_ADMIN); half a cursor is INVALID (HALF_A_CURSOR). Partial index workspaces_discover_hidden (directory migration 0004)."
 
 [[query]]
 name = "access.fetch_rules_screening"

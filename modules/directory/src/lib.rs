@@ -36,7 +36,7 @@ mod leave;
 mod personal;
 mod rail;
 mod settings;
-pub use discover::{Listed, Listing};
+pub use discover::{Hidden, Listed, Listing};
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 pub use leave::Gone;
 pub use personal::PersonalInvite;

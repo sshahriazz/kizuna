@@ -14,8 +14,7 @@
 //!   in #general, and `member.joined` in the workspace's audit log (via
 //!   discover or invite). Once per idempotency key. The gateway limits it
 //!   per account and per address.
-//! - **Hiding** is a server admin's: neither listed nor joinable while
-//!   hidden; in the workspace's audit log.
+//! - **Hiding** is a server admin's ([`super::discover_hidden`]).
 
 use std::collections::HashSet;
 
@@ -38,7 +37,7 @@ use super::{Error, Workspaces, to_contract, unavailable};
 pub(super) const VIA_INVITE: &str = "invite";
 pub(super) const VIA_DISCOVER: &str = "discover";
 
-fn discovered(l: Listed, joined: bool) -> d::Discovered {
+pub(super) fn discovered(l: Listed, joined: bool) -> d::Discovered {
     d::Discovered {
         id: l.id.as_bytes().to_vec(),
         name: l.name,
@@ -335,59 +334,6 @@ impl Workspaces {
             posted: written.map(published),
             replayed: false,
         })
-    }
-
-    /// A server admin hides the asked community from Discover, or shows
-    /// it again: the setting now, and whether it changed.
-    ///
-    /// # Errors
-    /// `Invalid` for a malformed id; `Forbidden` (`NOT_SERVER_ADMIN`);
-    /// `NotFound` (`NOT_LISTED`) for no such community; `Unavailable` when
-    /// a module fails.
-    pub async fn set_discover_hidden(
-        &self,
-        principal: Uuid,
-        asked: &d::SetDiscoverHidden,
-    ) -> Result<(d::DiscoverHidden, bool), Error> {
-        let workspace = workspace_id(&asked.workspace_id)?;
-        if !self
-            .identity
-            .is_server_admin(principal)
-            .await
-            .map_err(unavailable)?
-        {
-            return Err(Error::Forbidden(d::NOT_SERVER_ADMIN));
-        }
-        let mut tx = self.pool.begin().await.map_err(unavailable)?;
-        let Some((changed, name)) =
-            Directory::set_discover_hidden_in(&mut tx, workspace, asked.hidden, principal)
-                .await
-                .map_err(unavailable)?
-        else {
-            return Err(Error::NotFound(d::NOT_LISTED.into()));
-        };
-        if changed {
-            Logged::new(workspace, principal, audit::DISCOVER_HIDDEN)
-                .on(audit_log::WORKSPACE, workspace, name)
-                .set(
-                    "hidden",
-                    audit_log::flag(!asked.hidden),
-                    audit_log::flag(asked.hidden),
-                )
-                .write(&mut tx)
-                .await?;
-        }
-        tx.commit().await.map_err(unavailable)?;
-        if changed {
-            tracing::info!(%workspace, by = %principal, hidden = asked.hidden, "Discover listing changed");
-        }
-        Ok((
-            d::DiscoverHidden {
-                workspace_id: asked.workspace_id.clone(),
-                hidden: asked.hidden,
-            },
-            changed,
-        ))
     }
 }
 
