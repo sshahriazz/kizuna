@@ -1,31 +1,45 @@
-# Client work: the trackable plan
+# Client work: Kizuna desktop v2, the trackable plan
 
-**Owner decision (2026-12-08):** the GPUI desktop app is the only client being built. Flutter (mobile and Flutter web) comes later and must reuse the desktop's API integration, data layer and UI logic, not rewrite them. So the desktop code is restructured now so that this reuse needs no rewrite later, without building anything for Flutter yet. A React web app was considered and dropped; the web client will be Flutter web.
+**Owner decisions (2026-12-08):**
+- **The desktop UI is rebuilt from scratch as v2.** It gets better architecture, design, colour, typography, animation and components, with micro-animations for icons and emoji. v1's UI is tagged and archived.
+- **v2 starts now.** v1 was built against a mock because there was no API. The server now covers everything the sample showed, so v2 is built live first, straight against it.
+- **Reuse stays a requirement.** Flutter (mobile and Flutter web) comes later and must reuse v2's API integration, data layer and UI logic without a rewrite. No Flutter code is built yet.
 
-The same file tracks the desktop's look and feel: phase K grows and tidies the UI kit, so every screen C4 rebuilds is drawn from it.
-
-This file is the checklist for that work: the order, the status and what "done" means. It sits beside [SERVER-WORK.md](SERVER-WORK.md). The architecture it changes is [docs/02 §15](02-ARCHITECTURE.md) and [docs/01 §6.1](01-SOFTWARE-DESIGN.md); the wiring rules it keeps are in [client-contract.md](design/client-contract.md). When a step's status changes, update it here, and in ROADMAP.md if the step is part of a slice, in the same commit.
+This file is the checklist for that work: the order, the status and what "done" means. It sits beside [SERVER-WORK.md](SERVER-WORK.md). The architecture it changes is [docs/02 §15](02-ARCHITECTURE.md) and [docs/01 §6.1](01-SOFTWARE-DESIGN.md). When a step's status changes, update it here, and in ROADMAP.md if the step is part of a slice, in the same commit.
 
 **Status:** ✅ Done · 🚧 In progress · ⬜ To do · ⏸ Waits for an owner decision
 
-## Why: what the review found (2026-12-08)
+## Why v2: what v1 taught us (review, 2026-12-08)
 
-The transport is in good shape: the `Backend` trait is sans-IO (the caller passes the time and polls), the contracts are shared with the server, the stores are plain Rust, and mock and live share conformance tests. What blocks reuse sits above it:
-
-1. **The app's orchestration is a GPUI entity.** `client/session/src/lib.rs` (1,244 lines) decides what to fetch when, subscribes again after `Welcome`, sends optimistically, retries and signs out, all through `Context<Self>`. Flutter can use none of it. It also imports the design system (`ScreenState`) and GPUI's `SharedString` into the store layer.
-2. **View logic lives in the app crate.** `apps/kizuna-desktop/src/shell/server_messages.rs` (2,508 lines) and `server_channels.rs` (1,537) mix pure logic (rows, day dividers, list diffs, labels, announcements) with drawing, inside `impl ShellView`.
-3. **Two screens per area.** The sample's message pane (`features/messaging`) and the live one (`shell/server_messages.rs`) are separate, against [the rule](design/client-contract.md) that real screens reuse the sample's.
-4. **Coarse redraws.** The shell observes the whole session (`shell/mod.rs:518`), and every change of the shell also notifies the cached rail and sidebar (`shell/mod.rs:502-505`).
-   - The cache (added 2026-12-04, `shell/parts.rs`) saves frames while typing and pointing.
-   - But a round-trip update, one profile, or a message in another channel redraws the shell, the rail and the sidebar.
-   - Loading animations (`motion::loop_phase`: the spinner, the skeleton shimmer, `features/messaging/src/lib.rs:1683`) re-render the whole view they sit in, and every view above it, on every frame.
-5. **The API layer is a set of closed enums.** Adding a command edits `Command`, `Reply`, the `wire()` match, the reply decoder, `HybridBackend::routes`, `MockBackend` and `Session`. IDs are `String`s, and `uuid_bytes(..).unwrap_or_default()` sends an empty ID on bad input. `BackendError::Server(String)` drops the server's `ErrorCode`.
-6. **The docs promise more than the code does.** §15 describes bounded channels, a sync thread, a SQLCipher cache and an engine restarted after a panic. The code has unbounded channels (`live_backend.rs:128-129`), no local store, an in-memory outbox (lost on quit), and no network-change handling.
-7. **The kit's API and motion lag behind the design language.**
-   - Components take positional arguments, including the theme: `button(id, label, style, focus, theme)`. Each component has its own `disabled()`, and there are no shared traits.
+1. **v1 was built against a mock, then wired a second time.** There was no API, so every area got a sample screen (`features/*`, about 38,800 lines). Live screens were then added beside them (`shell/server_messages.rs` and `server_channels.rs`, 4,045 lines). Two screens per area is where the lingering code came from.
+2. **The client speaks a small part of the API.** The catalog (`contracts/catalog.toml`) has 94 commands, 51 queries and 78 events. The client's closed `Command` enum has 17 commands, and adding one edits about seven places. IDs are `String`s, and `BackendError::Server(String)` drops the server's error code.
+3. **Orchestration is a GPUI entity.** `client/session/src/lib.rs` (1,244 lines) decides what to fetch, when to resubscribe, and how to send optimistically, retry and sign out, all through `Context<Self>`. Flutter could use none of it.
+4. **The redraw model came late.**
+   - The shell observes the whole session, and every shell change also notifies the cached rail and sidebar (`shell/mod.rs:502-505`, `:518`).
+   - Loading animations re-render whole screen views every frame (`motion::loop_phase`).
+5. **The kit's API grew ad hoc.**
+   - Components take positional arguments, including the theme: `button(id, label, style, focus, theme)`. There are no shared traits.
    - The switch and checkbox replay a pre-sampled spring, so a quick double toggle jumps (`choice.rs:260-282`).
-   - docs/04 §13 promises `enter_from`, `lift`, `press` and `pop`; none of them exist.
-   - `motion.rs:3` says GPUI reads the OS reduce-motion setting. It doesn't: our `a11y.rs` does, and passes it on (`a11y.rs:138`).
+   - docs/04 §13 promises motion helpers that don't exist.
+   - 143 raw sizes, colours and durations sit in screens.
+6. **What went right, and stays:**
+   - the server (every user-facing slice done; what remains is production, compliance, scale and integrations);
+   - the contracts and the sans-IO `Backend` trait;
+   - the stores (plain Rust, no clock reads);
+   - rich text;
+   - the conformance tests and real-socket tests;
+   - the hard kit internals: text editor, virtual list, focus and accessibility tree, shortcuts, overlay stacking, contrast checker, token generator.
+
+| Part | v2 |
+|---|---|
+| Server, contracts, `client-core`, the stores, `rich-text` | **Kept,** and restructured by the core track (V1.C0–C3): engine out of GPUI, topics, typed API for the whole catalog |
+| Kit internals: text editor, virtual list, focus and regions, accessibility, shortcuts, overlay stack, contrast checker, token pipeline, fonts, clipboard, pane arrangement | **Ported, not rewritten,** behind the v2 kit API, each with its tests (port audit, K0) |
+| Non-UI parts of the desktop app: launch and session restore, sign-in loopback, updates, logging, licences, OS access | **Ported** into the v2 app (V2) |
+| Design language, tokens, every visual component, every screen, the shell | **Rebuilt from scratch** |
+| v1's UI crates (`features/*`, `client/ui-gallery`, `client/ui-kit`, `apps/kizuna-desktop`) | **Archived** (V0.2): tag `ui-v1`, folder `archive/ui-v1/` outside the workspace, deleted when v2 is usable every day |
+| Release tooling (`xtask release`, CHANGELOG, dev and prod channels) | **Kept.** Desktop dev releases pause from V0.2 until V4's "usable every day" |
+
+## What we learned (research, 2026-12-08)
 
 ### What was checked, not assumed (2026-12-08)
 
@@ -84,7 +98,7 @@ Paths are relative to the `gpui-pre` crate.
   - a per-person hue palette with the local user's hue reserved;
   - a component registry that drives previews;
   - short motion (at most about 150 ms, hover instant).
-- **gpui-component 0.12–0.13 (GPUI Kit, Longbridge):** Apache-2.0, and it pins the same `gpui-pre`. ADR 024 rejected it as *the* kit; phase G uses it for complex widgets behind ours. Patterns worth taking:
+- **gpui-component 0.12–0.13 (GPUI Kit, Longbridge):** Apache-2.0, and it pins the same `gpui-pre`. ADR 024 rejected it as *the* kit; V1.G uses it for complex widgets behind ours. Patterns worth taking:
   - a fixed state order (instance styles, then value states, then disabled last), pinned by tests;
   - a `Presence` helper (entering, present, exiting, absent) that keeps an element mounted until its exit animation ends;
   - transition state owned by the caller, so a virtualised row that scrolls out and back doesn't restart its animation;
@@ -102,25 +116,27 @@ Paths are relative to the `gpui-pre` crate.
 ## Where we are going
 
 ```
-contracts/*              wire protocol, shared with the server (unchanged)
+contracts/*              wire protocol and catalog, shared with the server (unchanged)
 client/                  ── PORTABLE: no gpui, no sockets, threads, clock or keychain; CI-compiled for wasm32
-  core          domain types, Backend trait, MockBackend, rules, sample data
+  core          domain types, Backend trait, MockBackend (test fixtures), rules
   protocol      sans-IO connection (handshake, heartbeat, backoff, outbox, resend, resume),
-                per-context wire mapping, typed IDs, ApiError{code}
-  store         Workspaces, Channels, Messages, People, derived values (unread defined once)
-  engine        orchestration (today's Session logic): intents in → effects + changed topics out
-  view          presenters: message rows, day dividers, sidebar sections, labels, a11y text
+                one module per context covering the whole catalog, typed IDs, ApiError{code}
+  store         Workspaces, Channels, Messages, People, …, derived values (unread defined once)
+  engine        orchestration: intents in → effects + changed topics out
+  view          view models: message rows, day dividers, sidebar sections, labels, a11y text
   rich-text     editor model (unchanged; already portable)
 client/host-native       ── I/O: socket thread (tokio-tungstenite + rustls), HTTP, keychain,
                             sign-in loopback, later the SQLite + SQLCipher cache
-client/session           ── the GPUI binding, thin: drives the engine, per-topic entities
-client/ui-kit, ui-gallery   GPUI components and their workshop; grown and tidied in phase K;
-                            complex widgets from gpui-component wrapped inside the kit (phase G)
-features/*               render view models; no logic, no mock:: reads
-apps/kizuna-desktop      composition root: windows, launch, update, wiring; no screen logic
+client/session           ── the GPUI binding, thin: drives the engine, one small entity per topic
+client/ui-kit (v2)       ── tokens v2 → theme; components with shared traits; motion; ported internals;
+                            gpui-component widgets wrapped inside (V1.G)
+client/ui-gallery (v2)   ── every component, every state, theme and density; driven by the registry
+features/* (v2)          one crate per area: screens drawn from view models and the kit only
+apps/kizuna-desktop (v2) composition root: windows, launch, update, wiring; no screen logic
+archive/ui-v1/           v1's UI, for reading only (not built); deleted at "usable every day"
 ```
 
-Dependencies point one way: `features → session → engine → store / protocol / view → core → contracts`. When Flutter arrives it replaces `session`, `host-native` and `features` only; everything marked portable is reused as is.
+Dependencies point one way: `features → session → engine → store / protocol / view → core → contracts`, and `features → ui-kit`. When Flutter arrives it replaces `session`, `host-native`, `ui-kit` and `features` only; everything marked portable is reused as is.
 
 ### Design rules
 
@@ -160,11 +176,12 @@ Dependencies point one way: `features → session → engine → store / protoco
 - Files at about 500 lines or less (the owner's rule, 2026-12-06): new files never exceed it, and a touched file is split as part of the change.
 - One file per server context for commands and wire mapping, so a new command never edits a shared `match`.
 - Portable logic is tested as plain Rust (nextest, no windows); GPUI tests cover only wiring and drawing.
-- The mock and the server speak through the same engine: sample data is served by `MockBackend`, so screens can't tell which backend is behind them ("the backend swaps whole", client-contract.md).
+- **Live first.** Every v2 screen is built against the real server through the engine. `MockBackend` is a test fixture (engine and screen tests, the Gallery, `just shots`), never a second UI.
+- **No v1 code is copied without review.** What is ported is listed in V1's port audit, and lands behind the v2 API with its tests.
 
 ## The gate: a step is done only when all of this holds
 
-1. **Nothing visible changes unless the step says so.** The inventory, ledger, accessibility snapshots and `just shots` pixel diffs are unchanged, or changed on purpose and reviewed. A phase starts by accepting fresh baselines of all of them.
+1. **Nothing visible changes unless the step says so.** The accessibility snapshots and `just shots` pixel diffs are unchanged, or changed on purpose and reviewed. A new or changed screen also passes K7's look-and-feel review against design language v2.
 2. **Layers hold.** `cargo xtask check-boundaries` and `just portable` (wasm32 check of the portable crates) pass. No gpui, sockets, threads, clock reads or keychain in portable code.
 3. **Tests at every level:**
    - portable logic tested without windows, with a fake clock;
@@ -173,67 +190,74 @@ Dependencies point one way: `features → session → engine → store / protoco
    - the real-socket live tests.
 4. **Not slower.** `just bench-app` and `just bench-list` are no worse than the recorded baseline. No new work per event on the main thread.
 5. **Checks pass:** nextest, clippy `-D warnings`, fmt, `just ledger`, `cargo machete`, `just deny`. New and touched files at about 500 lines or less.
-6. **Kit API changes never land all at once.**
-   1. The new API arrives beside the old one.
-   2. Screens move over one feature crate per commit, with a ratchet counting calls to the old API.
-   3. The old API is deleted when the count reaches zero.
+6. **Nothing half-built stays.** A step deletes what it replaces in the same commit. Once a kit API is in use, changing it follows the same three steps: the new API beside the old one, screens moved one crate per commit, the old API deleted.
 7. **Docs agree:** this file, docs/02 §15 (and ROADMAP when the step is part of a slice) updated in the same commit. Committed locally; no push until the owner says.
 
 Builds follow the machine-heat rule: `CARGO_BUILD_JOBS=2`, `--test-threads 2`, no back-to-back full gates.
 
 ## Baselines
 
-Recorded 2026-12-08; C0.1 adds the frame times.
-
 | Measure | Now | Target | Phase |
 |---|---|---|---|
-| Lines in `client/session/src/lib.rs` | 1,244 | ≤ 400 (a thin binding) | C1 |
-| Lines in `shell/server_messages.rs` + `server_channels.rs` | 4,045 | 0 (one screen per area) | C4 |
-| `mock::` reads in screen code (`mock-reads.toml`) | 316 | 0 | C4 |
-| Non-test source files over 500 lines (client, features, desktop) | 61 | goes down only; new files ≤ 500 | every phase |
-| Client logic checked for wasm32 in CI | 0 lines (5,800 checked by hand) | all portable crates | C0 → C4 |
-| Commands in the closed `Command` enum | 17 | 0 (per-context files) | C3 |
-| Ledger items `live` / `store` / `mock` | 44 / 4 / 148 | all `live` (follows the server slices) | C4 |
-| `just bench-app`, cached frames | typing 0.6 ms, pointer 0.5 ms (2026-12-04, on 0.3.15) | no worse | every phase |
-| Full-window redraw (what every click and focus change costs) | to record (C0.1) | no worse; better after C2 | C0, C2 |
-| `just bench-list` frame times | to record (C0.1) | no worse | C0 |
-| GPUI version | `gpui-pre` 0.3.15 (0.3.16 out 2026-12-07) | the latest weekly snapshot | C0.1, then weekly |
-| Raw `px(…)`, colour and duration literals in screens (`features/*`, desktop app) | 143 | deliberate exceptions only, each with a reason | K |
-| Kit files over 500 lines (`client/ui-kit`) | 14 | 0 | K |
+| Catalog entries with a client path (commands / queries / events) | 17 of 94 commands; queries and events counted in V0.7(c) | all 94 / 51 / 78 | V1.C3 |
+| Lines in `client/session/src/lib.rs` | 1,244 | ≤ 400 (a thin binding) | V1.C1 |
+| Raw sizes, colours and durations in v2 screens | n/a | 0 from the first screen (a hard check, not a ratchet) | V1.8 |
+| Files over 500 lines in v2 crates | n/a | 0 (new files ≤ 500) | every phase |
+| Client logic checked for wasm32 in CI | 0 lines (5,800 checked by hand) | all portable crates | V1.C0 → V1.C3 |
+| v1's frame times, the floor v2 must beat | cached: typing 0.6 ms, pointer 0.5 ms (2026-12-04); full redraw and `bench-list` to record (V0.1) | v2 at or below v1 on every measure | V0.1, then every phase |
+| GPUI version | `gpui-pre` 0.3.15 (0.3.16 out 2026-12-07) | the latest weekly snapshot | V1.0, then weekly |
 
-## C0. Guardrails (no visible change)
+## V0. Freeze v1 and design v2 (no app code)
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ✅ | C0.0 | Review and feasibility checks (this file's "Why" section) | 2026-12-08 |
-| ⬜ | C0.1 | **Start from a known state, on GPUI's latest release.** On 0.3.15, accept a `just shots` baseline and the accessibility snapshots, and record `just bench-app` (with a full-redraw frame) and `just bench-list`. Then bump `gpui-pre` and `gpui-pre-platform` to 0.3.16 and compare all three. The API diff was checked on 2026-12-08: our one use of a changed item, `run.glyphs[…]` in `text_editor.rs`, still works through `Deref`. From then on, each Monday's `gpui-pre` release gets its own commit through the same gate, and gpui-component follows (it pins an exact `gpui-pre`) | On 0.3.16; numbers in the table; shots unchanged or reviewed |
-| ⬜ | C0.2 | ADR 038 "Portable client core" in docs/02 §17. Bring docs/02 §15 and docs/01 §6.1 in line with the code: mark the sync thread, bounded channels, local store and panic restart as planned, each with its phase here | ADR merged; no claim in §15 that the code doesn't keep |
+| ✅ | V0.0 | Review, research and feasibility checks (this file's first two sections) | 2026-12-08 |
+| ⬜ | V0.1 | **Freeze v1.** Record v1's numbers as the floor v2 must beat: `just bench-app` (cached frames and a full redraw), `just bench-list`, and a `just shots` set kept as a visual reference. Tag the commit `ui-v1` | Tag exists; numbers in the table |
+| ⬜ | V0.2 | **Archive v1.** Move `features/*`, `client/ui-gallery`, `client/ui-kit` and `apps/kizuna-desktop` to `archive/ui-v1/`, outside the workspace. Remove their justfile recipes and CI jobs, pause the desktop's dev releases, and adjust `check-boundaries` and the ledger test so the workspace is green without them. `client/core`, `client/session` and `client/rich-text` stay. A v1 build stays possible from the tag | Workspace builds and tests green without v1; the release job skips the desktop |
+| ⬜ | V0.3 | **What v2 must have.** `docs/design/screen-inventory.md` and the catalog are the completeness list: nothing v1 showed goes missing unless the owner drops it. v1's look is reference, not spec | Inventory reviewed; every item has a v2 phase |
+| ⬜ | V0.4 | **Design language v2** (docs/04 rewritten, v2.0, with the research above). **Colour:** one calm OKLCH palette, a role for each scale step, status triplets, per-person hues. **Typography:** a static-font type ramp; GPUI's text system doesn't use variable axes. **Also:** spacing, density and depth. **Motion:** movement apart from fades, durations, springs, the reduce-motion rule for each, and the choreography. **Iconography:** an icon micro-animation catalogue, built from SVG transforms that cost no re-render. **Emoji:** the set, its licence and how it animates (V0.7). **Components (§9) and states (§10).** Tokens: `design-tokens.json` v2, generated and contrast-checked | docs/04 v2.0; tokens generated; contrast checks green |
+| ⏸ | V0.5 | Key screens in Figma before code: shell, channel, DM, thread, inbox, settings, an admin table (owner decision) | Frames reviewed with the owner |
+| ⬜ | V0.6 | ADRs in docs/02 §17: 038 portable client core (was C0.2; docs/02 §15 and docs/01 §6.1 brought in line); 039 desktop v2 (live first, kit v2, the rendering model, the archive); ADR 024 amended for gpui-component (was G0) | ADRs merged |
+| ⬜ | V0.7 | Throwaway spikes, each measured and written up here. **(a) Animated emoji:** GPUI plays GIFs, but each visible one draws every frame; the best open animated set (Noto) is Lottie, which GPUI can't play. Compare sprite sheets, GIFs limited to visible and hovered, and a small Lottie renderer, on frame time and licence. **(b) gpui-component:** step G1. **(c) The catalog in the client:** write two contexts by hand, then decide whether a generator (`xtask`, from the protos and the catalog) pays off | A verdict per spike in this file |
+
+## V1. Foundations: the core track and the kit, side by side
+
+Two tracks that touch different crates, so two agents can work on them at once (the machine-heat limit). Nothing in V1 draws an app screen.
+
+### V1.0 GPUI current
+
+| Status | Step | What | Done when |
+|---|---|---|---|
+| ⬜ | V1.0 | Bump `gpui-pre` and `gpui-pre-platform` to 0.3.16. The API diff was checked on 2026-12-08: the one changed item we use, `run.glyphs[…]` in the ported text editor, still works through `Deref`. From then on, each Monday's release gets its own commit through the gate, and gpui-component follows (it pins an exact `gpui-pre`) | On 0.3.16; gate green |
+
+### V1.C0 Guardrails
+
+| Status | Step | What | Done when |
+|---|---|---|---|
 | ⬜ | C0.3 | Split `client-core`. New `client/host-native` takes `live_backend` (and its tests), `gateway`, `health`, the HTTP and loopback parts of `sign_in` and `invite_preview`, the keychain `Vault`, and the file I/O of `prefs`. `client-core` keeps the types, the `Backend` and `Vault` traits, `MockBackend`, `rules` and `mock`. `MockBackend` takes the time from its caller (its 3 clock reads go). Decide where PKCE's hashing and randomness live: a pure-Rust crate checked for wasm32, or a port | `client-core` has no I/O dependency; all tests green |
 | ⬜ | C0.4 | Mark portable crates with `[package.metadata.kizuna] portable = true`. `check-boundaries` refuses them gpui, gpui_platform, Tokio's `rt`/`net`, tungstenite, ureq, reqwest, keyring, rusqlite and rustls. Its source scan (like the token check) refuses `Instant::now`, `SystemTime::now` and `std::thread` in their non-test code | A probe dependency on gpui in `client-core` fails the check |
 | ⬜ | C0.5 | `just portable`: `cargo check --target wasm32-unknown-unknown` of every portable crate. Add `targets = ["wasm32-unknown-unknown"]` to `rust-toolchain.toml` so every machine and CI has it; run in CI. If a portable crate ever needs randomness, enable `getrandom`'s browser backend for wasm32 only | CI job green on `client-core` and `rich-text` |
 | ⬜ | C0.6 | Strict lints for portable crates: deny `unwrap_used`, `expect_used`, `indexing_slicing`, `panic` outside tests | Clippy green |
 
-## C1. The engine and stores out of GPUI (no visible change)
+### V1.C1 The engine and stores out of GPUI
 
 | Status | Step | What | Done when |
 |---|---|---|---|
 | ⬜ | C1.1 | `client/store`: move `Messages`, `Channels`, `People`, `Workspaces` and their tests from `client/session`, unchanged. `kizuna_session` re-exports them, so features don't change | Moved files compile for wasm32; tests green |
 | ⬜ | C1.2 | `client/engine`: an `Engine` holding the backend, the stores and the account. It takes intents (`OpenChannel`, `SendMessage`, `LoadOlder`, `SignIn`, …), `poll(now)` and `next_wake()`, and returns what changed (topics), effects (HTTP calls, saving or clearing the session, announcements) and replies. The logic of `Session::apply`, `settle_stores`, `status_changed`, `slowed`, `subscribe` and sign-in/out moves here: the clock becomes a parameter, `emit` and `notify` become returned topics, `spawn` becomes effects | `client/engine` compiles for wasm32; has no GPUI type |
-| ⬜ | C1.3 | `client/session` becomes the binding: it drives the engine from GPUI timers and the backend's `news()`, runs effects on the background executor, and turns topics into `SessionEvent`s. Its public methods stay and delegate, so no feature changes. `ScreenState` and `SharedString` stay on this side | `session/lib.rs` about 400 lines or less; every existing GPUI test green |
+| ⬜ | C1.3 | `client/session` becomes the binding: it drives the engine from GPUI timers and the backend's `news()`, runs effects on the background executor, and turns topics into `SessionEvent`s. `ScreenState` and `SharedString` stay on this side | `session/lib.rs` about 400 lines or less; binding tests green |
 | ⬜ | C1.4 | Move `client/session/src/tests.rs` (1,144 lines) to engine tests in plain Rust with a fake clock; keep a few binding tests for the GPUI wiring | Engine tests run with no window; total coverage not lower |
 
-## C2. Redraw only what changed (no visible change; faster)
+### V1.C2 Redraw by topic
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | C2.0 | Quick wins that don't wait for the engine. The status bar becomes its own cached view that observes only the connection. The rail and the sidebar each observe what they show, instead of being notified on every shell change (`shell/mod.rs:502-505`). Looping animations move into small views: an SVG timed transform for the spinner, `with_max_fps` for the shimmer and typing dots | A render-count test: a connection update redraws only the status bar; bench no worse |
 | ⬜ | C2.1 | Topics and a revision count per topic in the engine | Unit tests: each intent and event marks exactly its topics |
 | ⬜ | C2.2 | Per-topic subscription in the binding. The default is one small entity per topic, because GPUI's cache is keyed on the view's own `notify`; an event filtered by topic is measured against it on `just bench-app` | Choice and numbers written in ADR 038 |
-| ⬜ | C2.3 | Replace the shell-wide observe (`shell/mod.rs:518`) and every feature's catch-all `SessionEvent` subscription with topic subscriptions. Every region (header, message list, composer, members) becomes a cached view that observes its topics, and the shell's own `render` only arranges them | No `cx.observe(&session, …)` left |
-| ⬜ | C2.4 | A test that counts renders: a profile arriving, or a round-trip update, doesn't redraw the message pane | Test green |
-| ⬜ | C2.5 | Re-measure with GPUI's `profiler` feature (per-view draw times) and record; the bench budget joins the gate | Frame times recorded; better than C0.1 |
+| ⬜ | C2.4 | A render-count test harness for v2 screens: a profile arriving, or a round-trip update, doesn't redraw the message pane | Harness in place; used from V2 on |
+| ⬜ | C2.5 | Re-measure with GPUI's `profiler` feature (per-view draw times) and record; the bench budget joins the gate | Frame times recorded; under v1's floor (V0.1) |
 
-## C3. The protocol as a state machine; a typed API (no visible change)
+### V1.C3 The protocol as a state machine; a typed API for the whole catalog
 
 The riskiest phase: each step is its own commit, and the real-socket live tests must stay green throughout.
 
@@ -244,29 +268,14 @@ The riskiest phase: each step is its own commit, and the real-socket live tests 
 | ⬜ | C3.3 | `host-native`'s socket driver: the Tokio thread owns the socket and feeds `Connection`; `LiveBackend` is driver + `Connection` behind the `Backend` trait | All 1,659 lines of live tests green, unchanged |
 | ⬜ | C3.4 | A bounded queue from the socket thread to the engine; on overflow the connection resyncs instead of growing | Test: a burst beyond the bound ends in a resync, nothing lost |
 | ⬜ | C3.5 | Commands and wire mapping per context: `protocol/src/wire/{identity,directory,conversation,messaging}.rs`, and the `Command` / `Reply` enums split by context. `wire()`, the reply decoder and `HybridBackend::routes` stop being shared matches | Adding a command touches its context's file, the engine and the mock only |
+| ⬜ | C3.9 | **The whole catalog in the client.** Today the client speaks 17 of the catalog's 94 commands, and a fraction of its 51 queries and 78 events. Each context's file covers all of its entries: request, reply, the event applied to its store, and the conformance test. Generated or hand-written, per V0.7's spike | Every catalog entry has a client path and a test; `just ledger` (repurposed in V1.8) shows none missing |
 | ⬜ | C3.6 | Typed IDs (`Id<T>`, 16 bytes, shown as a UUID), parsed once where data enters; no `unwrap_or_default` on IDs | A bad ID is an error at the edge, never an empty ID on the wire |
 | ⬜ | C3.7 | `ApiError` with the server's `ErrorCode`; `Refusal` for checks made on the device; one retry policy in the engine. Screens show permission denied, not found and try again by code | Conformance tests per code |
-| ⬜ | C3.8 | Plan `HybridBackend`'s removal: list the commands still answered by the mock. Delete it when the list is empty | List in this file; deleted when empty |
+| ⬜ | C3.8 | Delete `HybridBackend`: in v2 the app always talks to the server, and the mock is for tests only | Deleted |
 
-## K. The kit: one look, grown on demand
+### V1.K The kit, v2
 
-K runs beside C1–C3. It touches `client/ui-kit`, `client/ui-gallery` and how screens are styled, not the engine, so it doesn't collide with that work. C4 builds every screen from what K leaves. The look itself is settled ([docs/04](04-DESIGN-LANGUAGE.md) v1.9: OKLCH palettes, light, dark and high contrast with 93 contrast checks, motion tokens and springs); K makes every screen keep to it.
-
-The UI polish pass of 2026-12-04 is the floor K builds on, not something to redo. It added:
-- cached rail and sidebar;
-- pane springs, and exits for toasts, menus, popovers, dialogs and sheets (`overlay::Exit`);
-- eased hover and release (`press::eased`), and messages arriving with a fade and rise;
-- the text-style ratchet (`xtask/text-style-ratchet.txt`);
-- `just shots` pixel diffs;
-- Gallery and inspector behind `dev-tools`.
-
-**What we found (2026-12-08):**
-
-- The kit is broad: 45 modules, about 19,350 lines. It has buttons; checkboxes, switches, radios, tabs and selects; form fields and setting rows; headings; cards and tables; lists; menus; overlays and toasts; the virtual list; the shell's panes; the screen states; and the rich-text editor. Animation is already almost all in the kit: only `launch.rs` animates on its own.
-- Screens step around the kit with fixed values: 143 raw `px(…)`, colour and duration literals in `features/*` and the desktop app (dialog widths of 440 and 560, label columns of 90–180, list heights), where docs/04 says no view uses a raw value.
-- Each screen draws its own list rows and cards: people and admin members, sessions, security activity, inbox, keybindings, agent activity and approvals, forum, panels. Which of them share a shape hasn't been checked.
-- 14 kit files are over 500 lines; the largest are `text_editor.rs` (3,127), `menu.rs` (1,064) and `text_editor/menus.rs` (920).
-- The screens' `label` functions build screen-reader text. That is presenter logic, so it moves to `client/view` in C4, not to the kit.
+The look comes from design language v2 (V0.4). The kit makes every screen keep to it.
 
 **Rules for the kit (from K0 on):**
 
@@ -279,23 +288,22 @@ The UI polish pass of 2026-12-04 is the floor K builds on, not something to redo
 4. **One builder shape everywhere:**
    - a constructor taking the id and the required content, then `.variant()`, `.size()`, `.disabled()` and `.on_…()`;
    - every interactive component has the §10 states: hover, pressed, focus and disabled, plus loading and selected where they apply.
-5. **Borrowed widgets stay behind the kit.** gpui-component (phase G) is named only inside `client/ui-kit`; screens use our wrappers.
+5. **Borrowed widgets stay behind the kit.** gpui-component (V1.G) is named only inside `client/ui-kit`; screens use our wrappers.
 6. **One calm palette** (owner, 2026-12-08). There is no vivid or saturation setting. Colour comes from the tokens alone, and the saturated accent stays on small areas.
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | K0 | Audit, no code change. Check each kit component against rules 2–4: builder shape, states, Gallery page, accessibility test. Map each screen's raw literals and local row or card to an existing component, a new token, or a candidate component (a candidate only where two screens share the shape). Compare the docs/04 §7.3 motion catalogue with what the kit implements | Audit table in this file |
-| ⬜ | K1 | A ratchet. Extend the existing text-style ratchet (`xtask/text-style-ratchet.txt`, run by `check-boundaries`) so it also counts, per crate outside `client/ui-kit`, raw `px(`, `rgb(`/`rgba(`/`hsla(` and `from_millis(`. The count may only go down | A new raw literal in a screen fails the check |
-| ⬜ | K2 | Size tokens for what screens hard-code today: dialog widths, label columns, panel and list heights, picker cells. They go into `design-tokens.json` and docs/04 §4 (generated tables), then replace the literals | Raw-literal count down to the deliberate exceptions, each with a reason |
-| ⬜ | K3 | API consistency, landed as gate rule 6 says (new beside old, one feature crate per commit, old deleted at zero). (1) Shared traits, implemented once over `press.rs`: `Disableable`, `Toggleable` with a three-state `ToggleState` replacing `Check`, `Selectable`, `Clickable`, `Sizable` with one `Size`. Plus `ui_kit::prelude`. (2) Builders read `cx.theme()` in `render` instead of taking the theme and focus as arguments: `Button::new(id, label).primary().small()`. (3) A documented state order (instance styles, then value states, then disabled last), pinned by tests. The Gallery shows every component in every state, theme and density | Old-call ratchet at zero; Gallery complete; accessibility snapshots and shots green |
-| ⬜ | K4 | Promote the shared shapes K0 found to the kit (rule 2), deleting the screen copies in the same commit | No two screens draw the same row or card locally |
-| ⬜ | K5 | Split the 14 kit files over 500 lines into focused modules; the public API stays the same. On the way, compute shadows once per theme (`Theme::shadow` builds a `Vec` on every call) and spring curves once | No kit file over about 500 lines |
-| ⬜ | K6 | Motion. (1) Retargetable springs (`with_spring`) for the switch, the checkbox, the tab indicator and the selection bar. (2) Movement separated from fades, each with its reduce-motion rule from docs/04 §7.1: movement finishes, fades stay within 80 ms, springs tighten. (3) One `Presence` helper (entering, present, exiting, absent) for every overlay, absorbing `overlay::Exit`. (4) Transition state owned by the caller, so virtualised rows don't restart their animation. (5) Loops as SVG timed transforms or `with_max_fps` (with C2.0). (6) Motion tokens on `Theme`, so tests can zero them. (7) The §13 helpers built, or §13 corrected, and the `motion.rs:3` comment fixed. (8) Every §7.3 catalogue entry is a kit function; `launch.rs` uses them too. Before writing (3) and (4), check gpui-base's motion module (G1) | No `with_animation` outside the kit; a double toggle doesn't jump; bench no worse |
-| ⬜ | K8 | Colour within the one calm palette. Status triplets (text, background and border for success, warning, danger and info). A per-person hue palette per theme, grown from today's `avatar-1`–`avatar-6`, with your own hue reserved. All contrast-checked like the rest, in `design-tokens.json` and docs/04 §2 | Tokens generated; contrast checks green |
-| ⬜ | K9 | A component registry: a `Component` trait (scope, status, description, preview), kept by hand and checked by a test (no new dependency). The Gallery, `just shots` and the keyboard tests then list every component | A component missing from the registry fails a test |
-| ⬜ | K7 | The look-and-feel review, written as a checklist in this file. Each screen is checked in light, dark and high contrast; at three densities; with text at 90–130 %; in narrow and wide windows; and by keyboard only. Check it in the Gallery and in the app, against docs/04. C4 runs the review per area; fixes go into the kit first and the screen second | Checklist in this file; C4 uses it from C4.3 on |
+| ⬜ | K0 | **Port audit.** For each v1 kit module: port (proven internals, listed above) or rebuild (every visual component). For each port, what changes to fit rules 1–6 | Audit table in this file |
+| ⬜ | K1 | **Tokens v2 → theme.** Generated from `design-tokens.json` v2: light, dark and high contrast, sizes (including dialog widths and label columns, which v1 hard-coded), motion tokens on `Theme` (tests can zero them), and shadows computed once per theme | Theme snapshot test; contrast checks green |
+| ⬜ | K2 | **The component foundation:** (1) Shared traits over the press core: `Disableable`, `Toggleable` with a three-state `ToggleState`, `Selectable`, `Clickable`, `Sizable` with one `Size`. (2) `ui_kit::prelude`. (3) Builders that read `cx.theme()` in `render`. (4) A documented state order (instance styles, then value states, then disabled last), pinned by tests | Tests green; the Gallery shows the foundation |
+| ⬜ | K3 | **Motion:** (1) Retargetable springs (`with_spring`). (2) Movement apart from fades, each with its reduce-motion rule. (3) One `Presence` helper (entering, present, exiting, absent) for every overlay. (4) Transition state owned by the caller, for virtualised rows. (5) Loops as SVG timed transforms or `with_max_fps`, in small views. (6) The docs/04 v2 choreography and the icon micro-animations as kit functions. Check gpui-base's motion module first (G1) | A double toggle doesn't jump; loops cost no full-view re-render (render-count test) |
+| ⬜ | K4 | **Ported internals behind the v2 API:** the text editor, the virtual list (with `list()`'s `splice` and `remeasure_items`, plus height estimates before rows are measured), focus and F6 regions, the overlay stack, shortcuts, the pane arrangement. Each keeps its v1 tests | Ported tests green |
+| ⬜ | K5 | **Components,** per docs/04 v2 §9. Each comes with a Gallery page (every state, theme and density), an accessibility test, shots, and a registry entry. Complex widgets come through V1.G | All of §9 in the Gallery |
+| ⬜ | K6 | **Colour in use:** status triplets and per-person hues (your own hue reserved), applied across components | Contrast checks green |
+| ⬜ | K8 | **Component registry:** a `Component` trait (scope, status, description, preview), kept by hand and checked by a test (no new dependency). It drives the Gallery, `just shots` and the keyboard tests | A missing component fails a test |
+| ⬜ | K7 | The look-and-feel review, written as a checklist in this file. Each screen is checked in light, dark and high contrast; at three densities; with text at 90–130 %; in narrow and wide windows; and by keyboard only. Check it in the Gallery and in the app, against docs/04. V2–V4 run the review per screen; fixes go into the kit first and the screen second | Checklist in this file; used from V2 on |
 
-## G. Complex widgets from gpui-component, behind the kit
+### V1.G Complex widgets from gpui-component, behind the kit
 
 Owner, 2026-12-08: use more of the published GPUI ecosystem to build richer UI. Zed's own UI crates are GPL and unpublished, so gpui-component is the candidate: GPUI Kit, Longbridge, Apache-2.0. It already uses AccessKit roles (`Role::Button`, `TextInput`, `Tree`, `Slider` and more), and 0.13 pins `gpui-pre =0.3.16`.
 
@@ -329,27 +337,55 @@ A "keep ours" module can move to "borrow" only if G1 shows it beats ours on acce
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | G0 | Amend ADR 024 in docs/02 §17: our kit for everything that carries the design language; gpui-component for the widgets G1 approves, wrapped by the kit | ADR amended |
-| ⬜ | G1 | A measured spike on a branch, after C0.1 (so both sides are on 0.3.16); thrown away if it fails. (1) Add gpui-component 0.13 as a dependency of `client/ui-kit` only. (2) Bridge the theme from our tokens in all three themes, following theme changes. (3) Draw a 100,000-row table and the date picker in the Gallery. (4) Measure the release size (`just dist`) and the clean build time against today; the accessibility names and roles; how `just shots` compares with docs/04; and the table's frame time. (5) Compare gpui-base's motion module (`Presence`, springs, transition state) with K6's needs. (6) Try each "look at" module in the Gallery and move it to borrow or not needed. **If the size budget is exceeded, the theme can't match docs/04, or accessibility falls short:** copy the few widgets we need into the kit instead (Apache-2.0 allows it, with the licence notice) | Numbers and a verdict per widget in this file |
+| ⬜ | G1 | A measured spike on a branch, after V1.0 (so both sides are on 0.3.16); thrown away if it fails. (1) Add gpui-component 0.13 as a dependency of `client/ui-kit` only. (2) Bridge the theme from our tokens in all three themes, following theme changes. (3) Draw a 100,000-row table and the date picker in the Gallery. (4) Measure the release size (`just dist`) and the clean build time against today; the accessibility names and roles; how `just shots` compares with docs/04; and the table's frame time. (5) Compare gpui-base's motion module (`Presence`, springs, transition state) with K6's needs. (6) Try each "look at" module in the Gallery and move it to borrow or not needed. **If the size budget is exceeded, the theme can't match docs/04, or accessibility falls short:** copy the few widgets we need into the kit instead (Apache-2.0 allows it, with the licence notice) | Numbers and a verdict per widget in this file |
 | ⬜ | G2 | The bridge: `client/ui-kit/src/borrowed/` is the only place that names `gpui_component`. It holds `init`, the theme sync and the wrappers. `check-boundaries` refuses the crate anywhere else, and `cargo deny` and the licence list cover it | A probe import in `features/` fails the check |
 | ⬜ | G3 | Each approved widget lands when its screen is built (kit rule 2), with a kit wrapper, a Gallery page, an accessibility test and shots. First the audit-log table (10.5), then the date and time pickers (7.5, 13.3), the charts (4.6), the colour picker (10.1) and highlighting (6.6) | One row per widget here as it lands |
-| ⬜ | G4 | Upgrades in step: the weekly GPUI bump (C0.1) waits for a matching gpui-component release. If it lags by more than two weekly releases, copy what we use into the kit and drop the dependency | Rule written in ADR 024; checked at each bump |
+| ⬜ | G4 | Upgrades in step: the weekly GPUI bump (V1.0) waits for a matching gpui-component release. If it lags by more than two weekly releases, copy what we use into the kit and drop the dependency | Rule written in ADR 024; checked at each bump |
 
-## C4. Presenters and one screen per area ⏸
-
-This is the one-screen migration the owner stopped on 2026-12-06 as too long at the time; its audit and staged plan were discarded and must be redone. **Starts only with the owner's go-ahead.** It follows the server slices area by area, and the sample stays the UX spec: nothing it shows goes missing ([client-contract.md](design/client-contract.md)). Anything the server can't serve yet shows as "coming soon" in its place. Each area's screen is built from the kit only (phase K's rules) and passes K7's look-and-feel review before it counts as done.
+### V1.8 Gates for v2
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⏸ | C4.0 | Owner go-ahead; redo the audit (each area: sample parts, live parts, gaps) | Audit table in this file |
-| ⬜ | C4.1 | `client/view`: move the pure logic of `server_messages.rs` (`entries`, `diff`, `row_label`, `delivery_label`, day names, announcement batching) and of `server_channels.rs` (sidebar sections) with its tests | Compiles for wasm32; the moved tests pass unchanged |
-| ⬜ | C4.2 | Sample data behind `MockBackend`: the sample workspaces' data (`features/*/src/model.rs`, `client/core/src/mock.rs`) is served in the contract's shapes (client-contract.md, step 3) | `mock::` reads in `features/` go down per area |
-| ⬜ | C4.3 | Messages: `features/messaging` draws view models for the sample and for real channels alike; delete `shell/server_messages.rs` once the inventory shows nothing is lost, and with the owner's OK | One message pane; inventory and ledger green |
-| ⬜ | C4.4 | Sidebar and channels: the same for `shell/server_channels.rs` | One sidebar |
-| ⬜ | C4.5 | Remaining areas in server-slice order (DMs, people, notifications, settings, overlays, admin), one row each, added as their server slices land | Each area has one screen |
-| ⬜ | C4.6 | Split every touched file over about 500 lines | The over-500 count only goes down |
+| ⬜ | V1.8 | **Rebuild the gates around the v2 crates:**<br>• `just shots` and the accessibility snapshots;<br>• `just bench-app` and `bench-list`, with a full-redraw frame and GPUI's `profiler` feature (per-view draw times);<br>• a hard `check-boundaries` ban on raw sizes, colours, durations and `with_animation` outside the kit;<br>• `just ledger` repurposed from "mock to live" to catalog coverage: every catalog entry has a client path, and every inventory item has a v2 screen or a phase | All gates run in CI on the empty v2 app |
 
-## C5. Offline and resilience
+## V2. The shell and sign-in, live
+
+| Status | Step | What | Done when |
+|---|---|---|---|
+| ⬜ | V2.1 | **The v2 app crate:**<br>• window, launch and session restore from the keychain (ported);<br>• server picker and sign-in through the system browser (ported loopback);<br>• updates, logging and licences (ported);<br>• connection states. | Signs in against kizuna-dev; launch tests green |
+| ⬜ | V2.2 | **The shell as cached regions:**<br>• the rail, sidebar, header, main pane, right panel and status bar, each a cached view observing only its topics;<br>• the shell's own `render` only arranges them;<br>• splitters, the adaptive layout at every window size, and F6 regions.<br>Live data: workspaces, channels, connection | Render-count tests: a connection update redraws only the status bar; bench under v1's floor |
+
+## V3. The reference slice: a channel, at full polish
+
+This slice sets the quality bar every later area must meet.
+
+| Status | Step | What | Done when |
+|---|---|---|---|
+| ⬜ | V3.1 | **The message list,** live:<br>• history with lazy older pages, author grouping, day dividers, the "New messages" divider and the jump-to-present pill;<br>• replies, mentions, reactions, edits and tombstones, attachments, code blocks;<br>• typing, read state. | Every row kind in the Gallery and in shots; bench-list under v1's floor |
+| ⬜ | V3.2 | **The composer:**<br>• rich text, drafts per conversation, reply and edit modes;<br>• mentions, emoji and attachments with upload progress;<br>• optimistic send (sending, sent, failed with Retry). | Conformance and engine tests for each command; accessibility snapshot green |
+| ⬜ | V3.3 | **Motion and micro-animations:**<br>• send and arrive, reaction pop, unread pill, hover toolbar;<br>• icon micro-animations and emoji per V0.7(a);<br>• all under the reduce-motion rules. | K7 review passed with the owner |
+
+## V4. Every other area, live, in order
+
+Each row lands with: view models in `client/view` (tested as plain Rust); a screen from the kit only; engine and conformance tests for its catalog entries; accessibility, shots, bench and render-count tests; and K7's review.
+
+| Status | Step | Area | Catalog slices it uses |
+|---|---|---|---|
+| ⬜ | V4.1 | DMs and group DMs | 9.1, 9.2 |
+| ⬜ | V4.2 | Threads and the threads inbox | 9.3, 9.4 |
+| ⬜ | V4.3 | Inbox and OS notifications, notification levels and the DND schedule | 13.1–13.3 |
+| ⬜ | V4.4 | People: profiles, presence, custom status, the member list | 3.4, 4.3, 8.1, 8.4 |
+| ⬜ | V4.5 | Workspaces: create, invite, join, switch, leave, overview | 4.1–4.7 |
+| ⬜ | V4.6 | **Usable every day:** A.2's two-person check passes on v2. Delete `archive/ui-v1/` (the tag keeps it) and resume dev releases | Owner's check passed; archive deleted; v2 dev release published |
+| ⬜ | V4.7 | Channels: browse, join, private channels, settings, details, personal sections, pins, saved and scheduled | 5.1–5.5, 7.5 |
+| ⬜ | V4.8 | Search and the quick switcher; jump to a message | 12.1–12.3 |
+| ⬜ | V4.9 | Forum channels | 9.5 |
+| ⬜ | V4.10 | Settings: appearance, accessibility, keybindings, sessions and devices, security activity, export and erasure | 3.3, 3.5–3.7, 14.1, 14.2 |
+| ⬜ | V4.11 | Admin: roles, channel access, moderation, rules screening, the audit log, Discover | 10.1–10.6, 4.8 |
+| ⬜ | V4.12 | Onboarding and first run | 3.1, 3.2, 4.2 |
+| ⬜ | V4.13 | Agents (when the server's phase 19 lands) | 19.x |
+
+## V5. Offline and resilience (the C5 steps)
 
 | Status | Step | What | Done when |
 |---|---|---|---|
@@ -395,30 +431,30 @@ None of this is built now. The steps above make it possible; these make it real.
 
 | After | Flutter can reuse unchanged |
 |---|---|
-| C0 | Contracts, rich text, domain types, `MockBackend`, rules |
-| C1 | + the stores and all orchestration (what to fetch when, optimistic sends, retry, sign-in state) |
-| C2 | + the topic model Flutter's providers subscribe to |
-| C3 | + the protocol: handshake, reconnect, outbox, resend, resume; typed IDs and errors |
-| K | The design tokens: Flutter's theme can be generated from `docs/design/design-tokens.json`. The kit's widgets are GPUI and aren't reused |
-| G | Nothing: borrowed widgets are GPUI-only |
-| C4 | + the presenters: rows, dividers, sidebar sections, labels, accessibility text |
-| C5 | + offline rules: the cache's logic (behind a port), the persisted outbox, lifecycle |
+| V0 | The design tokens: Flutter's theme can be generated from `design-tokens.json` v2 |
+| V1.C0 | Contracts, rich text, domain types, `MockBackend`, rules |
+| V1.C1 | + the stores and all orchestration (what to fetch when, optimistic sends, retry, sign-in state) |
+| V1.C2 | + the topic model Flutter's providers subscribe to |
+| V1.C3 | + the protocol and the whole catalog: handshake, reconnect, outbox, resend, resume; typed IDs and errors |
+| V3–V4 | + the view models: rows, dividers, sidebar sections, labels, accessibility text |
+| V5 | + offline rules: the cache's logic (behind a port), the persisted outbox, lifecycle |
 
-Flutter still writes its widgets, a Dart binding, and one I/O host per platform.
+The kit and screens are GPUI and aren't reused. Flutter writes its widgets, a Dart binding, and one I/O host per platform.
 
 ## Decisions for the owner
 
 | Status | Decision | Recommendation |
 |---|---|---|
+| ✅ | Rebuild the desktop UI from scratch as v2, live first, starting now; the server is ready for it (2026-12-08) | n/a (decided) |
+| ✅ | One calm palette; no vivid or saturation setting (2026-12-08) | n/a (decided). The tokens stay generated in OKLCH, so a saturation setting could be added later without touching screens |
+| ✅ | GPUI follows the latest `gpui-pre` weekly release, each in its own commit through the gate (2026-12-08) | n/a (decided). V1.0 takes 0.3.16 |
+| ✅ | Use gpui-component for complex widgets, behind our kit (2026-12-08) | n/a (decided). G1 measures it and decides per widget |
 | ✅ | The web client is Flutter web, not React (2026-12-08) | n/a (decided) |
 | ✅ | Flutter builds and bundles the Rust core with **Dart build hooks** (`hook/build.dart`, code assets; Dart 3.10+, Flutter 3.38+), not Cargokit or per-platform Gradle, CMake and CocoaPods scripts (2026-12-08) | n/a (decided). The core's crates must keep building as a `cdylib` for every Flutter target; C0.5's checks grow mobile targets when F.1 starts |
-| ⏸ | When C0–C3 start: now, beside the server work, or after it. They wire no screens, so they don't conflict with server-first, but they take time from it | C0 and C1 soon: they are small and stop new client code from landing in the wrong layer |
-| ✅ | One calm palette; no vivid or saturation setting (2026-12-08) | n/a (decided). The tokens stay generated in OKLCH, so a saturation setting could be added later without touching screens |
-| ✅ | GPUI follows the latest `gpui-pre` weekly release, each in its own commit through the gate (2026-12-08) | n/a (decided). C0.1 takes 0.3.16 |
-| ✅ | Use gpui-component for complex widgets, behind our kit (2026-12-08) | n/a (decided). G1 measures it, and decides per widget whether to depend on it or copy the widget into the kit |
-| ⏸ | When K (the kit) starts | K0 and K1 with C0: an audit and a check, no visible change. Then K2–K6 beside C1–C3; they touch the kit and screen styling, not the engine, so two agents can work side by side |
-| ⏸ | C4 (one screen per area) go-ahead | After the server covers an area, area by area |
-| ⏸ | The binding on top of build hooks (owner, 2026-12-08: either is acceptable): **flutter_rust_bridge's build-hooks backend** (preferred) or **plain `extern "C"` functions bound with `@Native`** (fallback) | flutter_rust_bridge, if F.1 confirms its build-hooks backend has left beta and its web requirements (a separate `build-web` step; cross-origin isolation headers) suit our web deployment. Otherwise raw `@Native`. The core supports both the same way, so C0–C5 don't wait on this |
+| ⏸ | Scope of "from scratch" | The UI layer only: keep the server, contracts, `client-core`, the stores and rich text, and port the proven kit internals (table above) |
+| ⏸ | v1's archive | Tag `ui-v1` plus `archive/ui-v1/` outside the build, deleted at V4.6; desktop dev releases paused until then |
+| ⏸ | Figma before code (V0.5) | Yes, for the six key screens: it is cheaper to change a frame than a screen |
+| ⏸ | The binding on top of build hooks (owner, 2026-12-08: either is acceptable): **flutter_rust_bridge's build-hooks backend** (preferred) or **plain `extern "C"` functions bound with `@Native`** (fallback) | flutter_rust_bridge, if F.1 confirms its build-hooks backend has left beta and its web requirements suit our web deployment. Otherwise raw `@Native`. The core supports both the same way |
 | ⏸ | Web session storage (cookie or token) | Decide with F.4; it changes the gateway |
 
 ## Follow-ups found while building
