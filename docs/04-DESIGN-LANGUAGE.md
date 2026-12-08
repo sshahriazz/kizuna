@@ -896,11 +896,278 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 
 ## 8. Iconography
 
-- **Lucide** (ISC licence), outline style, 1.5-px stroke, bundled as SVG.
-- Sizes: 16 px (inline, sidebar, menus) and 20 px (toolbar, header actions); 24 px only in empty states.
-- Icons inherit text colour; active/selected states may switch to the filled variant (e.g. a filled pin when pinned).
-- Bundled: Lucide 1.87.0, stroke set to 1.5, embedded in the binary (`client/ui-kit/assets/icons`, `ui-kit::icon`); add icons there as screens need them. Icons are decoration: the control they sit in carries the accessible name.
-- Every icon-only button has a tooltip with its name and shortcut.
+Washi draws its icons with **Tabler Icons**, outline: round caps and joins on a 24-px grid, friendly without being cartoonish. Icons are one-colour SVGs, so they take any colour token, and they are the only things in the app that scale, rotate or move by transform (§7). A few of them move at a moment that matters (§8.6); the rest never move.
+
+### 8.1 The set
+
+| | |
+|---|---|
+| **Set** | Tabler Icons **3.56.0** (released 2026-12-07), MIT licence, © 2020–2026 Paweł Kuna. Pinned: a newer release is taken only in its own commit, after its changed glyphs are checked in the Gallery |
+| **Source** | The npm package `@tabler/icons` 3.56.0 (`icons/outline/*.svg`, `icons/filled/*.svg`), the same files as the tag `v3.56.0` of github.com/tabler/tabler-icons. D0's copies in `docs/design/identity/src/icons/tabler/` come from this version |
+| **Style** | **Outline** everywhere. **Filled** only for the "on" state of a toggle the user sets on a thing: `pin-filled` (pinned) and `bookmark-filled` (saved). Status, navigation and actions are never filled |
+| **Drawing** | Tabler's grid: 24 × 24 viewBox, a 2-unit margin (the drawing lives in the middle 20 × 20), `stroke="currentColor"`, round caps and joins. We change only the stroke width (§8.2) |
+| **Not in the set** | Things the kit draws itself, never icons: presence marks (§2), the unread dot, badges, the checkbox box and radio dot, the switch, typing dots, skeleton bars, the reaction burst ring (§7.3 row 54) and the Kizuna mark on the launch screen. Emoji are §7.3 rows 51–61 and the emoji section, not icons |
+
+**Mixing sets is not allowed.** If a screen needs a glyph that Tabler lacks, ask first; the answer is either a different Tabler glyph or a new one drawn on Tabler's grid and stroke, added to §8.4 with a note.
+
+### 8.2 Sizes and stroke
+
+GPUI draws an SVG by rasterising it once per path and size, at twice the icon's size (`SMOOTH_SVG_SCALE_FACTOR`, so exactly the device resolution on a Retina display), and caching the result in the sprite atlas. The stroke width is in viewBox units, so it scales with the icon: **on-screen stroke = file stroke × size ÷ 24**. Tabler's own stroke of 2 would draw 1.33 px at 16 px and 1.67 px at 20 px, heavier than Washi's text.
+
+The kit therefore serves each icon at one of three **stroke bands**, chosen from the size token, never by a view:
+
+| Size token | px | Stroke band | File stroke (24 grid) | On screen | Use (§4) |
+|---|---|---|---|---|---|
+| `size-icon-xs` | 12 | `icon-stroke-small` | 2 | 1.00 px | Section chevrons, the × in a chip |
+| `size-icon-sm` | 14 | `icon-stroke-small` | 2 | 1.17 px | Inline with Small text: reply quote, sent check, toned text |
+| `size-icon-md` | 16 | `icon-stroke` | **1.75** | 1.17 px | Rows, menus, buttons with a label, inputs |
+| `size-icon-control` | 18 (16 compact) | `icon-stroke` | **1.75** | 1.31 px (1.17) | Icon buttons, header actions, composer tools |
+| `size-icon-lg` | 20 | `icon-stroke` | 1.75 | 1.46 px | Rail tiles, file tiles, toolbar emphasis |
+| `size-icon-xl` | 24 | `icon-stroke-large` | 1.5 | 1.50 px | A spinner on its own |
+| `size-icon-empty` | 32 | `icon-stroke-large` | 1.5 | 2.00 px | Empty and error states |
+
+- **16 and 18 px use 1.75, not 1.5.** 1.75 is the stroke the owner approved on the Washi page. 1.5 would draw a 1.0-px line at 16 px, which looks faint beside body text on warm paper and brings back v1's thinner Lucide look.
+- **12 and 14 px use Tabler's 2**, so the smallest icons never draw under 1 px.
+- **24 and 32 px use 1.5**, so large icons don't turn heavy.
+- The line grows slowly with size (1.0 → 2.0 px), so an icon always reads as the same weight as the text beside it.
+- Filled icons have no stroke; the bands don't touch them.
+- Density changes only `size-icon-control` (18 → 16); the stroke band stays the same.
+
+### 8.3 Colour and optical alignment
+
+**Colour is always a token.** An icon is a one-colour alpha mask painted in its element's text colour, so it has exactly one colour and no duotone. A view never gives an icon a raw colour.
+
+| Where | Token |
+|---|---|
+| Beside text (rows, menus, buttons with a label) | The same token as its text: `text-secondary` in a sidebar row, `text-primary` when the row is selected or unread, `text-muted` beside muted text |
+| Icon buttons at rest (header, composer, hover toolbar) | `text-muted`; `text-primary` on hover (instant, §7.3 row 39) |
+| A toggle that is on (pinned, saved, the open pane's button) | `accent-text`, with the filled glyph where §8.1 allows it |
+| On `accent-solid` (the send button, a selected rail tile) | `text-on-accent` |
+| On `danger-solid` | `text-on-danger` |
+| Status (banners, toasts, toned text, field errors) | `success-text`, `warning-text`, `danger-text`, `info-text` (never `-solid`, §2) |
+| Empty and error states | `text-muted` |
+| Disabled | `text-disabled`, with a tooltip saying why |
+
+The accent never colours an icon for decoration, and a status colour never colours an icon that isn't about status (§2.3).
+
+**Optical alignment.**
+- **The icon box is the size token, and the drawing is 20/24 of it.** A 16-px icon therefore sits well with 14-px Body text, and an 18-px icon with a Title 3 header.
+- **Centre on the line box, not the baseline.** Beside one line of text, the icon is centred on that line's height (a 16-px icon in a 20-px Body line has 2 px above and below). Beside two lines (a two-line row), it centres on the first line.
+- **Whole pixels.** Icon sizes and control heights are even (§4), so icons centre on whole pixels and GPUI's bounds snapping never shifts them by half a pixel.
+- **Icon buttons centre their icon:** 18 in 34 leaves 8 px a side; compact 16 in 28 leaves 6.
+- **Gaps** come from §4: `space-row-icon` (10, compact 8) from icon to label in rows, `space-1` to a small label, `space-1-5` inside chips.
+- **Swapped glyphs share one box** (bell and bell-off, copy and check, pin and pin-filled, refresh and the spinner), so a swap never moves anything around it.
+- **No per-icon nudges** by default. If the Gallery shows a glyph off-centre in its button, it gets a static `with_transformation(translate)` of at most 1 px, recorded in its row of §8.4. None is needed at the time of writing.
+- **Direction.** v2 is left to right only. If right-to-left is ever added, `reply`, `send`, `chevron-left`, `chevron-right`, `logout` and `external-link` mirror; nothing else does.
+
+**Accessibility.** Icons are decoration: the control they sit in carries the accessible name, and an icon is never the only carrier of meaning (§1.9). Every icon-only button has a tooltip with its name and shortcut. An icon's motion is never announced; when a moment carries meaning (copied, searching), its words go to the live region.
+
+### 8.4 The icon list
+
+One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::PascalCase` in Rust, so `add-reaction` is `Icon::AddReaction`). **Tabler** is the 3.56.0 glyph. **v1** is the Lucide icon it replaces (all 55 of v1's are covered; "new" means v1 had none). Every name was checked against the 3.56.0 package: **Tabler has every glyph v2 needs**, so nothing has to be drawn.
+
+**86 icons in all:** 85 bundled outline glyphs plus `star`, which stays listed but unbundled, and two filled variants (`pin-filled`, `bookmark-filled`), so the kit bundles 87 SVG files. A row marked ◆ has a micro-animation (§8.5).
+
+**Shell and navigation**
+
+| Our name | Tabler | v1 | Where used |
+|---|---|---|---|
+| `hash` | `hash` | `hash` | Channels in the sidebar, header, quick switcher, search results, inbox, create-channel modal, confirmations; admin channel pickers (moderation, retention) |
+| `lock` | `lock` | `lock` | Private channels; the permission-denied state; legal holds; security; channel access |
+| `dm` | `message-circle` | `message-square` | The DM tile on the rail, the DM list, the new-DM picker; forum posts; "posted" in agent activity; integration posts |
+| `threads` | `messages` | `messages-square` | The Threads shortcut, a thread summary ("12 replies"), the thread panel, the threads inbox, the quick switcher; "created a thread" in agent activity |
+| `inbox` ◆ | `inbox` | `inbox` | The Inbox shortcut in the sidebar; inbox, audit log and agent empty states |
+| `bookmark`, `bookmark-filled` ◆ | `bookmark`, `bookmark` (filled) | `bookmark` | The Saved shortcut; saving a message (filled = saved) |
+| `compass` | `compass` | new | Discover communities: the rail tile and first run |
+| `users` | `users` | `users` | The header's members button, the member list, group DMs, join by invite; admin members, roles, invites and agents |
+| `user` | `user` | `user` | Your menu and profile; "signed in" in security activity; an agent acting as a person (connect, consent); the emoji picker's People tab |
+| `at` | `at` | `at-sign` | The inbox's Mentions filter; the composer's mention button; the username field |
+| `search` ◆ | `search` | `search` | The sidebar's search trigger, the search overlay, the quick switcher, filters in the member list, DM list and admin members |
+| `settings` | `settings` | `settings` | User settings (⌘,), workspace settings, the admin overview |
+| `sidebar` | `layout-sidebar` | new | Show or hide the sidebar (⌘⇧D), and the sidebar button in a compact window (§5.1) |
+| `server` | `server` | `monitor` (servers) | Server picker rows and its empty state |
+| `chevron` ◆ | `chevron-down` | `chevron-down`, `chevron-right` (as a disclosure) | Collapsible categories in the sidebar (turned −90° when collapsed), the workspace header menu, select and dropdown triggers, the launch screen's details, expandable audit and agent-activity rows |
+| `chevron-up` | `chevron-up` | `chevron-up` | The launch screen's "fewer details" |
+| `chevron-left` | `chevron-left` | `chevron-left` | Back (settings pages, full profile), with Esc as its shortcut |
+| `chevron-right` | `chevron-right` | `chevron-right` | Rows that open a page (settings and workspace-settings navigation). A collapsed disclosure uses `chevron` turned, not this |
+| `arrow-down` | `arrow-down` | `arrow-down` | The "N new messages" pill and jump to present |
+| `arrow-up` | `arrow-up` | `arrow-up` (unused in v1) | The pill when the first unread is above: jump to first unread |
+
+**Messages and the composer**
+
+| Our name | Tabler | v1 | Where used |
+|---|---|---|---|
+| `send` ◆ | `send` | `send-horizontal` | The composer's send button (Tabler's plane points up and right, as on the Washi page) |
+| `paperclip` | `paperclip` | `paperclip` | Attach a file; the search filter "has a file" |
+| `smile` | `mood-smile` | `smile` | The composer's emoji button, the custom status editor, the emoji picker's Smileys tab |
+| `add-reaction` | `mood-plus` | `smile-plus` | Add a reaction in the hover toolbar and at the end of the reactions bar; the inbox's Reactions filter; "reacted" in agent activity |
+| `reply` | `arrow-back-up` | `reply` | Reply in the hover toolbar, the reply quote, the composer's reply mode, the inbox's Replies filter |
+| `pencil` | `pencil` | `pencil` | Edit a message, the composer's edit mode, edit profile and status; rename events in system messages |
+| `trash` | `trash` | `trash-2` | Delete a message, the deleted tombstone, remove an integration, delete my account, delete a channel or role |
+| `dots` | `dots` | `ellipsis` | "More" in the hover toolbar and every overflow menu (§5.1: overflow actions) |
+| `pin`, `pin-filled` ◆ | `pin`, `pin` (filled) | `pin` | The header's pins button, pin or unpin a message, the pinned marker on a message (filled), the pins panel, pinned forum posts; pin events in system messages |
+| `copy` ◆ | `copy` | `copy` | Copy an invite link or code, the sign-in code, a message's text, a code block |
+| `link` | `link` | new | Copy a link to a message; the invite link; a link card's source |
+| `file` | `file-text` | `file` | Attachments in messages and the composer, the Files panel, eDiscovery export files |
+| `photo` | `photo` | `image` | Image attachments, the Files panel and search filters for images |
+| `download` | `download` | `download` | Download an attachment, export my data, eDiscovery export, "Get the update" |
+| `external-link` | `external-link` | `external-link` | Anything that opens the browser: sign in, create an account, join, integrations, a link card, a search result's link |
+| `phone` | `phone` | `phone` | The header's call button (later; "coming soon") |
+| `clock` | `clock` | `clock` | "Sending…" (pending), retention, waiting approvals, a member timeout, forum post times, the emoji picker's Recent tab |
+| `hourglass` | `hourglass` | new (v1 used `clock`) | The composer's slow-mode countdown, the status bar's "slow down", the slow-mode setting in moderation |
+| `cloud-off` | `cloud-off` | `cloud-off` | A message or draft queued while offline |
+| `wifi-off` | `wifi-off` | `wifi-off` (unused in v1) | The connection banner and the status bar's connection pill when offline |
+| `refresh` | `refresh` | `refresh-cw` (unused in v1) | Try again (a failed send, error states, the launch screen's retry), "Reconnect now", the status bar's sync state at rest |
+| `loader` ◆ | `loader-2` | new (v1's spinner was a canvas) | The spinner: buttons that are working, the status bar's sync, loading lists (§7.3 row 63) |
+| `tag` | `tag` | new | Forum tags |
+| `sort` | `arrows-sort` | new | Forum sort; sortable table columns in admin |
+| `filter` | `filter` | new | Search filters |
+
+**Status and controls**
+
+| Our name | Tabler | v1 | Where used |
+|---|---|---|---|
+| `check` ◆ | `check` | `check` | The checkbox mark, the chosen item in menus and selects, the chosen segment, the sent check on your message, save in the composer's edit mode, copied, mark as read, a confirmed sign-in |
+| `circle-check` | `circle-check` | `circle-check` | Success banners and toasts, form rules that are met, approved (agents), a connected agent, a resolved moderation item |
+| `alert-circle` | `alert-circle` | `circle-alert` | Errors: a failed send, error states, field errors, a stopped agent, the kill switch |
+| `alert-triangle` | `alert-triangle` | `triangle-alert` | Warnings: warning banners, a failed sign-in in security activity |
+| `info-circle` | `info-circle` | `info` | The header's channel details button (⌘.), info callouts, system messages |
+| `help-circle` | `help-circle` | `circle-question-mark` | Keyboard shortcuts and help |
+| `x` | `x` | `x` | Close dialogs, panes and toasts; remove a chip; cancel an upload; dismiss; denied (agents) |
+| `minus` | `minus` | `minus` | The mixed checkbox, a form rule not met yet, a paused agent |
+| `plus` | `plus` | `plus` | Add or join a workspace (rail), create a channel or category, new message, connect an agent |
+
+**Notifications**
+
+| Our name | Tabler | v1 | Where used |
+|---|---|---|---|
+| `bell` ◆ | `bell` | `bell` | A channel's notification level (the header button and the sidebar row menu), notification settings |
+| `bell-off` | `bell-off` | `bell-off` | Muted channels in the sidebar; the mute toggle when muted |
+| `moon` | `moon` | `moon` (unused in v1) | Do not disturb (presence picker, DND schedule); the Dark theme option |
+| `calendar` | `calendar` | new | The DND schedule; consent and invite expiry |
+
+**Settings, admin and agents**
+
+| Our name | Tabler | v1 | Where used |
+|---|---|---|---|
+| `sun` | `sun` | `sun` (unused in v1) | The Light theme option |
+| `device-desktop` | `device-desktop` | `monitor` | Desktop sessions, "new device" in security activity, the "Follow the system" theme option |
+| `device-mobile` | `device-mobile` | new | Phone sessions (the later Flutter client) |
+| `world` | `world` | new | Web sessions; public communities (Discover, community settings) |
+| `keyboard` | `keyboard` | `keyboard` | Keybindings settings |
+| `text-size` | `text-size` | new | Font size in Appearance |
+| `accessible` | `accessible` | new | Accessibility settings |
+| `eye` | `eye` | `eye` | The read-only composer ("You can read #x but not post"), "who can see" in channel access, "read" in agent activity |
+| `eye-off` | `eye-off` | `eye-off` (unused in v1) | Hidden channels in channel access; a community hidden from Discover |
+| `logout` | `logout` | `log-out` | Sign out; revoke a session; "session revoked" in security activity |
+| `shield` | `shield` | new | Roles and permissions, moderation, privacy, security activity |
+| `ban` | `ban` | new | Bans; ban a member |
+| `user-x` | `user-x` | new | Kick a member; remove from a channel |
+| `user-plus` | `user-plus` | new | Invite people (workspace menu, invite modal); join events in system messages |
+| `mail` | `mail` | new | Invites by email; email verification |
+| `history` | `history` | new | Audit log |
+| `plug` | `plug` | new | Integrations |
+| `robot` | `robot` | new | Agents: the admin list, connect, activity, and the agent mark beside an agent's name |
+| `power` | `power` | new | The kill switch |
+| `activity` | `activity` | new | The agent activity feed; round-trip time in the status bar |
+| `star` | `star` | `star` (unused in v1) | No v2 screen uses it. Listed so v1's set is fully accounted for; **not bundled** until a screen needs it |
+
+**Emoji picker category tabs** (the tab order and grouping belong to the emoji section; Recent, Smileys and People reuse `clock`, `smile` and `user`)
+
+| Our name | Tabler | v1 | Where used |
+|---|---|---|---|
+| `paw` | `paw` | new | Animals and nature |
+| `food` | `tools-kitchen-2` | new | Food and drink |
+| `ball` | `ball-football` | new | Activities |
+| `car` | `car` | new | Travel and places |
+| `bulb` | `bulb` | new | Objects |
+| `heart` | `heart` | new | Symbols |
+| `flag` | `flag` | new | Flags |
+
+**Inventory check.** Every item of `docs/design/screen-inventory.md` is covered: each screen's icons are in the rows above, and screens with no icon of their own (day dividers, author grouping, code blocks, the presence picker's marks, badges) are drawn by the kit (§8.1). A new screen adds its glyphs here first.
+
+### 8.5 How icons ship
+
+- **Files.** `client/ui-kit/assets/icons/<our-name>.svg`, one per bundled icon (87 files), copied from `@tabler/icons` 3.56.0 with two changes only: the invisible bounding path (`<path stroke="none" d="M0 0h24v24H0z" fill="none"/>`) and the `class` attribute are removed. The stroke stays at Tabler's 2 in the file, so a diff against upstream stays clean. The folder keeps a `README.md` (our name → Tabler name, the version, how to add one) and Tabler's `LICENSE`.
+- **Embedded** in the binary with `include_bytes!`, served through the app's `AssetSource`. Views draw `svg().path(path)` with a `&'static str` path from the `icons!` macro, such as `icons/175/bell.svg`. They never use `svg().data(bytes)`: in gpui-pre 0.3.16 `Svg::data` hashes and copies the bytes and formats a path on every render (`elements/svg.rs:56-66`).
+- **Stroke bands.** The asset source serves `icons/<band>/<name>.svg` by rewriting the root's `stroke-width="2"` to the band's value (§8.2) when GPUI first loads that path. GPUI then caches the raster per path and size, so the rewrite runs once per icon, band and size.
+- **The `Icon` enum** (K1 or K2, per the port audit) has one variant per file, `ALL`, `name()` and `path(size)`, which picks the band from the size token. `icon(Icon, token)` takes a size token, not a number.
+- **Tests** (plain Rust, no window):
+  1. Every file has `viewBox="0 0 24 24"`, a root `stroke="currentColor" stroke-width="2"`, and no `stroke-width` on a child element, so the band rewrite reaches every line. Filled files have `fill="currentColor"` and no stroke.
+  2. Every file is an `Icon`, and every `Icon` has a file.
+  3. The README's list matches `Icon::ALL`.
+- **Licence.** Tabler's MIT text ships in the app's notices (About → Open-source licences) as a bundled asset in `xtask/src/licences.rs`'s `BUNDLED` list, replacing the Lucide entry: name "Tabler Icons (icons)", version 3.56.0, MIT, `https://github.com/tabler/tabler-icons`, `client/ui-kit/assets/icons/LICENSE`. `cargo xtask licences` regenerates `apps/kizuna-desktop/licenses.json`, and `just licences` checks it.
+- **Adding an icon:** check that Tabler 3.56.0 has it, add a row to §8.4, copy the file with the two changes, add a line to `icons!` (kept sorted), and run the tests.
+
+### 8.6 Micro-animations
+
+Nine icons move, each at one moment that explains something: your message left, something landed in your inbox, a setting took, a thing opened, work is under way. Every movement is a transform of the icon's SVG (scale, rotate, translate, alpha), never of a box. Durations and curves are §7.2's tokens; the few distances and angles that are only for icons are below, as theme tokens beside §7's (task K1).
+
+**How they run in GPUI 0.3.16** (§7.5):
+- **One-shots** can't use an SVG timed transformation, which only repeats and is phase-locked to the app clock. They run in a small leaf view, the kit's **`IconMoment`** (K10): `with_animation` (or `with_animations` for two phases) sets the SVG's `with_transformation` each frame. Each play uses a new element ID (a play counter), so it starts from zero and plays once.
+- **The cost of a one-shot is Leaf**: the moment's view and its thin parents re-render each frame (≤ 1 ms, §7.4), about 5–36 frames at 60 Hz. A moment inside a message row that is already animating rides on that row's re-render (Row).
+- **Loops** (only while waiting) are SVG timed transformations: GPU, with no re-render.
+- **Pivot.** GPUI rotates and scales about the icon's centre. A pivot elsewhere (the bell's top) is the rotation plus the translation (p − c) − R(θ)(p − c), where c is the centre and p the pivot; `IconMoment` computes it each frame.
+- **Scale never goes above 1.** The raster is made at twice the icon's size, which is the device resolution on Retina, so a scale-up would blur. Moments grow from below 1 to 1.
+- **Clipping.** Movement stays within the icon's button or row (at most 4 px), so no parent clips it.
+
+**Icon motion values** (tokens; tests zero the durations as §7.4 says):
+
+| Token | Value | Used by |
+|---|---|---|
+| `icon-nudge` | 4 px | Send: travel along the plane's heading |
+| `icon-dip` | 2 px | Inbox: the drop |
+| `icon-swing` | 14° | Bell: the first swing's amplitude |
+| `duration-swing` | 600 ms | Bell: the whole swing |
+| `icon-turn` | −90° | Chevron: its collapsed angle |
+| `icon-grow-from` | 0.6 | Check: its starting scale (as §7.3 row 43) |
+| `icon-press-from` | 0.8 | Pin and bookmark: their starting scale |
+| `icon-press-turn` | −15° | Pin: its starting angle |
+| `icon-sway` | ±10° | Search: the sway while searching |
+| `delay-copied` | 1500 ms | Copy: how long the check stays |
+| `icon-quiet` | 10 s | Inbox: at most one dip per this period |
+
+**The catalogue** (§7.3 row 68 points here):
+
+| Icon | Trigger | What moves | Duration and easing | GPUI method | Cost | Reduce motion |
+|---|---|---|---|---|---|---|
+| `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along the plane's heading (+2.8, −2.8 px), alpha 1 → 0.85, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` (340 ms) | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf, ~20 frames | Still: the message appearing (§7.3 row 25) is the feedback |
+| `inbox` | A new mention of you, or a reply to you, reaches the Inbox while the window is focused and the shortcut is visible. Not for muted channels unless you were mentioned, not while do not disturb holds alerts, and at most once per `icon-quiet` | Translate down `icon-dip`, then back: something landed in the tray | Down `duration-micro`, `ease-enter`; back `duration-small`, `ease-move` (220 ms) | `with_animations` → `with_transformation`, `IconMoment` | Leaf, ~13 frames | Still: the count changing (§7.3 row 49) is the signal |
+| `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 12, 3 on the 24 grid): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks about +11°, −7°, +3.5°, −1°) | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf, ~36 frames | Still: the glyph swaps at once |
+| `check` (confirm) | The server acknowledges your message (the sent check appears, §7.3 row 27); a checkbox or radio is ticked (§7.3 row 43); "Saved" after a setting is stored | Scale `icon-grow-from` → 1 and alpha 0 → 1. Going away (unticking) fades out with no scale | `duration-micro`, `ease-enter` | `with_animation` → `with_transformation`; in a message row it rides on row 27's animation, with no view of its own | Leaf (controls), Row (the sent check) | Appears at once |
+| `copy` → `check` | A copy succeeds (the clipboard write returned) | `copy` swaps to `check` in `success-text`, which grows in as the confirm check does. After `delay-copied` it swaps back to `copy` at once. "Copied" goes to the live region and the tooltip | Grow `duration-micro`, `ease-enter`; the hold is a timer | `with_animation` → `with_transformation`, `IconMoment`; timer for the swap back | Leaf, ~5 frames | Swaps at once, holds, swaps back |
+| `chevron` | You collapse or expand a disclosure (a sidebar category, the launch details, an expandable row) | Rotate 0 ↔ `icon-turn` about its centre. At rest the angle is a static `with_transformation`, which costs nothing. A second toggle mid-turn jumps to the end and turns back from there (§7.1) | `duration-small`, `ease-move` | `with_animation` → `with_transformation`, `IconMoment`; static `with_transformation` at rest | Leaf, ~9 frames | At the new angle at once (GPUI draws the end pose) |
+| `pin` / `bookmark` | You pin or save a message; the marker appears on the row and the toggle turns on. Unpinning or unsaving swaps back at once | The filled glyph replaces the outline and scales `icon-press-from` → 1, pressed in like a pin into paper; the pin also turns from `icon-press-turn` to 0 | `duration-small`, `ease-enter` | `with_animation` → `with_transformation`; the row re-renders for the marker anyway | Row (the marker), Leaf (a toggle button) | Filled at once |
+| `search` | A search or member search has been waiting on the server for longer than `delay-pending`. It stops when results arrive. It takes the spinner's place in the search field and is the only spinner there | Rotate ±`icon-sway` about its centre, back and forth, while waiting (a loop only while in progress, §7.1) | `duration-loop` per sway there and back, `alternate()`, `Easing::EaseInOut` (`ease-settle`) | SVG timed (`TimedTransformation` from −10° to +10°, `alternate()`, `with_max_fps(30)`) | GPU | Still magnifier; "Searching…" in the field's live region |
+| `loader` | Waiting is real: a button's action, the status bar's sync, or a list loading, each only after `delay-pending`. `refresh` never turns: when a retry is pending it swaps to `loader` in the same box, because a timed rotation starts at the app clock's phase, and a visible glyph would jump to a random angle | Turns clockwise (§7.3 row 63) | `duration-spin`, `ease-linear` (`Easing::Linear`) | SVG timed (`TimedTransformation::rotation`, `with_max_fps(60)`) | GPU | Still, with its text label |
+
+**Not icon moments.**
+- The reaction you add is §7.3 rows 51–54 (the emoji's pop and the burst), not an icon.
+- `add-reaction` doesn't move. The Washi page's lift on hover is dropped, because hover is instant (§7.1).
+- Hover, press and focus on any icon change only its colour, at once.
+
+### 8.7 Rules
+
+**An icon animates only when:**
+- the moment is in §8.6;
+- the user caused it (send, copy, toggle, unmute, pin), or it is news for you (the inbox), or the app is waiting for something real (search, loader);
+- the icon is visible, in a focused window. Off screen, in a hidden pane or a minimised window, nothing plays and nothing catches up later (§7.4).
+
+**An icon never animates:**
+- on hover, press, focus, selection, or channel and workspace switches (§7.1);
+- on first appearance, when a virtualised row scrolls back, or when a screen is restored. The caller owns whether a moment has played (§7.1, K4);
+- for attention. No icon loops, pulses, blinks or swings to draw the eye, not for unread, mentions, errors or calls. The only loops are `search` and `loader`, and only while waiting;
+- for other people's actions, except the inbox dip, which is about you;
+- as a celebration. The only celebration is the reaction burst (§7.4). A new icon moment needs the owner's approval and a row in §8.6.
+
+**Cost limits** (§7.4):
+- **One-shots are Leaf:** an `IconMoment` re-renders only itself and its thin parents, ≤ 1 ms per frame, never longer than `duration-swing`.
+  - At most 8 Leaf animations run at once, counting §7.3's. A moment that would be the ninth draws its end pose.
+  - Moments in message rows count against the Row limit (4) instead.
+- **Loops are GPU only:** SVG timed transformations with `with_max_fps` (30 for the sway, 60 for the spin). A loop in a region view, or a hand-written frame loop for an icon, is a bug, and K4's render-count test catches it.
+- **A moment never re-renders a region.** An icon that moves inside the sidebar, header or composer is its own `IconMoment` view, so the region stays cached.
+- **One moment per icon at a time.** A trigger while a moment is playing is ignored. The chevron is the exception: it carries state, so it jumps to its end and turns from there.
+- **Reduce motion:** GPUI draws a one-shot's end pose and a loop's `from` pose, so nothing moves without any extra code. The only kit work is the copy check's timer, which runs either way. No icon gets the reduced fade.
 
 ## 9. Component anatomy (key pieces)
 
