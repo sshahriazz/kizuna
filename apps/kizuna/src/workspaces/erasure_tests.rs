@@ -21,6 +21,7 @@ use super::super::indexing::Indexer;
 use super::super::tests::relay_all;
 use super::super::{Error, Workspaces};
 use crate::events::{Delivered, Handler as _};
+use crate::mail::{FakeMailer, Links, Mail};
 use crate::search::memory::Memory;
 
 /// Feeds the indexer every messaging event in the outbox not fed yet.
@@ -125,9 +126,18 @@ async fn deleting_my_account_waits_out_its_grace_then_erases_me_for_good() {
     };
     relay_all(&t.access).await;
     let index = Arc::new(Memory::default());
-    let w = t.w.clone().with_search(Some(index.clone()));
+    let mailer = Arc::new(FakeMailer::default());
+    let mail = Mail {
+        mailer: mailer.clone(),
+        links: Links::new("https://kizuna.example.org", &[1; 32]),
+    };
+    let w =
+        t.w.clone()
+            .with_search(Some(index.clone()))
+            .with_mail(Some(mail));
     let indexer = Indexer::new(w.clone(), index.clone());
     let idp = Arc::new(FakeDirectory::default());
+    idp.set_email("bo", "bo@example.org");
     w.identity.recheck_with(idp.clone());
     let mut fed = HashSet::new();
 
@@ -235,7 +245,16 @@ async fn deleting_my_account_waits_out_its_grace_then_erases_me_for_good() {
     assert_eq!((erased.workspaces_left, erased.workspaces_kept), (1, 0));
     assert_eq!(erased.idp_account, "deleted");
     assert_eq!(idp.deleted(), ["bo"]);
+    // Told, at the address asked for before the account went; no link.
+    assert_eq!(erased.notice, "sent");
+    let sent = mailer.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, "bo@example.org");
+    assert_eq!(sent[0].subject, "Your Kizuna account was deleted");
+    assert!(sent[0].text.contains("nobody can read them"));
+    assert_eq!(sent[0].unsubscribe, None);
     assert!(w.run_erasure(id, false).await.unwrap().is_none());
+    assert_eq!(mailer.sent().len(), 1, "told once");
     let done = w.compliance.request(id).await.unwrap().unwrap();
     assert_eq!(done.status, kizuna_module_compliance::Status::Completed);
 
@@ -401,6 +420,10 @@ async fn an_owner_is_erased_and_their_workspace_kept() {
     let erased = t.w.run_erasure(id, false).await.unwrap().unwrap();
     assert_eq!((erased.workspaces_left, erased.workspaces_kept), (0, 1));
     assert_eq!(erased.idp_account, "not_allowed");
+    assert_eq!(
+        erased.notice, "no_mail",
+        "no relay: no notice, erased all the same"
+    );
     assert!(idp.deleted().is_empty());
     let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM directory.workspaces WHERE id = $1")
         .bind(Uuid::from_slice(&t.workspace).unwrap())

@@ -25,6 +25,11 @@
 //! 5. **Evidence:** the request is completed with the SHA-256 of what was
 //!    done, which also goes to the audit log (kept with its retention).
 //!
+//! **The notice:** their address is asked for before step 1 (held in
+//! memory for this attempt only) and the "your account was deleted" email
+//! goes before step 5 ([`super::erasure_notice`]); what became of it is in
+//! the evidence.
+//!
 //! What stays: their messages' rows (unreadable, "Deleted user"), their
 //! reactions and pins, the audit log, and the workspaces they own.
 
@@ -52,6 +57,9 @@ pub struct Erased {
     /// At the identity server: `deleted`, `not_allowed`, `unreachable`
     /// or `none` (no account there, or none set up).
     pub idp_account: &'static str,
+    /// The email telling them: `sent`, `no_mail`, `no_address`,
+    /// `unreachable` or `failed` ([`super::erasure_notice`]).
+    pub notice: &'static str,
 }
 
 fn now_ms() -> i64 {
@@ -77,6 +85,8 @@ impl Workspaces {
         else {
             return Ok(None);
         };
+        // Before their account (and with it their address) is deleted.
+        let notice_to = self.erasure_notice_to(principal).await;
         let idp_account = self.erase_at_idp(principal, last).await?;
         let (workspaces_left, workspaces_kept) = self.leave_all(principal).await?;
         let files_deleted = self.erase_rows(id, principal).await?;
@@ -96,6 +106,7 @@ impl Workspaces {
             // `kizuna migrate` copies it out at the next deploy.
             tracing::error!(error = %e, "an erasure's ledger entry wasn't copied out");
         }
+        let notice = self.send_erasure_notice(notice_to).await;
         let erased = Erased {
             principal,
             keys_destroyed: entry.key_ids.len(),
@@ -103,6 +114,7 @@ impl Workspaces {
             workspaces_left,
             workspaces_kept,
             idp_account,
+            notice,
         };
         self.complete_erasure(id, &erased).await?;
         Ok(Some(erased))
@@ -232,6 +244,7 @@ impl Workspaces {
             "workspaces_left": erased.workspaces_left,
             "workspaces_kept": erased.workspaces_kept,
             "idp_account": erased.idp_account,
+            "notice": erased.notice,
         })
         .to_string();
         let evidence = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, details.as_bytes());

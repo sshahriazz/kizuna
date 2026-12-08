@@ -68,6 +68,7 @@ mod drafts;
 mod edits;
 mod erasure;
 pub mod erasure_ledger;
+mod erasure_notice;
 mod erasure_run;
 mod files;
 mod followed;
