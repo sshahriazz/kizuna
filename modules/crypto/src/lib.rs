@@ -16,8 +16,10 @@
 //!   with the first row it protects, so both commit or neither does.
 //!   [`Keys::load`] gets many by id with one query and one batch unwrap.
 //! - **Erasure** (14.2): [`Keys::destroy_person_in`] destroys a person's
-//!   keys in the erasure's transaction, keeping each row as a tombstone;
-//!   [`Keys::forget`] drops them from the cache.
+//!   keys in the erasure's transaction, keeping each row as a tombstone,
+//!   and marks them erased so no new key is made for them (a key being
+//!   stored meanwhile is destroyed with the rest; one stored after is
+//!   refused); [`Keys::forget`] drops them from the cache.
 //! - Unwrapped keys stay in a bounded cache, wiped from memory when they
 //!   leave it, and keep working while OpenBao is unreachable. A key that
 //!   isn't cached can't be had then: [`Error::Kek`], never a fallback to
@@ -72,6 +74,9 @@ pub enum Error {
     /// docs/03 §5.9); nothing more can be sealed with it until a new one
     /// replaces it.
     Destroyed(Uuid),
+    /// This person was erased (their keys destroyed, docs/03 §5.9): no new
+    /// key is ever made for them.
+    Erased(Uuid),
     /// Postgres failed, or the transaction isn't READ COMMITTED; details
     /// for the log.
     Database(String),
@@ -83,6 +88,7 @@ impl std::fmt::Display for Error {
             Self::Kek(e) => write!(f, "key encryption key: {e}"),
             Self::Integrity => f.write_str("the ciphertext doesn't open"),
             Self::Destroyed(id) => write!(f, "data key {id} is active but destroyed"),
+            Self::Erased(principal) => write!(f, "principal {principal} was erased"),
             Self::Database(e) => write!(f, "database: {e}"),
         }
     }
@@ -143,6 +149,14 @@ impl Owner {
             Self::Author { .. } => 1,
             Self::Personal(_) => 2,
             Self::Workspace(_) => 3,
+        }
+    }
+
+    /// The person whose key this is, if any (never [`Owner::Workspace`]).
+    const fn principal(self) -> Option<Uuid> {
+        match self {
+            Self::Author { principal, .. } | Self::Personal(principal) => Some(principal),
+            Self::Workspace(_) => None,
         }
     }
 
@@ -336,7 +350,8 @@ impl Keys {
     ///
     /// # Errors
     /// [`Error::Kek`] when the key isn't cached and OpenBao can't be
-    /// reached; [`Error::Destroyed`]; [`Error::Database`].
+    /// reached; [`Error::Destroyed`]; [`Error::Erased`] (a new key for an
+    /// erased person); [`Error::Database`].
     pub async fn prepare(&self, owner: Owner) -> Result<Prepared, Error> {
         if let Some(id) = self.active.get(&owner)
             && let Some(dek) = self.deks.get(&id)
@@ -347,6 +362,13 @@ impl Keys {
         metrics::cache(false);
         if let Some(key) = self.read_committed(owner).await? {
             return Ok(Prepared::Ready(key));
+        }
+        // No key yet: never a new one for an erased person (checked again,
+        // under the lock, when it is stored).
+        if let Some(principal) = owner.principal()
+            && destroy::erased(&self.pool, principal).await?
+        {
+            return Err(Error::Erased(principal));
         }
         let raw = new_key()?;
         let dek = Arc::new(Dek::new(&raw[..]).ok_or(Error::Integrity)?);
@@ -379,9 +401,15 @@ impl Keys {
     /// unwrapped here, the one time the KEK may be asked inside a
     /// transaction (two nodes making the same owner's first key at once).
     ///
+    /// A person's new key is stored only under their erasure lock, shared
+    /// (held until the caller's transaction ends), and never once they are
+    /// erased: an erasure waits for keys being stored and destroys them
+    /// too, and a key stored after it is refused ([`Error::Erased`]).
+    ///
     /// # Errors
     /// [`Error::Database`] (the isolation level included);
-    /// [`Error::Destroyed`]; [`Error::Kek`] in the race above.
+    /// [`Error::Destroyed`]; [`Error::Erased`]; [`Error::Kek`] in the race
+    /// above.
     pub async fn settle(
         &self,
         conn: &mut PgConnection,
@@ -396,6 +424,12 @@ impl Keys {
             } => (owner, key, wrapped),
         };
         read_committed_only(&mut *conn).await?;
+        if let Some(principal) = owner.principal() {
+            destroy::lock_shared(&mut *conn, principal).await?;
+            if destroy::erased(&mut *conn, principal).await? {
+                return Err(Error::Erased(principal));
+            }
+        }
         let (workspace, principal) = owner.ids();
         let inserted = sqlx::query_scalar!(
             "INSERT INTO crypto.data_keys

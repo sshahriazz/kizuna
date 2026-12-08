@@ -9,85 +9,13 @@ use std::time::Duration;
 
 use kizuna_module_crypto::testing::FakeKek;
 use kizuna_module_crypto::{
-    Error, Kek, KeyCacheConfig, Keys, Owner, Transit, TransitConfig, migrate, pending_migrations,
+    Error, Kek, Owner, Transit, TransitConfig, migrate, pending_migrations,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{ConnectOptions as _, Executor as _, PgPool};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-const ENV: &str = "KIZUNA_TEST_DATABASE_URL";
-
-struct TestDb {
-    admin: PgConnectOptions,
-    name: String,
-    pool: PgPool,
-}
-
-impl TestDb {
-    async fn new() -> Option<Self> {
-        let Ok(url) = std::env::var(ENV) else {
-            eprintln!("{ENV} not set: skipping");
-            return None;
-        };
-        let admin: PgConnectOptions = url.parse().expect("KIZUNA_TEST_DATABASE_URL");
-        let name = format!("kizuna_test_{}", Uuid::now_v7().simple());
-        let mut conn = admin.connect().await.expect("connect to the test server");
-        conn.execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
-            .await
-            .expect("create the test database");
-        let pool = PgPoolOptions::new()
-            .max_connections(8)
-            .connect_with(admin.clone().database(&name))
-            .await
-            .expect("connect to the test database");
-        migrate(&pool).await.expect("migrations");
-        Some(Self { admin, name, pool })
-    }
-
-    async fn drop(self) {
-        self.pool.close().await;
-        let mut conn = self.admin.connect().await.expect("connect");
-        conn.execute(sqlx::AssertSqlSafe(format!(
-            "DROP DATABASE {} WITH (FORCE)",
-            self.name
-        )))
-        .await
-        .expect("drop the test database");
-    }
-
-    fn keys(&self, kek: &Arc<FakeKek>) -> Keys {
-        Keys::new(
-            self.pool.clone(),
-            Arc::clone(kek) as Arc<dyn Kek>,
-            KeyCacheConfig::default(),
-        )
-    }
-
-    /// `owner`'s active key, prepared and then settled in a transaction
-    /// of its own.
-    async fn active(
-        &self,
-        keys: &Keys,
-        owner: Owner,
-    ) -> Result<kizuna_module_crypto::DataKey, Error> {
-        let prepared = keys.prepare(owner).await?;
-        let mut tx = self.pool.begin().await.unwrap();
-        let key = keys.settle(&mut tx, prepared).await?;
-        tx.commit().await.unwrap();
-        Ok(key)
-    }
-
-    async fn rows(&self) -> Vec<(i16, Option<Uuid>, Option<Uuid>, bool, String, i32)> {
-        sqlx::query_as(
-            "SELECT scope, workspace_id, principal_id, active, kek_name, kek_version
-             FROM crypto.data_keys ORDER BY id",
-        )
-        .fetch_all(&self.pool)
-        .await
-        .unwrap()
-    }
-}
+mod common;
+use common::TestDb;
 
 #[tokio::test]
 async fn migrations_apply_once_and_report_pending() {

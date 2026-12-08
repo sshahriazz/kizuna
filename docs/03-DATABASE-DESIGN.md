@@ -1242,12 +1242,19 @@ CREATE UNIQUE INDEX data_keys_one_active ON crypto.data_keys
   (scope, COALESCE(workspace_id, uuid_nil()), COALESCE(principal_id, uuid_nil())) WHERE active;
 CREATE INDEX data_keys_by_principal ON crypto.data_keys (principal_id) WHERE destroyed_at IS NULL;  -- erasure
 CREATE INDEX data_keys_by_workspace ON crypto.data_keys (workspace_id) WHERE destroyed_at IS NULL;  -- workspace deletion
+
+-- Erased people: never a new key for them (follow-up to 14.2, migration 0002_erased_principals.sql).
+-- The app may SELECT and INSERT only.
+CREATE TABLE crypto.erased_principals (
+  principal_id  uuid PRIMARY KEY,
+  erased_at     timestamptz NOT NULL DEFAULT now()
+);
 ```
 
 - **Creation:** the DEK is generated and wrapped (one Transit `encrypt`) before the transaction that first needs it, then inserted in that transaction `ON CONFLICT DO NOTHING RETURNING id` on `data_keys_one_active`. Losing that race means re-reading the winner's row in a new statement (READ COMMITTED) and using it. The owner's *active* key is cached only after it has been read back committed, so a key from a rolled-back transaction is never reused. An active row whose `wrapped_dek` is NULL (destroyed) is an error, never "no key": erasure must also clear `active`.
 - **Reads:** a history page loads the keys it needs in one query, `SELECT id, wrapped_dek, kek_name FROM crypto.data_keys WHERE id = ANY($key_ids) AND destroyed_at IS NULL`, and unwraps the misses with **one Transit batch decrypt** (`batch_input`). A cold page with 50 authors is one Postgres query and one OpenBao round trip, not 50. Unwrapped DEKs stay in the KeyCache (Architecture §11.2), zeroized on eviction, and stay usable while OpenBao is unreachable (ADR 034).
 - **KEK rotation:** Transit gets a new key version; a `rewrap_keys` job rewraps rows in batches (Transit batch `rewrap`) and updates `kek_version`. DEKs and ciphertext do not change.
-- **Erasure:** sets `wrapped_dek = NULL, destroyed_at = now()` for the subject's keys, evicts them from every KeyCache, appends to the erasure ledger, then runs `VACUUM crypto.data_keys` so the old tuple leaves the heap promptly (it remains in WAL and backups until they expire, §11.4). The row stays as a tombstone, so "erased" can be told apart from "missing key" (§10.3). Built in slice 14.2 (`Keys::destroy_person_in`, `Keys::forget`): scopes 1 and 2 of the person, `active` cleared too, in the erasure's transaction with its ledger entry; the node's own cache is evicted (one node: other nodes' caches wait for clustering). The app role can't `VACUUM` a table it doesn't own: the vacuum runs with the ledger replay at `kizuna migrate` (as the schema owner) and otherwise autovacuum takes the tuple.
+- **Erasure:** sets `wrapped_dek = NULL, destroyed_at = now()` for the subject's keys, evicts them from every KeyCache, appends to the erasure ledger, then runs `VACUUM crypto.data_keys` so the old tuple leaves the heap promptly (it remains in WAL and backups until they expire, §11.4). The row stays as a tombstone, so "erased" can be told apart from "missing key" (§10.3). Built in slice 14.2 (`Keys::destroy_person_in`, `Keys::forget`): scopes 1 and 2 of the person, `active` cleared too, in the erasure's transaction with its ledger entry; the node's own cache is evicted (one node: other nodes' caches wait for clustering). The app role can't `VACUUM` a table it doesn't own: the vacuum runs with the ledger replay at `kizuna migrate` (as the schema owner) and otherwise autovacuum takes the tuple. **No key after it** (2026-12-08): the erasure takes the person's transaction-level advisory lock (`hashtextextended('crypto.principal:' || id, 0)`) exclusively and inserts them into `crypto.erased_principals`; storing a person's new key takes the same lock shared, then looks there and refuses (`Error::Erased`). A key stored as the erasure starts commits before its `UPDATE` (a new statement under READ COMMITTED sees it and destroys it); one stored after is refused, and `Keys::prepare` refuses a new key for an erased person up front.
 - **Grants:** only `kizuna_app` can read `crypto.data_keys`; no reader role can.
 
 ### 5.10 Audit

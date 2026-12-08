@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crypto.erased_principals (principal_id) VALUES ($1)\n             ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a99e2d780898c7c69b7a11e95742450b64335f61fd2620d073ff3fc217ae622b"
+}

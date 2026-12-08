@@ -7,8 +7,18 @@
 //! The `_in` steps run in the caller's transaction (the erasure's, with
 //! its ledger entry); [`Keys::forget`] then drops the keys from this
 //! node's cache once that commits.
+//!
+//! **No key after the erasure.** A command already past
+//! [`Keys::prepare`] when an erasure commits would otherwise store a new
+//! key for the person after theirs were destroyed. So the erasure takes
+//! the person's transaction-level advisory lock exclusively and marks
+//! them in `crypto.erased_principals`; [`Keys::settle`] takes the same
+//! lock shared before storing a person's new key and then looks for the
+//! mark. A key stored first commits before the erasure's `UPDATE` runs
+//! (a new statement under READ COMMITTED sees it, and destroys it); one
+//! stored after sees the mark and is refused.
 
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 use crate::{Error, Keys, Owner};
@@ -24,6 +34,20 @@ impl Keys {
         conn: &mut PgConnection,
         principal: Uuid,
     ) -> Result<Vec<Uuid>, Error> {
+        // Waits for transactions storing a new key of theirs to end.
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('crypto.principal:' || $1::uuid::text, 0))",
+            principal
+        )
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO crypto.erased_principals (principal_id) VALUES ($1)
+             ON CONFLICT DO NOTHING",
+            principal
+        )
+        .execute(&mut *conn)
+        .await?;
         Ok(sqlx::query_scalar!(
             "UPDATE crypto.data_keys
              SET wrapped_dek = NULL, destroyed_at = now(), active = false
@@ -78,4 +102,26 @@ impl Keys {
             self.active.invalidate(&owner);
         }
     }
+}
+
+/// In the caller's transaction: `principal`'s erasure lock, shared (until
+/// the transaction ends).
+pub(crate) async fn lock_shared(conn: &mut PgConnection, principal: Uuid) -> Result<(), Error> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended('crypto.principal:' || $1::uuid::text, 0))",
+        principal
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Whether `principal` was erased (committed, as `db` sees it).
+pub(crate) async fn erased<'c>(db: impl PgExecutor<'c>, principal: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM crypto.erased_principals WHERE principal_id = $1) AS "erased!""#,
+        principal
+    )
+    .fetch_one(db)
+    .await?)
 }
