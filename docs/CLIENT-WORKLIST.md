@@ -159,7 +159,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| 🚧 | D0 | Identity directions: three candidate identities (personality, accent and palette, typeface, density, depth, motion character, icon style), each a local HTML page with a sample chat screen in light and dark, contrast-checked | M (no build) | — | `docs/design/identity/` | Three pages; owner picks one (Q1) | V0.4 | 34 |
+| ✅ | D0 | Identity directions: three candidate identities (personality, accent and palette, typeface, density, depth, motion character, icon style), each a local HTML page with a sample chat screen in light and dark, contrast-checked | M (no build) | — | `docs/design/identity/` | Three pages; owner picks one (Q1) | V0.4 | 34 |
 | ⬜ | D1 | Colour v2: OKLCH scales with a role per step, semantic tokens, status triplets, per-person hues (your own reserved), light, dark and high contrast; one palette, no saturation setting | M (no build) | Q1 | `docs/design/palette.*`, docs/04 §2 | Contrast checks green | V0.4 | 31 |
 | ⬜ | D2 | Typography v2: typeface (licence checked, static files: GPUI uses no variable axes), ramp, numerals, per-OS fallback | S (no build) | Q1 | docs/04 §3, font files list | Ramp table; fonts' licences listed | V0.4 | 30 |
 | ⬜ | D3 | Space, size, shape, density and depth: the grid, radii, elevation and light, pane and dialog widths, label columns | S (no build) | Q1 | docs/04 §4–§6 | Size tokens listed | V0.4 | 30 |
