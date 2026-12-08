@@ -1,22 +1,18 @@
 name: CI
 
-# Every push and pull request: the whole workspace on Linux, and the GPUI
-# crates on macOS (Metal, objc2, and the real-window accessibility snapshots).
-# Windows and the release binaries: the Release workflow. Licences and
+# Every push and pull request: the whole workspace on Linux. v1's desktop UI
+# (and its macOS job: Metal, objc2, the real-window accessibility snapshots)
+# is archived in archive/ui-v1/ and not built (task P5); v2's app brings a
+# macOS job back. Windows and the release binaries: the Release workflow. Licences and
 # advisories: the Licences workflow (when dependencies change). The server's
 # load budget on one CPU and 2 GB (slice 6.1): the Loadgen workflow.
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
+    paths-ignore: ["**.md", "docs/**", "archive/**"]
   pull_request:
-    paths-ignore: ["**.md", "docs/**"]
+    paths-ignore: ["**.md", "docs/**", "archive/**"]
   workflow_dispatch:
-    inputs:
-      update_a11y:
-        description: "Rewrite the accessibility snapshots (tests/a11y) and upload them as an artifact, instead of checking them"
-        type: boolean
-        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -32,7 +28,7 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
-  # The whole workspace, desktop app included (GPUI's Linux backend).
+  # The whole workspace (client/session builds GPUI's Linux backend).
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -84,38 +80,4 @@ jobs:
       # matches the migrations (a fresh database from them, the macros online).
       - run: cargo xtask sqlx-prepare --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # Release builds leave out the Gallery and the Developer menu.
-      - run: cargo clippy -p kizuna-desktop --no-default-features -- -D warnings
-      # Headless GPUI tests: focus walks, tab-stop names, contrast, scrolling.
       - run: cargo nextest run --workspace --profile ci
-
-  # The GPUI crates on macOS: what only compiles or runs there.
-  desktop:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Metal toolchain (separate component since Xcode 26)
-        run: xcrun metal --version || sudo xcodebuild -downloadComponent MetalToolchain
-      - name: Toolchain (from rust-toolchain.toml)
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
-      - run: cargo clippy -p kizuna-desktop -p kizuna-ui-kit -p kizuna-ui-gallery --all-targets -- -D warnings
-      - run: cargo clippy -p kizuna-desktop --no-default-features -- -D warnings
-      - run: cargo nextest run -p kizuna-desktop -p kizuna-ui-kit -p kizuna-ui-gallery --profile ci
-      # Accessibility tree of every screen from real windows (slice 1.3): a
-      # control or landmark without a name, a tab stop missing from the tree,
-      # or any change to roles, names and states not in tests/a11y/ fails.
-      - name: Accessibility snapshots (real windows)
-        env:
-          KIZUNA_UPDATE_SNAPSHOTS: ${{ inputs.update_a11y && '1' || '' }}
-        run: cargo test -p kizuna-desktop --test a11y_tree
-      - name: Upload the snapshots (when rewritten or failing)
-        if: ${{ inputs.update_a11y || failure() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: a11y-snapshots
-          path: apps/kizuna-desktop/tests/a11y/

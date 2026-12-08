@@ -13,9 +13,9 @@ name: Loadgen
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "apps/kizuna-desktop/**", "client/**", "features/**"]
+    paths-ignore: ["**.md", "docs/**", "apps/kizuna-desktop/**", "client/**", "features/**", "archive/**"]
   pull_request:
-    paths-ignore: ["**.md", "docs/**", "apps/kizuna-desktop/**", "client/**", "features/**"]
+    paths-ignore: ["**.md", "docs/**", "apps/kizuna-desktop/**", "client/**", "features/**", "archive/**"]
   workflow_dispatch:
     inputs:
       connections:

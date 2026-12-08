@@ -209,11 +209,11 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 
 ```
 kizuna/
-├─ Cargo.toml                 # workspace; members are GLOBS (apps/*, platform/*, contracts/*, modules/*, client/*, features/*)
+├─ Cargo.toml                 # workspace; members are GLOBS (apps/*, platform/*, contracts/*, modules/*, client/*; features/* returns with v2); archive/ excluded
 ├─ rust-toolchain.toml        # pinned toolchain
 ├─ deny.toml                  # licence allowlist, advisories, bans, sources
 ├─ clippy.toml · rustfmt.toml
-├─ justfile                   # check, desktop, server, deny, boundaries…
+├─ justfile                   # check, server, deny, boundaries…
 ├─ .github/workflows/ci.yml   # fmt · boundaries · clippy · test · deny (affected crates)
 ├─ platform/
 │  ├─ build-info/             # version + git commit for binaries
@@ -229,16 +229,14 @@ kizuna/
 ├─ client/
 │  ├─ core/                   # (Phase 1) Backend trait, Mock/Live/Hybrid backends, rules, sign-in, keychain
 │  ├─ session/                # (1.11) the stores (workspaces, channels, messages, people) as one GPUI entity
-│  ├─ rich-text/              # editor model, no GPUI (1.4): Loro document, selection, input rules, undo, IME composition, HTML + markdown import/export, clipboard decisions
-│  ├─ ui-kit/                 # tokens, themes, fonts, motion, size classes (1.1); focus, shortcut registry, ⌘/ sheet (1.2); a11y prefs, text size, tree snapshots (1.3); text editor view + clipboard (1.4); components (1.5+)
-│  └─ ui-gallery/             # the Gallery (every token and component, live) and the accessibility inspector; dev builds only (the desktop's `dev-tools` feature), so release builds never compile it
-│                             # planned (ADR 038, §15.1): protocol/, store/, engine/, view/, host-native/
-├─ features/
-│  └─ onboarding/ …           # (Phase 1+) one per UI feature area
-│                             # v1's ui-kit, ui-gallery, features/* and kizuna-desktop move to archive/ui-v1/ (P5) and are rebuilt for v2 (ADR 039)
+│  └─ rich-text/              # editor model, no GPUI (1.4): Loro document, selection, input rules, undo, IME composition, HTML + markdown import/export, clipboard decisions
+│                             # planned (ADR 038, §15.1): protocol/, store/, engine/, view/, host-native/; v2's ui-kit/ and ui-gallery/ (ADR 039)
+├─ features/                  # v2 (ADR 039): one crate per UI feature area; none yet
 ├─ apps/
 │  ├─ kizuna/                 # server binary (composition root)
-│  └─ kizuna-desktop/         # desktop binary (composition root)
+│  ├─ loadgen/                # load generator (slice 6.1)
+│  └─ kizuna-desktop/         # v2 desktop binary (composition root; ADR 039); none yet
+├─ archive/ui-v1/             # v1's ui-kit, ui-gallery, features/* and kizuna-desktop (P5): for reading and porting, not built; deleted at "usable every day" (V4.6)
 ├─ xtask/                     # cargo xtask check-boundaries | new-module <name> | …
 ├─ tools/                     # loadgen, chaos (slice 2.6)
 ├─ deploy/                    # Dokploy compose services + scripts

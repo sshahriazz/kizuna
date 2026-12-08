@@ -1,5 +1,11 @@
 # Installable desktop builds on a GitHub Release (docs/RELEASING.md).
 #
+# PAUSED until v2 is usable every day (V4.6): v1's desktop app is archived in
+# archive/ui-v1/ and not built (task P5), so every job below is skipped with
+# `if: false`. To restore: remove the three `if: false  # paused` lines (and
+# put back publish's own condition), once v2's app is in apps/kizuna-desktop.
+# Server releases are unaffected: they are the Server image workflow.
+#
 #   prod: push a tag vX.Y.Z (equal to [workspace.package] version, made by
 #         `cargo xtask release X.Y.Z`) → release "Kizuna X.Y.Z".
 #   dev:  every push to main (code, not docs), or Actions → Release → Run
@@ -50,6 +56,8 @@ env:
 
 jobs:
   prepare:
+    # Desktop dev release paused until v2 is usable every day, V4.6 (see the top).
+    if: false # paused
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -178,6 +186,8 @@ jobs:
 
   build:
     needs: prepare
+    # Desktop dev release paused until v2 is usable every day, V4.6 (see the top).
+    if: false # paused
     name: build (${{ matrix.platform }} ${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -256,7 +266,9 @@ jobs:
 
   publish:
     needs: [prepare, build]
-    if: ${{ needs.prepare.outputs.publish == 'true' }}
+    # Desktop dev release paused until v2 is usable every day, V4.6 (see the
+    # top). Restore: if: ${{ needs.prepare.outputs.publish == 'true' }}
+    if: false # paused
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -3,6 +3,8 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # Binary size budgets (MB). `just size` fails if a release binary exceeds them.
 server_budget_mb := "25"
+# The desktop's budget and profile, unused while v1 is archived (task P5);
+# they come back into `dist` and `size` with v2's app.
 desktop_budget_mb := "40"
 # Profile used to ship each binary (chosen from measurements, see docs/DEV-SETUP.md).
 server_profile := "release"
@@ -43,54 +45,6 @@ licences:
 # Regenerate the embedded third-party notices after a dependency change; commit the result.
 notices:
     cargo xtask licences
-
-# Run the desktop client (debug build). Polls KIZUNA_SERVER_URL (default http://127.0.0.1:7400).
-desktop:
-    cargo run -p kizuna-desktop
-
-# The design-system Gallery: tokens, themes, type, depth, motion (slice 1.1).
-gallery:
-    cargo run -p kizuna-desktop -- --gallery
-
-# Frame-time bench: 100 000 messages scrolled, loaded and appended with real text
-# shaping and GPU rendering, headless (no window). Fails on any frame over 16 ms (slice 1.8).
-bench-list:
-    cargo bench -p kizuna-ui-gallery --bench virtual_list
-
-# Frame-time bench for the whole app window (typing, pointer, switching
-# channels), headless. Compare before and after a change; fails over 16 ms.
-bench-app:
-    cargo bench -p kizuna-desktop --bench app_frames
-
-# Accessibility-tree snapshots from real windows (slices 1.3, 1.10; macOS). Opens
-# and focuses a window per screen, one after another, for ~3 min: don't type
-# meanwhile. `UPDATE=1 just a11y` rewrites them; `ONLY=screens/people just a11y`
-# checks only the snapshots whose name starts with that.
-a11y:
-    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" KIZUNA_A11Y_ONLY="${ONLY:-}" cargo test -p kizuna-desktop --test a11y_tree
-
-# Screenshots of the shell, the Gallery and every screen, drawn headless (no
-# window opens, nothing takes focus): target/shots/<theme>/<screen>.png.
-# Compared with the baseline (`just shots-accept`): what changed goes to
-# target/shots-diff/, and it fails if anything did.
-# THEMES=dark ONLY=settings WIDTH=480 SUFFIX=-narrow HOVER=x,y TAB=n just shots
-shots:
-    cargo test -p kizuna-desktop --test shots
-
-# Keeps this run of `just shots` (same variables) as its baseline.
-shots-accept:
-    ACCEPT=1 cargo test -p kizuna-desktop --test shots
-
-# The screen-inventory checklist (slice 1.10): every item of the software design
-# §6.3 shown by some screen; `UPDATE=1 just inventory` rewrites docs/design/screen-inventory.md.
-inventory:
-    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" cargo test -p kizuna-desktop --test inventory
-
-# The mock-to-live transition ledger: every inventory item mapped to the slice that
-# makes it real and to the one catalog entry (contracts/catalog.toml) for each piece
-# of data or command it uses; `UPDATE=1 just ledger` rewrites docs/design/transition-ledger.md.
-ledger:
-    KIZUNA_UPDATE_SNAPSHOTS="${UPDATE:-}" cargo test -p kizuna-desktop --test ledger
 
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
@@ -193,22 +147,14 @@ e2e:
     for _ in $(seq 1 50); do code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7400/readyz); [ "$code" = 200 ] && break; sleep 0.1; done
     test "$code" = 200 && echo "✓ /readyz 200 ($(curl -s http://127.0.0.1:7400/readyz | python3 -c 'import sys,json; print(json.load(sys.stdin)["overall"])'))"
 
-# Optimised, shippable binaries in target/dist/.
+# Optimised, shippable binaries in target/dist/. The desktop app is archived
+# (archive/ui-v1/) until v2's app exists; its build, `package` and its size
+# budget come back with it.
 dist:
     cargo build --profile {{server_profile}} -p kizuna-server
-    # Without the Gallery and inspector (`dev-tools`).
-    cargo build --profile {{desktop_profile}} -p kizuna-desktop --no-default-features
     mkdir -p target/dist
     cp target/{{server_profile}}/kizuna target/dist/
-    cp target/{{desktop_profile}}/kizuna-desktop target/dist/
     @ls -lh target/dist
-
-# This Mac's installable app: target/dist/Kizuna-<version>-macos-<arch>.dmg,
-# without the Gallery and Developer menu. For a dev or prod build set
-# KIZUNA_CHANNEL and KIZUNA_DEFAULT_SERVER_URL (the release workflow does).
-package:
-    cargo build --profile {{desktop_profile}} -p kizuna-desktop --no-default-features
-    CHANNEL="${KIZUNA_CHANNEL:-local}" VERSION="${KIZUNA_RELEASE:-}" deploy/desktop/package-macos.sh target/{{desktop_profile}}/kizuna-desktop target/dist
 
 # Bump the version and date CHANGELOG.md's Unreleased notes (docs/RELEASING.md).
 release version:
@@ -233,9 +179,8 @@ size: dist
       fi
     }
     check "kizuna (server, {{server_profile}})"           target/dist/kizuna         {{server_budget_mb}}
-    check "kizuna-desktop (client, {{desktop_profile}})"  target/dist/kizuna-desktop {{desktop_budget_mb}}
     exit $fail
 
 # Same code as release plus separate debug info, for profiling and crash symbolication.
 release-debug:
-    cargo build --profile release-debug -p kizuna-server -p kizuna-desktop
+    cargo build --profile release-debug -p kizuna-server

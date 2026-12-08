@@ -1,5 +1,7 @@
 # Releasing the desktop app
 
+> **Paused** until v2 is usable every day (V4.6): v1's desktop app is archived in `archive/ui-v1/` (task P5), and every job of the release workflow is skipped (`if: false`; its header says how to restore it). Server releases are the Server image workflow and are unaffected.
+
 How installable builds reach testers and users: versions, the changelog, the
 two channels and the release workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)).
 
@@ -92,7 +94,7 @@ Packaging uses each system's own tools, scripted in [deploy/desktop/](../deploy/
 `.dmg`), `package-windows.sh` with `kizuna.nsi` (a per-user NSIS installer:
 no administrator prompt, Start menu entry, uninstaller in Settings → Apps)
 and `package-linux.sh` (`.deb` via `dpkg-deb`, AppImage via `appimagetool`).
-`just package` makes the macOS `.dmg` locally.
+`just package` made the macOS `.dmg` locally; it is archived with v1 and returns with v2's app.
 
 ## Signing (later)
 
