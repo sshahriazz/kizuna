@@ -178,6 +178,30 @@ impl Compliance {
         Ok(row.map(|r| request_of!(r)))
     }
 
+    /// Erasure `id` is stopped as it runs (its person owns a workspace
+    /// others are in; follow-up of 14.2): failed, nothing done. `None`
+    /// when it wasn't running.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn erasure_refused(&self, id: Uuid) -> Result<Option<Request>, Error> {
+        let row = sqlx::query!(
+            r#"UPDATE compliance.dsr_requests SET status = 'failed', completed_at = now()
+               WHERE id = $1 AND kind = 'erasure' AND status = 'running'
+               RETURNING id, principal_id, kind, status,
+                 (extract(epoch FROM requested_at) * 1000)::bigint AS "requested_at_ms!",
+                 (extract(epoch FROM due_at) * 1000)::bigint AS "due_at_ms!",
+                 (extract(epoch FROM grace_ends_at) * 1000)::bigint AS grace_ends_at_ms,
+                 (extract(epoch FROM completed_at) * 1000)::bigint AS completed_at_ms,
+                 (extract(epoch FROM expires_at) * 1000)::bigint AS expires_at_ms,
+                 artifact_size"#,
+            id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|r| request_of!(r)))
+    }
+
     /// The stored export archives of `principal` (any status), with their
     /// requests' ids: to delete when they are erased, then
     /// [`Compliance::forget_artifact`].

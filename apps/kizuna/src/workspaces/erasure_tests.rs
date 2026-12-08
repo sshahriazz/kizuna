@@ -21,7 +21,7 @@ use super::super::erasure_ledger::{
 use super::super::files::tests::Team;
 use super::super::indexing::Indexer;
 use super::super::tests::relay_all;
-use super::super::{Error, Workspaces};
+use super::super::{ErasureRun, Error, Workspaces};
 use crate::events::{Delivered, Handler as _};
 use crate::mail::{FakeMailer, Links, Mail};
 use crate::search::memory::Memory;
@@ -102,7 +102,7 @@ async fn unreadable(w: &Workspaces, who: Uuid, channel: &[u8], ids: &[&Vec<u8>])
 }
 
 /// The grace period is over (as if 30 days had passed).
-async fn grace_over(t: &Team, id: Uuid) {
+pub(super) async fn grace_over(t: &Team, id: Uuid) {
     sqlx::query(
         "UPDATE compliance.dsr_requests SET grace_ends_at = now() - interval '1 second' WHERE id = $1",
     )
@@ -112,7 +112,7 @@ async fn grace_over(t: &Team, id: Uuid) {
     .unwrap();
 }
 
-async fn count(t: &Team, sql: &str, who: Uuid) -> i64 {
+pub(super) async fn count(t: &Team, sql: &str, who: Uuid) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned()))
         .bind(who)
         .fetch_one(&t.world.pool)
@@ -241,11 +241,20 @@ async fn deleting_my_account_waits_out_its_grace_then_erases_me_for_good() {
     let key_ids: Vec<Uuid> = keys_before.iter().map(|k| k.0).collect();
 
     // The job carries it out; a repeat does nothing.
-    let erased = w.run_erasure(id, false).await.unwrap().unwrap();
+    let Some(ErasureRun::Erased(erased)) = w.run_erasure(id, false).await.unwrap() else {
+        panic!("erased");
+    };
     assert_eq!(erased.principal, t.bo);
     assert_eq!(erased.keys_destroyed, keys_before.len());
     assert_eq!(erased.files_deleted, 1);
-    assert_eq!((erased.workspaces_left, erased.workspaces_kept), (1, 0));
+    assert_eq!(
+        (
+            erased.workspaces_left,
+            erased.workspaces_deleted,
+            erased.workspaces_kept
+        ),
+        (1, 0, 0)
+    );
     assert_eq!(erased.idp_account, "deleted");
     assert_eq!(idp.deleted(), ["bo"]);
     // Told, at the address asked for before the account went; no link.
@@ -439,44 +448,4 @@ async fn restore_before(pool: &sqlx::PgPool, keys: &[(Uuid, Vec<u8>, bool)], led
         .execute(pool)
         .await
         .unwrap();
-}
-
-/// The owner of a workspace keeps it, as a "Deleted user", and an identity
-/// server that refuses to delete accounts doesn't stop the erasure.
-#[tokio::test]
-async fn an_owner_is_erased_and_their_workspace_kept() {
-    let Some(t) = Team::new(2).await else {
-        return;
-    };
-    relay_all(&t.access).await;
-    let idp = Arc::new(FakeDirectory::default());
-    idp.refuse_deletes(true);
-    t.w.identity.recheck_with(idp.clone());
-    let before = t.send(t.ada, "before", &[]).await.unwrap().id;
-    let asked =
-        t.w.request_account_erasure(t.ada, CONFIRM_WORDS)
-            .await
-            .unwrap();
-    let id = Uuid::from_slice(&asked.id).unwrap();
-    grace_over(&t, id).await;
-    let erased = t.w.run_erasure(id, false).await.unwrap().unwrap();
-    assert_eq!((erased.workspaces_left, erased.workspaces_kept), (0, 1));
-    assert_eq!(erased.idp_account, "not_allowed");
-    assert_eq!(
-        erased.notice, "no_mail",
-        "no relay: no notice, erased all the same"
-    );
-    // No subject key: the ledger says its hash is the unkeyed one.
-    let entry = t.w.compliance.ledger_entry(id).await.unwrap().unwrap();
-    assert_eq!(entry.subject_form, "sha256");
-    assert_eq!(entry.subject_ref, subject_ref(None, t.ada).0);
-    assert!(idp.deleted().is_empty());
-    let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM directory.workspaces WHERE id = $1")
-        .bind(Uuid::from_slice(&t.workspace).unwrap())
-        .fetch_one(&t.world.pool)
-        .await
-        .unwrap();
-    assert_eq!(owner, t.ada);
-    // Bo still reads the channel; Ada's words are unreadable.
-    assert_eq!(unreadable(&t.w, t.bo, &t.general, &[&before]).await, [true]);
 }

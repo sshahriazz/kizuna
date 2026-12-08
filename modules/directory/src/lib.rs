@@ -33,6 +33,7 @@ mod discover;
 mod dsr;
 mod invites;
 mod leave;
+mod owned;
 mod personal;
 mod rail;
 mod settings;

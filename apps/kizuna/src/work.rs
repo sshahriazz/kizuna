@@ -45,9 +45,10 @@ use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
 use crate::workspaces::{
     DATA_EXPORT, DIGESTS_DUE, DIGESTS_DUE_CRON, DND_ENDS, DND_ENDS_CRON, EMAIL_DIGEST,
-    ERASE_ACCOUNT, EXPORTS_SWEEP, EXPORTS_SWEEP_CRON, LINK_CARDS, REMINDER, Ran, ReminderArgs,
-    SEARCH_CATCH_UP, SEARCH_REINDEX, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON,
-    Workspaces, digest_job_of, erase_job_of, export_job_of, job_id_of, link_cards_job_of,
+    ERASE_ACCOUNT, EXPORTS_SWEEP, EXPORTS_SWEEP_CRON, ErasureRun, LINK_CARDS, REMINDER, Ran,
+    ReminderArgs, SEARCH_CATCH_UP, SEARCH_REINDEX, SEND_SCHEDULED, SWEEP_SCHEDULED,
+    SWEEP_SCHEDULED_CRON, Workspaces, digest_job_of, erase_job_of, export_job_of, job_id_of,
+    link_cards_job_of,
 };
 
 /// Scheduled messages, reminders, sweeps, digests, the heartbeat: short,
@@ -273,6 +274,14 @@ impl Live {
         };
         let last = job.attempt >= job.max_attempts;
         match self.workspaces.run_erasure(id, last).await {
+            // Stopped: they own workspaces others are in; their sessions
+            // see the request failed.
+            Ok(Some(ErasureRun::Refused {
+                principal, request, ..
+            })) => {
+                self.tell(principal, DATA_REQUEST_UPDATED, request.encode_to_vec());
+                Ok(())
+            }
             Ok(_) => Ok(()),
             Err(e) if last => {
                 tracing::error!(request = %id, error = %e, "an account erasure gave up: retry its job");

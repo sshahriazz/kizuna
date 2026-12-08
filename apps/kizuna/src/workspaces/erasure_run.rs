@@ -7,10 +7,16 @@
 //!    Refused (a read-only service user) the erasure goes on and the
 //!    evidence says the account was kept; unreachable, it is tried again
 //!    (on the last attempt it goes on without).
-//! 2. **Workspaces:** they leave each one they don't own, as leaving
-//!    does (memberships, roles and channel access through the access
-//!    outbox). One they own keeps them as its owner, a "Deleted user",
-//!    until someone takes it over.
+//! 0. **Ownership, again** (owner decision 2026-12-08): asking was
+//!    refused while they owned a workspace someone else is in, but that
+//!    may have changed in the grace period. If it has, nothing is erased:
+//!    the request fails, the person's sessions hear it, and the audit log
+//!    says why (`privacy.erasure_refused`, naming the workspaces).
+//! 2. **Workspaces:** those they own and are alone in are deleted
+//!    (`deleted_at`, with their membership); they leave every other one,
+//!    as leaving does (memberships, roles and channel access through the
+//!    access outbox). One they own that someone joined since the check
+//!    stays, with them as its owner, a "Deleted user" (`workspaces_kept`).
 //! 3. **One transaction:** their data keys are destroyed (crypto-shred:
 //!    what they wrote can't be opened again, from this database or any
 //!    copy of it) with the erasure ledger's entry; the identity shell
@@ -31,12 +37,16 @@
 //! the evidence.
 //!
 //! What stays: their messages' rows (unreadable, "Deleted user"), their
-//! reactions and pins, the audit log, and the workspaces they own.
+//! reactions and pins, and the audit log. A deleted workspace's rows stay
+//! too, out of every read (no path removes a workspace's data yet); what
+//! they wrote there is unreadable with their keys.
 
 use kizuna_contract_audit as audit_contract;
+use kizuna_contract_compliance::DataRequest;
 use kizuna_contract_directory::LeaveWorkspace;
 use kizuna_module_compliance::{Compliance, LedgerEntry, USER_ERASURE};
 use kizuna_module_crypto::Keys;
+use kizuna_module_directory::Directory;
 use kizuna_module_identity::{AccountGone, Store};
 use kizuna_module_media::Attachments;
 use kizuna_module_messaging::Messaging;
@@ -44,6 +54,7 @@ use kizuna_module_readstate::ReadStates;
 use uuid::Uuid;
 
 use super::erasure_ledger::{mirror, subject_ref};
+use super::export::described;
 use super::{Error, Workspaces, search_events, unavailable};
 
 /// What an erasure did, as its evidence says.
@@ -53,6 +64,10 @@ pub struct Erased {
     pub keys_destroyed: usize,
     pub files_deleted: usize,
     pub workspaces_left: usize,
+    /// Those they owned alone, deleted with them.
+    pub workspaces_deleted: usize,
+    /// Those they owned that someone joined after the check (kept, a
+    /// "Deleted user" as owner).
     pub workspaces_kept: usize,
     /// At the identity server: `deleted`, `not_allowed`, `unreachable`
     /// or `none` (no account there, or none set up).
@@ -60,6 +75,20 @@ pub struct Erased {
     /// The email telling them: `sent`, `no_mail`, `no_address`,
     /// `unreachable` or `failed` ([`super::erasure_notice`]).
     pub notice: &'static str,
+}
+
+/// What an erasure job did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErasureRun {
+    /// Carried out.
+    Erased(Erased),
+    /// Stopped: they own workspaces others are in (by name); the request
+    /// failed, as `request` says (their sessions are told).
+    Refused {
+        principal: Uuid,
+        request: DataRequest,
+        workspaces: Vec<String>,
+    },
 }
 
 fn now_ms() -> i64 {
@@ -76,7 +105,7 @@ impl Workspaces {
     ///
     /// # Errors
     /// A step failed; the job tries again.
-    pub async fn run_erasure(&self, id: Uuid, last: bool) -> Result<Option<Erased>, Error> {
+    pub async fn run_erasure(&self, id: Uuid, last: bool) -> Result<Option<ErasureRun>, Error> {
         let Some(principal) = self
             .compliance
             .start_erasure(id)
@@ -85,10 +114,19 @@ impl Workspaces {
         else {
             return Ok(None);
         };
+        let shared = self
+            .directory
+            .owned_with_others(principal)
+            .await
+            .map_err(unavailable)?;
+        if !shared.is_empty() {
+            return self.refuse_erasure(id, principal, shared).await;
+        }
         // Before their account (and with it their address) is deleted.
         let notice_to = self.erasure_notice_to(principal).await;
         let idp_account = self.erase_at_idp(principal, last).await?;
-        let (workspaces_left, workspaces_kept) = self.leave_all(principal).await?;
+        let (workspaces_left, workspaces_deleted, workspaces_kept) =
+            self.leave_all(principal).await?;
         let files_deleted = self.erase_rows(id, principal).await?;
         self.drop_archives(principal).await;
         let entry = self
@@ -112,12 +150,55 @@ impl Workspaces {
             keys_destroyed: entry.key_ids.len(),
             files_deleted,
             workspaces_left,
+            workspaces_deleted,
             workspaces_kept,
             idp_account,
             notice,
         };
         self.complete_erasure(id, &erased).await?;
-        Ok(Some(erased))
+        Ok(Some(ErasureRun::Erased(erased)))
+    }
+
+    /// Step 0 found workspaces they own that others are in: the request
+    /// fails, nothing is erased, and the audit log says why.
+    async fn refuse_erasure(
+        &self,
+        id: Uuid,
+        principal: Uuid,
+        shared: Vec<(Uuid, String)>,
+    ) -> Result<Option<ErasureRun>, Error> {
+        let Some(failed) = self
+            .compliance
+            .erasure_refused(id)
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(None);
+        };
+        let workspaces: Vec<String> = shared.into_iter().map(|(_, name)| name).collect();
+        let details = serde_json::json!({
+            "request": id.to_string(),
+            "owns": workspaces,
+        })
+        .to_string();
+        let event = kizuna_module_audit::NewEvent::own(
+            principal,
+            audit_contract::ERASURE_REFUSED,
+            &details,
+        );
+        if let Err(e) = self.audit.record_now(&event).await {
+            tracing::error!(error = %e, "a refused erasure wasn't audited");
+        }
+        tracing::warn!(
+            request = %id,
+            owns = workspaces.len(),
+            "an account erasure was stopped: they own workspaces others are in"
+        );
+        Ok(Some(ErasureRun::Refused {
+            principal,
+            request: described(&failed),
+            workspaces,
+        }))
     }
 
     /// Step 1: their account at the identity server.
@@ -145,9 +226,18 @@ impl Workspaces {
         }
     }
 
-    /// Step 2: they leave every workspace they don't own; how many they
-    /// left, and how many they own (kept).
-    async fn leave_all(&self, principal: Uuid) -> Result<(usize, usize), Error> {
+    /// Step 2: the workspaces they own alone are deleted; they leave
+    /// every one they don't own. How many they left, how many were
+    /// deleted, and how many they still own (kept).
+    async fn leave_all(&self, principal: Uuid) -> Result<(usize, usize, usize), Error> {
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        let deleted = Directory::delete_owned_alone_in(&mut tx, principal)
+            .await
+            .map_err(unavailable)?;
+        tx.commit().await.map_err(unavailable)?;
+        for workspace in &deleted {
+            tracing::info!(%workspace, "a workspace was deleted with its owner's account");
+        }
         let mine = self
             .directory
             .my_workspaces(principal)
@@ -166,7 +256,7 @@ impl Workspaces {
                 left += 1;
             }
         }
-        Ok((left, kept))
+        Ok((left, deleted.len(), kept))
     }
 
     /// Step 3, then what follows its commit; how many files were deleted.
@@ -245,6 +335,7 @@ impl Workspaces {
             "keys_destroyed": erased.keys_destroyed,
             "files_deleted": erased.files_deleted,
             "workspaces_left": erased.workspaces_left,
+            "workspaces_deleted": erased.workspaces_deleted,
             "workspaces_kept": erased.workspaces_kept,
             "idp_account": erased.idp_account,
             "notice": erased.notice,

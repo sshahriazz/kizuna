@@ -68,6 +68,19 @@ pub const CONFIRM_FIRST: &str = "Type \u{201c}delete my account\u{201d} to confi
 pub const NOTHING_TO_UNDO: &str = "There's no account deletion to undo.";
 /// The grace period is over: it can't be undone now.
 pub const TOO_LATE_TO_UNDO: &str = "Your account is already being deleted.";
+/// The start of the answer when the person owns workspaces others are
+/// in (owner decision 2026-12-08): the erasure is refused until they hand
+/// each over (`directory.transfer_ownership`); [`owner_first`] names them.
+/// Workspaces they are alone in are deleted with the account.
+pub const OWNER_FIRST: &str = "Workspaces you own need a new owner first:";
+
+/// The answer naming the workspaces to hand over, `names` in order:
+/// "Workspaces you own need a new owner first: Studio, Club."
+#[must_use]
+pub fn owner_first(names: &[&str]) -> String {
+    format!("{OWNER_FIRST} {}.", names.join(", "))
+}
+
 /// The erasure can't be scheduled or undone now (a module is down).
 pub const CANT_ERASE_NOW: &str =
     "Your account deletion can't be changed right now. Try again in a few minutes.";
@@ -114,5 +127,15 @@ mod tests {
         };
         let back = RequestAccountErasure::decode(asked.encode_to_vec().as_slice()).unwrap();
         assert_eq!(back, asked);
+    }
+
+    #[test]
+    fn the_refusal_names_the_workspaces() {
+        let said = owner_first(&["Studio", "Club"]);
+        assert_eq!(
+            said,
+            "Workspaces you own need a new owner first: Studio, Club."
+        );
+        assert!(said.starts_with(OWNER_FIRST));
     }
 }

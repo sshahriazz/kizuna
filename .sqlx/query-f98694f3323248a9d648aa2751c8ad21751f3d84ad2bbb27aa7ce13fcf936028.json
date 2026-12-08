@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.id, w.name FROM directory.workspaces w\n             WHERE w.owner_id = $1 AND w.deleted_at IS NULL\n               AND EXISTS (SELECT 1 FROM directory.members m\n                           WHERE m.workspace_id = w.id AND m.status = 'active'\n                             AND m.principal_id <> $1)\n             ORDER BY w.name, w.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "directory.workspaces",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f98694f3323248a9d648aa2751c8ad21751f3d84ad2bbb27aa7ce13fcf936028"
+}

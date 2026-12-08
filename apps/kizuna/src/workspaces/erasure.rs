@@ -3,7 +3,9 @@
 //! passed, undone until then.
 //!
 //! - **Asking** ([`Workspaces::request_account_erasure`]): the words
-//!   ([`CONFIRM_WORDS`]) or nothing happens. One per person (the module's
+//!   ([`CONFIRM_WORDS`]) or nothing happens; refused, naming them, while
+//!   the person owns a workspace someone else is in (owner decision
+//!   2026-12-08: they hand it over first). One per person (the module's
 //!   partial unique index): asking again answers with the one scheduled.
 //!   Its job (`compliance.erase_account`, args the request's id only) is
 //!   queued to run when the grace period ends, in the same transaction.
@@ -23,7 +25,7 @@ use std::time::Duration;
 use kizuna_contract_audit as audit_contract;
 use kizuna_contract_compliance::{
     CANT_ERASE_NOW, CONFIRM_FIRST, DUE_DAYS, DataRequest, GRACE_DAYS, NOTHING_TO_UNDO,
-    TOO_LATE_TO_UNDO, confirms,
+    TOO_LATE_TO_UNDO, confirms, owner_first,
 };
 use kizuna_module_compliance::{Compliance, Status};
 use kizuna_module_jobs::{Kind, New, cancel_in, enqueue_in};
@@ -64,7 +66,8 @@ impl Workspaces {
     /// ends (a new one, or the one already scheduled).
     ///
     /// # Errors
-    /// `Invalid` (`CONFIRM_FIRST`) without the words; `Down`
+    /// `Invalid` (`CONFIRM_FIRST`) without the words, or naming the
+    /// workspaces they own that others are in (`owner_first`); `Down`
     /// (`CANT_ERASE_NOW`) when the database fails.
     pub async fn request_account_erasure(
         &self,
@@ -73,6 +76,17 @@ impl Workspaces {
     ) -> Result<DataRequest, Error> {
         if !confirms(confirm) {
             return Err(Error::Invalid(CONFIRM_FIRST.into()));
+        }
+        // Workspaces others are in are handed over first (owner decision
+        // 2026-12-08); those they are alone in go with the account.
+        let shared = self
+            .directory
+            .owned_with_others(principal)
+            .await
+            .map_err(down)?;
+        if !shared.is_empty() {
+            let names: Vec<&str> = shared.iter().map(|(_, n)| n.as_str()).collect();
+            return Err(Error::Invalid(owner_first(&names)));
         }
         let days = |d: i64| i32::try_from(d).unwrap_or(30);
         let mut tx = self.pool.begin().await.map_err(down)?;
@@ -161,3 +175,7 @@ impl Workspaces {
 #[cfg(test)]
 #[path = "erasure_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "erasure_owned_tests.rs"]
+mod owned_tests;

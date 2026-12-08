@@ -63,6 +63,10 @@ pub const ERASURE_CANCELLED: &str = "privacy.erasure_cancelled";
 /// Their account was erased (detail: the request and what was done; kept
 /// with the audit log's retention as the erasure's evidence).
 pub const ACCOUNT_ERASED: &str = "privacy.account_erased";
+/// Their erasure was stopped when it came to run: they own a workspace
+/// others are in (detail: the request and those workspaces; follow-up of
+/// 14.2, owner decision 2026-12-08).
+pub const ERASURE_REFUSED: &str = "privacy.erasure_refused";
 
 /// An operator ran a durable job again (`kizuna jobs retry`, slice 2.7).
 pub const JOB_RETRIED: &str = "ops.job_retried";
@@ -87,7 +91,7 @@ pub const OPS_ACTIONS: [&str; 4] = [
 /// Every action a person's security activity shows, and the kind it shows
 /// as. With [`OPS_ACTIONS`] the list is closed: an action in neither is
 /// never written.
-pub const ACTIONS: [(&str, SecurityKind); 14] = [
+pub const ACTIONS: [(&str, SecurityKind); 15] = [
     (SIGNED_IN, SecurityKind::SignIn),
     (SIGNED_IN_NEW_DEVICE, SecurityKind::NewDevice),
     (SIGN_IN_FAILED, SecurityKind::FailedSignIn),
@@ -102,6 +106,7 @@ pub const ACTIONS: [(&str, SecurityKind); 14] = [
     (ERASURE_REQUESTED, SecurityKind::DataRequest),
     (ERASURE_CANCELLED, SecurityKind::DataRequest),
     (ACCOUNT_ERASED, SecurityKind::DataRequest),
+    (ERASURE_REFUSED, SecurityKind::DataRequest),
 ];
 
 /// A workspace's log without view_audit_log there (or not a member).

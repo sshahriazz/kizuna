@@ -141,6 +141,7 @@ pub use dnd_summary::{DND_ENDS, DND_ENDS_CRON};
 pub use edits::{MessageChange, MessageChanged};
 pub use erasure::{ERASE_ACCOUNT, erase_job_of};
 pub use erasure_ledger::replay_erasures;
+pub use erasure_run::ErasureRun;
 pub use export::{DATA_EXPORT, EXPORTS_SWEEP, EXPORTS_SWEEP_CRON, export_job_of};
 pub use files::Files;
 pub use group_dms::GroupChange;
