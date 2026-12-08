@@ -389,6 +389,8 @@ pub(crate) async fn member_view(
                   coalesce((w.settings ->> 'link_cards_off')::bool, false)
                     AS "link_cards_off!",
                   w.icon_asset_id,
+                  w.settings ->> 'category' AS category,
+                  w.settings ->> 'language' AS language,
                   (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                   (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
            FROM directory.members m
@@ -419,6 +421,8 @@ pub(crate) async fn member_view(
             default_channel_ids: r.default_channel_ids,
             link_cards_off: r.link_cards_off,
             icon_id: r.icon_asset_id,
+            category: kizuna_contract_directory::Category::from_db(r.category.as_deref()),
+            language: r.language.unwrap_or_default(),
         }
     }))
 }

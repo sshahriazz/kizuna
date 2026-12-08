@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                  (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                  w.settings ->> 'visibility' AS visibility,\n                  w.settings ->> 'channel_list' AS channel_list,\n                  w.settings ->> 'description' AS description,\n                  (w.settings ->> 'icon_colour')::int AS icon_colour,\n                  ARRAY(SELECT jsonb_array_elements_text(\n                          coalesce(w.settings -> 'default_channel_ids', '[]'))::uuid)\n                    AS \"default_channel_ids!\",\n                  coalesce((w.settings ->> 'link_cards_off')::bool, false)\n                    AS \"link_cards_off!\",\n                  w.icon_asset_id,\n                  (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                  (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n           FROM directory.members m\n           JOIN directory.workspaces w ON w.id = m.workspace_id\n           WHERE m.workspace_id = $1 AND m.principal_id = $2 AND m.status = 'active'\n             AND w.deleted_at IS NULL",
+  "query": "SELECT w.id, w.slug, w.name, w.kind, w.owner_id, w.member_count,\n                  (w.settings ->> 'default_channel_id')::uuid AS default_channel_id,\n                  w.settings ->> 'visibility' AS visibility,\n                  w.settings ->> 'channel_list' AS channel_list,\n                  w.settings ->> 'description' AS description,\n                  (w.settings ->> 'icon_colour')::int AS icon_colour,\n                  ARRAY(SELECT jsonb_array_elements_text(\n                          coalesce(w.settings -> 'default_channel_ids', '[]'))::uuid)\n                    AS \"default_channel_ids!\",\n                  coalesce((w.settings ->> 'link_cards_off')::bool, false)\n                    AS \"link_cards_off!\",\n                  w.icon_asset_id,\n                  w.settings ->> 'category' AS category,\n                  w.settings ->> 'language' AS language,\n                  (extract(epoch FROM w.created_at) * 1000)::bigint AS \"created_ms!\",\n                  (extract(epoch FROM m.joined_at) * 1000)::bigint AS \"joined_ms!\"\n           FROM directory.members m\n           JOIN directory.workspaces w ON w.id = m.workspace_id\n           WHERE m.workspace_id = $1 AND m.principal_id = $2 AND m.status = 'active'\n             AND w.deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -124,12 +124,24 @@
       },
       {
         "ordinal": 14,
+        "name": "category",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "language",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
         "name": "created_ms!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "joined_ms!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -157,8 +169,10 @@
       null,
       true,
       null,
+      null,
+      null,
       null
     ]
   },
-  "hash": "b97f9f333e0aa788ba7c342a40724debaa9b76a3cc8b5a78cded3297214e317f"
+  "hash": "cb805deba4956dacc4aee9d03d48515e215b0db9a86cde1c09e9d0748e3daa2f"
 }

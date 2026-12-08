@@ -25,6 +25,9 @@ pub use generated::{
 };
 pub use prost::Message;
 
+pub mod category;
+pub use category::Category;
+
 pub mod discover;
 
 pub mod invites;
@@ -335,6 +338,8 @@ mod tests {
             default_channel_ids: vec![vec![4; 16]],
             link_cards_off: true,
             icon_id: vec![5; 16],
+            category: Category::ArtAndDesign as i32,
+            language: "pt-BR".into(),
         };
         let list = MyWorkspaces {
             workspaces: vec![ws.clone()],

@@ -26,6 +26,12 @@ pub struct Changes {
     pub icon: Option<Option<Uuid>>,
     /// Public or private (4.8), as stored (`Visibility::as_db`).
     pub visibility: Option<&'static str>,
+    /// A community's category as stored (`Category::as_db`; follow-up of
+    /// 4.8); `Some("")` clears it.
+    pub category: Option<&'static str>,
+    /// A community's primary language, a checked BCP 47 tag (follow-up of
+    /// 4.8); `Some("")` clears it.
+    pub language: Option<String>,
 }
 
 impl Directory {
@@ -51,7 +57,9 @@ impl Directory {
                              'default_channel_id', $6::uuid,
                              'default_channel_ids', to_jsonb($7::uuid[]),
                              'link_cards_off', $8::bool,
-                             'visibility', $11::text)) AS settings
+                             'visibility', $11::text,
+                             'category', $12::text,
+                             'language', $13::text)) AS settings
                FROM directory.workspaces
                WHERE id = $1 AND deleted_at IS NULL
                FOR UPDATE
@@ -74,6 +82,8 @@ impl Directory {
             changes.icon.is_some(),
             changes.icon.flatten(),
             changes.visibility,
+            changes.category,
+            changes.language,
         )
         .execute(&mut *conn)
         .await?

@@ -19,11 +19,11 @@
 use std::collections::HashSet;
 
 use kizuna_contract_audit as audit;
-use kizuna_contract_directory::{self as contract, discover as d};
+use kizuna_contract_directory::{self as contract, category, discover as d};
 use kizuna_module_access::{Change, Store, outbox};
 use kizuna_module_conversation::Conversation;
 use kizuna_module_crypto::Prepared;
-use kizuna_module_directory::{AcceptError, Accepted, Directory, Listed, Listing};
+use kizuna_module_directory::{AcceptError, Accepted, Directory, Listed, Listing, Search};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -46,6 +46,8 @@ pub(super) fn discovered(l: Listed, joined: bool) -> d::Discovered {
         member_count: u32::try_from(l.member_count).unwrap_or(0),
         created_at_ms: l.created_at_ms,
         joined,
+        category: l.category.into(),
+        language: l.language,
     }
 }
 
@@ -82,12 +84,14 @@ impl Workspaces {
         }
     }
 
-    /// The listed communities matching the asked search, most members
-    /// first, with whether `principal` is in each.
+    /// The listed communities matching the asked search, category and
+    /// language (follow-up of 4.8), most members first, with whether
+    /// `principal` is in each.
     ///
     /// # Errors
-    /// `Invalid` for a search that's too long; `Unavailable` when a module
-    /// fails.
+    /// `Invalid` for a search that's too long, an unknown category or a
+    /// language that isn't a tag (`BAD_LANGUAGE`); `Unavailable` when a
+    /// module fails.
     pub async fn discover_workspaces(
         &self,
         principal: Uuid,
@@ -96,6 +100,17 @@ impl Workspaces {
         if asked.query.trim().chars().count() > d::DISCOVER_QUERY_MAX {
             return Err(Error::Invalid(d::QUERY_TOO_LONG.into()));
         }
+        let category = match contract::Category::try_from(asked.category) {
+            Ok(c) => c.as_db(),
+            Err(_) => return Err(Error::Invalid(super::MALFORMED.into())),
+        };
+        let language =
+            category::language_tag(&asked.language).map_err(|why| Error::Invalid(why.into()))?;
+        let search = Search {
+            query: &asked.query,
+            category,
+            language: Some(language.as_str()).filter(|l| !l.is_empty()),
+        };
         let limit = i64::from(d::page_size(asked.limit));
         let except = self
             .access
@@ -108,7 +123,7 @@ impl Workspaces {
                 self.directory
                     .discover(
                         self.discover_rules(),
-                        &asked.query,
+                        search,
                         &except,
                         (i64::from(asked.offset), limit),
                     )
@@ -342,3 +357,7 @@ impl Workspaces {
 #[cfg(test)]
 #[path = "discover_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "discover_listing_tests.rs"]
+mod listing_tests;

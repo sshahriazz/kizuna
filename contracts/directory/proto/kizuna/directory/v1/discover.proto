@@ -24,6 +24,8 @@ syntax = "proto3";
 
 package kizuna.directory.v1;
 
+import "kizuna/directory/v1/workspaces.proto";
+
 message DiscoverWorkspaces {
   // Matches the name or description anywhere, ignoring case; at most
   // DISCOVER_QUERY_MAX characters, trimmed; empty lists them all.
@@ -31,6 +33,11 @@ message DiscoverWorkspaces {
   uint32 offset = 2;
   // 1 to DISCOVER_PAGE_MAX; 0 means DISCOVER_PAGE_DEFAULT.
   uint32 limit = 3;
+  // Only this category; unspecified: any.
+  Category category = 4;
+  // Only this primary language (a BCP 47 tag, matched exactly in its
+  // canonical case); empty: any.
+  string language = 5;
 }
 
 // A listed community.
@@ -44,6 +51,9 @@ message Discovered {
   int64 created_at_ms = 6;
   // The caller is a member already.
   bool joined = 7;
+  // Its owner's (4.8); unspecified / empty: not given.
+  Category category = 8;
+  string language = 9;
 }
 
 // With a query, the best matches first (the name starts with it, then a

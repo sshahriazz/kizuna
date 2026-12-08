@@ -213,6 +213,8 @@ pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 30] = [
             "default_channel",
             "default_channels",
             "visibility",
+            "category",
+            "language",
         ],
     ),
     (OWNERSHIP_TRANSFERRED, &["owner"]),

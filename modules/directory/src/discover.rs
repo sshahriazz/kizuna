@@ -11,6 +11,7 @@
 //!   the caller's transaction, then makes the membership as an invite does
 //!   (no inviter).
 
+use kizuna_contract_directory::Category;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -35,6 +36,20 @@ pub struct Listed {
     pub icon_colour: Option<i32>,
     pub member_count: i32,
     pub created_at_ms: i64,
+    /// Its owner's category and primary language (follow-up of 4.8);
+    /// unspecified / empty: not given.
+    pub category: Category,
+    pub language: String,
+}
+
+/// What Discover is asked for: a search (name or description; empty:
+/// all) and the category and language filters (follow-up of 4.8; `None`:
+/// any). The language is a checked tag in its canonical case.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Search<'a> {
+    pub query: &'a str,
+    pub category: Option<&'static str>,
+    pub language: Option<&'a str>,
 }
 
 /// A community hidden from Discover: its card, when and by whom.
@@ -92,27 +107,31 @@ fn secs(rules: Listing) -> f64 {
 }
 
 impl Directory {
-    /// The listed communities matching `query` (name or description; empty:
-    /// all), a page of `limit` after `offset`, and how many match. With a
+    /// The listed communities matching `search` (the query in the name or
+    /// description, and the category and language asked; follow-up of
+    /// 4.8), a page of `limit` after `offset`, and how many match. With a
     /// query the best matches come first (the name starts with it, then a
     /// word of the name does, then the name has it, then only the
     /// description does), then most members; without, most members first.
-    /// Those in `except` (rules screening off) are left out.
+    /// Those in `except` (rules screening off) are left out. One query; a
+    /// category or language filter reads its own index (0005).
     ///
     /// # Errors
     /// The database failed.
     pub async fn discover(
         &self,
         rules: Listing,
-        query: &str,
+        search: Search<'_>,
         except: &[Uuid],
         (offset, limit): (i64, i64),
     ) -> Result<(Vec<Listed>, i64), Error> {
-        let found = patterns(query);
+        let found = patterns(search.query);
         let rows = sqlx::query!(
             r#"SELECT w.id, w.name, w.settings ->> 'description' AS "description!",
                       (w.settings ->> 'icon_colour')::int AS icon_colour, w.member_count,
                       (extract(epoch FROM w.created_at) * 1000)::int8 AS "created_at_ms!",
+                      w.settings ->> 'category' AS category,
+                      w.settings ->> 'language' AS language,
                       count(*) OVER () AS "total!"
                FROM directory.workspaces w
                WHERE w.kind = 'community' AND w.deleted_at IS NULL
@@ -124,6 +143,8 @@ impl Directory {
                  AND w.id <> ALL($3)
                  AND ($4::text IS NULL OR w.name ILIKE $4
                       OR w.settings ->> 'description' ILIKE $4)
+                 AND ($9::text IS NULL OR w.settings ->> 'category' = $9)
+                 AND ($10::text IS NULL OR w.settings ->> 'language' = $10)
                ORDER BY CASE WHEN $4 IS NULL OR w.name ILIKE $7 THEN 0
                              WHEN w.name ILIKE $8 THEN 1
                              WHEN w.name ILIKE $4 THEN 2
@@ -138,6 +159,8 @@ impl Directory {
             limit,
             found.starts,
             found.word,
+            search.category,
+            search.language,
         )
         .fetch_all(&self.pool)
         .await?;
@@ -151,6 +174,8 @@ impl Directory {
                     icon_colour: r.icon_colour,
                     member_count: r.member_count,
                     created_at_ms: r.created_at_ms,
+                    category: Category::from_db(r.category.as_deref()),
+                    language: r.language.unwrap_or_default(),
                 })
                 .collect(),
             total,
@@ -175,7 +200,9 @@ impl Directory {
         Ok(sqlx::query!(
             r#"SELECT w.id, w.name, w.settings ->> 'description' AS "description!",
                       (w.settings ->> 'icon_colour')::int AS icon_colour, w.member_count,
-                      (extract(epoch FROM w.created_at) * 1000)::int8 AS "created_at_ms!"
+                      (extract(epoch FROM w.created_at) * 1000)::int8 AS "created_at_ms!",
+                      w.settings ->> 'category' AS category,
+                      w.settings ->> 'language' AS language
                FROM directory.workspaces w
                WHERE w.id = $3 AND w.kind = 'community' AND w.deleted_at IS NULL
                  AND w.discover_hidden_at IS NULL
@@ -196,6 +223,8 @@ impl Directory {
             icon_colour: r.icon_colour,
             member_count: r.member_count,
             created_at_ms: r.created_at_ms,
+            category: Category::from_db(r.category.as_deref()),
+            language: r.language.unwrap_or_default(),
         }))
     }
 
@@ -274,13 +303,16 @@ impl Directory {
         let rows = sqlx::query!(
             r#"SELECT h.id, h.name, h.description AS "description!", h.icon_colour,
                       h.member_count, h.created_at_ms AS "created_at_ms!",
-                      h.hidden_at_ms AS "hidden_at_ms!", h.discover_hidden_by
+                      h.hidden_at_ms AS "hidden_at_ms!", h.discover_hidden_by,
+                      h.category, h.language
                FROM (
                  SELECT w.id, w.name, coalesce(w.settings ->> 'description', '') AS description,
                         (w.settings ->> 'icon_colour')::int AS icon_colour, w.member_count,
                         (extract(epoch FROM w.created_at) * 1000)::int8 AS created_at_ms,
                         (extract(epoch FROM w.discover_hidden_at) * 1000)::int8 AS hidden_at_ms,
-                        w.discover_hidden_by
+                        w.discover_hidden_by,
+                        w.settings ->> 'category' AS category,
+                        w.settings ->> 'language' AS language
                  FROM directory.workspaces w
                  WHERE w.discover_hidden_at IS NOT NULL AND w.deleted_at IS NULL
                ) h
@@ -303,6 +335,8 @@ impl Directory {
                     icon_colour: r.icon_colour,
                     member_count: r.member_count,
                     created_at_ms: r.created_at_ms,
+                    category: Category::from_db(r.category.as_deref()),
+                    language: r.language.unwrap_or_default(),
                 },
                 hidden_at_ms: r.hidden_at_ms,
                 hidden_by: r.discover_hidden_by,

@@ -15,7 +15,8 @@
 //!
 //! A workspace's settings (`directory.workspaces.settings`, JSONB) hold
 //! `default_channel_id`, from slice 5.1 `visibility` and `channel_list`,
-//! and from 4.6 `description` and `icon_colour` (docs/design/workspace-kinds.md). Workspaces made before
+//! from 4.6 `description` and `icon_colour` (docs/design/workspace-kinds.md),
+//! and from 4.8's follow-up a community's `category` and `language`. Workspaces made before
 //! 5.1 have neither; they read as their kind's starting values.
 //! - Invites (slice 4.2): see [`invites`](crate::Invite).
 //! - Leaving and kicks (slice 4.5): [`Directory::leave_in`].
@@ -37,14 +38,14 @@ mod owned;
 mod personal;
 mod rail;
 mod settings;
-pub use discover::{Hidden, Listed, Listing};
+pub use discover::{Hidden, Listed, Listing, Search};
 pub use invites::{AcceptError, Accepted, Invite, NewInvite, Preview};
 pub use leave::Gone;
 pub use personal::PersonalInvite;
 pub use settings::Changes;
 
 use kizuna_contract_authz::tuple::{self, Tuple};
-use kizuna_contract_directory::{Kind, Visibility, slug_base};
+use kizuna_contract_directory::{Category, Kind, Visibility, slug_base};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -103,6 +104,11 @@ pub struct Workspace {
     pub link_cards_off: bool,
     /// Its uploaded icon (11.5): a picture in media.
     pub icon_id: Option<Uuid>,
+    /// A community's category (follow-up of 4.8); unspecified: not given.
+    pub category: Category,
+    /// A community's primary language, a BCP 47 tag (follow-up of 4.8);
+    /// empty: not given.
+    pub language: String,
 }
 
 /// The stored visibility, else where `kind` starts.
@@ -226,6 +232,8 @@ impl Directory {
                 default_channel_ids: Vec::new(),
                 link_cards_off: false,
                 icon_id: None,
+                category: Category::Unspecified,
+                language: String::new(),
             },
             facts,
         ))
@@ -251,6 +259,8 @@ impl Directory {
                       coalesce((w.settings ->> 'link_cards_off')::bool, false)
                         AS "link_cards_off!",
                       w.icon_asset_id,
+                      w.settings ->> 'category' AS category,
+                      w.settings ->> 'language' AS language,
                       (extract(epoch FROM w.created_at) * 1000)::bigint AS "created_ms!",
                       (extract(epoch FROM m.joined_at) * 1000)::bigint AS "joined_ms!"
                FROM directory.members m
@@ -282,6 +292,8 @@ impl Directory {
                     default_channel_ids: r.default_channel_ids,
                     link_cards_off: r.link_cards_off,
                     icon_id: r.icon_asset_id,
+                    category: Category::from_db(r.category.as_deref()),
+                    language: r.language.unwrap_or_default(),
                 }
             })
             .collect())

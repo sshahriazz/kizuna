@@ -98,6 +98,7 @@ mod invites;
 mod joining;
 mod leave;
 mod link_cards;
+mod listing;
 mod members;
 mod mentions;
 mod message_search;
@@ -619,6 +620,8 @@ fn to_contract(
             .icon_id
             .map(|id| id.as_bytes().to_vec())
             .unwrap_or_default(),
+        category: w.category.into(),
+        language: w.language,
     }
 }
 

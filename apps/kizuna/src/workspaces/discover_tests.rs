@@ -12,7 +12,7 @@ use super::super::once::Key;
 use super::super::tests::{World, join, relay_all, role};
 use super::super::{Error, Workspaces};
 
-fn id_of(made: &contract::Workspace) -> Uuid {
+pub(super) fn id_of(made: &contract::Workspace) -> Uuid {
     Uuid::from_slice(&made.id).unwrap()
 }
 
@@ -35,7 +35,12 @@ async fn found(w: &Workspaces, who: Uuid, query: &str) -> Vec<String> {
 }
 
 /// Gives `made` a description and makes it two days old: listable.
-async fn ready(world: &World, w: &Workspaces, made: &contract::Workspace, description: &str) {
+pub(super) async fn ready(
+    world: &World,
+    w: &Workspaces,
+    made: &contract::Workspace,
+    description: &str,
+) {
     let owner = Uuid::from_slice(&made.owner_id).unwrap();
     w.update_workspace(
         owner,

@@ -5,7 +5,8 @@
 //!   description, icon colour, the default channel (one every member can
 //!   see: the base role views it) and a team's default channels (5.2: up
 //!   to 10 public channels newcomers are put in); a community's owner makes
-//!   it public or private (4.8; a team stays private). Only what changed is written; then
+//!   it public or private (4.8; a team stays private) and sets its category
+//!   and primary language ([`super::listing`]). Only what changed is written; then
 //!   every member hears `directory.workspace_updated` (the gateway's), so
 //!   a rename shows on every rail live.
 //! - **Transferring** is the owner's: to another member who may manage the
@@ -32,6 +33,7 @@ use uuid::Uuid;
 
 use super::audit_log::{self, Logged};
 use super::invites::workspace_id;
+use super::listing::{category_label, check_listing, listing_changes};
 use super::{Error, MALFORMED, Workspaces, to_contract, unavailable};
 
 /// The workspace after an update or a transfer, who to tell, and whether
@@ -107,6 +109,7 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
         Some(Ok(v)) => Some(v.as_db()),
         Some(Err(_)) => return Err(Error::Invalid(MALFORMED.into())),
     };
+    let (category, language) = listing_changes(asked)?;
     Ok(Changes {
         name,
         description,
@@ -117,6 +120,8 @@ fn changes(asked: &contract::UpdateWorkspace) -> Result<Changes, Error> {
         link_cards_off: asked.link_cards_off,
         icon,
         visibility,
+        category,
+        language,
     })
 }
 
@@ -202,6 +207,12 @@ impl Workspaces {
                 return Err(Error::Forbidden(discover::VISIBILITY_OWNER_ONLY));
             }
         }
+        // Its category and language (follow-up of 4.8): the owner's too.
+        check_listing(
+            &view,
+            principal,
+            (changes.category, changes.language.as_deref()),
+        )?;
         if changes.default_channel.is_some() || changes.default_channels.is_some() {
             let public = self
                 .access
@@ -422,6 +433,21 @@ impl Workspaces {
                 "visibility",
                 view.visibility.as_db(),
                 changes.visibility.unwrap_or(view.visibility.as_db()),
+            )
+            .changed(
+                "category",
+                view.category.label(),
+                changes
+                    .category
+                    .map_or(view.category.label(), |c| category_label(Some(c))),
+            )
+            .changed(
+                "language",
+                view.language.clone(),
+                changes
+                    .language
+                    .clone()
+                    .unwrap_or_else(|| view.language.clone()),
             );
         if let Some(now) = changes.default_channel {
             let was: Vec<Uuid> = view.default_channel_id.into_iter().collect();

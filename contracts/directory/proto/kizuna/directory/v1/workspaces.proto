@@ -60,6 +60,23 @@ enum Visibility {
   VISIBILITY_PUBLIC = 2;
 }
 
+// What a community is about (4.8, owner decision 2026-12-08): one of a
+// fixed list, set by its owner, a Discover filter. Unspecified: not given.
+enum Category {
+  CATEGORY_UNSPECIFIED = 0;
+  CATEGORY_GAMING = 1;
+  CATEGORY_TECHNOLOGY = 2;
+  CATEGORY_EDUCATION = 3;
+  CATEGORY_SCIENCE = 4;
+  CATEGORY_ART_AND_DESIGN = 5;
+  CATEGORY_MUSIC = 6;
+  CATEGORY_ENTERTAINMENT = 7;
+  CATEGORY_SPORTS = 8;
+  CATEGORY_BUSINESS = 9;
+  CATEGORY_COMMUNITY = 10;
+  CATEGORY_OTHER = 11;
+}
+
 // Makes a workspace owned by the caller, with the default roles and #general.
 message CreateWorkspace {
   // 1 to 64 characters, trimmed.
@@ -115,6 +132,12 @@ message Workspace {
   // Its uploaded icon (11.5), a picture read like a file
   // (media.authorize_downloads); empty: none (initials on its colour).
   bytes icon_id = 15;
+  // A community's category and primary language (4.8): its owner's.
+  // Unspecified / empty: not given.
+  Category category = 16;
+  // A BCP 47 language tag in its canonical case (`en`, `pt-BR`,
+  // `zh-Hant`); empty: not given.
+  string language = 17;
 }
 
 // The little of a channel the rail and the empty workspace need; the
@@ -161,6 +184,13 @@ message UpdateWorkspace {
   // Public or private (4.8): the owner's, a community's only (a team is
   // always private). Absent (or unspecified): unchanged.
   optional Visibility visibility = 11;
+  // What it is about (4.8): the owner's, a community's only. Absent:
+  // unchanged; unspecified clears it.
+  optional Category category = 12;
+  // Its primary language (4.8), a BCP 47 tag (LANGUAGE_TAG_MAX
+  // characters at most): the owner's, a community's only. Absent:
+  // unchanged; empty clears it.
+  optional string language = 13;
 }
 
 // A list of channels (a field that may be absent).

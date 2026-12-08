@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH next AS (\n               SELECT id, coalesce($2, name) AS name,\n                      CASE WHEN $9 THEN $10 ELSE icon_asset_id END AS icon_asset_id,\n                      (settings - CASE WHEN $5 THEN 'icon_colour' ELSE '' END)\n                        || jsonb_strip_nulls(jsonb_build_object(\n                             'description', $3::text,\n                             'icon_colour', $4::int,\n                             'default_channel_id', $6::uuid,\n                             'default_channel_ids', to_jsonb($7::uuid[]),\n                             'link_cards_off', $8::bool,\n                             'visibility', $11::text,\n                             'category', $12::text,\n                             'language', $13::text)) AS settings\n               FROM directory.workspaces\n               WHERE id = $1 AND deleted_at IS NULL\n               FOR UPDATE\n             )\n             UPDATE directory.workspaces w\n             SET name = next.name, settings = next.settings,\n                 icon_asset_id = next.icon_asset_id, updated_at = now()\n             FROM next\n             WHERE w.id = next.id\n               AND (w.name, w.settings, w.icon_asset_id)\n                   IS DISTINCT FROM (next.name, next.settings, next.icon_asset_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Bool",
+        "Uuid",
+        "UuidArray",
+        "Bool",
+        "Bool",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5ab375ba3c177157775d0fefec7d5de13477b9f574df8b2a133b8144f5d85b40"
+}
