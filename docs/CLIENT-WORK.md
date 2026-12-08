@@ -449,6 +449,7 @@ The kit and screens are GPUI and aren't reused. Flutter writes its widgets, a Da
 | ✅ | Rebuild the desktop UI from scratch as v2, live first, starting now; the server is ready for it (2026-12-08) | n/a (decided) |
 | ✅ | One palette; no saturation setting (2026-12-08) | n/a (decided). The tokens stay generated in OKLCH, so a saturation setting could be added later without touching screens |
 | ✅ | A fully new identity: personality, accent and feel all open; chosen from three directions (2026-12-08) | n/a (decided). Work list D0 and Q1 |
+| ✅ | The identity: **Washi** (和紙, paper), from [docs/design/identity/](design/identity/README.md): warm paper neutrals, a tea-green teal accent, Figtree with Fraunces titles, round shapes, comfortable density, soft shadows, gentle motion, Tabler icons. Borrowed: Sumi's compact spacing as Washi's compact density; Matsuri's colour-per-person names (an option) and its burst on a new reaction (owner, 2026-12-08) | n/a (decided). Work list Q1; D1–D4 build on it |
 | ✅ | Design in code: an HTML reference and the Gallery, no Figma (2026-12-08) | n/a (decided) |
 | ✅ | Animated emoji are in the first usable v2 (2026-12-08) | n/a (decided). R1 picks how; K20 builds it; V3 uses it |
 | ✅ | macOS first: design, shots and VoiceOver on macOS; Windows and Linux checked at V3 and V4.6 (2026-12-08) | n/a (decided) |
