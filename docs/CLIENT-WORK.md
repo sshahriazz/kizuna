@@ -2,6 +2,8 @@
 
 **Owner decision (2026-12-08):** the GPUI desktop app is the only client being built. Flutter (mobile and Flutter web) comes later and must reuse the desktop's API integration, data layer and UI logic, not rewrite them. So the desktop code is restructured now so that this reuse needs no rewrite later, without building anything for Flutter yet. A React web app was considered and dropped; the web client will be Flutter web.
 
+The same file tracks the desktop's look and feel: phase K grows and tidies the UI kit, so every screen C4 rebuilds is drawn from it.
+
 This file is the checklist for that work: the order, the status and what "done" means. It sits beside [SERVER-WORK.md](SERVER-WORK.md). The architecture it changes is [docs/02 §15](02-ARCHITECTURE.md) and [docs/01 §6.1](01-SOFTWARE-DESIGN.md); the wiring rules it keeps are in [client-contract.md](design/client-contract.md). When a step's status changes, update it here, and in ROADMAP.md if the step is part of a slice, in the same commit.
 
 **Status:** ✅ Done · 🚧 In progress · ⬜ To do · ⏸ Waits for an owner decision
@@ -48,7 +50,7 @@ client/                  ── PORTABLE: no gpui, no sockets, threads, clock or
 client/host-native       ── I/O: socket thread (tokio-tungstenite + rustls), HTTP, keychain,
                             sign-in loopback, later the SQLite + SQLCipher cache
 client/session           ── the GPUI binding, thin: drives the engine, per-topic entities
-client/ui-kit, ui-gallery   (unchanged)
+client/ui-kit, ui-gallery   GPUI components and their workshop; grown and tidied in phase K
 features/*               render view models; no logic, no mock:: reads
 apps/kizuna-desktop      composition root: windows, launch, update, wiring; no screen logic
 ```
@@ -114,6 +116,8 @@ Recorded 2026-12-08; C0.1 adds the frame times.
 | Commands in the closed `Command` enum | 17 | 0 (per-context files) | C3 |
 | Ledger items `live` / `store` / `mock` | 44 / 4 / 148 | all `live` (follows the server slices) | C4 |
 | `just bench-app`, `just bench-list` frame times | to record (C0.1) | no worse; better after C2 | C0, C2 |
+| Raw `px(…)`, colour and duration literals in screens (`features/*`, desktop app) | 143 | deliberate exceptions only, each with a reason | K |
+| Kit files over 500 lines (`client/ui-kit`) | 14 | 0 | K |
 
 ## C0. Guardrails (no visible change)
 
@@ -161,9 +165,44 @@ The riskiest phase: each step is its own commit, and the real-socket live tests 
 | ⬜ | C3.7 | `ApiError` with the server's `ErrorCode`; `Refusal` for checks made on the device; one retry policy in the engine. Screens show permission denied, not found and try again by code | Conformance tests per code |
 | ⬜ | C3.8 | Plan `HybridBackend`'s removal: list the commands still answered by the mock. Delete it when the list is empty | List in this file; deleted when empty |
 
+## K. The kit: one look, grown on demand
+
+K runs beside C1–C3. It touches `client/ui-kit`, `client/ui-gallery` and how screens are styled, not the engine, so it doesn't collide with that work. C4 builds every screen from what K leaves. The look itself is settled ([docs/04](04-DESIGN-LANGUAGE.md) v1.9: OKLCH palettes, light, dark and high contrast with 93 contrast checks, motion tokens and springs); K makes every screen keep to it.
+
+**What we found (2026-12-08):**
+
+- The kit is broad: 45 modules, about 19,350 lines. It has buttons; checkboxes, switches, radios, tabs and selects; form fields and setting rows; headings; cards and tables; lists; menus; overlays and toasts; the virtual list; the shell's panes; the screen states; and the rich-text editor. Animation is already almost all in the kit: only `launch.rs` animates on its own.
+- Screens step around the kit with fixed values: 143 raw `px(…)`, colour and duration literals in `features/*` and the desktop app (dialog widths of 440 and 560, label columns of 90–180, list heights), where docs/04 says no view uses a raw value.
+- Each screen draws its own list rows and cards: people and admin members, sessions, security activity, inbox, keybindings, agent activity and approvals, forum, panels. Which of them share a shape hasn't been checked.
+- 14 kit files are over 500 lines; the largest are `text_editor.rs` (3,127), `menu.rs` (1,064) and `text_editor/menus.rs` (920).
+- The screens' `label` functions build screen-reader text. That is presenter logic, so it moves to `client/view` in C4, not to the kit.
+
+**Rules for the kit (from K0 on):**
+
+1. **Screens are built from the kit only.** No raw sizes, colours or durations, and no animation of their own. A value the kit lacks becomes a token first.
+2. **A component joins the kit when a second screen needs it, or when docs/04 names it**, never speculatively. It lands in the same commit that deletes the screen copies, together with:
+   - its Gallery page: every state, in light, dark and high contrast, at each density;
+   - an accessibility test;
+   - its entry in docs/04 §9.
+3. **The kit knows nothing of the app:** no session, no `mock::`, no contracts. It takes plain values and callbacks.
+4. **One builder shape everywhere:**
+   - a constructor taking the id and the required content, then `.variant()`, `.size()`, `.disabled()` and `.on_…()`;
+   - every interactive component has the §10 states: hover, pressed, focus and disabled, plus loading and selected where they apply.
+
+| Status | Step | What | Done when |
+|---|---|---|---|
+| ⬜ | K0 | Audit, no code change. Check each kit component against rules 2–4: builder shape, states, Gallery page, accessibility test. Map each screen's raw literals and local row or card to an existing component, a new token, or a candidate component (a candidate only where two screens share the shape). Compare the docs/04 §7.3 motion catalogue with what the kit implements | Audit table in this file |
+| ⬜ | K1 | A ratchet. The source scan in `check-boundaries` counts, per file outside `client/ui-kit`, raw `px(`, `rgb(`/`rgba(`/`hsla(` and `from_millis(` into a checked-in list, like `mock-reads.toml`. The count may only go down | A new raw literal in a screen fails the check |
+| ⬜ | K2 | Size tokens for what screens hard-code today: dialog widths, label columns, panel and list heights, picker cells. They go into `design-tokens.json` and docs/04 §4 (generated tables), then replace the literals | Raw-literal count down to the deliberate exceptions, each with a reason |
+| ⬜ | K3 | API consistency. Bring the outliers K0 finds to rule 4's builder shape and full state set. The Gallery shows every component in every state, theme and density | Gallery complete; accessibility snapshots green |
+| ⬜ | K4 | Promote the shared shapes K0 found to the kit (rule 2), deleting the screen copies in the same commit | No two screens draw the same row or card locally |
+| ⬜ | K5 | Split the 14 kit files over 500 lines into focused modules; the public API stays the same | No kit file over about 500 lines |
+| ⬜ | K6 | Motion. Every §7.3 catalogue entry is a kit function (overlay enter and exit, list insert and remove, pane open and close, the hop…), and reduce motion is honoured in one place. `launch.rs` uses these functions too | No `with_animation` outside the kit; `just bench-app` no worse. Smoothness under load needs C2 |
+| ⬜ | K7 | The look-and-feel review, written as a checklist in this file. Each screen is checked in light, dark and high contrast; at three densities; with text at 90–130 %; in narrow and wide windows; and by keyboard only. Check it in the Gallery and in the app, against docs/04. C4 runs the review per area; fixes go into the kit first and the screen second | Checklist in this file; C4 uses it from C4.3 on |
+
 ## C4. Presenters and one screen per area ⏸
 
-This is the one-screen migration the owner stopped on 2026-12-06 as too long at the time; its audit and staged plan were discarded and must be redone. **Starts only with the owner's go-ahead.** It follows the server slices area by area, and the sample stays the UX spec: nothing it shows goes missing ([client-contract.md](design/client-contract.md)). Anything the server can't serve yet shows as "coming soon" in its place.
+This is the one-screen migration the owner stopped on 2026-12-06 as too long at the time; its audit and staged plan were discarded and must be redone. **Starts only with the owner's go-ahead.** It follows the server slices area by area, and the sample stays the UX spec: nothing it shows goes missing ([client-contract.md](design/client-contract.md)). Anything the server can't serve yet shows as "coming soon" in its place. Each area's screen is built from the kit only (phase K's rules) and passes K7's look-and-feel review before it counts as done.
 
 | Status | Step | What | Done when |
 |---|---|---|---|
@@ -225,6 +264,7 @@ None of this is built now. The steps above make it possible; these make it real.
 | C1 | + the stores and all orchestration (what to fetch when, optimistic sends, retry, sign-in state) |
 | C2 | + the topic model Flutter's providers subscribe to |
 | C3 | + the protocol: handshake, reconnect, outbox, resend, resume; typed IDs and errors |
+| K | The design tokens: Flutter's theme can be generated from `docs/design/design-tokens.json`. The kit's widgets are GPUI and aren't reused |
 | C4 | + the presenters: rows, dividers, sidebar sections, labels, accessibility text |
 | C5 | + offline rules: the cache's logic (behind a port), the persisted outbox, lifecycle |
 
@@ -237,6 +277,7 @@ Flutter still writes its widgets, a Dart binding, and one I/O host per platform.
 | ✅ | The web client is Flutter web, not React (2026-12-08) | n/a (decided) |
 | ✅ | Flutter builds and bundles the Rust core with **Dart build hooks** (`hook/build.dart`, code assets; Dart 3.10+, Flutter 3.38+), not Cargokit or per-platform Gradle, CMake and CocoaPods scripts (2026-12-08) | n/a (decided). The core's crates must keep building as a `cdylib` for every Flutter target; C0.5's checks grow mobile targets when F.1 starts |
 | ⏸ | When C0–C3 start: now, beside the server work, or after it. They wire no screens, so they don't conflict with server-first, but they take time from it | C0 and C1 soon: they are small and stop new client code from landing in the wrong layer |
+| ⏸ | When K (the kit) starts | K0 and K1 with C0: an audit and a check, no visible change. Then K2–K6 beside C1–C3; they touch the kit and screen styling, not the engine, so two agents can work side by side |
 | ⏸ | C4 (one screen per area) go-ahead | After the server covers an area, area by area |
 | ⏸ | The binding on top of build hooks (owner, 2026-12-08: either is acceptable): **flutter_rust_bridge's build-hooks backend** (preferred) or **plain `extern "C"` functions bound with `@Native`** (fallback) | flutter_rust_bridge, if F.1 confirms its build-hooks backend has left beta and its web requirements (a separate `build-web` step; cross-origin isolation headers) suit our web deployment. Otherwise raw `@Native`. The core supports both the same way, so C0–C5 don't wait on this |
 | ⏸ | Web session storage (cookie or token) | Decide with F.4; it changes the gateway |
