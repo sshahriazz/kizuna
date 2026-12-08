@@ -25,8 +25,10 @@
 use std::collections::HashSet;
 
 use kizuna_contract_authz::ChannelPermission;
+use kizuna_contract_conversation::forums::VOTE_EMOJI;
 use kizuna_contract_messaging::{self as contract, reactions as r};
 use kizuna_module_access::Question;
+use kizuna_module_conversation::Conversation;
 use kizuna_module_messaging::{Messaging, Reaction};
 use kizuna_module_readstate::{Notification, NotificationKind, ReadStates, notifications};
 use uuid::Uuid;
@@ -168,6 +170,13 @@ impl Workspaces {
         let Some(done) = done else {
             return Ok((contract::Reacted::default(), None));
         };
+        // A forum post's votes: 👍 on its first message.
+        if emoji == VOTE_EMOJI && done.message_seq == 1 {
+            let votes = i32::try_from(done.count).unwrap_or(i32::MAX);
+            Conversation::post_voted_in(&mut tx, channel, votes)
+                .await
+                .map_err(unavailable)?;
+        }
         let (mut told, mut untold) = (None, None);
         if done.author != principal {
             if add {

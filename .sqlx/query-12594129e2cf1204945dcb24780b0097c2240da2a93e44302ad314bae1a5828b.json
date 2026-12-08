@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH made AS (\n                 INSERT INTO conversation.channels\n                   (id, workspace_id, kind, parent_id, name, created_by, created_ms, activity_ms)\n                 VALUES ($1, $2, 'thread', $3, $4, $5,\n                         (extract(epoch FROM now()) * 1000)::bigint,\n                         (extract(epoch FROM now()) * 1000)::bigint)\n                 RETURNING id, created_at\n               ), follows AS (\n                 INSERT INTO conversation.channel_members (channel_id, principal_id)\n                 SELECT id, $5 FROM made\n               )\n               SELECT (extract(epoch FROM created_at) * 1000)::bigint AS \"ms!\" FROM made",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "12594129e2cf1204945dcb24780b0097c2240da2a93e44302ad314bae1a5828b"
+}

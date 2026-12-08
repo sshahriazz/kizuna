@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.channels\n             SET reply_count = GREATEST($2 - 1, 0),\n                 vote_count = CASE WHEN $3 THEN 0 ELSE vote_count END\n             WHERE id = $1 AND kind = 'thread' AND root_message_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "236ba1964387e6c0712e663fd4bf86b4af0789c21a5337d8d99b53f98150dcfa"
+}

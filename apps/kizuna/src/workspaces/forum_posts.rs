@@ -3,13 +3,12 @@
 //! most votes), with the tag filter "has any of these", a page at a time
 //! after a cursor (the last post's pin, sort value and id).
 //!
-//! A fixed number of reads whatever the forum's size: the posts with
-//! their tags (conversation, one statement), the threads' heads
-//! (messaging, one), the votes (👍 on each post's first message, one
-//! probe each; only for every post when sorting by votes, else for the
-//! page), and the page's first messages read and opened in one batch.
-//! Sorting is in memory over the forum's posts (fine for thousands; a
-//! stored sort key would replace it for far bigger forums).
+//! A fixed number of reads, each of the page's rows only: the posts with
+//! their tags in the sort's order from its keyset index (conversation, one
+//! statement; each post keeps its sort keys, docs/03 §5.4), then for the
+//! page the threads' heads (messaging), the first messages with their
+//! votes (one probe each), read and opened in one batch, and which the
+//! caller follows.
 
 use std::collections::HashMap;
 
@@ -17,7 +16,7 @@ use kizuna_contract_conversation::forums::{
     FORUM_PAGE_DEFAULT, FORUM_PAGE_MAX, FetchForumPosts, ForumCursor, ForumPosts, ForumSort,
     NO_SUCH_TAG, VOTE_EMOJI,
 };
-use kizuna_module_conversation::Post;
+use kizuna_module_conversation::{PostAt, PostOrder};
 use kizuna_module_messaging::ThreadHead;
 use uuid::Uuid;
 
@@ -25,31 +24,12 @@ use super::forums::{post_to_contract, tag_to_contract};
 use super::threads::summary;
 use super::{Error, Workspaces, unavailable};
 
-/// A post with what it is sorted by.
-struct Row {
-    post: Post,
-    head: Option<ThreadHead>,
-    votes: i64,
-}
-
-impl Row {
-    /// Its place in `sort`'s order: pinned first, then the sort's value,
-    /// then the newest id (all descending).
-    fn key(&self, sort: ForumSort) -> (bool, i64, Uuid) {
-        let value = match sort {
-            ForumSort::Activity => self
-                .head
-                .as_ref()
-                .and_then(|h| h.last_message_id)
-                .map_or(self.post.thread.created_at_ms, super::messages::created_ms),
-            ForumSort::Newest => self.post.thread.created_at_ms,
-            ForumSort::Replies => self
-                .head
-                .as_ref()
-                .map_or(0, |h| i64::from(h.message_count).saturating_sub(1).max(0)),
-            ForumSort::Votes => self.votes,
-        };
-        (self.post.pinned_at_ms.is_some(), value, self.post.thread.id)
+fn order(sort: ForumSort) -> PostOrder {
+    match sort {
+        ForumSort::Activity => PostOrder::Activity,
+        ForumSort::Newest => PostOrder::Newest,
+        ForumSort::Replies => PostOrder::Replies,
+        ForumSort::Votes => PostOrder::Votes,
     }
 }
 
@@ -73,12 +53,12 @@ impl Workspaces {
             .map(|t| Uuid::from_slice(t).map_err(|_| Error::Invalid(NO_SUCH_TAG.into())))
             .collect::<Result<Vec<_>, _>>()?;
         let after = match &asked.after {
-            Some(c) => Some((
-                c.pinned,
-                c.key,
-                Uuid::from_slice(&c.post_id)
+            Some(c) => Some(PostAt {
+                pinned: c.pinned,
+                key: c.key,
+                id: Uuid::from_slice(&c.post_id)
                     .map_err(|_| Error::Invalid(super::MALFORMED.into()))?,
-            )),
+            }),
             None => None,
         };
         let limit = match asked.limit {
@@ -86,53 +66,35 @@ impl Workspaces {
             n => n.min(FORUM_PAGE_MAX),
         } as usize;
         let (posts, forum_tags) = tokio::join!(
-            self.conversation.posts_of(forum, &tags),
+            self.conversation.posts_page(
+                forum,
+                &tags,
+                order(sort),
+                after,
+                i64::try_from(limit + 1).unwrap_or(i64::MAX),
+            ),
             self.conversation.tags_of(forum),
         );
-        let posts = posts.map_err(unavailable)?;
+        let mut posts = posts.map_err(unavailable)?;
         let forum_tags = forum_tags.map_err(unavailable)?;
-        let ids: Vec<Uuid> = posts.iter().map(|p| p.thread.id).collect();
-        let mut heads: HashMap<Uuid, ThreadHead> = self
-            .messaging
-            .thread_heads(&ids)
-            .await
+        let more = posts.len() > limit;
+        posts.truncate(limit);
+        let ids: Vec<Uuid> = posts.iter().map(|(p, _)| p.thread.id).collect();
+        let (heads, votes, following) = tokio::join!(
+            self.messaging.thread_heads(&ids),
+            self.firsts(&ids),
+            self.conversation.followed_among(principal, &ids),
+        );
+        let mut heads: HashMap<Uuid, ThreadHead> = heads
             .map_err(unavailable)?
             .into_iter()
             .map(|h| (h.thread, h))
             .collect();
-        // Every post's votes only when they order the page.
-        let mut votes: HashMap<Uuid, (Uuid, i64)> = if sort == ForumSort::Votes {
-            self.firsts(&ids).await?
-        } else {
-            HashMap::new()
-        };
-        let mut rows: Vec<Row> = posts
-            .into_iter()
-            .map(|post| {
-                let id = post.thread.id;
-                Row {
-                    head: heads.remove(&id),
-                    votes: votes.get(&id).map_or(0, |v| v.1),
-                    post,
-                }
-            })
-            .collect();
-        rows.sort_unstable_by_key(|r| std::cmp::Reverse(r.key(sort)));
-        if let Some(after) = after {
-            rows.retain(|r| r.key(sort) < after);
-        }
-        let more = rows.len() > limit;
-        rows.truncate(limit);
-        if sort != ForumSort::Votes {
-            let page: Vec<Uuid> = rows.iter().map(|r| r.post.thread.id).collect();
-            votes = self.firsts(&page).await?;
-            for r in &mut rows {
-                r.votes = votes.get(&r.post.thread.id).map_or(0, |v| v.1);
-            }
-        }
-        let wanted: Vec<(Uuid, Uuid)> = rows
+        let votes = votes?;
+        let following = following.map_err(unavailable)?;
+        let wanted: Vec<(Uuid, Uuid)> = ids
             .iter()
-            .filter_map(|r| Some((r.post.thread.id, votes.get(&r.post.thread.id)?.0)))
+            .filter_map(|id| Some((*id, votes.get(id)?.0)))
             .collect();
         let stored = self.messaging.quoted(&wanted).await.map_err(unavailable)?;
         let mut firsts: HashMap<Uuid, kizuna_contract_conversation::LastMessage> = self
@@ -146,32 +108,21 @@ impl Workspaces {
                 ))
             })
             .collect();
-        let following = self
-            .conversation
-            .followed_among(
-                principal,
-                &rows.iter().map(|r| r.post.thread.id).collect::<Vec<_>>(),
-            )
-            .await
-            .map_err(unavailable)?;
-        let next = rows.last().filter(|_| more).map(|r| {
-            let (pinned, key, id) = r.key(sort);
-            ForumCursor {
-                pinned,
-                key,
-                post_id: super::messages::bytes(id),
-            }
+        let next = posts.last().filter(|_| more).map(|(_, at)| ForumCursor {
+            pinned: at.pinned,
+            key: at.key,
+            post_id: super::messages::bytes(at.id),
         });
         Ok(ForumPosts {
-            posts: rows
+            posts: posts
                 .iter()
-                .map(|r| {
-                    let t = &r.post.thread;
-                    let s = summary((t.id, t.parent, None), r.head.as_ref());
+                .map(|(post, _)| {
+                    let t = &post.thread;
+                    let s = summary((t.id, t.parent, None), heads.remove(&t.id).as_ref());
                     post_to_contract(
-                        &r.post,
+                        post,
                         &s,
-                        r.votes,
+                        votes.get(&t.id).map_or(0, |v| v.1),
                         firsts.remove(&t.id),
                         following.contains(&t.id),
                     )
@@ -197,3 +148,7 @@ impl Workspaces {
             .collect())
     }
 }
+
+#[cfg(test)]
+#[path = "forum_order_tests.rs"]
+mod forum_order_tests;

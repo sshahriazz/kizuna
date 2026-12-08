@@ -63,6 +63,8 @@ pub struct Deleted {
     pub message_seq: i64,
     pub workspace: Option<Uuid>,
     pub author: Uuid,
+    /// The channel's live messages after it (a forum post's replies).
+    pub message_count: i32,
     /// The files it had (media's attachments), to delete with it.
     pub attachments: Vec<Uuid>,
 }
@@ -206,12 +208,13 @@ impl Messaging {
                      pin_count = h.pin_count - (SELECT count(*) FROM unpinned)::integer,
                      updated_at = now()
                  WHERE h.channel_id = $1 AND EXISTS (SELECT 1 FROM gone)
-                 RETURNING h.workspace_id, h.last_seq
+                 RETURNING h.workspace_id, h.last_seq, h.message_count
                ), logged AS (
                  INSERT INTO messaging.channel_events (channel_id, seq, kind, message_id)
                  SELECT $1, head.last_seq, $3, $2 FROM head
                )
                SELECT head.workspace_id, head.last_seq AS "seq!", gone.seq AS "message_seq!",
+                      head.message_count AS "message_count!",
                       gone.author_id AS "author_id!", gone.attachment_ids AS "attachment_ids!"
                FROM head, gone"#,
             channel,
@@ -225,6 +228,7 @@ impl Messaging {
             message_seq: r.message_seq,
             workspace: r.workspace_id,
             author: r.author_id,
+            message_count: r.message_count,
             attachments: r.attachment_ids,
         }))
     }

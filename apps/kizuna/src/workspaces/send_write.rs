@@ -4,6 +4,7 @@
 //! messages and thread replies share it.
 
 use kizuna_contract_messaging::{self as contract, Message as _};
+use kizuna_module_conversation::Conversation;
 use kizuna_module_crypto::{DataKey, Keys, Prepared};
 use kizuna_module_messaging::{Head, Kind, Mentions, Messaging, NewMessage, Stored, body_aad};
 use kizuna_module_readstate::{NotificationKind, notifications};
@@ -188,6 +189,16 @@ pub(in crate::workspaces) async fn write(
         }
         other => unavailable(other),
     })?;
+    // A forum post's activity and replies (its stored sort keys); a no-op
+    // anywhere else.
+    Conversation::post_written_in(
+        conn,
+        channel,
+        crate::workspaces::messages::created_ms(id),
+        posted.head.message_count,
+    )
+    .await
+    .map_err(unavailable)?;
     // Search's event (12.2), in the same transaction.
     crate::workspaces::search_events::message_changed(
         conn,

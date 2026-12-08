@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE conversation.channels SET vote_count = $2\n             WHERE id = $1 AND kind = 'thread' AND root_message_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e2298e17aa035e0cc04e47f554202afdffe37db7418b7caebd26b92dbc7aaa2"
+}

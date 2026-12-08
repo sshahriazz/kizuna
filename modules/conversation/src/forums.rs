@@ -114,8 +114,10 @@ impl Conversation {
         let created_ms = sqlx::query_scalar!(
             r#"WITH made AS (
                  INSERT INTO conversation.channels
-                   (id, workspace_id, kind, parent_id, name, created_by)
-                 VALUES ($1, $2, 'thread', $3, $4, $5)
+                   (id, workspace_id, kind, parent_id, name, created_by, created_ms, activity_ms)
+                 VALUES ($1, $2, 'thread', $3, $4, $5,
+                         (extract(epoch FROM now()) * 1000)::bigint,
+                         (extract(epoch FROM now()) * 1000)::bigint)
                  RETURNING id, created_at
                ), follows AS (
                  INSERT INTO conversation.channel_members (channel_id, principal_id)
@@ -173,50 +175,6 @@ impl Conversation {
             return Err(ForumError::NoSuchTag);
         }
         Ok(())
-    }
-
-    /// Forum `forum`'s live posts with any of `tags` (none: all), each
-    /// with its tags in the forum's order.
-    ///
-    /// # Errors
-    /// The database failed.
-    pub async fn posts_of(&self, forum: Uuid, tags: &[Uuid]) -> Result<Vec<Post>, Error> {
-        let rows = sqlx::query!(
-            r#"SELECT t.id, t.workspace_id, t.created_by, coalesce(t.name, '') AS "title!",
-                      (extract(epoch FROM t.created_at) * 1000)::bigint AS "created_ms!",
-                      (extract(epoch FROM t.pinned_at) * 1000)::bigint AS pinned_ms,
-                      coalesce(
-                        (SELECT array_agg(x.tag_id ORDER BY f.position, f.id)
-                         FROM conversation.thread_tags x
-                         JOIN conversation.forum_tags f ON f.id = x.tag_id
-                         WHERE x.thread_id = t.id),
-                        '{}') AS "tags!"
-               FROM conversation.channels t
-               WHERE t.parent_id = $1 AND t.kind = 'thread' AND t.archived_at IS NULL
-                 AND (cardinality($2::uuid[]) = 0 OR EXISTS (
-                       SELECT 1 FROM conversation.thread_tags x
-                       WHERE x.thread_id = t.id AND x.tag_id = ANY($2)))"#,
-            forum,
-            tags
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| Post {
-                thread: Thread {
-                    id: r.id,
-                    parent: forum,
-                    root: None,
-                    workspace: r.workspace_id,
-                    created_by: r.created_by,
-                    created_at_ms: r.created_ms,
-                },
-                title: r.title,
-                tags: r.tags,
-                pinned_at_ms: r.pinned_ms,
-            })
-            .collect())
     }
 
     /// Post `id` of a live forum, its row locked for the caller's

@@ -599,6 +599,10 @@ CREATE TABLE conversation.channels (
   archived_at         timestamptz,
   archived_by         uuid,                    -- → identity.principals (5.3; the audit log, 10.5)
   pinned_at           timestamptz,             -- a forum post pinned (9.5); pinned posts list first
+  created_ms          bigint,                  -- a forum post's sort keys (follow-up to 9.5; NULL/0 elsewhere):
+  activity_ms         bigint,                  --   made, last message (its UUIDv7 time),
+  reply_count         integer NOT NULL DEFAULT 0, -- live messages but the first,
+  vote_count          integer NOT NULL DEFAULT 0, -- 👍 on the first message
   CHECK (kind NOT IN ('dm','group_dm') OR workspace_id IS NULL),
   CHECK (kind IN ('dm','group_dm','thread') OR workspace_id IS NOT NULL),
   CHECK ((kind = 'thread') = (parent_id IS NOT NULL))
@@ -663,6 +667,15 @@ CREATE INDEX thread_tags_by_tag ON conversation.thread_tags (tag_id, thread_id);
 -- first); at most 20 tags per forum and 5 per post (application limits); a tag removed
 -- comes off its posts by the cascade. Votes are the 👍 count in the first message's
 -- reaction_summary; no vote table.
+CREATE INDEX posts_by_activity ON conversation.channels (parent_id, (pinned_at IS NOT NULL), activity_ms, id)
+  WHERE kind = 'thread' AND root_message_id IS NULL AND archived_at IS NULL;
+-- and posts_by_created (created_ms), posts_by_replies (reply_count), posts_by_votes (vote_count) alike.
+-- Built as a follow-up to 9.5 (conversation migration 0007): the grid reads a page from its sort's
+-- index (pinned, key, id; scanned backwards), never the whole forum. The keys are kept in the
+-- transactions that change them, each a no-op for other channels: every message written (activity,
+-- replies: the head's message_count − 1), a message deleted (replies; the first message's votes
+-- go to 0) and a 👍 on the first message (votes: its count after). The migration backfills older
+-- posts from messaging's heads and first messages when those tables exist.
 ```
 
 **Who can see a channel is not stored here** (slice 2.9, Zanzibar-native): it is the channel's access list (`access.channel_access`, §5.3). A channel is **public** when the base role "Member" is a viewer and **private** otherwise; the `is_private` the client gets is derived from that by the server, never stored, so there is one answer to "who can see this". Adding someone to a private channel adds them as a viewer and poster; "leave" removes your own entries (access through a role stays: hide the channel instead). `channel_members` keeps only what SpiceDB doesn't: DM and group DM participants (the source of the `participant` relationships), thread followers, and (5.2) the public channels a member of a workspace whose `channel_list` is `joined` (a team) has in their sidebar. That last is a sidebar subscription, not access: leaving a public channel doesn't change who may see it. Built 5.2 part 1: a team's sidebar (`channel_list` joined) lists the channels the person joined, the default channel (#general: no row; everyone is in it and stays) and the private channels they can see; a new team's creator joins its template channels, a channel's creator joins it, and newcomers join `settings.default_channel_ids` (a new team's is #random) in the invite's transaction. A community's sidebar lists every channel the person can see, `hidden_channels` flagged. Unread counts follow the sidebar. Leaving a workspace deletes the person's rows for its channels in the leave's transaction. Built 5.2 part 2: private channels with `member_ids` at creation and the minimal people-only list (`access.set_channel_access` / `remove_channel_access`, docs/02 §9.25); a new community's private #moderators.

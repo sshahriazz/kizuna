@@ -32,7 +32,7 @@ use kizuna_contract_audit as audit;
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging::{self as contract, Message as _, edits as e};
 use kizuna_contract_readstate as readstate;
-use kizuna_module_conversation::Place;
+use kizuna_module_conversation::{Conversation, Place};
 use kizuna_module_crypto::Owner;
 use kizuna_module_media::Attachments;
 use kizuna_module_messaging::{Edit, Messaging, Stored, body_aad};
@@ -317,6 +317,10 @@ impl Workspaces {
         else {
             return Ok(None);
         };
+        // A forum post's replies, and its votes with its first message.
+        Conversation::post_deleted_in(&mut *tx, channel, gone.message_count, gone.message_seq == 1)
+            .await
+            .map_err(unavailable)?;
         let files = Attachments::discard_in(&mut *tx, &gone.attachments)
             .await
             .map_err(unavailable)?;
