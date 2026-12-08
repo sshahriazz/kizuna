@@ -636,22 +636,31 @@ impl FactSource for ModuleFacts {
                 .map_err(|e| e.to_string())?;
             tuples.extend(channels.tuples);
             // A DM is its own aggregate (9.1): its participants.
+            let participants = self
+                .conversation
+                .participant_facts(aggregate)
+                .await
+                .map_err(|e| e.to_string())?;
+            let dm = !participants.is_empty();
+            tuples.extend(participants);
+            // Threads (9.3) in the aggregate's channels: their parents,
+            // read through every channel there (and a DM itself), so a
+            // thread naming the wrong one of them is found too.
             tuples.extend(
                 self.conversation
-                    .participant_facts(aggregate)
+                    .thread_facts(aggregate)
                     .await
                     .map_err(|e| e.to_string())?,
             );
-            // Threads (9.3) in the aggregate's channels: their parents.
-            let (threads, parents) = self
-                .conversation
-                .thread_facts(aggregate)
-                .await
-                .map_err(|e| e.to_string())?;
-            tuples.extend(parents);
-            let mut channels = channels.channels;
-            channels.extend(threads);
-            Ok(Facts { tuples, channels })
+            let mut parents = channels.channels.clone();
+            if dm {
+                parents.push(aggregate);
+            }
+            Ok(Facts {
+                tuples,
+                channels: channels.channels,
+                parents,
+            })
         })
     }
 }

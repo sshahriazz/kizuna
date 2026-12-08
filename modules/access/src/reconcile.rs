@@ -9,6 +9,11 @@
 //!   viewers, posters, managers and mutes), and those a [`FactSource`]
 //!   provides (directory's owners and members, conversation's channels,
 //!   threads and DM participants, from 4.1). Anything else is left alone.
+//! - Threads are read through their parents: one read of every
+//!   `channel#parent` naming a parent the source lists (by subject), not
+//!   one per thread. A thread's other relationships aren't read (it has
+//!   none; who may see it is asked of its parent), and a `parent` naming a
+//!   channel no aggregate lists isn't found (it grants nothing).
 //! - An aggregate with changes the relay hasn't applied is skipped (the
 //!   relay is about to change it). While one is compared, its head row is
 //!   locked, so no change there commits in between and a repair can never
@@ -21,7 +26,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use kizuna_contract_authz::spicedb::RelationshipFilter;
+use kizuna_contract_authz::spicedb::{RelationshipFilter, SubjectFilter};
 use kizuna_contract_authz::tuple::{self, Subject, Tuple};
 use kizuna_contract_authz::{Capability, Rule};
 use sqlx::PgConnection;
@@ -43,6 +48,9 @@ pub trait FactSource: Send + Sync {
 pub struct Facts {
     pub tuples: Vec<Tuple>,
     pub channels: Vec<Uuid>,
+    /// Channels whose threads' `parent` relationships are read through
+    /// them: one read per parent (by subject), however many threads.
+    pub parents: Vec<Uuid>,
 }
 
 /// Until directory and conversation exist (4.1, 5.1): no other facts, so
@@ -236,6 +244,20 @@ fn filter(resource_type: &str, id: Uuid) -> RelationshipFilter {
     }
 }
 
+/// Every `channel:*#parent@channel:{parent}`: the threads under `parent`.
+fn threads_of(parent: Uuid) -> RelationshipFilter {
+    RelationshipFilter {
+        resource_type: tuple::CHANNEL.to_owned(),
+        optional_relation: "parent".to_owned(),
+        optional_subject_filter: Some(SubjectFilter {
+            subject_type: tuple::CHANNEL.to_owned(),
+            optional_subject_id: parent.to_string(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 impl Access {
     /// Compares every aggregate and repairs SpiceDB where it differs.
     ///
@@ -294,6 +316,9 @@ impl Access {
         channels.push(aggregate); // a DM's own relationships
         channels.sort_unstable();
         channels.dedup();
+        let mut parents = theirs.parents;
+        parents.sort_unstable();
+        parents.dedup();
         let now = now_ms();
         want.retain(|t| t.expires_at_ms.is_none_or(|end| end > now));
 
@@ -301,6 +326,7 @@ impl Access {
         let mut filters = vec![filter(tuple::WORKSPACE, aggregate)];
         filters.extend(roles.iter().map(|r| filter(tuple::ROLE, *r)));
         filters.extend(channels.iter().map(|c| filter(tuple::CHANNEL, *c)));
+        filters.extend(parents.iter().map(|p| threads_of(*p)));
         for f in filters {
             have.extend(
                 self.spicedb

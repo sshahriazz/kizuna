@@ -130,7 +130,13 @@ impl FactSource for TestFacts {
             .filter(|t| t.resource_type == tuple::CHANNEL)
             .filter_map(|t| t.resource_id.parse().ok())
             .collect();
-        Box::pin(async move { Ok(Facts { tuples, channels }) })
+        Box::pin(async move {
+            Ok(Facts {
+                tuples,
+                channels,
+                ..Facts::default()
+            })
+        })
     }
 }
 

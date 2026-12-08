@@ -255,12 +255,12 @@ impl Conversation {
         .await?)
     }
 
-    /// The threads in channels of `aggregate` (a workspace, or a DM or
-    /// group DM) and their parent facts, for the reconcile.
+    /// The parent facts of the threads in channels of `aggregate` (a
+    /// workspace, or a DM or group DM), for the reconcile.
     ///
     /// # Errors
     /// The database failed.
-    pub async fn thread_facts(&self, aggregate: Uuid) -> Result<(Vec<Uuid>, Vec<Tuple>), Error> {
+    pub async fn thread_facts(&self, aggregate: Uuid) -> Result<Vec<Tuple>, Error> {
         let rows = sqlx::query!(
             r#"SELECT t.id, t.parent_id AS "parent_id!"
                FROM conversation.channels p
@@ -272,10 +272,9 @@ impl Conversation {
         )
         .fetch_all(&self.pool)
         .await?;
-        let facts = rows
+        Ok(rows
             .iter()
             .map(|r| parent_fact(r.id, r.parent_id))
-            .collect();
-        Ok((rows.into_iter().map(|r| r.id).collect(), facts))
+            .collect())
     }
 }

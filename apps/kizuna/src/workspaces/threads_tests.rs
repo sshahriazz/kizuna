@@ -11,7 +11,7 @@ use kizuna_contract_conversation::threads::{
 use kizuna_contract_conversation::{self as conv};
 use kizuna_contract_directory as directory;
 use kizuna_contract_messaging as messaging;
-use kizuna_module_access::Resource;
+use kizuna_module_access::{Resource, Sink as _};
 use kizuna_module_crypto::testing::FakeKek;
 use kizuna_module_crypto::{Kek, KeyCacheConfig, Keys};
 use uuid::Uuid;
@@ -355,5 +355,23 @@ async fn a_group_dm_thread_goes_with_the_group() {
     relay_all(&access).await;
     let report = access.reconcile(&w.facts()).await.unwrap();
     assert_eq!(report.fixed(), 0);
+
+    // Drift outside kizuna: the thread's parent gone from SpiceDB, and one
+    // naming the workspace's #general instead. Read through the parents
+    // (not per thread), both are found: the right one is written back in
+    // the DM's aggregate, the wrong one deleted in the workspace's.
+    let general = made.default_channel.as_ref().unwrap().id.clone();
+    let general = Uuid::from_slice(&general).unwrap().to_string();
+    let right = kizuna_contract_authz::tuple::thread_parent(&tid.to_string(), &dm.to_string());
+    let wrong = kizuna_contract_authz::tuple::thread_parent(&tid.to_string(), &general);
+    access
+        .spicedb()
+        .write(vec![right.delete(), wrong.touch()])
+        .await
+        .unwrap();
+    let report = access.reconcile(&w.facts()).await.unwrap();
+    assert_eq!((report.touched, report.deleted), (1, 1));
+    let report = access.reconcile(&w.facts()).await.unwrap();
+    assert_eq!(report.fixed(), 0, "repaired");
     world.finish().await;
 }
