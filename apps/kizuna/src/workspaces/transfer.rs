@@ -297,7 +297,10 @@ impl Workspaces {
     }
 }
 
-/// `frames` opened as they come.
+/// `frames` opened as they come. A file that doesn't open (altered,
+/// cut short or too long) fails with `ErrorKind::InvalidData`, and
+/// reading it again won't help; object storage failing fails with
+/// another kind (`Other`), which a retry may cure.
 pub(super) fn opened(
     frames: BoxStream<'static, Result<Bytes, kizuna_module_media::StorageError>>,
     cut: Pieces,
@@ -306,7 +309,11 @@ pub(super) fn opened(
 ) -> impl Stream<Item = Result<Bytes, std::io::Error>> {
     let broken = move |why: String| {
         tracing::error!(attachment = %id, why, "a stored file doesn't open: altered or broken");
-        std::io::Error::other("the file couldn't be read")
+        std::io::Error::new(std::io::ErrorKind::InvalidData, "the file couldn't be read")
+    };
+    let storage = move |why: String| {
+        tracing::warn!(attachment = %id, why, "a stored file couldn't be read now");
+        std::io::Error::other("the file couldn't be read now")
     };
     stream::try_unfold((frames, cut), move |(mut frames, mut cut)| {
         let key = key.clone();
@@ -327,7 +334,7 @@ pub(super) fn opened(
                     Some(Ok(b)) => cut
                         .push(&b)
                         .map_err(|_| broken("longer than its size".into()))?,
-                    Some(Err(e)) => return Err(broken(e.to_string())),
+                    Some(Err(e)) => return Err(storage(e.to_string())),
                     None => return Err(broken("shorter than its size".into())),
                 }
             }

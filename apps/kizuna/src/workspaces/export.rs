@@ -278,7 +278,8 @@ impl Workspaces {
             self.write_messages(&mut archive, principal).await?;
             self.write_documents(&mut archive, principal, &names)
                 .await?;
-            Self::write_manifest(&mut archive, principal, id, made_at_ms).await
+            let unreadable = super::export_content::unreadable_ids(&names);
+            Self::write_manifest(&mut archive, (principal, id), made_at_ms, &unreadable).await
         }
         .await;
         if let Err(e) = built {
@@ -367,3 +368,7 @@ impl Workspaces {
 #[cfg(test)]
 #[path = "export_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "export_broken_tests.rs"]
+mod broken_tests;

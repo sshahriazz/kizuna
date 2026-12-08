@@ -203,12 +203,13 @@ impl Workspaces {
     }
 
     /// `manifest.json`, last: what the package is, and every file before
-    /// it with its size and SHA-256.
+    /// it with its size and SHA-256. `unreadable`: the uploads left out
+    /// because they don't open.
     pub(super) async fn write_manifest(
         archive: &mut Archive,
-        principal: Uuid,
-        request: Uuid,
+        (principal, request): (Uuid, Uuid),
         made_at_ms: i64,
+        unreadable: &[String],
     ) -> Result<(), Error> {
         let mut tables = Map::new();
         for (file, ts) in FILES {
@@ -231,10 +232,12 @@ impl Workspaces {
             "notes": [
                 "Times in table rows are as stored (UTC); message files use RFC 3339 UTC.",
                 "Columns holding encrypted text are left out of table rows; the text is opened where it is yours: messages, edits, file names, your status, and in unsent.json's \"words\" your drafts, scheduled and held messages.",
+                "An upload that doesn't open (damaged in storage) is left out: listed in unreadable_files and marked in files.json.",
                 "A formatted message has its formatting in \"rich\" beside its plain text (Kizuna markdown AST v1: blocks of runs and mentions); a system message about you says what happened in \"event\"."
             ],
             "tables": tables,
             "not_kept_yet": not_kept,
+            "unreadable_files": unreadable,
             "files": archive.listed,
         });
         archive

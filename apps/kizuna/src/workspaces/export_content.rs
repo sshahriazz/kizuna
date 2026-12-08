@@ -6,8 +6,9 @@
 //! is never held whole).
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
 
-use futures_util::StreamExt as _;
+use futures_util::{StreamExt as _, TryStreamExt as _};
 use kizuna_contract_messaging as contract;
 use kizuna_module_media::pieces::Pieces;
 use kizuna_module_messaging::{Kind, body_aad};
@@ -208,7 +209,10 @@ impl Workspaces {
     }
 
     /// Writes the files `principal` uploaded into `archive`, opened as they
-    /// stream: their names (by id) for `files.json`.
+    /// stream: their names (by id) for `files.json`. A file that doesn't
+    /// open (altered or damaged: reading it again won't help) is left out
+    /// and listed as `unreadable`, so it can't fail every retry of the
+    /// export; object storage failing fails the export (tried again).
     pub(super) async fn write_files(
         &self,
         archive: &mut Archive,
@@ -235,21 +239,79 @@ impl Workspaces {
                 let name = super::files::shown(&row, Some(key)).filename;
                 let path = archive_name(row.id, &name);
                 let size = u64::try_from(row.size_bytes).unwrap_or(0);
-                let frames = files.blobs.read(object).await.map_err(unavailable)?;
-                let mut body =
-                    super::transfer::opened(frames, Pieces::frames(size), key.clone(), row.id)
-                        .boxed();
-                archive.begin(&path).await.map_err(unavailable)?;
-                while let Some(chunk) = body.next().await {
-                    let chunk = chunk.map_err(unavailable)?;
-                    archive.data(&chunk).await.map_err(unavailable)?;
+                let body = || async move {
+                    let frames = files.blobs.read(object).await.map_err(unavailable)?;
+                    Ok::<_, Error>(
+                        super::transfer::opened(frames, Pieces::frames(size), key.clone(), row.id)
+                            .boxed(),
+                    )
+                };
+                // Small files are read once, whole; a larger one is read
+                // through first, so a broken one never starts its entry.
+                let whole = if size <= WHOLE_MAX {
+                    let read = body()
+                        .await?
+                        .try_fold(Vec::new(), |mut all, b| async move {
+                            all.extend_from_slice(&b);
+                            Ok(all)
+                        })
+                        .await;
+                    match read {
+                        Ok(bytes) => Some(bytes),
+                        Err(e) if e.kind() == ErrorKind::InvalidData => {
+                            names.insert(row.id.to_string(), unreadable(&name));
+                            continue;
+                        }
+                        Err(e) => return Err(unavailable(e)),
+                    }
+                } else {
+                    let checked = body()
+                        .await?
+                        .try_for_each(|_| std::future::ready(Ok(())))
+                        .await;
+                    match checked {
+                        Ok(()) => None,
+                        Err(e) if e.kind() == ErrorKind::InvalidData => {
+                            names.insert(row.id.to_string(), unreadable(&name));
+                            continue;
+                        }
+                        Err(e) => return Err(unavailable(e)),
+                    }
+                };
+                if let Some(bytes) = whole {
+                    archive.whole(&path, &bytes).await.map_err(unavailable)?;
+                } else {
+                    let mut body = body().await?;
+                    archive.begin(&path).await.map_err(unavailable)?;
+                    while let Some(chunk) = body.next().await {
+                        let chunk = chunk.map_err(unavailable)?;
+                        archive.data(&chunk).await.map_err(unavailable)?;
+                    }
+                    archive.end(size).await.map_err(unavailable)?;
                 }
-                archive.end(size).await.map_err(unavailable)?;
                 names.insert(row.id.to_string(), json!({ "name": name, "path": path }));
             }
         }
         Ok(names)
     }
+}
+
+/// Files up to this size are read once, whole, into memory.
+const WHOLE_MAX: u64 = 8 * 1024 * 1024;
+
+/// A file left out because it doesn't open, in `files.json`.
+fn unreadable(name: &str) -> Value {
+    json!({ "name": name, "unreadable": true })
+}
+
+/// The ids of the files left out (`files.json`'s `names`), for the
+/// manifest.
+pub(super) fn unreadable_ids(names: &Map<String, Value>) -> Vec<String> {
+    names
+        .iter()
+        .filter(|(_, v)| v["unreadable"] == true)
+        .map(|(id, _)| id.clone())
+        .collect()
 }
 
 #[cfg(test)]
