@@ -38,7 +38,7 @@ This file is the checklist for that work: the order, the status and what "done" 
 | Kit internals: text editor, virtual list, focus and regions, accessibility, shortcuts, overlay stack, contrast checker, token pipeline, fonts, clipboard, pane arrangement | **Ported, not rewritten,** behind the v2 kit API, each with its tests (port audit, K0) |
 | Non-UI parts of the desktop app: launch and session restore, sign-in loopback, updates, logging, licences, OS access | **Ported** into the v2 app (V2) |
 | Design language, tokens, every visual component, every screen, the shell | **Rebuilt from scratch** |
-| v1's UI crates (`features/*`, `client/ui-gallery`, `client/ui-kit`, `apps/kizuna-desktop`) | **Archived** (V0.2): tag `ui-v1`, folder `archive/ui-v1/` outside the workspace, deleted when v2 is usable every day |
+| v1's UI crates (`features/*`, `client/ui-gallery`, `client/ui-kit`, `apps/kizuna-desktop`) | **Archived** (V0.2): tag `ui-v1`, folder `archive/ui-v1/` outside the workspace, deleted once nothing ports from it (P6) |
 | Release tooling (`xtask release`, CHANGELOG, dev and prod channels) | **Kept.** Desktop dev releases pause from V0.2 until V4's "usable every day" |
 
 ## What we learned (research, 2026-12-08)
@@ -135,7 +135,7 @@ client/ui-kit (v2)       ── tokens v2 → theme; components with shared trai
 client/ui-gallery (v2)   ── every component, every state, theme and density; driven by the registry
 features/* (v2)          one crate per area: screens drawn from view models and the kit only
 apps/kizuna-desktop (v2) composition root: windows, launch, update, wiring; no screen logic
-archive/ui-v1/           v1's UI, for reading only (not built); deleted at "usable every day"
+archive/ui-v1/           v1's UI, for reading only (not built); deleted once nothing ports from it (P6)
 ```
 
 Dependencies point one way: `features → session → engine → store / protocol / view → core → contracts`, and `features → ui-kit`. When Flutter arrives it replaces `session`, `host-native`, `ui-kit` and `features` only; everything marked portable is reused as is.
@@ -377,7 +377,7 @@ Each row lands with: view models in `client/view` (tested as plain Rust); a scre
 | ⬜ | V4.3 | Inbox and OS notifications, notification levels and the DND schedule | 13.1–13.3 |
 | ⬜ | V4.4 | People: profiles, presence, custom status, the member list | 3.4, 4.3, 8.1, 8.4 |
 | ⬜ | V4.5 | Workspaces: create, invite, join, switch, leave, overview | 4.1–4.7 |
-| ⬜ | V4.6 | **Usable every day:** A.2's two-person check passes on v2. Delete `archive/ui-v1/` (the tag keeps it) and resume dev releases | Owner's check passed; archive deleted; v2 dev release published |
+| ⬜ | V4.6 | **Usable every day:** A.2's two-person check passes on v2, and dev releases resume (the archive is already gone: P6 deletes it once nothing ports from it) | Owner's check passed; v2 dev release published |
 | ⬜ | V4.7 | Channels: browse, join, private channels, settings, details, personal sections, pins, saved and scheduled | 5.1–5.5, 7.5 |
 | ⬜ | V4.8 | Search and the quick switcher; jump to a message | 12.1–12.3 |
 | ⬜ | V4.9 | Forum channels | 9.5 |
@@ -462,7 +462,7 @@ The kit and screens are GPUI and aren't reused. Flutter writes its widgets, a Da
 | ✅ | The web client is Flutter web, not React (2026-12-08) | n/a (decided) |
 | ✅ | Flutter builds and bundles the Rust core with **Dart build hooks** (`hook/build.dart`, code assets; Dart 3.10+, Flutter 3.38+), not Cargokit or per-platform Gradle, CMake and CocoaPods scripts (2026-12-08) | n/a (decided). The core's crates must keep building as a `cdylib` for every Flutter target; C0.5's checks grow mobile targets when F.1 starts |
 | ✅ | Scope: the UI layer only. The server, contracts, `client-core`, the stores and rich text are kept, and the proven kit internals are ported (2026-12-08) | n/a (decided) |
-| ✅ | v1's archive: tag `ui-v1` plus `archive/ui-v1/` outside the build, deleted at V4.6; desktop dev releases paused until then (2026-12-08) | n/a (decided) |
+| ✅ | v1's archive: tag `ui-v1` plus `archive/ui-v1/` outside the build; desktop dev releases paused until V4.6 (2026-12-08). The folder is deleted as soon as nothing ports from it any more, not at V4.6 (owner, 2026-12-09): work-list task P6, after K2, K5–K9, S1 and C33 | n/a (decided) |
 | ⏸ | The binding on top of build hooks (owner, 2026-12-08: either is acceptable): **flutter_rust_bridge's build-hooks backend** (preferred) or **plain `extern "C"` functions bound with `@Native`** (fallback) | flutter_rust_bridge, if F.1 confirms its build-hooks backend has left beta and its web requirements suit our web deployment. Otherwise raw `@Native`. The core supports both the same way |
 | ⏸ | Web session storage (cookie or token) | Decide with F.4; it changes the gateway |
 

@@ -25,4 +25,4 @@ git worktree add ../kizuna-ui-v1 ui-v1
 cd ../kizuna-ui-v1 && cargo run -p kizuna-desktop
 ```
 
-This folder is deleted when v2 is usable every day (V4.6).
+This folder is deleted as soon as nothing ports from it any more (work-list task P6, after K2, K5–K9, S1 and C33); the `ui-v1` tag keeps it in history.
