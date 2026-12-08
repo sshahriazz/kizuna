@@ -2,7 +2,7 @@
 
 > **Personality:** warm, unhurried, kind, crafted: **Washi** (和紙, hand-made paper), a well-kept notebook you share with the people you work and play with · **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72) · **Theme:** follows the OS: light and dark designed equally, each with a high-contrast version (four themes, one palette)
 > **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which `docs/design/tokens.py` builds from `docs/design/palette.json` (colour, §2) and this document (`tokens.py --check` fails if the two differ; the contrast report and the reference page `design-language.html` come from the same run). v1's generator and outputs are archived, unbuilt, in `archive/ui-v1/docs-design/` (task P5). No view ever uses a raw colour, size or duration; it uses a token from this document. Identity chosen by the owner from three directions in [`docs/design/identity/`](design/identity/README.md) (Q1, 2026-12-08), with Sumi's compact spacing as the compact density and Matsuri's person-coloured names (an option) and reaction burst borrowed.
-> **Status:** v2.0 draft, 2026-12-08: desktop v2, Washi identity; sections written by work-list tasks D1–D8. (v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
+> **Status:** v2.0 draft, 2026-12-09: every section written (D1–D8, D10); emoji (D6) pending; owner sign-off (Q2) pending. (v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
 
 ---
 
@@ -105,8 +105,8 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 | `shadow-ink` | `#5c3c18` | `#000000` | `#5c3c18` | `#000000` | Colour of every drop shadow, only ever at a level's opacity (§4.1): warm brown in light, black in dark. |
 | `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` | The highlight that sweeps over skeleton blocks (bg-control). |
 | `bg-hover` | `#372b1d0e` | `#f9f4ee0f` | `#372b1d1a` | `#f9f4ee1f` | State layer: hovered rows, messages, items and ghost buttons. |
-| `bg-control` | `#372b1d13` | `#f9f4ee14` | `#372b1d12` | `#f9f4ee1a` | Resting fill of secondary buttons, chips, tags and inline code. |
-| `bg-pressed` | `#372b1d1c` | `#f9f4ee1f` | `#372b1d29` | `#f9f4ee2e` | State layer: pressed, and hovered chips or secondary buttons. |
+| `bg-control` | `#372b1d13` | `#f9f4ee14` | `#372b1d12` | `#f9f4ee1a` | Resting fill of soft buttons, chips, tags and inline code. |
+| `bg-pressed` | `#372b1d1c` | `#f9f4ee1f` | `#372b1d29` | `#f9f4ee2e` | State layer: pressed, and hovered chips or soft buttons. |
 | `bg-selected` | `#cff0ee` | `#002b2a` | `#dcf5f4` | `#023634` | Selected channel or row (opaque); text-primary sits on it. |
 | `bg-highlight` | `#feefcb` | `#31240e` | `#fdeab6` | `#2e1e01` | A message you jumped to (link, search, pin, reply): a warm marker tint that fades out. |
 | `text-selection` | `#007c7938` | `#48c7c352` | `#007c794c` | `#48c7c366` | Selected text in messages and inputs. |
@@ -185,8 +185,8 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`,
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 212 pairs per theme (848 in all) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
-- **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight` and `mention-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, and the thread pane on either `bg-app` or `bg-raised`.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 256 pairs per theme (1,024 in all) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under white text (light, and danger in dark), lighter under dark text (the accent in dark). Contrast never drops on hover.
 - **Mentions of you:** the row is `mention-bg` with an `accent-solid` bar on its left edge (colour plus shape); the @name itself is a pill, `mention-pill-text` on `mention-pill-bg`, for anyone mentioned.
 - **Jumping to a message** (a link, search result, pin or reply) tints it `bg-highlight`, a warm marker colour kept apart from the accent, which then fades away (timing in §7).
@@ -417,6 +417,12 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | `size-icon-xl` | 24 | A spinner on its own |
 | `size-icon-empty` | 32 | Empty and error states |
 
+**Media in messages**
+
+| Token | px | Use |
+|---|---|---|
+| `size-attachment-max` | 360 | The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall |
+
 **Avatars and presence.** Avatars are round at every size: 16 · 20 · 24 · 28 · 32 · 38 · 44 · 64 · 96 (`size-avatar-16` … `size-avatar-96`). Two are density tokens: `size-avatar-message` 38 **D** (the message column) and `size-avatar-row` 24 **D** (DMs in the sidebar, avatar stacks).
 
 | Avatar | Presence badge | Ring (in the surface colour) |
@@ -538,7 +544,8 @@ The window, left to right: the workspace rail, the sidebar, the main pane, and t
 | Main pane | `layout-main-min` | flexible | min 480 | The message list is capped at `layout-reading-max` 860 and centred in wide windows |
 | Right panel | `layout-panel` | 360 | 320–520, closable | Threads, members, details, search results |
 | Composer | n/a | one text line + its tool row | grows to 40 % of the pane | `space-composer-edge` 16 **D** from the pane's sides and bottom; field padding 12 × 14 **D** |
-| Typing line | n/a | 24 | fixed | Between the list and the composer |
+| Typing line | `layout-typing-line` | 24 | fixed | Between the list and the composer; always reserved, so the list never moves |
+| Status bar | `layout-statusbar` | 24 | fixed | Along the window's bottom, under every region: connection, round trip, sync, slow down (§9.5) |
 
 **Messages in the list.** Each message is a row with a rounded plate (`radius-md`) inset `space-message-plate` 8 **D** from the pane's edges, with `space-message-x` 14 **D** padding inside it, so content starts 22 px (compact 16) from the edge. Avatar column `size-avatar-message` 38 **D**, `space-avatar-gap` 14 **D** to the text; `space-message-y` 6 **D** above and below each message; `space-message-group` 8 **D** more above a run by a new author. Continuations keep the avatar column empty. Day dividers sit `space-day` 14 **D** above and below. The plate shows on hover, on a mention of you (with the mention bar) and at the keyboard's place.
 
@@ -693,9 +700,12 @@ Special durations:
 | `duration-pulse` | 1600 ms | One period of the skeleton pulse (there and back) |
 | `duration-spin` | 900 ms | One turn of the spinner |
 | `duration-reduced` | 100 ms in, 80 ms out | The reduced fade (§7.2.5) |
-| `delay-tooltip` | 500 ms | Hover or keyboard focus before a tooltip shows; for 300 ms after one hides, the next shows at once |
+| `delay-tooltip` | 500 ms | Pointer hover before a tooltip shows. Only the pointer waits: keyboard focus shows a tooltip at once, as in v1 |
+| `delay-tooltip-swap` | 300 ms | For this long after a tooltip hides, the next one shows at once (moving along a toolbar) |
 | `delay-pending` | 500 ms | A sending message waits this long before "Sending…" shows, so fast sends never flash it |
 | `delay-content` | 60 ms | A pane's content starts fading in this long after its surface starts to open |
+| `delay-toast` | 5000 ms | How long a toast stays before it leaves by itself. Errors stay until dismissed |
+| `delay-toast-resume` | 2000 ms | How long a paused toast (hovered, or one of its buttons focused) stays after the pointer or focus leaves it |
 
 #### 7.2.2 Easing curves
 
@@ -790,7 +800,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 8 | Quick switcher opens; closes | Switcher | Fades in and rises 4 px. Choosing a result closes it at once (the destination is the feedback); Esc fades it out | In `duration-small`, `ease-enter`; Esc `duration-micro` exit | `with_animation`, Presence | Leaf | Reduced fade in; closing instant |
 | 9 | Popover opens; closes (profile card, link preview, the emoji picker) | Popover | Fades in and moves 4 px away from its anchor; exits fade where they are | In `duration-medium`, `ease-enter`; out `duration-medium` exit, `ease-exit` | `with_animation`, Presence | Leaf | Reduced fade |
 | 10 | Menu opens; closes (context menu, dropdown, select) | Menu | Fades in and moves 4 px from its anchor side; a submenu fades only. Choosing an item closes it at once; Esc or clicking away fades it out | In `duration-small`, `ease-enter`; out `duration-small` exit | `with_animation`, Presence | Leaf | Reduced fade in; closing instant |
-| 11 | Tooltip shows; hides | Tooltip | After `delay-tooltip`, fades in with no movement. Moving to a neighbour within 300 ms swaps it at once | `duration-micro` in and exit | `with_animation`, Presence | Leaf | Instant |
+| 11 | Tooltip shows; hides | Tooltip | Pointer hover: after `delay-tooltip`. Keyboard focus: at once, with no delay (as in v1). Either way it fades in with no movement. Moving to a neighbour within `delay-tooltip-swap` swaps it at once | `duration-micro` in and exit | `with_animation`, Presence | Leaf | Instant |
 | 12 | Toast arrives | Toast | Rises 12 px from the bottom edge and fades in | `duration-medium`, `ease-enter` | `with_animation` (opacity, `bottom`) | Leaf (toast layer) | Reduced fade |
 | 13 | Toast leaves (timed out or dismissed) | Toast, the stack | Fades out where it is; the toasts behind it close the gap | `duration-medium` exit, `ease-exit`; gap `spring-settle` | `with_animation`, Presence; `with_spring` (offsets) | Leaf | Reduced fade out; gap closes at once |
 | 14 | Connection banner appears; goes | Banner, content below | Grows down from under the title bar, pushing content (never overlapping it); its text fades in after. Going: text fades, then it shrinks | `spring-settle`; text `duration-small` | `with_spring` (height), `with_animation` | Region (the list's viewport gets shorter; text doesn't re-wrap) | At full height with the reduced fade; going is instant |
@@ -853,10 +863,12 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | **Drag and drop** | | | | | | | |
 | 64 | Pick up (reorder channels, categories, workspaces, pins) | Item, drag preview | The item in place dims to a placeholder at once; the preview, at the raised elevation, follows the pointer directly | `duration-instant` | none (GPUI drag preview) | None beyond GPUI's own redraw on each move while dragging | Same |
 | 65 | Others make room | Placeholder gap | The gap moves to where the item would land; the rows after it shift | `spring-snug` | `with_spring` (placeholder height) | Region (the list; the window already redraws while dragging) | Instant |
-| 66 | Drop | Item | The preview goes; the item is in its new place at once, and a tint settles on it | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row or Region, once | No tint |
+| 66 | Drop | Item | The preview goes; the item is in its new place at once. The drop tint, `accent-subtle`, shows on its row and settles back to the row's resting fill, or to `bg-selected` if the row is the open channel. Rail tiles show no tint (they are already filled, §9.5) | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row or Region, once | No tint |
 | 67 | Cancel (Esc, or dropped outside) | Gap, item | The gap closes back to the item's old place; the preview goes at once | `spring-snug` | `with_spring` | Region | Instant |
 | **Later tasks** | | | | | | | |
 | 68 | Icon micro-animations (bell, send, add reaction, chevron and others) | Icons | Designed in §8 (task D5): SVG transforms only, durations and curves from §7.2, one-shot at a moment or a loop only while in progress | §7.2 tokens | SVG (see §7.5 for one-shots) | GPU or Leaf | Defined per icon in §8; static or a short tint |
+| **Launch** | | | | | | | |
+| 69 | The app starts: the launch screen appears | The Kizuna mark (drawn by the kit, §8.1) | Fades in once, in place: no movement, no scale. Then it stays still for as long as the screen shows. It never "breathes", pulses or loops: waiting is shown only by the `loader` beside what is loading, after `delay-pending` (§9.5) | `duration-medium`, `ease-enter` | `with_animation` (opacity) in a leaf view holding the mark | Leaf, once per start | Reduced fade |
 
 ### 7.4 Rules and frame budget
 
@@ -969,7 +981,7 @@ The accent never colours an icon for decoration, and a status colour never colou
 
 One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::PascalCase` in Rust, so `add-reaction` is `Icon::AddReaction`). **Tabler** is the 3.56.0 glyph. **v1** is the Lucide icon it replaces (all 55 of v1's are covered; "new" means v1 had none). Every name was checked against the 3.56.0 package: **Tabler has every glyph v2 needs**, so nothing has to be drawn.
 
-**86 icons in all:** 85 bundled outline glyphs plus `star`, which stays listed but unbundled, and two filled variants (`pin-filled`, `bookmark-filled`), so the kit bundles 87 SVG files. A row marked ◆ has a micro-animation (§8.5).
+**87 icons in all:** 86 bundled outline glyphs plus `star`, which stays listed but unbundled, and two filled variants (`pin-filled`, `bookmark-filled`), so the kit bundles 88 SVG files. A row marked ◆ has a micro-animation (§8.5).
 
 **Shell and navigation**
 
@@ -979,6 +991,7 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | `lock` | `lock` | `lock` | Private channels; the permission-denied state; legal holds; security; channel access |
 | `dm` | `message-circle` | `message-square` | The DM tile on the rail, the DM list, the new-DM picker; forum posts; "posted" in agent activity; integration posts |
 | `threads` | `messages` | `messages-square` | The Threads shortcut, a thread summary ("12 replies"), the thread panel, the threads inbox, the quick switcher; "created a thread" in agent activity |
+| `forum` | `message-2` | new | Forum channels: their sidebar row, the channel header, the quick switcher, search results, the create-channel modal's Forum kind. Not `messages`, which is already `threads` and sits beside forum rows in the sidebar; `message-2` (one square bubble with two lines of text: a post) stays apart from `threads` (two bubbles) and `dm` (a round bubble) |
 | `inbox` ◆ | `inbox` | `inbox` | The Inbox shortcut in the sidebar; inbox, audit log and agent empty states |
 | `bookmark`, `bookmark-filled` ◆ | `bookmark`, `bookmark` (filled) | `bookmark` | The Saved shortcut; saving a message (filled = saved) |
 | `compass` | `compass` | new | Discover communities: the rail tile and first run |
@@ -1091,7 +1104,7 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 
 ### 8.5 How icons ship
 
-- **Files.** `client/ui-kit/assets/icons/<our-name>.svg`, one per bundled icon (87 files), copied from `@tabler/icons` 3.56.0 with two changes only: the invisible bounding path (`<path stroke="none" d="M0 0h24v24H0z" fill="none"/>`) and the `class` attribute are removed. The stroke stays at Tabler's 2 in the file, so a diff against upstream stays clean. The folder keeps a `README.md` (our name → Tabler name, the version, how to add one) and Tabler's `LICENSE`.
+- **Files.** `client/ui-kit/assets/icons/<our-name>.svg`, one per bundled icon (88 files), copied from `@tabler/icons` 3.56.0 with two changes only: the invisible bounding path (`<path stroke="none" d="M0 0h24v24H0z" fill="none"/>`) and the `class` attribute are removed. The stroke stays at Tabler's 2 in the file, so a diff against upstream stays clean. The folder keeps a `README.md` (our name → Tabler name, the version, how to add one) and Tabler's `LICENSE`.
 - **Embedded** in the binary with `include_bytes!`, served through the app's `AssetSource`. Views draw `svg().path(path)` with a `&'static str` path from the `icons!` macro, such as `icons/175/bell.svg`. They never use `svg().data(bytes)`: in gpui-pre 0.3.16 `Svg::data` hashes and copies the bytes and formats a path on every render (`elements/svg.rs:56-66`).
 - **Stroke bands.** The asset source serves `icons/<band>/<name>.svg` by rewriting the root's `stroke-width="2"` to the band's value (§8.2) when GPUI first loads that path. GPUI then caches the raster per path and size, so the rewrite runs once per icon, band and size.
 - **The `Icon` enum** (K1 or K2, per the port audit) has one variant per file, `ALL`, `name()` and `path(size)`, which picks the band from the size token. `icon(Icon, token)` takes a size token, not a number.
@@ -1418,7 +1431,7 @@ The same rendering in the composer, an edited message and message bodies in the 
 |---|---|
 | Bold, italic | Figtree 700; Figtree Italic (§3.2) |
 | Strikethrough | 1-px line through the text, in the text's colour |
-| Inline code | DM Mono 13 px on `code-bg`, `radius-xs`, padding `space-1` at the sides |
+| Inline code | DM Mono at the `code` role's size (§3.2) on `code-bg`, `radius-xs`, padding `space-1` at the sides |
 | Link | `accent-text`, always underlined |
 | Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-xs`, padding `space-1` at the sides, the surrounding role at weight 600. It is one atomic piece while editing. Channel links (`#design`) use the same pill |
 | Spoiler | Hidden text on a `bg-pressed` fill, `radius-xs`, until clicked; the author always reads it |
@@ -1573,11 +1586,11 @@ Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the wor
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
 | Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption`, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
 | Sections | A section header (9.4) per category, then "Direct messages" |
-| Channel rows | Nav rows; `hash` or `lock`; states below |
+| Channel rows | Nav rows; `hash` (a text channel), `forum` (a forum channel) or `lock` (private); states below |
 | DM rows | Nav rows with the person's avatar at `size-avatar-row` and presence (its ring takes the row's current fill); a group DM shows a stack of two faces |
 | Account strip | At the foot, a 1-px `border-subtle` rule above it, padding `space-2-5` × `space-3-5`: your avatar (`size-avatar-32`, with presence) and, `space-2-5` later, your name in `label` at 600 over your status in `small`, `text-muted`. It is an avatar button that opens the presence picker (9.9). When the sidebar is collapsed, your avatar moves to the foot of the rail |
 
-Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (level 3 with `bg-overlay` and `shadow-3` when it opens over the main pane in a compact window, §5.1). Density: `layout-sidebar`, `layout-header`, `space-sidebar-inset` and the row tokens are **D**. Motion: rows 3–4, 18, 45, 47–49, 64–67; §8.6 `inbox`, `chevron`. Icons: `inbox`, `threads`, `bookmark`, `hash`, `lock`, `bell-off`, `chevron`, `search`, `plus`.
+Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (level 3 with `bg-overlay` and `shadow-3` when it opens over the main pane in a compact window, §5.1). Density: `layout-sidebar`, `layout-header`, `space-sidebar-inset` and the row tokens are **D**. Motion: rows 3–4, 18, 45, 47–49, 64–67; §8.6 `inbox`, `chevron`. Icons: `inbox`, `threads`, `bookmark`, `hash`, `forum`, `lock`, `bell-off`, `chevron`, `search`, `plus`.
 
 **Channel row states**
 
@@ -1588,6 +1601,7 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 | Mentioned | none | `text-primary`, 700 | `text-primary` | A count badge |
 | Selected | `bg-selected` | `text-primary`, 600 | `text-primary` | A badge if any |
 | Muted | none | `text-muted`, 400 | `text-muted` | `bell-off` at `size-icon-sm`; a badge only if you were mentioned |
+| Forum | as above | as above | `forum` instead of `hash` | as above |
 | Private | as above | as above | `lock` instead of `hash` | as above |
 
 **The bell and the inbox (§8.6).** The `bell` icon appears in two places only: the channel header's notification button and the "Notifications" item of a channel row's menu. A muted row shows `bell-off` at its end and never a bell. When you turn a channel's notifications back on, the bell swings only in that channel's header, and only if the header is on screen; the menu closes at once and doesn't animate. A new mention of you, or a reply to you, dips the **Inbox** shortcut's `inbox` icon; the icon is its own `IconMoment` view (§8.7), so the sidebar stays cached, and the count after it cross-fades (row 49).
@@ -1603,14 +1617,14 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 | Subtitle (optional) | `small`, `text-muted`, after a 1-px `border-subtle` divider with `space-2-5` on its left: a channel's topic, or "#design" for a thread. Truncates; the full text is in its tooltip and the channel's details |
 | Actions | Icon buttons at the end, `space-0-5` apart; in the right panel, `x` (close) is last |
 
-**The channel header** is a pane header with: `hash` or `lock` before the name (`title`); the topic as its subtitle; then the actions:
+**The channel header** is a pane header with: `hash`, `forum` or `lock` before the name (`title`); the topic as its subtitle; then the actions:
 - **Members:** a ghost button holding three faces (`size-avatar-20`, a stack, 9.7) and the count in `caption` (`text-secondary`, tabular), named "Members, 12".
 - **Pins:** `pin`, a toggle for the pins pane.
 - **Notifications:** `bell` (`bell-off` while muted), opening the level menu; it swings on unmute (§8.6).
 - **Call:** `phone`, disabled, "Coming soon" in its tooltip.
 - **Details:** `info-circle`, a toggle for the details pane (⌘.).
 
-A toggle that is on is `bg-selected` with its icon in `accent-text`. Elevation: none. Density: `layout-header`, `size-icon-button` and `size-icon-control` are **D**. Motion: row 18; §8.6 `bell`. Icons: `hash`, `lock`, `pin`, `bell`, `bell-off`, `phone`, `info-circle`, `x`, `chevron-left`.
+A toggle that is on is `bg-selected` with its icon in `accent-text`. Elevation: none. Density: `layout-header`, `size-icon-button` and `size-icon-control` are **D**. Motion: row 18; §8.6 `bell`. Icons: `hash`, `forum`, `lock`, `pin`, `bell`, `bell-off`, `phone`, `info-circle`, `x`, `chevron-left`.
 
 #### Right panel
 
@@ -1633,7 +1647,7 @@ It shows only while the content overflows, and has no fade. Drag the thumb, pres
 
 | Part | Tokens |
 |---|---|
-| Bar | Along the window's bottom, 24 tall (`caption`'s 16-px line with `space-1` above and below), `bg-rail`, a 1-px `border-subtle` rule above, padding `space-3` at the sides; items `space-4` apart |
+| Bar | Along the window's bottom, `layout-statusbar` tall (`caption`'s 16-px line with `space-1` above and below), `bg-rail`, a 1-px `border-subtle` rule above, padding `space-3` at the sides; items `space-4` apart |
 | Item | An icon at `size-icon-sm` and words in `caption`, `text-muted`, `space-1` apart |
 | Connection | A status dot (9.7): `success-solid` "Connected", `warning-solid` "Reconnecting…", `danger-solid` with `wifi-off` "Offline" |
 | Round trip | `activity` and "42 ms" (tabular) |
@@ -1652,7 +1666,7 @@ While files are dragged over the window, a panel covers the main pane (or the th
 
 #### Launch screen
 
-The Kizuna mark (drawn by the kit, §8.1) centred on `bg-app`; under it, `space-6` apart, what it is loading in `small` `text-muted` with a `loader` at `size-icon-md`. After a while: "Taking longer than usual." with "Try again" (secondary, `refresh`) and "Work offline" (ghost), and an expandable "Details" row whose well lists what happened in `code`. **The animated mark** has no §7.3 row yet; until it gets one, the mark is drawn still and the `loader` is the waiting signal. Motion: rows 21, 63. Icons: `loader`, `refresh`, `chevron`, `chevron-up`.
+The Kizuna mark (drawn by the kit, §8.1) centred on `bg-app`; under it, `space-6` apart, what it is loading in `small` `text-muted` with a `loader` at `size-icon-md`. After a while: "Taking longer than usual." with "Try again" (secondary, `refresh`) and "Work offline" (ghost), and an expandable "Details" row whose well lists what happened in `code`. **The mark** fades in once and then stays still (§7.3 row 69): no breathing, pulse or loop. Waiting is shown only by the `loader`, after `delay-pending`. Motion: rows 21, 63, 69. Icons: `loader`, `refresh`, `chevron`, `chevron-up`.
 
 ### 9.6 Messages (K7 for the list; the rows are built from kit parts)
 
@@ -1663,7 +1677,7 @@ The Kizuna mark (drawn by the kit, §8.1) centred on `bg-app`; under it, `space-
 | List | `bg-app`. Content capped at `layout-reading-max` and centred in wide windows. Newest at the bottom; only rows on screen (plus about 800 px either side) are laid out |
 | Ends | At the bottom it stays there as messages arrive; scrolled up, nothing moves and the jump pill counts what arrived. Older history loads a page at a time as the reader nears the oldest loaded message, and what is on screen doesn't move (v1, as built) |
 | Keyboard place | The plate of the keyboard's message shows `bg-hover` and `ring-focus` inside it, so the text never shifts |
-| Typing line | Its 24 px are reserved under the list (§5), so the list never moves when someone starts typing |
+| Typing line | Its `layout-typing-line` is reserved under the list (§5), so the list never moves when someone starts typing |
 
 Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons: through its parts.
 
@@ -1762,11 +1776,11 @@ Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip nam
 
 | Part | Tokens |
 |---|---|
-| File card | `bg-raised`, 1-px `border-subtle`, `radius-md`, `shadow-1`, padding `space-2-5` (`space-3` on the left), parts `space-3` apart, at most 360 wide |
+| File card | `bg-raised`, 1-px `border-subtle`, `radius-md`, `shadow-1`, padding `space-2-5` (`space-3` on the left), parts `space-3` apart, at most `size-attachment-max` wide |
 | File icon | An icon tile (9.7) at `size-control`: `file` in `info-text` on `info-bg` |
 | File name and details | Name in `small`, `text-primary`, middle-truncated; "PDF · 2.4 MB" in `caption`, `text-muted`, tabular |
 | Download | A `download` icon button at the end |
-| Image | Its own aspect ratio, at most 360 wide and 360 tall, `radius-md`, a 1-px `border-subtle` hairline. While it loads: a skeleton block (9.8) at its final size; if it fails: a well with `photo`, "Couldn't load the image." and "Try again" |
+| Image | Its own aspect ratio, within `size-attachment-max` × `size-attachment-max`, `radius-md`, a 1-px `border-subtle` hairline. While it loads: a skeleton block (9.8) at its final size; if it fails: a well with `photo`, "Couldn't load the image." and "Try again" |
 | Several images | A grid of two columns, `space-1` apart; only the grid's outer corners are rounded (`radius-md`, §4) |
 
 Hover on a card or image: level 2 and `border-strong` (§4.1). The keyboard's chosen attachment is level 2 too. Images are decoded and scaled off the main thread (K22). Elevation: level 1. Density: `size-control` is **D**. Motion: rows 39–41. Icons: `file`, `photo`, `download`.
@@ -1775,7 +1789,7 @@ Hover on a card or image: level 2 and `border-strong` (§4.1). The keyboard's ch
 
 | Part | Tokens |
 |---|---|
-| Card | `bg-raised`, 1-px `border-subtle`, `radius-md`, `shadow-1`, padding `space-3`, at most 360 wide |
+| Card | `bg-raised`, 1-px `border-subtle`, `radius-md`, `shadow-1`, padding `space-3`, at most `size-attachment-max` wide |
 | Site | The site's icon at `size-icon-md` (or `link` at `size-icon-sm`) and its domain in `caption`, `text-muted` |
 | Title | `body-strong` in `accent-text`, a link that opens the browser, clamped to two lines |
 | Description | `small`, `text-secondary`, clamped to two lines |
@@ -1797,7 +1811,7 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 
 #### Typing indicator
 
-A line 24 tall (§5) between the list and the composer, starting where the plate's content starts: three dots, each 4 px across (`space-1`), `space-0-5` apart, in `text-muted`; then `space-2` later "**Aiko** and **Mateo** are typing…" in `small`, `text-muted`, with the names in `text-secondary`. It is exposed as text but not announced (it would interrupt). Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
+A line `layout-typing-line` tall (§5) between the list and the composer, starting where the plate's content starts: three dots, each 4 px across (`space-1`), `space-0-5` apart, in `text-muted`; then `space-2` later "**Aiko** and **Mateo** are typing…" in `small`, `text-muted`, with the names in `text-secondary`. It is exposed as text but not announced (it would interrupt). Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
 
 ### 9.7 People, marks and labels (K18; dot and pill K17)
 
@@ -2012,7 +2026,7 @@ A **list box** has the same rows with focus staying in its field; its current ro
 
 | Part | Tokens |
 |---|---|
-| Surface | As the table. 4 px from its trigger (§7.2.4), flipping when there is no room; scrolls itself when taller than 85 % of the window |
+| Surface | As the table. `space-1` from its trigger (it opens with §7.2.4's 4-px move), flipping when there is no room; scrolls itself when taller than 85 % of the window |
 | Focus | Goes to its first control; Tab past either end, Esc or a click outside closes it |
 
 The **profile popover**: an avatar at `size-avatar-64` with presence; the name in `heading`; the username in `small` `text-muted`; the status (emoji and text) in `small`; title and local time in `small` `text-secondary`; then "Message" (Small primary) and a `dots` button; "View full profile" as a link. The link dialog and the date picker's popup are popovers too. Elevation: level 3. Motion: row 9. Icons: `dots`.
@@ -2025,7 +2039,7 @@ The **profile popover**: an avatar at `size-avatar-64` with presence; the name i
 | Shortcut | Key caps (9.7), `space-2` after the text |
 | Place | `space-1` below its control, centred; above it at the window's bottom |
 
-It shows after `delay-tooltip` on hover and on keyboard focus (§7 row 11); moving to a neighbour within 300 ms swaps it at once. Esc hides one; it never holds controls. Every icon-only button has one, and every truncated label's tooltip is its full text. Elevation: level 3. Motion: row 11.
+On pointer hover it shows after `delay-tooltip`; on keyboard focus it shows at once, with no delay (as in v1; §7 row 11). Moving to a neighbour within `delay-tooltip-swap` swaps it at once. Esc hides one; it never holds controls. Every icon-only button has one, and every truncated label's tooltip is its full text. Elevation: level 3. Motion: row 11.
 
 #### Dialog and alert dialog
 
@@ -2063,7 +2077,7 @@ The **shortcut sheet** (⌘/) is a sheet: a filter field at the top, groups unde
 | Action (optional) | A Small soft button ("Undo", "View") |
 | Close | An `x` icon button (`size-tool`) |
 
-Timing (v1, as built): it leaves after 5 s, paused while hovered or while one of its buttons has focus (and 2 s more after), and errors stay until dismissed; at most three, the oldest giving way. It never takes focus; its buttons come last in the Tab order. Announced politely (errors assertively). Elevation: level 3. Motion: rows 12–13. Icons: `x`, `circle-check`, `alert-triangle`, `alert-circle`, `info-circle`.
+Timing (v1, as built): it leaves after `delay-toast`, paused while hovered or while one of its buttons has focus (and `delay-toast-resume` more after), and errors stay until dismissed; at most three, the oldest giving way. It never takes focus; its buttons come last in the Tab order. Announced politely (errors assertively). Elevation: level 3. Motion: rows 12–13. Icons: `x`, `circle-check`, `alert-triangle`, `alert-circle`, `info-circle`.
 
 #### Quick switcher
 
@@ -2071,10 +2085,10 @@ Timing (v1, as built): it leaves after 5 s, paused while hovered or while one of
 |---|---|
 | Place | A fifth of the window's height from its top, centred |
 | Field | `search` at `size-icon-control` in `text-muted`, then the input in `body` with no box of its own (the surface is the field); padding `space-3` × `space-4`; a 1-px `border-subtle` rule under it |
-| Results | Line rows (9.4) with padding `space-2` round the list: `hash`, `lock` or a face, the name in `label`, the workspace in `small` `text-muted`, an unread dot or count badge at the end. Groups ("Recent", "Channels", "People") under `caption` `text-muted` headings. The current row is `bg-hover` |
+| Results | Line rows (9.4) with padding `space-2` round the list: `hash`, `forum`, `lock` or a face, the name in `label`, the workspace in `small` `text-muted`, an unread dot or count badge at the end. Groups ("Recent", "Channels", "People") under `caption` `text-muted` headings. The current row is `bg-hover` |
 | Footer | Hints in `caption` `text-muted` with key caps ("↑ ↓ to move · ↵ to open · esc to close"), padding `space-2` × `space-4`, a 1-px `border-subtle` rule above |
 
-Choosing a result closes it at once (row 8). Elevation: level 4. Density: `size-row-line` is **D**. Motion: row 8. Icons: `search`, `hash`, `lock`.
+Choosing a result closes it at once (row 8). Elevation: level 4. Density: `size-row-line` is **D**. Motion: row 8. Icons: `search`, `hash`, `forum`, `lock`.
 
 #### Search overlay
 
@@ -2339,18 +2353,17 @@ Washi's voice is a friend who is good at this: **warm, calm and plain**. It says
 
 ## 13. From language to code
 
-- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json` (v2: generated by `docs/design/tokens.py` from `docs/design/palette.json` and this document), and `contrast.rs` re-runs the 129 WCAG checks in CI (translucent fills are composited over the surface they sit on before measuring).
-- The theme follows the OS: GPUI's window appearance is observed and the theme swaps live (cross-fade `motion.standard`); the user can override in Settings → Appearance.
-- Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check (`cargo xtask check-boundaries`) rejects colour literals outside `ui-kit`.
-- Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.
-- The **Gallery** window (slice 1.1, growing with every component) renders every token and component in all three themes, with each motion pattern playable on demand; it is the visual-regression baseline. Since slice 1.2 it is also the keyboard baseline: tests walk its exact Tab order and drive every control without a pointer.
-- Keyboard behaviour (§11.2) comes from `client/ui-kit`: `focus` (roving lists, type-ahead, F6 regions, focus return, modal traps), `shortcuts` (the registry) and `shortcut_sheet` (⌘/). Views never bind keys directly.
-- Everything drawn over the window comes from `ui-kit::overlay` (slice 1.6): `Slot` (open, close, focus back), `layer` (pointer, scroll and click-outside handling, scrim for modals), `attach` (placement with flipping), the stacking order, `Popover`, `Dialog` (dialogs and sheets), `Toaster` and `tooltip`. Menus are `ui-kit::menu`.
-- Core components (slice 1.7): `ui-kit::button` (`Button`: styles, compact, disabled, loading; `icon_button`), `choice` (checkbox, switch, radio group, tabs, select button), `avatar` (avatar, presence, unread pill and dot), `status` (spinner, progress, skeleton and `loading`, banner, empty and error states, dividers), `scroll` (the scrollbar) and `icon`. Looping motion uses `motion::loop_phase` (one app-wide clock, still under reduced motion); transitions on a value change use `motion::changes`.
-- The shell's pane rules are `ui-kit::shell` (slice 1.9): `PaneSizes` (saved with `client-core::prefs`), `arrange` (what shows where, for a window width) and `splitter`; the app's window is `apps/kizuna-desktop/src/shell.rs`.
-- Long lists are `ui-kit::virtual_list` (slice 1.8) over GPUI's `list`: the owner draws a row from its position in the whole set and loads older pages on `NeedOlder`; the list keeps the anchor, the keyboard place, the pill and the accessibility positions. `rows_on_screen()` says what the reader can see. `scroll::list_scrollbar` is its bar. A headless bench (`just bench-list`: real text shaping and GPU, no window) fails if any frame of a 100 000-message scroll takes over 16 ms.
-- Text fields and the composer are `ui-kit::text_editor` over the `client/rich-text` model (ADR 026): one view, configured as single-line, plain multi-line or rich. Editor shortcuts live in the registry under the `Editor` key context, so they show on the ⌘/ sheet and can be rebound.
-- Accessibility (§11.1, §11.3) comes from `client/ui-kit`: `a11y` (OS settings, text size, `a11y::text`, the tree as data with its `problems()`) and `inspector` (the pane). Each window's root view calls `a11y::follow`; the app reads OS settings in `apps/kizuna-desktop/src/os_access.rs` (safe `objc2` calls, no `unsafe`).
-- **Features compose; the kit draws.** Features and apps build screens from kit components only: `button`, `list_item` (rows, side navigation), `card` (cards, panels, tables, wells, list boxes), `chip`, `link`, `segmented` (and swatches), `toolbar`, `choice` (incl. `Select`), `badge`, `text`, `heading`, `media`, `status`, `form`, `layout`, `overlay`, `menu`. Every clickable component wires hover, pressed, the focus ring and disabled through one core (`ui-kit/src/press.rs`), so they cannot drift. `cargo xtask check-boundaries` fails when a feature or app spells a hover or pressed state, a pointer cursor or a shadow, or puts `on_click` on a raw `div()`; a real exception carries `// raw-ok: <why>` and is counted.
-- The Gallery shows every component in every state ("Lists, cards and chips"; "Text, badges and boxes"), and a test clicks each one.
-- Changes to this document come first; token changes then follow in code.
+This document is the source; code follows it. A change lands here first, then in the generators, then in the kit. The kit is `client/ui-kit` v2, rebuilt from scratch: its plan is V1.K in `docs/CLIENT-WORK.md` and its tasks are the K lane in `docs/CLIENT-WORKLIST.md`. "Planned" names the task that builds a part; nothing marked planned exists yet.
+
+| Part | How this document becomes code | Status |
+|---|---|---|
+| **Generated tokens** | `docs/design/palette.py` (colour, §2) and `docs/design/tokens.py` (type, space, size, radius, layout, density, depth, motion and icon motion, §3–§8) write `docs/design/design-tokens.json` v2, `contrast-report.txt` and `design-language.html`. `tokens.py --check` fails when this document and the generated values differ | Built (D1–D7, D10) |
+| **Tokens in Rust** | The kit's tokens (`ui-kit/src/tokens`) are generated from `design-tokens.json`. A snapshot test fails if any value differs from `docs/design/design-tokens.json`, and the §2.3 contrast checks run again in Rust for all four themes | Planned (K1) |
+| **Four themes** | Light, dark, high-contrast light and high-contrast dark, each a `Theme` holding the §2 semantic tokens only (never a scale step). The theme follows the OS appearance and its increase-contrast setting, and an explicit choice in Settings → Appearance wins. A change swaps at once in one redraw (§7 row 17). The theme carries the density, so every **D** token resolves through it (§6) | Planned (K1) |
+| **Motion tokens on the theme** | Every duration, delay, easing and spring of §7.2, and §8.6's icon values, are fields of `Theme`, so tests set them to zero and every animation draws its end state (§7.4). Springs, `Presence`, caller-owned transition state, the reduced fade and loops are the kit's motion module | Planned (K1 tokens, K4 module) |
+| **Shadows** | Each level's `Vec<BoxShadow>` (§4.1) is built once per theme and handed out by reference; no view builds a shadow while drawing. The high-contrast themes get their edges and outlines from the same builder | Planned (K1) |
+| **Icons** | The `Icon` enum: one variant per file in `ui-kit/assets/icons/`, with `ALL`, `name()` and `path(size)`, which picks the stroke band (§8.2) from the size token. The asset source serves each icon at `icons/<band>/<name>.svg`, rewriting the stroke once per icon, band and size (§8.5). Micro-animations run in `IconMoment` (§8.6) | Planned (K1 enum, K10 moments) |
+| **Components** | Every §9 entry, built to the kit rules (V1.K): from tokens only, with the §10 states from one press core, and joining the kit with a Gallery page, an accessibility test, shots and a registry entry. Borrowed widgets sit behind wrappers in `ui-kit/src/borrowed/` | Planned (K2, K11–K23; bridge K21) |
+| **Boundary checks** | `cargo xtask check-boundaries` fails, outside the kit, on raw sizes, colours and durations, on `with_animation`, and on any use of gpui-component; v2 files stay at 500 lines or less | Planned (T1) |
+| **Gallery** | Every component on its own page, in every state, in all four themes and at both densities, with each §7.3 moment playable. A component registry makes a missing component fail a test | Planned (K3) |
+| **Shots and accessibility** | `just shots` draws the Gallery for review against this document. Headless checks prove that every Tab stop has a name, roles are right and contrast holds (§11.4). Real-window accessibility snapshots stay owner-run | Planned (T2) |

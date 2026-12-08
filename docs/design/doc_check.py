@@ -2,8 +2,9 @@
 
 run(data, palette_module) -> (values compared, [differences]). Covers:
   §2    the scale and token tables equal `palette.py --markdown`; the pair count
-  §1-7  every backticked token name (colour, space, size, layout, radius, shadow,
-        ring, duration, delay, ease, spring, type role) is defined; no v1 dotted names
+  §1-12 every backticked token name (colour, space, size, layout, radius, shadow,
+        ring, duration, delay, ease, spring) is defined; no v1 dotted names. Icon
+        names (§8.4) are skipped, since some share a prefix (`info-circle`)
   §3.2  ramp: family, size / line height, weight, figures
   §4    space, size, icon and radius tables; avatar sizes; presence table
   §4.1  levels table; shadow layers (light, dark, rim)
@@ -12,6 +13,7 @@ run(data, palette_module) -> (values compared, [differences]). Covers:
   §6    density table (both values, the set of tokens, type roles)
   §7    durations, special durations, delays, easings, springs (k, c, m, ζ),
         epsilon, movement distances, loop and reduce-motion numbers
+  §8.6  icon motion values
 """
 import os
 import re
@@ -94,19 +96,32 @@ def check_palette(c, doc, mod):
             c.diffs.append("docs/04 §2: a table differs from `palette.py --markdown` (paste its output)")
     total = mod.run_checks()[0]
     per = total // len(mod.THEMES)
-    m = re.search(r"checks (\d+) pairs per theme \((\d+) in all\)", doc)
-    c.eq("§2.3 pair count", (int(m.group(1)), int(m.group(2))) if m else None, (per, total))
+    m = re.search(r"checks ([\d,]+) pairs per theme \(([\d,]+) in all\)", doc)
+    got = tuple(int(g.replace(",", "")) for g in m.groups()) if m else None
+    c.eq("§2.3 pair count", got, (per, total))
+
+
+def icon_names(doc):
+    """Our names and Tabler names from the §8.4 icon list."""
+    s84 = section(doc, "### 8.4", "### 8.5")
+    out = set()
+    for head, rows in tables(s84):
+        if head[0] == "Our name":
+            for r in rows:
+                out |= set(re.findall(r"`([a-z0-9-]+)`", r[0] + " " + r[1]))
+    return out
 
 
 def check_names(c, doc, data):
-    text = doc[:doc.index("## 8. ")]
+    text = doc[:doc.index("## 13. ")]
     text = re.sub(r"\*\*Renamed from v1\*\*.*?\nNew in v2", "New in v2", text, flags=re.S)  # v1 names on purpose
+    icons = icon_names(doc)
     colours = {t["name"] for t in data["color"]["tokens"]}
     others = {t["name"] for g in ("space", "size", "radius", "layout") for t in data[g]["tokens"]}
     others |= {t["name"] for t in data["elevation"]["tokens"]}
     m = data["motion"]
-    others |= {t["name"] for k in ("durations", "delays", "easings", "springs") for t in m[k]}
-    for name in sorted(set(re.findall(r"`([a-z][a-z0-9-]*[a-z0-9])`", text))):
+    others |= {t["name"] for k in ("durations", "delays", "easings", "springs", "icon") for t in m[k]}
+    for name in sorted(set(re.findall(r"`([a-z][a-z0-9-]*[a-z0-9])`", text)) - icons):
         if name.startswith(COLOUR_PREFIXES):
             c.eq(f"colour token `{name}` defined in §2", name in colours, True)
         elif name.startswith(OTHER_PREFIXES):
@@ -312,6 +327,30 @@ def check_motion(c, doc, data):
     c.eq("§7.2.5 reduced fade", f"`duration-reduced` ({red['in']} ms in, {red['out']} ms out), `{red['easing']}`" in s7, True)
 
 
+def icon_value(cell):
+    """"4 px", "−90°", "±10°", "0.6", "600 ms", "10 s" -> a number (ms for times)."""
+    m = re.fullmatch(r"±?(−?[\d.]+) ?(px|°|ms|s)?", cell.strip())
+    if not m:
+        return None
+    v = num(m.group(1))
+    return v * 1000 if m.group(2) == "s" else v
+
+
+def check_icon_motion(c, doc, data):
+    s86 = section(doc, "### 8.6", "### 8.7")
+    icon = {t["name"]: t for t in data["motion"]["icon"]}
+    seen = set()
+    for head, rows in table(s86, "Token"):
+        for r in rows:
+            name = tick(r[0])
+            seen.add(name)
+            t = icon.get(name)
+            c.eq(f"§8.6 `{name}` defined", t is not None, True)
+            if t:
+                c.eq(f"§8.6 `{name}`", icon_value(r[1]), t["value"])
+    c.eq("§8.6 every icon motion token in the table", seen, set(icon))
+
+
 def run(data, palette_module):
     with open(DOC, encoding="utf-8") as f:
         doc = f.read()
@@ -324,4 +363,5 @@ def run(data, palette_module):
     check_density(c, doc, data)
     check_depth(c, doc, data)
     check_motion(c, doc, data)
+    check_icon_motion(c, doc, data)
     return c.compared, c.diffs

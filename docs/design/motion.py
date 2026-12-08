@@ -1,5 +1,6 @@
 """Motion: docs/04 §7 as data (durations, delays, easings, springs, movement,
-loops, reduce motion and the frame budget). Times are ms, distances px.
+loops, reduce motion and the frame budget) and §8.6's icon motion values.
+Times are ms, distances px, angles degrees.
 """
 import math
 
@@ -26,10 +27,26 @@ SPECIAL = [
     ("duration-reduced", 100, 80, "The reduced fade (reduce motion)"),
 ]
 DELAYS = [
-    ("delay-tooltip", 500, "Hover or keyboard focus before a tooltip shows; for 300 ms after one hides, the next shows at once",
-     {"swap_window": 300}),
+    ("delay-tooltip", 500, "Pointer hover before a tooltip shows. Keyboard focus shows it at once, with no delay", {}),
+    ("delay-tooltip-swap", 300, "For this long after a tooltip hides, the next one shows at once, with no delay", {}),
     ("delay-pending", 500, "A sending message waits this long before \"Sending…\" shows", {}),
     ("delay-content", 60, "A pane's content starts fading in this long after its surface starts to open", {}),
+    ("delay-toast", 5000, "How long a toast stays before it leaves by itself; errors stay until dismissed", {}),
+    ("delay-toast-resume", 2000, "How long a paused toast stays after the pointer or focus leaves it", {}),
+]
+# Icon motion values (docs/04 §8.6): (name, value, unit, use). Theme tokens beside the ones above.
+ICON = [
+    ("icon-nudge", 4, "px", "Send: travel along the plane's heading"),
+    ("icon-dip", 2, "px", "Inbox: the drop"),
+    ("icon-swing", 14, "deg", "Bell: the first swing's amplitude"),
+    ("duration-swing", 600, "ms", "Bell: the whole swing"),
+    ("icon-turn", -90, "deg", "Chevron: its collapsed angle"),
+    ("icon-grow-from", 0.6, "scale", "Check: its starting scale (as §7.3 row 43)"),
+    ("icon-press-from", 0.8, "scale", "Pin and bookmark: their starting scale"),
+    ("icon-press-turn", -15, "deg", "Pin: its starting angle"),
+    ("icon-sway", 10, "deg", "Search: the sway while searching, either way (±)"),
+    ("delay-copied", 1500, "ms", "Copy: how long the check stays"),
+    ("icon-quiet", 10000, "ms", "Inbox: at most one dip per this period"),
 ]
 # (name, control points or None for linear, SVG Easing, use)
 EASINGS = [
@@ -94,7 +111,7 @@ REDUCE = {
     ],
     "springs": "snap to target",
 }
-RULES = {"max_move_px": 16, "exit_ratio": "about 2/3 of the entrance", "tooltip_swap_ms": 300,
+RULES = {"max_move_px": 16, "exit_ratio": "about 2/3 of the entrance",
          "badge_debounce_ms": 500, "arrival_tint_quiet_ms": 1000, "tests_zero_tokens": True}
 BUDGET = [
     {"class": "gpu", "cpu_ms": 0, "max_fps": {"pulse": 30, "spin": 60}, "at_once": None},
@@ -123,6 +140,7 @@ def build():
         "springs": [{"name": n, "stiffness": k, "damping": c, "mass": m,
                      "damping_ratio": round(damping_ratio(k, c, m), 3), "overshoot": o, "usage": u}
                     for n, k, c, m, o, u in SPRINGS],
+        "icon": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in ICON],
         "spring_epsilon": EPSILON,
         "movement": [{"what": w, "how": h, **far} for w, far, h in MOVEMENT],
         "loops": LOOPS,

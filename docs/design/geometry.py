@@ -67,6 +67,9 @@ SIZE = [
     ("size-icon-lg", 20, None, "Rail tiles, file tiles, toolbar emphasis"),
     ("size-icon-xl", 24, None, "A spinner on its own"),
     ("size-icon-empty", 32, None, "Empty and error states"),
+    # media in messages (§4)
+    ("size-attachment-max", 360, None,
+     "The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall"),
     # avatars (§4) and the rail tile (§5)
     *[(f"size-avatar-{n}", n, None, "Avatar, round") for n in (16, 20, 24, 28, 32, 38, 44, 64, 96)],
     ("size-avatar-message", 38, 28, "Avatar in the message column"),
@@ -120,6 +123,8 @@ LAYOUT = [
     ("layout-main-min", 480, None, None, "Narrowest main pane before the panes beside it give way"),
     ("layout-reading-max", 860, None, None, "Message list cap, centred in wide windows"),
     ("layout-panel", 360, None, {"min": 320, "max": 520}, "Right panel default width; closable"),
+    ("layout-typing-line", 24, None, None, "Typing line between the message list and the composer; always reserved"),
+    ("layout-statusbar", 24, None, None, "Status bar along the window's bottom"),
     ("layout-content-max", 720, None, None, "Widest settings page, centred"),
     ("layout-breakpoint-medium", 700, None, None, "Width where the medium size class starts"),
     ("layout-breakpoint-wide", 900, None, None, "Width where the wide size class starts"),
@@ -148,7 +153,7 @@ OVERLAYS = [
     {"surface": "sheet", "width": "size-sheet", "height": "full", "padding": "24"},
 ]
 LAYOUT_RULES = {
-    "composer_max_fraction": 0.40, "typing_line": 24, "overlay_window_margin": 8,
+    "composer_max_fraction": 0.40, "overlay_window_margin": 8,
     "toast_window_margin": 16, "compact_dialog_margin": 16, "compact_sheet_height_fraction": 0.85,
     "splitter_grab": 8, "splitter_key_step": 8, "rail_top": 12, "rail_active_pill": {"width": 4, "height_fraction": 0.62},
     "rail_unread_pill": {"width": 4, "height": 8, "color": "unread-dot"},

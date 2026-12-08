@@ -192,8 +192,8 @@ TOKENS = [
     ("shimmer", "#ffffff99", "#ffffff0f", "The highlight that sweeps over skeleton blocks (bg-control)."),
     # state layers: translucent, laid over whatever surface is underneath
     ("bg-hover", [*INK_L, 0.055], [*INK_D, 0.060], "State layer: hovered rows, messages, items and ghost buttons."),
-    ("bg-control", [*INK_L, 0.075], [*INK_D, 0.080], "Resting fill of secondary buttons, chips, tags and inline code."),
-    ("bg-pressed", [*INK_L, 0.110], [*INK_D, 0.120], "State layer: pressed, and hovered chips or secondary buttons."),
+    ("bg-control", [*INK_L, 0.075], [*INK_D, 0.080], "Resting fill of soft buttons, chips, tags and inline code."),
+    ("bg-pressed", [*INK_L, 0.110], [*INK_D, 0.120], "State layer: pressed, and hovered chips or soft buttons."),
     ("bg-selected", "accent.4", "accent.4", "Selected channel or row (opaque); text-primary sits on it."),
     ("bg-highlight", [0.955, 0.050, 88], [0.270, 0.040, 80], "A message you jumped to (link, search, pin, reply): a warm marker tint that fades out."),
     ("text-selection", "accent.9/0.22", "accent.9/0.32", "Selected text in messages and inputs."),
@@ -338,9 +338,11 @@ def resolve(theme):
 TEXT, UI = "text", "ui"
 MIN = {False: {TEXT: 4.5, UI: 3.0}, True: {TEXT: 7.0, UI: 4.5}}
 SURFACES = ["bg-rail", "bg-sunken", "bg-sidebar", "bg-app", "bg-raised", "bg-overlay"]
-# Every surface a message can sit on: plain, hovered, jumped-to, mentioning you, in a thread.
+# Every surface a message can sit on: plain, hovered, jumped-to, mentioning you, in a thread,
+# and your own message's tints: pending, queued or just arrived (accent-subtle), failed (danger-bg).
 MESSAGE = ["bg-app", "bg-hover@bg-app", "bg-highlight", "bg-hover@bg-highlight",
-           "mention-bg", "bg-hover@mention-bg", "bg-raised", "bg-hover@bg-raised"]
+           "mention-bg", "bg-hover@mention-bg", "bg-raised", "bg-hover@bg-raised",
+           "accent-subtle", "bg-hover@accent-subtle", "danger-bg", "bg-hover@danger-bg"]
 ROWS = [f"{layer}@{s}" for layer in ("bg-hover", "bg-pressed") for s in ("bg-sidebar", "bg-overlay")]
 
 
@@ -357,6 +359,8 @@ def checks():
           ("text-on-danger", "danger-solid", TEXT), ("text-on-danger", "danger-solid-hover", TEXT)]
     for s in ("success", "warning", "danger", "info"):
         c += [(f"{s}-text", bg, TEXT) for bg in (f"{s}-bg", "bg-app", "bg-raised", "bg-overlay")]
+        if s == "danger":  # a failed message: "Couldn't send." on its hovered tint
+            c += [("danger-text", "bg-hover@danger-bg", TEXT)]
         c += [(f"{s}-solid", bg, UI) for bg in ("bg-app", "bg-sidebar", "bg-raised")]
     c += [(f"code-{k}", "code-bg", TEXT) for k in ("keyword", "string", "comment")]
     c += [("text-primary", "code-bg", TEXT)]

@@ -870,7 +870,7 @@
   {
    "name": "bg-control",
    "group": "state",
-   "usage": "Resting fill of secondary buttons, chips, tags and inline code.",
+   "usage": "Resting fill of soft buttons, chips, tags and inline code.",
    "value": {
     "light": "#372b1d13",
     "dark": "#f9f4ee14",
@@ -887,7 +887,7 @@
   {
    "name": "bg-pressed",
    "group": "state",
-   "usage": "State layer: pressed, and hovered chips or secondary buttons.",
+   "usage": "State layer: pressed, and hovered chips or soft buttons.",
    "value": {
     "light": "#372b1d1c",
     "dark": "#f9f4ee1f",
@@ -1957,7 +1957,7 @@
   }
  ],
  "contrast": {
-  "pairs": 848,
+  "pairs": 1024,
   "failures": 0,
   "minimums": {
    "text": 4.5,
