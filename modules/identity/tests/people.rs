@@ -76,3 +76,66 @@ async fn people_are_found_by_username_or_name() {
     assert_eq!(found[0].username, "ada");
     db.drop().await;
 }
+
+/// Among a set (a workspace's members, someone's DM partners), the quick
+/// switcher's matching: the name or @username starts with the query, then
+/// a word of the name does, then either has it anywhere, then, for three
+/// letters or more, has its letters in order; best first.
+#[tokio::test]
+async fn people_among_a_set_match_inside_and_by_letters_in_order() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let id = db.identity();
+    let store = id.store();
+    let mut people = Vec::new();
+    for (who, name, username) in [
+        ("jane", "Jane Smith", Some("jsmith")),
+        ("smithers", "Smithers", None),
+        ("bo", "Blacksmith Bo", None),
+        ("ada", "Ada Lovelace", Some("ada")),
+    ] {
+        let p = db.person(&id, who).await;
+        sqlx::query("UPDATE identity.profiles SET display_name = $2 WHERE principal_id = $1")
+            .bind(p)
+            .bind(name)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        if let Some(u) = username {
+            store.confirm_username(p, u).await.unwrap();
+        }
+        people.push(p);
+    }
+    let found = |query: &'static str| {
+        let (store, people) = (store.clone(), people.clone());
+        async move {
+            let found = store.find_among(&people, query, 0, 10).await.unwrap();
+            assert_eq!(found.total as usize, found.profiles.len());
+            found
+                .profiles
+                .into_iter()
+                .map(|p| p.display_name)
+                .collect::<Vec<_>>()
+        }
+    };
+    // The start, then a word, then anywhere.
+    assert_eq!(
+        found("smi").await,
+        ["Smithers", "Jane Smith", "Blacksmith Bo"]
+    );
+    // Letters in order, for three or more; spaces aside.
+    assert_eq!(found("jnsmth").await, ["Jane Smith"]);
+    assert_eq!(found("j smth").await, ["Jane Smith"]);
+    assert_eq!(found("lvlc").await, ["Ada Lovelace"]);
+    assert!(found("hsm").await.is_empty(), "out of order");
+    assert!(
+        found("jn").await.is_empty(),
+        "two letters: no letters in order"
+    );
+    // A confirmed @username counts as the name does.
+    assert_eq!(found("jsm").await, ["Jane Smith"]);
+    // No query: everyone, by name.
+    assert_eq!(found("").await.len(), 4);
+    db.drop().await;
+}

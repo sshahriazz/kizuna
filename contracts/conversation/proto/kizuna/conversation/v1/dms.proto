@@ -64,7 +64,9 @@ message LastMessage {
 // message.
 message FetchDms {
   // Only DMs with someone whose name or username starts with this (or a
-  // word of their name), ignoring case; empty: all.
+  // word of their name), ignoring case, or from three letters has it
+  // anywhere or its letters in order (as FetchMembers' query); or a group
+  // whose name matches as a channel's does (search.proto). Empty: all.
   string query = 1;
   // At most DMS_PAGE_MAX; 0: DMS_PAGE_DEFAULT.
   uint32 limit = 2;

@@ -4,10 +4,19 @@
 //! (a workspace's members) is the caller's to say; identity matches their
 //! names.
 //!
+//! Matching (12.1's quick switcher, as its channels rank in
+//! `contracts/conversation` `search::rank`): the display name or confirmed
+//! @username starts with the query, then a word of the name does; and for
+//! three letters or more (spaces aside), then either has it anywhere,
+//! then has its letters in order ("jnsmth" finds Jane Smith). Shorter
+//! queries match by starts only, so one or two letters don't list half a
+//! workspace. Within each group the better matches come first.
+//!
 //! One statement on the primary key for the set (`= ANY`), filtered by
-//! name, sorted and paged, with the total. That is fine while a workspace
-//! is thousands of people; at the design point (100k), typeahead moves to
-//! the `kizuna-people-v1` search index (docs/03 §9).
+//! name, sorted and paged, with the total: the set bounds it, so no
+//! trigram index is needed. That is fine while a workspace is thousands
+//! of people; at the design point (100k), typeahead moves to the
+//! `kizuna-people-v1` search index (docs/03 §9).
 
 use kizuna_contract_identity::profiles::Profile;
 use uuid::Uuid;
@@ -18,8 +27,8 @@ use crate::Error;
 /// A page of people found, and how many match in all.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Found {
-    /// By group, presence, display name ignoring case, then id (without
-    /// [`Ranks`]: by display name, then id).
+    /// By group, how well they match, presence, display name ignoring
+    /// case, then id (without [`Ranks`]: by match, display name, then id).
     pub profiles: Vec<Profile>,
     pub total: u32,
     /// Each profile's group, in the order of `profiles`.
@@ -36,18 +45,50 @@ pub struct Ranks<'a> {
     pub presence: &'a [i16],
 }
 
-/// `query` as a `LIKE` prefix: trimmed, lowercased, with `\`, `%` and `_`
-/// escaped (`\` is Postgres's default `LIKE` escape).
+/// The fewest letters (spaces aside) a query needs to match anywhere or by
+/// its letters in order: the quick switcher's (`contracts/conversation`
+/// `search::FUZZY_FROM`).
+const FUZZY_FROM: usize = 3;
+
+/// `c` for a `LIKE` pattern: `\`, `%` and `_` escaped (`\` is Postgres's
+/// default `LIKE` escape).
+fn push_literal(out: &mut String, c: char) {
+    if matches!(c, '\\' | '%' | '_') {
+        out.push('\\');
+    }
+    out.push(c);
+}
+
+/// `query` as a `LIKE` prefix: trimmed, lowercased, escaped.
 pub(super) fn like_prefix(query: &str) -> String {
     let mut out = String::with_capacity(query.len() + 1);
     for c in query.trim().to_lowercase().chars() {
-        if matches!(c, '\\' | '%' | '_') {
-            out.push('\\');
-        }
-        out.push(c);
+        push_literal(&mut out, c);
     }
     out.push('%');
     out
+}
+
+/// `query` anywhere (trimmed, lowercased, escaped) and its letters in
+/// order (spaces aside), as `LIKE` patterns: only when it has
+/// [`FUZZY_FROM`] letters or more.
+fn like_inside(query: &str) -> Option<(String, String)> {
+    let query = query.trim().to_lowercase();
+    let letters: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).collect();
+    if letters.len() < FUZZY_FROM {
+        return None;
+    }
+    let mut anywhere = String::from("%");
+    for c in query.chars() {
+        push_literal(&mut anywhere, c);
+    }
+    anywhere.push('%');
+    let mut in_order = String::from("%");
+    for c in letters {
+        push_literal(&mut in_order, c);
+        in_order.push('%');
+    }
+    Some((anywhere, in_order))
 }
 
 impl Store {
@@ -100,18 +141,28 @@ impl Store {
             }
         };
         let prefix = like_prefix(query);
+        let (anywhere, in_order) = like_inside(query).unzip();
         let rows = sqlx::query!(
-            r#"WITH m AS (
-                 SELECT p.id, p.username, p.username_confirmed_at IS NOT NULL AS confirmed,
-                        f.display_name, k.grp, k.pres
+            r#"WITH k AS (
+                 SELECT p.id, p.username_confirmed_at IS NOT NULL AS confirmed,
+                        CASE WHEN p.username_confirmed_at IS NOT NULL THEN p.username END AS handle,
+                        p.username, f.display_name, lower(f.display_name) AS name, k.grp, k.pres
                  FROM unnest($1::uuid[], $5::int4[], $6::int2[]) AS k(id, grp, pres)
                  JOIN identity.principals p ON p.id = k.id
                  JOIN identity.profiles f ON f.principal_id = p.id
                  WHERE p.status <> 'erased'
-                   AND ($2 = '%'
-                        OR lower(f.display_name) LIKE $2
-                        OR lower(f.display_name) LIKE '% ' || $2
-                        OR (p.username_confirmed_at IS NOT NULL AND p.username LIKE $2))
+               ),
+               m AS (
+                 SELECT * FROM (
+                   SELECT k.*,
+                          CASE WHEN $2 = '%' OR k.name LIKE $2 OR k.handle LIKE $2 THEN 0
+                               WHEN k.name LIKE '% ' || $2 THEN 1
+                               WHEN k.name LIKE $7 OR k.handle LIKE $7 THEN 2
+                               WHEN k.name LIKE $8 OR k.handle LIKE $8 THEN 3
+                          END AS tier
+                   FROM k
+                 ) ranked
+                 WHERE tier IS NOT NULL
                ),
                g AS (SELECT grp, count(*) AS n FROM m GROUP BY grp)
                SELECT (SELECT coalesce(array_agg(grp ORDER BY grp), '{}') FROM g) AS "grps!: Vec<i32>",
@@ -121,7 +172,7 @@ impl Store {
                       page.grp AS "grp?"
                FROM (SELECT 1) one
                LEFT JOIN LATERAL (
-                 SELECT * FROM m ORDER BY m.grp, m.pres, lower(m.display_name), m.id
+                 SELECT * FROM m ORDER BY m.grp, m.tier, m.pres, m.name, m.id
                  OFFSET $3 LIMIT $4
                ) page ON true"#,
             ids,
@@ -130,6 +181,8 @@ impl Store {
             i64::from(limit),
             ranks.group,
             ranks.presence,
+            anywhere,
+            in_order,
         )
         .fetch_all(&self.pool)
         .await
@@ -174,7 +227,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use super::like_prefix;
+    use super::{like_inside, like_prefix};
 
     #[test]
     fn a_query_is_a_literal_prefix() {
@@ -182,5 +235,18 @@ mod tests {
         assert_eq!(like_prefix(""), "%");
         assert_eq!(like_prefix("50%_off\\"), "50\\%\\_off\\\\%");
         assert_eq!(like_prefix("ÉMILE"), "émile%");
+    }
+
+    #[test]
+    fn a_query_matches_inside_and_by_its_letters_in_order() {
+        assert_eq!(
+            like_inside(" Smi "),
+            Some(("%smi%".into(), "%s%m%i%".into()))
+        );
+        assert_eq!(like_inside("j s"), None, "two letters");
+        assert_eq!(
+            like_inside("a_b%"),
+            Some(("%a\\_b\\%%".into(), "%a%\\_%b%\\%%".into()))
+        );
     }
 }

@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH k AS (\n                 SELECT p.id, p.username_confirmed_at IS NOT NULL AS confirmed,\n                        CASE WHEN p.username_confirmed_at IS NOT NULL THEN p.username END AS handle,\n                        p.username, f.display_name, lower(f.display_name) AS name, k.grp, k.pres\n                 FROM unnest($1::uuid[], $5::int4[], $6::int2[]) AS k(id, grp, pres)\n                 JOIN identity.principals p ON p.id = k.id\n                 JOIN identity.profiles f ON f.principal_id = p.id\n                 WHERE p.status <> 'erased'\n               ),\n               m AS (\n                 SELECT * FROM (\n                   SELECT k.*,\n                          CASE WHEN $2 = '%' OR k.name LIKE $2 OR k.handle LIKE $2 THEN 0\n                               WHEN k.name LIKE '% ' || $2 THEN 1\n                               WHEN k.name LIKE $7 OR k.handle LIKE $7 THEN 2\n                               WHEN k.name LIKE $8 OR k.handle LIKE $8 THEN 3\n                          END AS tier\n                   FROM k\n                 ) ranked\n                 WHERE tier IS NOT NULL\n               ),\n               g AS (SELECT grp, count(*) AS n FROM m GROUP BY grp)\n               SELECT (SELECT coalesce(array_agg(grp ORDER BY grp), '{}') FROM g) AS \"grps!: Vec<i32>\",\n                      (SELECT coalesce(array_agg(n ORDER BY grp), '{}') FROM g) AS \"counts!: Vec<i64>\",\n                      page.id AS \"id?\", page.username AS \"username?\",\n                      page.confirmed AS \"confirmed?\", page.display_name AS \"display_name?\",\n                      page.grp AS \"grp?\"\n               FROM (SELECT 1) one\n               LEFT JOIN LATERAL (\n                 SELECT * FROM m ORDER BY m.grp, m.tier, m.pres, m.name, m.id\n                 OFFSET $3 LIMIT $4\n               ) page ON true",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "grps!: Vec<i32>",
+        "type_info": "Int4Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "counts!: Vec<i64>",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.principals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.principals",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "confirmed?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "display_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.profiles",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "grp?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int4Array",
+        "Int2Array",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "18c578aa42d45c63778f7b0c2f973326b8eae137ef4d3b1ef59cd1233f1c26cd"
+}

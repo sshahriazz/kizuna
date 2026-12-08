@@ -33,7 +33,9 @@ message FetchMembers {
   // At most MEMBER_QUERY_MAX characters, trimmed; empty lists everyone.
   // Matches, ignoring case, the start of the display name, of any word in
   // it, or of the username ("mei", "chen" and "mchen" all find Mei Chen,
-  // @mchen).
+  // @mchen); from three letters (spaces aside) also the name or username
+  // having it anywhere, then its letters in order ("mhen" finds Mei Chen).
+  // Within each group the better matches come first, in that order.
   string query = 2;
   // Skip this many matches (the next page of a long list).
   uint32 offset = 3;
