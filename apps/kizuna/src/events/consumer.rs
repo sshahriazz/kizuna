@@ -12,6 +12,9 @@
 //!   DLQ stream (`dlq.{consumer}.{subject}`, with the consumer, subject and
 //!   error in headers) and dropped, so one bad event never holds the rest
 //!   back.
+//! - **Replays to this consumer alone** (`kizuna dlq replay`): its filter
+//!   takes `rpl.{name}.{subject}` too, for each subject it reads; the
+//!   handler gets the original subject.
 //! - **Something down** ([`Failure::Unavailable`]: the index, the
 //!   database) is not the event's fault: it and the rest of the batch are
 //!   put back for later and the consumer pauses; it is never dead-lettered
@@ -108,15 +111,14 @@ impl<H: Handler> Consumer<H> {
         }
         let ns = self.js.namespace().clone();
         let stream = self.js.stream(self.handler.stream()).await?;
+        let name = self.handler.name();
         let config = pull::Config {
-            durable_name: Some(self.handler.name().to_owned()),
+            durable_name: Some(name.to_owned()),
             ack_policy: consumer::AckPolicy::Explicit,
             ack_wait: ACK_WAIT,
             // Unlimited: an outage mustn't use deliveries up (see above).
             max_deliver: -1,
-            filter_subjects: self
-                .handler
-                .subjects()
+            filter_subjects: filters(name, self.handler.stream(), self.handler.subjects())?
                 .iter()
                 .map(|s| ns.subject(s))
                 .collect(),
@@ -151,11 +153,11 @@ impl<H: Handler> Consumer<H> {
         while let Some(message) = batch.next().await {
             let message = message.map_err(|e| format!("fetch: {e}"))?;
             let delivered = message.info().map_or(1, |i| i.delivered);
+            let local = self.js.namespace().local(message.subject.as_str());
             let event = Delivered {
-                subject: self
-                    .js
-                    .namespace()
-                    .local(message.subject.as_str())
+                // A replay to this consumer: as first published.
+                subject: events::replayed(local)
+                    .map_or(local, |(_, original)| original)
                     .to_owned(),
                 payload: message.payload.clone(),
             };
@@ -228,6 +230,29 @@ impl<H: Handler> Consumer<H> {
     }
 }
 
+/// What `name` reads of `stream`: its `subjects` (all of the stream's when
+/// empty) and the replays of them to it alone.
+///
+/// # Errors
+/// `name` isn't one subject token.
+fn filters(name: &str, stream: &StreamSpec, subjects: Vec<String>) -> Result<Vec<String>, String> {
+    if !events::is_consumer_name(name) {
+        return Err(format!(
+            "consumer name {name:?}: letters, digits, _ and - only"
+        ));
+    }
+    let own = if subjects.is_empty() {
+        vec![stream.subjects.to_owned()]
+    } else {
+        subjects
+    };
+    let replays: Vec<String> = own
+        .iter()
+        .map(|s| events::replay_subject(name, s))
+        .collect();
+    Ok(own.into_iter().chain(replays).collect())
+}
+
 /// The delay before delivery `n + 1`: 1 s doubling, at most a minute.
 fn backoff(delivered: i64) -> Duration {
     let exp = u32::try_from(delivered.clamp(1, 7) - 1).unwrap_or(0);
@@ -253,8 +278,32 @@ impl<H: Handler> LongLived for Consumer<H> {
 
 #[cfg(test)]
 mod tests {
-    use super::backoff;
+    use super::{backoff, filters};
+    use kizuna_contract_events as events;
     use std::time::Duration;
+
+    #[test]
+    fn a_consumer_reads_its_subjects_and_its_own_replays() {
+        let stream = events::messaging_stream();
+        assert_eq!(
+            filters(
+                "search",
+                stream,
+                vec!["evt.messaging.*.message_changed".into()]
+            )
+            .unwrap(),
+            [
+                "evt.messaging.*.message_changed",
+                "rpl.search.evt.messaging.*.message_changed"
+            ]
+        );
+        // All of the stream: still only its own replays.
+        assert_eq!(
+            filters("audit", stream, Vec::new()).unwrap(),
+            ["evt.messaging.>", "rpl.audit.evt.messaging.>"]
+        );
+        assert!(filters("a.b", stream, Vec::new()).is_err());
+    }
 
     #[test]
     fn retries_wait_longer_each_time_up_to_a_minute() {

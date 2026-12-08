@@ -372,9 +372,30 @@ impl Handler for Picky {
     }
 }
 
+/// Another consumer of the same stream, counting what it gets.
+struct Bystander(AtomicUsize);
+
+impl Handler for Bystander {
+    fn name(&self) -> &'static str {
+        "bystander"
+    }
+    fn stream(&self) -> &'static StreamSpec {
+        &events::STREAMS[4]
+    }
+    fn subjects(&self) -> Vec<String> {
+        Vec::new()
+    }
+    async fn handle(&self, _: &Delivered) -> Result<(), Failure> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
 /// A consumer gets every event; one that keeps failing goes to the DLQ
 /// after `MAX_DELIVER` tries without holding the others back; `dlq ls`
-/// shows it and `replay` brings it back.
+/// shows it and `replay` brings it back to that consumer alone, under
+/// its original subject: another consumer of the stream doesn't get it
+/// again.
 #[tokio::test]
 async fn a_poison_event_is_dead_lettered_and_replayed() {
     let Some(js) = jetstream().await else { return };
@@ -416,6 +437,15 @@ async fn a_poison_event_is_dead_lettered_and_replayed() {
         }
     }
     assert_eq!(picky.handled.load(Ordering::SeqCst), 4, "the rest went on");
+    let bystander = Arc::new(Bystander(AtomicUsize::new(0)));
+    let mut other = Consumer::new(js.clone(), bystander.clone());
+    for _ in 0..10 {
+        other.run_once().await.unwrap();
+        if bystander.0.load(Ordering::SeqCst) == 5 {
+            break;
+        }
+    }
+    assert_eq!(bystander.0.load(Ordering::SeqCst), 5, "all, poison too");
     let letters = cli::dead_letters(&js, Some("picky"), 10).await.unwrap();
     assert_eq!(letters.len(), 1);
     assert_eq!(
@@ -439,6 +469,23 @@ async fn a_poison_event_is_dead_lettered_and_replayed() {
     handled.sort();
     assert_eq!(handled, ids);
     assert!(cli::dead_letters(&js, None, 10).await.unwrap().is_empty());
+    // The replay was picky's alone (one fetch waits a second for it).
+    assert_eq!(other.run_once().await.unwrap(), 0);
+    assert_eq!(bystander.0.load(Ordering::SeqCst), 5, "not again");
+    let kept = js
+        .stream(&events::STREAMS[4])
+        .await
+        .unwrap()
+        .info()
+        .await
+        .unwrap()
+        .config
+        .subjects
+        .clone();
+    assert!(
+        kept.iter().any(|s| s.ends_with("rpl.*.evt.messaging.>")),
+        "the stream keeps replays: {kept:?}"
+    );
     drop_streams(&js).await;
 }
 

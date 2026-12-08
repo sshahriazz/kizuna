@@ -1719,6 +1719,8 @@ message EventEnvelope {
 | `OPS` | `ops.>` | 1 hour / 16 MB (memory) | 1 | `kizuna ops` CLI, metrics |
 | `DLQ` | `dlq.{consumer}.>` | 30 days / 64 MB | 1 → 3 | `kizuna dlq ls` / `kizuna dlq replay`, OpenObserve alerts |
 
+**Replays to one consumer** (follow-up of 2.5, 2026-12-08): `kizuna dlq replay` publishes a dead letter on `rpl.{consumer}.{subject}`. Each `EVT_*` stream also keeps `rpl.*.{its subjects}` (`rpl.*.evt.messaging.>`), and each durable consumer's filter takes `rpl.{name}.{subject}` for each subject it reads, so only the consumer that failed the event gets it again, under its original subject. Consumer names are one subject token (letters, digits, `_`, `-`).
+
 File storage for every stream except `OPS`. Discard policy is `old` for event streams and `new` (reject + alert) for `AUDIT`, so audit events are never silently dropped. Messaging subjects carry a **partition token** `p = hash(channel_id) % 64`, so consumers scale out while keeping per-channel ordering.
 
 **Sizing `EVT_MESSAGING`.** At the design volume (up to 2 M messages a day, plus edits, reactions and pins) with ciphertext payloads of about 0.4 KB, the stream takes roughly 1 GB a day (estimate), so a 1 GB cap would hold about one day, not seven. Set `max_bytes` from the measured daily volume × 7 days + 15 % (8 GB at 50k DAU, estimate) on the app node's disk, and still never rely on the stream alone:

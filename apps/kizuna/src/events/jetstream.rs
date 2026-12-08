@@ -128,7 +128,11 @@ impl JetStream {
     fn config(&self, spec: &StreamSpec) -> stream::Config {
         stream::Config {
             name: self.ns.stream(spec),
-            subjects: vec![self.ns.subject(spec.subjects)],
+            // Its events, and replays of them to one consumer (2.5).
+            subjects: std::iter::once(spec.subjects.to_owned())
+                .chain(spec.replays())
+                .map(|s| self.ns.subject(&s))
+                .collect(),
             max_age: spec.max_age,
             max_bytes: spec.max_bytes,
             storage: stream::StorageType::File,

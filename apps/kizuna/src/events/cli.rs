@@ -7,10 +7,11 @@
 //!   events as they are published (subject, id, type, size; never the
 //!   payload, which carries ciphertext anyway).
 //! - `kizuna dlq ls`: the dead letters, oldest first.
-//! - `kizuna dlq replay`: publishes dead letters again on their original
-//!   subject (every consumer of that stream gets them; handlers ignore
-//!   what they have done) and removes them, each recorded in the audit
-//!   log (the system as actor, the event as target).
+//! - `kizuna dlq replay`: publishes dead letters again to the consumer
+//!   that failed them alone (`rpl.{consumer}.{subject}`, kept by the
+//!   original subject's stream; the other consumers of that stream don't
+//!   get them again) and removes them, each recorded in the audit log (the
+//!   system as actor, the event as target).
 
 use std::fmt::Write as _;
 
@@ -40,8 +41,8 @@ pub enum DlqCommand {
         #[arg(long, default_value_t = 50)]
         limit: usize,
     },
-    /// Publish dead letters again on their original subject and remove
-    /// them. Exit 1 if one of them isn't there.
+    /// Publish dead letters again, to the consumer that failed them only,
+    /// and remove them. Exit 1 if one of them isn't there.
     Replay {
         /// Their numbers (from `kizuna dlq ls`).
         seqs: Vec<u64>,
@@ -124,13 +125,22 @@ pub async fn dead_letters(
     Ok(out)
 }
 
-/// Publishes `letter` again on its subject and removes it from the DLQ.
+/// Publishes `letter` again to its consumer alone and removes it from the
+/// DLQ.
 ///
 /// # Errors
-/// JetStream failed (it stays a dead letter).
+/// Its subject or consumer is unusable, or JetStream failed (it stays a
+/// dead letter).
 pub async fn replay(js: &JetStream, letter: &DeadLetter) -> Result<()> {
     if events::stream_of(&letter.subject).is_none() {
         bail!("dead letter {} has no subject a stream takes", letter.seq);
+    }
+    if !events::is_consumer_name(&letter.consumer) {
+        bail!(
+            "dead letter {} names no usable consumer ({:?})",
+            letter.seq,
+            letter.consumer
+        );
     }
     let mut headers = HeaderMap::new();
     // A replay is a new message to JetStream (the original's id may still
@@ -138,7 +148,8 @@ pub async fn replay(js: &JetStream, letter: &DeadLetter) -> Result<()> {
     headers.insert(NATS_MESSAGE_ID, format!("replay-{}", letter.seq));
     js.context()
         .publish_with_headers(
-            js.namespace().subject(&letter.subject),
+            js.namespace()
+                .subject(&events::replay_subject(&letter.consumer, &letter.subject)),
             headers,
             letter.payload.clone(),
         )

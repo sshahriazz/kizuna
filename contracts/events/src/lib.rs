@@ -57,6 +57,36 @@ pub fn dead_letter_subject(consumer: &str, subject: &str) -> String {
     format!("dlq.{consumer}.{subject}")
 }
 
+/// A dead letter replayed to `consumer` alone: `rpl.{consumer}.{subject}`
+/// (follow-up of 2.5). The stream of `subject` keeps it (see
+/// [`StreamSpec::replays`]) and only `consumer`'s filter takes it, so the
+/// other consumers of that stream don't get the event again.
+#[must_use]
+pub fn replay_subject(consumer: &str, subject: &str) -> String {
+    format!("{REPLAY}.{consumer}.{subject}")
+}
+
+/// A replay's consumer and original subject; `None`: not a replay.
+#[must_use]
+pub fn replayed(subject: &str) -> Option<(&str, &str)> {
+    let rest = subject.strip_prefix(REPLAY)?.strip_prefix('.')?;
+    let (consumer, original) = rest.split_once('.')?;
+    (!consumer.is_empty() && stream_of(original).is_some()).then_some((consumer, original))
+}
+
+/// Whether `name` can be a consumer's name: one subject token, so its
+/// replays' subjects say whose they are.
+#[must_use]
+pub fn is_consumer_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+const REPLAY: &str = "rpl";
+
 /// One JetStream stream (docs/03 §9.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamSpec {
@@ -65,6 +95,17 @@ pub struct StreamSpec {
     pub subjects: &'static str,
     pub max_age: Duration,
     pub max_bytes: i64,
+}
+
+impl StreamSpec {
+    /// The subjects of replays to one consumer this stream keeps besides
+    /// its own (`rpl.*.evt.messaging.>`); `None` for the DLQ.
+    #[must_use]
+    pub fn replays(&self) -> Option<String> {
+        self.subjects
+            .starts_with("evt.")
+            .then(|| replay_subject("*", self.subjects))
+    }
 }
 
 const MIB: i64 = 1024 * 1024;
@@ -172,5 +213,26 @@ mod tests {
             dead_letter_subject("search", "evt.messaging.p1.message_created"),
             "dlq.search.evt.messaging.p1.message_created"
         );
+    }
+
+    #[test]
+    fn a_replay_names_its_consumer_and_stays_in_its_stream() {
+        let original = "evt.messaging.p1.message_changed";
+        let replay = replay_subject("search", original);
+        assert_eq!(replay, "rpl.search.evt.messaging.p1.message_changed");
+        assert_eq!(replayed(&replay), Some(("search", original)));
+        assert_eq!(replayed(original), None);
+        assert_eq!(replayed("rpl.search.ops.x"), None, "no stream's");
+        assert_eq!(replayed("rpl..evt.media.x"), None);
+        assert_eq!(
+            messaging_stream().replays().as_deref(),
+            Some("rpl.*.evt.messaging.>")
+        );
+        assert_eq!(DLQ.replays(), None);
+        // Every event stream keeps its replays.
+        let all: Vec<String> = STREAMS.iter().filter_map(StreamSpec::replays).collect();
+        assert_eq!(all.len(), STREAMS.len() - 1);
+        assert!(is_consumer_name("search"));
+        assert!(!is_consumer_name("a.b") && !is_consumer_name("*") && !is_consumer_name(""));
     }
 }
