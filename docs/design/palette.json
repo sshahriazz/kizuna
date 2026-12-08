@@ -817,6 +817,23 @@
    }
   },
   {
+   "name": "shadow-ink",
+   "group": "effect",
+   "usage": "Colour of every drop shadow, only ever at a level's opacity (§4.1): warm brown in light, black in dark.",
+   "value": {
+    "light": "#5c3c18",
+    "dark": "#000000",
+    "high-contrast-light": "#5c3c18",
+    "high-contrast-dark": "#000000"
+   },
+   "oklch": {
+    "light": "oklch(0.386 0.068 66)",
+    "dark": "#000000",
+    "high-contrast-light": "oklch(0.386 0.068 66)",
+    "high-contrast-dark": "#000000"
+   }
+  },
+  {
    "name": "shimmer",
    "group": "effect",
    "usage": "The highlight that sweeps over skeleton blocks (bg-control).",
@@ -1221,6 +1238,23 @@
     "light": "oklch(0.300 0.052 192)",
     "dark": "oklch(0.950 0.040 192)",
     "high-contrast-light": "oklch(0.260 0.045 192)",
+    "high-contrast-dark": "#ffffff"
+   }
+  },
+  {
+   "name": "unread-dot",
+   "group": "unread",
+   "usage": "Unread mark: the 8 px pill on the rail and the dot (a badge without a count).",
+   "value": {
+    "light": "#24201a",
+    "dark": "#f2ece4",
+    "high-contrast-light": "#0e0b07",
+    "high-contrast-dark": "#ffffff"
+   },
+   "oklch": {
+    "light": "oklch(0.245 0.013 72)",
+    "dark": "oklch(0.945 0.013 72)",
+    "high-contrast-light": "oklch(0.150 0.010 72)",
     "high-contrast-dark": "#ffffff"
    }
   },
@@ -1923,7 +1957,7 @@
   }
  ],
  "contrast": {
-  "pairs": 836,
+  "pairs": 848,
   "failures": 0,
   "minimums": {
    "text": 4.5,

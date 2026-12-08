@@ -1,7 +1,7 @@
 # Kizuna: Design Language v2 (desktop)
 
 > **Personality:** warm, unhurried, kind, crafted: **Washi** (和紙, hand-made paper), a well-kept notebook you share with the people you work and play with · **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72) · **Theme:** follows the OS: light and dark designed equally, each with a high-contrast version (four themes, one palette)
-> **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which is built from `docs/design/palette.json` (colour, §2) and this document. No view ever uses a raw colour, size or duration; it uses a token from this document. Identity chosen by the owner from three directions in [`docs/design/identity/`](design/identity/README.md) (Q1, 2026-12-08), with Sumi's compact spacing as the compact density and Matsuri's person-coloured names (an option) and reaction burst borrowed.
+> **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which `docs/design/tokens.py` builds from `docs/design/palette.json` (colour, §2) and this document (`tokens.py --check` fails if the two differ; the contrast report and the reference page `design-language.html` come from the same run). Until task P5 swaps them in, the v2 generator and its outputs live in `docs/design/v2/`, because desktop v1 still reads v1's `docs/design/design-tokens.json`. No view ever uses a raw colour, size or duration; it uses a token from this document. Identity chosen by the owner from three directions in [`docs/design/identity/`](design/identity/README.md) (Q1, 2026-12-08), with Sumi's compact spacing as the compact density and Matsuri's person-coloured names (an option) and reaction burst borrowed.
 > **Status:** v2.0 draft, 2026-12-08: desktop v2, Washi identity; sections written by work-list tasks D1–D8. (v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
 
 ---
@@ -88,6 +88,7 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 
 - **Surfaces** step from back to front: **rail < sunken < sidebar < app < raised < overlay**. In light and dark each is a distinct value, so a card never melts into the page and a menu never melts into a card (the checker fails if two match). The high-contrast themes may share values (white, or black) because there every edge has a visible border.
 - **State layers** (`bg-hover`, `bg-control`, `bg-pressed`, `text-selection`) are translucent: warm ink in the light themes, warm white in the dark ones, laid over whatever surface is underneath. One value works on every surface, and a chip inside a hovered row stays a step apart from the row. `bg-selected` and `bg-highlight` are opaque.
+- **Depth.** `shadow-ink` is the colour of every drop shadow and is opaque here; each shadow layer applies its own opacity (§4.1). `rim-light` is the dark themes' top-edge highlight, and `scrim` dims everything behind a modal.
 - **Status triplets.** Each status (success, warning, danger, info) has a background (`-bg`), a border (`-border`) and a text-and-icon colour (`-text`) that are used together on banners, toasts and inline notices, plus `-solid` for dots, filled badges and buttons.
 - **People.** `avatar-*` are the fallback fills behind initials (in `text-on-avatar`) when someone has no picture. `name-*` colour a sender's name only when the user turns on the **Colour names by person** option (off by default); otherwise names are `text-primary`.
 
@@ -101,6 +102,7 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 | `bg-overlay` | `#fffffe` | `#28241e` | `#ffffff` | `#181512` | Menus, popovers, dialogs, toasts (surface 2). |
 | `scrim` | `#1c150c66` | `#00000099` | `#1c150c66` | `#000000cc` | Backdrop behind modals. |
 | `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff1a` | Top-edge highlight on raised surfaces in dark themes. |
+| `shadow-ink` | `#5c3c18` | `#000000` | `#5c3c18` | `#000000` | Colour of every drop shadow, only ever at a level's opacity (§4.1): warm brown in light, black in dark. |
 | `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` | The highlight that sweeps over skeleton blocks (bg-control). |
 | `bg-hover` | `#372b1d0e` | `#f9f4ee0f` | `#372b1d1a` | `#f9f4ee1f` | State layer: hovered rows, messages, items and ghost buttons. |
 | `bg-control` | `#372b1d13` | `#f9f4ee14` | `#372b1d12` | `#f9f4ee1a` | Resting fill of secondary buttons, chips, tags and inline code. |
@@ -125,6 +127,7 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 | `mention-bg` | `#eaf9f8` | `#002322` | `#eaf9f8` | `#02201f` | Row of a message that mentions you, with an accent-solid bar on its left edge. |
 | `mention-pill-bg` | `#cff0ee` | `#003432` | `#cff0ee` | `#004140` | The inline @name or @here pill. |
 | `mention-pill-text` | `#003634` | `#d1f8f5` | `#002b2a` | `#ffffff` | Text of the @name pill. |
+| `unread-dot` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` | Unread mark: the 8 px pill on the rail and the dot (a badge without a count). |
 | `code-bg` | `#f7f1eb` | `#110e0b` | `#fefaf7` | `#000000` | Code blocks and inline code. |
 | `code-keyword` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` | Syntax: keywords. |
 | `code-string` | `#2c6a31` | `#91d993` | `#18491c` | `#a9ebab` | Syntax: strings. |
@@ -178,16 +181,16 @@ UI code uses **only** these names; switching theme swaps the values. Names are k
 | theme `high-contrast` | `high-contrast-light`, `high-contrast-dark` | High contrast exists in both appearances, as macOS's "Increase contrast" does |
 | scales `neutral-50` … `-950`, `indigo-*`, `green-*`, `amber-*`, `red-*`, `ink-0` … `-7` | `neutral`, `accent`, `success`, `warning`, `danger`, `info`, steps 1–12 | 12 steps with one role each; dark surfaces come from the dark ladder instead of a separate ink run |
 
-New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-keyword`, `code-string`, `code-comment`, `avatar-self` and `name-1` … `name-self`.
+New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-keyword`, `code-string`, `code-comment`, `shadow-ink`, `unread-dot`, `avatar-self` and `name-1` … `name-self`.
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 209 pairs per theme (836 in all) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 212 pairs per theme (848 in all) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight` and `mention-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, and the thread pane on either `bg-app` or `bg-raised`.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under white text (light, and danger in dark), lighter under dark text (the accent in dark). Contrast never drops on hover.
 - **Mentions of you:** the row is `mention-bg` with an `accent-solid` bar on its left edge (colour plus shape); the @name itself is a pill, `mention-pill-text` on `mention-pill-bg`, for anyone mentioned.
 - **Jumping to a message** (a link, search result, pin or reply) tints it `bg-highlight`, a warm marker colour kept apart from the accent, which then fades away (timing in §7).
-- **Unread** is a bold name in `text-primary`; the **mention count** is an `accent-solid` pill with `text-on-accent`. Muted channels drop to `text-muted` and never show a pill unless you were mentioned.
+- **Unread** is a bold name in `text-primary`, and the rail's unread pill and the unread dot are `unread-dot`; the **mention count** is an `accent-solid` pill with `text-on-accent`. Muted channels drop to `text-muted` and never show a pill unless you were mentioned.
 - **The accent means you, action or attention.** It is never used for decoration, branding flourishes or large fills; steps 9–10 cover small areas only.
 - **Status colours mean status.** Green, amber, red and blue are never decoration, and people hues never stand in for status.
 - **People colours are identity, not meaning.** A person's colour is always beside their name or initials, never on its own. Person-coloured names are off by default; when on, they apply to sender names in the message list and the thread pane only (the sidebar, member list and menus keep `text-primary`). Your own name and fallback avatar use the reserved accent hue.
@@ -227,12 +230,12 @@ Sizes and line heights are in px at 100 % (one px = one GPUI logical pixel). The
 | `caption` | Figtree | 12.5 / 16 | 600 | 0 | **tabular** | Timestamps, counts, category labels, the day divider (which sets its line height to 20) |
 | `micro` | Figtree | 11 / 14 | 700 | 0 | **tabular** | Unread and mention badges, key-hint caps. The hover time in the message gutter uses `micro` at weight 400 |
 | `code` | DM Mono | 13 / 21 | 400 | 0 | fixed width | Code blocks. Inline code is 13 px inside the line height of the role around it |
-| `body-compact` | Figtree | 14 / 20 | 400 | 0 | proportional | Message text in compact density, if §6 uses it |
+| `body-compact` | Figtree | 14 / 20 | 400 | 0 | proportional | Message text in compact density (§6) |
 
 - **Density.** §6 (Density, D3) owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI 0.3.15's `TextStyle` has no letter-spacing. The identity page tightened `title` by −0.01em (−0.2 px at 20 px); GPUI can't draw that, and the difference is too small to fake. If GPUI gains letter-spacing, `title` and `display` take −0.01em.
 - **Italic** is a style of a role, not a role: `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
-- **Hierarchy** comes from weight and colour first, size second. The message list uses only `body`, `body-strong`, `small`, `caption`, `micro` and `code`. Text colours (`text.primary`, `text.secondary`, `text.muted`, `accent.text`) belong to §2.
+- **Hierarchy** comes from weight and colour first, size second. The message list uses only `body`, `body-strong`, `small`, `caption`, `micro` and `code`. Text colours (`text-primary`, `text-secondary`, `text-muted`, `accent-text`) belong to §2.
 - **Minimum size.** `micro` (11 px) is for badges, key caps and the gutter time only. Text people read is never below `caption` (12.5 px), and paragraphs are never below `small` (13.5 px).
 - **User scaling.** The font-size setting (90 %–130 %) multiplies every size and line height in the ramp. Line heights are rounded to whole pixels after scaling.
 - **Avatar initials** use Figtree 700 at 0.38 × the avatar size. Avatar sizes belong to §4.
@@ -407,7 +410,7 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | Token | px | Use |
 |---|---|---|
 | `size-icon-xs` | 12 | Section chevrons, the × in a chip |
-| `size-icon-sm` | 14 | Inline with Small text: reply quote, read check, toned text |
+| `size-icon-sm` | 14 | Inline with `small` text: reply quote, read check, toned text |
 | `size-icon-md` | 16 | Rows, menus, buttons with a label, inputs |
 | `size-icon-control` | 18 **D** | Icon buttons, header actions, composer tools |
 | `size-icon-lg` | 20 | Rail tiles, file tiles, toolbar emphasis |
@@ -531,7 +534,7 @@ The window, left to right: the workspace rail, the sidebar, the main pane, and t
 | Workspace rail | `layout-rail` | 72 **D** | fixed | Round workspace tiles (`size-rail-tile` 44 **D**), `space-rail-gap` 10 **D** apart, 12 from the top. Active: a 4-px `accent-solid` pill on the rail's left edge, 62 % of the tile tall, right corners rounded. Unread: the same pill 8 px tall in `unread-dot` |
 | Title bar | `layout-titlebar` | 40 | fixed | Native traffic lights on macOS; the search field centred |
 | Sidebar | `layout-sidebar` | 248 **D** | 220–360, collapsible | Head as tall as the pane header, with the workspace name. Rows inset `space-sidebar-inset` 10 **D**. Section headings in sentence case |
-| Pane header | `layout-header` | 58 **D** | fixed | Title (§3), topic in Small `text-muted` after a 1-px divider, actions on the right; padding 20 left, 12 right |
+| Pane header | `layout-header` | 58 **D** | fixed | `title` (§3), topic in `small` `text-muted` after a 1-px divider, actions on the right; padding 20 left, 12 right |
 | Main pane | `layout-main-min` | flexible | min 480 | The message list is capped at `layout-reading-max` 860 and centred in wide windows |
 | Right panel | `layout-panel` | 360 | 320–520, closable | Threads, members, details, search results |
 | Composer | n/a | one text line + its tool row | grows to 40 % of the pane | `space-composer-edge` 16 **D** from the pane's sides and bottom; field padding 12 × 14 **D** |
@@ -637,8 +640,8 @@ Every token that changes:
 | `space-composer-edge` | 16 | 12 |
 | `space-composer-field` (field padding, vertical × horizontal) | 12 × 14 | 8 × 12 |
 | `space-button-x` (button side padding) | 16 | 12 |
-| Message text | §3 Body | §3's compact body (D2) |
-| Sidebar row text | §3's row role | §3's compact row role (D2) |
+| Message text (§3 role) | `body` | `body-compact` |
+| Sidebar row text (§3 role) | `label` | `label` (§3 has no compact row role: only message text changes size) |
 
 - **Grouping window:** consecutive messages by one author within 5 minutes form a run, in both densities.
 - **The compact message keeps its avatar column** (28 px, beside the text, as in Sumi); it is no longer inline with the name as in v1.
@@ -799,14 +802,14 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 19 | Switch workspace | Rail selection, sidebar, main area | Swaps at once, like row 18 | `duration-instant` | none | None | Same |
 | 20 | Content replaces a skeleton (a channel or list loading for the first time) | The list's container | Fades in once. Switching back to a loaded channel shows it at once (row 18) | `duration-small`, `ease-enter` | `with_animation` (opacity) | Region, once per load | Instant |
 | 21 | Sign-in to the shell; onboarding steps | The window's content | The old screen goes, the new one fades in (never two screens mounted at once) | `duration-page`, `ease-enter` | `with_animation` | Region, rare | Reduced fade |
-| 22 | Jump to a message (a reply, a search result, a pin, the first unread far away) | Target row | The list jumps there; the row shows the highlight tint, which settles back to its surface | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Tint for 1 s, then removed at once |
+| 22 | Jump to a message (a reply, a search result, a pin, the first unread far away) | Target row | The list jumps there; the row shows the `bg-highlight` tint, which settles back to its surface | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Tint for 1 s, then removed at once |
 | 23 | Scroll to the latest (the pill, End) | Message list | Within two screens: the scroll offset glides to the bottom. Farther: it jumps | `spring-settle` | `with_spring` on the scroll offset | Region | Jumps |
 | **Messages** | | | | | | | |
 | 24 | You send: the draft clears | Composer | The text clears at once. The send icon's nudge belongs to §8 (D5) | `duration-instant` | none | None | Same |
-| 25 | You send: the message appears (pending) | Your new row | Room is made at once (the list follows its tail); the row fades in with the fresh tint (the accent's subtle step, §2) and keeps it while pending. Queued while offline: the same, with the queued note | `duration-medium`, `ease-enter` | `with_animation` (opacity) | Row | Reduced fade; no tint |
+| 25 | You send: the message appears (pending) | Your new row | Room is made at once (the list follows its tail); the row fades in with the fresh tint (`accent-subtle`, §2) and keeps it while pending. Queued while offline: the same, with the queued note | `duration-medium`, `ease-enter` | `with_animation` (opacity) | Row | Reduced fade; no tint |
 | 26 | Still pending after `delay-pending` | "Sending…" note | Fades in under the message | `duration-micro` | `with_animation` | Row | Instant |
 | 27 | Confirmed (the server's ack) | Your row | The note goes at once; the tint settles back to the surface, starting when the fade-in has ended | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Instant (no tint was shown) |
-| 28 | Sending failed | Your row | The tint turns to the danger tint (danger's subtle step, §2); the danger icon and "Couldn't send. Try again." appear. No shake and no movement | `duration-small`, `ease-move` | `with_animation` (colour, opacity) | Row | Instant |
+| 28 | Sending failed | Your row | The tint turns to the danger tint (`danger-bg`, §2); the danger icon and "Couldn't send. Try again." appear. No shake and no movement | `duration-small`, `ease-move` | `with_animation` (colour, opacity) | Row | Instant |
 | 29 | Try again | Your row | Back to row 25's pending state: the danger tint changes to the fresh tint | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
 | 30 | A message arrives while you are at the bottom | New row | Like rows 25 and 27: room made at once, fades in with the fresh tint, the tint settles. If another arrived within the last second, the new one fades in with no tint, so a busy channel stays calm | `duration-medium` + `duration-settle` | `with_animation` | Row | Reduced fade; no tint |
 | 31 | A message arrives while you are scrolled up | Message list | Nothing moves: the list keeps its anchor. Row 32 counts it | `duration-instant` | none | None | Same |
@@ -835,7 +838,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 51 | You add a reaction: the chip | Chip | If new, it fades in (chips after it shift at once); its colour turns to "yours" | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
 | 52 | You add a reaction: the emoji | Emoji in a fixed box | Grows from 60 % with one small overshoot; nothing around it moves. Emoji are images or colour glyphs, which take no transform, so its drawn size changes | `spring-lift` | `with_spring` with `.from(0.6)` | Row | Instant, no growth |
 | 53 | You add a reaction: the count | Number | Cross-fades | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
-| 54 | You add a reaction: **the burst** (Matsuri's) | 8 dots in `accent.solid`, evenly on a ring, as one monochrome SVG centred on the emoji, drawn above the chip and outside its bounds, with no hit area | The ring scales from 50 % to 115 % (radius 15 → 35 px) as its alpha goes from 1 to 0. Plays once, only for your own add, never for others' reactions or on replay | `duration-burst`, `ease-enter` | `with_animation` in a leaf `Burst` view, setting the SVG's `with_transformation` (scale, alpha) each frame, `with_max_fps(60)`. GPU only once GPUI has one-shot timed transformations (§7.5) | Leaf, about 24 frames | None |
+| 54 | You add a reaction: **the burst** (Matsuri's) | 8 dots in `accent-solid`, evenly on a ring, as one monochrome SVG centred on the emoji, drawn above the chip and outside its bounds, with no hit area | The ring scales from 50 % to 115 % (radius 15 → 35 px) as its alpha goes from 1 to 0. Plays once, only for your own add, never for others' reactions or on replay | `duration-burst`, `ease-enter` | `with_animation` in a leaf `Burst` view, setting the SVG's `with_transformation` (scale, alpha) each frame, `with_max_fps(60)`. GPU only once GPUI has one-shot timed transformations (§7.5) | Leaf, about 24 frames | None |
 | 55 | Someone else reacts | Chip, count | A new chip fades in; an existing count cross-fades. No pop and no burst | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
 | 56 | You remove your reaction | Chip, count | The colour turns back and the count cross-fades. At 0 the chip fades out, then the chips after it close the gap at once | `duration-small` (exit for the fade-out) | `with_animation`, Presence | Row | Instant |
 | **Emoji picker** | | | | | | | |
@@ -1300,7 +1303,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 
 ## 13. From language to code
 
-- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json`, and `contrast.rs` re-runs the 129 WCAG checks in CI (translucent fills are composited over the surface they sit on before measuring).
+- `client/ui-kit/src/tokens.rs`: the scales and semantic tokens above as Rust constants; a `Theme` struct (`light`, `dark`, `high_contrast`) holding semantic tokens only. A snapshot test (`client/ui-kit/tests/tokens_match_design.rs`) fails if any value differs from `docs/design/design-tokens.json` (v2: generated by `docs/design/tokens.py` from `docs/design/palette.json` and this document; in `docs/design/v2/` until P5), and `contrast.rs` re-runs the 129 WCAG checks in CI (translucent fills are composited over the surface they sit on before measuring).
 - The theme follows the OS: GPUI's window appearance is observed and the theme swaps live (cross-fade `motion.standard`); the user can override in Settings → Appearance.
 - Spacing, radius, type and motion tokens live in the same crate; views import tokens, never literals. A CI check (`cargo xtask check-boundaries`) rejects colour literals outside `ui-kit`.
 - Motion lives in `client/ui-kit/src/motion.rs`: duration and easing constants, the three `SpringConfig`s, and helpers (`enter_from(side)`, `lift()`, `press()`, `pop()`), so views never hand-tune curves.

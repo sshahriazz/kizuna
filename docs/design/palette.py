@@ -187,6 +187,8 @@ TOKENS = [
     ("bg-overlay", [0.999, 0.003, 85], "neutral.4", "Menus, popovers, dialogs, toasts (surface 2)."),
     ("scrim", [0.200, 0.020, 72, 0.40], "#00000099", "Backdrop behind modals."),
     ("rim-light", "#ffffff00", "#ffffff0f", "Top-edge highlight on raised surfaces in dark themes."),
+    ("shadow-ink", [0.386, 0.068, 66], "#000000",
+     "Colour of every drop shadow, only ever at a level's opacity (§4.1): warm brown in light, black in dark."),
     ("shimmer", "#ffffff99", "#ffffff0f", "The highlight that sweeps over skeleton blocks (bg-control)."),
     # state layers: translucent, laid over whatever surface is underneath
     ("bg-hover", [*INK_L, 0.055], [*INK_D, 0.060], "State layer: hovered rows, messages, items and ghost buttons."),
@@ -216,6 +218,9 @@ TOKENS = [
     ("mention-bg", "accent.2", "accent.3", "Row of a message that mentions you, with an accent-solid bar on its left edge."),
     ("mention-pill-bg", "accent.4", "accent.5", "The inline @name or @here pill."),
     ("mention-pill-text", "accent.12", "accent.12", "Text of the @name pill."),
+    # unread: a mark beside the bold name, never colour alone
+    ("unread-dot", "@text-primary", "@text-primary",
+     "Unread mark: the 8 px pill on the rail and the dot (a badge without a count)."),
     # code
     ("code-bg", "@bg-sunken", "@bg-sunken", "Code blocks and inline code."),
     ("code-keyword", "accent.11", "accent.11", "Syntax: keywords."),
@@ -361,6 +366,7 @@ def checks():
     c += [("border-control", bg, UI) for bg in SURFACES]
     c += [("focus-ring", bg, UI) for bg in SURFACES + ["bg-selected", "mention-bg"]]
     c += [("accent-solid", bg, UI) for bg in ("bg-app", "bg-rail", "bg-sidebar", "bg-raised", "mention-bg")]
+    c += [("unread-dot", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
     c += [(f"presence-{p}", bg, UI) for p in ("online", "idle", "dnd", "offline")
           for bg in ("bg-sidebar", "bg-app", "bg-raised", "bg-overlay")]
     return c
@@ -404,13 +410,13 @@ def run_checks(full=False):
 # ------------------------------------------------------------------ output
 
 
-GROUP_OF = {n: "effect" for n in ("scrim", "rim-light", "shimmer")}
+GROUP_OF = {n: "effect" for n in ("scrim", "rim-light", "shadow-ink", "shimmer")}
 GROUP_OF.update({n: "state" for n in ("bg-hover", "bg-control", "bg-pressed", "bg-selected", "bg-highlight",
                                      "text-selection")})
 GROUP_OF.update({"text-on-accent": "accent", "focus-ring": "accent", "text-on-danger": "status",
                  "text-on-avatar": "people"})
 GROUP_PREFIX = [("bg-", "surface"), ("border-", "border"), ("text-", "text"), ("accent-", "accent"),
-                ("mention-", "mention"), ("code-", "code"), ("presence-", "presence"), ("avatar-", "people"),
+                ("mention-", "mention"), ("unread-", "unread"), ("code-", "code"), ("presence-", "presence"), ("avatar-", "people"),
                 ("name-", "people"), ("", "status")]
 
 
