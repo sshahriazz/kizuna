@@ -71,6 +71,7 @@ fn mail() -> Outgoing {
         subject: "Kizuna: 1 mention".into(),
         text: "Hi Ada,\n\nBo mentioned you in #general (Studio).\n".into(),
         unsubscribe: Some("https://kizuna.example.org/v1/email/unsubscribe?t=ab12".into()),
+        message_id: Some("digest.0123abcd".into()),
     }
 }
 
@@ -90,6 +91,7 @@ async fn a_mail_goes_over_smtp_with_its_unsubscribe_headers() {
         "<https://kizuna.example.org/v1/email/unsubscribe?t=ab12>",
         "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
         "Content-Type: text/plain; charset=utf-8",
+        "Message-ID: <digest.0123abcd@example.org>",
         "Bo mentioned you in #general (Studio).",
     ] {
         assert!(data.contains(want), "{want} missing from:\n{data}");

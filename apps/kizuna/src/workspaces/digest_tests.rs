@@ -14,7 +14,7 @@ use super::super::files::tests::{Team, signed_in};
 use super::super::messages::bytes;
 use super::super::tests::{join, relay_all};
 use super::super::{Error, Workspaces};
-use super::{Digested, EMAIL_DIGEST, digest_job_of};
+use super::{Digested, EMAIL_DIGEST, digest_job_of, digest_message_id};
 use crate::mail::{FakeMailer, Links, Mail, Mailer};
 
 /// The team, mailing through `mailer`, and an identity directory where
@@ -173,6 +173,17 @@ async fn a_daily_digest_tells_what_is_new_and_never_sends_nothing() {
     }
     let sent = fake.sent();
     assert_eq!(sent.len(), 2);
+    // Each with a Message-ID fixed by who and when it was due, so a
+    // retry after a crash is the same message.
+    for ((who, due), _) in &jobs {
+        let id = digest_message_id(*who, *due);
+        assert!(
+            sent.iter()
+                .any(|m| m.message_id.as_deref() == Some(id.as_str()))
+        );
+        assert_ne!(id, digest_message_id(*who, due + 1));
+    }
+    assert_ne!(sent[0].message_id, sent[1].message_id);
     let to_ada = sent.iter().find(|m| m.to == "ada@example.org").unwrap();
     assert_eq!(
         to_ada.subject,

@@ -57,7 +57,7 @@ impl Smtp {
 }
 
 /// `mail` from `from` as a message: plain text, with the unsubscribe
-/// headers when it has a link.
+/// headers when it has a link, and its fixed `Message-ID` when it has one.
 ///
 /// # Errors
 /// The address doesn't parse, or the message can't be built.
@@ -72,6 +72,9 @@ pub fn message(from: &Mailbox, mail: &Outgoing) -> Result<Message, String> {
         .subject(mail.subject.clone())
         .date_now()
         .header(ContentType::TEXT_PLAIN);
+    if let Some(id) = &mail.message_id {
+        builder = builder.message_id(Some(format!("<{id}@{}>", from.email.domain())));
+    }
     if let Some(link) = &mail.unsubscribe {
         builder = builder
             .raw_header(HeaderValue::new(

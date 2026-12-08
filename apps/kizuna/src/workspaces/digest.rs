@@ -14,12 +14,16 @@
 //!   send time; none (or no identity server to ask): nothing sent.
 //! - **Done once:** the schedule moves on after the mail went (a failed
 //!   send is retried by the job); a job for a time no longer due does
-//!   nothing. A crash between sending and moving on can send it twice.
+//!   nothing. A crash between sending and moving on sends it again on
+//!   the retry (never lost), as the same message: its `Message-ID` is
+//!   fixed by the person and the time it was due ([`digest_message_id`]),
+//!   so mailboxes that collapse repeats show it once.
 //! - **Unsubscribe:** a signed link in every mail ([`crate::mail`]).
 
 use std::collections::HashMap;
 use std::time::Duration;
 
+use aws_lc_rs::digest;
 use kizuna_contract_readstate as contract;
 use kizuna_module_jobs::{Cron, Kind, New, enqueue_in};
 use kizuna_module_readstate::{Digest, Due};
@@ -82,6 +86,23 @@ pub fn digest_job_of(args: &str) -> Option<(Uuid, i64)> {
         v.get("principal")?.as_str()?.parse().ok()?,
         v.get("due_ms")?.as_i64()?,
     ))
+}
+
+/// The left part of the `Message-ID` of `principal`'s digest due at
+/// `due_ms`: the same for every try of it, different for every other
+/// (a hash, so the person's id isn't spelled out in a header).
+#[must_use]
+pub fn digest_message_id(principal: Uuid, due_ms: i64) -> String {
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(b"kizuna.digest.message-id.v1\0");
+    ctx.update(principal.as_bytes());
+    ctx.update(&due_ms.to_be_bytes());
+    let hash = ctx.finish();
+    let hex: String = hash.as_ref()[..16]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!("digest.{hex}")
 }
 
 impl Workspaces {
@@ -154,6 +175,7 @@ impl Workspaces {
                             subject,
                             text,
                             unsubscribe: Some(link),
+                            message_id: Some(digest_message_id(principal, due_ms)),
                         };
                         mail.mailer
                             .send(&outgoing)

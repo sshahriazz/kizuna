@@ -30,6 +30,10 @@ pub struct Outgoing {
     pub text: String,
     /// The one-click unsubscribe link (`List-Unsubscribe`, RFC 8058).
     pub unsubscribe: Option<String>,
+    /// A fixed left part for the `Message-ID` (`<id@from's domain>`), so
+    /// the same mail sent again (a job retried after a crash) is the same
+    /// message, which mailboxes show once. `None`: a new one each time.
+    pub message_id: Option<String>,
 }
 
 pub type SendFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;

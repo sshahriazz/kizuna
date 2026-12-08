@@ -80,6 +80,9 @@ impl Workspaces {
             subject,
             text,
             unsubscribe: None,
+            // A retry finds the account gone at the identity server: no
+            // address, so no second notice to make the same.
+            message_id: None,
         };
         match mail.mailer.send(&outgoing).await {
             Ok(()) => "sent",
