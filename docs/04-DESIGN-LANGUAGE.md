@@ -1,104 +1,199 @@
-# Kizuna: Design Language (desktop)
+# Kizuna: Design Language v2 (desktop)
 
-> **Personality:** calm & focused, with quiet depth and purposeful motion · **Accent:** indigo leaning violet · **Theme:** follows the OS (light and dark designed equally, plus high contrast)
-> **Implementation:** `client/ui-kit` design tokens (Phase 1, slice 1.1). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v1.9, 2026-12-03 (v1.9 adds the shell's pane rules as built to §5: who gives up width, splitters, what is saved; v1.8 adds the message list as built to §9, §11.2 and §11.3: virtualised rows, anchored scrolling, lazy history, the "N new messages" pill and keyboard paging; v1.7 adds the core components to §9 (icon button, checkbox, switch, radio group, tabs, select, progress bar, spinner, skeleton, banner, empty and error states, scroll area, divider, unread dot; button and input states), the bundled Lucide icons to §8, and the `avatar-1`–`avatar-6`, `text-on-avatar` and `shimmer` tokens; v1.6 adds the overlay system to §9 and §11.2 (popover, dialog, sheet, toast and tooltip as built; stacking, scroll and pointer locking) and the `danger.solid` / `text.on-danger` tokens, because white on `danger` misses 4.5:1 in dark themes; v1.5 adds menus, the selection toolbar, the block handle and the link dialog to §9; v1.4 added the text editor's anatomy in §9; v1.3 added §5.1 adaptive layout and §11.2–11.4 keyboard and screen-reader rules as built). Every colour pair below was contrast-checked against WCAG 2.2 (93 checks, 0 failures).
+> **Personality:** warm, unhurried, kind, crafted: **Washi** (和紙, hand-made paper), a well-kept notebook you share with the people you work and play with · **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72) · **Theme:** follows the OS: light and dark designed equally, each with a high-contrast version (four themes, one palette)
+> **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which is built from `docs/design/palette.json` (colour, §2) and this document. No view ever uses a raw colour, size or duration; it uses a token from this document. Identity chosen by the owner from three directions in [`docs/design/identity/`](design/identity/README.md) (Q1, 2026-12-08), with Sumi's compact spacing as the compact density and Matsuri's person-coloured names (an option) and reaction burst borrowed.
+> **Status:** v2.0 draft, 2026-12-08: desktop v2, Washi identity; sections written by work-list tasks D1–D8. (v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
 
 ---
 
 ## 1. Principles
 
-1. **Conversation first.** Chrome recedes: neutral surfaces, one accent, no decorative gradients. The most saturated thing on screen should be something the user needs to act on (an unread mention, a primary button, a focus ring).
-2. **Calm, not flat.** Surfaces have real depth (layered light, tactile controls) and things move the way they physically would. What stays forbidden is *noise*: nothing blinks, loops or pulses to grab attention, and celebration-scale motion is reserved for moments of delight (a reaction, a sent message).
-3. **One accent.** Indigo marks "this is interactive / this is you / this needs you". Success, warning and danger colours are only for status, never decoration.
-4. **Fast to scan.** Strong typographic hierarchy (weight and colour, not size jumps), consistent alignment on a 4-px grid, tabular numbers for times and counts.
-5. **Keyboard-first, pointer-friendly.** Every action has a visible focus state and a shortcut; every target is at least 24 × 24 px.
-6. **Never colour alone.** Presence, unread and error states always pair colour with a shape, icon or text.
-7. **Same language everywhere.** Light, dark and high contrast are the same design with different token values, never separate designs.
+1. **Conversation first.** People and their words are the content; chrome recedes into paper and ink. The most saturated thing on screen is something the user needs to act on: an unread mention, a primary button, a focus ring.
+2. **Paper, not glass.** Surfaces are sheets of warm paper laid on each other. Depth comes from soft, low shadows and a hairline edge, never from blur, glow or gradients.
+3. **One calm colour.** Tea-green marks only three things: you, what you can act on, and what needs you. Status colours are only for status, people colours only for people; none of them is ever decoration.
+4. **Room to breathe.** Comfortable by default, with generous space between people. A compact density exists for those who want more on screen (§6), but the default is relaxed.
+5. **Soft, settling motion.** Things ease in and settle, like paper landing on a desk. Nothing blinks, loops or pulses to get attention. The one burst of delight is a new reaction (§7). Reduce motion is always respected.
+6. **Fast to scan.** Hierarchy comes from weight and colour before size; alignment sits on a 4 px grid; times and counts use tabular numbers.
+7. **Kind words.** States say what happened and what to do, in plain words: "Couldn't send. Try again." Never codes, never blame (§12).
+8. **Keyboard first, pointer friendly.** Every action has a visible focus state and a shortcut; every target is at least 24 × 24 px.
+9. **Never colour alone.** Presence, unread, mentions, errors and people always pair colour with a shape, icon or text.
+10. **One design, four themes.** Light, dark and both high-contrast themes are the same design with different token values, never separate designs. There is one palette: no saturation setting and no custom accent.
 
 ## 2. Colour
 
-### 2.1 Scales (generated in OKLCH, so steps are perceptually even)
+Every colour comes from `docs/design/palette.py`, which builds the scales in OKLCH, resolves the semantic tokens of all four themes, writes `docs/design/palette.json` and checks contrast (WCAG 2.2). The tables below are its output (`python3 docs/design/palette.py --markdown`); to change a colour, change the script, run it, and regenerate the tokens. Values are sRGB hex, `#rrggbbaa` where translucent; the kit turns them into GPUI `Hsla` once, when the theme is built.
 
-| Scale | 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 950 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `neutral` | `#f4f7fc` | `#eceef4` | `#dbdee4` | `#c4c7ce` | `#a7abb3` | `#878c96` | `#6e737e` | `#595e67` | `#44484f` | `#303339` | `#212327` |
-| `indigo` | `#edf4ff` | `#e4ecff` | `#d3dbff` | `#b8c2ff` | `#97a3fa` | `#757eef` | `#5b5ee3` | `#4a4db9` | `#383b8e` | `#272a66` | `#1b1d47` |
-| `green` | `#e3ffe8` | `#dbf7df` | `#c8e8cd` | `#a8d5b0` | `#7ebc8a` | `#4ba162` | `#0e8a40` | `#0f7034` | `#0e5628` | `#0b3e1c` | `#082a13` |
-| `amber` | `#fff3d4` | `#ffebcc` | `#f3dab8` | `#e4c192` | `#cfa261` | `#b97f1b` | `#a46200` | `#865000` | `#673d00` | `#4a2b00` | `#341d00` |
-| `red` | `#ffeae5` | `#ffe1dc` | `#ffcfca` | `#fbb2ab` | `#ee8b84` | `#dc5e59` | `#ca3235` | `#a52a2b` | `#7f2121` | `#5b1817` | `#40100f` |
+### 2.1 Scales
 
-Dark-theme surfaces (`ink`): `ink.0` `#090c12` · `ink.1` `#101319` · `ink.2` `#161920` · `ink.3` `#1e2229` · `ink.4` `#2a2e35`
+Six scales of 12 steps, each step with one role (Radix's model). Every scale uses the same lightness ladder per base theme, so step *n* has the same job and about the same lightness in every hue; chroma tapers towards both ends, and a few of steps 9–12 are tuned where a contrast pair needs it. Chroma is reduced where a colour would fall outside sRGB, keeping hue and lightness. The high-contrast themes start from the light or dark scales and replace the values that need to be stronger (listed in `palette.py`).
 
-Neutrals carry a faint indigo tint (hue 265, chroma ≤ 0.018), so greys feel related to the accent instead of dead.
+| Step | Role | Typical tokens |
+|---|---|---|
+| 1 | App background | `bg-app` (light), `bg-sidebar` (dark) |
+| 2 | Subtle background | `bg-sidebar` and `mention-bg` (light), `bg-app` (dark) |
+| 3 | UI element background | `bg-rail` (light), `bg-raised` (dark), `accent-subtle`, status `-bg` |
+| 4 | Hovered UI element | `bg-selected`, `bg-overlay` (dark), `mention-pill-bg` (light) |
+| 5 | Selected / active element | `mention-pill-bg` (dark) |
+| 6 | Subtle border, separator | `border-subtle` |
+| 7 | UI element border | `border-strong`, `accent-border`, status `-border` |
+| 8 | Strong border, hovered border | `text-disabled` |
+| 9 | Solid fill | `accent-solid`, `focus-ring`, `border-control`, status `-solid` |
+| 10 | Hovered solid fill | `accent-solid-hover`, `danger-solid-hover` |
+| 11 | Low-contrast text | `text-muted` (light), `accent-text`, status `-text` |
+| 12 | High-contrast text | `text-primary`, `mention-pill-text` |
+
+Steps 9 and 10 are saturated; they cover small areas only (buttons, pills, dots, a bar).
+
+| Scale | Hue | Character |
+|---|---|---|
+| `neutral` | 72 | Warm paper and ink (chroma up to 0.018), so greys read as paper, not steel |
+| `accent` | 192 | Deep tea-green teal: calm, unusual in chat apps, far from v1's indigo |
+| `success` | 145 | Leaf green |
+| `warning` | 70 | Amber ochre |
+| `danger` | 28 | Brick red |
+| `info` | 248 | Ink blue |
+
+| Scale | Theme | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `neutral` | light | `#fefaf7` | `#faf5ef` | `#f4eee7` | `#ede7df` | `#e5dfd7` | `#dbd4cc` | `#cdc5bb` | `#b5aca3` | `#877f75` | `#787067` | `#635c54` | `#24201a` |
+| `neutral` | dark | `#12100e` | `#191512` | `#211d18` | `#28241e` | `#302b25` | `#3a342e` | `#49423b` | `#615951` | `#877f75` | `#968e84` | `#c4bcb3` | `#f2ece4` |
+| `accent` | light | `#f2fefd` | `#eaf9f8` | `#dcf5f4` | `#cff0ee` | `#c1e9e7` | `#a0e4e1` | `#84d7d4` | `#59c1be` | `#007c79` | `#006c6a` | `#006966` | `#003634` |
+| `accent` | dark | `#011414` | `#011b1a` | `#002322` | `#002b2a` | `#003432` | `#003e3d` | `#004f4d` | `#006966` | `#48c7c3` | `#6dd9d5` | `#73d8d4` | `#d1f8f5` |
+| `success` | light | `#f5fef5` | `#ecfbeb` | `#dff7de` | `#d2f2d2` | `#c5edc5` | `#b5e4b5` | `#9fd7a0` | `#7ec180` | `#3b8841` | `#2b7532` | `#2c6a31` | `#032907` |
+| `success` | dark | `#071407` | `#0a1b0a` | `#0b240d` | `#0c2c0f` | `#0c3510` | `#134017` | `#1a511f` | `#2c6a31` | `#5bb661` | `#71c575` | `#91d993` | `#d8f7d8` |
+| `warning` | light | `#fffaf5` | `#fff4e8` | `#ffecd6` | `#ffe3c3` | `#fed9b0` | `#f8cd9c` | `#efbb80` | `#dca158` | `#bf7b0f` | `#a86b02` | `#875814` | `#301b00` |
+| `warning` | dark | `#190e02` | `#211202` | `#2c1800` | `#361f00` | `#3f2500` | `#4c2e00` | `#5f3a00` | `#7e4f00` | `#f0a646` | `#fab45f` | `#f9be78` | `#ffe9d0` |
+| `danger` | light | `#fffaf9` | `#fff3f1` | `#ffeae6` | `#ffe0db` | `#ffd5ce` | `#ffc5bd` | `#ffaea3` | `#fa887b` | `#bd3931` | `#a82e27` | `#a8372e` | `#410705` |
+| `danger` | dark | `#1f0907` | `#280c09` | `#360f0b` | `#44100c` | `#52110d` | `#601914` | `#77211c` | `#98342c` | `#c0453b` | `#af3d34` | `#f8a59a` | `#ffe6e3` |
+| `info` | light | `#f8fcff` | `#eff7ff` | `#e3f1ff` | `#d6ebff` | `#c8e4ff` | `#b4daff` | `#98ccfd` | `#76b4ee` | `#2376b9` | `#1764a0` | `#13619d` | `#00223e` |
+| `info` | dark | `#06111d` | `#081726` | `#081f33` | `#072640` | `#062e4e` | `#0c385b` | `#134671` | `#235e91` | `#63aaec` | `#7abaf7` | `#95cafc` | `#dfefff` |
+
+**People.** Six hues for everyone else and one reserved for you. Each other person gets a slot from a stable hash of their account ID (mod 6), so they keep their colour on every device; your own account always gets `-self`, the accent hue, and nobody else's hue comes within 50° of it. Washi's people hues were 30, 75, 140, 200, 255 and 320; 200 sat 8° from the accent, so it became 350, and 320 moved to 305 to keep the spacing even.
+
+| Slot | Hue | Colour | Avatar fill | Name |
+|---|---|---|---|---|
+| 1 | 30 | Terracotta | `avatar-1` | `name-1` |
+| 2 | 75 | Ochre | `avatar-2` | `name-2` |
+| 3 | 140 | Moss | `avatar-3` | `name-3` |
+| 4 | 255 | Blue | `avatar-4` | `name-4` |
+| 5 | 305 | Plum | `avatar-5` | `name-5` |
+| 6 | 350 | Rose | `avatar-6` | `name-6` |
+| you | 192 | Tea-green (the accent) | `avatar-self` | `name-self` |
+
+Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable: avatars L 0.52 / C 0.10 (light), 0.50 / 0.09 (dark), 0.38 / 0.09 (both high-contrast themes); names L 0.46 / C 0.11 (light), 0.80 / 0.09 (dark), 0.36 / 0.10 (high-contrast light), 0.88 / 0.07 (high-contrast dark).
 
 ### 2.2 Semantic tokens
 
-UI code uses **only** these names. Theme switching swaps the values.
+UI code uses **only** these names; switching theme swaps the values. Names are kebab-case here and in `design-tokens.json`, and snake_case fields in Rust (`bg-app` is `colors.bg_app`). The raw scale steps are in `palette.json` for the generators and the reference page, never for views.
 
-Surfaces step from back to front: **rail < sunken < sidebar < app < raised < overlay**, each a distinct value in every theme, so a card never melts into the page and a menu never melts into a card. Hover, button fills and pressed are **state layers** (`bg-hover`, `bg-control`, `bg-pressed`): translucent ink (light) or white (dark) laid over whatever surface is underneath, so a chip inside a hovered row is still a step apart from the row. The table is generated from `docs/design/design-tokens.json`.
+- **Surfaces** step from back to front: **rail < sunken < sidebar < app < raised < overlay**. In light and dark each is a distinct value, so a card never melts into the page and a menu never melts into a card (the checker fails if two match). The high-contrast themes may share values (white, or black) because there every edge has a visible border.
+- **State layers** (`bg-hover`, `bg-control`, `bg-pressed`, `text-selection`) are translucent: warm ink in the light themes, warm white in the dark ones, laid over whatever surface is underneath. One value works on every surface, and a chip inside a hovered row stays a step apart from the row. `bg-selected` and `bg-highlight` are opaque.
+- **Status triplets.** Each status (success, warning, danger, info) has a background (`-bg`), a border (`-border`) and a text-and-icon colour (`-text`) that are used together on banners, toasts and inline notices, plus `-solid` for dots, filled badges and buttons.
+- **People.** `avatar-*` are the fallback fills behind initials (in `text-on-avatar`) when someone has no picture. `name-*` colour a sender's name only when the user turns on the **Colour names by person** option (off by default); otherwise names are `text-primary`.
 
-| Token | Light | Dark | High contrast | Use |
-|---|---|---|---|---|
-| `bg-app` | `#ffffff` | `#15171d` | `#000000` | Main pane and message list background (surface 0). |
-| `bg-sidebar` | `#f1f3f8` | `#101217` | `#000000` | Channel sidebar background: one step back from bg-app. |
-| `bg-rail` | `#e7eaf0` | `#0b0d11` | `#000000` | Workspace rail background: the furthest back. |
-| `bg-raised` | `#ffffff` | `#1c1f26` | `#0f1115` | Cards, attachments, the composer (surface 1): one step up from bg-app; always with border-subtle. |
-| `bg-sunken` | `#f6f7fa` | `#0e1014` | `#000000` | Text inputs and code blocks: set into the surface. |
-| `bg-hover` | `#1b21330b` | `#ffffff0e` | `#ffffff24` | State layer: hovered rows, items and ghost buttons. Translucent, so it reads on every surface and a chip inside a hovered row stays distinct. |
-| `bg-control` | `#1b213310` | `#ffffff14` | `#ffffff1a` | Resting fill of secondary buttons, chips, tags and inline code (translucent, like bg-hover). |
-| `bg-pressed` | `#1b21331c` | `#ffffff21` | `#ffffff38` | State layer: pressed, and hovered chips or secondary buttons. |
-| `bg-selected` | `#e4ecff` | `#7c84f53d` | `#272a66` | Selected channel or row; text-primary sits on it. |
-| `border-subtle` | `#dfe2e8` | `#2a2e38` | `#6e737e` | Dividers and card edges (never the same as a fill). |
-| `border-strong` | `#c4c7ce` | `#3a3f4b` | `#a7abb3` | Emphasised dividers; the edge of floating toolbars and menus. |
-| `border-control` | `#878c96` | `#6e737e` | `#c4c7ce` | Input, checkbox and toggle outlines (≥3:1 on bg-app). |
-| `text-primary` | `#212327` | `#eceef4` | `#ffffff` | Body text and names on every surface (≥4.5:1). |
-| `text-secondary` | `#44484f` | `#c4c7ce` | `#eceef4` | Secondary labels. |
-| `text-muted` | `#595e67` | `#a7abb3` | `#dbdee4` | Timestamps, hints, muted channels (≥4.5:1 on bg-app and bg-sidebar). |
-| `text-disabled` | `#a7abb3` | `#595e67` | `#595e67` | Disabled controls only (exempt from contrast; pair with a tooltip). |
-| `accent-solid` | `#5b5ee3` | `#5b5ee3` | `#97a3fa` | Primary buttons, active toggles, unread pills. |
-| `accent-solid-hover` | `#4a4db9` | `#4a4db9` | `#b8c2ff` | Primary hover/pressed: always deeper, never lighter. |
-| `accent-subtle` | `#edf4ff` | `#1b1d47` | `#1b1d47` | Accent-tinted backgrounds. |
-| `accent-text` | `#4a4db9` | `#b8c2ff` | `#d3dbff` | Links and accent labels on bg-app (≥4.5:1). |
-| `text-on-accent` | `#ffffff` | `#ffffff` | `#000000` | Text and icons on accent-solid (5.05:1 light and dark). |
-| `focus-ring` | `#757eef` | `#97a3fa` | `#b8c2ff` | 2-px keyboard focus ring, 2-px offset (≥3:1). |
-| `mention-bg` | `#e4ecff` | `#272a66` | `#272a66` | Background of a message that mentions you (plus a 2-px accent bar). |
-| `mention-text` | `#383b8e` | `#d3dbff` | `#e4ecff` | @mention text on mention-bg. |
-| `success` | `#0e8a40` | `#4ba162` | `#4ba162` | Success icons and dots. |
-| `success-text` | `#0f7034` | `#7ebc8a` | `#a8d5b0` | Success text on bg-app. |
-| `warning` | `#b97f1b` | `#cfa261` | `#cfa261` | Warning icons and the offline/reconnecting banner. |
-| `warning-text` | `#865000` | `#e4c192` | `#f3dab8` | Warning text on bg-app. |
-| `danger` | `#ca3235` | `#dc5e59` | `#dc5e59` | Destructive buttons and error icons. |
-| `danger-text` | `#a52a2b` | `#ee8b84` | `#fbb2ab` | Error text on bg-app. |
-| `danger-solid` | `#ca3235` | `#ca3235` | `#fbb2ab` | Danger buttons (irreversible actions): a fill text-on-danger reads on. |
-| `danger-solid-hover` | `#a52a2b` | `#a52a2b` | `#ffcfca` | Danger button hover/pressed. |
-| `text-on-danger` | `#ffffff` | `#ffffff` | `#000000` | Text on danger-solid (5.23:1 light and dark). |
-| `presence-online` | `#0e8a40` | `#4ba162` | `#4ba162` | Online: filled circle. |
-| `presence-idle` | `#b97f1b` | `#cfa261` | `#cfa261` | Idle: crescent. |
-| `presence-dnd` | `#ca3235` | `#dc5e59` | `#dc5e59` | Do not disturb: circle with a bar. |
-| `presence-offline` | `#878c96` | `#6e737e` | `#878c96` | Offline: hollow ring. |
-| `bg-overlay` | `#ffffff` | `#242832` | `#16181d` | Menus, popovers, dialogs, floating toolbars (surface 2): one step up from bg-raised. |
-| `bg-sidebar-translucent` | `#f1f3f8cc` | `#101217b3` | `#000000` | Sidebar and rail over window vibrancy (macOS Blurred / Windows Mica); opaque fallback = bg-sidebar. |
-| `scrim` | `#090c1266` | `#00000099` | `#000000cc` | Backdrop behind modals (level 4). |
-| `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff1a` | Top-edge highlight on raised dark surfaces. |
-| `avatar-1` | `#c03f3a` | `#c03f3a` | `#8f2a26` | Avatar fallback (red): initials in text-on-avatar, picked from the user ID. |
-| `avatar-2` | `#b04f12` | `#b04f12` | `#7f3608` | Avatar fallback (orange): initials in text-on-avatar, picked from the user ID. |
-| `avatar-3` | `#2e7d3b` | `#2e7d3b` | `#1d5a28` | Avatar fallback (green): initials in text-on-avatar, picked from the user ID. |
-| `avatar-4` | `#08797f` | `#08797f` | `#00575c` | Avatar fallback (teal): initials in text-on-avatar, picked from the user ID. |
-| `avatar-5` | `#2f68b8` | `#2f68b8` | `#1f4c8c` | Avatar fallback (blue): initials in text-on-avatar, picked from the user ID. |
-| `avatar-6` | `#7a4cc0` | `#7a4cc0` | `#5a3494` | Avatar fallback (violet): initials in text-on-avatar, picked from the user ID. |
-| `avatar-7` | `#b23a78` | `#b23a78` | `#86275a` | Avatar fallback (pink): initials in text-on-avatar, picked from the user ID. |
-| `avatar-8` | `#5052c8` | `#5052c8` | `#3a3c9c` | Avatar fallback (indigo): initials in text-on-avatar, picked from the user ID. |
-| `text-on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | Initials on avatar-1 to avatar-8 (≥5:1; ≥8.2:1 in high contrast). |
-| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff1a` | The highlight that sweeps over skeleton blocks (bg-control) while loading. |
+| Token | Light | Dark | HC light | HC dark | Use |
+|---|---|---|---|---|---|
+| `bg-rail` | `#f4eee7` | `#0e0c09` | `#faf5ef` | `#000000` | Workspace rail: the furthest back. |
+| `bg-sunken` | `#f7f1eb` | `#110e0b` | `#fefaf7` | `#000000` | Text inputs and code blocks: set into the surface. |
+| `bg-sidebar` | `#faf5ef` | `#12100e` | `#fefaf7` | `#000000` | Channel sidebar: one step back from bg-app. |
+| `bg-app` | `#fefaf7` | `#191512` | `#ffffff` | `#090705` | Main pane and message list (surface 0). |
+| `bg-raised` | `#fffdfa` | `#211d18` | `#ffffff` | `#14110e` | Cards, attachments, the composer (surface 1); with border-subtle and a soft shadow. |
+| `bg-overlay` | `#fffffe` | `#28241e` | `#ffffff` | `#181512` | Menus, popovers, dialogs, toasts (surface 2). |
+| `bg-sidebar-translucent` | `#faf5efcc` | `#12100eb2` | `#fefaf7` | `#000000` | Sidebar and rail over window vibrancy; opaque fallback is bg-sidebar. |
+| `scrim` | `#1c150c66` | `#00000099` | `#1c150c66` | `#000000cc` | Backdrop behind modals. |
+| `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff1a` | Top-edge highlight on raised surfaces in dark themes. |
+| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` | The highlight that sweeps over skeleton blocks (bg-control). |
+| `bg-hover` | `#372b1d0e` | `#f9f4ee0f` | `#372b1d1a` | `#f9f4ee1f` | State layer: hovered rows, messages, items and ghost buttons. |
+| `bg-control` | `#372b1d13` | `#f9f4ee14` | `#372b1d12` | `#f9f4ee1a` | Resting fill of secondary buttons, chips, tags and inline code. |
+| `bg-pressed` | `#372b1d1c` | `#f9f4ee1f` | `#372b1d29` | `#f9f4ee2e` | State layer: pressed, and hovered chips or secondary buttons. |
+| `bg-selected` | `#cff0ee` | `#002b2a` | `#dcf5f4` | `#023634` | Selected channel or row (opaque); text-primary sits on it. |
+| `bg-highlight` | `#feefcb` | `#31240e` | `#fdeab6` | `#2e1e01` | A message you jumped to (link, search, pin, reply): a warm marker tint that fades out. |
+| `text-selection` | `#007c7938` | `#48c7c352` | `#007c794c` | `#48c7c366` | Selected text in messages and inputs. |
+| `border-subtle` | `#dbd4cc` | `#3a342e` | `#787068` | `#777069` | Dividers and card edges. |
+| `border-strong` | `#cdc5bb` | `#49423b` | `#534c44` | `#a49d95` | Emphasised dividers; edges of menus and floating toolbars. |
+| `border-control` | `#877f75` | `#877f75` | `#4d463e` | `#b0aaa1` | Outlines of inputs, checkboxes, radios and switches (3:1). |
+| `text-primary` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` | Body text and names on every surface. |
+| `text-secondary` | `#47413a` | `#c4bcb3` | `#28231e` | `#ebe7e2` | Secondary labels, channel names in the sidebar. |
+| `text-muted` | `#635c54` | `#b0aaa1` | `#3c3731` | `#dcd6d0` | Timestamps, hints, muted channels. |
+| `text-disabled` | `#b5aca3` | `#615951` | `#b5aca3` | `#615951` | Disabled controls only (exempt from contrast; pair with a tooltip). |
+| `accent-solid` | `#007c79` | `#48c7c3` | `#005351` | `#7be6e2` | Primary buttons, active switches, unread and mention pills, the mention bar. |
+| `accent-solid-hover` | `#006c6a` | `#6dd9d5` | `#004140` | `#aef4f0` | Primary hover and press: moves away from text-on-accent, so contrast only grows. |
+| `accent-subtle` | `#dcf5f4` | `#002322` | `#dcf5f4` | `#002322` | Accent-tinted fills: your reaction chip, a just-sent message. |
+| `accent-border` | `#84d7d4` | `#004f4d` | `#16716f` | `#51b0ad` | Edge of accent-subtle fills (your reaction chip). |
+| `accent-text` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` | Links and accent labels. |
+| `text-on-accent` | `#ffffff` | `#12100e` | `#ffffff` | `#000000` | Text and icons on accent-solid. |
+| `focus-ring` | `#007c79` | `#48c7c3` | `#005351` | `#81ede8` | 2 px keyboard focus ring with a 2 px offset (3:1). |
+| `mention-bg` | `#eaf9f8` | `#002322` | `#eaf9f8` | `#02201f` | Row of a message that mentions you, with an accent-solid bar on its left edge. |
+| `mention-pill-bg` | `#cff0ee` | `#003432` | `#cff0ee` | `#004140` | The inline @name or @here pill. |
+| `mention-pill-text` | `#003634` | `#d1f8f5` | `#002b2a` | `#ffffff` | Text of the @name pill. |
+| `code-bg` | `#f7f1eb` | `#110e0b` | `#fefaf7` | `#000000` | Code blocks and inline code. |
+| `code-keyword` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` | Syntax: keywords. |
+| `code-string` | `#2c6a31` | `#91d993` | `#18491c` | `#a9ebab` | Syntax: strings. |
+| `code-comment` | `#696259` | `#b0aaa1` | `#3c3731` | `#cfcac4` | Syntax: comments. |
+| `success-bg` | `#dff7de` | `#0b240d` | `#dff7de` | `#0b240d` | Success banner and toast fill (status triplet). |
+| `success-border` | `#9fd7a0` | `#1a511f` | `#9fd7a0` | `#1a511f` | Success banner edge (status triplet; decorative). |
+| `success-text` | `#2c6a31` | `#91d993` | `#18491c` | `#a9ebab` | Success text and icons (status triplet). |
+| `success-solid` | `#3b8841` | `#5bb661` | `#236228` | `#7bd77f` | Success dots and filled badges (3:1). |
+| `warning-bg` | `#ffecd6` | `#2c1800` | `#ffecd6` | `#2c1800` | Warning banner and toast fill (status triplet). |
+| `warning-border` | `#efbb80` | `#5f3a00` | `#efbb80` | `#5f3a00` | Warning banner edge (status triplet; decorative). |
+| `warning-text` | `#875814` | `#f9be78` | `#5d3904` | `#ffcd94` | Warning text and icons (status triplet). |
+| `warning-solid` | `#bf7b0f` | `#f0a646` | `#7b4c00` | `#ffbb69` | Warning dots and filled badges (3:1). |
+| `danger-bg` | `#ffeae6` | `#360f0b` | `#ffeae6` | `#360f0b` | Danger banner and toast fill (status triplet). |
+| `danger-border` | `#ffaea3` | `#77211c` | `#ffaea3` | `#77211c` | Danger banner edge (status triplet; decorative). |
+| `danger-text` | `#a8372e` | `#f8a59a` | `#791a16` | `#ffbfb6` | Danger text and icons (status triplet). |
+| `danger-solid` | `#bd3931` | `#c0453b` | `#94221d` | `#fb998c` | Danger dots and filled badges (3:1). |
+| `danger-solid-hover` | `#a82e27` | `#af3d34` | `#791a16` | `#ffbfb6` | Danger button hover and press. |
+| `text-on-danger` | `#ffffff` | `#ffffff` | `#ffffff` | `#000000` | Text on danger-solid. |
+| `info-bg` | `#e3f1ff` | `#081f33` | `#e3f1ff` | `#081f33` | Info banner and toast fill (status triplet). |
+| `info-border` | `#98ccfd` | `#134671` | `#98ccfd` | `#134671` | Info banner edge (status triplet; decorative). |
+| `info-text` | `#13619d` | `#95cafc` | `#003f6d` | `#b2d9ff` | Info text and icons (status triplet). |
+| `info-solid` | `#2376b9` | `#63aaec` | `#005590` | `#85c4ff` | Info dots and filled badges (3:1). |
+| `presence-online` | `#3b8841` | `#5bb661` | `#236228` | `#7bd77f` | Online: filled circle. |
+| `presence-idle` | `#bf7b0f` | `#f0a646` | `#7b4c00` | `#ffbb69` | Idle: crescent. |
+| `presence-dnd` | `#bd3931` | `#c0453b` | `#94221d` | `#fb998c` | Do not disturb: circle with a bar. |
+| `presence-offline` | `#877f75` | `#877f75` | `#56524d` | `#b5b0aa` | Offline: hollow ring. |
+| `text-on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` | Initials on avatar-1 to avatar-6 and avatar-self. |
+| `avatar-1` | `#9a5146` | `#8f4e44` | `#6a2d24` | `#6a2d24` | Avatar fallback fill, hue 30; picked by account ID. |
+| `avatar-2` | `#8a5f18` | `#815b1f` | `#5b3b00` | `#5b3b00` | Avatar fallback fill, hue 75; picked by account ID. |
+| `avatar-3` | `#48773e` | `#46703d` | `#254e1c` | `#254e1c` | Avatar fallback fill, hue 140; picked by account ID. |
+| `avatar-4` | `#3f6aa1` | `#3e6596` | `#1d4371` | `#1d4371` | Avatar fallback fill, hue 255; picked by account ID. |
+| `avatar-5` | `#765997` | `#6f558c` | `#4e3468` | `#4e3468` | Avatar fallback fill, hue 305; picked by account ID. |
+| `avatar-6` | `#934f71` | `#894d6a` | `#642c49` | `#642c49` | Avatar fallback fill, hue 350; picked by account ID. |
+| `avatar-self` | `#007976` | `#007270` | `#004d4b` | `#004d4b` | Your own avatar fallback: the accent hue, reserved for you. |
+| `name-1` | `#8b3c31` | `#f2a89b` | `#68231b` | `#ffc9bf` | Name colour, hue 30, when names are coloured by person. |
+| `name-2` | `#774f00` | `#e0b67b` | `#543600` | `#f3d2a4` | Name colour, hue 75, when names are coloured by person. |
+| `name-3` | `#336627` | `#9fcc95` | `#1b490f` | `#c0e3b8` | Name colour, hue 140, when names are coloured by person. |
+| `name-4` | `#285994` | `#97c1f7` | `#113d70` | `#bedaff` | Name colour, hue 255, when names are coloured by person. |
+| `name-5` | `#674689` | `#cbafed` | `#4a2d66` | `#e2ccfd` | Name colour, hue 305, when names are coloured by person. |
+| `name-6` | `#843b61` | `#eba6c6` | `#622344` | `#fcc5de` | Name colour, hue 350, when names are coloured by person. |
+| `name-self` | `#006663` | `#72d0cd` | `#004745` | `#a1e7e3` | Your own name when names are coloured by person: the accent hue. |
+
+**Renamed from v1** (everything else keeps its v1 name and meaning):
+
+| v1 | v2 | Why |
+|---|---|---|
+| `success`, `warning` | `success-solid`, `warning-solid` | Status sets are now triplets plus a solid; icons use `-text` |
+| `danger` | `danger-solid` (fills, dots) or `danger-text` (icons) | v1 had both `danger` and `danger-solid` with the same light value |
+| `mention-text` | `mention-pill-text` | The @name now sits on its own pill (`mention-pill-bg`), not on the row |
+| `avatar-1` … `avatar-8` | `avatar-1` … `avatar-6`, `avatar-self` | Six hues for others, the accent reserved for you; v1's seven and eight are gone |
+| theme `high-contrast` | `high-contrast-light`, `high-contrast-dark` | High contrast exists in both appearances, as macOS's "Increase contrast" does |
+| scales `neutral-50` … `-950`, `indigo-*`, `green-*`, `amber-*`, `red-*`, `ink-0` … `-7` | `neutral`, `accent`, `success`, `warning`, `danger`, `info`, steps 1–12 | 12 steps with one role each; dark surfaces come from the dark ladder instead of a separate ink run |
+
+New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-keyword`, `code-string`, `code-comment`, `avatar-self` and `name-1` … `name-self`.
 
 ### 2.3 Rules
 
-- **Text on surfaces** ≥ 4.5:1 (7:1 in high contrast). **Controls, focus ring, presence shapes** ≥ 3:1 (4.5:1 in high contrast). Verified for every pair above.
-- Primary buttons in dark mode use the **deeper** `indigo.600` with white text (5.05:1); hover goes *deeper* (`indigo.700`), never lighter, so white text never loses contrast.
-- **@mentions of you** use `mention.bg` + `mention.text` and a 2-px accent bar on the left of the message: colour plus shape.
-- **Unread** = bold channel name + white text; **mention count** = accent pill with a number. Muted channels drop to `text.muted` and never show a pill unless you were mentioned.
-- Status colours (green/amber/red) are never used for branding or decoration.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 209 pairs per theme (836 in all) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight` and `mention-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, and the thread pane on either `bg-app` or `bg-raised`.
+- **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under white text (light, and danger in dark), lighter under dark text (the accent in dark). Contrast never drops on hover.
+- **Mentions of you:** the row is `mention-bg` with an `accent-solid` bar on its left edge (colour plus shape); the @name itself is a pill, `mention-pill-text` on `mention-pill-bg`, for anyone mentioned.
+- **Jumping to a message** (a link, search result, pin or reply) tints it `bg-highlight`, a warm marker colour kept apart from the accent, which then fades away (timing in §7).
+- **Unread** is a bold name in `text-primary`; the **mention count** is an `accent-solid` pill with `text-on-accent`. Muted channels drop to `text-muted` and never show a pill unless you were mentioned.
+- **The accent means you, action or attention.** It is never used for decoration, branding flourishes or large fills; steps 9–10 cover small areas only.
+- **Status colours mean status.** Green, amber, red and blue are never decoration, and people hues never stand in for status.
+- **People colours are identity, not meaning.** A person's colour is always beside their name or initials, never on its own. Person-coloured names are off by default; when on, they apply to sender names in the message list and the thread pane only (the sidebar, member list and menus keep `text-primary`). Your own name and fallback avatar use the reserved accent hue.
+- **One palette.** No saturation setting, no custom accent, no per-workspace theme colours. Colour comes only from tokens: no raw hex, `rgb()` or `hsla()` in views, and no gradients.
+- **GPUI:** colours are `Hsla`, converted once from the hex here when the theme is built. Translucent tokens are fills with alpha over the surface; the checker composites them in gamma-encoded sRGB, as browsers do. Divs have no transforms, so colour and opacity carry most state changes.
 
 ## 3. Typography
 
