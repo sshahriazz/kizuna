@@ -3702,7 +3702,6 @@ dependencies = [
  "kizuna-build-info",
  "kizuna-client-core",
  "kizuna-client-store",
- "tokio",
 ]
 
 [[package]]

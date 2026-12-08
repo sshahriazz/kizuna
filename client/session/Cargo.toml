@@ -12,8 +12,6 @@ kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
 # The stores it drives (C2).
 kizuna-client-store.workspace = true
-# A send's answer, awaited by whoever sent it (slice 6.1).
-tokio = { workspace = true, features = ["sync"] }
 
 [features]
 # `init_as_server`: a backend standing in for a signed-in server (tests).
