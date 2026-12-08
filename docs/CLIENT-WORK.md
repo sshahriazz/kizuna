@@ -9,6 +9,8 @@ This file is the checklist for that work: the order, the status and what "done" 
 
 **Status:** ✅ Done · 🚧 In progress · ⬜ To do · ⏸ Waits for an owner decision
 
+**The work order and the live status are in [CLIENT-WORKLIST.md](CLIENT-WORKLIST.md):** 101 small tasks with their dependencies, the critical path, and a schedule for parallel agents. This file explains what each step means; the work list says what to do next.
+
 ## Why v2: what v1 taught us (review, 2026-12-08)
 
 1. **v1 was built against a mock, then wired a second time.** There was no API, so every area got a sample screen (`features/*`, about 38,800 lines). Live screens were then added beside them (`shell/server_messages.rs` and `server_channels.rs`, 4,045 lines). Two screens per area is where the lingering code came from.
@@ -215,8 +217,7 @@ Builds follow the machine-heat rule: `CARGO_BUILD_JOBS=2`, `--test-threads 2`, n
 | ⬜ | V0.1 | **Freeze v1.** Record v1's numbers as the floor v2 must beat: `just bench-app` (cached frames and a full redraw), `just bench-list`, and a `just shots` set kept as a visual reference. Tag the commit `ui-v1` | Tag exists; numbers in the table |
 | ⬜ | V0.2 | **Archive v1.** Move `features/*`, `client/ui-gallery`, `client/ui-kit` and `apps/kizuna-desktop` to `archive/ui-v1/`, outside the workspace. Remove their justfile recipes and CI jobs, pause the desktop's dev releases, and adjust `check-boundaries` and the ledger test so the workspace is green without them. `client/core`, `client/session` and `client/rich-text` stay. A v1 build stays possible from the tag | Workspace builds and tests green without v1; the release job skips the desktop |
 | ⬜ | V0.3 | **What v2 must have.** `docs/design/screen-inventory.md` and the catalog are the completeness list: nothing v1 showed goes missing unless the owner drops it. v1's look is reference, not spec | Inventory reviewed; every item has a v2 phase |
-| ⬜ | V0.4 | **Design language v2** (docs/04 rewritten, v2.0, with the research above). **Colour:** one calm OKLCH palette, a role for each scale step, status triplets, per-person hues. **Typography:** a static-font type ramp; GPUI's text system doesn't use variable axes. **Also:** spacing, density and depth. **Motion:** movement apart from fades, durations, springs, the reduce-motion rule for each, and the choreography. **Iconography:** an icon micro-animation catalogue, built from SVG transforms that cost no re-render. **Emoji:** the set, its licence and how it animates (V0.7). **Components (§9) and states (§10).** Tokens: `design-tokens.json` v2, generated and contrast-checked | docs/04 v2.0; tokens generated; contrast checks green |
-| ⏸ | V0.5 | Key screens in Figma before code: shell, channel, DM, thread, inbox, settings, an admin table (owner decision) | Frames reviewed with the owner |
+| ⬜ | V0.4 | **Design language v2** (docs/04 rewritten, v2.0, with the research above). **Identity:** a fully new identity (owner, 2026-12-08), chosen from three directions, each shown as a local HTML page with a sample chat screen. **Colour:** one OKLCH palette in that identity (no saturation setting), a role for each scale step, status triplets, per-person hues. **Typography:** a static-font type ramp; GPUI's text system doesn't use variable axes. **Also:** spacing, density and depth. **Motion:** movement apart from fades, durations, springs, the reduce-motion rule for each, and the choreography. **Iconography:** an icon micro-animation catalogue, built from SVG transforms that cost no re-render. **Emoji:** the set, its licence and how it animates (V0.7). **Components (§9) and states (§10).** Tokens: `design-tokens.json` v2, generated and contrast-checked | docs/04 v2.0; tokens generated; contrast checks green |
 | ⬜ | V0.6 | ADRs in docs/02 §17: 038 portable client core (was C0.2; docs/02 §15 and docs/01 §6.1 brought in line); 039 desktop v2 (live first, kit v2, the rendering model, the archive); ADR 024 amended for gpui-component (was G0) | ADRs merged |
 | ⬜ | V0.7 | Throwaway spikes, each measured and written up here. **(a) Animated emoji:** GPUI plays GIFs, but each visible one draws every frame; the best open animated set (Noto) is Lottie, which GPUI can't play. Compare sprite sheets, GIFs limited to visible and hovered, and a small Lottie renderer, on frame time and licence. **(b) gpui-component:** step G1. **(c) The catalog in the client:** write two contexts by hand, then decide whether a generator (`xtask`, from the protos and the catalog) pays off | A verdict per spike in this file |
 
@@ -289,7 +290,7 @@ The look comes from design language v2 (V0.4). The kit makes every screen keep t
    - a constructor taking the id and the required content, then `.variant()`, `.size()`, `.disabled()` and `.on_…()`;
    - every interactive component has the §10 states: hover, pressed, focus and disabled, plus loading and selected where they apply.
 5. **Borrowed widgets stay behind the kit.** gpui-component (V1.G) is named only inside `client/ui-kit`; screens use our wrappers.
-6. **One calm palette** (owner, 2026-12-08). There is no vivid or saturation setting. Colour comes from the tokens alone, and the saturated accent stays on small areas.
+6. **One palette** (owner, 2026-12-08), in the new identity. There is no saturation setting. Colour comes from the tokens alone, and the saturated accent stays on small areas.
 
 | Status | Step | What | Done when |
 |---|---|---|---|
@@ -446,14 +447,18 @@ The kit and screens are GPUI and aren't reused. Flutter writes its widgets, a Da
 | Status | Decision | Recommendation |
 |---|---|---|
 | ✅ | Rebuild the desktop UI from scratch as v2, live first, starting now; the server is ready for it (2026-12-08) | n/a (decided) |
-| ✅ | One calm palette; no vivid or saturation setting (2026-12-08) | n/a (decided). The tokens stay generated in OKLCH, so a saturation setting could be added later without touching screens |
+| ✅ | One palette; no saturation setting (2026-12-08) | n/a (decided). The tokens stay generated in OKLCH, so a saturation setting could be added later without touching screens |
+| ✅ | A fully new identity: personality, accent and feel all open; chosen from three directions (2026-12-08) | n/a (decided). Work list D0 and Q1 |
+| ✅ | Design in code: an HTML reference and the Gallery, no Figma (2026-12-08) | n/a (decided) |
+| ✅ | Animated emoji are in the first usable v2 (2026-12-08) | n/a (decided). R1 picks how; K20 builds it; V3 uses it |
+| ✅ | macOS first: design, shots and VoiceOver on macOS; Windows and Linux checked at V3 and V4.6 (2026-12-08) | n/a (decided) |
+| ✅ | Parallel work: 3 compiling agents plus 2 that don't compile, after freeing unused build caches; an independent reviewer agent for risky tasks (2026-12-08) | n/a (decided). Rules in the work list |
 | ✅ | GPUI follows the latest `gpui-pre` weekly release, each in its own commit through the gate (2026-12-08) | n/a (decided). V1.0 takes 0.3.16 |
 | ✅ | Use gpui-component for complex widgets, behind our kit (2026-12-08) | n/a (decided). G1 measures it and decides per widget |
 | ✅ | The web client is Flutter web, not React (2026-12-08) | n/a (decided) |
 | ✅ | Flutter builds and bundles the Rust core with **Dart build hooks** (`hook/build.dart`, code assets; Dart 3.10+, Flutter 3.38+), not Cargokit or per-platform Gradle, CMake and CocoaPods scripts (2026-12-08) | n/a (decided). The core's crates must keep building as a `cdylib` for every Flutter target; C0.5's checks grow mobile targets when F.1 starts |
-| ⏸ | Scope of "from scratch" | The UI layer only: keep the server, contracts, `client-core`, the stores and rich text, and port the proven kit internals (table above) |
-| ⏸ | v1's archive | Tag `ui-v1` plus `archive/ui-v1/` outside the build, deleted at V4.6; desktop dev releases paused until then |
-| ⏸ | Figma before code (V0.5) | Yes, for the six key screens: it is cheaper to change a frame than a screen |
+| ✅ | Scope: the UI layer only. The server, contracts, `client-core`, the stores and rich text are kept, and the proven kit internals are ported (2026-12-08) | n/a (decided) |
+| ✅ | v1's archive: tag `ui-v1` plus `archive/ui-v1/` outside the build, deleted at V4.6; desktop dev releases paused until then (2026-12-08) | n/a (decided) |
 | ⏸ | The binding on top of build hooks (owner, 2026-12-08: either is acceptable): **flutter_rust_bridge's build-hooks backend** (preferred) or **plain `extern "C"` functions bound with `@Native`** (fallback) | flutter_rust_bridge, if F.1 confirms its build-hooks backend has left beta and its web requirements suit our web deployment. Otherwise raw `@Native`. The core supports both the same way |
 | ⏸ | Web session storage (cookie or token) | Decide with F.4; it changes the gateway |
 

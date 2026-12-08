@@ -1,0 +1,304 @@
+# Client work list: Kizuna desktop v2
+
+The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what each one needs. **Status lives here;** the plan explains each step (the *Plan* column). When a task's status changes, update it in the same commit as the work.
+
+**Status:** ✅ Done · 🚧 In progress · ⬜ To do · ⏸ Blocked (reason in the row)  
+**Size:** S ≈ half a day of one agent · M ≈ one to two days  
+**🔍** = risky: an independent reviewer agent checks it before it merges
+
+**Owner decisions behind this list (2026-12-08):**
+- rebuild the UI layer only;
+- tag and archive v1, with desktop releases paused until V4.6;
+- design in code (HTML reference and Gallery), no Figma;
+- a fully new identity;
+- animated emoji in the first usable v2;
+- macOS first;
+- 3 compiling agents plus 2 non-compiling;
+- an independent reviewer for risky tasks.
+
+## How agents work this list
+
+1. **Pick only ready tasks:** every task in *Needs* is ✅. Among ready tasks, take the one with the longest *Chain* first: it is on or nearest the critical path.
+2. **One task, one worktree, one branch,** cut from the latest `main`. The agent's brief is the task row, the plan step it cites, and the gate. An agent touches only the paths in *Owns*.
+3. **Never two tasks on the same paths at once.** Shared files are changed in small hunks and merged by the lead, one at a time:
+   - the workspace `Cargo.toml` and `Cargo.lock`;
+   - `justfile`;
+   - `xtask/src/boundaries.rs`;
+   - CI workflows;
+   - the kit's `lib.rs` and registry;
+   - this file.
+4. **Capacity:** at most 3 compiling agents (`CARGO_BUILD_JOBS=2`, `--test-threads 2`), plus 2 that don't compile (design, records, audits). Owner checkpoints take no agent.
+5. **Before merging:**
+   - the agent runs the scoped gate: check, clippy `-D warnings`, nextest and fmt for the crates it owns, plus the task's *Done when*;
+   - the lead reads the whole diff;
+   - **🔍 tasks** also get a fresh reviewer agent, given only the brief and the diff, never the lead's conclusions.
+6. **Merge one at a time** onto `main` (rebase), then run the scoped gate again. At the end of each wave, run the full client gate once (`just shots`, accessibility, bench, `check-boundaries`, `just portable`, ledger). If a merge breaks the gate, revert that merge; never fix forward across tasks.
+7. **Commit locally only;** no push until the owner says. Every commit updates this file's status.
+
+## The shape of the work
+
+```mermaid
+flowchart LR
+  P1[P1 free room] --> P2[P2 v1 floor] --> P3[P3 GPUI 0.3.16] --> P4[P4 tag ui-v1] --> P5[P5 archive v1]
+  D0[D0 identity directions] --> Q1{{Q1 owner picks}} --> DL[D1-D8 design language v2] --> Q2{{Q2 owner signs off}}
+  P3 --> R[R1 emoji, R2 gpui-component spikes]
+  P5 --> CORE[C1-C18 core: host-native, stores, protocol, engine, binding]
+  CORE --> CAT[C19-C25 whole catalog, one context per agent]
+  P5 --> KIT[K1-K9 kit foundation, motion, ported internals]
+  DL --> KIT
+  R --> KIT
+  KIT --> COMP[K10-K21 components, emoji, borrowed widgets]
+  CORE --> APP[S1-S2 app and shell, live]
+  COMP --> APP
+  APP --> REF[S3-S6 the channel at full polish]
+  CAT --> REF
+  Q2 --> REF
+  REF --> Q3{{S7 reference review}} --> AREAS[S8-S12 DMs, threads, inbox, people, workspaces]
+  CORE --> OFF[O1-O6 offline]
+  OFF --> DAILY{{S13 usable every day}}
+  AREAS --> DAILY --> LATE[S14-S19 remaining areas]
+```
+
+**Critical path** (38 size units; S = 1, M = 2): P1 → P2 → P3 → P4 → P5 → C1 → C3 → C4 → C6 → C7 → C8 → C12 → C14 → C15 → C16 → S1 → S2 → S4 → S5 → S6 → S7 → S8 → S13 → S14
+
+Within the capacity above, the schedule below takes about **49 units**. Everything off the critical path fills the free slots.
+
+## Run order (waves)
+
+A task's wave is one more than the deepest wave among the tasks it needs. Everything in a wave can run at the same time, as capacity allows.
+
+| Wave | Tasks |
+|---|---|
+| 1 | P1, D0, K0, A1, A2 |
+| 2 | P2, Q1 |
+| 3 | P3, D1, D2, D3, D4 |
+| 4 | P4, D7, D5, R2, R1 |
+| 5 | P5, D8, D6, A3 |
+| 6 | C1, C2, K1, Q2 |
+| 7 | C3, K2, K4, D9, K21 |
+| 8 | C4, C5, K3, K5, T1, K7, K9 |
+| 9 | C6, T2, K6, K8, T3 |
+| 10 | C7, K11, K10 |
+| 11 | C8, K12, K18, K19 |
+| 12 | C12, C13, K16, K13, K14, K15, K17 |
+| 13 | C14, T4, C30, K20, C9 |
+| 14 | C15, C19, T6, C10, C17, O3 |
+| 15 | C16, C21, C22, C23, C24, C20, C11, C25, O4, O6 |
+| 16 | S1, S3, O1, C18, O2 |
+| 17 | S2 |
+| 18 | S4, T5, O5 |
+| 19 | S5 |
+| 20 | S6 |
+| 21 | S7 |
+| 22 | S10, S11, S12, S8, S9 |
+| 23 | S13 |
+| 24 | S14, S15, S16, S17, S18, S19 |
+
+## A schedule within capacity
+
+At each time unit: the tasks that start, with critical-path tasks first. Rerun this thinking whenever a task finishes early or late; the table is a guide, not a contract.
+
+| Time | Starts |
+|---|---|
+| 0 | P1, D0 |
+| 1 | P2, K0 |
+| 2 | Q1, A1, A2 |
+| 3 | P3, D1, D3 |
+| 4 | P4, R2, R1 |
+| 5 | P5, D4, D2 |
+| 6 | D7, D5 |
+| 7 | C1, C2, D6 |
+| 8 | K1, D8, A3 |
+| 9 | C3 |
+| 10 | C5, C4, K2, Q2 |
+| 11 | C6, T1, D9 |
+| 12 | C7, K3, K5 |
+| 13 | C8, K4 |
+| 14 | T2 |
+| 15 | C12, C13, K11 |
+| 17 | C14, K6, K7 |
+| 19 | K10, K8, C15 |
+| 20 | T4, K12 |
+| 21 | C19, K16, C16 |
+| 23 | T3, K18, K19 |
+| 24 | K17, T6, K13 |
+| 25 | K15, K14, C21 |
+| 26 | S1, C22 |
+| 27 | K9 |
+| 28 | C30, C24, S2 |
+| 29 | S3 |
+| 30 | C23, K20 |
+| 31 | C9 |
+| 32 | S4, C20 |
+| 33 | C10 |
+| 34 | S5, T5 |
+| 35 | C11, C18 |
+| 36 | S6, O1, C17 |
+| 37 | S7, O2, C25 |
+| 38 | S12, S8 |
+| 39 | S11 |
+| 40 | S10, S9 |
+| 41 | O3 |
+| 42 | S13, K21 |
+| 43 | O4, O5 |
+| 44 | S15, S18, S16 |
+| 46 | S19, S14, S17 |
+| 48 | O6 |
+
+## P. Prepare and freeze v1
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | P1 | Free build room: delete the build caches of worktrees no session uses, and `target/debug/incremental` when no build runs | S (no build) | — | (build caches only) | Room for 3 builders; free space recorded here | — | 38 |
+| ⬜ | P2 | Record v1's floor on 0.3.15: add a full-redraw case to `app_frames`; run `just bench-app` and `just bench-list`; accept `just shots` and the accessibility snapshots | M | P1 | `apps/kizuna-desktop/benches`, Baselines table | Numbers in CLIENT-WORK.md's Baselines | V0.1 | 37 |
+| ⬜ | P3 🔍 | GPUI 0.3.16: bump every `gpui-pre*` pin; check, clippy and nextest the client crates; compare shots and bench with P2 | S | P2 | workspace `Cargo.toml`, `Cargo.lock` | On 0.3.16; shots unchanged or reviewed; bench no worse | V1.0 | 35 |
+| ⬜ | P4 | Tag `ui-v1`, and write in CLIENT-WORK.md how to build and run it from the tag | S (no build) | P3 | git tag | Tag pushed locally; the run note in the plan | V0.1 | 34 |
+| ⬜ | P5 🔍 | Archive v1: move its UI crates to `archive/ui-v1/` outside the workspace. Remove their recipes and CI jobs, pause the desktop dev release, and keep `check-boundaries` and the licence checks green | M | P4 | `features/*`, `client/ui-kit`, `client/ui-gallery`, `apps/kizuna-desktop`, `justfile`, `.github/workflows/{ci,release}.yml` | Workspace builds and tests green without v1; the release job skips the desktop | V0.2 | 33 |
+
+## D. Design language v2
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | D0 | Identity directions: three candidate identities (personality, accent and palette, typeface, density, depth, motion character, icon style), each a local HTML page with a sample chat screen in light and dark, contrast-checked | M (no build) | — | `docs/design/identity/` | Three pages; owner picks one (Q1) | V0.4 | 34 |
+| ⬜ | D1 | Colour v2: OKLCH scales with a role per step, semantic tokens, status triplets, per-person hues (your own reserved), light, dark and high contrast; one palette, no saturation setting | M (no build) | Q1 | `docs/design/palette.*`, docs/04 §2 | Contrast checks green | V0.4 | 31 |
+| ⬜ | D2 | Typography v2: typeface (licence checked, static files: GPUI uses no variable axes), ramp, numerals, per-OS fallback | S (no build) | Q1 | docs/04 §3, font files list | Ramp table; fonts' licences listed | V0.4 | 30 |
+| ⬜ | D3 | Space, size, shape, density and depth: the grid, radii, elevation and light, pane and dialog widths, label columns | S (no build) | Q1 | docs/04 §4–§6 | Size tokens listed | V0.4 | 30 |
+| ⬜ | D4 | Motion v2: durations by distance, easings, springs, movement apart from fades, each one's reduce-motion rule, the choreography catalogue | S (no build) | Q1 | docs/04 §7 | Catalogue table | V0.4 | 30 |
+| ⬜ | D5 | Icons: set and licence, sizes, stroke; the micro-animation catalogue (which icons move, how, when), all SVG transforms | S (no build) | D4 | docs/04 §8 | Catalogue table | V0.4 | 24 |
+| ⬜ | D6 | Emoji: set and licence, sizes, static and animated (per R1), picker behaviour, reactions | S (no build) | D4, R1 | docs/04 emoji section | Section written | V0.4 | 13 |
+| ⬜ | D7 | Tokens v2: `design-tokens.json` v2 with its generators, the contrast report and the HTML reference rebuilt | M (no build) | D1, D2, D3, D4 | `docs/design/design-tokens.json`, `tokens.py`, `palette.py`, `design-language.html` | Generated; contrast report clean | V0.4 | 29 |
+| ⬜ | D8 | Components and states: anatomy of every v2 component, the state matrix, voice and tone | M (no build) | D5, D7 | docs/04 §9–§12 | Every component in docs/04 v2 | V0.4 | 23 |
+| ⬜ | D9 | The look-and-feel review checklist | S (no build) | Q2 | CLIENT-WORK.md (K7 checklist) | Checklist in the plan | K7 | 8 |
+
+## Q. Owner checkpoints
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | Q1 | **Owner:** choose the identity direction (or mix) | S (no build) | D0 | owner | Choice written in the plan's decisions | — | 32 |
+| ⬜ | Q2 | **Owner:** sign off design language v2.0 (the HTML reference) | S (no build) | D6, D8 | owner | docs/04 marked v2.0 | V0.4 | 9 |
+| ⬜ | S7 | **Owner + review:** the reference slice against the checklist, on macOS; bench under the floor; VoiceOver | S (no build) | S6, D9, T5 | owner | Passed | V3 | 7 |
+
+## A. Architecture records
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | A1 | ADR 038 portable client core; docs/02 §15 and docs/01 §6.1 brought in line with the code | S (no build) | — | docs/02 §15 and §17, docs/01 §6.1 | ADR merged | V0.6 | 1 |
+| ⬜ | A2 | ADR 039 desktop v2: live first, kit v2, the rendering model, the archive, the review rules | S (no build) | — | docs/02 §17 | ADR merged | V0.6 | 1 |
+| ⬜ | A3 | Amend ADR 024 with R2's numbers: our kit for the design language, gpui-component for approved widgets | S (no build) | R2 | docs/02 §17 (ADR 024) | ADR amended | G0 | 4 |
+
+## R. Spikes
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | R1 | Animated emoji spike: the set's licence; sprite sheets against GIFs playing only when visible against a small Lottie player; frame time with 50 on screen; reduce motion | M | P3 | scratch | Verdict and numbers in the plan | V0.7a | 15 |
+| ⬜ | R2 | gpui-component spike (G1): theme bridge, a 100,000-row table, the date picker; release size, build time, accessibility, shots; gpui-base motion compared; the "look at" modules triaged | M | P3 | scratch | Verdict per widget in the plan | G1 | 24 |
+
+## C. Core (portable)
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | C1 🔍 | Split `client-core`: I/O moves to `client/host-native`; `MockBackend` takes the time from its caller | M | P5 | `client/core`, `client/host-native` (new) | `client-core` has no I/O dependency; tests green | C0.3 | 31 |
+| ⬜ | C2 | Move the stores to `client/store`, unchanged, with their tests | S | P5 | `client/store` (new), the stores in `client/session/src` | Tests green | C1.1 | 30 |
+| ⬜ | C3 | Mark portable crates; `check-boundaries` refuses them GPUI, sockets, threads, clock reads and the keychain | S | C1, C2 | `xtask/src/boundaries.rs`, crate metadata | A probe dependency fails the check | C0.4 | 29 |
+| ⬜ | C4 | `just portable`: wasm32 check of every portable crate, in CI | S | C3 | `justfile`, `rust-toolchain.toml`, `ci.yml` | CI job green | C0.5 | 28 |
+| ⬜ | C5 | Strict lints in portable crates (no unwrap, expect, unchecked indexing or panic outside tests) | S | C3 | portable crates' `Cargo.toml` lints | Clippy green | C0.6 | 28 |
+| ⬜ | C6 | A monotonic millisecond time type instead of `Instant` in the `Backend` trait | S | C1, C4, C5 | `client/core` types | Portable crates name no `Instant` | C3.1 | 27 |
+| ⬜ | C7 | `ApiError { code, message, retry_after, error_id }` and `Refusal` | S | C6 | `client/core` types | Server error codes survive to the client; tests | C3.7a | 26 |
+| ⬜ | C8 🔍 | Typed IDs (`Id<T>`, 16 bytes), parsed once at the edge | M | C7, C2 | `client/core`, `client/store` | No `unwrap_or_default` on IDs; tests | C3.6 | 25 |
+| ⬜ | C9 🔍 | The connection as a sans-IO state machine, with fake-clock tests for backoff, heartbeats, outbox, resend and resume | M | C12, C6 | `client/protocol/src/connection*` | Pure; wasm32 green; new tests green | C3.2 | 11 |
+| ⬜ | C10 🔍 | The socket thread drives `Connection`; `LiveBackend` becomes driver + `Connection` | M | C9 | `client/host-native` socket driver | All real-socket tests green, unchanged | C3.3 | 9 |
+| ⬜ | C11 | A bounded queue from the socket thread to the engine; overflow resyncs | S | C10 | `client/host-native` | Burst test ends in a resync, nothing lost | C3.4 | 7 |
+| ⬜ | C12 🔍 | Commands and wire mapping in one file per context, in the new `client/protocol` (the ~600 lines of `wire()` and the reply decoder are already plain functions); `Command` and `Reply` split by context | M | C1, C7, C8 | `client/protocol` (new): `src/wire/*`; `live_backend` calls into it | Adding a command touches one context file, the engine and the mock | C3.5 | 23 |
+| ⬜ | C13 | Engine skeleton: intents in, `poll(now)`, effects and changed topics out, a revision per topic | M | C2, C6, C7, C8 | `client/engine` (new) | Unit tests: each intent marks exactly its topics | C1.2a, C2.1 | 23 |
+| ⬜ | C14 🔍 | The engine takes Session's logic: apply, settle, subscribe, optimistic send, retry, sign-in and sign-out | M | C12, C13 | `client/engine`, `client/session` | Engine compiles for wasm32; no GPUI type | C1.2b | 21 |
+| ⬜ | C15 | Session's tests become plain-Rust engine tests with a fake clock | S | C14 | `client/engine/tests` | Run with no window; coverage not lower | C1.4 | 19 |
+| ⬜ | C16 🔍 | The GPUI binding: thin `session`, one small entity per topic, and a render-count test harness | M | C14, C15 | `client/session` | `session` ≤ 400 lines; binding tests green | C1.3, C2.2, C2.4 | 18 |
+| ⬜ | C17 | One retry policy in the engine, by error code | S | C14 | `client/engine` | Conformance tests per code | C3.7b | 5 |
+| ⬜ | C18 | Delete `HybridBackend` | S | C16 | `client/core` | Deleted | C3.8 | 5 |
+| ⬜ | C19 | The whole catalog for identity and directory, by hand; then decide whether a generator pays off for the rest | M | C12, C14, T4 | `wire/identity.rs`, `wire/directory.rs`, their engine modules | Every entry has a path and a test; generator decision in the plan | C3.9, V0.7c | 18 |
+| ⬜ | C20 | The whole catalog for access: requests, replies, events into the stores, conformance tests | M | C19 | `wire/access*.rs`, its engine module | Every entry has a path and a test | C3.9 (10.1–10.2) | 8 |
+| ⬜ | C21 | The whole catalog for conversation: requests, replies, events into the stores, conformance tests | M | C19 | `wire/conversation*.rs`, its engine module | Every entry has a path and a test | C3.9 (5.x, 9.x) | 16 |
+| ⬜ | C22 | The whole catalog for messaging: requests, replies, events into the stores, conformance tests | M | C19 | `wire/messaging*.rs`, its engine module | Every entry has a path and a test | C3.9 (6.x, 7.x, 8.2) | 16 |
+| ⬜ | C23 | The whole catalog for readstate: requests, replies, events into the stores, conformance tests | M | C19 | `wire/readstate*.rs`, its engine module | Every entry has a path and a test | C3.9 (8.3, 13.x) | 14 |
+| ⬜ | C24 | The whole catalog for media: requests, replies, events into the stores, conformance tests | M | C19 | `wire/media*.rs`, its engine module | Every entry has a path and a test | C3.9 (11.x) | 14 |
+| ⬜ | C25 | The whole catalog for audit and compliance: requests, replies, events into the stores, conformance tests | M | C19 | `wire/audit*.rs`, its engine module | Every entry has a path and a test | C3.9 (3.5, 10.5, 14.x) | 4 |
+| ⬜ | C30 | `client/view` skeleton and the view-model conventions (plain data, `Send`, a visible window, never a whole store) | S | C3, C13 | `client/view` (new) | Portable; wasm32 green | — | 15 |
+
+## K. Kit v2
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | K0 | Port audit: each v1 kit module marked port (proven internals) or rebuild, and what changes to fit the kit rules | S (no build) | — | CLIENT-WORK.md (audit table) | Audit table in the plan | K0 | 26 |
+| ⬜ | K1 | Kit v2 crate: theme generated from tokens v2, motion tokens on `Theme`, shadows once per theme | M | P5, P3, D7 | `client/ui-kit` (new crate) | Theme snapshot test; contrast green | K1 | 27 |
+| ⬜ | K2 🔍 | Foundation: the press core ported, shared traits, prelude, builders that read the theme, the state order pinned by tests | M | K1, K0 | `ui-kit/src/{press,traits,prelude}` | Tests green | K2 | 25 |
+| ⬜ | K3 | Gallery v2 and the component registry (a missing component fails a test) | S | K2 | `client/ui-gallery` (new), `ui-kit/src/registry.rs` | Gallery runs; registry test | K8 | 23 |
+| ⬜ | K4 🔍 | Motion: retargetable springs, `Presence`, caller-owned transition state, reduce-motion rules, loops as SVG transforms or `with_max_fps` | M | K1, D4, R2 | `ui-kit/src/motion/` | Double toggle doesn't jump; loop render-count test | K3 | 22 |
+| ⬜ | K5 | Port focus and F6 regions, accessibility preferences, the shortcut registry | M | K2 | `ui-kit/src/{focus,a11y,shortcuts}` | Ported tests green | K4 | 22 |
+| ⬜ | K6 🔍 | Port the overlay stack (layers, placement, focus in and out) onto `Presence` | M | K4, K5 | `ui-kit/src/overlay/` | Ported tests green | K4 | 20 |
+| ⬜ | K7 🔍 | Port the virtual list onto `list()` with `splice`, `remeasure_items` and height estimates | M | K2 | `ui-kit/src/virtual_list/` | Ported tests green | K4 | 20 |
+| ⬜ | K8 🔍 | Port the text editor, clipboard and fonts | M | K5 | `ui-kit/src/text_editor/`, `clipboard`, `fonts` | Ported tests green; IME checked on macOS | K4 | 19 |
+| ⬜ | K9 | Port the pane arrangement and splitters | S | K2, K4 | `ui-kit/src/shell/` | Ported tests green | K4 | 15 |
+| ⬜ | K10 | Icons and their micro-animations (SVG transforms) | S | K3, K4, D5, T1, T2 | `ui-kit/src/icon/` | Gallery page; render-count test | K5 | 20 |
+| ⬜ | K11 | Text, headings, dividers, cards, panels, page body, scroll area | M | K3, D8, T1, T2 | `ui-kit/src/{text,heading,layout,card,scroll}` | Gallery pages, accessibility, shots | K5 | 21 |
+| ⬜ | K12 | Buttons, icon buttons, links, toolbar | S | K10, K11 | `ui-kit/src/{button,link,toolbar}` | Gallery pages, accessibility, shots | K5 | 19 |
+| ⬜ | K13 | Checkbox, switch, radio, tabs, segmented control (springs that can be interrupted) | S | K12, K4 | `ui-kit/src/choice/` | Gallery pages, accessibility, shots | K5 | 17 |
+| ⬜ | K14 | Text field, form field, hints, rules, setting row | S | K8, K12 | `ui-kit/src/form/` | Gallery pages, accessibility, shots | K5 | 17 |
+| ⬜ | K15 | Menus, list box, select | S | K6, K12 | `ui-kit/src/menu/` | Gallery pages, accessibility, shots | K5 | 17 |
+| ⬜ | K16 | Popover, tooltip, dialog, sheet, toast | M | K6, K12 | `ui-kit/src/overlay/{popover,tooltip,dialog,sheet,toast}` | Gallery pages, accessibility, shots | K5 | 18 |
+| ⬜ | K17 | List item, nav item, section header, unread dot and pill | S | K7, K12 | `ui-kit/src/list_item/` | Gallery pages, accessibility, shots | K5 | 17 |
+| ⬜ | K18 | Avatar, avatar stack, presence, badges, chips, reaction chip (status triplets, person hues) | S | K11, D1 | `ui-kit/src/{avatar,badge,chip}` | Gallery pages, accessibility, shots | K5, K6 | 17 |
+| ⬜ | K19 | Banner, callout, empty and error states, skeleton, spinner (SVG), progress, the screen-state frame | S | K11, K4 | `ui-kit/src/status/` | Gallery pages, accessibility, shots | K5 | 17 |
+| ⬜ | K20 🔍 | Emoji: the renderer (static and animated, per R1) and the picker | M | R1, D6, K7, K16 | `ui-kit/src/emoji/` | Frame time with 50 visible within budget; Gallery | K5 | 12 |
+| ⬜ | K21 | The gpui-component bridge: `init`, theme sync, wrappers; only the kit may name it | S | R2, K1, A3 | `ui-kit/src/borrowed/`, `boundaries.rs` | A probe import in `features/` fails the check | G2 | 3 |
+
+## T. Gates
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | T1 | v2 bans: no raw sizes, colours or durations, no `with_animation` and no gpui-component outside the kit; v2 files ≤ 500 lines | S | P5, C3 | `xtask/src/boundaries.rs` | Probe violations fail | V1.8 | 22 |
+| ⬜ | T2 | `just shots` and the accessibility snapshots on the v2 Gallery | S | K3 | `ui-gallery/tests/shots`, accessibility snapshots | Baselines accepted | V1.8 | 22 |
+| ⬜ | T3 | `just bench-list` on the v2 virtual list | S | K7 | `ui-gallery/benches` | Under v1's floor | V1.8 | 18 |
+| ⬜ | T4 | `just ledger` becomes catalog coverage: every entry has a client path; every inventory item has a v2 screen or a phase | S | C12 | `xtask` ledger check, `contracts/catalog.toml` reader | Check runs and lists gaps | V1.8 | 19 |
+| ⬜ | T5 | `just bench-app` on v2: cached frames, a full redraw, render counts, the `profiler` feature | S | S2, C16 | `apps/kizuna-desktop/benches` | Under v1's floor | V1.8 | 8 |
+| ⬜ | T6 | CI runs every v2 gate | S | T1, T2, T3, T4, C4 | `.github/workflows/ci.yml` | CI green | V1.8 | 17 |
+
+## S. App and screens (live)
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | S1 🔍 | App v2: window; launch and keychain restore, server picker, sign-in through the browser (ported); updates, logging, licences | M | C16, K12, K14, K16, K19, T6, K13, K15, K17, K18 | `apps/kizuna-desktop` (new) | Signs in against kizuna-dev; launch tests green | V2.1 | 16 |
+| ⬜ | S2 🔍 | The shell as cached regions (rail, sidebar, header, main, right panel, status bar), splitters, F6, adaptive layout; live workspaces and channels | M | S1, K9, K17, K18, K11 | `apps/kizuna-desktop/src/shell/` | Render-count: a connection update redraws only the status bar | V2.2 | 14 |
+| ⬜ | S3 | Channel view models: rows, grouping, day and new-messages dividers, labels, accessibility text | M | C30, C21, C22 | `client/view/src/channel/` | Plain-Rust tests | V3 | 14 |
+| ⬜ | S4 🔍 | The message list, live: history, grouping, dividers, the jump pill, replies, mentions, reactions, edits, tombstones, attachments, code, typing, read state | M | S2, S3, K7, K18, T3, C23, C24 | `features/messaging` (new) | Every row kind in shots; bench-list under the floor | V3.1 | 12 |
+| ⬜ | S5 🔍 | The composer: rich text, drafts, reply and edit modes, mentions, emoji, attachments with progress, optimistic send | M | S4, K14, K15, K20, C24 | `features/composer` (new) | Conformance and engine tests per command | V3.2 | 10 |
+| ⬜ | S6 | Motion for the channel: send and arrive, reaction pop, unread pill, hover toolbar, icon micro-animations, animated emoji | S | S4, S5, K10, K20 | `features/messaging`, `features/composer` | Reduce motion respected; render-count tests | V3.3 | 8 |
+| ⬜ | S8 | DMs and group DMs, live | M | S7, C21 | `features/dms` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.1 | 6 |
+| ⬜ | S9 | Threads and the threads inbox, live | M | S7, C21, C22 | `features/threads` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.2 | 6 |
+| ⬜ | S10 | Inbox, OS notifications, notification levels, the DND schedule, live | M | S7, C23 | `features/inbox` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.3 | 6 |
+| ⬜ | S11 | People: profiles, presence, custom status, member list, live | M | S7, C19, C20 | `features/people` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.4 | 6 |
+| ⬜ | S12 | Workspaces: create, invite, join, switch, leave, live | M | S7, C19 | `features/workspaces` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.5 | 6 |
+| ⬜ | S13 🔍 | **Usable every day:** the two-person check on v2 (owner); Windows and Linux checked; delete `archive/ui-v1/`; resume desktop dev releases | M | S8, S9, S10, S11, S12, O1, T6, C17, C18, O2 | `archive/ui-v1/`, `release.yml` | Check passed; archive gone; a v2 dev release published | V4.6 | 4 |
+| ⬜ | S14 | Channels: browse, join, private, settings, details, personal sections, pins, saved, scheduled, live | M | S13, C20, C21, C22, K21 | `features/channels` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.7 | 2 |
+| ⬜ | S15 | Search, the quick switcher, jump to a message, live | M | S13, C21, C22 | `features/search` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.8 | 2 |
+| ⬜ | S16 | Forum channels, live | M | S13, C21 | `features/forum` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.9 | 2 |
+| ⬜ | S17 | Settings: appearance, accessibility, keybindings, sessions, security activity, export and erasure, live | M | S13, C19, C25 | `features/settings` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.10 | 2 |
+| ⬜ | S18 | Admin: roles, channel access, moderation, rules screening, audit log, Discover, overview charts, live | M | S13, C20, C25, K21 | `features/admin` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.11 | 2 |
+| ⬜ | S19 | Onboarding and first run, live | M | S13 | `features/onboarding` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.12 | 2 |
+
+## O. Offline and resilience
+
+| Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
+|---|---|---|---|---|---|---|---|---|
+| ⬜ | O1 🔍 | Resume and one-round-trip resync; "Resumed" / "Resynced"; wait for the head before calling a gap lost | M | C11, C16 | `client/engine`, `client/protocol` | 5 s network cut: nothing lost or doubled | C5.1 | 6 |
+| ⬜ | O2 | Lifecycle intents: suspend, resume, network changed; macOS sleep and wake wired | S | C16 | `client/engine`, app wiring | Wake reconnects at once | C5.2 | 5 |
+| ⬜ | O3 | `LocalStore` port; SQLite + SQLCipher in host-native, key in the keychain | M | C14 | `client/engine` port, `client/host-native` SQLCipher | Store tests on a real file | C5.3 | 3 |
+| ⬜ | O4 | A persisted outbox that survives quitting | S | O3 | `client/engine` | Queued offline, sent after a restart | C5.4 | 1 |
+| ⬜ | O5 | Open from cache, then sync | S | O3, S2 | `client/engine`, launch | Opens offline with the last state | C5.5 | 1 |
+| ⬜ | O6 | The socket thread reconnects after a panic | S | C10, C5 | `client/host-native` | Panic test reconnects | C5.6 | 1 |
+
+## Blocked outside this list
+
+| Task | Waits for |
+|---|---|
+| Agents area (V4.13) | The server's phase 19 |
+
