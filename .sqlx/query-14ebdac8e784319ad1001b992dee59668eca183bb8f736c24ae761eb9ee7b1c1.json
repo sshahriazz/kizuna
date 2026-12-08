@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.principal_id,\n                      (extract(epoch FROM d.from_at) * 1000)::int8 AS \"from_ms!\",\n                      (extract(epoch FROM d.due_at) * 1000)::int8 AS \"due_ms!\",\n                      coalesce((p.dnd_schedule ->> 'urgent')::bool, false) AS \"urgent!\"\n               FROM readstate.dnd_summaries d\n               LEFT JOIN readstate.notification_prefs p\n                 ON p.principal_id = d.principal_id AND p.scope_kind = 0\n               WHERE d.due_at <= now()\n               ORDER BY d.due_at LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.dnd_summaries",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "from_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "due_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "urgent!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "14ebdac8e784319ad1001b992dee59668eca183bb8f736c24ae761eb9ee7b1c1"
+}

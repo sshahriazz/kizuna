@@ -51,6 +51,7 @@ pub fn alert_of(n: &contract::Notification, seq: u64) -> contract::Alert {
         unreadable: n.unreadable,
         notification_id: n.id.clone(),
         created_at_ms: n.created_at_ms,
+        ..contract::Alert::default()
     }
 }
 

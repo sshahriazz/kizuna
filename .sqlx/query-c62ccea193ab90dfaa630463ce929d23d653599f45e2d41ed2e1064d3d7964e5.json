@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN isfinite(starts) THEN (extract(epoch FROM starts) * 1000)::int8\n                           ELSE NULL END AS starts_ms,\n                      CASE WHEN isfinite(ends) THEN (extract(epoch FROM ends) * 1000)::int8\n                           ELSE NULL END AS ends_ms\n               FROM readstate.dnd_window(\n                 jsonb_build_object('enabled', $1::bool, 'from', $2::int, 'to', $3::int,\n                                    'days', $4::int, 'urgent', $5::bool, 'timezone', $6::text),\n                 to_timestamp($7::int8 / 1000.0))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "starts_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ends_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "c62ccea193ab90dfaa630463ce929d23d653599f45e2d41ed2e1064d3d7964e5"
+}

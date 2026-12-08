@@ -1,5 +1,5 @@
 //! A person's erasure (slice 14.2): their read positions, notification
-//! settings, digests and notifications go.
+//! settings, digests, do not disturb windows and notifications go.
 
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -27,6 +27,12 @@ impl ReadStates {
         .await?;
         sqlx::query!(
             "DELETE FROM readstate.digests WHERE principal_id = $1",
+            principal
+        )
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query!(
+            "DELETE FROM readstate.dnd_summaries WHERE principal_id = $1",
             principal
         )
         .execute(&mut *conn)

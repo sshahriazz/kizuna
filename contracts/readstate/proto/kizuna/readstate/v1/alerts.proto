@@ -13,6 +13,10 @@
 // DM; unless they muted the channel, its workspace or everything, or
 // chose do not disturb (presence). Never for one's own. Ids are UUIDs as
 // 16 bytes.
+//
+// Inside the person's do not disturb schedule (13.3) alerts are held, not
+// sent; when the window ends every session gets one ALERT_KIND_SUMMARY
+// with what it held (counted from the inbox, which keeps everything).
 syntax = "proto3";
 
 package kizuna.readstate.v1;
@@ -25,6 +29,24 @@ enum AlertKind {
   ALERT_KIND_DIRECT_MESSAGE = 4;
   // A new message in a channel whose level is ALL (13.3).
   ALERT_KIND_MESSAGE = 5;
+  // What the do not disturb schedule held, when it ends (summary set; the
+  // other fields empty but created_at_ms, its end).
+  ALERT_KIND_SUMMARY = 6;
+}
+
+// What a do not disturb window held ("5 mentions, 2 DMs while you were
+// away"): still unread when it ended, in channels the person can see and
+// hasn't muted or set to nothing since. The app words it.
+message AlertSummary {
+  // Mentions of them and replies to them, in workspace channels.
+  uint32 mentions = 1;
+  // Reactions to their messages.
+  uint32 reactions = 2;
+  // Direct messages and group DMs with unread messages from the window.
+  uint32 direct_messages = 3;
+  // The window: when holding began and when it ended (Unix ms).
+  int64 from_ms = 4;
+  int64 to_ms = 5;
 }
 
 message Alert {
@@ -48,4 +70,6 @@ message Alert {
   // DM message that mentions nobody.
   bytes notification_id = 10;
   int64 created_at_ms = 11;
+  // ALERT_KIND_SUMMARY's.
+  AlertSummary summary = 12;
 }

@@ -71,7 +71,7 @@ pub struct Here<'a> {
 impl Here<'_> {
     /// Alerts `person` on every session (13.2) unless they chose do not
     /// disturb.
-    fn alert(&self, person: uuid::Uuid, alert: &kizuna_contract_readstate::Alert) {
+    pub(crate) fn alert(&self, person: uuid::Uuid, alert: &kizuna_contract_readstate::Alert) {
         if self.presence.in_dnd(person) {
             return;
         }

@@ -1018,6 +1018,18 @@ CREATE TABLE readstate.digests (
   sent_at       timestamptz             -- the last one done (sent, or nothing new)
 );
 CREATE INDEX digests_due ON readstate.digests (due_at);
+-- Built 2026-12-08, the follow-up of 13.3 (modules/readstate/migrations/0006_dnd_summaries.sql): alerts held
+-- through the schedule are summarised when its window ends. What was held is counted from the inbox, never stored;
+-- this is each person's current or next window, laid out by readstate.dnd_window(schedule, at) in the schedule's
+-- time zone (touching windows are one; all day every day: -infinity to infinity) and planned by
+-- readstate.dnd_plan(person, at) when the schedule is kept and after each summary. Run every minute
+-- (notifications.dnd_ends); erased with the person.
+CREATE TABLE readstate.dnd_summaries (
+  principal_id  uuid PRIMARY KEY,
+  from_at       timestamptz NOT NULL,   -- holding since (the window's start, or when set inside it)
+  due_at        timestamptz NOT NULL    -- its end, when the summary is due ('infinity': never)
+);
+CREATE INDEX dnd_summaries_due ON readstate.dnd_summaries (due_at);
 -- Built in slice 13.3 (modules/readstate/migrations/0004_dnd_schedule.sql): readstate.dnd_at(schedule, at), the
 -- schedule's clock check in its own time zone, run by the alert decision for all of a message's candidates at once.
 -- Built in slice 13.1 (modules/readstate/migrations/0002_notifications.sql): monthly partitions bounded by

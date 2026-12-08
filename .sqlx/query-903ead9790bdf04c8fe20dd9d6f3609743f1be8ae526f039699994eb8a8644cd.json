@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.channel AS \"channel!\"\n               FROM unnest($2::uuid[], $3::uuid[]) AS c(channel, workspace)\n               WHERE EXISTS (SELECT 1 FROM readstate.notification_prefs q\n                             WHERE q.principal_id = $1 AND q.muted_until > now()\n                               AND (q.scope_kind = 0\n                                    OR (q.scope_kind = 1 AND q.scope_id = c.workspace)\n                                    OR (q.scope_kind = 2 AND q.scope_id = c.channel)))\n                  OR (SELECT q.level FROM readstate.notification_prefs q\n                      WHERE q.principal_id = $1 AND q.level IS NOT NULL\n                        AND (q.scope_kind = 0\n                             OR (q.scope_kind = 1 AND q.scope_id = c.workspace)\n                             OR (q.scope_kind = 2 AND q.scope_id = c.channel))\n                      ORDER BY q.scope_kind DESC LIMIT 1) = 'none'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "903ead9790bdf04c8fe20dd9d6f3609743f1be8ae526f039699994eb8a8644cd"
+}

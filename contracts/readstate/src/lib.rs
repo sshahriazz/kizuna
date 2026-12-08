@@ -10,10 +10,11 @@ mod generated {
 }
 
 pub use generated::{
-    Alert, AlertKind, DndSchedule, EmailDigest, FetchNotificationPrefs, FetchNotifications,
-    FetchReadStates, InboxCounts, LevelPref, MarkRead, Notification, NotificationKind,
-    NotificationPref, NotificationPrefs, Notifications, NotificationsUpdated, NotifyLevel,
-    ReadMark, ReadState, ReadStates, ScopeKind, SetNotificationPrefs, SetNotificationsRead,
+    Alert, AlertKind, AlertSummary, DndSchedule, EmailDigest, FetchNotificationPrefs,
+    FetchNotifications, FetchReadStates, InboxCounts, LevelPref, MarkRead, Notification,
+    NotificationKind, NotificationPref, NotificationPrefs, Notifications, NotificationsUpdated,
+    NotifyLevel, ReadMark, ReadState, ReadStates, ScopeKind, SetNotificationPrefs,
+    SetNotificationsRead,
 };
 pub use prost::Message;
 

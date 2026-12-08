@@ -218,7 +218,7 @@ impl Workspaces {
             .into_iter()
             .filter(|m| visible.contains(&m.channel))
             .collect();
-        let dms = self.unread_dms(principal, due.since_ms).await?;
+        let dms = self.unread_dms(principal, (due.since_ms, i64::MAX)).await?;
 
         // Names: people, channels, workspaces.
         let mut people: Vec<Uuid> = mentions.iter().map(|m| m.actor).collect();
@@ -277,11 +277,11 @@ impl Workspaces {
     }
 
     /// `principal`'s DMs with unread messages, the newest of which came
-    /// after `since_ms`, with how many are unread.
-    async fn unread_dms(
+    /// after `since_ms` and before `until_ms`, with how many are unread.
+    pub(super) async fn unread_dms(
         &self,
         principal: Uuid,
-        since_ms: i64,
+        (since_ms, until_ms): (i64, i64),
     ) -> Result<Vec<(kizuna_module_conversation::Dm, i64)>, Error> {
         let dms = self
             .conversation
@@ -310,7 +310,8 @@ impl Workspaces {
             .filter_map(|d| {
                 let (head, last) = *newest.get(&d.channel)?;
                 let unread = head - read.get(&d.channel).copied().unwrap_or(head);
-                let fresh = last.map(super::messages::created_ms)? > since_ms;
+                let at = last.map(super::messages::created_ms)?;
+                let fresh = at > since_ms && at < until_ms;
                 (unread > 0 && fresh).then_some((d, unread))
             })
             .collect())

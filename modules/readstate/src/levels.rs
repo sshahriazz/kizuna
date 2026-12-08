@@ -150,12 +150,14 @@ impl ReadStates {
             .collect())
     }
 
-    /// Keeps `principal`'s schedule; `false` (nothing kept) when the
-    /// database doesn't know its time zone.
+    /// Keeps `principal`'s schedule and plans its next summary
+    /// ([`crate::held`]); `false` (nothing kept) when the database doesn't
+    /// know its time zone. One transaction.
     ///
     /// # Errors
     /// The database failed.
     pub async fn set_schedule(&self, principal: Uuid, s: &Schedule) -> Result<bool, Error> {
+        let mut tx = self.pool.begin().await?;
         let kept = sqlx::query!(
             "INSERT INTO readstate.notification_prefs (principal_id, scope_kind, scope_id, dnd_schedule)
              SELECT $1, 0, '00000000-0000-0000-0000-000000000000',
@@ -172,9 +174,16 @@ impl ReadStates {
             s.urgent,
             s.timezone,
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
-        Ok(kept.rows_affected() == 1)
+        if kept.rows_affected() != 1 {
+            return Ok(false);
+        }
+        sqlx::query!("SELECT readstate.dnd_plan($1, now())", principal)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// `principal`'s schedule, if one was ever kept.

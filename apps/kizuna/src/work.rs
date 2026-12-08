@@ -14,6 +14,10 @@
 //! Slice 13.4 adds the email digest: the run that finds those due, and one
 //! job per person that sends theirs ([`crate::workspaces::Workspaces::send_digest`]).
 //!
+//! The follow-up of 13.3 adds the do not disturb summaries: every minute,
+//! one alert to the sessions of each person whose schedule's window ended
+//! with something held ([`crate::workspaces::Workspaces::dnd_summaries`]).
+//!
 //! Slice 14.1 adds the data export: one job per request on a queue of its
 //! own (one at a time per node: it reads a person's whole history and
 //! files), and the hourly sweep of expired archives. Both tell the person's
@@ -40,10 +44,10 @@ use crate::gateway::channels::{self, Here};
 use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
 use crate::workspaces::{
-    DATA_EXPORT, DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, ERASE_ACCOUNT, EXPORTS_SWEEP,
-    EXPORTS_SWEEP_CRON, LINK_CARDS, REMINDER, Ran, ReminderArgs, SEARCH_CATCH_UP, SEARCH_REINDEX,
-    SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, Workspaces, digest_job_of, erase_job_of,
-    export_job_of, job_id_of, link_cards_job_of,
+    DATA_EXPORT, DIGESTS_DUE, DIGESTS_DUE_CRON, DND_ENDS, DND_ENDS_CRON, EMAIL_DIGEST,
+    ERASE_ACCOUNT, EXPORTS_SWEEP, EXPORTS_SWEEP_CRON, LINK_CARDS, REMINDER, Ran, ReminderArgs,
+    SEARCH_CATCH_UP, SEARCH_REINDEX, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON,
+    Workspaces, digest_job_of, erase_job_of, export_job_of, job_id_of, link_cards_job_of,
 };
 
 /// Scheduled messages, reminders, sweeps, digests, the heartbeat: short,
@@ -87,10 +91,11 @@ const QUEUES: [(&str, Queue); 4] = [
 ];
 
 /// The recurring jobs.
-const CRON: [Cron; 4] = [
+const CRON: [Cron; 5] = [
     HEARTBEAT_CRON,
     SWEEP_SCHEDULED_CRON,
     DIGESTS_DUE_CRON,
+    DND_ENDS_CRON,
     EXPORTS_SWEEP_CRON,
 ];
 
@@ -214,6 +219,21 @@ impl Live {
             .map_err(Failure::retry)
     }
 
+    /// `notifications.dnd_ends`: a summary to each person whose do not
+    /// disturb window ended with something held (not if they chose do not
+    /// disturb themselves since).
+    async fn dnd_ends(self, _job: Job) -> Result<(), Failure> {
+        let summaries = self
+            .workspaces
+            .dnd_summaries()
+            .await
+            .map_err(Failure::retry)?;
+        for (person, alert) in &summaries {
+            self.here().alert(*person, alert);
+        }
+        Ok(())
+    }
+
     /// `notifications.email_digest`: one person's digest.
     async fn email_digest(self, job: Job) -> Result<(), Failure> {
         let Some((principal, due_ms)) = digest_job_of(&job.args) else {
@@ -294,7 +314,7 @@ impl Live {
 pub fn handlers(live: &Live) -> Handlers {
     let (reminding, sending, sweeping, carding) =
         (live.clone(), live.clone(), live.clone(), live.clone());
-    let (finding, digesting) = (live.clone(), live.clone());
+    let (finding, digesting, summing) = (live.clone(), live.clone(), live.clone());
     let (exporting, expiring, erasing) = (live.clone(), live.clone(), live.clone());
     let (reindexing, catching_up) = (live.clone(), live.clone());
     Handlers::new()
@@ -305,6 +325,7 @@ pub fn handlers(live: &Live) -> Handlers {
         .on(LINK_CARDS, move |job| carding.clone().link_cards(job))
         .on(DIGESTS_DUE, move |job| finding.clone().digests_due(job))
         .on(EMAIL_DIGEST, move |job| digesting.clone().email_digest(job))
+        .on(DND_ENDS, move |job| summing.clone().dnd_ends(job))
         .on(DATA_EXPORT, move |job| exporting.clone().data_export(job))
         .on(EXPORTS_SWEEP, move |job| {
             expiring.clone().exports_sweep(job)

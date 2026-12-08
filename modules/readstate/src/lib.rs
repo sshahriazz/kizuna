@@ -30,11 +30,13 @@ use uuid::Uuid;
 pub mod digests;
 mod dsr;
 mod erase;
+pub mod held;
 pub mod levels;
 pub mod notifications;
 pub mod prefs;
 
 pub use digests::{Digest, Due, UnreadMention};
+pub use held::{DndEnded, HeldIn, Window};
 pub use levels::{Hush, Level, Schedule};
 pub use notifications::{Kind as NotificationKind, Notification, Which};
 pub use prefs::{Muted, Pref, Scope};

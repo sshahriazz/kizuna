@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (extract(epoch FROM from_at) * 1000)::int8 AS \"from_ms!\",\n                      CASE WHEN isfinite(due_at) THEN (extract(epoch FROM due_at) * 1000)::int8\n                           ELSE NULL END AS due_ms\n               FROM readstate.dnd_summaries WHERE principal_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "due_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "11412ea62047a32d65841f324436f5d5f097cafdfbf29f3fcaba7cdf4dfe5514"
+}

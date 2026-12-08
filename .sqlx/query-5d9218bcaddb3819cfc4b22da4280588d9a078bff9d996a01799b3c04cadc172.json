@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT readstate.dnd_plan($1, now())",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dnd_plan",
+        "type_info": "Void",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5d9218bcaddb3819cfc4b22da4280588d9a078bff9d996a01799b3c04cadc172"
+}
