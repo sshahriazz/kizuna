@@ -52,7 +52,8 @@ ICON = [
 # Animated emoji (docs/04 §8.8.3): (name, value, unit, use). Theme tokens beside the ones above.
 EMOJI = [
     ("emoji-fps", 30, "fps", "The emoji clock: frames a second for every playing animated emoji (Noto's Lottie is 60 fps, drawn at 30)"),
-    ("emoji-max-playing", 8, "count", "Animated emoji playing at once in a window (the Leaf limit, §7.4); the ninth shows its still"),
+    ("emoji-max-playing", 8, "count", "Animated emoji playing at once in a window: the clock's own cap, apart from §7.4's limits (the clock counts there once); the ninth shows its still"),
+    ("emoji-hover-max", 5000, "ms", "A hover loop starts no new cycle once the pointer has rested this long; the emoji then rests until the pointer leaves and comes back"),
 ]
 # (name, control points or None for linear, SVG Easing, use)
 EASINGS = [

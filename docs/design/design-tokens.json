@@ -4087,7 +4087,13 @@
     "name": "emoji-max-playing",
     "value": 8,
     "unit": "count",
-    "usage": "Animated emoji playing at once in a window (the Leaf limit, §7.4); the ninth shows its still"
+    "usage": "Animated emoji playing at once in a window: the clock's own cap, apart from §7.4's limits (the clock counts there once); the ninth shows its still"
+   },
+   {
+    "name": "emoji-hover-max",
+    "value": 5000,
+    "unit": "ms",
+    "usage": "A hover loop starts no new cycle once the pointer has rested this long; the emoji then rests until the pointer leaves and comes back"
    }
   ],
   "spring_epsilon": {
