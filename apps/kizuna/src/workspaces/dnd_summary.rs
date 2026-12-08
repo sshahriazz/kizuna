@@ -98,6 +98,23 @@ impl Workspaces {
         }))
     }
 
+    /// The schedule window each of `people` is in at `at_ms`, else their
+    /// next, for presence (13.3: [`crate::gateway::presence::schedule`]);
+    /// those without a schedule on aren't in the map.
+    ///
+    /// # Errors
+    /// `Unavailable` when the database fails.
+    pub async fn schedule_windows(
+        &self,
+        people: &[Uuid],
+        at_ms: i64,
+    ) -> Result<std::collections::HashMap<Uuid, kizuna_module_readstate::Window>, Error> {
+        self.readstate
+            .windows_among(people, at_ms)
+            .await
+            .map_err(unavailable)
+    }
+
     /// What `ended`'s window held and is still unread, where the person
     /// can see and takes alerts now.
     pub(super) async fn held(&self, ended: DndEnded) -> Result<AlertSummary, Error> {

@@ -932,6 +932,13 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             PresenceTick(ticking.clone())
         })
         .await;
+    // The do not disturb schedule as presence (13.3), flipped at its edges.
+    let (scheduling, scheduled) = (gateway.presence().clone(), workspaces.clone());
+    kernel
+        .supervise(TaskSpec::new("gateway.dnd_schedule"), move || {
+            gateway::presence::schedule::ScheduleClock::new(scheduling.clone(), scheduled.clone())
+        })
+        .await;
     // Durable jobs (2.7): their messaging kinds (7.5) tell the connections
     // here, so they start once the gateway is made.
     let live = work::Live {

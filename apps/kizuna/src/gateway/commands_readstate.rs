@@ -95,6 +95,10 @@ pub(super) async fn set_notification_prefs(
         Ok(set) => set,
         Err(err) => return refused(&err),
     };
+    // Presence follows a schedule kept (13.3), worked out by its timer.
+    if asked.dnd_schedule.is_some() {
+        commands.presence.schedule_changed(caller.principal);
+    }
     if let Ok(now) = commands
         .workspaces
         .fetch_notification_prefs(caller.principal)

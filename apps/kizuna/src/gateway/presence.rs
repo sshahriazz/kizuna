@@ -17,6 +17,10 @@
 //! - **The tick** ([`Presence::tick`], every [`TICK`]): ends grace periods
 //!   and do-not-disturb that ran out, and lets go of what belonged to
 //!   connections that are gone and of people offline with nothing chosen.
+//! - **The do not disturb schedule** (13.3, [`schedule`]): inside it the
+//!   person shows as do not disturb, unless they chose it themselves (their
+//!   own end shows); after it, as they chose. Flipped at the window's edges
+//!   by a timer on this node.
 //!
 //! One map behind a lock on one node (a person's change touches one entry
 //! and the watchers of one person); shards by person (docs/02 §6.2) and
@@ -30,6 +34,9 @@ use kizuna_contract_identity::presence::{self as contract, Message as _, Presenc
 use uuid::Uuid;
 
 use super::registry::{Push, Sessions};
+
+#[path = "presence_schedule.rs"]
+pub mod schedule;
 
 /// How long after a person's last connection goes they are still shown as
 /// they were (a reconnect within it changes nothing).
@@ -89,6 +96,9 @@ struct Person {
     shown: Shown,
     /// When their last connection went (kept once offline: how long ago).
     absent_since: Option<Instant>,
+    /// Inside their do not disturb schedule (13.3), until then (Unix ms;
+    /// 0: a schedule that never ends).
+    scheduled: Option<i64>,
 }
 
 impl Default for Person {
@@ -98,13 +108,15 @@ impl Default for Person {
             invisible: false,
             shown: Shown::OFFLINE,
             absent_since: None,
+            scheduled: None,
         }
     }
 }
 
 /// How `person` is shown now, with `live` their open connections, `away`
 /// the connections that said they are away. A do-not-disturb that ran out
-/// goes back to online.
+/// goes back to online. Inside their schedule: do not disturb, unless they
+/// chose it themselves (theirs shows).
 fn work_out(
     person: &mut Person,
     live: &[Uuid],
@@ -133,11 +145,11 @@ fn work_out(
     {
         person.choice = Choice::Online;
     }
-    let (state, dnd_until_ms) = match person.choice {
-        Choice::Dnd(until) => (PresenceState::Dnd, until),
-        Choice::Idle => (PresenceState::Idle, 0),
-        Choice::Online if live.iter().all(|c| away.contains(c)) => (PresenceState::Idle, 0),
-        Choice::Online => (PresenceState::Online, 0),
+    let (state, dnd_until_ms) = match (person.choice, person.scheduled) {
+        (Choice::Dnd(until), _) | (_, Some(until)) => (PresenceState::Dnd, until),
+        (Choice::Idle, None) => (PresenceState::Idle, 0),
+        (Choice::Online, None) if live.iter().all(|c| away.contains(c)) => (PresenceState::Idle, 0),
+        (Choice::Online, None) => (PresenceState::Online, 0),
     };
     Shown {
         state,
@@ -213,7 +225,7 @@ impl State {
     }
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
@@ -224,6 +236,8 @@ fn now_ms() -> i64 {
 pub struct Presence {
     state: Arc<Mutex<State>>,
     sessions: Sessions,
+    /// The schedule's timer: whom to ask about ([`schedule`]).
+    wake: Arc<schedule::Wake>,
 }
 
 impl Presence {
@@ -232,6 +246,7 @@ impl Presence {
         Self {
             state: Arc::default(),
             sessions,
+            wake: Arc::default(),
         }
     }
 
@@ -261,10 +276,21 @@ impl Presence {
     }
 
     /// `who` opened or closed a connection: worked out again now (a close
-    /// starts the grace period; the tick ends it).
+    /// starts the grace period; the tick ends it). Someone who comes
+    /// online has their schedule asked about ([`schedule`]).
     pub fn connections_changed(&self, who: Uuid) {
         let live = self.sessions.live_connections(who);
-        let told = self.state().refresh(who, &live, Instant::now(), now_ms());
+        let mut state = self.state();
+        let arrived = !live.is_empty()
+            && state
+                .people
+                .get(&who)
+                .is_none_or(|p| p.shown.state == PresenceState::Offline);
+        let told = state.refresh(who, &live, Instant::now(), now_ms());
+        drop(state);
+        if arrived {
+            self.wake.ask(who);
+        }
         self.tell(told.into_iter().collect(), Uuid::nil());
     }
 

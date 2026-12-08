@@ -11,7 +11,7 @@
 //!   ([`ReadStates::dnd_summarised`]), from `readstate.dnd_window`, in the
 //!   schedule's own time zone (migration 0006).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
@@ -222,6 +222,48 @@ impl ReadStates {
             starts_ms: r.starts_ms.unwrap_or(i64::MIN),
             ends_ms: r.ends_ms.unwrap_or(i64::MAX),
         }))
+    }
+
+    /// The window each of `people` with a schedule on is in at `at_ms`,
+    /// else their next (presence follows it); those without one aren't in
+    /// the map. One read.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn windows_among(
+        &self,
+        people: &[Uuid],
+        at_ms: i64,
+    ) -> Result<HashMap<Uuid, Window>, Error> {
+        if people.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT p.principal_id,
+                      CASE WHEN isfinite(w.starts)
+                           THEN (extract(epoch FROM w.starts) * 1000)::int8 END AS starts_ms,
+                      CASE WHEN isfinite(w.ends)
+                           THEN (extract(epoch FROM w.ends) * 1000)::int8 END AS ends_ms
+               FROM readstate.notification_prefs p
+               CROSS JOIN LATERAL readstate.dnd_window(p.dnd_schedule,
+                                                       to_timestamp($2::int8 / 1000.0)) w
+               WHERE p.principal_id = ANY($1) AND p.scope_kind = 0
+                 AND p.dnd_schedule IS NOT NULL"#,
+            people,
+            at_ms
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let w = Window {
+                    starts_ms: r.starts_ms.unwrap_or(i64::MIN),
+                    ends_ms: r.ends_ms.unwrap_or(i64::MAX),
+                };
+                (r.principal_id, w)
+            })
+            .collect())
     }
 
     /// `principal`'s planned window: holding since and due (Unix ms; due

@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.principal_id,\n                      CASE WHEN isfinite(w.starts)\n                           THEN (extract(epoch FROM w.starts) * 1000)::int8 END AS starts_ms,\n                      CASE WHEN isfinite(w.ends)\n                           THEN (extract(epoch FROM w.ends) * 1000)::int8 END AS ends_ms\n               FROM readstate.notification_prefs p\n               CROSS JOIN LATERAL readstate.dnd_window(p.dnd_schedule,\n                                                       to_timestamp($2::int8 / 1000.0)) w\n               WHERE p.principal_id = ANY($1) AND p.scope_kind = 0\n                 AND p.dnd_schedule IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "principal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notification_prefs",
+            "name": "principal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "starts_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "ends_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "bdab4b028a198ea2579b9383b543b3ec8e0fafab909cb5029f1829e8edbb886a"
+}

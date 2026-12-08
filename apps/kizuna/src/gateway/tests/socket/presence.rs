@@ -203,3 +203,98 @@ async fn the_member_list_puts_those_online_first() {
     );
     assert!(plain.groups.is_empty());
 }
+
+/// `readstate.set_notification_prefs` with a schedule covering now.
+fn schedule(req_id: u64, enabled: bool) -> Frame {
+    use kizuna_contract_readstate as readstate;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let minute = u32::try_from(now / 60 % 1440).unwrap();
+    identity_command(
+        req_id,
+        readstate::SET_NOTIFICATION_PREFS,
+        readstate::SetNotificationPrefs {
+            dnd_schedule: Some(readstate::DndSchedule {
+                enabled,
+                from_minute: (minute + 1440 - 60) % 1440,
+                to_minute: (minute + 60) % 1440,
+                days: 0b111_1111,
+                urgent_bypass: false,
+                timezone: "UTC".into(),
+            }),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+}
+
+/// The do not disturb schedule as presence (follow-up of 13.3): kept
+/// while it covers now, Ada shows as do not disturb to Bo until its end,
+/// flipped by the node's timer; turned off, as she chose again.
+#[tokio::test]
+async fn others_see_someone_inside_their_schedule_as_do_not_disturb() {
+    use crate::gateway::presence::schedule::ScheduleClock;
+    use kizuna_kernel::{LongLived as _, Pace};
+
+    let Some(node) = DbNode::start_for_messages().await else {
+        return;
+    };
+    // The timer, as the server runs it.
+    let mut clock = ScheduleClock::new(node.gateway.presence().clone(), node.workspaces.clone());
+    let timer = tokio::spawn(async move {
+        loop {
+            if let Pace::After(wait) = clock.step().await {
+                tokio::time::sleep(wait).await;
+            }
+        }
+    });
+    let ada = node.sign_in_admin("ada", "Ada's Mac").await;
+    let bo = node.sign_in("bo", "Bo's Mac").await;
+    let id =
+        |s: &kizuna_module_identity::NewSession| uuid::Uuid::parse_str(&s.principal.id).unwrap();
+    let ada_id = id(&ada);
+    let (mut as_ada, _) = node.open_as(&ada.token).await;
+    let (mut as_bo, _) = node.open_as(&bo.token).await;
+    team_of_two(&node, ada_id, &mut as_ada, &mut as_bo).await;
+    send(&mut as_bo, &watch(1, &[ada_id])).await;
+    assert_eq!(
+        presences(&mut as_bo).await,
+        [(ada_id.as_bytes().to_vec(), PresenceState::Online)]
+    );
+
+    send(&mut as_ada, &schedule(2, true)).await;
+    assert!(matches!(
+        reply_past_events(&mut as_ada).await.result,
+        Some(reply::Result::Ok(_))
+    ));
+    let heard = next_presence(&mut as_bo).await;
+    assert_eq!(heard.state(), PresenceState::Dnd);
+    let now_ms = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap();
+    assert!(
+        heard.dnd_until_ms > now_ms && heard.dnd_until_ms <= now_ms + 3_600_000,
+        "until the window's end: {}",
+        heard.dnd_until_ms
+    );
+    // Not chosen: presence doesn't silence alerts (the schedule holds them).
+    assert!(!node.gateway.presence().in_dnd(ada_id));
+
+    send(&mut as_ada, &schedule(3, false)).await;
+    assert!(matches!(
+        reply_past_events(&mut as_ada).await.result,
+        Some(reply::Result::Ok(_))
+    ));
+    assert_eq!(
+        next_presence(&mut as_bo).await.state(),
+        PresenceState::Online
+    );
+    timer.abort();
+    node.stop().await;
+}

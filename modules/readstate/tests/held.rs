@@ -89,6 +89,43 @@ async fn windows_follow_the_schedule_in_its_time_zone() {
     db.drop().await;
 }
 
+/// Presence's read: each person's window at a time, in one go; those
+/// without a schedule on aren't there.
+#[tokio::test]
+async fn windows_among_people_at_a_time() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let r = ReadStates::new(db.pool.clone());
+    let (ada, bo, cy, dee) = (
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    );
+    r.set_schedule(ada, &schedule(18, 9, WEEKDAYS, "UTC"))
+        .await
+        .unwrap();
+    r.set_schedule(bo, &schedule(9, 17, EVERY_DAY, "Asia/Tokyo"))
+        .await
+        .unwrap();
+    let off = Schedule {
+        enabled: false,
+        ..schedule(18, 9, WEEKDAYS, "UTC")
+    };
+    r.set_schedule(cy, &off).await.unwrap();
+    let got = r
+        .windows_among(&[ada, bo, cy, dee], at(0, 19, 0))
+        .await
+        .unwrap();
+    assert_eq!(got.len(), 2);
+    assert_eq!(got.get(&ada).copied(), window(at(0, 18, 0), at(1, 9, 0)));
+    // 19:00 UTC Monday is 04:00 Tuesday in Tokyo: the next is 09:00 there.
+    assert_eq!(got.get(&bo).copied(), window(at(1, 0, 0), at(1, 8, 0)));
+    assert!(r.windows_among(&[], 0).await.unwrap().is_empty());
+    db.drop().await;
+}
+
 /// `readstate.dnd_plan(person, at)` as kept, `(from, due)` in ms.
 async fn plan(db: &TestDb, who: Uuid, at_ms: i64) -> Option<(i64, i64)> {
     sqlx::query("SELECT readstate.dnd_plan($1, to_timestamp($2::int8 / 1000.0))")
