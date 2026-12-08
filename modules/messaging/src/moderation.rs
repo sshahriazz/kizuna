@@ -2,7 +2,14 @@
 //! in a channel since a time (slow mode), and their recent messages (a ban
 //! that deletes them). Both on `messages_by_author` (author, id): ids are
 //! UUIDv7, so an id bound is a time bound.
+//!
+//! Slow mode is checked twice: cheaply before the send's transaction
+//! ([`Messaging::last_post_since`]), and again in it under a lock on the
+//! person in the channel ([`Messaging::last_post_locked_in`]), so two
+//! sends at once can't both pass: the second waits for the first's commit
+//! and then sees its message.
 
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::{Error, Messaging};
@@ -46,6 +53,40 @@ impl Messaging {
             channel
         )
         .fetch_optional(&self.pool)
+        .await?;
+        Ok(id.and_then(ms_of))
+    }
+
+    /// [`Messaging::last_post_since`] in the send's transaction, after
+    /// locking `author` in `channel` until it ends (a transaction-scoped
+    /// advisory lock): a concurrent send by them there waits here until
+    /// this one commits or rolls back, then sees its message.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn last_post_locked_in(
+        conn: &mut PgConnection,
+        channel: Uuid,
+        author: Uuid,
+        since_ms: i64,
+    ) -> Result<Option<i64>, Error> {
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(
+                 hashtextextended('messaging.slowmode:' || $1::text || $2::text, 0))",
+            channel.to_string(),
+            author.to_string()
+        )
+        .execute(&mut *conn)
+        .await?;
+        let id = sqlx::query_scalar!(
+            "SELECT id FROM messaging.messages
+             WHERE author_id = $1 AND id >= $2 AND channel_id = $3 AND kind IN (0, 1)
+             ORDER BY id DESC LIMIT 1",
+            author,
+            id_floor(since_ms),
+            channel
+        )
+        .fetch_optional(&mut *conn)
         .await?;
         Ok(id.and_then(ms_of))
     }

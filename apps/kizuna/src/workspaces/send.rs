@@ -242,6 +242,11 @@ impl Workspaces {
             drop(tx);
             return self.sent_before(sent).await;
         }
+        // Slow mode again under a lock (10.4): of two sends at once, the
+        // second waits for the first's commit and is refused.
+        if next_post_at_ms > 0 {
+            next_post_at_ms = self.still_slowed_in(&mut tx, principal, channel).await?;
+        }
         // A scheduled message is sent once: claimed first, under its row's
         // lock until the commit.
         if let Via::Scheduled(scheduled) = via

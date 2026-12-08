@@ -96,6 +96,43 @@ async fn slow_mode_spaces_out_members_messages() {
     world.finish().await;
 }
 
+/// Slow mode holds under concurrent sends (follow-up 2026-12-08): of
+/// several sends at once from one member, all past the cheap check, only
+/// one is posted; the rest are refused with a wait.
+#[tokio::test]
+async fn slow_mode_lets_one_of_concurrent_sends_through() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let w = keyed(&world, &access);
+    let (ada, mei) = (Uuid::now_v7(), Uuid::now_v7());
+    let made = w.create(ada, "Studio", Kind::Team).await.unwrap();
+    let general = Uuid::from_slice(&made.default_channel.as_ref().unwrap().id).unwrap();
+    join(&w, &access, &made, &[mei]).await;
+    w.update_channel(ada, &slow(general, 30)).await.unwrap();
+
+    let texts = ["one", "two", "three", "four"];
+    let all = futures_util::future::join_all(texts.iter().map(|t| send(&w, mei, general, t))).await;
+    let posted = all.iter().filter(|r| matches!(r, Ok(Sent::New(_)))).count();
+    let slowed = all
+        .iter()
+        .filter(|r| matches!(r, Err(Error::Slowed(why, _)) if *why == h::SLOWED))
+        .count();
+    assert_eq!((posted, slowed), (1, texts.len() - 1), "{all:?}");
+    let mine: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM messaging.messages
+         WHERE author_id = $1 AND channel_id = $2 AND kind IN (0, 1)",
+    )
+    .bind(mei)
+    .bind(general)
+    .fetch_one(&world.pool)
+    .await
+    .unwrap();
+    assert_eq!(mine, 1, "one stored");
+    world.finish().await;
+}
+
 /// A community blocks links from new members by default; a listed word
 /// holds the message until a moderator approves (posted then, once) or
 /// rejects it.

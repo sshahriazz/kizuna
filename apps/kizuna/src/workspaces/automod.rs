@@ -8,8 +8,10 @@
 //!   its parent's), from the place cache. Too soon since the sender's last
 //!   message there is refused `RATE_LIMITED` with when to try again; a
 //!   send that passes answers when the next may go
-//!   (`MessageSent.next_post_at_ms`). Two sends at the same instant may
-//!   both pass (the command rate limit still holds).
+//!   (`MessageSent.next_post_at_ms`). Checked again in the send's
+//!   transaction under a lock on the person in the channel
+//!   ([`Workspaces::still_slowed_in`]): two sends at the same instant
+//!   can't both pass.
 //! - **Links from new members:** refused (`NO_LINKS_YET`) while the
 //!   sender joined less than `new_member_minutes` ago.
 //! - **Listed words:** the message is held ([`Screened::Hold`],
@@ -173,6 +175,43 @@ impl Workspaces {
         Ok(Screened::Pass {
             next_post_at_ms: if slow > 0 { now + slow } else { 0 },
         })
+    }
+
+    /// Slow mode again, in the send's transaction `conn`: `principal` is
+    /// locked in `channel` until it ends, then their last message there is
+    /// read, so of two concurrent sends the second waits and is refused.
+    /// Only for a send [`Workspaces::screen`] passed with a wait
+    /// (`next_post_at_ms > 0`). Answers the next allowed send.
+    ///
+    /// # Errors
+    /// `Slowed` too soon; `Unavailable` when the database fails.
+    pub(super) async fn still_slowed_in(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        principal: Uuid,
+        channel: Uuid,
+    ) -> Result<i64, Error> {
+        let slow = i64::from(self.slowmode_of(channel)) * 1_000;
+        let now = now_ms();
+        if slow == 0 {
+            return Ok(0);
+        }
+        let last = kizuna_module_messaging::Messaging::last_post_locked_in(
+            conn,
+            channel,
+            principal,
+            now - slow,
+        )
+        .await
+        .map_err(unavailable)?;
+        if let Some(last) = last {
+            let wait = (last + slow - now).clamp(1, i64::from(u32::MAX));
+            return Err(Error::Slowed(
+                h::SLOWED,
+                u32::try_from(wait).unwrap_or(u32::MAX),
+            ));
+        }
+        Ok(now + slow)
     }
 
     /// When `principal` may post in `c` again under its slow mode (Unix
