@@ -7,7 +7,7 @@ report and the HTML reference, and check them against docs/04.
 
 Sources: docs/design/palette.json (colour, from docs/design/palette.py) and the
 data modules here, which copy docs/04-DESIGN-LANGUAGE.md §3-§8:
-type_ramp.py (§3), geometry.py (§4-§6), depth.py (§4.1), motion.py (§7, §8.6).
+type_ramp.py (§3), geometry.py (§4-§6, §8.8), depth.py (§4.1), motion.py (§7, §8.6, §8.8).
 Python 3 standard library only.
 """
 import json
@@ -70,7 +70,8 @@ def counts(data):
         "layout": len(data["layout"]["tokens"]),
         "density": len(data["density"]["tokens"]),
         "elevation": len(data["elevation"]["tokens"]),
-        "motion": len(m["durations"]) + len(m["delays"]) + len(m["easings"]) + len(m["springs"]) + len(m["icon"]),
+        "motion": len(m["durations"]) + len(m["delays"]) + len(m["easings"]) + len(m["springs"]) + len(m["icon"])
+        + len(m["emoji"]),
     }
 
 

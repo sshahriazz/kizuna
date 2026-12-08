@@ -2567,6 +2567,48 @@
     "usage": "The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall"
    },
    {
+    "name": "size-emoji-reaction",
+    "value": 18,
+    "usage": "Emoji in a reaction chip, in a fixed box of this size",
+    "density": true
+   },
+   {
+    "name": "size-emoji-jumbo",
+    "value": 48,
+    "usage": "Emoji in a message that is only emoji (jumbo)",
+    "density": true
+   },
+   {
+    "name": "size-emoji-menu",
+    "value": 20,
+    "usage": "Emoji in menu rows (emoji autocomplete, status suggestions) and on the skin-tone button"
+   },
+   {
+    "name": "size-emoji-picker",
+    "value": 24,
+    "usage": "Emoji in the picker's grid and the skin-tone choices"
+   },
+   {
+    "name": "size-emoji-cell",
+    "value": 36,
+    "usage": "A cell of the picker's grid (and of the skin-tone choices)"
+   },
+   {
+    "name": "size-emoji-preview",
+    "value": 32,
+    "usage": "The emoji in the picker's preview footer"
+   },
+   {
+    "name": "size-emoji-picker-width",
+    "value": 348,
+    "usage": "The emoji picker's width: 9 cells and 12 each side (the right side holds the scrollbar track)"
+   },
+   {
+    "name": "size-emoji-picker-height",
+    "value": 420,
+    "usage": "The emoji picker's height; in short windows, the window's height less 16"
+   },
+   {
     "name": "size-avatar-16",
     "value": 16,
     "usage": "Avatar, round"
@@ -3057,6 +3099,18 @@
     "comfortable": 18,
     "compact": 16,
     "usage": "Icon buttons, header actions, composer tools"
+   },
+   {
+    "name": "size-emoji-reaction",
+    "comfortable": 18,
+    "compact": 16,
+    "usage": "Emoji in a reaction chip, in a fixed box of this size"
+   },
+   {
+    "name": "size-emoji-jumbo",
+    "comfortable": 48,
+    "compact": 40,
+    "usage": "Emoji in a message that is only emoji (jumbo)"
    },
    {
     "name": "size-avatar-message",
@@ -4020,6 +4074,20 @@
     "value": 10000,
     "unit": "ms",
     "usage": "Inbox: at most one dip per this period"
+   }
+  ],
+  "emoji": [
+   {
+    "name": "emoji-fps",
+    "value": 30,
+    "unit": "fps",
+    "usage": "The emoji clock: frames a second for every playing animated emoji (Noto's Lottie is 60 fps, drawn at 30)"
+   },
+   {
+    "name": "emoji-max-playing",
+    "value": 8,
+    "unit": "count",
+    "usage": "Animated emoji playing at once in a window (the Leaf limit, §7.4); the ninth shows its still"
    }
   ],
   "spring_epsilon": {

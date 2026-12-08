@@ -14,6 +14,7 @@ run(data, palette_module) -> (values compared, [differences]). Covers:
   §7    durations, special durations, delays, easings, springs (k, c, m, ζ),
         epsilon, movement distances, loop and reduce-motion numbers
   §8.6  icon motion values
+  §8.8  emoji sizes (the "Token | px" table) and emoji motion values
 """
 import os
 import re
@@ -24,7 +25,7 @@ COLOUR_PREFIXES = ("bg-", "text-", "border-", "accent-", "mention-", "code-", "p
                    "success-", "warning-", "danger-", "info-", "focus-", "scrim", "rim-", "shadow-ink", "shimmer",
                    "unread-")
 OTHER_PREFIXES = ("space-", "size-", "layout-", "radius-", "shadow-", "ring-", "duration-", "delay-", "ease-",
-                  "spring-")
+                  "spring-", "emoji-")
 
 
 class Checker:
@@ -120,7 +121,7 @@ def check_names(c, doc, data):
     others = {t["name"] for g in ("space", "size", "radius", "layout") for t in data[g]["tokens"]}
     others |= {t["name"] for t in data["elevation"]["tokens"]}
     m = data["motion"]
-    others |= {t["name"] for k in ("durations", "delays", "easings", "springs", "icon") for t in m[k]}
+    others |= {t["name"] for k in ("durations", "delays", "easings", "springs", "icon", "emoji") for t in m[k]}
     for name in sorted(set(re.findall(r"`([a-z][a-z0-9-]*[a-z0-9])`", text)) - icons):
         if name.startswith(COLOUR_PREFIXES):
             c.eq(f"colour token `{name}` defined in §2", name in colours, True)
@@ -161,8 +162,9 @@ def geometry_tokens(data):
 
 def check_geometry(c, doc, data):
     s4 = section(doc, "## 4. Spacing", "### 4.1")
+    s88 = section(doc, "### 8.8", "## 9. ")
     toks = geometry_tokens(data)
-    for head, rows in tables(s4):
+    for head, rows in tables(s4) + tables(s88):
         if head[:2] != ["Token", "px"]:
             continue
         for r in rows:
@@ -351,6 +353,27 @@ def check_icon_motion(c, doc, data):
     c.eq("§8.6 every icon motion token in the table", seen, set(icon))
 
 
+def check_emoji(c, doc, data):
+    s88 = section(doc, "### 8.8", "## 9. ")
+    emoji = {t["name"]: t for t in data["motion"]["emoji"]}
+    seen = set()
+    for head, rows in table(s88, "Token"):
+        if head[1] != "Value":
+            continue
+        for r in rows:
+            name = tick(r[0])
+            seen.add(name)
+            t = emoji.get(name)
+            c.eq(f"§8.8 `{name}` defined", t is not None, True)
+            if t:
+                m = re.match(r"(\d+)", r[1])
+                c.eq(f"§8.8 `{name}`", int(m.group(1)) if m else None, t["value"])
+    c.eq("§8.8 every emoji motion token in the table", seen, set(emoji))
+    sizes = {t["name"] for t in data["size"]["tokens"] if t["name"].startswith("size-emoji-")}
+    listed = {tick(r[0]) for head, rows in table(s88, "Token") if head[1] == "px" for r in rows}
+    c.eq("§8.8 every emoji size token in the table", listed, sizes)
+
+
 def run(data, palette_module):
     with open(DOC, encoding="utf-8") as f:
         doc = f.read()
@@ -364,4 +387,5 @@ def run(data, palette_module):
     check_depth(c, doc, data)
     check_motion(c, doc, data)
     check_icon_motion(c, doc, data)
+    check_emoji(c, doc, data)
     return c.compared, c.diffs

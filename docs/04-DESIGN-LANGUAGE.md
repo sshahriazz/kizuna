@@ -2,7 +2,7 @@
 
 > **Personality:** warm, unhurried, kind, crafted: **Washi** (和紙, hand-made paper), a well-kept notebook you share with the people you work and play with · **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72) · **Theme:** follows the OS: light and dark designed equally, each with a high-contrast version (four themes, one palette)
 > **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which `docs/design/tokens.py` builds from `docs/design/palette.json` (colour, §2) and this document (`tokens.py --check` fails if the two differ; the contrast report and the reference page `design-language.html` come from the same run). v1's generator and outputs are archived, unbuilt, in `archive/ui-v1/docs-design/` (task P5). No view ever uses a raw colour, size or duration; it uses a token from this document. Identity chosen by the owner from three directions in [`docs/design/identity/`](design/identity/README.md) (Q1, 2026-12-08), with Sumi's compact spacing as the compact density and Matsuri's person-coloured names (an option) and reaction burst borrowed.
-> **Status:** v2.0 draft, 2026-12-09: every section written (D1–D8, D10); emoji (D6) pending; owner sign-off (Q2) pending. (v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
+> **Status:** v2.0 draft, 2026-12-09: every section written (D1–D8, D10), emoji (D6, §8.8) included; owner sign-off (Q2) pending. (v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
 
 ---
 
@@ -208,11 +208,11 @@ Washi's type: **Figtree** for everything people read and type, **Fraunces** only
 | Text: all UI and message text | **Figtree** | Erik Kennedy | 400, 500, 600, 700, italic 400, bold italic 700 | Friendly, open geometric sans; reads well at 13–15 px; has tabular figures |
 | Titles: names of places | **Fraunces 14pt** | Undercase Type (Phaedra Charles, Flavia Zimbardi) | 600 only | A soft "Old Style" serif that makes workspace and channel names feel like headings in a notebook |
 | Code | **DM Mono** | Colophon Foundry | 400 only | Soft, round monospace that matches Figtree; 0/O and 1/l/I are distinct |
-| Emoji | The emoji font (set chosen by D6, emoji section) | — | — | Colour glyphs drawn through font fallback |
+| Emoji | In text: the OS emoji font, through fallback (§3.4). Standing on their own: **Noto**, drawn by the kit (§8.8) | Google (Noto); in text Apple, Microsoft or Google | — | Inside text, colour glyphs are what GPUI can draw on every OS. Where an emoji stands alone, Noto's art matches Washi and can animate (§8.8.1) |
 
 **Fraunces is never used for running text, numbers that change, or anything a person types.** If a workspace or channel name has a character Fraunces doesn't cover (Greek, Cyrillic, CJK, Arabic and other non-Latin scripts), draw that whole title in Figtree 700 at the same size and line height, rather than mixing a serif with fallback glyphs inside one name. Check once per title string with the font's character map, and cache the result with the string.
 
-**Emoji in text.** An emoji in a line of text takes the size of the role around it (15 px in `body`, 12.5 px in `caption`), sits on the same baseline, and never makes the line taller: the role's line height holds. Emoji come from the emoji font through the fallback chain (§3.4); if D6 bundles a set, its family goes first in the fallback list on every OS. Emoji-only messages, reaction chips and the picker have their own sizes in the emoji section (D6).
+**Emoji in text.** An emoji in a line of text takes the size of the role around it (15 px in `body`, 12.5 px in `caption`), sits on the same baseline, and never makes the line taller: the role's line height holds. Emoji in text come from the OS emoji font through the fallback chain (§3.4). Kizuna bundles no emoji font for text, because GPUI can't draw Noto's font formats on macOS and Windows (§8.8.1). An emoji that stands on its own (a reaction, a message that is only emoji, the picker, the composer's emoji menu) is drawn by the kit from Noto's art, at the sizes in §8.8.2.
 
 ### 3.2 The ramp
 
@@ -264,7 +264,7 @@ The bundled fonts cover Latin only. Figtree has Latin-1 and Latin Extended-A but
 | Korean | Apple SD Gothic Neo | Malgun Gothic | Noto Sans CJK KR |
 | Arabic, Hebrew, Thai, Devanagari and others | The system font for that script (for example Geeza Pro, Thonburi, Kohinoor Devanagari) | Segoe UI, Leelawadee UI, Nirmala UI and others | Noto Sans Arabic, Noto Sans Hebrew, Noto Sans Thai, Noto Sans Devanagari, … |
 | Symbols the fonts lack (⌘ ⌥ ⇧ ✓, thin and narrow no-break spaces) | SF Pro, Apple Symbols | Segoe UI Symbol | Noto Sans Symbols, Noto Sans Symbols2 |
-| Emoji (unless D6 bundles a set) | Apple Color Emoji | Segoe UI Emoji | Noto Color Emoji |
+| Emoji in text (§8.8.1: none bundled) | Apple Color Emoji | Segoe UI Emoji | Noto Color Emoji |
 
 - **Han characters follow the reader's language,** not the writer's. A name in kanji is drawn with Japanese glyph shapes on a Japanese system and Chinese shapes on a Chinese one. That is what every native app does, and we can't know a name's language. macOS and Windows already work this way.
 - **Linux needs one fix (K1).** cosmic-text picks the CJK font only when the locale is exactly `ja`, `ko`, `zh-TW` or `zh-HK`, but real locales are `ja-JP`, `ko-KR` and so on. Without a fix, kanji fall to Noto Sans CJK SC, while kana always go to JP. So on Linux the kit puts one family at the head of `FontFallbacks`, chosen from the locale's language: `ja*` → Noto Sans CJK JP, `ko*` → Noto Sans CJK KR, `zh-TW` or `zh-Hant*` → Noto Sans CJK TC, `zh-HK` → Noto Sans CJK HK, anything else → none.
@@ -422,6 +422,8 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | Token | px | Use |
 |---|---|---|
 | `size-attachment-max` | 360 | The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall |
+
+**Emoji** that the kit draws (reactions, jumbo messages, the picker, menus) have size tokens too: `size-emoji-reaction` … `size-emoji-picker-height`, in §8.8.2. Emoji inside text take their text role's size (§3.1).
 
 **Avatars and presence.** Avatars are round at every size: 16 · 20 · 24 · 28 · 32 · 38 · 44 · 64 · 96 (`size-avatar-16` … `size-avatar-96`). Two are density tokens: `size-avatar-message` 38 **D** (the message column) and `size-avatar-row` 24 **D** (DMs in the sidebar, avatar stacks).
 
@@ -625,6 +627,8 @@ Every token that changes:
 | `size-row-line` | 40 | 32 |
 | `size-chip` | 32 | 26 |
 | `size-reaction` | 28 | 24 |
+| `size-emoji-reaction` | 18 | 16 |
+| `size-emoji-jumbo` | 48 | 40 |
 | `size-check` | 18 | 16 |
 | `size-avatar-message` | 38 | 28 |
 | `size-avatar-row` | 24 | 20 |
@@ -668,7 +672,7 @@ Everything here is drawn within what GPUI can do cheaply. Boxes (divs) have no t
 4. **Exits are shorter and stay put.** An exit takes about two thirds of its entrance and fades where it is. Panes and sheets go back the way they came. A leaving element takes no clicks and no focus.
 5. **Reading never moves.** Rows in the message list never slide. A new message makes its room at once and fades in. Text never re-wraps during an animation: a pane that changes the main pane's width does so in one step (§7.3).
 6. **Interruptible.** A spring retargets and keeps its velocity, so a toggle pressed twice reverses smoothly. A timed animation that is interrupted jumps to its end, and the next one starts from there.
-7. **Loops only while something is in progress.** Typing dots, skeletons and spinners loop while their process runs and stop when it ends. Nothing loops, pulses or blinks for attention: not unread, not mentions, not errors.
+7. **Loops only while something is in progress.** Typing dots, skeletons and spinners loop while their process runs and stop when it ends. The one other loop is an animated emoji under your pointer, which plays only while you hold it there (§8.8.3). Nothing loops, pulses or blinks for attention: not unread, not mentions, not errors.
 8. **Delight only at moments.** The reaction pop and burst play only when *you* add a reaction. Nothing else celebrates.
 9. **Played once.** Transition state is owned by the caller (the kit's rule from K4), so a virtualised row that scrolls out and back doesn't replay its animation, and nothing animates on first appearance unless it is entering.
 10. **Respect reduce motion.** Every item has a reduce-motion version (§7.2.5 and the catalogue's last column). Under it, nothing moves, scales or loops.
@@ -759,7 +763,7 @@ What moves, how far, and how. Nothing else moves: messages, rows, typing dots, c
 
 GPUI already honours the OS setting: under it, `with_animation` draws its end state (or a loop's start state), springs snap to their targets, SVG timed transformations draw their `from` pose, and GIFs stop. The kit adds one thing: entrances that would otherwise pop in get the **reduced fade**, opacity only, `duration-reduced` (100 ms in, 80 ms out), `ease-linear`.
 
-GPUI skips `with_animation` entirely under reduce motion, so the kit drives the reduced fade itself: a small leaf requests about six frames with `request_animation_frame`, which is allowed because it only changes opacity and always ends. It is the kit's only hand-written frame loop. Every other kit animation must go through `with_animation`, `with_spring` or an SVG timed transformation.
+GPUI skips `with_animation` entirely under reduce motion, so the kit drives the reduced fade itself: a small leaf requests about six frames with `request_animation_frame`, which is allowed because it only changes opacity and always ends. It is one of the kit's two hand-written frame loops; the other is the emoji clock (§8.8.3), a timer at `emoji-fps` that steps sprite frames. Every other kit animation must go through `with_animation`, `with_spring` or an SVG timed transformation.
 
 | Under reduce motion | Becomes |
 |---|---|
@@ -770,6 +774,7 @@ GPUI skips `with_animation` entirely under reduce motion, so the kit drives the 
 | A tint that carries meaning (a jumped-to message) | Shown at full strength for 1 s, then removed at once (a timer, not an animation) |
 | A tint that only decorates (a sent or arrived message settling) | Not shown |
 | `spring-lift` and the burst | None |
+| Animated emoji (§8.8.3) | Never start: each shows its still, the rest frame chosen at build time, never a frame from the middle |
 | Loops (typing dots, skeleton, spinner) | Static: dots at 70 % opacity, skeleton at full opacity, the spinner's icon still with its text label |
 
 ### 7.3 Choreography catalogue
@@ -856,7 +861,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 58 | Hovering or moving through the grid | Cell, preview | The cell's background and the preview area change at once | `duration-instant` | none | None | Same |
 | 59 | Searching, changing category | Grid | Results change at once; a category jump scrolls the grid at once; the category underline is row 44 | `duration-instant` | none | None | Same |
 | 60 | Skin tone selector | Small popover | As a popover (row 9) at `duration-small` | `duration-small` | `with_animation`, Presence | Leaf | Reduced fade |
-| 61 | Animated emoji in the picker and in messages | | Designed in the emoji section (task D6, spike R1), not here | | | | |
+| 61 | Animated emoji: a reaction or a jumbo message arriving live or added by you; the pointer resting on one; the picker's preview (§8.8.3) | The emoji's own fixed box, in a leaf view | Noto's animation plays from its rest frame round to the same frame: once at a moment, in a loop only while hovered. At most `emoji-max-playing` in a window; any more show their still. Never inside text | `emoji-fps` (the emoji clock) | The kit's `EmojiClock` notifies the `AnimatedEmoji` leaf views it holds; each paints one cell of a sprite sheet (`paint_image`). Not `img()`, not `with_animation` | Leaf (≤ 0.2 ms for 50 changing frames, measured in R1) | The still (rest frame); never starts |
 | **Loading** | | | | | | | |
 | 62 | Skeleton | Skeleton bars, each a monochrome SVG rectangle sized by layout | A soft, synced pulse: alpha 100 % → 55 % → 100 %, all bars in phase app-wide. A pulse, not a sweep: a travelling highlight would need layout changes on divs every frame, or an SVG moving far from its start bounds, which GPUI clips | `duration-pulse`, `ease-settle` | SVG timed (alpha, `alternate()`, `EaseInOut`, `with_max_fps(30)`) | GPU | Static at full opacity |
 | 63 | Spinner | Spinner icon (SVG) | Turns clockwise | `duration-spin`, `ease-linear` | SVG timed (`TimedTransformation::rotation`, `with_max_fps(60)`) | GPU | Static, with its text label |
@@ -872,7 +877,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 
 ### 7.4 Rules and frame budget
 
-- **Nothing loops for attention.** Loops are only the typing dots, the skeleton and the spinner, and only while their process runs. Unread, mentions, errors, calls and presence never pulse, blink or ripple.
+- **Nothing loops for attention.** Loops are only the typing dots, the skeleton and the spinner, and only while their process runs, plus an animated emoji while the pointer rests on it (§8.8.3). Unread, mentions, errors, calls and presence never pulse, blink or ripple.
 - **Delight only at moments.** `spring-lift` and the burst are the only overshoot and the only celebration, and they play only when you add a reaction. A new delight moment needs the owner's approval and a row in §7.3.
 - **No animation on frequent actions:** hover, press, selection, focus, typing, scrolling, switching channels or workspaces, resizing.
 - **Text never re-wraps during an animation.** Width changes that reflow the message list happen in one step.
@@ -894,7 +899,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 
 **Later tasks.**
 - **Icon micro-animations (D5, §8).** §8 lists which icons move, how and when, using only SVG transforms and the tokens above. Row 68 is its place in this catalogue. D5 must allow for the first gap below: one-shot icon motion runs as `with_animation` in a leaf until GPUI has one-shot timed transformations.
-- **Animated emoji (D6, spike R1).** The emoji section decides whether emoji animate, which ones, when (only visible, hovered, or at a moment) and the cost with 50 on screen. It must follow §7.4 (no loops for attention; budget per class) and §7.2.5 (static under reduce motion). This section's reaction pop (row 52) works on static emoji and doesn't depend on R1.
+- **Animated emoji (D6, spike R1): designed in §8.8.** Only emoji that Noto animates, only where an emoji stands on its own (reactions, jumbo messages, the picker's preview), once at a moment or in a loop while hovered, at most `emoji-max-playing` at once, on one `emoji-fps` clock, paused when hidden, unfocused or off screen, and a still under reduce motion. Each tick is Leaf (§8.8.6). The reaction pop (row 52) changes the emoji's drawn size and works the same on a still or a playing emoji.
 
 **What GPUI 0.3.16 lacks, and what we do instead.** These are not blockers; each has a fallback above.
 
@@ -921,7 +926,7 @@ Washi draws its icons with **Tabler Icons**, outline: round caps and joins on a 
 | **Source** | The npm package `@tabler/icons` 3.56.0 (`icons/outline/*.svg`, `icons/filled/*.svg`), the same files as the tag `v3.56.0` of github.com/tabler/tabler-icons. D0's copies in `docs/design/identity/src/icons/tabler/` come from this version |
 | **Style** | **Outline** everywhere. **Filled** only for the "on" state of a toggle the user sets on a thing: `pin-filled` (pinned) and `bookmark-filled` (saved). Status, navigation and actions are never filled |
 | **Drawing** | Tabler's grid: 24 × 24 viewBox, a 2-unit margin (the drawing lives in the middle 20 × 20), `stroke="currentColor"`, round caps and joins. We change only the stroke width (§8.2) |
-| **Not in the set** | Things the kit draws itself, never icons: presence marks (§2), the unread dot, badges, the checkbox box and radio dot, the switch, typing dots, skeleton bars, the reaction burst ring (§7.3 row 54) and the Kizuna mark on the launch screen. Emoji are §7.3 rows 51–61 and the emoji section, not icons |
+| **Not in the set** | Things the kit draws itself, never icons: presence marks (§2), the unread dot, badges, the checkbox box and radio dot, the switch, typing dots, skeleton bars, the reaction burst ring (§7.3 row 54) and the Kizuna mark on the launch screen. Emoji are §7.3 rows 51–61 and §8.8, not icons |
 
 **Mixing sets is not allowed.** If a screen needs a glyph that Tabler lacks, ask first; the answer is either a different Tabler glyph or a new one drawn on Tabler's grid and stroke, added to §8.4 with a note.
 
@@ -1088,14 +1093,14 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | `activity` | `activity` | new | The agent activity feed; round-trip time in the status bar |
 | `star` | `star` | `star` (unused in v1) | No v2 screen uses it. Listed so v1's set is fully accounted for; **not bundled** until a screen needs it |
 
-**Emoji picker category tabs** (the tab order and grouping belong to the emoji section; Recent, Smileys and People reuse `clock`, `smile` and `user`)
+**Emoji picker category tabs**, in the picker's order (§8.8.4): Frequently used, Smileys, People reuse `clock`, `smile` and `user`; then
 
 | Our name | Tabler | v1 | Where used |
 |---|---|---|---|
 | `paw` | `paw` | new | Animals and nature |
 | `food` | `tools-kitchen-2` | new | Food and drink |
-| `ball` | `ball-football` | new | Activities |
 | `car` | `car` | new | Travel and places |
+| `ball` | `ball-football` | new | Activities |
 | `bulb` | `bulb` | new | Objects |
 | `heart` | `heart` | new | Symbols |
 | `flag` | `flag` | new | Flags |
@@ -1184,6 +1189,212 @@ Nine icons move, each at one moment that explains something: your message left, 
 - **A moment never re-renders a region.** An icon that moves inside the sidebar, header or composer is its own `IconMoment` view, so the region stays cached.
 - **One moment per icon at a time.** A trigger while a moment is playing is ignored. The chevron is the exception: it carries state, so it jumps to its end and turns from there.
 - **Reduce motion:** GPUI draws a one-shot's end pose and a loop's `from` pose, so nothing moves without any extra code. The only kit work is the copy check's timer, which runs either way. No icon gets the reduced fade.
+
+### 8.8 Emoji
+
+Washi's emoji are Google's **Noto** emoji: round, soft and friendly, the same family as Washi's icons in spirit. Emoji are people's words, not icons, so this section is separate from the icon set. An emoji is drawn in one of two ways:
+
+- **Inside text** (message bodies, the composer, names, statuses in rows, previews, notifications), it is a glyph of the OS emoji font, at the size of the text role around it (§3.1). GPUI's text has no inline elements, so text emoji never animate.
+- **Standing on its own** (a reaction, a message that is only emoji, the picker, the composer's emoji menu), the kit draws it from Noto's art, at a size token, and the emoji Noto animates may play (§8.8.3).
+
+| Where | Drawn as | Size (§8.8.2) | Animates |
+|---|---|---|---|
+| Inside text, everywhere | OS emoji font glyph | The text role's | Never |
+| Reaction chip | Kit, Noto | `size-emoji-reaction` | Yes (§8.8.3) |
+| A message that is only emoji (jumbo) | Kit, Noto | `size-emoji-jumbo` | Yes |
+| Picker grid | Kit, Noto still | `size-emoji-picker` in a `size-emoji-cell` | Never |
+| Picker preview footer | Kit, Noto | `size-emoji-preview` | While its cell is hovered or the keyboard's |
+| Emoji autocomplete, status suggestions, the custom status editor's emoji button, the skin-tone button | Kit, Noto still | `size-emoji-menu` | Never |
+| Skin-tone choices | Kit, Noto still | `size-emoji-picker` in a `size-emoji-cell` | Never |
+| OS notifications | The OS draws the text | The OS's | Never |
+
+#### 8.8.1 The set and its licences
+
+| What | Source (pin one commit or release) | Licence | In the binary | Used for |
+|---|---|---|---|---|
+| **Animations** | Noto Animated Emoji, `fonts.gstatic.com/s/e/notoemoji/latest/<codepoint>/lottie.json` for every emoji in `noto-emoji-animation/data/api.json` (881 files, skin-tone variants included) | **CC BY 4.0** (content, with attribution; accepted like DB-IP, see below) | About 5.3 MB as gzipped Lottie (computed in R1 from 0.60 MB per 100) | Reactions, jumbo messages, the picker's preview |
+| **Stills** | Noto Color Emoji, `googlefonts/noto-emoji` `2D/fonts/Noto-COLRv1.ttf` and `2D/fonts/LICENSE` | SIL OFL 1.1 (fonts); Apache-2.0 (the repository's tools and images) | 5.0 MB upstream (K20 records the deflated size) | The still of every emoji the kit draws. Read as data and rasterised by the kit (below); never put in the font fallback list |
+| **Picker data** | `googlefonts/emoji-metadata` `emoji_17_0_ordering.json` | Apache-2.0 | 0.72 MB upstream; the build keeps only the fields below | Categories and order (1,760 emoji in 9 groups), shortcodes, emoticons, skin-tone variants, which emoji animate |
+| **Names and keywords** | Unicode CLDR annotations, English (`annotations/en.xml` and `annotationsDerived/en.xml`) | Unicode License v3 | Estimated 0.2–0.3 MB | Accessible names, the preview's name, search |
+| **Emoji in text** | The OS: Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji (Linux) | Not bundled | 0 | Every emoji inside text (§3.4) |
+
+**Why the text emoji are the OS's, not a bundled Noto font.** Washi would look most even with Noto everywhere, but GPUI 0.3.16 can't draw a bundled Noto font on two of the three OSes (read in its source):
+- `NotoColorEmoji.ttf` (10.7 MB) is CBDT colour bitmaps. CoreText doesn't draw CBDT (Noto's README: "On macOS, only Chrome supports it"), and GPUI's DirectWrite path asks only for COLR layers (`gpui-pre-windows` `direct_write.rs`: "todo: support formats other than COLR"). Only Linux (cosmic-text and swash) would draw it.
+- `Noto-COLRv1.ttf` (5.0 MB) is COLR version 1 (paint graphs with gradients). swash reads only version 0 layers, and GPUI's DirectWrite path translates only COLR layers, not paint graphs. CoreText wasn't checked.
+- So a bundled font would give Noto on Linux and boxes or plain outlines elsewhere. The OS fonts are complete, hinted for text, and cost nothing. The trade-off: on macOS and Windows an emoji in text (Apple's or Microsoft's art) looks different from the same emoji in a reaction (Noto's). Where an emoji is large or animated, Washi gets Noto.
+- **Revisit** when GPUI's three text systems draw COLRv1: then `Noto-COLRv1.ttf` goes first in `FontFallbacks` on every OS and text emoji become Noto too. K20's Gallery page shows the test line of §3.4 so the gap stays visible.
+
+**How the kit draws a still.** The same `vello_cpu` 0.5 that draws the Lottie animations (R1) has a `text` feature whose glyph painter (`glifo` 0.6, Apache-2.0 OR MIT) draws COLR version 1 glyphs through `skrifa`. The kit rasterises Noto stills with it on the background executor, at the exact device size. This was read in the source, not run: K20 checks every still against Noto's PNGs in the Gallery. If it falls short, the fallback is still sheets made at build time from Noto's own PNGs (Apache-2.0; 4.95 MB for all 3,750 at 32 px, 11.7 MB at 72 px), which K20 then measures.
+
+**The rest frame.** An animation's first frame is not the still's pose (R1: 😀 starts on a slight smile). The build picks, for each animation, the frame closest to its Noto still (the smallest pixel difference at 64 px). That **rest frame** is the still of every animated emoji, and every play starts and ends on it, so nothing jumps.
+
+**Attribution.** About → Open-source licences lists four bundled entries beside the crates, through `xtask/src/licences.rs`'s `BUNDLED` list (the licence gate allows CC BY 4.0 for this content entry only, as for DB-IP):
+
+| Entry | Licence | Text shown |
+|---|---|---|
+| Noto Animated Emoji (animations) | CC BY 4.0 | "Animated emoji by Google, from Noto Emoji (googlefonts.github.io/noto-emoji-animation), licensed under Creative Commons Attribution 4.0 International (creativecommons.org/licenses/by/4.0). Modified: Kizuna re-renders the animations as sprite frames at the sizes it shows. Provided as is, without warranties; see section 5 of the licence." |
+| Noto Color Emoji (emoji images) | OFL 1.1 | The font's copyright line and the `LICENSE` file from `2D/fonts/` |
+| Emoji metadata (picker order, shortcodes, skin tones) | Apache-2.0 | The repository's `LICENSE` |
+| Unicode CLDR (emoji names and keywords) | Unicode License v3 | The licence text from the CLDR release |
+
+#### 8.8.2 Sizes
+
+Every emoji the kit draws has a size token. The kit rasterises each emoji at the exact device size of its box (logical px × the window's scale, rounded to a whole pixel), so an emoji is drawn one to one, never resampled. Boxes are whole logical pixels, so GPUI's bounds snapping keeps them on device pixels. The one exception is the reaction pop (§7.3 row 52), which draws the 100 % raster smaller (and at the top of its overshoot, 5 % larger) until the spring settles, about half a second. Kit emoji don't scale with the text-size setting, as icons don't (§4); text emoji do, with their role.
+
+| Token | px | Device px at 1× / 2× | Where | Animated |
+|---|---|---|---|---|
+| `size-emoji-reaction` | 18 **D** | 18 / 36 (compact 16 / 32) | Emoji in a reaction chip (`size-reaction`, 28 **D**), in a fixed box | Yes |
+| `size-emoji-jumbo` | 48 **D** | 48 / 96 (compact 40 / 80) | A message that is only emoji | Yes |
+| `size-emoji-menu` | 20 | 20 / 40 | Menu rows: emoji autocomplete, status suggestions; the skin-tone button; the custom status editor's emoji button | No |
+| `size-emoji-picker` | 24 | 24 / 48 | The picker's grid, the skin-tone choices | No |
+| `size-emoji-cell` | 36 | 36 / 72 | A grid cell (the emoji centred, 6 px each side) | n/a |
+| `size-emoji-preview` | 32 | 32 / 64 | The picker's preview footer | Yes |
+| `size-emoji-picker-width` | 348 | n/a | 9 cells (324) and `space-3` each side; the right side holds the scrollbar's track | n/a |
+| `size-emoji-picker-height` | 420 | n/a | The whole picker; the grid gets what is left (about seven rows). Short windows: the window's height less 16 | n/a |
+
+- **Emoji in text:** no token. The glyph takes the role's size (15 in `body`, 14 in `body-compact`, 12.5 in `caption`), sits on its baseline and never makes the line taller (§3.1). The composer is text, so emoji typed or picked into it are `body` glyphs.
+- **Jumbo:** a message whose body is only emoji and spaces, with 1 to 10 emoji (counted as grapheme clusters), shows them at `size-emoji-jumbo`, `space-1` apart, wrapping. Eleven or more, or any other character (a word, a mention, a link), and they stay text. A jumbo body is still text underneath: selection, copy and the accessible name are the emoji characters. Edits re-check the rule.
+- **Reaction emoji:** 18 in a 28 chip leaves 5 px above and below; compact 16 in 24 leaves 4.
+
+#### 8.8.3 Still and animated
+
+**Which emoji animate:** only those Noto animates (`animated` in the picker data and a Lottie file in the build): 634 of the 1,760, mostly smileys (237 of 250), animals (125) and activities (60), and their skin-tone variants. The rest are always stills.
+
+**Where:** only where an emoji stands on its own: reaction chips, jumbo messages and the picker's preview. Never inside text, in the picker's grid, in menus, in the sidebar or in notifications.
+
+**When:**
+
+| Moment | Plays | Notes |
+|---|---|---|
+| You add a reaction (from the picker or by pressing a chip) | Once, together with the pop and the burst (§7.3 rows 52–54) | Only when the reaction is newly yours |
+| Someone else's reaction arrives live and adds a **new** chip on a message on screen | Once, as the chip fades in (row 55) | A count going up on an existing chip doesn't play: a busy channel stays calm |
+| A jumbo message arrives live while you are at the bottom, or you send one | Once, after its fade-in starts (rows 25, 30) | Loading history, switching channels and scrolling back never play (§7.1 rule 9) |
+| The pointer rests on a reaction chip or a jumbo emoji, or the chip has keyboard focus | In a loop while it stays | Starts at once (hover is instant). When it leaves, the emoji finishes the cycle it is in and rests |
+| A cell of the picker is hovered or is the keyboard's | The preview loops while it stays | The grid's cells never play |
+
+- **One play is one full cycle** from the rest frame round to it (wrapping past the file's last frame), so the emoji never jumps. Noto's animations run 1.0–4.25 s (median 2.33 s, R1).
+- **Not a celebration.** An emoji's animation is the emoji as its artist drew it, so it plays only at the moments above, all of them caused by a person. It never plays for attention, never repeats by itself, and nothing else in the UI moves with it. The only celebration is still the pop and burst (§7.4).
+- **At most `emoji-max-playing` (8) at once in a window,** the §7.4 Leaf limit. When a ninth would start, the one under the pointer or keyboard wins, then your own reaction, then the newest arrival; the one left out shows its still and doesn't play later.
+- **One clock.** A single `EmojiClock` steps every playing emoji at `emoji-fps` (30 fps; Noto's Lottie is 60 fps, drawn at every other frame). It runs only while some emoji is playing and visible, so a still screen has no timer.
+- **Paused when it can't be seen.** The clock stops while the window is minimised, hidden or occluded (`observe_window_visibility`) and while it isn't focused. An emoji outside the visible list (scrolled off, a hidden pane, clipped by a scroll area) isn't painted, so it isn't stepped. A play-once that is paused or scrolled away is dropped: the emoji rests and nothing catches up later (§8.7). A hover loop picks up again while still hovered.
+- **Played once per message.** Playback state is owned by the caller and keyed by message and emoji (§7.1 rule 9), so a virtualised row that scrolls back doesn't replay.
+- **Reduce motion,** and the **Animate emoji** switch in Settings → Accessibility (on by default; off is reduce motion for emoji only): nothing plays and the clock never starts. Each animated emoji shows its rest frame, never a frame from the middle; the pop and burst don't play either (§7.2.5).
+
+**Emoji motion values** (theme tokens beside §7's and §8.6's; tests zero `emoji-fps`, which stops every play):
+
+| Token | Value | Used by |
+|---|---|---|
+| `emoji-fps` | 30 fps | The emoji clock: frames a second for every playing animated emoji |
+| `emoji-max-playing` | 8 | Animated emoji playing at once in a window; the ninth shows its still |
+
+#### 8.8.4 The picker
+
+The picker's frame (surface, tabs, grid, preview, skin-tone button) is in §9.9. It opens from the composer's `smile` button, from `add-reaction` (the hover toolbar, the add chip, the message's More menu) and with + on the keyboard's message (§11.2). It anchors to its trigger like any popover and flips when there is no room. For a reaction it is named "Add a reaction"; from the composer, "Choose an emoji".
+
+**Categories and their order.** The grid shows every category in one scrolling list, in this order, each under its heading; a tab jumps the grid to its heading at once (row 59) and the underline follows the heading in view (row 44). The groups and the order inside each come from the picker data (Emoji 17.0), unchanged.
+
+| # | Tab (§8.4) | Heading | Emoji | Animated |
+|---|---|---|---|---|
+| 1 | `clock` | Frequently used | Up to 16 | As theirs |
+| 2 | `smile` | Smileys and emotion | 250 | 237 |
+| 3 | `user` | People | 116 | 3 |
+| 4 | `paw` | Animals and nature | 225 | 125 |
+| 5 | `food` | Food and drink | 132 | 68 |
+| 6 | `car` | Travel and places | 122 | 31 |
+| 7 | `ball` | Activities | 118 | 60 |
+| 8 | `bulb` | Objects | 267 | 51 |
+| 9 | `heart` | Symbols | 260 | 55 |
+| 10 | `flag` | Flags | 270 | 4 |
+
+Emoji newer than the reader's OS font still show in reactions and jumbo messages (Noto has them), but inside text they may draw as a box until the OS catches up. The build moves to a newer ordering file only when macOS and Windows ship that Emoji version.
+
+**Search** filters the local list as you type, with no delay and no sway (§9.3). It matches the start of any word of an emoji's CLDR name and keywords, any of its shortcodes (with or without colons) and its emoticons (`:)` finds 🙂); every word typed must match, ignoring case. Results are ranked: an exact shortcode, then a name that starts with the query, then a word of the name, then a keyword or shortcode; within a rank, frequently used first, then the picker's order. They replace the grid under one heading, "Results", and no tab is selected. None: "No emoji match "xyz"." in `small`, `text-muted`, centred in the grid. The result count goes to the live region politely ("12 emoji").
+
+**Shortcodes** are the picker data's (Google's): `:party-popper:`, `:thumbs-up:` and `:+1:`, `:red-heart:`. The first is the one shown in the preview and the reaction tooltip. Common names from other apps (`:tada:`) are CLDR keywords, so search and autocomplete find them. In the composer, `:` followed by two characters opens the emoji menu (§9.3) with the best 8 matches; ↑ ↓ move, Enter or Tab inserts the emoji, Esc closes it, and typing the closing `:` of an exact shortcode inserts it at once. Emoticons are never replaced as you type. The app always sends the emoji character, never a shortcode; a status set elsewhere as `:shortcode:` (`identity.set_status` accepts either) is shown as its emoji, or as the text if the shortcode is unknown.
+
+**Frequently used** is the first section, kept in `EmojiPrefs` on this device (catalog `[[local]]`: up to 16 emoji and the skin tone). Each entry keeps a use count and when it was last used; the section is ordered by count, then by the latest use. Picking an emoji (or a variant) counts one use. When the list is full, a new emoji replaces the least used one (the oldest on a tie). When any count reaches 50, every count is halved (rounded up), so old favourites fade. Until the first use it shows 👍 ❤️ 😂 🎉 😮 😢 🙏 👀.
+
+**Skin tones.**
+- Six choices: none (the yellow default), then light, medium-light, medium, medium-dark and dark (CLDR's names). The skin-tone button at the footer's end shows ✋ in your tone; it opens a popover of the six (row 60), a radio group, the chosen one with `accent-subtle`, `accent-border` and `ring-focus` when focused.
+- The tone you choose applies to all 160 emoji that take one, in the grid, search results and autocomplete. It is stored in `EmojiPrefs` on this device. Emoji showing two people take the same tone for both.
+- **One emoji, another variant:** right-click a cell, or press ⌥Enter or Shift+F10 on it. A popover lists every variant the picker data gives (6; 18 with genders; 26 for two people; 36 with directions), in its order. Picking one inserts that variant and counts it in Frequently used; the default tone stays.
+
+**Keyboard** (§11.2's composite widgets):
+
+| Key | In the picker |
+|---|---|
+| (opening) | Focus goes to the search field |
+| Typing | Goes to the search field from anywhere in the picker |
+| ↓ or Tab from the field | Into the grid, on its first cell (or first result) |
+| Tab, Shift-Tab | Search field → category tabs → grid → skin-tone button; each is one Tab stop |
+| ← → ↑ ↓ in the grid | Move one cell, in reading order across rows and headings; the grid scrolls to keep the cell in view |
+| Home, End | First or last cell of the row |
+| Page Up, Page Down | By the rows in view |
+| ⌘↑, ⌘↓ (Ctrl+Home, Ctrl+End elsewhere) | First or last emoji |
+| ← → on the tabs | Select the category and jump the grid to it |
+| Enter or Space | Pick and close |
+| Shift+Enter | Pick and stay open (several emoji into the composer, or several reactions) |
+| ⌥Enter, Shift+F10 | That emoji's variants |
+| Esc | Clears the search when it has text; otherwise closes; focus returns to the trigger |
+
+**Accessible names** (§11.3):
+- The popover is a dialog named "Add a reaction" or "Choose an emoji". The field is "Search emoji". The tab list is "Categories", each tab named by its heading.
+- The grid is a grid named "Emoji". Each heading is a row group named by it. Each cell is a button named by its CLDR name with its tone ("waving hand: medium skin tone"), its shortcode as its description, and its position in its group.
+- The preview footer is hidden from the tree (the focused cell already says it). The skin-tone button is "Skin tone: medium", with expanded state.
+
+**Custom workspace emoji: none in v2.** The screen inventory and the catalog have none. The server accepts only Unicode emoji (`messaging.add_reaction`: at least one character outside ASCII, else `NOT_AN_EMOJI`) and keeps `c:<id>` for later (docs/02, docs/03). When they come, they get a tab after Frequently used and are drawn as stills at these sizes; nothing here changes.
+
+#### 8.8.5 Reactions
+
+The chip's anatomy, colours and states are in §9.6 (reactions bar and reaction chip) and §10; its motion is §7.3 rows 51–56 and 61.
+
+**Adding a reaction:**
+1. **Open the picker** from the hover toolbar's `add-reaction`, the add chip (last in the bar once a message has reactions), the message's More menu, or + on the keyboard's message.
+2. **Pick.** The picker closes at once (row 57). The chip changes at once, before the server answers: a new chip fades in, or an existing one turns "yours" (row 51); the count cross-fades (row 53).
+3. **Pop and burst,** only for your own new reaction (rows 52–54): the emoji grows from 60 % with `spring-lift` and the eight-dot burst plays once. If Noto animates the emoji, it plays once too, inside the growing box. Never for others' reactions, never on replay, never under reduce motion.
+4. **If the server refuses,** the chip goes back as it was and a toast says "Couldn't add the reaction. Try again." (or, for `TOO_MANY_REACTIONS`, "Couldn't add the reaction: this message already has 20.").
+5. **Picking an emoji you already reacted with** changes nothing and plays nothing (the server takes it twice as once). Pressing your own chip removes your reaction (row 56).
+
+**Counts.** `caption`, tabular. Exact up to 999, then "1k", "1.2k", "12k" (one decimal under 10k). Screen readers hear the exact number ("party popper, 1,204, you reacted").
+
+**Who reacted: the tooltip** (§9.9 tooltip timing: after `delay-tooltip` on hover, at once on keyboard focus).
+- The first time a chip's tooltip opens, the app asks `messaging.fetch_reactions` for that message and emoji (the first page, 25 people) and keeps the answer until that emoji's count changes.
+- Until it arrives: "12 people reacted with :party-popper:". Then it names up to six, you last: "Aiko, Mateo and you reacted with :party-popper:", or "Aiko, Mateo, Kenji, Mei, Sora, Ren and 6 others reacted with :party-popper:".
+- v2 has no full list of who reacted (the inventory has none); `fetch_reactions` pages through everyone when one is added.
+
+**The limit per message: 20 different emoji** (`messaging.add_reaction`, `TOO_MANY_REACTIONS`; any number of people per emoji). With 20, the add chip and the hover toolbar's `add-reaction` are disabled, with the tooltip "A message can have up to 20 different reactions."; adding yourself to one of the 20 still works. In a channel where you can't react (`CANNOT_REACT`), there is no add chip or `add-reaction`, others' chips aren't toggles, and your own chip still removes your reaction (removing needs only see).
+
+#### 8.8.6 Cost
+
+Each moment against §7.4's classes. "Measured" numbers are R1's, on an Apple M1, headless, with a 30 fps clock, under heavy machine load (medians are stable; tails are inflated).
+
+| Moment | §7.4 class | Cost per frame | At once |
+|---|---|---|---|
+| A clock tick: each playing emoji steps one sprite-sheet cell. Each `AnimatedEmoji` is its own small leaf view, so the tick re-renders only those views | **Leaf** | The emoji's own share: 0.0–0.2 ms for 50 changing every tick (measured, each mode minus the static baseline) | `emoji-max-playing` (8) |
+| The pop (row 52) | Row in §7.3; Leaf in practice, since the emoji is a leaf view | A spring on one box | Counts against the Row limit (4) |
+| The burst (row 54) | Leaf | About 24 frames | Counts against the Leaf limit (8) |
+| Hover starts or stops a loop | None (the hover redraw, row 39) | n/a | n/a |
+| First upload of a sprite sheet to GPUI's atlas (main thread) | Counted in the frame's 8 ms | 0.1 ms a sheet at 32 px, about 0.9 ms at 96 px (measured) | At most 2 new sheets a frame; others show the still until theirs lands |
+| Rasterising (Lottie parse, frames, stills) | Background thread | Parse 1.6–2.0 ms, frames about 4 ms at 32 px and 11 ms at 96 px per emoji (measured) | Deduped while in flight |
+
+**Fifty animated emoji on screen** (ten messages with five reactions each, R1's bench) stay within budget, with room to spare:
+- **Only 8 can play.** The other 42 are stills: one cell each, painted only when their row repaints, at no cost per tick.
+- **Even with no cap,** all 50 changing frame every tick in one flat view measured **0.80 ms** median per tick (p90 0.92, p99 1.20) with sheets at 32 → 16 px, and **0.65 ms** (p99 0.97) at 96 → 48 px. Every tick is under the Leaf budget (1 ms) at the median and under the Row budget (2 ms) at p99. That is far under the 8 ms frame.
+- **What a tick costs is the views it re-renders, not the emoji.** Notifying ten cached rows measured 0.62–0.68 ms; leaf views make it smaller still. So the clock must never notify the message list (that would make it Region) or the window.
+- **Sheets, not frames.** Separate 96 px frames for 50 emoji came to 107 MB, over GPUI's 64 MB budget for inactive atlas tiles, and were re-uploaded every tick (1.30 ms median, twice the sheets' cost). Sheets are painted every tick, so they stay active and never churn.
+- **Memory:** a sheet is about 305 KB at 32 px and 2.7 MB at 96 px (measured). Only playing emoji hold a sheet, under an LRU budget of 32 MB for each size, so at most 8 sheets live at once in practice: about 3 MB for reactions, 22 MB for jumbo emoji. Stills are one cell each (about 5 KB at 36 px).
+- **Not GPUI's `img()`:** it decodes Noto's 512 px files at full size (62 MB each, measured) and re-renders its view at the display's rate (60–120 Hz), not 30.
+
+#### 8.8.7 What the kit builds (K20)
+
+The spike's write-up, [docs/design/spikes/r1-animated-emoji.md](design/spikes/r1-animated-emoji.md), has the measured details; K20 follows its "What the kit must build" list with this section's policy:
+
+1. **The asset build** (an `xtask` step, run once and committed with the pinned sources of §8.8.1): fetch and gzip the 881 Lottie files; keep `Noto-COLRv1.ttf`; trim the picker data and CLDR names into one compact table (sequence → group, order, name, keywords, shortcodes, emoticons, tone variants, animation index); pick each animation's rest frame; write the four notices.
+2. **`EmojiAssets`:** rasterise on the background executor with `velato` (no default features) and `vello_cpu` (features chosen explicitly, `text` for the stills) into one sheet per emoji and device size, with a 1–2 px gutter per cell and the BGRA swap. In-flight dedupe, an LRU budget of 32 MB per size, `window.drop_image` on eviction, at most 2 new sheets uploaded a frame. Stills come from the same rasteriser.
+3. **`EmojiClock`** (a global): one timer at `emoji-fps`; runs only while an emoji is playing and visible, the window is visible and focused, and neither reduce motion nor the Animate emoji switch says no; enforces `emoji-max-playing` per window with §8.8.3's priority; each tick notifies only the views registered in the last paint.
+4. **`AnimatedEmoji`** (an element in its own leaf view): a fixed box at a size token; draws the still (rest frame) or the current cell with `paint_image`; `PlayMode::{Once, WhileHovered}`; playback state owned by the caller and keyed by message and emoji; registers only when inside the content mask.
+5. **The picker** (§9.9 frame, §8.8.4 behaviour): the search index, Frequently used and the tone in `EmojiPrefs`, the variants popover, keyboard and accessible names. Also the composer's emoji menu rows.
+6. **Tests and checks:** a tick re-renders only the registered views (render count); reduce motion and the switch start no timer and show the rest frame; clipped or scrolled-off emoji don't register; a ninth emoji shows its still; a row that scrolls back doesn't replay; search ranking, shortcodes, emoticons and tone variants; the picker's keyboard map and accessibility snapshot; `bench-emoji`, judged at ≤ 1 ms per tick with 8 playing and 50 visible; a Gallery page with every size at both densities, the stills beside Noto's PNGs, and §3.4's test line.
 
 ## 9. Component anatomy
 
@@ -1439,11 +1650,11 @@ The same rendering in the composer, an edited message and message bodies in the 
 | Quote | A 3-px `border-strong` bar, text inset `space-3-5`, in `text-secondary` |
 | Code block | As 9.6's code block |
 | Input method | Text being composed is underlined (1 px, `text-primary`) |
-| Emoji | The emoji section's sizes (D6) |
+| Emoji | In text, a glyph of the OS emoji font at the role's size, on its baseline, never taller than the line (§3.1). A message that is only emoji is jumbo (9.6, §8.8.2) |
 
 #### Pickers in the editor
 
-The `/` menu, the mention picker and emoji autocomplete are menus (9.9) anchored at the caret and opening above the composer. Mention rows: `size-avatar-20`, the name in `label`, the username in `small` `text-muted`. Command rows: an icon, the command in `label`, its description in `small` `text-muted`. Group headings in `caption`, `text-muted`. Motion: row 10. Icons: per command; `at`, `smile`.
+The `/` menu, the mention picker and emoji autocomplete are menus (9.9) anchored at the caret and opening above the composer. Mention rows: `size-avatar-20`, the name in `label`, the username in `small` `text-muted`. Emoji rows (after `:` and two characters, §8.8.4): the emoji at `size-emoji-menu` (still), its shortcode in `label`, its name in `small` `text-muted`. Command rows: an icon, the command in `label`, its description in `small` `text-muted`. Group headings in `caption`, `text-muted`. Motion: row 10. Icons: per command; `at`, `smile`.
 
 #### Selection toolbar
 
@@ -1693,7 +1904,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Time | `caption`, `text-muted`, tabular, `space-2` after the name on the same baseline; its tooltip gives the full date |
 | Marks after the time | Your message, once the server has it: `check` at `size-icon-sm` in `text-muted`. Pinned: `pin-filled`; saved by you: `bookmark-filled` (both `size-icon-sm`, `text-muted`). Edited: "(edited)" in `caption`, `text-muted`, whose tooltip gives the time. `space-1-5` apart |
 | Reply quote (optional) | Above the body (below) |
-| Body | `body` (`body-compact` in compact density), `text-primary`; rich text as 9.3. `space-0-5` under the name line |
+| Body | `body` (`body-compact` in compact density), `text-primary`; rich text as 9.3. `space-0-5` under the name line. A body of only emoji (1 to 10, with spaces) is **jumbo**: each at `size-emoji-jumbo`, `space-1` apart, wrapping, drawn by the kit (§8.8.2) |
 | After the body | Attachments, link cards, the reactions bar, then the thread summary, each `space-1-5` under what is above it |
 | Continuation | A later message in a run: no avatar and no name line. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at 400, `text-muted`, tabular, right-aligned on the first line |
 
@@ -1716,6 +1927,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Deleted while on screen | Fades out; the gap closes at once | | 35 |
 | Deleted, in history | A tombstone in the body's place: `trash` at `size-icon-sm` and "Message deleted" in `small`, `text-muted`; no reactions and no hover toolbar | | |
 | Edited while on screen | Text and "(edited)" change at once | | 36 |
+| Only emoji (jumbo) | As its kind (rest, yours, arrived) | The emoji at `size-emoji-jumbo`; those Noto animates play once when the message arrives live or you send it, and loop while hovered (§8.8.3) | 61 |
 | System message (joins, pins, renames, channel events) | As a continuation's plate, with no name line | The event's icon at `size-icon-md` in `text-muted`, right-aligned in the avatar column (`user-plus`, `pin`, `pencil`, otherwise `info-circle`); the sentence in `small`, `text-secondary`, people's names in `text-primary`; the time in `caption`, `text-muted` | |
 
 Elevation: none (no shadow on anything repeated in a list, §4.1). Density: as above. Motion: rows 22, 25–30, 35–36, 39–41; §8.6 `check`, `pin` and `bookmark`. Icons: `robot`, `check`, `pin-filled`, `bookmark-filled`, `clock`, `alert-circle`, `cloud-off`, `trash`, `user-plus`, `pin`, `pencil`, `info-circle`.
@@ -1763,14 +1975,14 @@ Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
 |---|---|
 | Bar | Chips in a wrapping row, `space-1-5` apart, `space-1-5` under the body |
 | Chip | `size-reaction` tall, `radius-full`, padding `space-2` at the sides, a 1-px edge |
-| Emoji | The emoji section's size (D6), in a fixed box, so the pop (row 52) moves nothing around it |
-| Count | `caption`, tabular, `space-1` after the emoji |
+| Emoji | `size-emoji-reaction`, in a fixed box of that size, so the pop (row 52) moves nothing around it. Noto's art drawn by the kit; animated per §8.8.3 |
+| Count | `caption`, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
 | Others' reaction | Fill `bg-raised`, edge `border-subtle`, count `text-secondary` |
 | Yours | Fill `accent-subtle`, edge `accent-border`, count `accent-text` |
 | Add chip | The same chip holding `add-reaction` at `size-icon-md` in `text-muted`, last in the bar when the message has reactions (otherwise the hover toolbar has it) |
 | Burst | Eight `accent-solid` dots on a ring, drawn above the chip (row 54) |
 
-Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip names who reacted ("Aiko, Mateo and you reacted with :tada:"). Pressed: the `bg-pressed` layer. A chip is a toggle button, pressed when the reaction is yours. Elevation: none. Density: `size-reaction` is **D**. Motion: rows 51–56. Icons: `add-reaction`.
+Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip names who reacted ("Aiko, Mateo and you reacted with :party-popper:", §8.8.5). Pressed: the `bg-pressed` layer. A chip is a toggle button, pressed when the reaction is yours. A message takes at most 20 different emoji; at 20 the add chip and the hover toolbar's `add-reaction` are disabled, with a tooltip saying why (§8.8.5). Elevation: none. Density: `size-reaction` and `size-emoji-reaction` are **D**. Motion: rows 51–56, 61. Icons: `add-reaction`.
 
 #### Attachments
 
@@ -2101,16 +2313,16 @@ A dialog at `size-dialog-lg`, up to 85 % of the window tall:
 
 Elevation: level 4. Motion: rows 6–7, 22; §8.6 `search`. Icons: `search`, `filter`, `user`, `hash`, `paperclip`, `calendar`, `at`.
 
-#### Emoji picker (frame only; the emoji section, D6, owns the rest)
+#### Emoji picker
 
-A popover (row 9) holding, top to bottom:
-- **a search field** (no sway: it filters a local list);
-- **category tabs:** icon tabs at `size-tool` (`clock`, `smile`, `user`, `paw`, `food`, `ball`, `car`, `bulb`, `heart`, `flag`) with the selected bar of 9.2's tabs (row 44);
-- **the grid:** cell and emoji sizes, the order and the hover look (`bg-hover`, `radius-sm`) come from D6;
-- **a preview footer:** a 1-px `border-subtle` rule above, the emoji at D6's size, its name in `small` and its shortcode in `caption` `text-muted`;
-- **the skin-tone button**, which opens a small popover (row 60).
+A popover (row 9), `size-emoji-picker-width` wide and `size-emoji-picker-height` tall (in short windows, the window's height less 16), padding `space-3`, holding, top to bottom:
+- **a search field** (no sway: it filters a local list), focused when the picker opens;
+- **category tabs:** icon tabs at `size-tool`, `space-0-5` apart (`clock`, `smile`, `user`, `paw`, `food`, `car`, `ball`, `bulb`, `heart`, `flag`, §8.8.4) with the selected bar of 9.2's tabs (row 44); each tab's tooltip and accessible name is its category;
+- **the grid:** 9 columns of `size-emoji-cell` cells, each emoji at `size-emoji-picker` (stills), under a heading per category (`caption`, `text-muted`, `space-2` above and `space-1` below). Hover and the keyboard's cell: `bg-hover`, `radius-sm`, at once (row 58); the keyboard's cell also shows `ring-focus`. It fills the height left and scrolls;
+- **a preview footer:** a 1-px `border-subtle` rule above, padding `space-2`; the hovered or keyboard emoji at `size-emoji-preview` (animated while it is there, §8.8.3), its name in `small` and its shortcode in `caption` `text-muted`; with nothing hovered, the first emoji of the grid;
+- **the skin-tone button** at the footer's end: a `size-tool` button holding ✋ in your tone at `size-emoji-menu`, which opens a small popover of six `size-emoji-cell` choices (row 60).
 
-Its width and height belong to D6. Picking an emoji closes the picker at once; the reaction is the feedback (row 57). Elevation: level 3. Motion: rows 9, 44, 57–60. Icons: the tab glyphs above, `search`.
+Behaviour, search, frequently used, skin tones, the keyboard and accessible names are in §8.8.4. Picking an emoji closes the picker at once; the reaction is the feedback (row 57). Elevation: level 3. Motion: rows 9, 44, 57–61. Icons: the tab glyphs above, `search`.
 
 ### 9.10 Text, headings and pages (K11)
 
@@ -2179,7 +2391,7 @@ Every item of `docs/design/screen-inventory.md`, and what draws it:
 | Custom status editor; presence picker | Dialog, emoji button, text field, select; menu (9.9) |
 | Quick switcher | Quick switcher (9.9), key caps |
 | Search overlay with filters and results in context | Search overlay (9.9) |
-| Emoji picker | Emoji picker frame (9.9) and D6 |
+| Emoji picker | Emoji picker (9.9, §8.8.4) |
 | Invite modal; create channel or category; confirmations | Dialogs, copy field, choice cards, coming soon, switch; alert dialog |
 | Inbox: mentions, replies, reactions | Pane header, filter chips (`at`, `reply`, `add-reaction`), tall rows, plain count, empty state |
 | OS notification | Drawn by the OS; the in-app preview is a toast |

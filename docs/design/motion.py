@@ -1,5 +1,6 @@
 """Motion: docs/04 §7 as data (durations, delays, easings, springs, movement,
-loops, reduce motion and the frame budget) and §8.6's icon motion values.
+loops, reduce motion and the frame budget), §8.6's icon motion values and
+§8.8's animated-emoji values.
 Times are ms, distances px, angles degrees.
 """
 import math
@@ -47,6 +48,11 @@ ICON = [
     ("icon-sway", 10, "deg", "Search: the sway while searching, either way (±)"),
     ("delay-copied", 1500, "ms", "Copy: how long the check stays"),
     ("icon-quiet", 10000, "ms", "Inbox: at most one dip per this period"),
+]
+# Animated emoji (docs/04 §8.8.3): (name, value, unit, use). Theme tokens beside the ones above.
+EMOJI = [
+    ("emoji-fps", 30, "fps", "The emoji clock: frames a second for every playing animated emoji (Noto's Lottie is 60 fps, drawn at 30)"),
+    ("emoji-max-playing", 8, "count", "Animated emoji playing at once in a window (the Leaf limit, §7.4); the ninth shows its still"),
 ]
 # (name, control points or None for linear, SVG Easing, use)
 EASINGS = [
@@ -141,6 +147,7 @@ def build():
                      "damping_ratio": round(damping_ratio(k, c, m), 3), "overshoot": o, "usage": u}
                     for n, k, c, m, o, u in SPRINGS],
         "icon": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in ICON],
+        "emoji": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in EMOJI],
         "spring_epsilon": EPSILON,
         "movement": [{"what": w, "how": h, **far} for w, far, h in MOVEMENT],
         "loops": LOOPS,

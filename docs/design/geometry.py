@@ -70,6 +70,15 @@ SIZE = [
     # media in messages (§4)
     ("size-attachment-max", 360, None,
      "The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall"),
+    # emoji (§8.8.2): drawn by the kit (Noto), never font glyphs; inline emoji take the text role's size
+    ("size-emoji-reaction", 18, 16, "Emoji in a reaction chip, in a fixed box of this size"),
+    ("size-emoji-jumbo", 48, 40, "Emoji in a message that is only emoji (jumbo)"),
+    ("size-emoji-menu", 20, None, "Emoji in menu rows (emoji autocomplete, status suggestions) and on the skin-tone button"),
+    ("size-emoji-picker", 24, None, "Emoji in the picker's grid and the skin-tone choices"),
+    ("size-emoji-cell", 36, None, "A cell of the picker's grid (and of the skin-tone choices)"),
+    ("size-emoji-preview", 32, None, "The emoji in the picker's preview footer"),
+    ("size-emoji-picker-width", 348, None, "The emoji picker's width: 9 cells and 12 each side (the right side holds the scrollbar track)"),
+    ("size-emoji-picker-height", 420, None, "The emoji picker's height; in short windows, the window's height less 16"),
     # avatars (§4) and the rail tile (§5)
     *[(f"size-avatar-{n}", n, None, "Avatar, round") for n in (16, 20, 24, 28, 32, 38, 44, 64, 96)],
     ("size-avatar-message", 38, 28, "Avatar in the message column"),

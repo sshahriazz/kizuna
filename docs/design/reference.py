@@ -137,7 +137,8 @@ def scale_section(data):
     bars = "".join(f'<figure><i class="bar" style="width:{max(t["value"], 1)}px;height:{max(t["value"], 1)}px"></i>'
                    f'{esc(t["name"][6:])}<br>{t["value"]}</figure>' for t in space)
     sizes = [t for t in data["size"]["tokens"] if isinstance(t["value"], (int, float))
-             and not t["name"].startswith(("size-avatar", "size-dialog", "size-sheet", "size-label", "size-field"))]
+             and not t["name"].startswith(("size-avatar", "size-dialog", "size-sheet", "size-label", "size-field",
+                                                "size-emoji-picker-"))]
     boxes = "".join(f'<figure><i class="box" style="display:block;width:{t["value"]}px;height:{t["value"]}px;'
                     f'border-radius:var(--radius-xs)"></i>{esc(t["name"][5:])}<br>{t["value"]}{" D" if t.get("density") else ""}'
                     f'</figure>' for t in sizes)
