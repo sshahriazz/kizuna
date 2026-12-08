@@ -340,6 +340,71 @@ async fn events_wait_for_older_transactions_still_open() {
     db.finish().await;
 }
 
+/// A transaction open in another database of the same Postgres server
+/// (dev's is shared) holds nothing back, even the oldest; one open in
+/// ours does, until it commits, even if it writes its event only after a
+/// younger transaction committed its own: then both come, in order, and
+/// nothing is skipped.
+#[tokio::test]
+async fn only_this_databases_open_transactions_hold_events_back() {
+    let Some(db) = Db::new().await else { return };
+    let outbox = Outbox::new(db.pool.clone());
+    let event = |e: Uuid| NewEvent {
+        id: e,
+        aggregate: e,
+        aggregate_seq: None,
+        subject: "evt.directory.test",
+        payload: b"x",
+    };
+    let txid_sql = "SELECT pg_current_xact_id()::text::int8";
+    // The oldest: in another database, open throughout.
+    let mut elsewhere = sqlx::postgres::PgConnection::connect_with(&db.admin)
+        .await
+        .unwrap();
+    elsewhere.execute("BEGIN").await.unwrap();
+    let other: i64 = sqlx::query_scalar(txid_sql)
+        .fetch_one(&mut elsewhere)
+        .await
+        .unwrap();
+    // Then ours, which has its id but writes later.
+    let mut older = db.pool.begin().await.unwrap();
+    let ours: i64 = sqlx::query_scalar(txid_sql)
+        .fetch_one(&mut *older)
+        .await
+        .unwrap();
+    assert!(other < ours);
+    let (late, early) = (Uuid::now_v7(), Uuid::now_v7());
+    let mut tx = db.pool.begin().await.unwrap();
+    Outbox::record_in(&mut tx, &[event(early)]).await.unwrap();
+    tx.commit().await.unwrap();
+    let start = outbox.cursor("test").await.unwrap();
+    assert!(
+        outbox.after(start, 10).await.unwrap().is_empty(),
+        "held back: the older one may still write"
+    );
+    Outbox::record_in(&mut older, &[event(late)]).await.unwrap();
+    older.commit().await.unwrap();
+    // The other database's transaction is still open: neither waits.
+    let mut got = Vec::new();
+    for _ in 0..200 {
+        got = outbox
+            .after(start, 10)
+            .await
+            .unwrap()
+            .iter()
+            .map(|e| e.id)
+            .collect();
+        if !got.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(got, [late, early], "both, in commit-visibility order");
+    elsewhere.execute("ROLLBACK").await.unwrap();
+    drop(elsewhere);
+    db.finish().await;
+}
+
 /// A consumer that fails on events whose type says "poison".
 struct Picky {
     handled: AtomicUsize,

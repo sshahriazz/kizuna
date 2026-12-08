@@ -5,9 +5,12 @@
 //! - **Written** with [`Outbox::record_in`], in the caller's transaction:
 //!   the event and its change commit together or not at all.
 //! - **Read by commit visibility** ([`Outbox::after`]): a reader takes only
-//!   rows whose transaction is below the oldest one still running, so every
-//!   such transaction has finished and no row can appear behind a cursor
-//!   later. A long transaction delays delivery; nothing is skipped.
+//!   rows whose transaction is below the oldest one still running *that
+//!   could write this outbox*, so no row can appear behind a cursor later.
+//!   A long transaction in this database delays delivery; nothing is
+//!   skipped. One in another database of the same Postgres server holds
+//!   nothing back (follow-up of 2.5): see [`Outbox::after`] for why that
+//!   is safe.
 //! - **One reader at a time** per consumer: [`Outbox::take_turn`] holds a
 //!   transaction-level advisory lock for the run (released however it
 //!   ends), as the authz relay does.
@@ -152,18 +155,56 @@ impl Outbox {
         }))
     }
 
-    /// Up to `limit` events after `cursor` whose transactions have all
-    /// finished, in (txid, id) order.
+    /// Up to `limit` events after `cursor` that no transaction still
+    /// running can be followed by, in (txid, id) order.
+    ///
+    /// **The horizon.** Rows are read below the lowest transaction id in
+    /// the statement's own snapshot that is still running and *not known
+    /// to be another database's* (or below the snapshot's `xmax` when there
+    /// is none). Known means positively: a `pg_stat_activity` row with that
+    /// exact `backend_xid` and a `datid` other than ours, or a
+    /// `pg_prepared_xacts` row with that `transaction` and another
+    /// database. Anything else (a backend still starting, a prepared
+    /// transaction or a backend we can't see) counts as ours.
+    ///
+    /// Why nothing is skipped: every id below `xmax` that isn't in the
+    /// snapshot's running list has finished, so its rows are already
+    /// visible or never will be. A running id below the horizon is, by the
+    /// rule above, another database's, and a transaction can only write
+    /// the database its backend is connected to (a backend never changes
+    /// database, and an id belongs to one backend). Matching by exact id
+    /// can't be stale: an id that ended is found nowhere and counts as
+    /// ours. So every row below the horizon is final when read. Ids at or
+    /// above `xmax` aren't read at all.
     ///
     /// # Errors
     /// The database failed.
     pub async fn after(&self, cursor: Cursor, limit: i64) -> Result<Vec<Stored>, Error> {
         let rows = sqlx::query!(
-            r#"SELECT id, txid::text::int8 AS "txid!", aggregate_id, aggregate_seq, subject,
+            r#"WITH snap AS (SELECT pg_current_snapshot() AS s),
+               elsewhere AS (
+                 SELECT a.backend_xid AS xid FROM pg_stat_activity a
+                 WHERE a.backend_xid IS NOT NULL AND a.datid IS NOT NULL
+                   AND a.datid <> (SELECT oid FROM pg_database
+                                   WHERE datname = current_database())
+                 UNION ALL
+                 SELECT p.transaction FROM pg_prepared_xacts p
+                 WHERE p.database <> current_database()
+               ),
+               horizon AS (
+                 SELECT least(
+                   pg_snapshot_xmax(snap.s),
+                   (SELECT x FROM pg_snapshot_xip(snap.s) x
+                    WHERE NOT EXISTS (SELECT 1 FROM elsewhere e WHERE e.xid = x::xid)
+                    ORDER BY x LIMIT 1)
+                 ) AS h
+                 FROM snap
+               )
+               SELECT id, txid::text::int8 AS "txid!", aggregate_id, aggregate_seq, subject,
                       payload, (extract(epoch FROM created_at) * 1000)::int8 AS "created_ms!"
                FROM infra.outbox
                WHERE (txid, id) > ($1::int8::text::xid8, $2)
-                 AND txid < pg_snapshot_xmin(pg_current_snapshot())
+                 AND txid < (SELECT h FROM horizon)
                ORDER BY txid, id
                LIMIT $3"#,
             cursor.txid,

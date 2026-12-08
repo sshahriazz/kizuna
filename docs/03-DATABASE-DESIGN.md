@@ -1504,15 +1504,31 @@ CREATE TABLE jobs.cron (                        -- recurring jobs: when each is 
 **Reading the outbox** (each consumer through the `EventBus` port, with its own cursor; ADR 032):
 
 ```sql
+WITH snap AS (SELECT pg_current_snapshot() AS s),
+elsewhere AS (            -- running transactions known to be another database's
+  SELECT backend_xid AS xid FROM pg_stat_activity
+   WHERE backend_xid IS NOT NULL AND datid IS NOT NULL
+     AND datid <> (SELECT oid FROM pg_database WHERE datname = current_database())
+  UNION ALL
+  SELECT transaction FROM pg_prepared_xacts WHERE database <> current_database()
+),
+horizon AS (              -- the oldest running transaction that could be ours
+  SELECT least(pg_snapshot_xmax(s),
+               (SELECT x FROM pg_snapshot_xip(s) x
+                 WHERE NOT EXISTS (SELECT 1 FROM elsewhere e WHERE e.xid = x::xid)
+                 ORDER BY x LIMIT 1)) AS h
+    FROM snap
+)
 SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
   FROM infra.outbox
  WHERE (txid, id) > ($cursor_txid, $cursor_event_id)
-   AND txid < pg_snapshot_xmin(pg_current_snapshot())   -- only transactions that are all finished
+   AND txid < (SELECT h FROM horizon)
  ORDER BY txid, id
  LIMIT 500;
 ```
 
-- **Order: relayed by commit visibility, not by id.** A UUIDv7 `id` is fixed at insert, but transactions commit in a different order, so a cursor on `id` (or on a plain sequence) could step past a row whose transaction commits later and miss it for good. Instead a consumer reads only rows whose transaction id is below the oldest transaction still running: every such transaction has finished, so no row can appear behind the cursor afterwards. A long transaction delays delivery but never loses an event; `idle_in_transaction_session_timeout` and `statement_timeout` bound the delay.
+- **Order: relayed by commit visibility, not by id.** A UUIDv7 `id` is fixed at insert, but transactions commit in a different order, so a cursor on `id` (or on a plain sequence) could step past a row whose transaction commits later and miss it for good. Instead a consumer reads only rows whose transaction id is below the oldest transaction still running that could write this outbox, so no row can appear behind the cursor afterwards. A long transaction in this database delays delivery but never loses an event; `idle_in_transaction_session_timeout` and `statement_timeout` bound the delay.
+- **Other databases on the same server hold nothing back** (follow-up of 2.5, 2026-12-08; dev's Postgres is shared). The snapshot's xmin is cluster-wide, so the horizon is computed from the snapshot's running list instead: a running id is passed over only when it is *positively* another database's (a `pg_stat_activity` row with that exact `backend_xid` and another `datid`, or a `pg_prepared_xacts` row with that `transaction` and another database). Anything not found counts as ours: a backend still starting, one ended meanwhile (an ended id belongs to no backend), a prepared transaction or a backend the role can't see. Why nothing is skipped: below `xmax`, an id not in the running list has finished (its rows are visible now or never); a running id below the horizon is another database's, and a transaction writes only the database its backend is connected to (a backend never changes database; an id belongs to one backend). `datid` and `backend_xid` are shown to every role (Postgres 18 sets them before its permission check), so no extra grant is needed; if they weren't, this would only fall back to waiting.
 - **Order within an aggregate** comes from the aggregate's own sequence, not from the outbox: messaging events carry the channel `seq` in `aggregate_seq`, and consumers that care (the search indexer uses it as the document version) apply by it. The `txid` order is not commit order between two transactions, so nothing depends on it beyond "nothing is skipped". Permission changes use their own per-workspace sequence (§5.3).
 - **Consumers** commit their cursor in the same transaction as their own Postgres writes (exactly-once for projections), or after an idempotent external write (OpenSearch document version, webhook id).
 - **Wake-up:** on one node the writer wakes the consumers in process after `COMMIT`; there is no `NOTIFY` on the hot path. Each consumer also polls once per second (one indexed query per second when idle), which also covers writes from other nodes once clustered.
@@ -1542,7 +1558,7 @@ SELECT id, txid, aggregate_id, aggregate_seq, subject, payload, created_at
 | 14 | Audit viewer | `audit.events WHERE workspace_id=$1 AND occurred_at BETWEEN …` | `audit_by_ws` | < 50 ms |
 | 15 | Channel files (11.4, built) | `attachments WHERE channel_id=$1 AND state='ready' AND message_id IS NOT NULL AND preview_of IS NULL [AND id < $cursor] [AND type kind] ORDER BY id DESC LIMIT 51`, the preview joined | `attachments_by_channel` | < 10 ms |
 | 16 | Keys for a history page | `crypto.data_keys WHERE id = ANY($1)` | PK | < 2 ms |
-| 17 | Outbox read (per consumer) | `infra.outbox WHERE (txid, id) > $cursor AND txid < snapshot xmin ORDER BY txid, id LIMIT 500` | `outbox_by_txid` | < 5 ms |
+| 17 | Outbox read (per consumer) | `infra.outbox WHERE (txid, id) > $cursor AND txid < horizon ORDER BY txid, id LIMIT 500` (the horizon: the oldest running transaction not known to be another database's, read from `pg_stat_activity` and `pg_prepared_xacts`) | `outbox_by_txid` | < 5 ms |
 | 18 | Relationships of one workspace (nightly reconcile, `rebuild_spicedb`) | `members`, `member_roles`, `workspace_grants`, `channel_access`, `bans`, `timeouts`, `channel_mutes` by workspace | indexes by workspace | batch job |
 
 At the design point every query goes to the single Postgres instance. *(Growth: reads that tolerate staleness (5, 6, 8, 10, 12, 15) move to read replicas when replica replay LSN ≥ the session's last-write LSN, which preserves read-your-writes.)*

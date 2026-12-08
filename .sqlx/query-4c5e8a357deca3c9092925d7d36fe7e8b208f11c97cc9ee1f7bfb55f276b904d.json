@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, txid::text::int8 AS \"txid!\", aggregate_id, aggregate_seq, subject,\n                      payload, (extract(epoch FROM created_at) * 1000)::int8 AS \"created_ms!\"\n               FROM infra.outbox\n               WHERE (txid, id) > ($1::int8::text::xid8, $2)\n                 AND txid < pg_snapshot_xmin(pg_current_snapshot())\n               ORDER BY txid, id\n               LIMIT $3",
+  "query": "WITH snap AS (SELECT pg_current_snapshot() AS s),\n               elsewhere AS (\n                 SELECT a.backend_xid AS xid FROM pg_stat_activity a\n                 WHERE a.backend_xid IS NOT NULL AND a.datid IS NOT NULL\n                   AND a.datid <> (SELECT oid FROM pg_database\n                                   WHERE datname = current_database())\n                 UNION ALL\n                 SELECT p.transaction FROM pg_prepared_xacts p\n                 WHERE p.database <> current_database()\n               ),\n               horizon AS (\n                 SELECT least(\n                   pg_snapshot_xmax(snap.s),\n                   (SELECT x FROM pg_snapshot_xip(snap.s) x\n                    WHERE NOT EXISTS (SELECT 1 FROM elsewhere e WHERE e.xid = x::xid)\n                    ORDER BY x LIMIT 1)\n                 ) AS h\n                 FROM snap\n               )\n               SELECT id, txid::text::int8 AS \"txid!\", aggregate_id, aggregate_seq, subject,\n                      payload, (extract(epoch FROM created_at) * 1000)::int8 AS \"created_ms!\"\n               FROM infra.outbox\n               WHERE (txid, id) > ($1::int8::text::xid8, $2)\n                 AND txid < (SELECT h FROM horizon)\n               ORDER BY txid, id\n               LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -88,5 +88,5 @@
       null
     ]
   },
-  "hash": "f0cf3876ba52f50c4cabc398b8126e23f7dfc04d3e82c50f58a9dbde08982976"
+  "hash": "4c5e8a357deca3c9092925d7d36fe7e8b208f11c97cc9ee1f7bfb55f276b904d"
 }
