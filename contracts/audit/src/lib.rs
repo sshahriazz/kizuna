@@ -167,10 +167,22 @@ pub const MEMBER_JOINED: &str = "member.joined";
 /// (4.8; target: the workspace).
 pub const DISCOVER_HIDDEN: &str = "workspace.discover_hidden";
 
+/// A channel was made (target: the channel).
+pub const CHANNEL_CREATED: &str = "channel.created";
+/// An invite was made (target: the invite; its code stays out of the log).
+pub const INVITE_CREATED: &str = "invite.created";
+/// An invite was revoked (target: the invite).
+pub const INVITE_REVOKED: &str = "invite.revoked";
+/// A moderator deleted someone else's message (target: its author).
+pub const MESSAGE_DELETED: &str = "message.deleted";
+/// A moderator approved or rejected a held message (10.4; target: its
+/// author; `decision`: approved or rejected).
+pub const HELD_MESSAGE_REVIEWED: &str = "held_message.reviewed";
+
 /// Every action a workspace's log records (10.5), with the fields its
 /// changes may name, in the order they're shown. With [`ACTIONS`] and
 /// [`OPS_ACTIONS`] the list is closed.
-pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 25] = [
+pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 30] = [
     (ROLE_CREATED, &["name", "colour", "hoist", "mentionable"]),
     (ROLE_UPDATED, &["name", "colour", "hoist", "mentionable"]),
     (ROLE_DELETED, &["name"]),
@@ -214,6 +226,11 @@ pub const WORKSPACE_ACTIONS: [(&str, &[&str]); 25] = [
     (RULES_SCREENING_UPDATED, &["enabled", "rules_channel"]),
     (MEMBER_JOINED, &["via"]),
     (DISCOVER_HIDDEN, &["hidden"]),
+    (CHANNEL_CREATED, &["name", "kind", "private"]),
+    (INVITE_CREATED, &["max_uses", "expires_at"]),
+    (INVITE_REVOKED, &[]),
+    (MESSAGE_DELETED, &["channel"]),
+    (HELD_MESSAGE_REVIEWED, &["channel", "decision"]),
 ];
 
 /// Whether `action` is one a workspace's log records.

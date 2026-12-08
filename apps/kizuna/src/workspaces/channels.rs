@@ -23,12 +23,14 @@
 //! joined channels, a community's all) is [`super::joining`]'s.
 
 use futures_util::future::join_all;
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::{Capability, ChannelPermission};
 use kizuna_contract_conversation::{self as conv, CREATABLE_KINDS, ChannelKind, TOPIC_MAX};
 use kizuna_module_access::{Change, Resource, Store, outbox};
 use kizuna_module_conversation::{self as conversation, Conversation, NewChannel};
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::invites::workspace_id;
 use super::once::{self, Key};
 use super::{Error, MALFORMED, Workspaces, channel_list, unavailable};
@@ -93,6 +95,15 @@ pub(super) fn to_contract_channel(
         joined: false,
         hidden: false,
         slowmode_seconds: u32::try_from(c.slowmode_seconds).unwrap_or(0),
+    }
+}
+
+/// A channel kind as the log keeps it.
+fn kind_name(kind: ChannelKind) -> &'static str {
+    match kind {
+        ChannelKind::Unspecified | ChannelKind::Text => "text",
+        ChannelKind::Announcement => "announcement",
+        ChannelKind::Forum => "forum",
     }
 }
 
@@ -360,6 +371,13 @@ impl Workspaces {
                 .await
                 .map_err(unavailable)?;
         }
+        Logged::new(ws, principal, audit::CHANNEL_CREATED)
+            .on(audit_log::CHANNEL, channel.id, name.clone())
+            .set("name", "", name.clone())
+            .set("kind", "", kind_name(kind))
+            .set("private", "", audit_log::flag(private.is_some()))
+            .write(&mut tx)
+            .await?;
         let pending = outbox::record(&mut tx, ws, &changes)
             .await
             .map_err(unavailable)?;

@@ -18,6 +18,7 @@
 
 use std::collections::HashMap;
 
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::Capability;
 use kizuna_contract_directory as contract;
 use kizuna_contract_directory::invites::{
@@ -27,6 +28,7 @@ use kizuna_module_access::Question;
 use kizuna_module_directory::{AcceptError, Directory, NewInvite};
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::once::{self, Done, Key};
 use super::send::Posted;
 use super::{Error, MALFORMED, Workspaces, unavailable};
@@ -73,6 +75,14 @@ fn to_contract_invite(
         created_at_ms: i.created_at_ms,
         revoked_at_ms: i.revoked_at_ms.unwrap_or(0),
     }
+}
+
+/// An invite as the log names it: its code's last four characters (the
+/// whole code would let whoever reads the log join).
+fn code_tail(code: &str) -> String {
+    let skip = code.chars().count().saturating_sub(4);
+    let tail: String = code.chars().skip(skip).collect();
+    format!("\u{2026}{tail}")
 }
 
 impl Workspaces {
@@ -184,6 +194,16 @@ impl Workspaces {
             .await
             .map_err(unavailable)?;
             if let Some(made) = made {
+                Logged::new(workspace, principal, audit::INVITE_CREATED)
+                    .named(code_tail(&made.code))
+                    .set(
+                        "max_uses",
+                        "",
+                        made.max_uses.map(|m| m.to_string()).unwrap_or_default(),
+                    )
+                    .set("expires_at", "", audit_log::ms(made.expires_at_ms))
+                    .write(&mut tx)
+                    .await?;
                 let made = to_contract_invite(made, &names);
                 once::recorded(&mut tx, principal, key, COMMAND, &made).await?;
                 tx.commit().await.map_err(unavailable)?;
@@ -268,6 +288,10 @@ impl Workspaces {
         // The creator's name (part of the stored reply): a second
         // connection, briefly, as an accept's refusal reads the inviter's.
         let names = self.names(&[revoked.created_by]).await?;
+        Logged::new(workspace, principal, audit::INVITE_REVOKED)
+            .named(code_tail(&revoked.code))
+            .write(&mut tx)
+            .await?;
         let revoked = to_contract_invite(revoked, &names);
         once::recorded(&mut tx, principal, key, COMMAND, &revoked).await?;
         tx.commit().await.map_err(unavailable)?;

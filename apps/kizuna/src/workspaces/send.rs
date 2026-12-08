@@ -265,6 +265,9 @@ impl Workspaces {
         {
             return Err(Error::Invalid(contract::held::REVIEWED_ALREADY.into()));
         }
+        if let Some(a) = &approval {
+            a.entry.write(&mut tx).await?;
+        }
         // Its files first: none that isn't ready sends anything.
         super::files::attach(&mut tx, &attachments, principal, channel, id).await?;
         // The post its first message makes, with its parent fact.

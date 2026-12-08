@@ -28,6 +28,7 @@
 //! [`Messaging::edit`]: kizuna_module_messaging::Messaging::edit
 //! [`Messaging::delete`]: kizuna_module_messaging::Messaging::delete
 
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_messaging::{self as contract, Message as _, edits as e};
 use kizuna_contract_readstate as readstate;
@@ -39,6 +40,7 @@ use kizuna_module_readstate::{NotificationKind, ReadStates};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::messages::{CANT_READ_NOW, NOT_SET_UP, bytes};
 use super::send::key_error;
 use super::{Error, MALFORMED, Workspaces, search_events, unavailable};
@@ -267,11 +269,28 @@ impl Workspaces {
         if stored.deleted {
             return Ok((contract::Deleted::default(), None));
         }
+        // A moderator deleting someone else's: logged (10.5) with the
+        // change, its labels read first.
+        let entry = match (&place, own) {
+            (Place::Workspace(ws), false) => Some(
+                Logged::new(*ws, principal, audit::MESSAGE_DELETED)
+                    .on(
+                        audit_log::PERSON,
+                        stored.author_id,
+                        self.person_label(stored.author_id).await,
+                    )
+                    .set("channel", "", self.channel_label(channel).await),
+            ),
+            _ => None,
+        };
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
         let Some((changed, files)) = Self::delete_in(&mut tx, &place, (channel, id)).await? else {
             // Deleted meanwhile by someone else.
             return Ok((contract::Deleted::default(), None));
         };
+        if let Some(entry) = &entry {
+            entry.write(&mut tx).await?;
+        }
         tx.commit().await.map_err(unavailable)?;
         self.drop_files(&files).await;
         let seq = changed.seq;

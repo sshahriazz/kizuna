@@ -185,9 +185,11 @@ async fn admin_actions_are_logged_and_read_by_those_who_may() {
             contract::MEMBER_JOINED,
             contract::MEMBER_JOINED,
             contract::MEMBER_JOINED,
+            // The invite they joined with (follow-up 2026-12-08).
+            contract::INVITE_CREATED,
         ]
     );
-    assert_eq!(page.total, 11);
+    assert_eq!(page.total, 12);
     assert!(!page.more);
     assert!(page.events.iter().all(|e| e.chain_verified));
     let by = |e: &contract::AuditEvent| Uuid::from_slice(&e.actor_id).unwrap();
@@ -290,7 +292,7 @@ async fn admin_actions_are_logged_and_read_by_those_who_may() {
     next.limit = 3;
     loop {
         let p = w.fetch_audit_events(bo, &next).await.unwrap();
-        assert_eq!(p.total, 11);
+        assert_eq!(p.total, 12);
         let last = p.events.last().unwrap().clone();
         seen.extend(p.events.into_iter().map(|e| e.id));
         if !p.more {

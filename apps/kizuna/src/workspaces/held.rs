@@ -12,13 +12,17 @@
 //!   asked again; slow mode and automod aren't), in the transaction that
 //!   marks it approved, so it is posted once however many approve at once.
 //! - **Reject:** its words are dropped; the decision is kept.
+//! - **Logged** (10.5): either decision writes `held_message.reviewed` in
+//!   the transaction that marks it.
 
+use kizuna_contract_audit as audit;
 use kizuna_contract_authz::{Capability, ChannelPermission};
 use kizuna_contract_messaging::{self as contract, Message as _, held as h};
 use kizuna_module_access::{HeldRow, Store};
 use kizuna_module_crypto::{DataKey, Owner};
 use uuid::Uuid;
 
+use super::audit_log::{self, Logged};
 use super::invites::workspace_id;
 use super::messages::{CANT_READ_NOW, NOT_SET_UP, bytes, created_ms};
 use super::send::{Posted, Sent, Via, key_error};
@@ -45,11 +49,13 @@ pub struct Reviewed {
     pub posted: Option<Box<Posted>>,
 }
 
-/// Who approves, for the send that posts it.
+/// Who approves, for the send that posts it, and the log's entry for it
+/// (10.5), written in the send's transaction.
 pub(super) struct Approval<'a> {
     pub held: Uuid,
     pub by: Uuid,
     pub reason: Option<&'a str>,
+    pub entry: Logged,
 }
 
 fn status(s: &str) -> h::HeldStatus {
@@ -275,6 +281,23 @@ impl Workspaces {
         if row.status != "pending" {
             return Err(Error::Invalid(h::REVIEWED_ALREADY.into()));
         }
+        let entry = Logged::new(row.workspace, principal, audit::HELD_MESSAGE_REVIEWED)
+            .on(
+                audit_log::PERSON,
+                row.author,
+                self.person_label(row.author).await,
+            )
+            .set("channel", "", self.channel_label(row.channel).await)
+            .set(
+                "decision",
+                "",
+                if asked.approve {
+                    "approved"
+                } else {
+                    "rejected"
+                },
+            )
+            .because(reason.unwrap_or_default());
         let posted = if asked.approve {
             let opened = self.opened_held(std::slice::from_ref(&row)).await?;
             let body = opened
@@ -297,6 +320,7 @@ impl Workspaces {
                 held: id,
                 by: principal,
                 reason,
+                entry,
             };
             match self
                 .send_via(row.author, &send, Via::Command(None), Some(approval))
@@ -313,6 +337,7 @@ impl Workspaces {
             {
                 return Err(Error::Invalid(h::REVIEWED_ALREADY.into()));
             }
+            entry.write(&mut tx).await?;
             tx.commit().await.map_err(unavailable)?;
             None
         };

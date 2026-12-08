@@ -77,6 +77,13 @@ impl Logged {
         self
     }
 
+    /// Called `label`, with no target to link (an invite: its code's
+    /// last characters).
+    pub(super) fn named(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+
     /// `field` went from `before` to `after` (kept whether or not they
     /// differ: a new value, say).
     pub(super) fn set(
@@ -315,6 +322,18 @@ impl Workspaces {
         }
     }
 
+    /// `channel`'s name now, for an entry (empty when unknown: a thread,
+    /// or archived).
+    pub(super) async fn channel_label(&self, channel: Uuid) -> String {
+        match self.conversation.names(&[channel]).await {
+            Ok(mut found) => found.remove(&channel).unwrap_or_default(),
+            Err(e) => {
+                tracing::warn!(error = %e, "an audit label couldn't be read");
+                String::new()
+            }
+        }
+    }
+
     /// Writes `entry` (when there is one), then access's relationship
     /// `changes` to the outbox, and commits `tx`; the relationships go to
     /// access after.
@@ -442,3 +461,7 @@ impl Workspaces {
 #[cfg(test)]
 #[path = "audit_log_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "audit_log_more_tests.rs"]
+mod more_tests;
