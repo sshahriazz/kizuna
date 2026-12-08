@@ -127,7 +127,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | 27 | K9 |
 | 28 | C30, C24, S2 |
 | 29 | S3 |
-| 30 | C23, K20 |
+| 30 | C23, K20, C31 |
 | 31 | C9 |
 | 32 | S4, C20 |
 | 33 | C10 |
@@ -182,9 +182,10 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| 🚧 | A1 | ADR 038 portable client core; docs/02 §15 and docs/01 §6.1 brought in line with the code | S (no build) | — | docs/02 §15 and §17, docs/01 §6.1 | ADR merged | V0.6 | 1 |
-| 🚧 | A2 | ADR 039 desktop v2: live first, kit v2, the rendering model, the archive, the review rules | S (no build) | — | docs/02 §17 | ADR merged | V0.6 | 1 |
+| ✅ | A1 | ADR 038 portable client core; docs/02 §15 and docs/01 §6.1 brought in line with the code | S (no build) | — | docs/02 §15 and §17, docs/01 §6.1 | ADR merged | V0.6 | 1 |
+| ✅ | A2 | ADR 039 desktop v2: live first, kit v2, the rendering model, the archive, the review rules | S (no build) | — | docs/02 §17 | ADR merged | V0.6 | 1 |
 | ⬜ | A3 | Amend ADR 024 with R2's numbers: our kit for the design language, gpui-component for approved widgets | S (no build) | R2 | docs/02 §17 (ADR 024) | ADR amended | G0 | 4 |
+| 🚧 | A4 | Bring the rest of docs/01 and docs/02 in line with ADR 039: docs/01 §3 principle 3, §9.1 (the slice loop), §11 (risk rows); docs/02's technology table (client-core, gpui-component rows) and §15.3's release channels (added 2026-12-08, found by A1) | S (no build) | A2 | docs/01 §3, §9.1, §11; docs/02 §1–§3 tables, §15.3 | No statement contradicts ADR 038 or 039 | V0.6 | 1 |
 
 ## R. Spikes
 
@@ -223,6 +224,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ⬜ | C24 | The whole catalog for media: requests, replies, events into the stores, conformance tests | M | C19 | `wire/media*.rs`, its engine module | Every entry has a path and a test | C3.9 (11.x) | 14 |
 | ⬜ | C25 | The whole catalog for audit and compliance: requests, replies, events into the stores, conformance tests | M | C19 | `wire/audit*.rs`, its engine module | Every entry has a path and a test | C3.9 (3.5, 10.5, 14.x) | 4 |
 | ⬜ | C30 | `client/view` skeleton and the view-model conventions (plain data, `Send`, a visible window, never a whole store) | S | C3, C13 | `client/view` (new) | Portable; wasm32 green | — | 15 |
+| ⬜ | C31 | Rich message bodies (`Body.rich`) parsed off the main thread into the view model's render form (added 2026-12-08, found by A1) | S | C22, C30 | `client/engine` (messaging), `client/view` | Parse happens off the main thread; tests | — | 12 |
 
 ## K. Kit v2
 
@@ -250,6 +252,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ⬜ | K19 | Banner, callout, empty and error states, skeleton, spinner (SVG), progress, the screen-state frame | S | K11, K4 | `ui-kit/src/status/` | Gallery pages, accessibility, shots | K5 | 17 |
 | ⬜ | K20 🔍 | Emoji: the renderer (static and animated, per R1) and the picker | M | R1, D6, K7, K16 | `ui-kit/src/emoji/` | Frame time with 50 visible within budget; Gallery | K5 | 12 |
 | ⬜ | K21 | The gpui-component bridge: `init`, theme sync, wrappers; only the kit may name it | S | R2, K1, A3 | `ui-kit/src/borrowed/`, `boundaries.rs` | A probe import in `features/` fails the check | G2 | 3 |
+| ⬜ | K22 | Images: decoded and scaled down off the main thread, cached by size, freed from the atlas when they leave (GPUI decodes at full size) (added 2026-12-08, found by A1) | S | K3, K4 | `ui-kit/src/media/` | Memory test: scrolling 1,000 images keeps the atlas bounded; Gallery | — | 12 |
 
 ## T. Gates
 
@@ -269,7 +272,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ⬜ | S1 🔍 | App v2: window; launch and keychain restore, server picker, sign-in through the browser (ported); updates, logging, licences | M | C16, K12, K14, K16, K19, T6, K13, K15, K17, K18 | `apps/kizuna-desktop` (new) | Signs in against kizuna-dev; launch tests green | V2.1 | 16 |
 | ⬜ | S2 🔍 | The shell as cached regions (rail, sidebar, header, main, right panel, status bar), splitters, F6, adaptive layout; live workspaces and channels | M | S1, K9, K17, K18, K11 | `apps/kizuna-desktop/src/shell/` | Render-count: a connection update redraws only the status bar | V2.2 | 14 |
 | ⬜ | S3 | Channel view models: rows, grouping, day and new-messages dividers, labels, accessibility text | M | C30, C21, C22 | `client/view/src/channel/` | Plain-Rust tests | V3 | 14 |
-| ⬜ | S4 🔍 | The message list, live: history, grouping, dividers, the jump pill, replies, mentions, reactions, edits, tombstones, attachments, code, typing, read state | M | S2, S3, K7, K18, T3, C23, C24 | `features/messaging` (new) | Every row kind in shots; bench-list under the floor | V3.1 | 12 |
+| ⬜ | S4 🔍 | The message list, live: history, grouping, dividers, the jump pill, replies, mentions, reactions, edits, tombstones, attachments, code, typing, read state | M | S2, S3, K7, K18, T3, C23, C24, K22 | `features/messaging` (new) | Every row kind in shots; bench-list under the floor | V3.1 | 12 |
 | ⬜ | S5 🔍 | The composer: rich text, drafts, reply and edit modes, mentions, emoji, attachments with progress, optimistic send | M | S4, K14, K15, K20, C24 | `features/composer` (new) | Conformance and engine tests per command | V3.2 | 10 |
 | ⬜ | S6 | Motion for the channel: send and arrive, reaction pop, unread pill, hover toolbar, icon micro-animations, animated emoji | S | S4, S5, K10, K20 | `features/messaging`, `features/composer` | Reduce motion respected; render-count tests | V3.3 | 8 |
 | ⬜ | S8 | DMs and group DMs, live | M | S7, C21 | `features/dms` (new) | Kit only; view-model tests; shots, accessibility, render counts; checklist | V4.1 | 6 |
