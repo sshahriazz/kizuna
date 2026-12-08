@@ -29,7 +29,7 @@ This file is the checklist for that work: the order, the status and what "done" 
    - the contracts and the sans-IO `Backend` trait;
    - the stores (plain Rust, no clock reads);
    - rich text;
-   - the conformance tests and real-socket tests;
+   - the real-socket tests (`live_backend_tests.rs`). A conformance suite shared by the mock and the server does not exist yet (C32 builds it);
    - the hard kit internals: text editor, virtual list, focus and accessibility tree, shortcuts, overlay stacking, contrast checker, token generator.
 
 | Part | v2 |
@@ -188,7 +188,7 @@ Dependencies point one way: `features → session → engine → store / protoco
 3. **Tests at every level:**
    - portable logic tested without windows, with a fake clock;
    - GPUI tests for wiring only;
-   - the conformance suite (mock and live) for every command touched;
+   - the conformance suite (mock and the real server, from C32 on) for every command touched;
    - the real-socket live tests.
 4. **Not slower.** `just bench-app` and `just bench-list` are no worse than the recorded baseline. No new work per event on the main thread.
 5. **Checks pass:** nextest, clippy `-D warnings`, fmt, `just ledger`, `cargo machete`, `just deny`. New and touched files at about 500 lines or less.

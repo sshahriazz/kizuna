@@ -363,7 +363,7 @@ The layers as built today (2026-12-08). What is marked **planned** is not built 
 - **Optimistic updates.** Sending a message first adds it to the store as *sending* (*queued* while not connected). The `Reply` makes it the real message; a refusal leaves it *failed*, with why, and **Retry** (same idempotency key) and **Discard** actions.
 - **The `Backend` trait is the seam that makes UI-first work possible.** Every v1 screen was built against `MockBackend` first. (Desktop v2 builds every screen live first, and the mock is a test fixture only: ADR 039.) `MockBackend` has a developer menu that can simulate *offline, high latency, error rate and server restart* (slice 1.11); *slow consumer* comes later. The trait is sans-IO: the caller passes the time, polls for events and asks when to poll next, so backends need no runtime and the mock is deterministic under test clocks. The desktop drives it from GPUI timers (`kizuna-session`); the live backend keeps the same calls and runs only its socket on its own thread.
 - **Keeping the mock honest.** The mock encodes guesses about ordering, permission errors, resync and paging, and the real server will contradict some of them. So:
-  - **One conformance test suite runs against both `MockBackend` and `LiveBackend`**; where they disagree, the server's behaviour is the spec and the mock is fixed.
+  - **Planned** (work list C32): **one conformance test suite runs against both `MockBackend` and the real server**. Today only `LiveBackend`'s real-socket tests exist (`client/core/src/live_backend_tests.rs`). Once the suite exists, where they disagree, the server's behaviour is the spec and the mock is fixed.
   - **With a server configured, the app runs `HybridBackend`** (slice 2.3, owner's decision): the real connection, with the mock answering only the commands the server doesn't have yet (today the sample workspaces' `Post`). Without one it runs on the mock alone. `HybridBackend` is deleted in C18; from then on the app always talks to the server.
   - The mock screens for Phases 10–19 are **sketches, not specs**; each is redesigned against the contract when its slice starts. (In v2 every mock screen is archived with v1 and no screen is built against the mock: ADR 039.)
 
@@ -490,7 +490,7 @@ The composer is a **Notion-style WYSIWYG editor** (ADR 026): one mode, no markdo
 1. For a user-facing slice, the UI screen is implemented in all states (§6.3) and visible in the app, **fully operable by keyboard** (focus order tested) and **labelled for screen readers** (accessibility-tree snapshot tested). For an ops-only slice, its OpenObserve dashboard JSON or `kizuna` CLI command ships instead.
 2. Protocol messages are added, with golden tests.
 3. The server handler is implemented, with its task or actor placement documented.
-4. Unit, integration and **one end-to-end test** are green, and the conformance suite covers any new command.
+4. Unit, integration and **one end-to-end test** are green, and the conformance suite covers any new command (once it exists: C32).
 5. Metrics, traces and **audit events** are emitted where relevant.
 6. A threat-model note covers new inputs, new data and new permissions.
 7. A demo script is written: the 3–5 steps a reviewer follows to *see* it work.

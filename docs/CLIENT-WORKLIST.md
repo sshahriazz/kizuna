@@ -185,7 +185,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ✅ | A1 | ADR 038 portable client core; docs/02 §15 and docs/01 §6.1 brought in line with the code | S (no build) | — | docs/02 §15 and §17, docs/01 §6.1 | ADR merged | V0.6 | 1 |
 | ✅ | A2 | ADR 039 desktop v2: live first, kit v2, the rendering model, the archive, the review rules | S (no build) | — | docs/02 §17 | ADR merged | V0.6 | 1 |
 | ⬜ | A3 | Amend ADR 024 with R2's numbers: our kit for the design language, gpui-component for approved widgets | S (no build) | R2 | docs/02 §17 (ADR 024) | ADR amended | G0 | 4 |
-| 🚧 | A4 | Bring the rest of docs/01 and docs/02 in line with ADR 039: docs/01 §3 principle 3, §9.1 (the slice loop), §11 (risk rows); docs/02's technology table (client-core, gpui-component rows) and §15.3's release channels (added 2026-12-08, found by A1) | S (no build) | A2 | docs/01 §3, §9.1, §11; docs/02 §1–§3 tables, §15.3 | No statement contradicts ADR 038 or 039 | V0.6 | 1 |
+| ✅ | A4 | Bring the rest of docs/01 and docs/02 in line with ADR 039: docs/01 §3 principle 3, §9.1 (the slice loop), §11 (risk rows); docs/02's technology table (client-core, gpui-component rows) and §15.3's release channels (added 2026-12-08, found by A1) | S (no build) | A2 | docs/01 §3, §9.1, §11; docs/02 §1–§3 tables, §15.3 | No statement contradicts ADR 038 or 039 | V0.6 | 1 |
 
 ## R. Spikes
 
@@ -216,7 +216,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ⬜ | C16 🔍 | The GPUI binding: thin `session`, one small entity per topic, and a render-count test harness | M | C14, C15 | `client/session` | `session` ≤ 400 lines; binding tests green | C1.3, C2.2, C2.4 | 18 |
 | ⬜ | C17 | One retry policy in the engine, by error code | S | C14 | `client/engine` | Conformance tests per code | C3.7b | 5 |
 | ⬜ | C18 | Delete `HybridBackend` | S | C16 | `client/core` | Deleted | C3.8 | 5 |
-| ⬜ | C19 | The whole catalog for identity and directory, by hand; then decide whether a generator pays off for the rest | M | C12, C14, T4 | `wire/identity.rs`, `wire/directory.rs`, their engine modules | Every entry has a path and a test; generator decision in the plan | C3.9, V0.7c | 18 |
+| ⬜ | C19 | The whole catalog for identity and directory, by hand; then decide whether a generator pays off for the rest | M | C12, C14, T4, C32 | `wire/identity.rs`, `wire/directory.rs`, their engine modules | Every entry has a path and a test; generator decision in the plan | C3.9, V0.7c | 18 |
 | ⬜ | C20 | The whole catalog for access: requests, replies, events into the stores, conformance tests | M | C19 | `wire/access*.rs`, its engine module | Every entry has a path and a test | C3.9 (10.1–10.2) | 8 |
 | ⬜ | C21 | The whole catalog for conversation: requests, replies, events into the stores, conformance tests | M | C19 | `wire/conversation*.rs`, its engine module | Every entry has a path and a test | C3.9 (5.x, 9.x) | 16 |
 | ⬜ | C22 | The whole catalog for messaging: requests, replies, events into the stores, conformance tests | M | C19 | `wire/messaging*.rs`, its engine module | Every entry has a path and a test | C3.9 (6.x, 7.x, 8.2) | 16 |
@@ -225,6 +225,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | ⬜ | C25 | The whole catalog for audit and compliance: requests, replies, events into the stores, conformance tests | M | C19 | `wire/audit*.rs`, its engine module | Every entry has a path and a test | C3.9 (3.5, 10.5, 14.x) | 4 |
 | ⬜ | C30 | `client/view` skeleton and the view-model conventions (plain data, `Send`, a visible window, never a whole store) | S | C3, C13 | `client/view` (new) | Portable; wasm32 green | — | 15 |
 | ⬜ | C31 | Rich message bodies (`Body.rich`) parsed off the main thread into the view model's render form (added 2026-12-08, found by A1) | S | C22, C30 | `client/engine` (messaging), `client/view` | Parse happens off the main thread; tests | — | 12 |
+| ⬜ | C32 | A conformance harness: the same scenarios run against `MockBackend` and against a real local server (as the server's own integration tests run it, in CI too); where they disagree, the server is the spec and the mock is fixed (added 2026-12-08, found by A4: no such suite exists yet) | M | C12 | `client/conformance` (new) | One scenario per existing command passes on both | — | 20 |
 
 ## K. Kit v2
 
