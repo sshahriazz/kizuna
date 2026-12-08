@@ -196,24 +196,154 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`,
 
 ## 3. Typography
 
-| Role | Family | Size / line height | Weight | Use |
-|---|---|---|---|---|
-| Display | Sans | 30 / 36 | 700 | Onboarding, empty states |
-| Title 1 | Sans | 24 / 30 | 650 | Modal and settings titles |
-| Title 2 | Sans | 20 / 26 | 600 | Section headers |
-| Title 3 | Sans | 16 / 22 | 600 | Channel header name, panel titles |
-| Body | Sans | **14 / 20** | 400 | Messages (comfortable), most UI text |
-| Body strong | Sans | 14 / 20 | 600 | Author names, unread channels |
-| Small | Sans | 13 / 18 | 400 | Sidebar items, secondary text, compact density body |
-| Caption | Sans | 12 / 16 | 500 | Timestamps, badges, hints (tabular numbers) |
-| Micro | Sans | 11 / 14 | 600 | Unread pills, keyboard hint caps |
-| Code | JetBrains Mono | 13 / 20 | 400 | Inline code, code blocks |
+Washi's type: **Figtree** for everything people read and type, **Fraunces** only for the names of places (workspace and channel titles, onboarding and empty-state headlines), **DM Mono** for code. One set of fonts on every OS: v1's rule that macOS uses its system font (SF Pro) for UI text is gone. All three are bundled as **static TrueType files**, because GPUI's text system doesn't use variable-font axes. The values match the Washi identity page (`docs/design/identity/washi.html`, *Typography*) that the owner chose.
 
-- **Fonts:** *Sans* is **SF Pro on macOS** (the system font: what macOS draws its own text with, tuned for its screens; chosen 2026-12-04 because Inter at 14 px read lighter and softer beside native apps) and **Inter on Windows and Linux**. Code is JetBrains Mono everywhere. Inter and JetBrains Mono are SIL OFL 1.1, **bundled in the binary** (no system dependency; Inter only in the Windows and Linux builds), subset to Latin + Latin Extended + common symbols and stored deflated; emoji use the OS colour emoji font.
-- Tabular figures (`tnum`) for timestamps, counts and latencies, so columns don't jitter.
-- Hierarchy comes from **weight and colour first, size second**. The message list uses only Body, Body strong and Caption.
-- Minimum UI text is 11 px (Micro), for pills only. Readable content is never below 13 px.
-- User font-size setting scales the whole type ramp (90 %–130 %).
+### 3.1 Families
+
+| Use | Family (as GPUI names it) | Designer | Styles used | Why |
+|---|---|---|---|---|
+| Text: all UI and message text | **Figtree** | Erik Kennedy | 400, 500, 600, 700, italic 400, bold italic 700 | Friendly, open geometric sans; reads well at 13–15 px; has tabular figures |
+| Titles: names of places | **Fraunces 14pt** | Undercase Type (Phaedra Charles, Flavia Zimbardi) | 600 only | A soft "Old Style" serif that makes workspace and channel names feel like headings in a notebook |
+| Code | **DM Mono** | Colophon Foundry | 400 only | Soft, round monospace that matches Figtree; 0/O and 1/l/I are distinct |
+| Emoji | The emoji font (set chosen by D6, emoji section) | — | — | Colour glyphs drawn through font fallback |
+
+**Fraunces is never used for running text, numbers that change, or anything a person types.** If a workspace or channel name has a character Fraunces doesn't cover (Greek, Cyrillic, CJK, Arabic and other non-Latin scripts), draw that whole title in Figtree 700 at the same size and line height, rather than mixing a serif with fallback glyphs inside one name. Check once per title string with the font's character map, and cache the result with the string.
+
+**Emoji in text.** An emoji in a line of text takes the size of the role around it (15 px in `body`, 12.5 px in `caption`), sits on the same baseline, and never makes the line taller: the role's line height holds. Emoji come from the emoji font through the fallback chain (§3.4); if D6 bundles a set, its family goes first in the fallback list on every OS. Emoji-only messages, reaction chips and the picker have their own sizes in the emoji section (D6).
+
+### 3.2 The ramp
+
+Sizes and line heights are in px at 100 % (one px = one GPUI logical pixel). These are the comfortable-density values, which are the default.
+
+| Role | Family | Size / line height | Weight | Tracking | Figures | Used for |
+|---|---|---|---|---|---|---|
+| `display` | Fraunces 14pt | 32 / 38 | 600 | 0 | proportional | Onboarding and empty-state headlines |
+| `title` | Fraunces 14pt | 20 / 26 | 600 | 0 | proportional | Channel name in the header, workspace name in the sidebar header, dialog and settings-page titles |
+| `heading` | Figtree | 16 / 22 | 700 | 0 | proportional | Section headers in settings, panels and dialogs |
+| `body` | Figtree | 15 / 22 | 400 | 0 | proportional | Message text, most UI text, inputs and the composer |
+| `body-strong` | Figtree | 15 / 22 | 700 | 0 | proportional | Author names, **bold** in messages |
+| `label` | Figtree | 14.5 / 20 | 400; 600 when selected, 700 when unread | 0 | proportional | Sidebar rows, member rows, menu items. Buttons use `body` at weight 600 |
+| `small` | Figtree | 13.5 / 20 | 500 | 0 | proportional | Secondary text: channel topic, file details, thread summary, the account strip, hints under inputs |
+| `caption` | Figtree | 12.5 / 16 | 600 | 0 | **tabular** | Timestamps, counts, category labels, the day divider (which sets its line height to 20) |
+| `micro` | Figtree | 11 / 14 | 700 | 0 | **tabular** | Unread and mention badges, key-hint caps. The hover time in the message gutter uses `micro` at weight 400 |
+| `code` | DM Mono | 13 / 21 | 400 | 0 | fixed width | Code blocks. Inline code is 13 px inside the line height of the role around it |
+| `body-compact` | Figtree | 14 / 20 | 400 | 0 | proportional | Message text in compact density, if §6 uses it |
+
+- **Density.** §6 (Density, D3) owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
+- **Tracking is 0 everywhere,** because GPUI 0.3.15's `TextStyle` has no letter-spacing. The identity page tightened `title` by −0.01em (−0.2 px at 20 px); GPUI can't draw that, and the difference is too small to fake. If GPUI gains letter-spacing, `title` and `display` take −0.01em.
+- **Italic** is a style of a role, not a role: `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
+- **Hierarchy** comes from weight and colour first, size second. The message list uses only `body`, `body-strong`, `small`, `caption`, `micro` and `code`. Text colours (`text.primary`, `text.secondary`, `text.muted`, `accent.text`) belong to §2.
+- **Minimum size.** `micro` (11 px) is for badges, key caps and the gutter time only. Text people read is never below `caption` (12.5 px), and paragraphs are never below `small` (13.5 px).
+- **User scaling.** The font-size setting (90 %–130 %) multiplies every size and line height in the ramp. Line heights are rounded to whole pixels after scaling.
+- **Avatar initials** use Figtree 700 at 0.38 × the avatar size. Avatar sizes belong to §4.
+
+### 3.3 Numerals
+
+| Font | Tabular figures? | Rule |
+|---|---|---|
+| Figtree | **Yes.** `tnum` is in the font's GSUB (checked in `Figtree-Regular.ttf`, version 2.001); the default figures are proportional | `caption` and `micro` turn on `tnum` through GPUI's `FontFeatures` (`("tnum", 1)`). So do times, counts, badges, file sizes, durations, upload progress and any number in a column or one that changes while shown. Numbers in running text (`body`, `small`) stay proportional |
+| Fraunces 14pt | **No** (no `tnum` feature) | Titles may contain numbers, but numbers that change or need to line up are never set in Fraunces |
+| DM Mono | Not needed: every glyph is the same width (all digits are 600 units) | — |
+
+Badge counts over 99 show "99+", so a badge never grows past three characters.
+
+### 3.4 Fallback per OS
+
+The bundled fonts cover Latin only. Figtree has Latin-1 and Latin Extended-A but almost no Latin Extended-B, no Vietnamese, Greek or Cyrillic. Fraunces adds Latin Extended-B and Vietnamese. User names, channel names and messages can be in any script, so every other character comes from the OS through GPUI's font fallback. GPUI tries the families in the style's `FontFallbacks` list first, then the platform's own fallback.
+
+| Script (expected font) | macOS (first) | Windows | Linux |
+|---|---|---|---|
+| How the OS chooses | CoreText cascade list for the user's preferred languages (GPUI's `cascade_list_for_languages`) | DirectWrite system font fallback, using the user's default locale (`GetUserDefaultLocaleName`) | cosmic-text 0.19 per-script lists, then its common list (Noto Sans, DejaVu Sans, FreeSans, …, Noto Color Emoji) |
+| Latin Extended-B, Vietnamese, Greek, Cyrillic | SF Pro (system font) | Segoe UI | Noto Sans, then DejaVu Sans |
+| Japanese (kana; kanji when the language is Japanese) | Hiragino Sans | Yu Gothic UI | Noto Sans CJK JP |
+| Chinese, Simplified | PingFang SC | Microsoft YaHei UI | Noto Sans CJK SC |
+| Chinese, Traditional (Taiwan; Hong Kong) | PingFang TC; PingFang HK | Microsoft JhengHei UI | Noto Sans CJK TC; Noto Sans CJK HK |
+| Korean | Apple SD Gothic Neo | Malgun Gothic | Noto Sans CJK KR |
+| Arabic, Hebrew, Thai, Devanagari and others | The system font for that script (for example Geeza Pro, Thonburi, Kohinoor Devanagari) | Segoe UI, Leelawadee UI, Nirmala UI and others | Noto Sans Arabic, Noto Sans Hebrew, Noto Sans Thai, Noto Sans Devanagari, … |
+| Symbols the fonts lack (⌘ ⌥ ⇧ ✓, thin and narrow no-break spaces) | SF Pro, Apple Symbols | Segoe UI Symbol | Noto Sans Symbols, Noto Sans Symbols2 |
+| Emoji (unless D6 bundles a set) | Apple Color Emoji | Segoe UI Emoji | Noto Color Emoji |
+
+- **Han characters follow the reader's language,** not the writer's. A name in kanji is drawn with Japanese glyph shapes on a Japanese system and Chinese shapes on a Chinese one. That is what every native app does, and we can't know a name's language. macOS and Windows already work this way.
+- **Linux needs one fix (K1).** cosmic-text picks the CJK font only when the locale is exactly `ja`, `ko`, `zh-TW` or `zh-HK`, but real locales are `ja-JP`, `ko-KR` and so on. Without a fix, kanji fall to Noto Sans CJK SC, while kana always go to JP. So on Linux the kit puts one family at the head of `FontFallbacks`, chosen from the locale's language: `ja*` → Noto Sans CJK JP, `ko*` → Noto Sans CJK KR, `zh-TW` or `zh-Hant*` → Noto Sans CJK TC, `zh-HK` → Noto Sans CJK HK, anything else → none.
+- **What each OS must have.** All the macOS fonts above ship with macOS. On Windows 11, Segoe UI, Segoe UI Emoji, Segoe UI Symbol, Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI and Malgun Gothic are in the default install; Meiryo UI and the other CJK families are optional Feature-on-Demand packs, so we don't rely on them. On Linux, the CJK fonts come from distribution packages (`fonts-noto-cjk` on Debian and Ubuntu, `noto-fonts-cjk` on Arch, the `google-noto-sans-cjk` fonts on Fedora). The Linux packages should list them as recommended dependencies, along with Noto Sans and Noto Color Emoji. Without them, CJK text may show as missing-glyph boxes.
+- **Times.** Some OS time formats put a narrow no-break space (U+202F) before "AM"/"PM", and Figtree doesn't have that character. The formatter replaces it with U+00A0, so the gap comes from Figtree, not a fallback font.
+- **To verify in K1** (Gallery, each OS): a test line `Figtree Ωμέγα Привет Tiếng Việt 日本語 中文 한국어 עברית العربية ⌘⌥⇧ 👍` in `body`, `body-strong` and `title`. It checks that the fallback fonts above are the ones drawn, that the weight carries into fallback faces, and that right-to-left runs are ordered correctly. GPUI's bidirectional support hasn't been checked yet.
+
+### 3.5 Truncation and wrapping
+
+| Text | Lines | When it doesn't fit |
+|---|---|---|
+| Single-line labels: sidebar rows, workspace and channel titles, author names, tabs, menu items, member rows | 1 | End ellipsis: `TextOverflow::Truncate("…")` |
+| File names (attachments, uploads, search results) | 1 | Middle ellipsis, so the extension stays: `TextOverflow::TruncateMiddle("…")`, for example `spacing-au…dit.pdf` |
+| Channel topic in the header | 1 | End ellipsis; the full topic is in channel details |
+| Reply quote, message previews in search, notification lists and thread summaries | 1 (reply quote) or 2 (the others) | `line_clamp` with an end ellipsis |
+| Message text | Any | Wraps at word boundaries. A run with no break that is wider than the line (a URL, a hash) breaks between characters. CJK text may break between any two characters |
+| Code blocks | Any | **No wrapping:** the block scrolls sideways. Inline code wraps like a word and may break between characters |
+| Buttons, badges, timestamps, error and status messages | — | **Never truncated.** Buttons size to their label, badges cap at "99+", and messages wrap |
+
+- When text is truncated, the full text stays reachable: it's the element's accessibility name, so screen readers read all of it, and a tooltip shows it on hover or keyboard focus.
+- Truncation is done by GPUI's text layout, never by cutting strings in the view: cutting by `char` splits grapheme clusters (emoji with skin tones, combining accents).
+- Line length: paragraphs in settings and dialogs are capped by the content widths in §5. The message list uses the pane's full width.
+
+### 3.6 Font files to bundle
+
+All files are TrueType (`glyf` outlines). The kit's font test checks for the `00 01 00 00` header, so every file here is TTF, never OTF/CFF. All are under the **SIL Open Font License 1.1**, and none declares a Reserved Font Name: each `OFL.txt` has only a copyright line. So subsetting and cutting instances under the original names is allowed. Each family's `OFL.txt` ships next to the files and in the app's notices, as v1 does today. Sizes are upstream bytes; "deflated" is what `build.rs` stores in the binary (measured with zlib level 9 on the Regular of each family, the rest estimated).
+
+| File to bundle | Upstream source (pin this commit) | Font version | Size | Deflated |
+|---|---|---|---|---|
+| `Figtree-Regular.ttf` | `github.com/erikdkennedy/figtree`, `fonts/ttf/Figtree-Regular.ttf`, commit `48ad76bba9fa1d25241f5ef53382bf8143055ff5` (2025-04-02, "build fonts") | 2.001 | 57.5 KB | 31 KB |
+| `Figtree-Medium.ttf` | same, `fonts/ttf/Figtree-Medium.ttf` | 2.001 | 57.3 KB | ≈ 31 KB |
+| `Figtree-SemiBold.ttf` | same, `fonts/ttf/Figtree-SemiBold.ttf` | 2.001 | 57.6 KB | ≈ 31 KB |
+| `Figtree-Bold.ttf` | same, `fonts/ttf/Figtree-Bold.ttf` | 2.001 | 57.7 KB | ≈ 31 KB |
+| `Figtree-Italic.ttf` | same, `fonts/ttf/Figtree-Italic.ttf` | 2.001 | 56.9 KB | ≈ 31 KB |
+| `Figtree-BoldItalic.ttf` | same, `fonts/ttf/Figtree-BoldItalic.ttf` | 2.001 | 57.6 KB | ≈ 31 KB |
+| `Figtree-OFL.txt` | same, `OFL.txt` | — | 4.4 KB | — |
+| `Fraunces14pt-SemiBold.ttf` (**cut by us**, see §3.7) | `github.com/undercasetype/Fraunces`, `fonts/variable/Fraunces[SOFT,WONK,opsz,wght].ttf`, commit `ea507ccb0a2a8a3f8644385c4de7fa3fa1078ffe` (2025-10-20, "build fonts") | 1.003 | 78.8 KB | 44 KB |
+| `Fraunces-OFL.txt` | same, `OFL.txt` | — | 4.4 KB | — |
+| `DMMono-Regular.ttf` | `github.com/googlefonts/dm-mono`, `exports/DMMono-Regular.ttf`, commit `57fadabfb200a77de2812540026c249dc3013077` (2020-04-15); byte-identical to `google/fonts` `ofl/dmmono/DMMono-Regular.ttf` | 1.000 | 49.7 KB | 26 KB |
+| `DMMono-OFL.txt` | `github.com/google/fonts`, `ofl/dmmono/OFL.txt`. The DM Mono repository has no licence file; its README and the font's name table (IDs 13 and 14) state OFL 1.1 | — | 4.4 KB | — |
+
+**Total:** about 470 KB of font files, about 260 KB deflated in the binary (v1's subset Inter and JetBrains Mono files are about 1.2 MB). Figtree is already Latin-only, so subsetting it saves little. If K1 subsets anyway, it uses v1's `pyftsubset` command (`client/ui-kit/assets/fonts/README.md`) and must keep `tnum`.
+
+Not bundled: other Figtree weights; the static Fraunces files (see §3.7); DM Mono Medium, Light and the italics.
+
+### 3.7 Fraunces: the one static instance we cut
+
+Fraunces is variable upstream, with four axes: `opsz` 9–144, `SOFT` 0–100, `wght` 100–900 and `WONK` 0–1. The repository also ships static TTFs in `fonts/ttf/`, but only at optical sizes 9, 72 and 144 (`Fraunces9pt-*`, `Fraunces72pt-*`, `Fraunces144pt-*`, each also in Soft and SuperSoft). None of them is the face the identity page showed:
+
+- **What the page drew** (checked against the font Google Fonts served for `family=Fraunces:wght@500;600`): Google pins the axes a page doesn't request to the Google Fonts axis-registry defaults. So the page drew **opsz 14, SOFT 0, WONK 0, wght 600** at every size.
+  - The served file has only a `wght` axis. Its outlines match the upstream variable font cut at opsz 14 and SOFT 0 more closely than any other value tried (9–144; SOFT 0, 50 and 100).
+  - Its baked-in `rvrn` substitution replaces `h m n s &` (and accented forms) with their `.alt` glyphs, which are the normal, upright forms that WONK 0 selects.
+- **Optical size matters.** opsz changes stroke contrast, spacing and x-height; 9pt is looser and lower in contrast, while 72pt and 144pt are tight, high-contrast display cuts. 14 is what the owner saw.
+- **WONK matters.** The upstream static files resolve WONK the way the variable font's default (WONK 1) does. The 9pt files use the normal forms, but the 72pt and 144pt files use the "wonky" leaning `h m n`. This was checked by comparing advance widths and bounds: for example `n` is 1169 units wide at 72pt, the same as the wonky glyph and not the normal `n.alt` at 1173. The page used the normal forms.
+- **SOFT** is 0 on the page (sharp, not rounded, serifs), so the Soft and SuperSoft files don't match either.
+
+So we cut **one** static instance: **opsz 14, SOFT 0, WONK 0, wght 600**. `display` (32 px) and `title` (20 px) both use it, as on the page. A separate opsz 32 file for `display` would be marginally truer to the type design, but it would add a file and differ from what the owner approved.
+
+The cut, done once and committed with the fonts. Install fontTools first (`pip install 'fonttools>=4,<5'`; checked with 4.60.2):
+
+1. Make the instance:
+   `fonttools varLib.instancer 'Fraunces[SOFT,WONK,opsz,wght].ttf' wght=600 opsz=14 SOFT=0 WONK=0 --static -o Fraunces14pt-SemiBold.ttf`.
+   `--update-name-table` fails here, because the STAT table has no axis value for opsz 14, so the names are set in step 3.
+2. **Bake the WONK 0 forms into the cmap.** The instancer leaves them as a plain `rvrn` lookup. Point each code point that `rvrn` maps (`h m n s &`, `ñ` and the other accented forms: 26 in all) to its `.alt` glyph, then delete the `rvrn` feature. The normal forms then don't depend on whether CoreText, DirectWrite or cosmic-text applies `rvrn`.
+3. **Rename in the upstream static style:**
+
+   | Name ID | Value |
+   |---|---|
+   | 1 (family) | `Fraunces 14pt SemiBold` |
+   | 2 (subfamily) | `Regular` |
+   | 3 (unique ID) | `Version 1.003;Fraunces14pt-SemiBold (static instance cut with fontTools)` |
+   | 4 (full name) | `Fraunces 14pt SemiBold` |
+   | 6 (PostScript name) | `Fraunces14pt-SemiBold` |
+   | 16 (typographic family) | `Fraunces 14pt` |
+   | 17 (typographic subfamily) | `SemiBold` |
+   | 25 (variations PostScript prefix) | removed |
+
+   The licence (OFL 1.1, no Reserved Font Name) allows keeping "Fraunces". A distinct family name ("Fraunces 14pt") still avoids a clash with any Fraunces the user has installed. The OS/2 weight class is 600 (set by the instancer). Copyright and licence records (IDs 0, 13 and 14) are kept.
+4. Result: 78.8 KB, 698 glyphs, Latin with Latin Extended-B and Vietnamese, features `aalt case liga locl ss01`, no `tnum`. A trial cut with these steps (fontTools 4.60.2, upstream 1.003) produced exactly this. The few lines of Python for steps 2 and 3 live next to the fonts with their README (K1).
+5. **Hinting.** The upstream static files are run through ttfautohint; the cut is unhinted. At 19–32 px that is fine on macOS and Linux. K1 checks Windows at 100 % scale, and runs `ttfautohint` on the cut only if titles look soft there.
+
+Figtree and DM Mono need no cut: every weight the ramp uses exists upstream as a static TTF.
 
 ## 4. Spacing, size, shape and elevation
 
