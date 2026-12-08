@@ -174,7 +174,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| ✅ | Q1 | **Owner:** choose the identity direction (or mix) | S (no build) | D0 | owner | Choice written in the plan's decisions | — | 32 |
+| ⬜ | Q1 | **Owner:** choose the identity direction (or mix) | S (no build) | D0 | owner | Choice written in the plan's decisions | — | 32 |
 | ⬜ | Q2 | **Owner:** sign off design language v2.0 (the HTML reference) | S (no build) | D6, D8 | owner | docs/04 marked v2.0 | V0.4 | 9 |
 | ⬜ | S7 | **Owner + review:** the reference slice against the checklist, on macOS; bench under the floor; VoiceOver | S (no build) | S6, D9, T5 | owner | Passed | V3 | 7 |
 
