@@ -149,7 +149,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| 🚧 | P1 | Free build room: delete the build caches of worktrees no session uses, and `target/debug/incremental` when no build runs | S (no build) | — | (build caches only) | Room for 3 builders; free space recorded here | — | 38 |
+| ✅ | P1 | Free build room: delete the build caches of worktrees no session uses, and `target/debug/incremental` when no build runs | S (no build) | — | (build caches only) | Room for 3 builders; free space recorded here. **2026-12-08:** 23 → 42 GB free (two idle worktree caches, 46 + 43 GB, and `target/debug/incremental`, 14 GB). Builders compile only the crates they own (`-p …`), so each worktree's target stays small | — | 38 |
 | ⬜ | P2 | Record v1's floor on 0.3.15: add a full-redraw case to `app_frames`; run `just bench-app` and `just bench-list`; accept `just shots` and the accessibility snapshots | M | P1 | `apps/kizuna-desktop/benches`, Baselines table | Numbers in CLIENT-WORK.md's Baselines | V0.1 | 37 |
 | ⬜ | P3 🔍 | GPUI 0.3.16: bump every `gpui-pre*` pin; check, clippy and nextest the client crates; compare shots and bench with P2 | S | P2 | workspace `Cargo.toml`, `Cargo.lock` | On 0.3.16; shots unchanged or reviewed; bench no worse | V1.0 | 35 |
 | ⬜ | P4 | Tag `ui-v1`, and write in CLIENT-WORK.md how to build and run it from the tag | S (no build) | P3 | git tag | Tag pushed locally; the run note in the plan | V0.1 | 34 |
