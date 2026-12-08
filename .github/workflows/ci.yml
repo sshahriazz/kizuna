@@ -3,9 +3,11 @@ name: CI
 # Every push and pull request: the whole workspace on Linux. v1's desktop UI
 # (and its macOS job: Metal, objc2, the real-window accessibility snapshots)
 # is archived in archive/ui-v1/ and not built (task P5); v2's app brings a
-# macOS job back. Windows and the release binaries: the Release workflow. Licences and
-# advisories: the Licences workflow (when dependencies change). The server's
-# load budget on one CPU and 2 GB (slice 6.1): the Loadgen workflow.
+# macOS job back. The desktop Release workflow (Windows and the installable
+# builds) is paused until v2 is usable every day (V4.6); server images: the
+# Server image workflow. Licences and advisories: the Licences workflow (when
+# dependencies change). The server's load budget on one CPU and 2 GB (slice
+# 6.1): the Loadgen workflow. Docs-only design changes: the Design workflow.
 on:
   push:
     branches: [main]
@@ -76,6 +78,9 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo xtask check-boundaries
+      - run: cargo xtask check-catalog
+      # Design tokens, palette and contrast pairs are fresh (writes nothing).
+      - run: python3 docs/design/tokens.py --check
       # Queries are checked at compile time against .sqlx/; this proves .sqlx/
       # matches the migrations (a fresh database from them, the macros online).
       - run: cargo xtask sqlx-prepare --check

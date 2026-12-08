@@ -1,0 +1,30 @@
+name: Design
+
+# The design tokens, palette and contrast pairs stay fresh and match
+# docs/04-DESIGN-LANGUAGE.md (`just check-design`). CI ignores docs/**, so a
+# docs-only design change is checked here. Python 3 standard library only.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/design/**"
+      - "docs/04-DESIGN-LANGUAGE.md"
+      - ".github/workflows/design.yml"
+  pull_request:
+    paths:
+      - "docs/design/**"
+      - "docs/04-DESIGN-LANGUAGE.md"
+      - ".github/workflows/design.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: design-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tokens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 docs/design/tokens.py --check

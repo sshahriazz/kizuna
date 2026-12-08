@@ -14,7 +14,7 @@ default:
     @just --list
 
 # Everything CI checks, in the same order.
-check: fmt-check boundaries clippy test deny licences
+check: fmt-check boundaries check-catalog check-design clippy test deny licences
 
 fmt:
     cargo fmt --all
@@ -25,6 +25,14 @@ fmt-check:
 # Layer rules: modules never depend on modules, features never on features (docs/02-ARCHITECTURE.md §3).
 boundaries:
     cargo xtask check-boundaries
+
+# The client contract catalog is consistent: unique names, references resolve, slices exist and come in order (docs/design/client-contract.md).
+check-catalog:
+    cargo xtask check-catalog
+
+# Design tokens, palette and contrast pairs are fresh and match docs/04 (writes nothing).
+check-design:
+    python3 docs/design/tokens.py --check
 
 clippy:
     cargo clippy --workspace --all-targets --message-format=short -- -D warnings
