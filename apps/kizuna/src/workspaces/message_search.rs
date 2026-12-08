@@ -2,7 +2,9 @@
 //!
 //! - **Only what the caller can read:** the index is asked only for the
 //!   channels the caller can view (SpiceDB's `LookupResources` through the
-//!   access module, cached per person), narrowed by `in:`; and every
+//!   access module, cached per person) and the caller's DMs and group DMs
+//!   (conversation's membership, follow-up of 12.2), narrowed by `in:`;
+//!   and every
 //!   result is checked again through the decision cache (fail closed) and
 //!   read from Postgres before it is returned (and it must be in a
 //!   channel asked for), so a channel taken away since, or a stale or
@@ -11,7 +13,8 @@
 //!   index never stores them): the snippet and its highlights are made
 //!   here, with the contract's matching (`search::snippet`).
 //! - **Filters:** `from:` usernames (`me`: the caller), `in:` channel
-//!   names among the caller's (in the workspace asked, if any), `has:`,
+//!   names among the caller's (in the workspace asked, if any) and their
+//!   named group DMs, `in:@username` their DM with that person, `has:`,
 //!   `before:` / `after:`.
 //! - **Pages** by offset (the cursor), up to [`search::RESULTS_MAX`].
 //! - **Ranking** (follow-up of 12.2): messages in the caller's own
@@ -25,6 +28,7 @@ use std::collections::{HashMap, HashSet};
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_conversation::search::SearchChannels;
 use kizuna_contract_messaging::search::{self, MessageHit, MessageMatches, SearchMessages};
+use kizuna_module_conversation::Dm;
 use uuid::Uuid;
 
 use super::messages::bytes;
@@ -78,15 +82,25 @@ impl Workspaces {
             n => n.min(search::LIMIT_MAX),
         };
         let size = limit.min(search::RESULTS_MAX.saturating_sub(from));
-        let viewable = self
-            .access
-            .viewable_channels(principal)
-            .await
-            .map_err(unavailable)?;
+        let (viewable, dms) = tokio::join!(
+            self.access.viewable_channels(principal),
+            self.conversation.dms_of(principal)
+        );
+        let viewable = viewable.map_err(unavailable)?;
+        let dms = dms.map_err(unavailable)?;
+        // Their DMs and group DMs, from conversation's membership (who is
+        // in one is conversation's fact; SpiceDB's lookup may not list
+        // them yet), each checked again below as every hit is.
         let mut channels: Vec<Uuid> = viewable.to_vec();
+        let listed: HashSet<Uuid> = channels.iter().copied().collect();
+        channels.extend(
+            dms.iter()
+                .map(|d| d.channel)
+                .filter(|c| !listed.contains(c)),
+        );
         if !query.channels.is_empty() {
             let named = self
-                .channels_named(principal, &query.channels, workspace)
+                .channels_named(principal, &query.channels, workspace, &dms)
                 .await?;
             channels.retain(|c| named.contains(c));
         }
@@ -95,7 +109,7 @@ impl Workspaces {
             return Ok(MessageMatches::default());
         }
         let (own, contacts) = if query.has_text() {
-            self.ranking(principal, &channels).await
+            self.ranking(principal, &channels, &dms).await
         } else {
             (Vec::new(), Vec::new())
         };
@@ -174,9 +188,14 @@ impl Workspaces {
 
     /// What ranks higher for `principal`: their own channels among
     /// `channels` (a member of, or read), and the people they have DMs
-    /// with. Empty when a read
-    /// fails (ranking is never a filter).
-    async fn ranking(&self, principal: Uuid, channels: &[Uuid]) -> (Vec<Uuid>, Vec<Uuid>) {
+    /// with (from `dms`, theirs). Empty when a read fails (ranking is
+    /// never a filter).
+    async fn ranking(
+        &self,
+        principal: Uuid,
+        channels: &[Uuid],
+        dms: &[Dm],
+    ) -> (Vec<Uuid>, Vec<Uuid>) {
         let asked: HashSet<Uuid> = channels.iter().copied().collect();
         let mut own: Vec<Uuid> = match self
             .conversation
@@ -202,17 +221,11 @@ impl Workspaces {
         own.sort_unstable();
         own.dedup();
         own.truncate(usize::try_from(OWN_CHANNELS_MAX).unwrap_or(usize::MAX));
-        let mut people: Vec<Uuid> = match self.conversation.dms_of(principal).await {
-            Ok(dms) => dms
-                .into_iter()
-                .flat_map(|d| d.others)
-                .filter(|p| *p != principal)
-                .collect(),
-            Err(e) => {
-                tracing::warn!(error = %e, "search: DM contacts not read; unranked");
-                Vec::new()
-            }
-        };
+        let mut people: Vec<Uuid> = dms
+            .iter()
+            .flat_map(|d| d.others.iter().copied())
+            .filter(|p| *p != principal)
+            .collect();
         people.sort_unstable();
         people.dedup();
         people.truncate(CONTACTS_MAX);
@@ -220,15 +233,37 @@ impl Workspaces {
     }
 
     /// The ids of the channels the caller can see named exactly `names`
-    /// (in `workspace`, if given).
+    /// (in `workspace`, if given), and of their group DMs with those names;
+    /// `@username` names the caller's DM with that person (from `dms`).
     async fn channels_named(
         &self,
         principal: Uuid,
         names: &[String],
         workspace: Option<Uuid>,
+        dms: &[Dm],
     ) -> Result<HashSet<Uuid>, Error> {
         let mut out = HashSet::new();
         for name in names {
+            if let Some(person) = name.strip_prefix('@') {
+                let people = self.people_named(principal, &[person.to_owned()]).await?;
+                out.extend(
+                    dms.iter()
+                        .filter(|d| !d.group && d.others.len() == 1)
+                        .filter(|d| people.contains(&d.others[0]))
+                        .map(|d| d.channel),
+                );
+                continue;
+            }
+            out.extend(
+                dms.iter()
+                    .filter(|d| d.group)
+                    .filter(|d| {
+                        d.name
+                            .as_deref()
+                            .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                    })
+                    .map(|d| d.channel),
+            );
             let found = self
                 .search_channels(
                     principal,
@@ -297,3 +332,7 @@ mod relay_wake_tests;
 #[cfg(test)]
 #[path = "search_ranking_tests.rs"]
 mod ranking_tests;
+
+#[cfg(test)]
+#[path = "search_dms_tests.rs"]
+mod dm_tests;

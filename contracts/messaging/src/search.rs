@@ -4,7 +4,8 @@
 //! from a cached message agrees with the server's.
 //!
 //! - **Query:** words, `"quoted phrases"` and filters: `from:@username`
-//!   (or `from:me`), `in:#channel`, `has:file|link|image|pin`,
+//!   (or `from:me`), `in:#channel` (or a group DM's name), `in:@username`
+//!   (the DM with that person), `has:file|link|image|pin`,
 //!   `before:YYYY-MM-DD` and `after:YYYY-MM-DD` (UTC days, each excluding
 //!   the day named). Anything else with a colon (`12:30`, a link) is words.
 //! - **Words** are runs of letters and digits (an apostrophe inside one
@@ -86,7 +87,8 @@ pub struct Query {
     pub phrases: Vec<Vec<String>>,
     /// `from:` usernames, lower case, without `@` (`me`: the caller).
     pub from: Vec<String>,
-    /// `in:` channel names, lower case, without `#`.
+    /// `in:` channel names, lower case, without `#`; `@username` (the `@`
+    /// kept): the DM with that person.
     pub channels: Vec<String>,
     pub has: Vec<Has>,
     /// Sent at or after this (ms since the epoch, UTC).
@@ -170,7 +172,7 @@ fn filter_or_words(q: &mut Query, token: &str) -> Result<(), &'static str> {
         }
         "in" => {
             let name = value.trim_start_matches('#');
-            if !name.is_empty() {
+            if !name.is_empty() && name != "@" {
                 q.channels.push(name.to_owned());
             }
         }

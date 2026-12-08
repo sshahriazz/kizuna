@@ -24,6 +24,9 @@ fn a_query_is_words_phrases_and_filters() {
     assert_eq!(parse("http://x.io").unwrap().words, ["http", "x", "io"]);
     assert_eq!(parse("say \"hi there").unwrap().phrases.len(), 1);
     assert_eq!(parse("a a A").unwrap().words, ["a"]);
+    // `in:@name`: the DM with that person (the `@` kept to say so).
+    assert_eq!(parse("in:@Bo").unwrap().channels, ["@bo"]);
+    assert_eq!(parse("in:@"), Err(NOTHING_TO_FIND));
 
     assert_eq!(parse("  "), Err(NOTHING_TO_FIND));
     assert_eq!(parse("from:"), Err(NOTHING_TO_FIND));
