@@ -336,3 +336,7 @@ mod ranking_tests;
 #[cfg(test)]
 #[path = "search_dms_tests.rs"]
 mod dm_tests;
+
+#[cfg(test)]
+#[path = "search_fresh_tests.rs"]
+mod fresh_tests;

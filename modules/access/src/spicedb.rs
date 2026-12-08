@@ -279,7 +279,8 @@ impl SpiceDb {
         .await
     }
 
-    /// The channels `principal` can `permission` (search's filter, 12.2).
+    /// The channels `principal` can `permission` (search's filter, 12.2),
+    /// at least as fresh as `token` when given.
     ///
     /// # Errors
     /// SpiceDB failed or is unreachable.
@@ -287,12 +288,17 @@ impl SpiceDb {
         &self,
         principal: Uuid,
         permission: ChannelPermission,
+        token: Option<String>,
     ) -> Result<Vec<Uuid>, String> {
         let mut c = self.clients.permissions.clone();
         self.read_call("lookup", async move {
             let mut stream = c
                 .lookup_resources(LookupResourcesRequest {
-                    consistency: Some(minimize_latency()),
+                    consistency: Some(
+                        token
+                            .as_deref()
+                            .map_or_else(minimize_latency, at_least_as_fresh),
+                    ),
                     resource_object_type: tuple::CHANNEL.to_owned(),
                     permission: permission.name().to_owned(),
                     subject: Some(subject(tuple::USER, &principal.to_string(), "")),

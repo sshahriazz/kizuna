@@ -326,6 +326,8 @@ impl Workspaces {
         }
         if let Some(pending) = &pending {
             self.access.committed(pending);
+            // Search finds its channels at once (12.2).
+            self.access.viewable_changed(principal, workspace);
             tracing::info!(%workspace, member = %principal, via, "joined");
         }
         Ok(Joined {

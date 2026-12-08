@@ -242,6 +242,10 @@ impl Workspaces {
             Who::Person(p) => Some(p),
             Who::Role(_) => None,
         };
+        if changed && let Some(p) = person {
+            // Search finds the channel at once (12.2).
+            self.access.viewable_changed(p, w.id);
+        }
         let joins = channel_list(w.kind, w.channel_list.as_deref()) == ChannelList::Joined;
         let appeared = (person.is_some() && before.is_none() && private).then(|| {
             let mut channel = super::channels::to_contract_channel(

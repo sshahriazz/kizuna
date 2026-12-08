@@ -340,6 +340,10 @@ impl Workspaces {
         if written.is_some() {
             self.relay.committed();
         }
+        if new {
+            // Search reads their channels again (12.2).
+            self.access.viewable_changed(principal, w.id);
+        }
         let listing = self.listing(principal, &w).await?;
         if new {
             tracing::info!(channel = %id, member = %principal, "channel joined");

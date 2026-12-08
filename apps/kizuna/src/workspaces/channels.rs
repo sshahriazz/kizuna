@@ -395,6 +395,10 @@ impl Workspaces {
         once::recorded(&mut tx, principal, key, COMMAND, &value).await?;
         tx.commit().await.map_err(unavailable)?;
         self.access.committed(&pending);
+        // Search finds it at once for those who have it (12.2).
+        for who in private.as_deref().unwrap_or(&[principal]) {
+            self.access.viewable_changed(*who, ws);
+        }
         tracing::info!(workspace = %ws, channel = %id, by = %principal, "channel created");
         Ok(Made {
             value,
