@@ -12,6 +12,8 @@ Every screen of the desktop app was built against mock data first (ROADMAP slice
 
 ## The two files, and the check that holds them together
 
+> **Archived with v1 (task P5):** `ledger.toml`, `mock-reads.toml` and the ledger test below are in `archive/ui-v1/apps/kizuna-desktop/` and no longer run; `contracts/catalog.toml` stays, unchecked until v2 brings a check back, and `transition-ledger.md` is frozen at `ui-v1`.
+
 | File | Holds |
 |---|---|
 | [`contracts/catalog.toml`](../../contracts/catalog.toml) | Every context, store, entity (its store, context, fields), derived value (its one definition), command, event, query, endpoint and local state, each with the slice that **introduces** it. The protobuf contracts (slice 2.2 onwards) implement exactly these names. |
