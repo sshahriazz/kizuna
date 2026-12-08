@@ -27,7 +27,7 @@ The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what eac
    - CI workflows;
    - the kit's `lib.rs` and registry;
    - this file.
-4. **Capacity:** at most 3 compiling agents (`CARGO_BUILD_JOBS=2`, `--test-threads 2`), plus 2 that don't compile (design, records, audits). Owner checkpoints take no agent.
+4. **Capacity:** at most 3 compiling agents (`CARGO_BUILD_JOBS=2`, `--test-threads 2`), and at most 5 agents in all. Slots that builders don't use may take agents that don't compile (design, records, audits). Owner checkpoints take no agent.
 5. **Before merging:**
    - the agent runs the scoped gate: check, clippy `-D warnings`, nextest and fmt for the crates it owns, plus the task's *Done when*;
    - the lead reads the whole diff;
@@ -149,7 +149,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| ⬜ | P1 | Free build room: delete the build caches of worktrees no session uses, and `target/debug/incremental` when no build runs | S (no build) | — | (build caches only) | Room for 3 builders; free space recorded here | — | 38 |
+| 🚧 | P1 | Free build room: delete the build caches of worktrees no session uses, and `target/debug/incremental` when no build runs | S (no build) | — | (build caches only) | Room for 3 builders; free space recorded here | — | 38 |
 | ⬜ | P2 | Record v1's floor on 0.3.15: add a full-redraw case to `app_frames`; run `just bench-app` and `just bench-list`; accept `just shots` and the accessibility snapshots | M | P1 | `apps/kizuna-desktop/benches`, Baselines table | Numbers in CLIENT-WORK.md's Baselines | V0.1 | 37 |
 | ⬜ | P3 🔍 | GPUI 0.3.16: bump every `gpui-pre*` pin; check, clippy and nextest the client crates; compare shots and bench with P2 | S | P2 | workspace `Cargo.toml`, `Cargo.lock` | On 0.3.16; shots unchanged or reviewed; bench no worse | V1.0 | 35 |
 | ⬜ | P4 | Tag `ui-v1`, and write in CLIENT-WORK.md how to build and run it from the tag | S (no build) | P3 | git tag | Tag pushed locally; the run note in the plan | V0.1 | 34 |
@@ -159,7 +159,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| ⬜ | D0 | Identity directions: three candidate identities (personality, accent and palette, typeface, density, depth, motion character, icon style), each a local HTML page with a sample chat screen in light and dark, contrast-checked | M (no build) | — | `docs/design/identity/` | Three pages; owner picks one (Q1) | V0.4 | 34 |
+| 🚧 | D0 | Identity directions: three candidate identities (personality, accent and palette, typeface, density, depth, motion character, icon style), each a local HTML page with a sample chat screen in light and dark, contrast-checked | M (no build) | — | `docs/design/identity/` | Three pages; owner picks one (Q1) | V0.4 | 34 |
 | ⬜ | D1 | Colour v2: OKLCH scales with a role per step, semantic tokens, status triplets, per-person hues (your own reserved), light, dark and high contrast; one palette, no saturation setting | M (no build) | Q1 | `docs/design/palette.*`, docs/04 §2 | Contrast checks green | V0.4 | 31 |
 | ⬜ | D2 | Typography v2: typeface (licence checked, static files: GPUI uses no variable axes), ramp, numerals, per-OS fallback | S (no build) | Q1 | docs/04 §3, font files list | Ramp table; fonts' licences listed | V0.4 | 30 |
 | ⬜ | D3 | Space, size, shape, density and depth: the grid, radii, elevation and light, pane and dialog widths, label columns | S (no build) | Q1 | docs/04 §4–§6 | Size tokens listed | V0.4 | 30 |
@@ -182,8 +182,8 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| ⬜ | A1 | ADR 038 portable client core; docs/02 §15 and docs/01 §6.1 brought in line with the code | S (no build) | — | docs/02 §15 and §17, docs/01 §6.1 | ADR merged | V0.6 | 1 |
-| ⬜ | A2 | ADR 039 desktop v2: live first, kit v2, the rendering model, the archive, the review rules | S (no build) | — | docs/02 §17 | ADR merged | V0.6 | 1 |
+| 🚧 | A1 | ADR 038 portable client core; docs/02 §15 and docs/01 §6.1 brought in line with the code | S (no build) | — | docs/02 §15 and §17, docs/01 §6.1 | ADR merged | V0.6 | 1 |
+| 🚧 | A2 | ADR 039 desktop v2: live first, kit v2, the rendering model, the archive, the review rules | S (no build) | — | docs/02 §17 | ADR merged | V0.6 | 1 |
 | ⬜ | A3 | Amend ADR 024 with R2's numbers: our kit for the design language, gpui-component for approved widgets | S (no build) | R2 | docs/02 §17 (ADR 024) | ADR amended | G0 | 4 |
 
 ## R. Spikes
@@ -228,7 +228,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
-| ⬜ | K0 | Port audit: each v1 kit module marked port (proven internals) or rebuild, and what changes to fit the kit rules | S (no build) | — | CLIENT-WORK.md (audit table) | Audit table in the plan | K0 | 26 |
+| 🚧 | K0 | Port audit: each v1 kit module marked port (proven internals) or rebuild, and what changes to fit the kit rules | S (no build) | — | CLIENT-WORK.md (audit table) | Audit table in the plan | K0 | 26 |
 | ⬜ | K1 | Kit v2 crate: theme generated from tokens v2, motion tokens on `Theme`, shadows once per theme | M | P5, P3, D7 | `client/ui-kit` (new crate) | Theme snapshot test; contrast green | K1 | 27 |
 | ⬜ | K2 🔍 | Foundation: the press core ported, shared traits, prelude, builders that read the theme, the state order pinned by tests | M | K1, K0 | `ui-kit/src/{press,traits,prelude}` | Tests green | K2 | 25 |
 | ⬜ | K3 | Gallery v2 and the component registry (a missing component fails a test) | S | K2 | `client/ui-gallery` (new), `ui-kit/src/registry.rs` | Gallery runs; registry test | K8 | 23 |
