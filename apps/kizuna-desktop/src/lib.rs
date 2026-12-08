@@ -1047,14 +1047,22 @@ pub fn run() {
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         #[cfg(feature = "dev-tools")]
         cx.on_action(|_: &OpenGallery, cx: &mut App| {
-            if let Err(err) = kizuna_ui_gallery::open(cx) {
-                log::error!("opening the Gallery: {err:#}");
-            }
+            let opening = kizuna_ui_gallery::open(cx);
+            cx.spawn(async move |_| {
+                if let Err(err) = opening.await {
+                    log::error!("opening the Gallery: {err:#}");
+                }
+            })
+            .detach();
         });
         cx.on_action(|_: &OpenServerStatus, cx: &mut App| {
-            if let Err(err) = open_splash(cx) {
-                log::error!("opening the server status: {err:#}");
-            }
+            let opening = open_splash(cx);
+            cx.spawn(async move |_| {
+                if let Err(err) = opening.await {
+                    log::error!("opening the server status: {err:#}");
+                }
+            })
+            .detach();
         });
         #[allow(unused_mut)]
         let mut menus = vec![
@@ -1099,9 +1107,15 @@ pub fn run() {
 
         if gallery_only {
             #[cfg(feature = "dev-tools")]
-            if let Err(err) = kizuna_ui_gallery::open(cx) {
-                eprintln!("kizuna-desktop: failed to open the Gallery: {err:#}");
-                cx.quit();
+            {
+                let opening = kizuna_ui_gallery::open(cx);
+                cx.spawn(async move |cx| {
+                    if let Err(err) = opening.await {
+                        eprintln!("kizuna-desktop: failed to open the Gallery: {err:#}");
+                        cx.update(|cx| cx.quit());
+                    }
+                })
+                .detach();
             }
             #[cfg(not(feature = "dev-tools"))]
             {
@@ -1117,10 +1131,13 @@ pub fn run() {
         } else {
             open_main(!signed_out, cx)
         };
-        if let Err(err) = opened {
-            eprintln!("kizuna-desktop: failed to open the main window: {err:#}");
-            cx.quit();
-        }
+        cx.spawn(async move |cx| {
+            if let Err(err) = opened.await {
+                eprintln!("kizuna-desktop: failed to open the main window: {err:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
         cx.activate(true);
     });
 }
@@ -1128,9 +1145,12 @@ pub fn run() {
 /// The main window: the launch screen while the app gets ready, then the
 /// app shell (signed in) or onboarding, with pane sizes from the last run.
 ///
+/// The window opens when the returned task runs (GPUI 0.3.16); dropping
+/// the task before then cancels it.
+///
 /// # Errors
-/// If the window can't be opened.
-pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
+/// The task fails if the window can't be opened.
+pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Task<gpui::Result<()>> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -1158,12 +1178,15 @@ pub fn open_main(signed_in: bool, cx: &mut App) -> gpui::Result<()> {
             .is_none_or(|s| s.read(cx).account().is_some());
     let main = cx.open_window(options, move |window, cx| {
         cx.new(|cx| app_view::AppView::launching(prefs, signed_in, window, cx))
-    })?;
-    // A live connection says whether it accepts this build itself.
-    if !live {
-        check_version(main, cx);
-    }
-    Ok(())
+    });
+    cx.spawn(async move |cx| {
+        let main = main.await?;
+        // A live connection says whether it accepts this build itself.
+        if !live {
+            cx.update(|cx| check_version(main, cx));
+        }
+        Ok(())
+    })
 }
 
 /// Says hello to the server's gateway once (slice 2.2) when on the
@@ -1189,9 +1212,12 @@ fn check_version(main: gpui::WindowHandle<app_view::AppView>, cx: &mut App) {
 
 /// The server status window (the splash, with Diagnostics).
 ///
+/// The window opens when the returned task runs (GPUI 0.3.16); dropping
+/// the task before then cancels it.
+///
 /// # Errors
-/// If the window can't be opened.
-pub fn open_splash(cx: &mut App) -> gpui::Result<()> {
+/// The task fails if the window can't be opened.
+pub fn open_splash(cx: &mut App) -> gpui::Task<gpui::Result<()>> {
     let identity = AppIdentity::current();
     let title: SharedString = identity.window_title().into();
     let options = WindowOptions {
@@ -1210,7 +1236,7 @@ pub fn open_splash(cx: &mut App) -> gpui::Result<()> {
     };
 
     let server_url = server_url_from_env();
-    cx.open_window(options, |window, cx| {
+    let window = cx.open_window(options, |window, cx| {
         let view = cx.new(|cx| SplashView::polling(identity, server_url, cx));
         // Follow the OS light/dark appearance for as long as the window lives.
         // …and the OS accessibility settings and text size (⌘+ / ⌘−).
@@ -1222,8 +1248,8 @@ pub fn open_splash(cx: &mut App) -> gpui::Result<()> {
         let root = view.read(cx).root_focus().clone();
         window.focus(&root, cx);
         view
-    })?;
-    Ok(())
+    });
+    cx.spawn(async move |_| window.await.map(|_| ()))
 }
 
 #[cfg(test)]

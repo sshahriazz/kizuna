@@ -78,8 +78,8 @@ unicode-segmentation = "1.13"
 arboard = { version = "3.7", default-features = false }
 
 # ── UI: GPUI from Zed's current published prerelease line, pinned exactly (pre-1.0, API moves)
-gpui = { package = "gpui-pre", version = "=0.3.15" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
+gpui = { package = "gpui-pre", version = "=0.3.16" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16" }
 # Local wall-clock times ("10:42") for messages (slice 6.1); GPUI already builds
 # it with `clock` (MIT/Apache-2.0).
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

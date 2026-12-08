@@ -124,8 +124,8 @@ const SETTLE: Duration = Duration::from_millis(400);
 mod macos {
     use super::{PathBuf, SETTLE, normalise, snapshot_dir};
     use gpui::{
-        AnyWindowHandle, App, AppContext, AsyncApp, Bounds, TitlebarOptions, WindowBounds,
-        WindowOptions, px, size,
+        AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Task, TitlebarOptions, WindowBounds,
+        WindowHandle, WindowOptions, px, size,
     };
     use kizuna_client_core::health::ServerStatus;
     use kizuna_desktop::app_view::AppView;
@@ -288,75 +288,91 @@ mod macos {
         }
     }
 
-    fn open_screen(name: &str, cx: &mut App) -> gpui::Result<AnyWindowHandle> {
+    /// Erases the view type of a window being opened (GPUI 0.3.16 opens
+    /// windows in a task).
+    fn any_window<V: 'static>(
+        window: Task<gpui::Result<WindowHandle<V>>>,
+        cx: &App,
+    ) -> Task<gpui::Result<AnyWindowHandle>> {
+        cx.spawn(async move |_| Ok(window.await?.into()))
+    }
+
+    fn open_screen(name: &str, cx: &mut App) -> Task<gpui::Result<AnyWindowHandle>> {
         let (width, height) = window_size(name);
         if name.starts_with(SCREEN_PREFIX) {
             // Signed in, default sizes; `capture` goes to the screen once
             // the window is drawn (some screens open from what it drew).
-            return Ok(cx
-                .open_window(options("Kizuna", width, height, cx), |window, cx| {
-                    cx.new(|cx| AppView::new(None, true, window, cx))
-                })?
-                .into());
+            let window = cx.open_window(options("Kizuna", width, height, cx), |window, cx| {
+                cx.new(|cx| AppView::new(None, true, window, cx))
+            });
+            return any_window(window, cx);
         }
-        Ok(match name {
-            "splash" => cx
-                .open_window(options("Kizuna", width, height, cx), |_, cx| cx.new(splash))?
-                .into(),
-            "licences" => cx
-                .open_window(options("Kizuna", width, height, cx), |window, cx| {
+        match name {
+            "splash" => {
+                let window =
+                    cx.open_window(options("Kizuna", width, height, cx), |_, cx| cx.new(splash));
+                any_window(window, cx)
+            }
+            "licences" => {
+                let window = cx.open_window(options("Kizuna", width, height, cx), |window, cx| {
                     let view = cx.new(splash);
                     view.update(cx, |v, cx| v.open_licences(window, cx));
                     view
-                })?
-                .into(),
-            "gallery-wide" | "gallery-compact" => cx
-                .open_window(
+                });
+                any_window(window, cx)
+            }
+            "gallery-wide" | "gallery-compact" => {
+                let window = cx.open_window(
                     options("Kizuna Gallery", width, height, cx),
                     |window, cx| cx.new(|cx| Gallery::new(window, cx)),
-                )?
-                .into(),
+                );
+                any_window(window, cx)
+            }
             // The app shell, with default sizes (no saved state, so the
             // snapshot is the same on every machine); then with the right
             // panel open.
             "shell" | "shell-details" => {
                 let details = name == "shell-details";
-                cx.open_window(options("Kizuna", width, height, cx), move |window, cx| {
-                    let view = cx.new(|cx| ShellView::new(None, window, cx));
-                    if details {
-                        view.update(cx, |v, cx| v.toggle_right_panel(window, cx));
-                    }
-                    view
-                })?
-                .into()
+                let window =
+                    cx.open_window(options("Kizuna", width, height, cx), move |window, cx| {
+                        let view = cx.new(|cx| ShellView::new(None, window, cx));
+                        if details {
+                            view.update(cx, |v, cx| v.toggle_right_panel(window, cx));
+                        }
+                        view
+                    });
+                any_window(window, cx)
             }
-            "inspector" => cx
-                .open_window(
+            "inspector" => {
+                let window = cx.open_window(
                     options("Kizuna Gallery", width, height, cx),
                     |window, cx| {
                         let view = cx.new(|cx| Gallery::new(window, cx));
                         view.update(cx, |g, cx| g.toggle_inspector(window, cx));
                         view
                     },
-                )?
-                .into(),
-            _ => cx
-                .open_window(
+                );
+                any_window(window, cx)
+            }
+            _ => {
+                let window = cx.open_window(
                     options("Kizuna Gallery", width, height, cx),
                     |window, cx| {
                         let view = cx.new(|cx| Gallery::new(window, cx));
                         view.update(cx, |g, cx| g.toggle_sheet(window, cx));
                         view
                     },
-                )?
-                .into(),
-        })
+                );
+                any_window(window, cx)
+            }
+        }
     }
 
     /// Opens `name` in front, turns its accessibility tree on, returns the dump.
     async fn capture(name: &str, cx: &mut AsyncApp) -> Result<String, String> {
         let handle = cx
             .update(|cx| open_screen(name, cx))
+            .await
             .map_err(|e| format!("could not open a window: {e:#}"))?;
         let _ = handle.update(cx, |_, window, _| window.activate_window());
         cx.background_executor().timer(SETTLE).await;

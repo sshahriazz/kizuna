@@ -1760,8 +1760,9 @@ impl Render for Gallery {
     }
 }
 
-/// Opens the Gallery in its own window.
-pub fn open(cx: &mut App) -> anyhow::Result<()> {
+/// Opens the Gallery in its own window. The window opens when the task
+/// runs (GPUI 0.3.16); dropping the task before then cancels it.
+pub fn open(cx: &mut App) -> gpui::Task<anyhow::Result<()>> {
     let options = gpui::WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::centered(
             None,
@@ -1775,13 +1776,13 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
         }),
         ..Default::default()
     };
-    cx.open_window(options, |window, cx| {
+    let window = cx.open_window(options, |window, cx| {
         let view = cx.new(|cx| Gallery::new(window, cx));
         let root = view.read(cx).root_focus().clone();
         window.focus(&root, cx);
         view
-    })?;
-    Ok(())
+    });
+    cx.spawn(async move |_| window.await.map(|_| ()))
 }
 
 #[cfg(test)]
