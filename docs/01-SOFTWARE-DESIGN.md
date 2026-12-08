@@ -334,35 +334,37 @@ message Error {
 
 ### 6.1 Layers
 
+The layers as built today (2026-12-08). What is marked **planned** is not built yet; the work-list task named with it ([CLIENT-WORKLIST.md](CLIENT-WORKLIST.md)) builds it. Where the layers are going is ADR 038 (Architecture §15.1, §17).
+
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│ Views (GPUI)   WorkspaceRail · Sidebar · MessagePane · Composer ·     │
-│                RightPanel · Modals · Overlays                         │
-├─────────────────────────────────────────────────────────────────────┤
-│ View models    Entity<ChannelView>, Entity<ComposerState>, …          │
-│                (derived, per-window UI state)                         │
-├─────────────────────────────────────────────────────────────────────┤
-│ Stores         Entity<SessionStore>, Entity<WorkspaceStore>,          │
-│                Entity<ChannelStore>, Entity<MessageStore>,            │
-│                Entity<PresenceStore>, Entity<ReadStateStore>          │
-│                (single source of truth for UI; apply Events)          │
-├─────────────────────────────────────────────────────────────────────┤
-│ client-core    CommandBus · SyncEngine · OfflineOutbox · LocalStore   │
-│ (no GPUI dep)  trait Backend { send(Command), poll(now) -> [Event] }  │
-│                ├─ MockBackend  (scripted data, latency, failures)     │
-│                └─ LiveBackend  (WebSocket, resume, backoff)           │
-├─────────────────────────────────────────────────────────────────────┤
-│ LocalStore     SQLite + SQLCipher (key in OS keychain)                │
-└─────────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────┐
+│ Views (GPUI)   apps/kizuna-desktop's shell and features/* screens:    │
+│                rail · sidebar · message pane · composer · panels;     │
+│                each view keeps its own UI state                       │
+├───────────────────────────────────────────────────────────────────────┤
+│ Session        Entity<Session> (client/session): drives the backend   │
+│ (GPUI)         from GPUI timers and news(); applies events; tells     │
+│                views (SessionEvent, notify). Owns the stores, plain   │
+│                Rust: Workspaces · Channels · Messages · People        │
+├───────────────────────────────────────────────────────────────────────┤
+│ client-core    trait Backend { send, resend, poll(now), next_wake }   │
+│ (no GPUI dep)  ├─ MockBackend   (scripted data, latency, failures)    │
+│                ├─ LiveBackend   (socket thread, backoff, outbox)      │
+│                └─ HybridBackend (live; the mock for the rest)         │
+│                sign-in, keychain vault, prefs file, health check      │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
-- `client-core` runs networking on a **dedicated Tokio runtime thread**. It talks to GPUI through bounded async channels. Events are applied to Stores on the foreground thread, and Stores notify observers. The UI never blocks on I/O.
-- **Never a stuck window at start** (slice 1.12). The main window's first frame is the launch screen, drawn over the first screen while it is built: the session is restored, the connection comes up (signed in) and the workspaces load, each a real step. The mark's intro always plays (about 0.7 s); the screen stays only as long as the work beyond it, says what it is doing after 0.6 s, and after 5 s offers Retry, Work offline (open on the local cache; the connection keeps trying) and Details. Offline opens the app at once. The log records the time to the first frame and to ready.
-- **Optimistic updates.** A Command first applies a *pending* mutation to the Store (for example, a message with `state = Sending`). It is reconciled by the `Reply`/`Event`, or rolled back with an inline error and a **Retry** action.
-- **The `Backend` trait is the seam that makes UI-first work possible.** Every screen is built against `MockBackend` first. `MockBackend` has a developer menu that can simulate *offline, high latency, error rate and server restart* (slice 1.11); *slow consumer* comes with the sync engine. The trait is sans-IO: the caller passes the time, polls for events and asks when to poll next, so backends need no runtime and the mock is deterministic under test clocks. The desktop drives it from GPUI timers (`kizuna-session`); the live backend runs the same calls on the sync thread.
+- **Threads.** `LiveBackend` runs the socket on its own thread with a small Tokio runtime and decodes frames there. It talks to the main thread through two **unbounded** channels and wakes it with `news()`. `Session` applies events to the stores on the main thread and tells the views. The UI never blocks on I/O.
+  - **Planned:** a bounded queue that resyncs on overflow (C11).
+  - **Planned:** a local store, SQLite + SQLCipher with the key in the OS keychain (O3), and an outbox kept on disk (O4). Today the outbox lives in the connection thread's memory and is lost on quit.
+  - **Planned:** the stores move to `client/store` and the orchestration out of the GPUI entity into `client/engine`, which reports changed topics so a view wakes only for what it shows (C2, C13–C16).
+- **Never a stuck window at start** (slice 1.12). The main window's first frame is the launch screen, drawn over the first screen while it is built: the session is restored, the connection comes up (signed in) and the workspaces load, each a real step. The mark's intro always plays (about 0.7 s); the screen stays only as long as the work beyond it, says what it is doing after 0.6 s, and after 5 s offers Retry, Work offline (into the app now, with what this device saved; the connection keeps trying) and Details. Offline opens the app at once. Opening on cached messages is **planned** (O5). The log records the time to the first frame and to ready.
+- **Optimistic updates.** Sending a message first adds it to the store as *sending* (*queued* while not connected). The `Reply` makes it the real message; a refusal leaves it *failed*, with why, and **Retry** (same idempotency key) and **Discard** actions.
+- **The `Backend` trait is the seam that makes UI-first work possible.** Every screen is built against `MockBackend` first. `MockBackend` has a developer menu that can simulate *offline, high latency, error rate and server restart* (slice 1.11); *slow consumer* comes later. The trait is sans-IO: the caller passes the time, polls for events and asks when to poll next, so backends need no runtime and the mock is deterministic under test clocks. The desktop drives it from GPUI timers (`kizuna-session`); the live backend keeps the same calls and runs only its socket on its own thread.
 - **Keeping the mock honest.** The mock encodes guesses about ordering, permission errors, resync and paging, and the real server will contradict some of them. So:
   - **One conformance test suite runs against both `MockBackend` and `LiveBackend`**; where they disagree, the server's behaviour is the spec and the mock is fixed.
-  - **The whole backend swaps at once**, never per feature: the app runs on the mock or on the live server. Commands the server doesn't implement yet return `UNAVAILABLE`.
+  - **With a server configured, the app runs `HybridBackend`** (slice 2.3, owner's decision): the real connection, with the mock answering only the commands the server doesn't have yet (today the sample workspaces' `Post`). Without one it runs on the mock alone. `HybridBackend` is deleted in C18; from then on the app always talks to the server.
   - The mock screens for Phases 10–19 are **sketches, not specs**; each is redesigned against the contract when its slice starts.
 
 ### 6.2 Design system (`client/ui-kit`)

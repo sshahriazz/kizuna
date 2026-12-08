@@ -1551,29 +1551,66 @@ flowchart LR
 
 ### 15.1 Structure
 
+This section describes the client as it is built today (2026-12-08). What is marked **planned** is not built yet; the task named with it ([CLIENT-WORKLIST.md](CLIENT-WORKLIST.md)) builds it. The target structure is ADR 038's, below the diagram.
+
 ```mermaid
 flowchart TB
   subgraph Main["Main thread (GPUI foreground executor)"]
-    V[Views] --> VM[View models]
-    VM --> ST[Stores: Entity&lt;…&gt;]
+    V["Views (apps/kizuna-desktop, features/*)"] --> S["Session: one GPUI entity (client/session)"]
+    S --> ST["Stores, plain Rust: Workspaces, Channels, Messages, People"]
+    S --> BE{"Backend: send, poll(now), next_wake"}
+    BE --> HY["HybridBackend: live, with the mock for what the server lacks"]
+    BE --> MOCK["MockBackend: scripted data + fault injection"]
+    HY --> LH["LiveBackend handle"]
   end
-  subgraph Net["Sync thread (dedicated Tokio runtime)"]
-    SE[SyncEngine] --> BE{Backend}
-    BE --> LIVE[LiveBackend: WebSocket, version handshake, resume, backoff]
-    BE --> MOCK[MockBackend: scripted data + fault injection]
-    SE --> LS[(LocalStore: SQLite + SQLCipher)]
-    SE --> OB[Offline outbox]
+  subgraph Net["Connection thread (kizuna-live, current-thread Tokio runtime)"]
+    LIVE["Connection: WebSocket, version handshake, heartbeats, backoff, in-memory outbox"]
   end
-  ST -- Commands (bounded channel) --> SE
-  SE -- Events / Replies (bounded channel) --> ST
+  LH -- "Commands (unbounded channel)" --> LIVE
+  LIVE -- "Events (unbounded channel) + news()" --> LH
 ```
 
-- **Threading:** GPUI owns the main thread. All networking, crypto and disk IO run on the sync thread's Tokio runtime and talk to the main thread through bounded channels. Stores apply event batches once per frame, so a burst of 1,000 events causes one re-render, not 1,000. The `Backend` trait is sans-IO (`send`, `poll(now)`, `next_wake`), so the same backend runs on the sync thread or, like `MockBackend` today, straight from GPUI timers (`client/session`, slice 1.11).
-- **Rendering performance:** variable-height virtual list with measured-height caching. Message bodies are pre-parsed into a render AST off the main thread. Images are decoded off-thread and cached by size.
-- **Offline-first:** recent channels are cached locally, so the app opens instantly from cache and then syncs deltas by `channel_seq`. Commands made offline wait in the outbox, and idempotency keys make replay safe.
-  - The server keeps a key for `IDEMPOTENCY_WINDOW_HOURS` (24, in the envelope contract; the server checks it matches the infra module's `RETENTION_HOURS`).
-  - The outbox replays a command on its own only within that window. An older one shows as not sent (Retry or Discard), because the server may have run it and forgotten the key (6.7).
-- **Failure isolation in the client:** a panic in the sync engine is caught, the engine restarts (the same supervision idea, applied client-side), and the UI shows "Reconnecting". The UI never crashes because the network did.
+- **Threading:** GPUI owns the main thread.
+  - `Session` (`client/session`, slice 1.11) is a GPUI entity. It owns the `Backend` and the stores, and drives the backend from GPUI timers (`next_wake`) and the backend's `news()`. Each poll applies every event that arrived, in one update.
+  - `LiveBackend` (`client/core`, slice 2.3) runs the socket on its own thread with a small Tokio runtime. TLS, the WebSocket and protobuf decoding happen there; the main thread receives ready `Event`s. The `Backend` trait is sans-IO (`send`, `poll(now)`, `next_wake`), so `MockBackend` needs no thread at all.
+  - HTTP calls (the server's sign-in settings, who is signed in) run on GPUI's background executor.
+- **Hand-over between the threads:** commands go to the connection thread on an unbounded Tokio channel, and events come back on an unbounded `std` channel (`live_backend.rs`). A burst is applied in one update, but each event emits its own `SessionEvent` and notifies the whole session, so every observer wakes.
+  - **Planned:** a bounded queue whose overflow resyncs instead of growing (C11).
+  - **Planned:** the engine reports which topics changed, once per poll, and each view wakes only for the topics it shows (C13, C16).
+- **Rendering performance:** the kit's virtual list is built on GPUI's `list()`, keeps measured heights and remeasures a row that changes.
+  - Live message bodies are plain text today (`MessageKind::Text`) and are drawn as they come. **Planned:** rich bodies parsed on the socket thread, not the main thread (the v2 rendering rules in CLIENT-WORK.md; no task yet).
+  - GPUI decodes images at full size. **Planned:** images scaled down off the main thread and freed from the atlas when they leave (the same rules; no task yet).
+- **Offline:** what is built is the connection's own outbox, in memory.
+  - Commands sent while not connected are queued and go out once connected. Commands unanswered when the connection dropped go again with the same idempotency key, so the server runs each once.
+  - On every signed-in connection the session fetches the workspaces and channels again, subscribes again, and loads what each open channel missed (its newest page, or the next newer page).
+  - **Planned:** a local cache, SQLite + SQLCipher with the key in the OS keychain (O3), so the app opens from the cache and then syncs deltas by `channel_seq` (O5); a resume token and one-round-trip resync (O1).
+  - **Planned:** the outbox kept on disk, so it survives quitting (O4). The server keeps a key for `IDEMPOTENCY_WINDOW_HOURS` (24, in the envelope contract; the server checks it matches the infra module's `RETENTION_HOURS`). So the outbox will replay a command on its own only within that window; an older one shows as not sent (Retry or Discard), because the server may have run it and forgotten the key (6.7).
+- **Lifecycle:** **planned** (O2): sleep, wake and network changes are not handled today. After a wake the connection notices a dead socket only when a write fails or the server has been silent for 2½ heartbeat intervals. O2 adds `Suspend`, `Resume` and `NetworkChanged`, so a wake reconnects at once.
+- **Failure isolation in the client:** the aim is that the UI never crashes because the network did.
+  - Built: a lost connection reconnects with backoff, and the UI shows "Reconnecting".
+  - **Planned:** today nothing catches a panic on the connection thread; it would end the thread and the connection with it. The socket thread will catch a panic and reconnect (O6), and the portable crates deny `unwrap`, `expect`, unchecked indexing and `panic!` outside tests, so the engine stays panic-free (C5).
+
+**Where it is going (ADR 038).** The logic moves into portable crates that Flutter can reuse later:
+
+```
+contracts/*              wire protocol and catalog, shared with the server (unchanged)
+client/                  ── PORTABLE: no gpui, no sockets, threads, clock or keychain; CI-checked for wasm32
+  core          domain types, Backend trait, MockBackend (test fixtures), rules
+  protocol      sans-IO connection (handshake, heartbeat, backoff, outbox, resend, resume),
+                one module per context covering the whole catalog, typed IDs, ApiError{code}
+  store         Workspaces, Channels, Messages, People, …, derived values (unread defined once)
+  engine        orchestration: intents in → effects + changed topics out
+  view          view models: message rows, day dividers, sidebar sections, labels, a11y text
+  rich-text     editor model (unchanged; already portable)
+client/host-native       ── I/O: socket thread (tokio-tungstenite + rustls), HTTP, keychain,
+                            sign-in loopback, later the SQLite + SQLCipher cache
+client/session           ── the GPUI binding, thin: drives the engine, one small entity per topic
+client/ui-kit, client/ui-gallery, features/*, apps/kizuna-desktop   ── v2 (ADR 039)
+```
+
+- Dependencies point one way: `features → session → engine → store / protocol / view → core → contracts`, and `features → ui-kit`.
+- The desktop engine stays on the main thread, driven by GPUI timers as `Session` is today; the socket thread decodes. There is no actor runtime, snapshot copying or serialization layer on the desktop.
+- The work list builds it in order: `host-native` split out (C1), the stores moved (C2), the portability checks (C3–C5), the time type, `ApiError` and typed IDs (C6–C8), the connection as a state machine (C9–C11), the wire mapping per context (C12), the engine and the thin binding (C13–C16), the whole catalog (C19–C25), then offline (O1–O6).
 
 - **Sign-in:** the app opens the system browser at ZITADEL (to sign in, or with `prompt=create` to create an account) and receives the result on a loopback listener (`http://127.0.0.1:<port>/callback`, or `[::1]`; any free port, RFC 8252 §7.3 and §8.3), as an OAuth2 public client with PKCE and no secret (RFC 8252, ADR 027). The client ("Kizuna desktop" in the project "Kizuna") is made as code by `deploy/dokploy/scripts/zitadel-configure.sh`; its ID is public and sits in `[zitadel] desktop_client_id`. It trades the ID token for a kizuna session token, kept in the OS keychain (§9.6). The app never handles a password.
 - **Version handshake:** `Hello` carries the client version. A client below the server's minimum shows "Update to X" with a link to the release (ADR 035), so old builds stop cleanly before a self-updater exists.
@@ -1631,9 +1668,9 @@ flowchart TB
 | Concern | How it stays one binary |
 |---|---|
 | UI | GPUI compiled in (native GPU renderer per platform) |
-| Local database | rusqlite with **SQLCipher compiled in** (`bundled-sqlcipher`; vendored OpenSSL 3 (Apache-2.0) on Windows/Linux) |
-| TLS | rustls + the OS trust store via `rustls-platform-verifier` |
-| Assets | fonts (Inter, JetBrains Mono: SIL OFL 1.1), icons (Lucide: ISC) and Fluent translations embedded at compile time |
+| Local database | **Planned** (O3; not a dependency yet): rusqlite with **SQLCipher compiled in** (`bundled-sqlcipher`; vendored OpenSSL 3 (Apache-2.0) on Windows/Linux) |
+| TLS | rustls with the Mozilla root set compiled in (`webpki-roots`, `client/core/src/gateway.rs`). The OS trust store via `rustls-platform-verifier` is not used yet (no task) |
+| Assets | fonts (Inter, JetBrains Mono: SIL OFL 1.1) and icons (Lucide: ISC) embedded at compile time; Fluent translations will be too (none exist yet) |
 | Secrets | OS keychain through `keyring` (Keychain / Credential Manager / Secret Service) |
 | Updates | self-update: download the new binary, verify its **ed25519 signature**, atomically swap, relaunch. Release channels: stable / beta. Until the updater exists, the minimum-version handshake in `Hello` tells old clients to update (ADR 035) |
 | Targets | macOS (universal aarch64 + x86_64), Windows (x86_64, aarch64), Linux (x86_64, aarch64) |
@@ -1706,3 +1743,4 @@ flowchart LR
 | 035 | **Protocol evolution and resync.** The protocol stays at **v0, with breaking changes allowed, until the first tester build**; from then on N and N-1 are supported and `buf breaking` runs in CI. `Hello` carries the client version; the server answers with the minimum supported version, and an older client shows "update to X" with a link to the release. **Resync in one round trip**: the client sends all its channel cursors; the server compares them with `channel_heads` and returns deltas only for channels that changed (off-screen channels load lazily). The heartbeat carries head seqs of subscribed channels, so a lost *last* event is noticed too | Accepted; the handshake built 2026-12-04 (slice 2.2): `contracts/envelope` (prost + protox, golden files, fuzzed), `/ws`, `[clients] min_version` / `release_url`, the desktop's "Update Kizuna" screen and Diagnostics' Protocol row |
 | 036 | **Unread and mentions.** Unread compares `read_states.last_read_seq` with `channel_heads.last_message_seq` (messages only, not edits or reactions). A missing read state means "read up to when you joined". Mention counts increment only `WHERE last_read_seq < $message_seq`. `@everyone` and `@role` mentions are computed when read, never written once per member | Accepted |
 | 037 | **TLS termination for WebSockets.** Traefik in the WebSocket path costs roughly 70–100 KB per connection (estimate). Proposed: kizuna terminates TLS itself (rustls), or Traefik passes TCP through. Decide with the first `loadgen` measurements (6.1) | Proposed |
+| 038 | **Portable client core.** Decided 2026-12-08 (owner: Flutter mobile and Flutter web come later and must reuse the client's API integration, data layer and UI logic without a rewrite; no Flutter code is built now). **Portable crates** hold the logic: `client/core` (domain types, the `Backend` trait, `MockBackend` as a test fixture, rules), `client/protocol` (the connection as a sans-IO state machine: handshake, heartbeat, backoff, outbox, resend, resume), `client/store` (the stores and derived values, unread defined once), `client/engine` (orchestration), `client/view` (view models) and `client/rich-text`. Portable means no GPUI, sockets, threads, clock reads or keychain: `check-boundaries` refuses them, CI checks every portable crate for `wasm32-unknown-unknown` (`just portable`), and they deny `unwrap`, `expect`, unchecked indexing and `panic!` outside tests. **I/O** lives in `client/host-native`: the socket thread (tokio-tungstenite + rustls), HTTP, the keychain, the sign-in loopback, later the SQLite + SQLCipher cache. **The GPUI binding** (`client/session`) is thin: it drives the engine from GPUI timers, runs its effects on the background executor and turns changed topics into redraws, one small entity per topic, because GPUI's view cache is keyed on a view's own `notify` (C16 measures this against events filtered by topic and records the numbers here). **The engine** takes intents (`OpenChannel`, `SendMessage`, `LoadOlder`, `SignIn`, …) and `poll(now)`, reports `next_wake()`, and returns effects (HTTP calls, saving or clearing the session, announcements), replies and the topics that changed (`Connection`, `Account`, `Workspaces`, `Channels(ws)`, `Messages(ch)`, `People`, `Outbox`). On the desktop it stays on the main thread: no actor runtime, snapshot copying or serialization layer. Intents, topics and view models are plain `Send` data (no closures, no references into stores, no GPUI types), and a view model describes a visible window, never a whole store. **A typed API per server context:** one wire file per context (identity, directory, access, conversation, messaging, readstate, media, audit and compliance) covers the whole contract catalog (`contracts/catalog.toml`): every command, query and event has a client path and a conformance test, and adding a command never edits a shared `match`. **Typed IDs** (`Id<T>`, 16 bytes) are parsed once where data enters. **`ApiError { code, message, retry_after, error_id }`** keeps the server's `ErrorCode`; checks made on the device are a separate `Refusal`; one retry policy lives in the engine. **Flutter later** replaces only `session`, `host-native`, the kit and the screens, and reuses the portable crates through Dart build hooks (`hook/build.dart`, code assets; Dart 3.10+, Flutter 3.38+): flutter_rust_bridge's build-hooks backend is preferred, plain `extern "C"` functions bound with `@Native` are the fallback, and work-list step F.1 decides. `client/ffi` will be the one crate allowed `unsafe`. **Why:** no rewrite for Flutter mobile and Flutter web; the logic is tested as plain Rust with a fake clock, without windows. **Costs:** more crates and one more layer between screens and data; moving `Session`'s logic (1,244 lines in `client/session/src/lib.rs`) and taking the state machine out of `LiveBackend`'s async loop, with the real-socket tests as the safety net; native Flutter will need the engine on its own thread with copied snapshots (F.2), which the desktop doesn't; the core must keep building as a `cdylib` for every Flutter target. **Today** (2026-12-08) none of the split exists: `client/core` still holds the I/O and the stores sit in `client/session` (docs/02 §15.1 and docs/01 §6.1 describe the code as it is). Built by work-list tasks C1–C30 and O1–O6 ([CLIENT-WORKLIST.md](CLIENT-WORKLIST.md)); the plan is [CLIENT-WORK.md](CLIENT-WORK.md) | Accepted |
