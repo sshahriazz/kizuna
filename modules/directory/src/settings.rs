@@ -184,4 +184,24 @@ impl Directory {
         .fetch_all(&self.pool)
         .await?)
     }
+
+    /// Every team (not deleted) whose sidebar lists joined channels, with
+    /// its default channel: the 12.2 backfill's (each member gets a
+    /// `channel_members` row in it).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn team_defaults(&self) -> Result<Vec<(Uuid, Uuid)>, Error> {
+        let rows = sqlx::query!(
+            r#"SELECT id, (settings ->> 'default_channel_id')::uuid AS "general!"
+               FROM directory.workspaces
+               WHERE kind = 'team' AND deleted_at IS NULL
+                 AND coalesce(settings ->> 'channel_list', 'joined') = 'joined'
+                 AND settings ->> 'default_channel_id' IS NOT NULL
+               ORDER BY id"#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|r| (r.id, r.general)).collect())
+    }
 }

@@ -5,9 +5,10 @@
 //! (which channels are public, who can see what).
 //!
 //! - **A team** (JOINED list) lists the channels the person joined, the
-//!   default channel (#general: everyone is in it and stays) and the
-//!   private channels they are in. Newcomers are also put in the
-//!   workspace's default channels; a channel's creator is in it.
+//!   default channel (#general: everyone is in it and stays, with a
+//!   `channel_members` row since 12.2) and the private channels they are
+//!   in. Newcomers are also put in the workspace's default channels; a
+//!   channel's creator is in it.
 //! - **A community** (ALL list) lists every channel the person can see;
 //!   hidden ones are flagged, and the app leaves them out.
 //! - Joining posts "joined" in the channel, as joining a workspace does in
@@ -434,8 +435,10 @@ impl Workspaces {
     }
 
     /// In a joiner's transaction (`conn`): puts `principal` in `w`'s
-    /// default channels that are still public, when it lists joined
-    /// channels (a team). `public` is read before the transaction.
+    /// default channel (#general) and default channels that are still
+    /// public, when it lists joined channels (a team). `public` is read
+    /// before the transaction. The default channel gets its row too
+    /// (12.2; see `default_joined.rs`).
     ///
     /// # Errors
     /// `Unavailable` when the database fails (the join fails with it).
@@ -449,8 +452,9 @@ impl Workspaces {
             return Ok(());
         }
         let defaults: Vec<Uuid> = w
-            .default_channel_ids
+            .default_channel_id
             .iter()
+            .chain(&w.default_channel_ids)
             .copied()
             .filter(|id| public.contains(id))
             .collect();

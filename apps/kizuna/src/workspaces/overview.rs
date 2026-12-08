@@ -221,7 +221,9 @@ impl Workspaces {
             }
         }
         let entry = self.settings_entry(principal, &view, &changes).await?;
+        let joiners = self.default_joiners(&view, changes.default_channel).await?;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        Self::join_default_in(&mut tx, changes.default_channel, &joiners).await?;
         // Its icon (11.5): the row locked first, then the pictures swapped,
         // in the update's transaction.
         let before = match changes.icon {

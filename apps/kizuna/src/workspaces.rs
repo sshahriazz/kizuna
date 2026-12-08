@@ -61,6 +61,7 @@ mod channel_search;
 mod channel_settings;
 mod channels;
 mod common;
+mod default_joined;
 mod deltas;
 mod discover;
 mod discover_hidden;
@@ -133,6 +134,7 @@ mod unread;
 pub use alerts::alert_of;
 pub use channel_access::AccessChange;
 pub use channel_mutes::MuteChange;
+pub use default_joined::backfill_default_joined;
 pub use digest::{DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, digest_job_of};
 pub use edits::{MessageChange, MessageChanged};
 pub use erasure::{ERASE_ACCOUNT, erase_job_of};
@@ -481,16 +483,17 @@ impl Workspaces {
                 .map_err(unavailable)?,
         );
         // A team (a JOINED list, 5.2): its creator is in every template
-        // channel, and newcomers are put in those besides #general (its
-        // default channels; admins change them).
+        // channel, #general's row included (12.2), and newcomers are put
+        // in those besides #general (its default channels; admins change
+        // them).
         if channel_list(kind, None) == ChannelList::Joined {
-            let others: Vec<Uuid> = made_channels
-                .channels
+            let every: Vec<Uuid> = made_channels.channels.iter().map(|(c, _)| *c).collect();
+            let others: Vec<Uuid> = every
                 .iter()
-                .map(|(c, _)| *c)
+                .copied()
                 .filter(|c| *c != made_channels.general)
                 .collect();
-            Conversation::join_all_in(&mut tx, &others, &[principal])
+            Conversation::join_all_in(&mut tx, &every, &[principal])
                 .await
                 .map_err(unavailable)?;
             Directory::update_in(

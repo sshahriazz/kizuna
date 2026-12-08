@@ -54,8 +54,8 @@ async fn own_channels_and_dm_contacts_rank_higher() {
     let w = with_keys(&world, service(&world, &access), index.clone());
     let (ada, bo, cy) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
 
-    // A team: the channels she joined, read or not (its default channel
-    // is everyone's, with no membership row).
+    // A team: the channels she joined, read or not, its default channel
+    // too (everyone's, with a membership row since the 12.2 follow-up).
     let team = w.create(ada, "Studio", Kind::Team).await.unwrap();
     relay_all(&access).await;
     let plans = w
@@ -105,6 +105,10 @@ async fn own_channels_and_dm_contacts_rank_higher() {
     let own: HashSet<Uuid> = own.into_iter().collect();
     assert!(own.contains(&id(&design.id)), "a channel she has read");
     assert!(own.contains(&id(&plans.id)), "a channel she is in");
+    assert!(
+        own.contains(&id(&team.default_channel.as_ref().unwrap().id)),
+        "the team's #general"
+    );
     assert!(
         !own.contains(&id(&lounge.id)),
         "one she can see but hasn't read"

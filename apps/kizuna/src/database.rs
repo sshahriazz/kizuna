@@ -145,7 +145,11 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
         .context("the 5.2 backfill (joined channels)")?;
-    tracing::info!(granted, joined, "backfills done");
+    let defaults = crate::workspaces::backfill_default_joined(&pool)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))
+        .context("the 12.2 backfill (default channels joined)")?;
+    tracing::info!(granted, joined, defaults, "backfills done");
     pool.close().await;
     Ok(())
 }

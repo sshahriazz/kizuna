@@ -33,4 +33,23 @@ impl Store {
         .rows_affected();
         Ok(first > 0)
     }
+
+    /// The workspaces backfill `name` was done for (one range of the
+    /// primary key), so a backfill skips them without reading anything.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn backfilled(
+        pool: &sqlx::PgPool,
+        name: &str,
+    ) -> Result<std::collections::HashSet<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            "SELECT workspace_id FROM access.backfills WHERE name = $1",
+            name
+        )
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect())
+    }
 }
