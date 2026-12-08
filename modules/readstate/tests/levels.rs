@@ -162,14 +162,21 @@ async fn the_decision_takes_the_nearest_level_mutes_and_the_schedule() {
     r.set_schedule(resting, &always).await.unwrap();
     let never = Schedule {
         enabled: false,
-        ..always
+        ..always.clone()
     };
     r.set_schedule(awake, &never).await.unwrap();
     let nobody = Uuid::now_v7();
+    // Resting too, letting urgent mentions through.
+    let bypass = Uuid::now_v7();
+    let urgent = Schedule {
+        urgent: true,
+        ..always.clone()
+    };
+    r.set_schedule(bypass, &urgent).await.unwrap();
 
     let mut people: Vec<Uuid> = expected.iter().map(|(p, _, _)| *p).collect();
     people.extend(&muted);
-    people.extend([resting, awake, nobody]);
+    people.extend([resting, awake, nobody, bypass]);
     let hush = r.hush_among(&people, ch, Some(ws)).await.unwrap();
     for (who, level, any) in expected {
         match hush.get(&who) {
@@ -178,7 +185,8 @@ async fn the_decision_takes_the_nearest_level_mutes_and_the_schedule() {
                 Hush {
                     level,
                     muted: false,
-                    dnd: false
+                    dnd: false,
+                    urgent: false,
                 }
             ),
             None => assert!(!any, "{level:?}"),
@@ -190,6 +198,10 @@ async fn the_decision_takes_the_nearest_level_mutes_and_the_schedule() {
     assert!(hush[&resting].dnd && !hush[&awake].dnd);
     assert!(!hush[&resting].lets(Level::Mentions) && hush[&awake].lets(Level::Mentions));
     assert!(!hush.contains_key(&nobody));
+    let (resting, bypass) = (hush[&resting], hush[&bypass]);
+    assert!(!resting.urgent && !resting.lets_urgent(Level::Mentions));
+    assert!(bypass.dnd && bypass.urgent && bypass.breaks_through());
+    assert!(!bypass.lets(Level::Mentions) && bypass.lets_urgent(Level::Mentions));
     // A DM (no workspace): only global and the channel count.
     let dm = r.hush_among(&muted, ch, None).await.unwrap();
     let muted_in_dm = |i: usize| dm.get(&muted[i]).is_some_and(|h| h.muted);

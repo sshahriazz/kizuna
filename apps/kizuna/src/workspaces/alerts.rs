@@ -16,6 +16,12 @@
 //!   [`kizuna_module_readstate::Hush`]), here; can't see the channel now,
 //!   or chose do not disturb, at delivery (the gateway knows who is
 //!   connected and their presence).
+//! - **Urgent mentions** (13.3): a message in a DM or group DM, and an
+//!   `@here` / `@everyone` from someone who may manage the workspace
+//!   ([`Workspaces::urgent_alerts`], decided at delivery among the people
+//!   connected who may see it). They pass the schedule of those whose
+//!   urgent bypass is on (marked `urgent`), never a mute, level nothing or
+//!   a do not disturb chosen in presence. Nothing else passes.
 
 use std::collections::HashMap;
 
@@ -174,8 +180,71 @@ impl Workspaces {
         let Some(hush) = self.hush(&people, (posted.channel, posted.workspace)).await else {
             return Vec::new();
         };
-        alerts.retain(|(p, _)| lets(&hush, *p, Level::Mentions));
+        if posted.workspace.is_some() {
+            alerts.retain(|(p, _)| lets(&hush, *p, Level::Mentions));
+            return alerts;
+        }
+        // A DM or group DM: urgent (13.3).
         alerts
+            .into_iter()
+            .filter_map(|(p, mut alert)| {
+                let h = hush.get(&p).copied().unwrap_or(Hush::DEFAULT);
+                alert.urgent = h.breaks_through();
+                h.lets_urgent(Level::Mentions).then_some((p, alert))
+            })
+            .collect()
+    }
+
+    /// The alerts of an urgent `@here` / `@everyone` (13.3, `posted.urgent`)
+    /// to those of `listeners` (connected, may see it) it doesn't already
+    /// alert or tell, never its author: as a mention, through their
+    /// schedule when their urgent bypass is on.
+    pub async fn urgent_alerts(
+        &self,
+        posted: &Posted,
+        listeners: &[Uuid],
+    ) -> Vec<(Uuid, contract::Alert)> {
+        if !posted.urgent {
+            return Vec::new();
+        }
+        let m = &posted.message;
+        let author = Uuid::from_slice(&m.author_id).ok();
+        let people: Vec<Uuid> = listeners
+            .iter()
+            .filter(|p| Some(**p) != author)
+            .filter(|p| !posted.alerts.iter().any(|(a, _)| a == *p))
+            .filter(|p| !posted.told.iter().any(|(t, _)| t == *p))
+            .copied()
+            .collect();
+        if people.is_empty() {
+            return Vec::new();
+        }
+        let Some(hush) = self.hush(&people, (posted.channel, posted.workspace)).await else {
+            return Vec::new();
+        };
+        let alert = contract::Alert {
+            kind: AlertKind::Mention.into(),
+            workspace_id: posted
+                .workspace
+                .map(|w| w.as_bytes().to_vec())
+                .unwrap_or_default(),
+            channel_id: m.channel_id.clone(),
+            message_id: m.id.clone(),
+            seq: m.seq,
+            actor_id: m.author_id.clone(),
+            text: m.body.as_ref().map(|b| b.text.clone()).unwrap_or_default(),
+            created_at_ms: m.created_at_ms,
+            ..contract::Alert::default()
+        };
+        people
+            .into_iter()
+            .filter_map(|p| {
+                let h = hush.get(&p).copied().unwrap_or(Hush::DEFAULT);
+                let mut alert = alert.clone();
+                alert.urgent = h.breaks_through();
+                h.lets_urgent(Level::Mentions).then_some((p, alert))
+            })
+            .collect()
     }
 }
 
@@ -190,3 +259,7 @@ fn lets(hush: &HashMap<Uuid, Hush>, person: Uuid, wanted: Level) -> bool {
 #[cfg(test)]
 #[path = "alerts_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "urgent_tests.rs"]
+mod urgent_tests;

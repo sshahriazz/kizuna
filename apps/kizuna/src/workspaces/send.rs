@@ -24,7 +24,7 @@
 //!   read in the send's own statement, so subscribers show the quote
 //!   without asking.
 
-use kizuna_contract_authz::ChannelPermission;
+use kizuna_contract_authz::{Capability, ChannelPermission};
 use kizuna_contract_media as media;
 use kizuna_contract_messaging as contract;
 use kizuna_module_access::{Resource, Store};
@@ -381,6 +381,14 @@ impl Workspaces {
             _ => Vec::new(),
         };
         posted.alerts = self.post_alerts(&posted, &others).await;
+        // An @here / @everyone kept, by someone who may manage the
+        // workspace: an urgent mention (13.3).
+        posted.urgent = match ws {
+            Some(w) if posted.message.mention_everyone || posted.message.mention_here => {
+                self.may(principal, w, Capability::ManageWorkspace).await
+            }
+            _ => false,
+        };
         posted.next_post_at_ms = next_post_at_ms;
         Ok(Sent::New(Box::new(posted)))
     }
@@ -486,6 +494,7 @@ pub(super) fn published(w: Written) -> Posted {
         mentioned: Vec::new(),
         told: Vec::new(),
         alerts: Vec::new(),
+        urgent: false,
         thread: None,
         also: None,
         created: None,

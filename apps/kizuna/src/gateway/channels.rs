@@ -36,7 +36,8 @@
 //!   `readstate.notification_created` on every session, if they can see
 //!   the channel now; and `readstate.alert` (13.2) unless they muted it,
 //!   set it to nothing or are inside their schedule (13.3; decided by the
-//!   workspaces) or chose do not disturb; at level all, every message.
+//!   workspaces) or chose do not disturb; at level all, every message; an
+//!   urgent `@here` / `@everyone` (13.3), as a mention.
 //!
 //! One node for now; across nodes each node delivers to its own
 //! connections (through NATS later).
@@ -165,7 +166,9 @@ struct Plan<'p> {
     listeners: Vec<uuid::Uuid>,
     /// A thread reply's (9.3): the thread's followers among them.
     followers: Vec<uuid::Uuid>,
-    /// Those alerted of every message, at level all (13.3).
+    /// Those alerted of an urgent `@here` / `@everyone` (13.3).
+    urgent: Vec<(uuid::Uuid, kizuna_contract_readstate::Alert)>,
+    /// Those alerted of every message, at level all (13.3), but those.
     everything: Vec<(uuid::Uuid, kizuna_contract_readstate::Alert)>,
 }
 
@@ -184,11 +187,18 @@ impl<'p> Plan<'p> {
         } else {
             Vec::new()
         };
-        let everything = workspaces.everything_alerts(posted, &listeners).await;
+        let urgent = workspaces.urgent_alerts(posted, &listeners).await;
+        let rest: Vec<uuid::Uuid> = listeners
+            .iter()
+            .filter(|p| !urgent.iter().any(|(u, _)| u == *p))
+            .copied()
+            .collect();
+        let everything = workspaces.everything_alerts(posted, &rest).await;
         Self {
             posted,
             listeners,
             followers,
+            urgent,
             everything,
         }
     }
@@ -267,7 +277,7 @@ impl<'p> Plan<'p> {
                 here.alert(*person, alert);
             }
         }
-        for (person, alert) in &self.everything {
+        for (person, alert) in self.urgent.iter().chain(&self.everything) {
             here.alert(*person, alert);
         }
     }

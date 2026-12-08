@@ -10,7 +10,8 @@
 //!   it.
 //! - **The decision** ([`ReadStates::hush_among`]): for each of a
 //!   message's candidates, their level for its channel, whether it is
-//!   muted, and whether their schedule is on now. One read.
+//!   muted, whether their schedule is on now and lets urgent mentions
+//!   through (13.3's urgent bypass: [`Hush::lets_urgent`]). One read.
 
 use std::collections::HashMap;
 
@@ -73,6 +74,8 @@ pub struct Hush {
     pub muted: bool,
     /// Inside their schedule now.
     pub dnd: bool,
+    /// Their schedule lets urgent mentions through (urgent bypass).
+    pub urgent: bool,
 }
 
 impl Hush {
@@ -81,6 +84,7 @@ impl Hush {
         level: Level::DEFAULT,
         muted: false,
         dnd: false,
+        urgent: false,
     };
 
     /// Whether an alert at `level` or below reaches them: not muted, not
@@ -94,6 +98,25 @@ impl Hush {
             (Level::All | Level::Mentions, _) => true,
         };
         !self.muted && !self.dnd && level_ok
+    }
+
+    /// As [`Hush::lets`] for an urgent mention (a DM or group DM, or an
+    /// `@here` / `@everyone` from someone who may manage the workspace):
+    /// it also passes their schedule when it lets urgent mentions through.
+    #[must_use]
+    pub fn lets_urgent(self, wanted: Level) -> bool {
+        Self {
+            dnd: self.dnd && !self.urgent,
+            ..self
+        }
+        .lets(wanted)
+    }
+
+    /// Whether an urgent mention reaches them only by the urgent bypass
+    /// (it is marked so).
+    #[must_use]
+    pub fn breaks_through(self) -> bool {
+        self.dnd && self.urgent
     }
 }
 
@@ -259,7 +282,10 @@ impl ReadStates {
                       bool_or(coalesce(muted_until > now(), false)) AS "muted!",
                       bool_or(CASE WHEN scope_kind = 0 AND dnd_schedule IS NOT NULL
                                    THEN readstate.dnd_at(dnd_schedule, now())
-                                   ELSE false END) AS "dnd!"
+                                   ELSE false END) AS "dnd!",
+                      bool_or(CASE WHEN scope_kind = 0
+                                   THEN coalesce((dnd_schedule ->> 'urgent')::bool, false)
+                                   ELSE false END) AS "urgent!"
                FROM readstate.notification_prefs
                WHERE principal_id = ANY($1)
                  AND (scope_kind = 0
@@ -283,6 +309,7 @@ impl ReadStates {
                         .unwrap_or(Level::DEFAULT),
                     muted: r.muted,
                     dnd: r.dnd,
+                    urgent: r.urgent,
                 };
                 (r.principal_id, hush)
             })
@@ -304,17 +331,32 @@ mod tests {
             for wanted in [Level::All, Level::Mentions] {
                 for muted in [false, true] {
                     for dnd in [false, true] {
-                        let hush = Hush { level, muted, dnd };
-                        let by_level = match level {
-                            Level::All => true,
-                            Level::Mentions => wanted == Level::Mentions,
-                            Level::Nothing => false,
-                        };
-                        assert_eq!(
-                            hush.lets(wanted),
-                            by_level && !muted && !dnd,
-                            "{hush:?} {wanted:?}"
-                        );
+                        for urgent in [false, true] {
+                            let hush = Hush {
+                                level,
+                                muted,
+                                dnd,
+                                urgent,
+                            };
+                            let by_level = match level {
+                                Level::All => true,
+                                Level::Mentions => wanted == Level::Mentions,
+                                Level::Nothing => false,
+                            };
+                            assert_eq!(
+                                hush.lets(wanted),
+                                by_level && !muted && !dnd,
+                                "{hush:?} {wanted:?}"
+                            );
+                            // Urgent: through the schedule only with the
+                            // bypass; never through a mute or nothing.
+                            assert_eq!(
+                                hush.lets_urgent(wanted),
+                                by_level && !muted && (!dnd || urgent),
+                                "{hush:?} {wanted:?}"
+                            );
+                            assert_eq!(hush.breaks_through(), dnd && urgent);
+                        }
                     }
                 }
             }

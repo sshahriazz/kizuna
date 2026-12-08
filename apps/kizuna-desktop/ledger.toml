@@ -1086,7 +1086,7 @@ sends = ["readstate.set_notification_prefs"]
 queries = []
 endpoints = []
 status = "mock"
-notes = "Switch, from / to (30-min steps; overnight), days, 'Let urgent mentions through', summary ('Weekdays, 18:00 to 09:00'); in the user's time zone. Mock saves in memory and nothing applies it. Server built 13.3 (2026-12-08): SetNotificationPrefs.dnd_schedule (from_minute / to_minute, days bit 0 Monday, urgent_bypass, timezone: empty = the profile's); fetch and notification_prefs_updated carry it; while on, no alerts (urgent bypass kept but nothing is urgent yet). Follow-up 2026-12-08: held, and summarised when the window ends: one readstate.alert of kind SUMMARY (AlertSummary counts) on every session; the mock has no summary notification yet. Follow-up 2026-12-08: inside the schedule others see the person as Do not disturb (identity.presence_changed, until the window's end); a chosen DND wins."
+notes = "Switch, from / to (30-min steps; overnight), days, 'Let urgent mentions through', summary ('Weekdays, 18:00 to 09:00'); in the user's time zone. Mock saves in memory and nothing applies it. Server built 13.3 (2026-12-08): SetNotificationPrefs.dnd_schedule (from_minute / to_minute, days bit 0 Monday, urgent_bypass, timezone: empty = the profile's); fetch and notification_prefs_updated carry it; while on, no alerts but urgent ones with urgent_bypass (2026-12-08: DMs, group DMs, an admin's @here / @everyone; Alert.urgent). Follow-up 2026-12-08: held, and summarised when the window ends: one readstate.alert of kind SUMMARY (AlertSummary counts) on every session; the mock has no summary notification yet. Follow-up 2026-12-08: inside the schedule others see the person as Do not disturb (identity.presence_changed, until the window's end); a chosen DND wins."
 
 # ── Settings: user ────────────────────────────────────────────────────────
 
@@ -1844,7 +1844,7 @@ sends = []
 queries = []
 endpoints = []
 status = "mock"
-notes = "Server built 13.3 (2026-12-08): the schedule joins the alert decision (checked in its own time zone); timed DND (8.1) still applies at delivery. Urgent mentions don't exist yet, so nothing passes."
+notes = "Server built 13.3 (2026-12-08): the schedule joins the alert decision (checked in its own time zone); timed DND (8.1) still applies at delivery. Follow-up 2026-12-08: with 'Let urgent mentions through', DMs, group DMs and an admin's @here / @everyone pass the schedule (Alert.urgent); nothing else."
 
 [[extra]]
 key = "Controls you may not use are hidden or disabled, saying why"

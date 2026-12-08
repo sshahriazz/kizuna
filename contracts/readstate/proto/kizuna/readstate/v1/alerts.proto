@@ -9,10 +9,11 @@
 // |                 |         | them (below) and they can see the channel now  |
 //
 // For them: a direct mention, a reply to their message, a reaction to it
-// (what the inbox is told, 13.1), or any message from someone else in a
-// DM; unless they muted the channel, its workspace or everything, or
-// chose do not disturb (presence). Never for one's own. Ids are UUIDs as
-// 16 bytes.
+// (what the inbox is told, 13.1), any message from someone else in a DM,
+// or an @here / @everyone from someone who may manage the workspace (an
+// urgent mention, 13.3); unless they muted the channel, its workspace or
+// everything, or chose do not disturb (presence). Never for one's own. Ids
+// are UUIDs as 16 bytes.
 //
 // Inside the person's do not disturb schedule (13.3) alerts are held, not
 // sent; when the window ends every session gets one ALERT_KIND_SUMMARY
@@ -72,4 +73,9 @@ message Alert {
   int64 created_at_ms = 11;
   // ALERT_KIND_SUMMARY's.
   AlertSummary summary = 12;
+  // An urgent mention that came through the person's do not disturb
+  // schedule (their urgent bypass is on): a message in a DM or group DM,
+  // or an @here / @everyone from someone who may manage the workspace
+  // (kind MENTION, no notification_id). Nothing else passes the schedule.
+  bool urgent = 13;
 }

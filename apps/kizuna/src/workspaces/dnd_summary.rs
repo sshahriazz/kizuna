@@ -169,4 +169,4 @@ impl Workspaces {
 
 #[cfg(test)]
 #[path = "dnd_summary_tests.rs"]
-mod tests;
+pub(super) mod tests;
