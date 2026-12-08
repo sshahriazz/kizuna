@@ -334,7 +334,7 @@ message Error {
 
 ### 6.1 Layers
 
-The layers as built today (2026-12-08). What is marked **planned** is not built yet; the work-list task named with it ([CLIENT-WORKLIST.md](CLIENT-WORKLIST.md)) builds it. Where the layers are going is ADR 038 (Architecture §15.1, §17).
+The layers as built today (2026-12-09). What is marked **planned** is not built yet; the work-list task named with it ([CLIENT-WORKLIST.md](CLIENT-WORKLIST.md)) builds it. Where the layers are going is ADR 038 (Architecture §15.1, §17).
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐

@@ -251,7 +251,7 @@ pub struct Messages {
     failed: Vec<BackendError>,
     /// Pages on their way.
     asked: HashMap<CommandId, Asked>,
-    /// Pages to ask for (the session sends them).
+    /// Pages to ask for (the caller sends them).
     wanted_pages: Vec<(String, Page)>,
     /// Channels whose window changed since [`Messages::take_changed`], with
     /// the ids of the messages that arrived live.
