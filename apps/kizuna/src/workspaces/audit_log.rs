@@ -264,7 +264,7 @@ pub(super) fn automod_updated(
 }
 
 /// `entry` as the contract shows it.
-fn event_of(entry: &Entry) -> contract::AuditEvent {
+pub(super) fn event_of(entry: &Entry) -> contract::AuditEvent {
     let facts: Facts = serde_json::from_str(&entry.details).unwrap_or_default();
     contract::AuditEvent {
         id: entry.id.as_bytes().to_vec(),

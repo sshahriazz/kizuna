@@ -6,6 +6,7 @@
 //! `doctor` and `ops`. Bounded contexts (`modules/*`) are wired in here.
 
 mod audit;
+mod audit_live;
 mod authz;
 mod compliance_http;
 mod database;
@@ -896,6 +897,13 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     };
     kernel
         .supervise(TaskSpec::new("audit.idp_events"), move || reading.clone())
+        .await;
+    // Open workspace logs hear their new entries (follow-up 10.5).
+    let (logging, watching) = (workspaces.clone(), gateway.sessions().clone());
+    kernel
+        .supervise(TaskSpec::new("audit.live_log"), move || {
+            audit_live::LiveLog::new(logging.clone(), watching.clone())
+        })
         .await;
     let sweeping = gateway.sessions().clone();
     kernel

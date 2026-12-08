@@ -118,4 +118,23 @@ impl Sessions {
             }
         }
     }
+
+    /// Connection `connection` has `workspace`'s audit log open (or none:
+    /// its own security activity), checked by the caller.
+    pub fn watch_audit_log(&self, connection: Uuid, workspace: Option<Uuid>) {
+        if let Some(entry) = self.table().sessions.get_mut(&connection) {
+            entry.audit_log = workspace;
+        }
+    }
+
+    /// The connections here with a workspace's audit log open: (the
+    /// connection, its person, the workspace).
+    #[must_use]
+    pub fn audit_log_watchers(&self) -> Vec<(Uuid, Uuid, Uuid)> {
+        self.table()
+            .sessions
+            .iter()
+            .filter_map(|(id, e)| Some((*id, e.caller?.principal, e.audit_log?)))
+            .collect()
+    }
 }

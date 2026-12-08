@@ -13,6 +13,11 @@
 //!   was written, or one before it changed or removed, reads unverified.
 //!   That is one primary-key probe per entry, not a walk of the chain:
 //!   `kizuna audit verify` still walks every chain.
+//! - **Live** ([`Audit::workspace_entries_between`]): what was written
+//!   since the chains' heads were last read, for the sessions with a
+//!   workspace's log open (follow-up 10.5). A chain is written one entry
+//!   at a time under its head's lock, so its places commit in order:
+//!   reading up to the head misses nothing and repeats nothing.
 
 use uuid::Uuid;
 
@@ -37,6 +42,8 @@ pub struct Filter<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub id: Uuid,
+    /// Whose log it is in.
+    pub workspace: Option<Uuid>,
     pub occurred_at_ms: i64,
     pub actor: Option<Uuid>,
     pub action: String,
@@ -46,6 +53,71 @@ pub struct Entry {
     pub details: String,
     /// Its hash checks out and it follows the entry before it.
     pub verified: bool,
+}
+
+/// A row as the workspace reads select it, with the hash of the entry
+/// before it in its chain.
+struct Raw {
+    id: Uuid,
+    ms: i64,
+    micros: i64,
+    stream: i16,
+    chain_seq: i64,
+    actor_id: Option<Uuid>,
+    actor_kind: String,
+    on_behalf_of: Option<Uuid>,
+    grant_id: Option<Uuid>,
+    workspace_id: Option<Uuid>,
+    action: String,
+    target_kind: Option<String>,
+    target_id: Option<Uuid>,
+    outcome: i16,
+    source: String,
+    external_id: Option<String>,
+    count: i32,
+    details: String,
+    prev_hash: Vec<u8>,
+    hash: Vec<u8>,
+    before_hash: Option<Vec<u8>>,
+}
+
+/// `r` as an entry, checked against its chain.
+fn entry(r: Raw) -> Entry {
+    let hashed = Hashed {
+        id: r.id,
+        occurred_micros: r.micros,
+        stream: r.stream,
+        chain_seq: r.chain_seq,
+        actor: r.actor_id,
+        actor_kind: &r.actor_kind,
+        on_behalf_of: r.on_behalf_of,
+        grant: r.grant_id,
+        workspace: r.workspace_id,
+        action: &r.action,
+        target_kind: r.target_kind.as_deref(),
+        target: r.target_id,
+        outcome: r.outcome,
+        source: &r.source,
+        external_id: r.external_id.as_deref(),
+        count: r.count,
+        details: &r.details,
+    };
+    let follows = match &r.before_hash {
+        Some(h) => *h == r.prev_hash,
+        None => r.chain_seq == 1 && r.prev_hash[..] == GENESIS[..],
+    };
+    let verified = follows && hashed.hash(&r.prev_hash)[..] == r.hash[..];
+    Entry {
+        id: r.id,
+        workspace: r.workspace_id,
+        occurred_at_ms: r.ms,
+        actor: r.actor_id,
+        action: r.action,
+        target_kind: r.target_kind,
+        target: r.target_id,
+        details: r.details,
+        verified,
+    }
 }
 
 impl Audit {
@@ -66,7 +138,8 @@ impl Audit {
         let actions: Vec<String> = filter.actions.iter().map(|a| (*a).to_owned()).collect();
         let (before_ms, before_id) =
             before.map_or((None, None), |c| (Some(c.occurred_at_ms), Some(c.id)));
-        let rows = sqlx::query!(
+        let rows = sqlx::query_as!(
+            Raw,
             r#"SELECT e.id, floor(extract(epoch FROM e.occurred_at) * 1000)::bigint AS "ms!",
                       (extract(epoch FROM e.occurred_at) * 1000000)::bigint AS "micros!",
                       e.stream, e.chain_seq, e.actor_id, e.actor_kind, e.on_behalf_of, e.grant_id,
@@ -116,45 +189,76 @@ impl Audit {
         )
         .fetch_one(&self.pool)
         .await?;
-        let entries = rows
-            .into_iter()
-            .map(|r| {
-                let hashed = Hashed {
-                    id: r.id,
-                    occurred_micros: r.micros,
-                    stream: r.stream,
-                    chain_seq: r.chain_seq,
-                    actor: r.actor_id,
-                    actor_kind: &r.actor_kind,
-                    on_behalf_of: r.on_behalf_of,
-                    grant: r.grant_id,
-                    workspace: r.workspace_id,
-                    action: &r.action,
-                    target_kind: r.target_kind.as_deref(),
-                    target: r.target_id,
-                    outcome: r.outcome,
-                    source: &r.source,
-                    external_id: r.external_id.as_deref(),
-                    count: r.count,
-                    details: &r.details,
-                };
-                let follows = match &r.before_hash {
-                    Some(h) => *h == r.prev_hash,
-                    None => r.chain_seq == 1 && r.prev_hash[..] == GENESIS[..],
-                };
-                let verified = follows && hashed.hash(&r.prev_hash)[..] == r.hash[..];
-                Entry {
-                    id: r.id,
-                    occurred_at_ms: r.ms,
-                    actor: r.actor_id,
-                    action: r.action.clone(),
-                    target_kind: r.target_kind.clone(),
-                    target: r.target_id,
-                    details: r.details.clone(),
-                    verified,
-                }
-            })
-            .collect();
-        Ok((entries, total))
+        Ok((rows.into_iter().map(entry).collect(), total))
+    }
+
+    /// Each chain's last place now. Every place up to it is committed and
+    /// none appears below it later (a chain is written under its head's
+    /// lock, one entry at a time).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn chain_heads(&self) -> Result<Vec<(i16, i64)>, Error> {
+        Ok(
+            sqlx::query!("SELECT stream, last_seq FROM audit.chain_heads ORDER BY stream")
+                .fetch_all(&self.pool)
+                .await?
+                .into_iter()
+                .map(|r| (r.stream, r.last_seq))
+                .collect(),
+        )
+    }
+
+    /// The entries of `workspaces` written in each chain after `after` up
+    /// to `upto` (both from [`Audit::chain_heads`]; a chain not in `after`
+    /// is skipped), in chain order, at most `limit`, of the last hour
+    /// only (so the partitions are pruned). For the live log (10.5).
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn workspace_entries_between(
+        &self,
+        workspaces: &[Uuid],
+        after: &[(i16, i64)],
+        upto: &[(i16, i64)],
+        limit: i64,
+    ) -> Result<Vec<Entry>, Error> {
+        let (mut streams, mut froms, mut tos) = (Vec::new(), Vec::new(), Vec::new());
+        for (stream, to) in upto {
+            if let Some((_, from)) = after.iter().find(|(s, _)| s == stream)
+                && to > from
+            {
+                streams.push(*stream);
+                froms.push(*from);
+                tos.push(*to);
+            }
+        }
+        if streams.is_empty() || workspaces.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query_as!(
+            Raw,
+            r#"SELECT e.id, floor(extract(epoch FROM e.occurred_at) * 1000)::bigint AS "ms!",
+                      (extract(epoch FROM e.occurred_at) * 1000000)::bigint AS "micros!",
+                      e.stream, e.chain_seq, e.actor_id, e.actor_kind, e.on_behalf_of, e.grant_id,
+                      e.workspace_id, e.action, e.target_kind, e.target_id, e.outcome, e.source,
+                      e.external_id, e.count, e.details::text AS "details!", e.prev_hash, e.hash,
+                      (SELECT p.hash FROM audit.events p
+                       WHERE p.stream = e.stream AND p.chain_seq = e.chain_seq - 1) AS before_hash
+               FROM unnest($1::smallint[], $2::bigint[], $3::bigint[]) AS m(stream, after_seq, upto)
+               JOIN audit.events e
+                 ON e.stream = m.stream AND e.chain_seq > m.after_seq AND e.chain_seq <= m.upto
+               WHERE e.workspace_id = ANY($4) AND e.occurred_at > now() - interval '1 hour'
+               ORDER BY e.stream, e.chain_seq
+               LIMIT $5"#,
+            &streams,
+            &froms,
+            &tos,
+            workspaces,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(entry).collect())
     }
 }

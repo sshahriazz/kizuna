@@ -1595,7 +1595,7 @@ name = "audit.event_recorded"
 context = "audit"
 slice = "10.5"
 updates = "AuditEntry"
-notes = "Pushed to sessions with the audit log or the agent activity feed open (10.5, 19.5), filtered by what each may see. Built 3.5 for one's own events: EventRecorded {AuditEvent} to the person's other sessions as it is written (not to the session it is about); the identity server's events to all of them. 10.5: workspace entries aren't pushed yet (the viewer fetches again); a follow-up in SERVER-WORK §5."
+notes = "Pushed to sessions with the audit log or the agent activity feed open (10.5, 19.5), filtered by what each may see. Built 3.5 for one's own events: EventRecorded {AuditEvent} to the person's other sessions as it is written (not to the session it is about); the identity server's events to all of them. 10.5 follow-up (2026-12-08): workspace entries are pushed to the connections whose last allowed fetch named that workspace (its log open; reading one's own activity closes it), view_audit_log asked again at delivery; each node reads the audit chain heads every second and the entries written since in one query."
 
 [[event]]
 name = "identity.profile_updated"

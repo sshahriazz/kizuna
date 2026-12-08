@@ -199,6 +199,9 @@ struct Entry {
     /// The channels it hears messages of (slice 6.1; at most
     /// `SUBSCRIBE_MAX`); kept while detached, gone with it.
     channels: Vec<Uuid>,
+    /// The workspace whose audit log it last read (follow-up 10.5): it
+    /// hears that log's new entries while it may.
+    audit_log: Option<Uuid>,
     replay: Replay,
     /// Signed in only: the token that resumes it.
     token: Option<[u8; RESUME_TOKEN_LEN]>,
@@ -416,6 +419,7 @@ impl Sessions {
                 opened: now,
                 wires,
                 channels: Vec::new(),
+                audit_log: None,
                 replay: Replay::default(),
                 token,
                 generation: 0,

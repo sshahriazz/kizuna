@@ -12,7 +12,10 @@
 //
 // | Event.type           | Payload       | Sent to                                     |
 // |----------------------|---------------|---------------------------------------------|
-// | audit.event_recorded | EventRecorded | every session of the person it is about     |
+// | audit.event_recorded | EventRecorded | every session of the person it is about;    |
+// |                      |               | a workspace's entry: the connections with   |
+// |                      |               | its log open (their last fetch named it),   |
+// |                      |               | view_audit_log asked again                  |
 //
 // The workspace log (10.5) holds what admins and moderators did there:
 // role, permission, channel access and mute changes, kicks, bans and

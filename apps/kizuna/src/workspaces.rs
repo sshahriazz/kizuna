@@ -50,6 +50,7 @@ use uuid::Uuid;
 
 mod alerts;
 pub mod audit;
+mod audit_live;
 mod audit_log;
 mod automod;
 mod channel_access;

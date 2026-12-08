@@ -4,6 +4,7 @@
 mod admin;
 mod alerts;
 mod audit;
+mod audit_live;
 mod basics;
 mod channel_access;
 mod channel_settings;
@@ -136,6 +137,8 @@ struct DbNode {
     url: String,
     identity: kizuna_module_identity::Identity,
     gateway: Gateway,
+    /// The node's workspaces (for loops a test runs by hand).
+    workspaces: crate::workspaces::Workspaces,
     pool: sqlx::PgPool,
     admin: sqlx::postgres::PgConnectOptions,
     name: String,
@@ -271,6 +274,7 @@ impl DbNode {
                 .with_timing(Duration::from_millis(beat), Duration::from_millis(idle));
         }
         let gateway = state.gateway.clone();
+        let workspaces = state.workspaces.clone();
         gateway.hear(&identity, state.workspaces.audit().clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}{WS_PATH}", listener.local_addr().unwrap());
@@ -280,6 +284,7 @@ impl DbNode {
             url,
             identity,
             gateway,
+            workspaces,
             pool,
             admin,
             name,
