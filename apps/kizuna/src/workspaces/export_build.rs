@@ -231,7 +231,7 @@ impl Workspaces {
             "notes": [
                 "Times in table rows are as stored (UTC); message files use RFC 3339 UTC.",
                 "Columns holding encrypted text are left out of table rows; the text is opened where it is yours: messages, edits, file names, your status, and in unsent.json's \"words\" your drafts, scheduled and held messages.",
-                "Formatting in messages is given as its plain text."
+                "A formatted message has its formatting in \"rich\" beside its plain text (Kizuna markdown AST v1: blocks of runs and mentions); a system message about you says what happened in \"event\"."
             ],
             "tables": tables,
             "not_kept_yet": not_kept,

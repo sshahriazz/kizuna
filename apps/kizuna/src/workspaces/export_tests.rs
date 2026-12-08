@@ -162,6 +162,29 @@ async fn my_data_is_exported_whole_and_only_to_me() {
     relay_all(&t.access).await;
     send(&t, t.ada, &dm.channel_id, "a private word", &[]).await;
     unsent(&t).await;
+    // A formatted message, and a system message about her (a pin).
+    use kizuna_contract_messaging::formatting::{block, run};
+    let bold = block(
+        contract::BlockKind::Paragraph,
+        vec![run("loud", |r| r.bold = true)],
+    );
+    let asked = contract::SendMessage {
+        channel_id: general.clone(),
+        body: Some(contract::Body {
+            text: String::new(),
+            rich: Some(contract::RichText { blocks: vec![bold] }),
+        }),
+        reply_to_id: Vec::new(),
+        attachment_ids: Vec::new(),
+        also_to_channel: false,
+        new_post: None,
+    };
+    t.w.send_message(t.ada, &asked).await.unwrap();
+    let pin = contract::pins::PinMessage {
+        channel_id: general.clone(),
+        message_id: second.clone(),
+    };
+    t.w.pin_message(t.ada, &pin).await.unwrap();
 
     // Asked for: preparing; asking again is the same one.
     let asked = t.w.request_data_export(t.ada).await.unwrap();
@@ -275,6 +298,17 @@ async fn my_data_is_exported_whole_and_only_to_me() {
         .find(|l| l["text"] == "second, edited")
         .unwrap();
     assert_eq!(edited["earlier_versions"][0]["text"], "second");
+    let loud = lines.iter().find(|l| l["text"] == "loud").unwrap();
+    assert_eq!(
+        loud["rich"]["blocks"][0],
+        serde_json::json!({ "kind": "paragraph", "inlines": [{ "text": "loud", "bold": true }] })
+    );
+    assert!(edited.get("rich").is_none(), "plain text has no rich");
+    let pinned = lines.iter().find(|l| l["kind"] == "system").unwrap();
+    assert_eq!(
+        pinned["event"],
+        serde_json::json!({ "what": "pinned", "message_id": Uuid::from_slice(&second).unwrap().to_string() })
+    );
     let dm_channel = Uuid::from_slice(&dm.channel_id).unwrap();
     let private =
         String::from_utf8(entries[&format!("messages/dms/{dm_channel}.jsonl")].clone()).unwrap();

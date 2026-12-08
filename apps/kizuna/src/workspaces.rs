@@ -86,6 +86,7 @@ mod digest_text;
 mod export;
 mod export_build;
 mod export_content;
+mod export_rich;
 mod export_store;
 mod export_unsent;
 mod invites;

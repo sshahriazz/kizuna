@@ -15,6 +15,7 @@ use prost::Message as _;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use super::export_rich;
 use super::export_store::Archive;
 use super::messages::CANT_READ_NOW;
 use super::{Error, Workspaces, unavailable};
@@ -84,9 +85,12 @@ fn line(m: &contract::ChatMessage, revisions: Vec<Value>) -> Value {
     }
     if let Some(body) = &m.body {
         put("text", json!(body.text));
+        if let Some(r) = &body.rich {
+            put("rich", export_rich::rich(r));
+        }
     }
-    if m.system.is_some() {
-        put("event", json!("a system message about you"));
+    if let Some(e) = &m.system {
+        put("event", export_rich::event(e));
     }
     if !m.attachments.is_empty() {
         let files: Vec<Value> = m
@@ -145,16 +149,19 @@ impl Workspaces {
             for (message, r) in revisions {
                 let kind = kinds.get(&message).copied().unwrap_or(Kind::Default);
                 let aad = body_aad(channel, message, principal, kind, r.key_id);
-                let text = keys
+                let body = keys
                     .get(&r.key_id)
                     .and_then(|k| k.open(&r.body_ct, &r.body_nonce, &aad).ok())
-                    .and_then(|plain| contract::Body::decode(plain.as_slice()).ok())
-                    .map(|b| b.text);
-                earlier.entry(message).or_default().push(json!({
+                    .and_then(|plain| contract::Body::decode(plain.as_slice()).ok());
+                let mut version = json!({
                     "revision": r.revision,
                     "replaced_at": rfc3339(r.replaced_at_ms),
-                    "text": text,
-                }));
+                    "text": body.as_ref().map(|b| &b.text),
+                });
+                if let Some(r) = body.as_ref().and_then(|b| b.rich.as_ref()) {
+                    version["rich"] = export_rich::rich(r);
+                }
+                earlier.entry(message).or_default().push(version);
             }
             for m in self.open_all(page).await? {
                 let id = Uuid::from_slice(&m.id).unwrap_or_default();

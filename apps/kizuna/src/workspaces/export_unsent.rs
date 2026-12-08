@@ -5,7 +5,7 @@
 //!   [`draft_aad`]) opened and merged into one Loro document as the apps
 //!   do; its text is the `body` text, a mention as "@name" / "#channel".
 //! - **Scheduled:** every message they scheduled whose words are still
-//!   kept (a sent or cancelled one's are not).
+//!   kept (a sent or cancelled one's are not), with `rich` as messages.
 //! - **Held:** every message of theirs automod held whose words are
 //!   still kept (a rejected one's are not).
 //!
@@ -19,6 +19,7 @@ use loro::{LoroDoc, LoroValue, TextDelta};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::export_rich;
 use super::messages::CANT_READ_NOW;
 use super::{Error, Workspaces, unavailable};
 use crate::zip::rfc3339;
@@ -159,7 +160,8 @@ impl Workspaces {
                 "id": s.id.to_string(),
                 "channel_id": s.channel.to_string(),
                 "send_at": rfc3339(s.send_at_ms),
-                "text": body.map(|b| b.text),
+                "text": body.as_ref().map(|b| &b.text),
+                "rich": body.as_ref().and_then(|b| b.rich.as_ref()).map(export_rich::rich),
             }));
         }
         Ok(out)
@@ -182,7 +184,8 @@ impl Workspaces {
                     "id": r.id.to_string(),
                     "channel_id": r.channel.to_string(),
                     "status": r.status,
-                    "text": m.body.map(|b| b.text),
+                    "text": m.body.as_ref().map(|b| &b.text),
+                    "rich": m.body.as_ref().and_then(|b| b.rich.as_ref()).map(export_rich::rich),
                 })
             })
             .collect())
