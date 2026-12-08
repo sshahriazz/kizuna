@@ -56,21 +56,15 @@
 //!   [`Session::retry_message`] sends it again with the same idempotency
 //!   key; [`Session::discard_message`] deletes it, never sent.
 
-mod channel_store;
-mod message_store;
-mod people_store;
 mod screen_state;
-mod workspaces;
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-pub use channel_store::Channels;
-pub use message_store::{
-    Delivery, KEEP, LOCAL_PREFIX, Messages, NOT_SENT, Outgoing, Page, RECENT, Window,
+pub use kizuna_client_store::{
+    Channels, Delivery, KEEP, LOCAL_PREFIX, Messages, NOT_SENT, Outgoing, Page, People, RECENT,
+    Window, Workspaces,
 };
-pub use people_store::People;
-pub use workspaces::Workspaces;
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};

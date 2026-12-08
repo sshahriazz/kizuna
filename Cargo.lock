@@ -3240,6 +3240,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-client-store"
+version = "0.1.0"
+dependencies = [
+ "kizuna-client-core",
+]
+
+[[package]]
 name = "kizuna-config"
 version = "0.1.0"
 dependencies = [
@@ -3694,6 +3701,7 @@ dependencies = [
  "gpui-pre",
  "kizuna-build-info",
  "kizuna-client-core",
+ "kizuna-client-store",
  "tokio",
 ]
 

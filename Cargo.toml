@@ -52,6 +52,7 @@ kizuna-module-jobs = { path = "modules/jobs" }
 kizuna-client-core = { path = "client/core" }
 kizuna-rich-text = { path = "client/rich-text" }
 kizuna-session = { path = "client/session" }
+kizuna-client-store = { path = "client/store" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
 # Loro: rich text with marks, stable cursors, undo; drafts sync between devices later.

@@ -58,7 +58,7 @@ impl People {
         self.wanted.contains(id) || self.asking.values().any(|ids| ids.iter().any(|i| i == id))
     }
 
-    pub(crate) fn set_me(&mut self, me: Option<Profile>) -> bool {
+    pub fn set_me(&mut self, me: Option<Profile>) -> bool {
         let changed = self.me != me;
         self.me = me;
         changed
@@ -66,7 +66,7 @@ impl People {
 
     /// Person `id` showed up (a message's author): asked for unless known,
     /// on the way, or the server already didn't say.
-    pub(crate) fn want(&mut self, id: &str) {
+    pub fn want(&mut self, id: &str) {
         if id.is_empty() || self.get(id).is_some() || self.unknown.contains(id) || self.pending(id)
         {
             return;
@@ -76,7 +76,7 @@ impl People {
 
     /// The people to ask for now, in requests of at most
     /// [`profiles::PROFILES_MAX`].
-    pub(crate) fn take_batches(&mut self) -> Vec<Vec<String>> {
+    pub fn take_batches(&mut self) -> Vec<Vec<String>> {
         let wanted: Vec<String> = std::mem::take(&mut self.wanted).into_iter().collect();
         wanted
             .chunks(profiles::PROFILES_MAX)
@@ -85,13 +85,13 @@ impl People {
     }
 
     /// Request `id` asks for `ids`.
-    pub(crate) fn asked(&mut self, id: CommandId, ids: Vec<String>) {
+    pub fn asked(&mut self, id: CommandId, ids: Vec<String>) {
         self.asking.insert(id, ids);
     }
 
     /// The server's answer to command `id`; true if anyone's name changed
     /// (or stopped being on its way).
-    pub(crate) fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> bool {
+    pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> bool {
         let Some(asked) = self.asking.remove(&id) else {
             return false;
         };
@@ -111,12 +111,12 @@ impl People {
 
     /// A new signed-in connection: those the server didn't say may be
     /// asked for again.
-    pub(crate) fn forget_unknown(&mut self) {
+    pub fn forget_unknown(&mut self) {
         self.unknown.clear();
     }
 
     /// Forgets everyone but the signed-in person.
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         let me = self.me.take();
         *self = Self {
             me,

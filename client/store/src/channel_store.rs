@@ -3,9 +3,8 @@
 //! create dialog.
 //!
 //! - Nothing is fetched by itself: a screen asks for a workspace's
-//!   channels ([`crate::Session::fetch_channels`]) when it opens it. A
-//!   fetch still on its way is superseded by a newer one (its answer is
-//!   ignored).
+//!   channels (its caller's fetch) when it opens it. A fetch still on its
+//!   way is superseded by a newer one (its answer is ignored).
 //! - Every workspace asked for is fetched again whenever a signed-in
 //!   connection opens, so it is fresh after a reconnect or a sign-in.
 //! - A channel or category made here (the create reply) or by someone
@@ -94,20 +93,20 @@ impl Channels {
     }
 
     /// Fetch `id` asks for `workspace` (an older one is superseded).
-    pub(crate) fn asked(&mut self, workspace: &str, id: CommandId) {
+    pub fn asked(&mut self, workspace: &str, id: CommandId) {
         let entry = self.by_workspace.entry(workspace.to_owned()).or_default();
         entry.fetching = Some(id);
     }
 
     /// Forgets everything (signed out, or someone else signed in); the
     /// workspaces that had anything.
-    pub(crate) fn clear(&mut self) -> Vec<String> {
+    pub fn clear(&mut self) -> Vec<String> {
         std::mem::take(&mut self.by_workspace).into_keys().collect()
     }
 
     /// The server's answer to command `id`; the workspace it changed, if
     /// any.
-    pub(crate) fn replied(
+    pub fn replied(
         &mut self,
         id: CommandId,
         result: &Result<Reply, BackendError>,
@@ -144,7 +143,7 @@ impl Channels {
     }
 
     /// Something the server pushed; the workspace it changed, if any.
-    pub(crate) fn pushed(&mut self, push: &Push) -> Option<String> {
+    pub fn pushed(&mut self, push: &Push) -> Option<String> {
         match push {
             Push::ChannelCreated(c) => self.made(&c.workspace_id, Made::Channel(c.clone())),
             Push::CategoryCreated(c) => self.made(&c.workspace_id, Made::Category(c.clone())),

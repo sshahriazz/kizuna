@@ -8,15 +8,15 @@
 //!   first to arrive stays). Opening a channel loads its newest page, once;
 //!   the window is kept while the channel stays among the recently opened
 //!   (subscribed), and forgotten when it drops off.
-//! - **History:** older pages load above the window
-//!   ([`crate::Session::load_older`]), newer ones below it when it isn't
-//!   at the newest ([`crate::Session::load_newer`]), one request per side
-//!   at a time. At most [`KEEP`] messages stay loaded per channel: loading
-//!   past that drops the far end, which then has more to load again.
+//! - **History:** older pages load above the window (when the caller asks
+//!   for older), newer ones below it when it isn't at the newest (when it
+//!   asks for newer), one request per side at a time. At most [`KEEP`]
+//!   messages stay loaded per channel: loading past that drops the far
+//!   end, which then has more to load again.
 //! - **Live:** while the window reaches the newest message, messages
 //!   pushed append to it. Scrolled away (not at the newest), they only move
 //!   the channel's head on ([`Window::unseen`]); jumping to the present
-//!   ([`crate::Session::jump_to_present`]) loads the newest page again.
+//!   (when the caller asks) loads the newest page again.
 //! - **Catching up:** a pushed message past the next one expected (a gap),
 //!   and every signed-in connection (a reconnect), load what came after the
 //!   window until it reaches the newest again (resync is 2.4).
@@ -331,7 +331,7 @@ impl Messages {
     /// `channel` is open now; true if the channels to subscribe to changed
     /// (not just their order). Its newest page is wanted if it has none;
     /// the windows of channels no longer recent are forgotten.
-    pub(crate) fn opened(&mut self, channel: &str) -> bool {
+    pub fn opened(&mut self, channel: &str) -> bool {
         let before: BTreeSet<String> = self.opened.iter().cloned().collect();
         self.opened.retain(|c| c != channel);
         self.opened.insert(0, channel.to_owned());
@@ -366,7 +366,7 @@ impl Messages {
 
     /// Wants the page above `channel`'s window; false if there is none to
     /// load or one is on its way.
-    pub(crate) fn want_older(&mut self, channel: &str) -> bool {
+    pub fn want_older(&mut self, channel: &str) -> bool {
         let Some(w) = self.windows.get(channel) else {
             return false;
         };
@@ -377,7 +377,7 @@ impl Messages {
     }
 
     /// Wants the page below `channel`'s window (away from the newest).
-    pub(crate) fn want_newer(&mut self, channel: &str) -> bool {
+    pub fn want_newer(&mut self, channel: &str) -> bool {
         let Some(w) = self.windows.get(channel) else {
             return false;
         };
@@ -389,7 +389,7 @@ impl Messages {
 
     /// Back to the newest: wants the newest page again unless the window
     /// already reaches it (and loaded fine); false if nothing is asked.
-    pub(crate) fn want_present(&mut self, channel: &str) -> bool {
+    pub fn want_present(&mut self, channel: &str) -> bool {
         let Some(w) = self.windows.get_mut(channel) else {
             return false;
         };
@@ -405,7 +405,7 @@ impl Messages {
     /// On every signed-in connection: the newest page for windows without
     /// one, and what came after for those at the newest (catching up).
     /// Pages still on their way are sent again by the backend.
-    pub(crate) fn reconnected(&mut self) {
+    pub fn reconnected(&mut self) {
         let mut catch_up = Vec::new();
         for (channel, w) in &mut self.windows {
             if w.newer.is_some() {
@@ -425,7 +425,7 @@ impl Messages {
     }
 
     /// The pages wanted since last asked, each as the command to send.
-    pub(crate) fn take_pages(&mut self) -> Vec<(String, Page, HistoryAnchor)> {
+    pub fn take_pages(&mut self) -> Vec<(String, Page, HistoryAnchor)> {
         let wanted = std::mem::take(&mut self.wanted_pages);
         wanted
             .into_iter()
@@ -442,7 +442,7 @@ impl Messages {
     }
 
     /// Page `id` of `channel` is on its way.
-    pub(crate) fn asked_page(&mut self, id: CommandId, channel: &str, page: Page) {
+    pub fn asked_page(&mut self, id: CommandId, channel: &str, page: Page) {
         let Some(w) = self.windows.get_mut(channel) else {
             return;
         };
@@ -466,13 +466,13 @@ impl Messages {
     }
 
     /// Subscribe request `id` is on its way (an older one is superseded).
-    pub(crate) fn asked_subscribe(&mut self, id: CommandId) {
+    pub fn asked_subscribe(&mut self, id: CommandId) {
         self.subscribing = Some(id);
     }
 
     /// You sent `text` (checked) to `channel` as command `command`; its
     /// local id. It shows at once, as arrived live.
-    pub(crate) fn asked_send(
+    pub fn asked_send(
         &mut self,
         command: CommandId,
         channel: &str,
@@ -500,7 +500,7 @@ impl Messages {
 
     /// Command `command` waits for the connection: a send of yours shows
     /// queued.
-    pub(crate) fn queued(&mut self, command: CommandId) {
+    pub fn queued(&mut self, command: CommandId) {
         if let Some(o) = self
             .outbox
             .iter_mut()
@@ -512,7 +512,7 @@ impl Messages {
     }
 
     /// Connected: what waited goes out now.
-    pub(crate) fn connected(&mut self) {
+    pub fn connected(&mut self) {
         for o in &mut self.outbox {
             if o.delivery == Delivery::Queued {
                 o.delivery = Delivery::Sending;
@@ -524,7 +524,7 @@ impl Messages {
     /// Retry: failed message `local_id` goes again, under its command (the
     /// same idempotency key); the command to send again, or `None` if it
     /// isn't a failed one.
-    pub(crate) fn retry(&mut self, local_id: &str) -> Option<(CommandId, Command)> {
+    pub fn retry(&mut self, local_id: &str) -> Option<(CommandId, Command)> {
         let o = self
             .outbox
             .iter_mut()
@@ -542,7 +542,7 @@ impl Messages {
 
     /// Discards failed message `local_id` (never sent); false if it isn't
     /// a failed one.
-    pub(crate) fn discard(&mut self, local_id: &str) -> bool {
+    pub fn discard(&mut self, local_id: &str) -> bool {
         let Some(at) = self
             .outbox
             .iter()
@@ -557,17 +557,17 @@ impl Messages {
 
     /// Sends that reached the server since last asked: (channel, local
     /// id, the message's id).
-    pub(crate) fn take_sent(&mut self) -> Vec<(String, String, String)> {
+    pub fn take_sent(&mut self) -> Vec<(String, String, String)> {
         std::mem::take(&mut self.sent)
     }
 
     /// Why sends failed since last asked.
-    pub(crate) fn take_failed(&mut self) -> Vec<BackendError> {
+    pub fn take_failed(&mut self) -> Vec<BackendError> {
         std::mem::take(&mut self.failed)
     }
 
     /// The server's answer to command `id`.
-    pub(crate) fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) {
+    pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) {
         if self.subscribing == Some(id) {
             self.subscribing = None;
             if let Ok(Reply::Subscribed { channels, refused }) = result {
@@ -675,7 +675,7 @@ impl Messages {
     }
 
     /// Something the server pushed.
-    pub(crate) fn pushed(&mut self, push: &Push) {
+    pub fn pushed(&mut self, push: &Push) {
         match push {
             Push::MessagePosted(m) => self.live(m.clone()),
             Push::ChannelHeadAdvanced(head) => {
@@ -730,30 +730,30 @@ impl Messages {
     }
 
     /// `channel`'s window changed (a page went out: it is loading).
-    pub(crate) fn mark_changed(&mut self, channel: &str) {
+    pub fn mark_changed(&mut self, channel: &str) {
         self.changed.entry(channel.to_owned()).or_default();
     }
 
     /// The channels whose window changed since last asked, each with the
     /// ids of the messages that arrived live (empty: history moved).
-    pub(crate) fn take_changed(&mut self) -> BTreeMap<String, Vec<String>> {
+    pub fn take_changed(&mut self) -> BTreeMap<String, Vec<String>> {
         std::mem::take(&mut self.changed)
     }
 
     /// The authors of the messages added since last asked.
-    pub(crate) fn take_authors(&mut self) -> BTreeSet<String> {
+    pub fn take_authors(&mut self) -> BTreeSet<String> {
         std::mem::take(&mut self.authors)
     }
 
     /// The channels whose head moved since last asked.
-    pub(crate) fn take_heads(&mut self) -> BTreeSet<String> {
+    pub fn take_heads(&mut self) -> BTreeSet<String> {
         std::mem::take(&mut self.moved)
     }
 
     /// Forgets everything, your messages on their way too (signed out, or
     /// someone else signed in: their answers are ignored); the channels
     /// that had windows or messages of yours.
-    pub(crate) fn clear(&mut self) -> Vec<String> {
+    pub fn clear(&mut self) -> Vec<String> {
         let mut had: BTreeSet<String> = self.windows.keys().cloned().collect();
         had.extend(self.outbox.iter().map(|o| o.channel.clone()));
         // Local ids stay unique for the run.

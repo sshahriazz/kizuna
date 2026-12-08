@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-session"
-description = "Client stores: the connection to the server (Backend) as GPUI state, its status, announcements and command replies."
+description = "The connection to the server (Backend) as GPUI state, driving the stores (kizuna-client-store): its status, announcements and command replies."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 gpui.workspace = true
 kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
+# The stores it drives (C2).
+kizuna-client-store.workspace = true
 # A send's answer, awaited by whoever sent it (slice 6.1).
 tokio = { workspace = true, features = ["sync"] }
 

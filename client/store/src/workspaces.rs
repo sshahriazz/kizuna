@@ -63,12 +63,12 @@ impl Workspaces {
         self.error.as_deref()
     }
 
-    pub(crate) fn asked(&mut self, id: CommandId) {
+    pub fn asked(&mut self, id: CommandId) {
         self.fetching = Some(id);
     }
 
     /// Forgets everything (signed out, or someone else signed in).
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         *self = Self::default();
     }
 
@@ -88,7 +88,7 @@ impl Workspaces {
     }
 
     /// The server's answer to command `id`; true if anything changed.
-    pub(crate) fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> bool {
+    pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> bool {
         if self.fetching == Some(id) {
             self.fetching = None;
             return match result {
@@ -123,7 +123,7 @@ impl Workspaces {
     }
 
     /// Something the server pushed; true if it changed the list.
-    pub(crate) fn pushed(&mut self, push: &Push) -> bool {
+    pub fn pushed(&mut self, push: &Push) -> bool {
         match push {
             Push::WorkspaceCreated(w) | Push::WorkspaceJoined(w) => self.add(w),
             Push::SessionOpened(_)
