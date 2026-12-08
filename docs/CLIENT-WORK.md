@@ -15,9 +15,17 @@ The transport is in good shape: the `Backend` trait is sans-IO (the caller passe
 1. **The app's orchestration is a GPUI entity.** `client/session/src/lib.rs` (1,244 lines) decides what to fetch when, subscribes again after `Welcome`, sends optimistically, retries and signs out, all through `Context<Self>`. Flutter can use none of it. It also imports the design system (`ScreenState`) and GPUI's `SharedString` into the store layer.
 2. **View logic lives in the app crate.** `apps/kizuna-desktop/src/shell/server_messages.rs` (2,508 lines) and `server_channels.rs` (1,537) mix pure logic (rows, day dividers, list diffs, labels, announcements) with drawing, inside `impl ShellView`.
 3. **Two screens per area.** The sample's message pane (`features/messaging`) and the live one (`shell/server_messages.rs`) are separate, against [the rule](design/client-contract.md) that real screens reuse the sample's.
-4. **Coarse redraws.** The shell redraws on *any* session change (`shell/mod.rs:518`, `cx.observe(&session, …)`): a round-trip update or one profile redraws everything.
+4. **Coarse redraws.** The shell observes the whole session (`shell/mod.rs:518`), and every change of the shell also notifies the cached rail and sidebar (`shell/mod.rs:502-505`).
+   - The cache (added 2026-12-04, `shell/parts.rs`) saves frames while typing and pointing.
+   - But a round-trip update, one profile, or a message in another channel redraws the shell, the rail and the sidebar.
+   - Loading animations (`motion::loop_phase`: the spinner, the skeleton shimmer, `features/messaging/src/lib.rs:1683`) re-render the whole view they sit in, and every view above it, on every frame.
 5. **The API layer is a set of closed enums.** Adding a command edits `Command`, `Reply`, the `wire()` match, the reply decoder, `HybridBackend::routes`, `MockBackend` and `Session`. IDs are `String`s, and `uuid_bytes(..).unwrap_or_default()` sends an empty ID on bad input. `BackendError::Server(String)` drops the server's `ErrorCode`.
 6. **The docs promise more than the code does.** §15 describes bounded channels, a sync thread, a SQLCipher cache and an engine restarted after a panic. The code has unbounded channels (`live_backend.rs:128-129`), no local store, an in-memory outbox (lost on quit), and no network-change handling.
+7. **The kit's API and motion lag behind the design language.**
+   - Components take positional arguments, including the theme: `button(id, label, style, focus, theme)`. Each component has its own `disabled()`, and there are no shared traits.
+   - The switch and checkbox replay a pre-sampled spring, so a quick double toggle jumps (`choice.rs:260-282`).
+   - docs/04 §13 promises `enter_from`, `lift`, `press` and `pop`; none of them exist.
+   - `motion.rs:3` says GPUI reads the OS reduce-motion setting. It doesn't: our `a11y.rs` does, and passes it on (`a11y.rs:138`).
 
 ### What was checked, not assumed (2026-12-08)
 
@@ -35,6 +43,62 @@ The transport is in good shape: the `Backend` trait is sans-IO (the caller passe
 
 **Not checked yet** (no Dart or Flutter installed): calling Rust from Dart, the cost of crossing that boundary, and Flutter web accessibility. Step F.1 checks them before any Flutter-facing design is fixed.
 
+### What GPUI rewards (read in gpui-pre 0.3.15's source, 2026-12-08)
+
+Paths are relative to the `gpui-pre` crate.
+
+1. **A `notify` re-renders the view and every view above it** (`window.rs:2570-2581`). A view embedded with `.cached(style)` is reused only when it wasn't notified itself. Its layout comes from the given style, not from its contents (`view.rs:252-256`, `view.rs:544-550`).
+   - A cached view that shows a model must observe that model and notify itself. Notifying the model alone doesn't touch the cache (`examples/view_example/example_editor.rs:49-61`).
+2. **Some events redraw the whole window and bypass every cache** (`window.refresh()`, `window.rs:2741-2746`):
+   - a mouse-down on any clickable element (`elements/div.rs:3075`);
+   - a focus change (`window.rs:2782`);
+   - a resize (`window.rs:3182`);
+   - drag and drop;
+   - turning reduce motion on or off.
+
+   So a full redraw is what every click costs; cached frames are not the only budget.
+3. **`with_animation` asks for the next frame and re-renders its view (and the views above it) each frame** (`elements/animation.rs:497`, `window.rs:3103-3106`).
+   - `with_max_fps` and `with_steps` thin that out.
+   - An SVG's timed transform moves it with no re-render at all (`elements/svg.rs:74-83`).
+   - Divs have no transform: moving one is a layout change.
+   - Springs (`with_spring`) can be retargeted and keep their velocity (`elements/animation.rs:132-170`).
+   - There is no exit API: an element animating out has to stay mounted until its exit ends.
+4. **Reduce motion is honoured by `with_animation`, springs, SVG transforms and GIFs.** A hand-written `request_animation_frame` loop must check `cx.reduce_motion()` itself (`window.rs:3098-3102`).
+5. **Lists come in two kinds:**
+   - `list()` keeps measured heights. It offers bottom alignment with tail follow for a chat log, `splice` that keeps the reader's place when history is prepended, and `remeasure_items` for edits and late images (`elements/list.rs:149-155`, `:489`, `:403-411`).
+   - `uniform_list` measures one row and skips per-row layout. It suits members, channels and search results (`elements/uniform_list.rs:1-5`).
+6. **Cost:**
+   - Text shaping is cached across frames by text and style (`text_system/line_layout.rs:817-824`).
+   - Big shadow blurs cover three times their radius (`window.rs:5027-5032`).
+   - Images are decoded at full size with no downscaling (`platform.rs:3462-3486`).
+   - A visible GIF draws every frame.
+   - A `RenderOnce` component has no cache of its own: it renders whenever its parent does.
+7. **Measuring:** the `profiler` feature gives per-view draw times, frame phases, a hang detector and an on-screen frame-time overlay (`profiler.rs:789-880`, `debug_overlay.rs`).
+
+### What we take from other kits (2026-12-08)
+
+- **Zed's `ui`, `theme`, `editor` and `component` crates:** GPL-3.0-or-later and not published, so ideas only, never code. The ideas worth taking:
+  - small shared traits (`Disableable`, `Toggleable` with three states, `Clickable`) and a prelude;
+  - a semantic colour enum that discourages raw colours;
+  - status colours with a foreground, background and border;
+  - a per-person hue palette with the local user's hue reserved;
+  - a component registry that drives previews;
+  - short motion (at most about 150 ms, hover instant).
+- **gpui-component 0.12–0.13 (GPUI Kit, Longbridge):** Apache-2.0, and it pins the same `gpui-pre`. ADR 024 rejected it as *the* kit; phase G uses it for complex widgets behind ours. Patterns worth taking:
+  - a fixed state order (instance styles, then value states, then disabled last), pinned by tests;
+  - a `Presence` helper (entering, present, exiting, absent) that keeps an element mounted until its exit animation ends;
+  - transition state owned by the caller, so a virtualised row that scrolls out and back doesn't restart its animation;
+  - a reduce-motion policy for each transition (movement finishes, fades continue);
+  - retargetable springs for the switch knob and the tab indicator;
+  - motion tokens on the theme.
+- **Motion and colour practice** (Apple HIG, Material 3, Linear, Radix):
+  - avoid motion on frequent interactions;
+  - keep movement apart from fades;
+  - exits are shorter than entrances;
+  - under reduce motion, replace movement with short fades and tighten springs;
+  - keep the saturated accent to small areas;
+  - give each step of a colour scale one role.
+
 ## Where we are going
 
 ```
@@ -50,7 +114,8 @@ client/                  ── PORTABLE: no gpui, no sockets, threads, clock or
 client/host-native       ── I/O: socket thread (tokio-tungstenite + rustls), HTTP, keychain,
                             sign-in loopback, later the SQLite + SQLCipher cache
 client/session           ── the GPUI binding, thin: drives the engine, per-topic entities
-client/ui-kit, ui-gallery   GPUI components and their workshop; grown and tidied in phase K
+client/ui-kit, ui-gallery   GPUI components and their workshop; grown and tidied in phase K;
+                            complex widgets from gpui-component wrapped inside the kit (phase G)
 features/*               render view models; no logic, no mock:: reads
 apps/kizuna-desktop      composition root: windows, launch, update, wiring; no screen logic
 ```
@@ -71,7 +136,17 @@ Dependencies point one way: `features → session → engine → store / protoco
 - **Incremental rows.** Rows are rebuilt from the list diff (today's `entries` + `diff`), never all at once; measured heights stay in the kit's virtual list.
 - **Heavy work off the UI thread:** protobuf decoding and, later, rich-text parsing run on the socket thread.
 - **Bounded hand-over** between socket and engine; overflow resyncs, the way the server handles slow sessions.
-- **Measured:** `just bench-app` and `just bench-list` before and after; a step may not make them worse.
+- **Cached regions, thin parents.** Each region is an entity view embedded with `.cached(style)`, observing only the topics it shows: rail, sidebar, header, message list, composer, members and status bar. A `notify` re-renders every view above it, so the parents' `render` stays thin.
+- **A full redraw is budgeted too:** clicks, focus changes and resizes bypass every cache.
+- **Animation lives in small views.**
+  - Loops (spinner, shimmer, typing dots) use an SVG timed transform or `with_max_fps`, never a frame request in a big view.
+  - Motion animates opacity and colour before size and position.
+  - Frequent actions (hover in dense lists, selection, typing) are instant or within 80 ms.
+- **Lists by kind:**
+  - the message log uses `list()`, bottom-aligned, with `splice` for history and `remeasure_items` for edits and late images;
+  - fixed-height rows (members, channels, search) use `uniform_list`.
+- **Images** are scaled down off the main thread before they are drawn, and freed from the atlas when they leave. No large shadow blurs.
+- **Measured:** `just bench-app` (cached frames and a full redraw) and `just bench-list` before and after, with GPUI's `profiler` feature for per-view draw times. A step may not make them worse.
 
 **Robustness**
 - The protocol is a state machine tested with a fake clock (backoff, heartbeats, outbox, resend, resume). The real-socket tests stay.
@@ -89,7 +164,7 @@ Dependencies point one way: `features → session → engine → store / protoco
 
 ## The gate: a step is done only when all of this holds
 
-1. **Nothing visible changes unless the step says so.** The inventory, ledger and accessibility snapshots are unchanged, or changed on purpose and reviewed.
+1. **Nothing visible changes unless the step says so.** The inventory, ledger, accessibility snapshots and `just shots` pixel diffs are unchanged, or changed on purpose and reviewed. A phase starts by accepting fresh baselines of all of them.
 2. **Layers hold.** `cargo xtask check-boundaries` and `just portable` (wasm32 check of the portable crates) pass. No gpui, sockets, threads, clock reads or keychain in portable code.
 3. **Tests at every level:**
    - portable logic tested without windows, with a fake clock;
@@ -98,7 +173,11 @@ Dependencies point one way: `features → session → engine → store / protoco
    - the real-socket live tests.
 4. **Not slower.** `just bench-app` and `just bench-list` are no worse than the recorded baseline. No new work per event on the main thread.
 5. **Checks pass:** nextest, clippy `-D warnings`, fmt, `just ledger`, `cargo machete`, `just deny`. New and touched files at about 500 lines or less.
-6. **Docs agree:** this file, docs/02 §15 (and ROADMAP when the step is part of a slice) updated in the same commit. Committed locally; no push until the owner says.
+6. **Kit API changes never land all at once.**
+   1. The new API arrives beside the old one.
+   2. Screens move over one feature crate per commit, with a ratchet counting calls to the old API.
+   3. The old API is deleted when the count reaches zero.
+7. **Docs agree:** this file, docs/02 §15 (and ROADMAP when the step is part of a slice) updated in the same commit. Committed locally; no push until the owner says.
 
 Builds follow the machine-heat rule: `CARGO_BUILD_JOBS=2`, `--test-threads 2`, no back-to-back full gates.
 
@@ -115,7 +194,10 @@ Recorded 2026-12-08; C0.1 adds the frame times.
 | Client logic checked for wasm32 in CI | 0 lines (5,800 checked by hand) | all portable crates | C0 → C4 |
 | Commands in the closed `Command` enum | 17 | 0 (per-context files) | C3 |
 | Ledger items `live` / `store` / `mock` | 44 / 4 / 148 | all `live` (follows the server slices) | C4 |
-| `just bench-app`, `just bench-list` frame times | to record (C0.1) | no worse; better after C2 | C0, C2 |
+| `just bench-app`, cached frames | typing 0.6 ms, pointer 0.5 ms (2026-12-04, on 0.3.15) | no worse | every phase |
+| Full-window redraw (what every click and focus change costs) | to record (C0.1) | no worse; better after C2 | C0, C2 |
+| `just bench-list` frame times | to record (C0.1) | no worse | C0 |
+| GPUI version | `gpui-pre` 0.3.15 (0.3.16 out 2026-12-07) | the latest weekly snapshot | C0.1, then weekly |
 | Raw `px(…)`, colour and duration literals in screens (`features/*`, desktop app) | 143 | deliberate exceptions only, each with a reason | K |
 | Kit files over 500 lines (`client/ui-kit`) | 14 | 0 | K |
 
@@ -124,7 +206,7 @@ Recorded 2026-12-08; C0.1 adds the frame times.
 | Status | Step | What | Done when |
 |---|---|---|---|
 | ✅ | C0.0 | Review and feasibility checks (this file's "Why" section) | 2026-12-08 |
-| ⬜ | C0.1 | Record the baselines: `just bench-app`, `just bench-list` (frame times into the table above) | Numbers in the table |
+| ⬜ | C0.1 | **Start from a known state, on GPUI's latest release.** On 0.3.15, accept a `just shots` baseline and the accessibility snapshots, and record `just bench-app` (with a full-redraw frame) and `just bench-list`. Then bump `gpui-pre` and `gpui-pre-platform` to 0.3.16 and compare all three. The API diff was checked on 2026-12-08: our one use of a changed item, `run.glyphs[…]` in `text_editor.rs`, still works through `Deref`. From then on, each Monday's `gpui-pre` release gets its own commit through the same gate, and gpui-component follows (it pins an exact `gpui-pre`) | On 0.3.16; numbers in the table; shots unchanged or reviewed |
 | ⬜ | C0.2 | ADR 038 "Portable client core" in docs/02 §17. Bring docs/02 §15 and docs/01 §6.1 in line with the code: mark the sync thread, bounded channels, local store and panic restart as planned, each with its phase here | ADR merged; no claim in §15 that the code doesn't keep |
 | ⬜ | C0.3 | Split `client-core`. New `client/host-native` takes `live_backend` (and its tests), `gateway`, `health`, the HTTP and loopback parts of `sign_in` and `invite_preview`, the keychain `Vault`, and the file I/O of `prefs`. `client-core` keeps the types, the `Backend` and `Vault` traits, `MockBackend`, `rules` and `mock`. `MockBackend` takes the time from its caller (its 3 clock reads go). Decide where PKCE's hashing and randomness live: a pure-Rust crate checked for wasm32, or a port | `client-core` has no I/O dependency; all tests green |
 | ⬜ | C0.4 | Mark portable crates with `[package.metadata.kizuna] portable = true`. `check-boundaries` refuses them gpui, gpui_platform, Tokio's `rt`/`net`, tungstenite, ureq, reqwest, keyring, rusqlite and rustls. Its source scan (like the token check) refuses `Instant::now`, `SystemTime::now` and `std::thread` in their non-test code | A probe dependency on gpui in `client-core` fails the check |
@@ -144,11 +226,12 @@ Recorded 2026-12-08; C0.1 adds the frame times.
 
 | Status | Step | What | Done when |
 |---|---|---|---|
+| ⬜ | C2.0 | Quick wins that don't wait for the engine. The status bar becomes its own cached view that observes only the connection. The rail and the sidebar each observe what they show, instead of being notified on every shell change (`shell/mod.rs:502-505`). Looping animations move into small views: an SVG timed transform for the spinner, `with_max_fps` for the shimmer and typing dots | A render-count test: a connection update redraws only the status bar; bench no worse |
 | ⬜ | C2.1 | Topics and a revision count per topic in the engine | Unit tests: each intent and event marks exactly its topics |
-| ⬜ | C2.2 | Per-topic subscription in the binding. Choose between one small entity per topic, or one event filtered by topic, by measuring both on `just bench-app` | Choice and numbers written in ADR 038 |
-| ⬜ | C2.3 | Replace the shell-wide observe (`shell/mod.rs:518`) and every feature's catch-all `SessionEvent` subscription with topic subscriptions | No `cx.observe(&session, …)` left |
+| ⬜ | C2.2 | Per-topic subscription in the binding. The default is one small entity per topic, because GPUI's cache is keyed on the view's own `notify`; an event filtered by topic is measured against it on `just bench-app` | Choice and numbers written in ADR 038 |
+| ⬜ | C2.3 | Replace the shell-wide observe (`shell/mod.rs:518`) and every feature's catch-all `SessionEvent` subscription with topic subscriptions. Every region (header, message list, composer, members) becomes a cached view that observes its topics, and the shell's own `render` only arranges them | No `cx.observe(&session, …)` left |
 | ⬜ | C2.4 | A test that counts renders: a profile arriving, or a round-trip update, doesn't redraw the message pane | Test green |
-| ⬜ | C2.5 | Re-measure and record; the bench budget joins the gate | Frame times recorded; better than C0.1 |
+| ⬜ | C2.5 | Re-measure with GPUI's `profiler` feature (per-view draw times) and record; the bench budget joins the gate | Frame times recorded; better than C0.1 |
 
 ## C3. The protocol as a state machine; a typed API (no visible change)
 
@@ -169,6 +252,14 @@ The riskiest phase: each step is its own commit, and the real-socket live tests 
 
 K runs beside C1–C3. It touches `client/ui-kit`, `client/ui-gallery` and how screens are styled, not the engine, so it doesn't collide with that work. C4 builds every screen from what K leaves. The look itself is settled ([docs/04](04-DESIGN-LANGUAGE.md) v1.9: OKLCH palettes, light, dark and high contrast with 93 contrast checks, motion tokens and springs); K makes every screen keep to it.
 
+The UI polish pass of 2026-12-04 is the floor K builds on, not something to redo. It added:
+- cached rail and sidebar;
+- pane springs, and exits for toasts, menus, popovers, dialogs and sheets (`overlay::Exit`);
+- eased hover and release (`press::eased`), and messages arriving with a fade and rise;
+- the text-style ratchet (`xtask/text-style-ratchet.txt`);
+- `just shots` pixel diffs;
+- Gallery and inspector behind `dev-tools`.
+
 **What we found (2026-12-08):**
 
 - The kit is broad: 45 modules, about 19,350 lines. It has buttons; checkboxes, switches, radios, tabs and selects; form fields and setting rows; headings; cards and tables; lists; menus; overlays and toasts; the virtual list; the shell's panes; the screen states; and the rich-text editor. Animation is already almost all in the kit: only `launch.rs` animates on its own.
@@ -188,17 +279,61 @@ K runs beside C1–C3. It touches `client/ui-kit`, `client/ui-gallery` and how s
 4. **One builder shape everywhere:**
    - a constructor taking the id and the required content, then `.variant()`, `.size()`, `.disabled()` and `.on_…()`;
    - every interactive component has the §10 states: hover, pressed, focus and disabled, plus loading and selected where they apply.
+5. **Borrowed widgets stay behind the kit.** gpui-component (phase G) is named only inside `client/ui-kit`; screens use our wrappers.
+6. **One calm palette** (owner, 2026-12-08). There is no vivid or saturation setting. Colour comes from the tokens alone, and the saturated accent stays on small areas.
 
 | Status | Step | What | Done when |
 |---|---|---|---|
 | ⬜ | K0 | Audit, no code change. Check each kit component against rules 2–4: builder shape, states, Gallery page, accessibility test. Map each screen's raw literals and local row or card to an existing component, a new token, or a candidate component (a candidate only where two screens share the shape). Compare the docs/04 §7.3 motion catalogue with what the kit implements | Audit table in this file |
-| ⬜ | K1 | A ratchet. The source scan in `check-boundaries` counts, per file outside `client/ui-kit`, raw `px(`, `rgb(`/`rgba(`/`hsla(` and `from_millis(` into a checked-in list, like `mock-reads.toml`. The count may only go down | A new raw literal in a screen fails the check |
+| ⬜ | K1 | A ratchet. Extend the existing text-style ratchet (`xtask/text-style-ratchet.txt`, run by `check-boundaries`) so it also counts, per crate outside `client/ui-kit`, raw `px(`, `rgb(`/`rgba(`/`hsla(` and `from_millis(`. The count may only go down | A new raw literal in a screen fails the check |
 | ⬜ | K2 | Size tokens for what screens hard-code today: dialog widths, label columns, panel and list heights, picker cells. They go into `design-tokens.json` and docs/04 §4 (generated tables), then replace the literals | Raw-literal count down to the deliberate exceptions, each with a reason |
-| ⬜ | K3 | API consistency. Bring the outliers K0 finds to rule 4's builder shape and full state set. The Gallery shows every component in every state, theme and density | Gallery complete; accessibility snapshots green |
+| ⬜ | K3 | API consistency, landed as gate rule 6 says (new beside old, one feature crate per commit, old deleted at zero). (1) Shared traits, implemented once over `press.rs`: `Disableable`, `Toggleable` with a three-state `ToggleState` replacing `Check`, `Selectable`, `Clickable`, `Sizable` with one `Size`. Plus `ui_kit::prelude`. (2) Builders read `cx.theme()` in `render` instead of taking the theme and focus as arguments: `Button::new(id, label).primary().small()`. (3) A documented state order (instance styles, then value states, then disabled last), pinned by tests. The Gallery shows every component in every state, theme and density | Old-call ratchet at zero; Gallery complete; accessibility snapshots and shots green |
 | ⬜ | K4 | Promote the shared shapes K0 found to the kit (rule 2), deleting the screen copies in the same commit | No two screens draw the same row or card locally |
-| ⬜ | K5 | Split the 14 kit files over 500 lines into focused modules; the public API stays the same | No kit file over about 500 lines |
-| ⬜ | K6 | Motion. Every §7.3 catalogue entry is a kit function (overlay enter and exit, list insert and remove, pane open and close, the hop…), and reduce motion is honoured in one place. `launch.rs` uses these functions too | No `with_animation` outside the kit; `just bench-app` no worse. Smoothness under load needs C2 |
+| ⬜ | K5 | Split the 14 kit files over 500 lines into focused modules; the public API stays the same. On the way, compute shadows once per theme (`Theme::shadow` builds a `Vec` on every call) and spring curves once | No kit file over about 500 lines |
+| ⬜ | K6 | Motion. (1) Retargetable springs (`with_spring`) for the switch, the checkbox, the tab indicator and the selection bar. (2) Movement separated from fades, each with its reduce-motion rule from docs/04 §7.1: movement finishes, fades stay within 80 ms, springs tighten. (3) One `Presence` helper (entering, present, exiting, absent) for every overlay, absorbing `overlay::Exit`. (4) Transition state owned by the caller, so virtualised rows don't restart their animation. (5) Loops as SVG timed transforms or `with_max_fps` (with C2.0). (6) Motion tokens on `Theme`, so tests can zero them. (7) The §13 helpers built, or §13 corrected, and the `motion.rs:3` comment fixed. (8) Every §7.3 catalogue entry is a kit function; `launch.rs` uses them too. Before writing (3) and (4), check gpui-base's motion module (G1) | No `with_animation` outside the kit; a double toggle doesn't jump; bench no worse |
+| ⬜ | K8 | Colour within the one calm palette. Status triplets (text, background and border for success, warning, danger and info). A per-person hue palette per theme, grown from today's `avatar-1`–`avatar-6`, with your own hue reserved. All contrast-checked like the rest, in `design-tokens.json` and docs/04 §2 | Tokens generated; contrast checks green |
+| ⬜ | K9 | A component registry: a `Component` trait (scope, status, description, preview), kept by hand and checked by a test (no new dependency). The Gallery, `just shots` and the keyboard tests then list every component | A component missing from the registry fails a test |
 | ⬜ | K7 | The look-and-feel review, written as a checklist in this file. Each screen is checked in light, dark and high contrast; at three densities; with text at 90–130 %; in narrow and wide windows; and by keyboard only. Check it in the Gallery and in the app, against docs/04. C4 runs the review per area; fixes go into the kit first and the screen second | Checklist in this file; C4 uses it from C4.3 on |
+
+## G. Complex widgets from gpui-component, behind the kit
+
+Owner, 2026-12-08: use more of the published GPUI ecosystem to build richer UI. Zed's own UI crates are GPL and unpublished, so gpui-component is the candidate: GPUI Kit, Longbridge, Apache-2.0. It already uses AccessKit roles (`Role::Button`, `TextInput`, `Tree`, `Slider` and more), and 0.13 pins `gpui-pre =0.3.16`.
+
+ADR 024's reasons still hold for everything that carries the design language: buttons, choices, menus, overlays, toasts, the text editor, the virtual list, the shell, the screen states. So G borrows only widgets that are costly to build and that we don't have, and wraps each inside the kit (rule 5).
+
+| Need (slice) | gpui-component offers | Ours today |
+|---|---|---|
+| Admin tables: audit log (10.5), members, bans and timeouts (10.4), the roles matrix (10.1) | `table` (data table: virtualised rows and columns, column resize, sort) | `card::table` (static), `uniform_list` per screen |
+| Schedule a message (7.5), the DND schedule (13.3), timeouts (10.4) | `time` (calendar, date picker, time field) | none |
+| Workspace overview (4.6) | `chart` (line, bar, area, pie and more), `plot` | none |
+| Role colours (10.1) | `color_picker` | swatches |
+| Code blocks (6.6) | `highlighter` (syntect or tree-sitter, optional features) | plain `code_block` |
+| Settings with a range (later: call volume) | `slider` | segmented control |
+
+**The whole library, every module given a verdict** (0.12 source, about 80 modules; the README says 75+ components):
+
+| Verdict | Modules |
+|---|---|
+| **Borrow candidates,** measured in G1 | `table`, `time` (calendar, date picker, time field), `chart`, `plot`, `color_picker`, `highlighter`, `slider` |
+| **Look at in G1:** each may save work on a planned screen | `tree` (roles and channel access), `combobox` and `searchable_list` (people and channel pickers), `stepper` and `questionnaire` (onboarding; rules screening, 10.6), `carousel` (attachment viewer), `diff` (edit history, 7.1), `description_list`, `breadcrumb`, `title_bar` and `window_border` (our own window frame on Windows and Linux), `native_menu`, `speech` (dictation, later) |
+| **Keep ours:** they carry the design language, and ours are built and tested | `button`, `checkbox`, `radio`, `switch`, `tab`, `select`, `menu`, `popover`, `hover_card`, `tooltip`, `dialog`, `sheet`, `notification`, `input`, `list`, `virtual_list`, `scroll`, `dock`, `resizable`, `sidebar`, `status_bar`, `toolbar`, `avatar`, `badge`, `tag`, `kbd`, `label`, `link`, `icon`, `spinner`, `skeleton`, `shimmer`, `progress`, `empty`, `alert`, `separator`, `group_box`, `form`, `setting`, `accordion`, `collapsible`, `live_region`, `inspector`, `theme`, `root` |
+| **Ideas only:** chat-specific, and our message list is tuned for 100,000 rows | `message`, `bubble`, `attachment`, `message_scroller` (height estimates before rows are measured) |
+| **Not needed** | `rating`, `pagination` (we virtualise instead), `command` (our quick switcher), `clipboard`, `history`, `marker`, `touch_selection`, `grid_layout`, `text` |
+
+A "keep ours" module can move to "borrow" only if G1 shows it beats ours on accessibility, performance and fit with docs/04, and the owner agrees: replacing a built component is a removal.
+
+**Costs to measure first:**
+- Its non-optional dependencies include `lsp-types`, `ropey`, `markdown`, `notify`, `rust-i18n`, `schemars` and `jiff`.
+- `gpui_component::init` installs its own theme global.
+- Its GPUI pin must move in step with ours.
+
+| Status | Step | What | Done when |
+|---|---|---|---|
+| ⬜ | G0 | Amend ADR 024 in docs/02 §17: our kit for everything that carries the design language; gpui-component for the widgets G1 approves, wrapped by the kit | ADR amended |
+| ⬜ | G1 | A measured spike on a branch, after C0.1 (so both sides are on 0.3.16); thrown away if it fails. (1) Add gpui-component 0.13 as a dependency of `client/ui-kit` only. (2) Bridge the theme from our tokens in all three themes, following theme changes. (3) Draw a 100,000-row table and the date picker in the Gallery. (4) Measure the release size (`just dist`) and the clean build time against today; the accessibility names and roles; how `just shots` compares with docs/04; and the table's frame time. (5) Compare gpui-base's motion module (`Presence`, springs, transition state) with K6's needs. (6) Try each "look at" module in the Gallery and move it to borrow or not needed. **If the size budget is exceeded, the theme can't match docs/04, or accessibility falls short:** copy the few widgets we need into the kit instead (Apache-2.0 allows it, with the licence notice) | Numbers and a verdict per widget in this file |
+| ⬜ | G2 | The bridge: `client/ui-kit/src/borrowed/` is the only place that names `gpui_component`. It holds `init`, the theme sync and the wrappers. `check-boundaries` refuses the crate anywhere else, and `cargo deny` and the licence list cover it | A probe import in `features/` fails the check |
+| ⬜ | G3 | Each approved widget lands when its screen is built (kit rule 2), with a kit wrapper, a Gallery page, an accessibility test and shots. First the audit-log table (10.5), then the date and time pickers (7.5, 13.3), the charts (4.6), the colour picker (10.1) and highlighting (6.6) | One row per widget here as it lands |
+| ⬜ | G4 | Upgrades in step: the weekly GPUI bump (C0.1) waits for a matching gpui-component release. If it lags by more than two weekly releases, copy what we use into the kit and drop the dependency | Rule written in ADR 024; checked at each bump |
 
 ## C4. Presenters and one screen per area ⏸
 
@@ -265,6 +400,7 @@ None of this is built now. The steps above make it possible; these make it real.
 | C2 | + the topic model Flutter's providers subscribe to |
 | C3 | + the protocol: handshake, reconnect, outbox, resend, resume; typed IDs and errors |
 | K | The design tokens: Flutter's theme can be generated from `docs/design/design-tokens.json`. The kit's widgets are GPUI and aren't reused |
+| G | Nothing: borrowed widgets are GPUI-only |
 | C4 | + the presenters: rows, dividers, sidebar sections, labels, accessibility text |
 | C5 | + offline rules: the cache's logic (behind a port), the persisted outbox, lifecycle |
 
@@ -277,6 +413,9 @@ Flutter still writes its widgets, a Dart binding, and one I/O host per platform.
 | ✅ | The web client is Flutter web, not React (2026-12-08) | n/a (decided) |
 | ✅ | Flutter builds and bundles the Rust core with **Dart build hooks** (`hook/build.dart`, code assets; Dart 3.10+, Flutter 3.38+), not Cargokit or per-platform Gradle, CMake and CocoaPods scripts (2026-12-08) | n/a (decided). The core's crates must keep building as a `cdylib` for every Flutter target; C0.5's checks grow mobile targets when F.1 starts |
 | ⏸ | When C0–C3 start: now, beside the server work, or after it. They wire no screens, so they don't conflict with server-first, but they take time from it | C0 and C1 soon: they are small and stop new client code from landing in the wrong layer |
+| ✅ | One calm palette; no vivid or saturation setting (2026-12-08) | n/a (decided). The tokens stay generated in OKLCH, so a saturation setting could be added later without touching screens |
+| ✅ | GPUI follows the latest `gpui-pre` weekly release, each in its own commit through the gate (2026-12-08) | n/a (decided). C0.1 takes 0.3.16 |
+| ✅ | Use gpui-component for complex widgets, behind our kit (2026-12-08) | n/a (decided). G1 measures it, and decides per widget whether to depend on it or copy the widget into the kit |
 | ⏸ | When K (the kit) starts | K0 and K1 with C0: an audit and a check, no visible change. Then K2–K6 beside C1–C3; they touch the kit and screen styling, not the engine, so two agents can work side by side |
 | ⏸ | C4 (one screen per area) go-ahead | After the server covers an area, area by area |
 | ⏸ | The binding on top of build hooks (owner, 2026-12-08: either is acceptable): **flutter_rust_bridge's build-hooks backend** (preferred) or **plain `extern "C"` functions bound with `@Native`** (fallback) | flutter_rust_bridge, if F.1 confirms its build-hooks backend has left beta and its web requirements (a separate `build-web` step; cross-origin isolation headers) suit our web deployment. Otherwise raw `@Native`. The core supports both the same way, so C0–C5 don't wait on this |
