@@ -1,78 +1,79 @@
-"""Motion: docs/04 §7 as data (durations, delays, easings, springs, movement,
-loops, reduce motion and the frame budget), §8.6's icon motion values and
-§8.8's animated-emoji values.
+"""Motion: docs/04 §7 as data (shared): the duration names and what they are for, the
+delays, `duration-instant` and `duration-reduced`, `icon-turn`, the epsilon, movement
+offsets, loops, reduce motion and the frame budget, plus §8.6's and §8.8's shared values.
+Each identity gives its durations, special durations, curves, springs, the burst and the
+icon motion values (identities/<id>_motion.py; its part §7).
 Times are ms, distances px, angles degrees.
 """
 import math
 
-# (name, in, exit, distance, use)
+# (name, distance, use): each identity gives (in, exit)
 DURATIONS = [
-    ("duration-instant", 0, 0, "none",
-     "Hover, press, selection, focus ring, typing, scrolling, channel and workspace switch, resize, theme change, presence"),
-    ("duration-micro", 80, 60, "≤ 4 px", "Count cross-fades, a badge appearing, check marks, tooltips, the pending note"),
-    ("duration-small", 140, 100, "≤ 8 px",
+    ("duration-micro", "≤ 4 px", "Count cross-fades, a badge appearing, check marks, tooltips, the pending note"),
+    ("duration-small", "≤ 8 px",
      "Menus, reaction chips, the typing line, a failed state, a pane's content fading in, the quick switcher"),
-    ("duration-medium", 200, 140, "≤ 16 px",
+    ("duration-medium", "≤ 16 px",
      "Messages fading in, popovers, the emoji picker, dialogs, toasts, the \"N new messages\" pill"),
-    ("duration-large", 260, 180, "edge to edge, or a size change over 200 px",
+    ("duration-large", "edge to edge, or a size change over 200 px",
      "Scrims; the time spring-settle roughly takes (panes and sheets use the spring)"),
-    ("duration-page", 360, 240, "none (fade only)", "Signing in to the shell, onboarding steps. Rare by design"),
+    ("duration-page", "none (fade only)", "Signing in to the shell, onboarding steps. Rare by design"),
 ]
-# (name, in, exit or None, use)
+# Shared durations: the same in every identity.
+FIXED = [
+    ("duration-instant", 0, 0, "none",
+     "Hover, press, selection, focus ring, typing, scrolling, channel and workspace switch, resize, theme, identity "
+     "or density change, presence"),
+    ("duration-reduced", 100, 80, "none (fade only)", "The reduced fade (reduce motion)"),
+]
+# (name, use): each identity gives one value
 SPECIAL = [
-    ("duration-settle", 600, None, "A tint fading back to the surface: a sent or arrived message, a jumped-to message, a dropped item"),
-    ("duration-burst", 390, None, "The reaction burst (borrowed from Matsuri as is)"),
-    ("duration-loop", 1400, None, "One period of the typing wave"),
-    ("duration-pulse", 1600, None, "One period of the skeleton pulse (there and back)"),
-    ("duration-spin", 900, None, "One turn of the spinner"),
-    ("duration-reduced", 100, 80, "The reduced fade (reduce motion)"),
+    ("duration-settle", "A tint fading back to the surface: a sent or arrived message, a jumped-to message, a dropped item"),
+    ("duration-burst", "The reaction burst"),
+    ("duration-loop", "One period of the typing wave"),
+    ("duration-pulse", "One period of the skeleton pulse (there and back)"),
+    ("duration-spin", "One turn of the spinner"),
 ]
 DELAYS = [
-    ("delay-tooltip", 500, "Pointer hover before a tooltip shows. Keyboard focus shows it at once, with no delay", {}),
-    ("delay-tooltip-swap", 300, "For this long after a tooltip hides, the next one shows at once, with no delay", {}),
-    ("delay-pending", 500, "A sending message waits this long before \"Sending…\" shows", {}),
-    ("delay-content", 60, "A pane's content starts fading in this long after its surface starts to open", {}),
-    ("delay-toast", 5000, "How long a toast stays before it leaves by itself; errors stay until dismissed", {}),
-    ("delay-toast-resume", 2000, "How long a paused toast stays after the pointer or focus leaves it", {}),
+    ("delay-tooltip", 500, "Pointer hover before a tooltip shows. Keyboard focus shows it at once, with no delay"),
+    ("delay-tooltip-swap", 300, "For this long after a tooltip hides, the next one shows at once, with no delay"),
+    ("delay-pending", 500, "A sending message waits this long before \"Sending…\" shows"),
+    ("delay-content", 60, "A pane's content starts fading in this long after its surface starts to open"),
+    ("delay-toast", 5000, "How long a toast stays before it leaves by itself; errors stay until dismissed"),
+    ("delay-toast-resume", 2000, "How long a paused toast stays after the pointer or focus leaves it"),
+    ("delay-copied", 1500, "Copy: how long the check stays"),
+    ("icon-quiet", 10000, "Inbox: at most one dip per this period"),
 ]
-# Icon motion values (docs/04 §8.6): (name, value, unit, use). Theme tokens beside the ones above.
-ICON = [
-    ("icon-nudge", 4, "px", "Send: travel along the plane's heading"),
-    ("icon-dip", 2, "px", "Inbox: the drop"),
-    ("icon-swing", 14, "deg", "Bell: the first swing's amplitude"),
-    ("duration-swing", 600, "ms", "Bell: the whole swing"),
-    ("icon-turn", -90, "deg", "Chevron: its collapsed angle"),
-    ("icon-grow-from", 0.6, "scale", "Check: its starting scale (as §7.3 row 43)"),
-    ("icon-press-from", 0.8, "scale", "Pin and bookmark: their starting scale"),
-    ("icon-press-turn", -15, "deg", "Pin: its starting angle"),
-    ("icon-sway", 10, "deg", "Search: the sway while searching, either way (±)"),
-    ("delay-copied", 1500, "ms", "Copy: how long the check stays"),
-    ("icon-quiet", 10000, "ms", "Inbox: at most one dip per this period"),
-]
-# Animated emoji (docs/04 §8.8.3): (name, value, unit, use). Theme tokens beside the ones above.
+# Icon motion (§8.6): icon-turn is shared (a chevron's collapsed angle is functional); the rest are each identity's.
+ICON_SHARED = [("icon-turn", -90, "deg", "Chevron: its collapsed angle")]
+ICON_USES = {
+    "icon-nudge": "Send: travel along the plane's heading",
+    "icon-dip": "Inbox: the drop",
+    "icon-swing": "Bell: the first swing's amplitude",
+    "duration-swing": "Bell: the whole swing",
+    "icon-grow-from": "Check: its starting scale (as §7.3 row 43)",
+    "icon-press-from": "Pin and bookmark: their starting scale",
+    "icon-press-turn": "Pin: its starting angle",
+    "icon-sway": "Search: the sway while searching, either way (±)",
+}
+# Animated emoji (docs/04 §8.8.3): (name, value, unit, use). Shared: one emoji set for every identity.
 EMOJI = [
     ("emoji-fps", 30, "fps", "The emoji clock: frames a second for every playing animated emoji (Noto's Lottie is 60 fps, drawn at 30)"),
     ("emoji-max-playing", 8, "count", "Animated emoji playing at once in a window: the clock's own cap, apart from §7.4's limits (the clock counts there once); the ninth shows its still"),
     ("emoji-hover-max", 5000, "ms", "A hover loop starts no new cycle once the pointer has rested this long; the emoji then rests until the pointer leaves and comes back"),
 ]
-# (name, control points or None for linear, SVG Easing, use)
-EASINGS = [
-    ("ease-enter", (0.25, 0.8, 0.3, 1), "EaseOutQuint", "Everything entering: fades in, rises, the burst"),
-    ("ease-exit", (0.4, 0, 1, 1), "Quadratic", "Everything leaving"),
-    ("ease-move", (0.45, 0, 0.2, 1), "EaseInOut",
-     "Something on screen changing state in place: chip colour, a failed tint, a count"),
-    ("ease-settle", (0.42, 0, 0.58, 1), "EaseInOut", "Tints settling, the typing wave, the skeleton pulse"),
-    ("ease-linear", None, "Linear", "The spinner, the reduced fade, determinate progress"),
-]
-# (name, stiffness, damping, mass, overshoot, use)
-SPRINGS = [
-    ("spring-settle", 260, 30, 1, "none visible (under 0.1 %)",
-     "Panes and the sidebar opening, sheets, the toast stack closing a gap, the connection banner, scrolling to the latest message"),
-    ("spring-snug", 500, 42, 1, "none visible",
-     "Small controls and closing: the switch knob, the tab and category underline, the reorder gap, determinate progress, panes closing"),
-    ("spring-lift", 380, 22, 1, "about 12 % of the travel (from 60 %: peaks near 105 %)",
-     "Delight only: the reaction emoji you add"),
-]
+EASING_USES = {
+    "ease-enter": "Everything entering: fades in, rises, the burst",
+    "ease-exit": "Everything leaving",
+    "ease-move": "Something on screen changing state in place: chip colour, a failed tint, a count",
+    "ease-settle": "Tints settling, the typing wave, the skeleton pulse",
+    "ease-linear": "The spinner, the reduced fade, determinate progress",
+}
+SPRING_USES = {
+    "spring-settle": "Panes and the sidebar opening, sheets, the toast stack closing a gap, the connection banner, scrolling to the latest message",
+    "spring-snug": "Small controls and closing: the switch knob, the tab and category underline, the reorder gap, determinate progress, panes closing",
+    "spring-lift": "Delight only: the reaction emoji you add",
+}
+
 EPSILON = {"size_px": 0.25, "offset_px": 0.25, "opacity": 0.005}
 
 # What moves apart from fades (§7.2.4): (what, how far, how)
@@ -86,8 +87,9 @@ MOVEMENT = [
     ("pane-beside-main", {"travel": "its width", "spring": "spring-settle"}, "size"),
     ("connection-banner", {"travel": "its height", "max_px": 40}, "size"),
     ("toast-stack-gap", {"travel": "one toast's height", "spring": "spring-settle"}, "offset"),
-    ("reaction-emoji", {"from_scale": 0.6, "max_px": 9, "spring": "spring-lift"}, "drawn size"),
-    ("reaction-burst", {"dots": 8, "radius_px": [15, 35], "scale": [0.5, 1.15], "alpha": [1, 0]}, "svg scale"),
+    ("reaction-emoji", {"spring": "spring-lift", "values": "the identity's burst (emoji_from_scale, emoji_max_px)"},
+     "drawn size"),
+    ("reaction-burst", {"values": "the identity's burst (dots, radius_px, scale, alpha)"}, "svg scale"),
     ("switch-knob", {"travel": "the track's travel", "spring": "spring-snug"}, "offset"),
     ("tab-underline", {"travel": "distance between tabs", "spring": "spring-snug"}, "offset and width"),
     ("reorder-gap", {"travel": "one row's height", "spring": "spring-snug"}, "placeholder size"),
@@ -133,21 +135,20 @@ def damping_ratio(k, c, m):
     return c / (2 * math.sqrt(k * m))
 
 
-def build():
+def shared():
     return {
-        "note": "Times in ms, distances in px. All motion values are theme tokens so tests can zero them. "
-                "Durations: in and exit. Easings: cubic-bezier control points for with_animation, and the "
-                "nearest GPUI SVG Easing for timed transformations. Springs: GPUI SpringConfig.",
-        "durations": [{"name": n, "in": i, "exit": o, "distance": d, "usage": u} for n, i, o, d, u in DURATIONS]
-        + [{"name": n, "in": i, "exit": o if o is not None else i, "usage": u} for n, i, o, u in SPECIAL],
-        "delays": [dict({"name": n, "value": v, "usage": u}, **x) for n, v, u, x in DELAYS],
-        "easings": [{"name": n, "cubic_bezier": list(p) if p else None,
-                     "css": f"cubic-bezier({', '.join(f'{v:g}' for v in p)})" if p else "linear",
-                     "svg_easing": svg, "usage": u} for n, p, svg, u in EASINGS],
-        "springs": [{"name": n, "stiffness": k, "damping": c, "mass": m,
-                     "damping_ratio": round(damping_ratio(k, c, m), 3), "overshoot": o, "usage": u}
-                    for n, k, c, m, o, u in SPRINGS],
-        "icon": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in ICON],
+        "note": "Times in ms, distances in px. All motion values are theme tokens so tests can zero them. Each "
+                "identity gives its durations (in and exit), special durations, easings, springs, the burst and "
+                "the icon motion values; these are shared. Easings: cubic-bezier control points for with_animation, "
+                "and the nearest GPUI SVG Easing for timed transformations. Springs: GPUI SpringConfig.",
+        "durations": [{"name": n, "in": i, "exit": o, "distance": d, "usage": u} for n, i, o, d, u in FIXED]
+        + [{"name": n, "distance": d, "usage": u} for n, d, u in DURATIONS]
+        + [{"name": n, "usage": u} for n, u in SPECIAL],
+        "delays": [{"name": n, "value": v, "usage": u} for n, v, u in DELAYS],
+        "easings": [{"name": n, "usage": u} for n, u in EASING_USES.items()],
+        "springs": [{"name": n, "usage": u} for n, u in SPRING_USES.items()],
+        "icon": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in ICON_SHARED]
+        + [{"name": n, "usage": u} for n, u in ICON_USES.items()],
         "emoji": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in EMOJI],
         "spring_epsilon": EPSILON,
         "movement": [{"what": w, "how": h, **far} for w, far, h in MOVEMENT],
@@ -156,3 +157,39 @@ def build():
         "rules": RULES,
         "budget": BUDGET,
     }
+
+
+def owned(mo):
+    return {
+        "durations": [{"name": n, "in": mo["DURATIONS"][n][0], "exit": mo["DURATIONS"][n][1]} for n, _, _ in DURATIONS]
+        + [{"name": n, "in": mo["SPECIAL"][n], "exit": mo["SPECIAL"][n]} for n, _ in SPECIAL],
+        "easings": [{"name": n, "cubic_bezier": list(p) if p else None,
+                     "css": f"cubic-bezier({', '.join(f'{v:g}' for v in p)})" if p else "linear",
+                     "svg_easing": svg, "character": ch} for n, (p, svg, ch) in mo["EASINGS"].items()],
+        "springs": [{"name": n, "stiffness": k, "damping": c, "mass": m,
+                     "damping_ratio": round(damping_ratio(k, c, m), 3), "overshoot": o, "settle": t}
+                    for n, (k, c, m, o, t) in mo["SPRINGS"].items()],
+        "icon": [{"name": n, "value": v, "unit": u} for n, (v, u) in mo["ICON_MOTION"].items()],
+        "burst": mo["BURST"],
+    }
+
+
+def key_problems(mo, ident):
+    out = []
+    for var, want in (("DURATIONS", [n for n, _, _ in DURATIONS]), ("SPECIAL", [n for n, _ in SPECIAL]),
+                      ("EASINGS", list(EASING_USES)), ("SPRINGS", list(SPRING_USES)), ("ICON_MOTION", list(ICON_USES))):
+        got = set(mo[var])
+        if got != set(want):
+            out.append(f"{ident}_motion: {var} keys differ: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
+    for n, (i, o) in mo["DURATIONS"].items():
+        if o > i:
+            out.append(f"{ident}_motion: {n} exits ({o} ms) slower than it enters ({i} ms)")
+    for n in ("icon-nudge", "icon-dip"):
+        if n in mo["ICON_MOTION"] and abs(mo["ICON_MOTION"][n][0]) > RULES["max_move_px"]:
+            out.append(f"{ident}_motion: {n} moves more than {RULES['max_move_px']} px")
+    return out
+
+
+def offset_problems():
+    return [f"motion: {m[0]} moves {m[1]['px']} px (offsets at most {RULES['max_move_px']})"
+            for m in MOVEMENT if m[2] == "offset" and m[1].get("px", 0) > RULES["max_move_px"]]

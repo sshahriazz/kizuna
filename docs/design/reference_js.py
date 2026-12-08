@@ -3,21 +3,44 @@ Every number comes from the motion tokens reference.py embeds as `M`."""
 
 JS = r"""
 (function () {
-  const M = JSON.parse(document.getElementById('motion-data').textContent);
-  const dur = Object.fromEntries(M.durations.map(d => [d.name, d]));
-  const ease = Object.fromEntries(M.easings.map(e => [e.name, e.css]));
-  const spring = Object.fromEntries(M.springs.map(s => [s.name, s]));
+  const ALL = JSON.parse(document.getElementById('motion-data').textContent);
+  let M, dur, ease, spring, ident, theme = 'light';
   let slow = 1;
   const wait = ms => new Promise(r => setTimeout(r, ms * slow));
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-  // theme switch for the whole page
-  document.querySelectorAll('.themes button').forEach(b => b.addEventListener('click', () => {
-    document.body.className = 't-' + b.dataset.theme;
-    document.querySelectorAll('.themes button').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+  // identity and theme switch for the whole page; the identity is kept in the hash (#washi)
+  function apply() {
+    document.body.className = 't-' + theme + ' id-' + ident;
+    M = ALL[ident];
+    dur = Object.fromEntries(M.durations.map(d => [d.name, d]));
+    ease = Object.fromEntries(M.easings.map(e => [e.name, e.css]));
+    spring = Object.fromEntries(M.springs.map(s => [s.name, s]));
+    document.querySelectorAll('.ident').forEach(el => { el.hidden = el.dataset.identity !== ident; });
+    document.querySelectorAll('.idents button[data-identity]').forEach(o =>
+      o.setAttribute('aria-pressed', String(o.dataset.identity === ident)));
+    document.querySelectorAll('.themes button').forEach(o =>
+      o.setAttribute('aria-pressed', String(o.dataset.theme === theme)));
+  }
+  function fromHash() {
+    const want = location.hash.slice(1);
+    ident = ALL[want] ? want : document.querySelector('.ident:not([hidden])').dataset.identity;
+    apply();
+  }
+  document.querySelectorAll('.idents button[data-identity]').forEach(b => b.addEventListener('click', () => {
+    history.replaceState(null, '', '#' + b.dataset.identity); fromHash();
   }));
-  const slowBox = document.getElementById('slow');
-  if (slowBox) slowBox.addEventListener('change', () => { slow = slowBox.checked ? 4 : 1; });
+  document.querySelectorAll('.themes button').forEach(b => b.addEventListener('click', () => {
+    theme = b.dataset.theme; apply();
+  }));
+  document.querySelectorAll('nav a[data-section]').forEach(a => a.addEventListener('click', ev => {
+    ev.preventDefault();
+    const el = document.getElementById(a.dataset.section + '-' + ident);
+    if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }));
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+  document.querySelectorAll('.slow').forEach(box => box.addEventListener('change', () => { slow = box.checked ? 4 : 1; }));
 
   function tr(el, props, ms, curve) {
     el.style.transition = ms ? props.map(p => `${p} ${ms * slow}ms ${curve}`).join(', ') : 'none';
@@ -91,7 +114,7 @@ JS = r"""
     const [full, reduced] = card.querySelectorAll('.mo-react');
     const emoji = full.querySelector('.mo-ebox span'), burst = full.querySelector('.mo-burst');
     for (const el of [full, reduced]) el.querySelector('b').textContent = '3';
-    let x = 0.6, v = 0, last = performance.now();
+    let x = M.burst.emoji_from_scale, v = 0, last = performance.now();
     const start = last;
     burst.style.opacity = '1';
     function step(now) {
@@ -101,7 +124,7 @@ JS = r"""
       emoji.style.transform = `scale(${x})`;
       const t = Math.min(1, (now - start) / (b.in * slow));
       const e = bezier(M.easings.find(q => q.name === 'ease-enter').cubic_bezier, t);
-      const mv = M.movement.find(q => q.what === 'reaction-burst');
+      const mv = M.burst;
       burst.style.transform = `scale(${mv.scale[0] + (mv.scale[1] - mv.scale[0]) * e})`;
       burst.style.opacity = String(1 - e);
       if (t < 1 || Math.abs(x - 1) > M.spring_epsilon.opacity || Math.abs(v) > 0.01) requestAnimationFrame(step);
@@ -141,7 +164,7 @@ JS = r"""
     const btn = card.querySelector('button.btn');
     if (btn) btn.addEventListener('click', () => play[card.dataset.demo](card));
   });
-  const all = document.getElementById('play-all');
-  if (all) all.addEventListener('click', () => document.querySelectorAll('[data-demo]').forEach(c => play[c.dataset.demo](c)));
+  document.querySelectorAll('.play-all').forEach(all => all.addEventListener('click', () =>
+    all.closest('.ident').querySelectorAll('[data-demo]').forEach(c => play[c.dataset.demo](c))));
 })();
 """

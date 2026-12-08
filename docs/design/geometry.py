@@ -1,97 +1,106 @@
-"""Space, size, radius, borders, layout and density: docs/04 §4, §5 and §6 as data.
+"""Space, size, radius, lines, layout and density: docs/04 §4, §5 and §6 as data (shared).
 
-Values are logical pixels (one GPUI px at 100 %). A token with a compact value is
-a density token: its comfortable value is the default, and §6 lists both. Names,
-values and uses are copied from docs/04; `tokens.py --check` compares them back.
+Values are logical pixels (one GPUI px at 100 %). A value written D is a density token:
+each identity gives its comfortable and compact values (identities/<id>_shape.py DENSITY,
+its part §6), as it gives the radii and the line widths. Everything else here is shared.
+Names, values and uses are copied from docs/04; `tokens.py --check` compares them back.
 """
 
-# (name, comfortable px, compact px or None, use). Order: docs/04 §4, then §6.
+
+class _Density:
+    def __repr__(self):
+        return "D"
+
+
+D = _Density()  # the value of a density token: each identity's
+
+# (name, px or D, use). Order: docs/04 §4, then §6.
 SPACE = [
-    ("space-0", 0, None, "No gap"),
-    ("space-0-5", 2, None, "Gaps between nav rows; optical nudges"),
-    ("space-1", 4, None, "Icon to a small label; padding inside the selection toolbar"),
-    ("space-1-5", 6, None, "Inside chips and badges; label above a field"),
-    ("space-2", 8, None, "Default gap between controls; menu and composer inner padding; message plate margin"),
-    ("space-2-5", 10, None, "Row padding and icon gap in nav rows; sidebar inset"),
-    ("space-3", 12, None, "Card and popover padding; gap inside cards"),
-    ("space-3-5", 14, None, "Message plate inner padding; avatar to text"),
-    ("space-4", 16, None, "Composer from the pane edges; section gap in the sidebar; toast from the window edges"),
-    ("space-5", 20, None, "Pane header padding"),
-    ("space-6", 24, None, "Dialog padding; gap between form sections"),
-    ("space-8", 32, None, "Gap between page sections (settings)"),
-    ("space-10", 40, None, "Empty-state spacing"),
-    ("space-12", 48, None, "Onboarding and large empty states"),
-    ("space-16", 64, None, "Onboarding only"),
+    ("space-0", 0, "No gap"),
+    ("space-0-5", 2, "Gaps between nav rows; optical nudges"),
+    ("space-1", 4, "Icon to a small label; padding inside the selection toolbar"),
+    ("space-1-5", 6, "Inside chips and badges; label above a field"),
+    ("space-2", 8, "Default gap between controls; menu and composer inner padding; message plate margin"),
+    ("space-2-5", 10, "Row padding and icon gap in nav rows; sidebar inset"),
+    ("space-3", 12, "Card and popover padding; gap inside cards"),
+    ("space-3-5", 14, "Message plate inner padding; avatar to text"),
+    ("space-4", 16, "Composer from the pane edges; section gap in the sidebar; toast from the window edges"),
+    ("space-5", 20, "Pane header padding"),
+    ("space-6", 24, "Dialog padding; gap between form sections"),
+    ("space-8", 32, "Gap between page sections (settings)"),
+    ("space-10", 40, "Empty-state spacing"),
+    ("space-12", 48, "Onboarding and large empty states"),
+    ("space-16", 64, "Onboarding only"),
     # density spacing (§5, §6)
-    ("space-rail-gap", 10, 6, "Between workspace tiles on the rail"),
-    ("space-sidebar-inset", 10, 6, "Sidebar rows inset from the sidebar's edges"),
-    ("space-row-x", 10, 8, "Padding in nav and menu rows"),
-    ("space-row-icon", 10, 8, "Icon to label in rows"),
-    ("space-row-gap", 2, 0, "Between nav rows"),
-    ("space-section", 16, 12, "Above a sidebar section heading"),
-    ("space-message-plate", 8, 4, "Message plate from the pane edge"),
-    ("space-message-x", 14, 12, "Padding inside the message plate"),
-    ("space-message-y", 6, 4, "Above and below each message"),
-    ("space-message-group", 8, 4, "More above a new author's run"),
-    ("space-avatar-gap", 14, 10, "Avatar to text"),
-    ("space-day", 14, 10, "Above and below a day divider"),
-    ("space-composer-edge", 16, 12, "Composer from the pane's sides and bottom"),
-    ("space-composer-field", {"y": 12, "x": 14}, {"y": 8, "x": 12}, "Composer field padding, vertical × horizontal"),
-    ("space-button-x", 16, 12, "Button side padding"),
+    ("space-rail-gap", D, "Between workspace tiles on the rail"),
+    ("space-sidebar-inset", D, "Sidebar rows inset from the sidebar's edges"),
+    ("space-row-x", D, "Padding in nav and menu rows"),
+    ("space-row-icon", D, "Icon to label in rows"),
+    ("space-row-gap", D, "Between nav rows"),
+    ("space-section", D, "Above a sidebar section heading"),
+    ("space-message-plate", D, "Message plate from the pane edge"),
+    ("space-message-x", D, "Padding inside the message plate"),
+    ("space-message-y", D, "Above and below each message"),
+    ("space-message-group", D, "More above a new author's run"),
+    ("space-avatar-gap", D, "Avatar to text"),
+    ("space-day", D, "Above and below a day divider"),
+    ("space-composer-edge", D, "Composer from the pane's sides and bottom"),
+    ("space-composer-field", D, "Composer field padding, vertical × horizontal"),
+    ("space-button-x", D, "Button side padding"),
 ]
 
 SIZE = [
     # controls and rows (§4)
-    ("size-control", 38, 30, "Buttons, inputs, selects, segmented controls, field triggers"),
-    ("size-control-sm", 30, 26, "Compact buttons (banners, toasts, the \"N new messages\" pill), composer tool buttons"),
-    ("size-icon-button", 34, 28, "Icon buttons in headers and toolbars"),
-    ("size-tool", 28, None, "Floating and selection toolbar tools"),
-    ("size-row-nav", 34, 26, "Sidebar and side-navigation rows"),
-    ("size-row-menu", 32, 26, "Menu, list-box and mention-picker rows"),
-    ("size-row-line", 40, 32, "One-line list rows with an avatar (members, people, search results)"),
-    ("size-row-table", 48, None, "Table rows"),
-    ("size-tab", 38, None, "Tabs"),
-    ("size-chip", 32, 26, "Filter and removable chips"),
-    ("size-reaction", 28, 24, "Reaction chips"),
-    ("size-check", 18, 16, "Checkbox box and radio circle"),
-    ("size-switch", {"width": 36, "height": 22, "knob": 16, "inset": 3}, None, "Switch track (knob 16, 3 px inset)"),
-    ("size-badge", 18, None, "Count badge height and minimum width"),
-    ("size-dot", 8, None, "Unread dot, badge without a count"),
-    ("size-progress", 4, None, "Progress bar track"),
-    ("size-scrollbar", {"thumb": 6, "thumb_hovered": 8, "track": 12}, None, "Scroll thumb; its track is 12"),
+    ("size-control", D, "Buttons, inputs, selects, segmented controls, field triggers"),
+    ("size-control-sm", D, "Compact buttons (banners, toasts, the \"N new messages\" pill), composer tool buttons"),
+    ("size-icon-button", D, "Icon buttons in headers and toolbars"),
+    ("size-tool", 28, "Floating and selection toolbar tools"),
+    ("size-row-nav", D, "Sidebar and side-navigation rows"),
+    ("size-row-menu", D, "Menu, list-box and mention-picker rows"),
+    ("size-row-line", D, "One-line list rows with an avatar (members, people, search results)"),
+    ("size-row-table", 48, "Table rows"),
+    ("size-tab", 38, "Tabs"),
+    ("size-chip", D, "Filter and removable chips"),
+    ("size-reaction", D, "Reaction chips"),
+    ("size-check", D, "Checkbox box and radio circle"),
+    ("size-switch", {"width": 36, "height": 22, "knob": 16, "inset": 3}, "Switch track (knob 16, 3 px inset)"),
+    ("size-badge", 18, "Count badge height and minimum width"),
+    ("size-dot", 8, "Unread dot, badge without a count"),
+    ("size-progress", 4, "Progress bar track"),
+    ("size-scrollbar", {"thumb": 6, "thumb_hovered": 8, "track": 12}, "Scroll thumb; its track is 12"),
     # icons (§4)
-    ("size-icon-xs", 12, None, "Section chevrons, the × in a chip"),
-    ("size-icon-sm", 14, None, "Inline with small text: reply quote, read check, toned text"),
-    ("size-icon-md", 16, None, "Rows, menus, buttons with a label, inputs"),
-    ("size-icon-control", 18, 16, "Icon buttons, header actions, composer tools"),
-    ("size-icon-lg", 20, None, "Rail tiles, file tiles, toolbar emphasis"),
-    ("size-icon-xl", 24, None, "A spinner on its own"),
-    ("size-icon-empty", 32, None, "Empty and error states"),
+    ("size-icon-xs", 12, "Section chevrons, the × in a chip"),
+    ("size-icon-sm", 14, "Inline with small text: reply quote, read check, toned text"),
+    ("size-icon-md", 16, "Rows, menus, buttons with a label, inputs"),
+    ("size-icon-control", D, "Icon buttons, header actions, composer tools"),
+    ("size-icon-lg", 20, "Rail tiles, file tiles, toolbar emphasis"),
+    ("size-icon-xl", 24, "A spinner on its own"),
+    ("size-icon-empty", 32, "Empty and error states"),
     # media in messages (§4)
-    ("size-attachment-max", 360, None,
+    ("size-attachment-max", 360,
      "The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall"),
     # emoji (§8.8.2): drawn by the kit (Noto), never font glyphs; inline emoji take the text role's size
-    ("size-emoji-reaction", 18, 16, "Emoji in a reaction chip, in a fixed box of this size"),
-    ("size-emoji-jumbo", 48, 40, "Emoji in a message that is only emoji (jumbo)"),
-    ("size-emoji-menu", 20, None, "Emoji in menu rows (emoji autocomplete, status suggestions) and on the skin-tone button"),
-    ("size-emoji-picker", 24, None, "Emoji in the picker's grid and the skin-tone choices"),
-    ("size-emoji-cell", 36, None, "A cell of the picker's grid (and of the skin-tone choices)"),
-    ("size-emoji-preview", 32, None, "The emoji in the picker's preview footer"),
-    ("size-emoji-picker-width", 348, None, "The emoji picker's width: 9 cells and 12 each side (the right side holds the scrollbar track)"),
-    ("size-emoji-picker-height", 420, None, "The emoji picker's height; in short windows, the window's height less 16"),
+    ("size-emoji-reaction", D, "Emoji in a reaction chip, in a fixed box of this size"),
+    ("size-emoji-jumbo", D, "Emoji in a message that is only emoji (jumbo)"),
+    ("size-emoji-menu", 20, "Emoji in menu rows (emoji autocomplete, status suggestions) and on the skin-tone button"),
+    ("size-emoji-picker", 24, "Emoji in the picker's grid and the skin-tone choices"),
+    ("size-emoji-cell", 36, "A cell of the picker's grid (and of the skin-tone choices)"),
+    ("size-emoji-preview", 32, "The emoji in the picker's preview footer"),
+    ("size-emoji-picker-width", 348, "The emoji picker's width: 9 cells and 12 each side (the right side holds the scrollbar track)"),
+    ("size-emoji-picker-height", 420, "The emoji picker's height; in short windows, the window's height less 16"),
     # avatars (§4) and the rail tile (§5)
-    *[(f"size-avatar-{n}", n, None, "Avatar, round") for n in (16, 20, 24, 28, 32, 38, 44, 64, 96)],
-    ("size-avatar-message", 38, 28, "Avatar in the message column"),
-    ("size-avatar-row", 24, 20, "DMs in the sidebar, avatar stacks"),
-    ("size-rail-tile", 44, 34, "Round workspace tiles on the rail"),
+    *[(f"size-avatar-{n}", n, "Avatar, round") for n in (16, 20, 24, 28, 32, 38, 44, 64, 96)],
+    ("size-avatar-message", D, "Avatar in the message column"),
+    ("size-avatar-row", D, "DMs in the sidebar, avatar stacks"),
+    ("size-rail-tile", D, "Round workspace tiles on the rail"),
     # overlays and forms (§5)
-    ("size-dialog-sm", 400, None, "Alert dialog (a question)"),
-    ("size-dialog-md", 480, None, "Dialog (a form, a setting)"),
-    ("size-dialog-lg", 640, None, "Wide dialog (pickers, invites, the quick switcher)"),
-    ("size-sheet", 400, None, "Sheet, full height"),
-    ("size-label-column", 200, None, "Settings label column, wide windows"),
-    ("size-label-column-medium", 160, None, "Settings label column, medium windows"),
-    ("size-field-max", 360, None, "Widest settings field"),
+    ("size-dialog-sm", 400, "Alert dialog (a question)"),
+    ("size-dialog-md", 480, "Dialog (a form, a setting)"),
+    ("size-dialog-lg", 640, "Wide dialog (pickers, invites, the quick switcher)"),
+    ("size-sheet", 400, "Sheet, full height"),
+    ("size-label-column", 200, "Settings label column, wide windows"),
+    ("size-label-column-medium", 160, "Settings label column, medium windows"),
+    ("size-field-max", 360, "Widest settings field"),
 ]
 
 # Presence badge and ring (in the surface colour) per avatar size (§4).
@@ -104,42 +113,50 @@ PRESENCE = [
 MIN_TARGET = 24  # every pointer target, both densities, every size class (WCAG 2.5.8)
 
 RADIUS = [
-    ("radius-xs", 6, "Badges with square ends (labels, tags), inline code, mention chips in text, key caps, tooltips, checkboxes, skeleton blocks"),
-    ("radius-sm", 10, "Buttons, inputs, selects, icon buttons, nav and menu rows, segmented options, toolbar tools, file and icon tiles under 40 px"),
-    ("radius-md", 14, "Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"),
-    ("radius-lg", 18, "The composer, menus, popovers, toasts, the floating toolbar"),
-    ("radius-xl", 20, "Dialogs, sheets (inner corners only), the quick switcher"),
-    ("radius-full", 9999, "Avatars, presence, workspace tiles, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"),
+    ("radius-xs", "Badges with square ends (labels, tags), inline code, mention chips in text, key caps, tooltips, checkboxes, skeleton blocks"),
+    ("radius-sm", "Buttons, inputs, selects, icon buttons, nav and menu rows, segmented options, toolbar tools, file and icon tiles under 40 px"),
+    ("radius-md", "Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"),
+    ("radius-lg", "The composer, menus, popovers, toasts, the floating toolbar"),
+    ("radius-xl", "Dialogs, sheets (inner corners only), the quick switcher"),
+    ("radius-full", "Avatars, presence, workspace tiles, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"),
 ]
 
-# Borders and lines (§4): width, colour token ("tone" = a status tone), use.
-BORDERS = [
-    (1, "border-subtle", "Every edge of a raised surface, dividers, pane edges, splitters at rest, table rules"),
-    (1, "border-strong", "Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover"),
-    (1, "border-control", "Inputs, checkboxes, radios, switch tracks, the composer (≥ 3:1 against their surface)"),
-    (2, "focus-ring", "The keyboard focus ring (over a 2-px halo in bg-app, drawn inside the control); the splitter while focused or dragged"),
-    (2, "accent-solid", "The selected tab's bar, the drop line while dragging"),
-    (3, "accent-solid", "The mention bar on a message that mentions you"),
-    (3, "tone", "The left bar of a toast or a toned panel"),
+# Lines (§4): (token, colour token, use). "a tone" is a status's -solid; "the surface" is the
+# colour of the surface underneath. Widths are each identity's (§4 of its part).
+LINES = [
+    ("line-edge", "border-subtle", "Every edge of a raised surface, dividers, pane edges, splitters at rest, table rules"),
+    ("line-strong", "border-strong", "Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover"),
+    ("line-control", "border-control", "Inputs, checkboxes, radios, switch tracks, the composer (≥ 3:1 against their surface)"),
+    ("line-focus", "focus-ring", "The keyboard focus ring, drawn inside the control; the splitter while focused or dragged"),
+    ("line-halo", "bg-app", "The halo between the focus ring and the control's edge, inside the control"),
+    ("line-selected", "accent-solid", "The selected tab's bar, the drop line while dragging, the drop zone's dashed edge"),
+    ("line-mention", "accent-solid", "The mention bar on a message that mentions you"),
+    ("line-tone", "a tone", "The left bar of a toast, banner or toned panel"),
+    ("line-quote", "border-strong", "The bar beside a block quote"),
+    ("line-rail-pill", "accent-solid", "The rail's active pill (the unread pill: the same width in unread-dot)"),
+    ("line-badge-ring", "the surface", "The ring round a count badge over a tile or avatar"),
+    ("line-stack", "the surface", "The ring round each avatar in a stack"),
+    ("line-swatch", "text-primary", "The ring round the chosen colour swatch"),
+    ("line-caret", "text-primary", "The text caret"),
 ]
 
-# (name, comfortable, compact or None, range or None, use)
+# (name, px or D, range or None, use)
 LAYOUT = [
-    ("layout-rail", 72, 56, None, "Workspace rail"),
-    ("layout-titlebar", 40, None, None, "Title bar: native traffic lights on macOS; the search field centred"),
-    ("layout-sidebar", 248, 236, {"min": 220, "max": 360}, "Sidebar default width; collapsible"),
-    ("layout-header", 58, 44, None, "Pane header height (also the sidebar head)"),
-    ("layout-main-min", 480, None, None, "Narrowest main pane before the panes beside it give way"),
-    ("layout-reading-max", 860, None, None, "Message list cap, centred in wide windows"),
-    ("layout-panel", 360, None, {"min": 320, "max": 520}, "Right panel default width; closable"),
-    ("layout-typing-line", 24, None, None, "Typing line between the message list and the composer; always reserved"),
-    ("layout-statusbar", 24, None, None, "Status bar along the window's bottom"),
-    ("layout-content-max", 720, None, None, "Widest settings page, centred"),
-    ("layout-breakpoint-medium", 700, None, None, "Width where the medium size class starts"),
-    ("layout-breakpoint-wide", 900, None, None, "Width where the wide size class starts"),
-    ("layout-breakpoint-short", 560, None, None, "Height below which the short class applies"),
-    ("layout-window-min-width", 360, None, None, "Window minimum width"),
-    ("layout-window-min-height", 480, None, None, "Window minimum height"),
+    ("layout-rail", D, None, "Workspace rail"),
+    ("layout-titlebar", 40, None, "Title bar: native traffic lights on macOS; the search field centred"),
+    ("layout-sidebar", D, {"min": 220, "max": 360}, "Sidebar default width; collapsible"),
+    ("layout-header", D, None, "Pane header height (also the sidebar head)"),
+    ("layout-main-min", 480, None, "Narrowest main pane before the panes beside it give way"),
+    ("layout-reading-max", 860, None, "Message list cap, centred in wide windows"),
+    ("layout-panel", 360, {"min": 320, "max": 520}, "Right panel default width; closable"),
+    ("layout-typing-line", 24, None, "Typing line between the message list and the composer; always reserved"),
+    ("layout-statusbar", 24, None, "Status bar along the window's bottom"),
+    ("layout-content-max", 720, None, "Widest settings page, centred"),
+    ("layout-breakpoint-medium", 700, None, "Width where the medium size class starts"),
+    ("layout-breakpoint-wide", 900, None, "Width where the wide size class starts"),
+    ("layout-breakpoint-short", 560, None, "Height below which the short class applies"),
+    ("layout-window-min-width", 360, None, "Window minimum width"),
+    ("layout-window-min-height", 480, None, "Window minimum height"),
 ]
 
 SIZE_CLASSES = [
@@ -147,7 +164,8 @@ SIZE_CLASSES = [
     {"id": "medium", "axis": "width", "from": 700, "below": 900},
     {"id": "wide", "axis": "width", "from": 900},
     {"id": "short", "axis": "height", "below": 560,
-     "rules": {"header": 44, "composer_max_fraction": 0.30, "banners": "one line"}},
+     "rules": {"header": {"token": "layout-header", "density": "compact"}, "composer_max_fraction": 0.30,
+               "banners": "one line"}},
 ]
 
 # Overlay and dialog widths (§5). Padding is as docs/04 writes it.
@@ -164,68 +182,98 @@ OVERLAYS = [
 LAYOUT_RULES = {
     "composer_max_fraction": 0.40, "overlay_window_margin": 8,
     "toast_window_margin": 16, "compact_dialog_margin": 16, "compact_sheet_height_fraction": 0.85,
-    "splitter_grab": 8, "splitter_key_step": 8, "rail_top": 12, "rail_active_pill": {"width": 4, "height_fraction": 0.62},
-    "rail_unread_pill": {"width": 4, "height": 8, "color": "unread-dot"},
+    "splitter_grab": 8, "splitter_key_step": 8, "rail_top": 12,
+    "rail_active_pill": {"width": "line-rail-pill", "height_fraction": 0.62},
+    "rail_unread_pill": {"width": "line-rail-pill", "height": 8, "color": "unread-dot"},
 }
+GROUPS = ("space", "size", "layout")
 
 
-def _entry(name, value, compact, use, **extra):
+def _all():
+    """(group, name, value or D, range or None, use) in docs/04 order."""
+    out = [("space", n, v, None, u) for n, v, u in SPACE] + [("size", n, v, None, u) for n, v, u in SIZE]
+    return out + [("layout", n, v, r, u) for n, v, r, u in LAYOUT]
+
+
+def d_tokens():
+    """Every density token, in docs/04 §6 order (sizes, layout, space)."""
+    rows = _all()
+    order = [r for r in rows if r[0] == "size"] + [r for r in rows if r[0] == "layout"] + [r for r in rows if r[0] == "space"]
+    return [r[1] for r in order if r[2] is D]
+
+
+def uses():
+    return {n: u for _, n, _, _, u in _all()}
+
+
+def _entry(name, value, use, rng=None, density=False):
     e = {"name": name, "value": value, "usage": use}
-    if compact is not None:
+    if density:
         e["density"] = True
-    e.update(extra)
+    if rng:
+        e["range"] = rng
     return e
 
 
-def density_tokens():
-    """Every token with a compact value, in docs/04 §6 order (sizes, layout, space)."""
+def shared():
+    """The shared groups: every non-D value; D tokens carry density: true and no value."""
+    out = {g: [] for g in GROUPS}
+    for g, n, v, r, u in _all():
+        out[g].append(_entry(n, None if v is D else v, u, r, v is D))
+    return {
+        "space": {"note": "Base unit 4 px; rhythm 8 px. Half steps (2, 6, 10, 14) only inside controls and rows. "
+                          "density: true means each identity gives both values (its density group).",
+                  "tokens": out["space"]},
+        "size": {"note": "Every fixed size is a token, in px. Controls side by side share a height. An object "
+                         "value has named parts (switch, scrollbar, composer padding).",
+                 "tokens": out["size"], "presence": PRESENCE, "min_target": MIN_TARGET},
+        "radius": {"note": "The radius grows with the size of the thing. Concentric corners: outer = inner + gap "
+                           "when a child sits 8 px or less from the edge. Values are each identity's.",
+                   "tokens": [{"name": n, "usage": u} for n, u in RADIUS]},
+        "line": {"note": "Lines are drawn inside an element's bounds; a state change never changes a width. "
+                         "Widths are each identity's.",
+                 "tokens": [{"name": n, "color": c, "usage": u} for n, c, u in LINES]},
+        "layout": {"note": "Regions left to right: rail, sidebar, main pane, right panel. Layout adapts by size "
+                           "class, never by scaling; size class and density are separate.",
+                   "tokens": out["layout"], "size_classes": SIZE_CLASSES, "overlays": OVERLAYS,
+                   "rules": LAYOUT_RULES},
+        "density": {"note": "Only space and size change. The theme carries the density; every density token "
+                            "resolves through it. Comfortable is the default.",
+                    "modes": [{"id": "comfortable", "name": "Comfortable", "default": True},
+                              {"id": "compact", "name": "Compact", "default": False}],
+                    "tokens": d_tokens(),
+                    "type": [{"what": "message-text", "comfortable": "body", "compact": "body-compact"},
+                             {"what": "sidebar-row-text", "comfortable": "label", "compact": "label"}],
+                    "grouping_window_minutes": 5},
+    }
+
+
+def owned(shape):
+    """An identity's groups: radii, line widths and both values of every density token."""
+    u = uses()
+    return {
+        "radius": {"tokens": [{"name": n, "value": shape["RADII"][n]} for n, _ in RADIUS]},
+        "line": {"tokens": [{"name": n, "width": shape["LINES"][n]} for n, _, _ in LINES]},
+        "density": {"tokens": [{"name": n, "comfortable": shape["DENSITY"][n][0], "compact": shape["DENSITY"][n][1],
+                                "usage": u[n]} for n in d_tokens()]},
+    }
+
+
+def key_problems(shape, ident):
     out = []
-    order = [*SIZE, *[(n, c, k, u) for n, c, k, _, u in LAYOUT], *SPACE]
-    for name, comfortable, compact, use in order:
-        if compact is not None:
-            out.append({"name": name, "comfortable": comfortable, "compact": compact, "usage": use})
+    for var, want in (("RADII", [n for n, _ in RADIUS]), ("LINES", [n for n, _, _ in LINES]), ("DENSITY", d_tokens())):
+        got = set(shape[var])
+        if got != set(want):
+            out.append(f"{ident}_shape: {var} keys differ: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
     return out
 
 
-def build():
-    return {
-        "space": {
-            "note": "Base unit 4 px; rhythm 8 px. Half steps (2, 6, 10, 14) only inside controls and rows. "
-                    "Values are px; density: true means §6 gives a compact value (see density).",
-            "tokens": [_entry(*t) for t in SPACE],
-        },
-        "size": {
-            "note": "Every fixed size is a token, in px. Controls side by side share a height. "
-                    "An object value has named parts (switch, scrollbar, composer padding).",
-            "tokens": [_entry(*t) for t in SIZE],
-            "presence": PRESENCE,
-            "min_target": MIN_TARGET,
-        },
-        "radius": {
-            "note": "Round and soft; the radius grows with the size of the thing. Concentric corners: "
-                    "outer = inner + gap when a child sits 8 px or less from the edge.",
-            "tokens": [{"name": n, "value": v, "usage": u} for n, v, u in RADIUS],
-        },
-        "border": {
-            "note": "Borders are drawn inside an element's bounds; a state change never changes a width.",
-            "lines": [{"width": w, "color": c, "usage": u} for w, c, u in BORDERS],
-        },
-        "layout": {
-            "note": "Regions left to right: rail, sidebar, main pane, right panel. Layout adapts by size "
-                    "class, never by scaling; size class and density are separate.",
-            "tokens": [_entry(n, v, c, u, **({"range": r} if r else {})) for n, v, c, r, u in LAYOUT],
-            "size_classes": SIZE_CLASSES,
-            "overlays": OVERLAYS,
-            "rules": LAYOUT_RULES,
-        },
-        "density": {
-            "note": "Only space and size change. The theme carries the density; every density token "
-                    "resolves through it. Comfortable is the default.",
-            "modes": [{"id": "comfortable", "name": "Comfortable", "default": True},
-                      {"id": "compact", "name": "Compact", "default": False}],
-            "tokens": density_tokens(),
-            "type": [{"what": "message-text", "comfortable": "body", "compact": "body-compact"},
-                     {"what": "sidebar-row-text", "comfortable": "label", "compact": "label"}],
-            "grouping_window_minutes": 5,
-        },
-    }
+def merged(shape):
+    """Every space, size and layout token with its comfortable value, for checks and pages."""
+    toks = {}
+    for g, n, v, r, u in _all():
+        val = shape["DENSITY"][n][0] if v is D else v
+        toks[n] = dict(_entry(n, val, u, r, v is D), group=g)
+    for n, _ in RADIUS:
+        toks[n] = {"name": n, "value": shape["RADII"][n], "group": "radius"}
+    return toks

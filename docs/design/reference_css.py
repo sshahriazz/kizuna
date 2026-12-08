@@ -2,8 +2,21 @@
 Colours come only from the theme variables reference.py writes (--bg-app, ...);
 sizes, radii and fonts from the token variables (--space-2, --radius-md, ...)."""
 
-FONTS = ("https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700"
-         "&family=Fraunces:wght@600&family=DM+Mono:wght@400&display=swap")
+# Google Fonts for preview only (the app bundles its own faces, docs/04 §3): a family named in an
+# identity's faces -> (the name Google serves it under, its css2 spec). A family not listed falls
+# back to the system face on this page.
+GOOGLE = {
+    "Figtree": ("Figtree", "Figtree:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700"),
+    "Fraunces 14pt": ("Fraunces", "Fraunces:wght@600"),
+    "DM Mono": ("DM Mono", "DM+Mono:wght@400"),
+}
+FALLBACK = {"text": "system-ui, sans-serif", "title": "Georgia, serif", "code": "ui-monospace, monospace"}
+
+
+def fonts_url(families):
+    specs = [GOOGLE[f][1] for f in families if f in GOOGLE]
+    return "https://fonts.googleapis.com/css2?" + "&".join("family=" + s for s in specs) + "&display=swap"
+
 
 CSS = r"""
 *, *::before, *::after { box-sizing: border-box; }
@@ -24,6 +37,17 @@ code, kbd, pre { font-family: var(--font-code); font-size: 0.92em; }
   border: 1px solid var(--border-strong); background: var(--bg-raised); color: var(--text-primary); cursor: pointer; }
 .themes button[aria-pressed="true"] { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--text-on-accent); }
 .btn:hover, .themes button:hover { background: var(--bg-hover); }
+.idents { display: flex; gap: 4px; }
+.idents button { font: 600 13px var(--font-text); height: 30px; padding: 0 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--bg-raised); color: var(--text-primary); cursor: pointer; }
+.idents button[aria-pressed="true"] { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--text-on-accent); }
+.idents button:disabled { cursor: default; color: var(--text-muted); background: transparent; border-style: dashed; }
+.ico-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.ico-grid figure { margin: 0; padding: 12px 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+  display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.ico-grid svg { color: var(--text-primary); }
+.ico-grid .tone, .ico-row .tone { opacity: 0.2; }
+.ico-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 header.hero { padding: 56px 0 8px; }
 header.hero h1 { margin: 0; font: 600 52px/1.05 var(--font-title); }

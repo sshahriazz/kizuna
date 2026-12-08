@@ -1,7 +1,6 @@
 """The motion section of design-language.html: token tables and live demos, each
 beside its reduce-motion version. Numbers come from design-tokens.json."""
 import html
-import json
 import math
 
 SPIN = ('<svg class="mo-spin{cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
@@ -49,7 +48,7 @@ def section(data):
     dur = {d["name"]: d for d in m["durations"]}
     cards = []
     dist = {"duration-micro": 4, "duration-small": 8, "duration-medium": 16}
-    for d in m["durations"][:6]:
+    for d in [d for d in m["durations"] if d["name"] != "duration-reduced"][:6]:
         name = d["name"]
         obj = '<div class="mo-obj">' + ("scrim" if name == "duration-large" else "page" if name == "duration-page"
                                          else "menu" if name == "duration-small" else "toast" if name == "duration-medium"
@@ -74,7 +73,7 @@ def section(data):
         if s["name"] != "spring-lift":
             cap += " The plot is 700 ms of travel; press Play again mid-way to retarget."
         else:
-            mv = next(x for x in m["movement"] if x["what"] == "reaction-burst")
+            mv = m["burst"]
             ring = mv["radius_px"][1] / mv["scale"][1]  # radius at scale 1, so the scales give 15 -> 35 px
             dots = "".join(f'<circle cx="{ring * math.cos(i * math.pi / 4):.2f}" '
                            f'cy="{ring * math.sin(i * math.pi / 4):.2f}" r="2.6" fill="currentColor"/>'
@@ -119,15 +118,13 @@ def section(data):
                    f"<td class=\"num\">{d['exit']}</td><td class=\"use\">{esc(d['usage'])}</td></tr>" for d in m["durations"])
     rows += "".join(f"<tr><td><code>{esc(d['name'])}</code></td><td class=\"num\">{d['value']}</td><td></td>"
                     f"<td class=\"use\">{esc(d['usage'])}</td></tr>" for d in m["delays"])
-    blob = json.dumps(m, ensure_ascii=False).replace("</", "<\\/")
-    return f"""<section id="motion"><h2>Motion</h2>
-<p class="lead">Soft and settling; frequent actions are instant (§7). Each demo plays the token as the kit will, beside
-its reduce-motion version (§7.2.5: the reduced fade is opacity only, {red['in']} ms in and {red['exit']} ms out,
-linear; springs snap; loops stand still).</p>
-<div class="controls"><button class="btn" id="play-all" type="button">Play all</button>
-<label class="small"><input type="checkbox" id="slow"> Slow motion (× 4)</label></div>
+    return f"""<section id="motion-{data['identity']}"><h2>Motion</h2>
+<p class="lead">Frequent actions are instant (docs/04 §7; values in the identity part's §7). Each demo plays the token
+as the kit will, beside its reduce-motion version (§7.2.5: the reduced fade is opacity only, {red['in']} ms in and
+{red['exit']} ms out, linear; springs snap; loops stand still).</p>
+<div class="controls"><button class="btn play-all" type="button">Play all</button>
+<label class="small"><input type="checkbox" class="slow"> Slow motion (× 4)</label></div>
 <div class="mo-grid">{''.join(cards)}</div>
 <h3>Durations and delays (ms)</h3><div class="scroll-x"><table class="tbl"><thead><tr><th>Token</th><th>In</th>
 <th>Exit</th><th>Use</th></tr></thead><tbody>{rows}</tbody></table></div>
-<script type="application/json" id="motion-data">{blob}</script>
 </section>"""

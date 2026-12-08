@@ -1,0 +1,50 @@
+"""Washi type (docs/04-identity-washi.md §3): faces, the ramp's values, numerals.
+
+FACES: the text, title and code faces (docs/04 §3 names the jobs). RAMP: per shared role
+(type_ramp.py), the face, size / line height (px at 100 %, comfortable), weight, the
+tracking wished (% of the size; GPUI draws 0), figures, and extra weights or line heights.
+Moved unchanged from type_ramp.py v2.0 (D2).
+"""
+
+FACES = [
+    {"id": "text", "family": "Figtree", "designer": "Erik Kennedy",
+     "styles": [{"weight": 400}, {"weight": 500}, {"weight": 600}, {"weight": 700},
+                {"weight": 400, "italic": True}, {"weight": 700, "italic": True}],
+     "files": ["Figtree-Regular.ttf", "Figtree-Medium.ttf", "Figtree-SemiBold.ttf", "Figtree-Bold.ttf",
+               "Figtree-Italic.ttf", "Figtree-BoldItalic.ttf"],
+     "licence": "Figtree-OFL.txt", "tabular_figures": True,
+     "usage": "All UI and message text"},
+    {"id": "title", "family": "Fraunces 14pt", "designer": "Undercase Type (Phaedra Charles, Flavia Zimbardi)",
+     "styles": [{"weight": 600}], "files": ["Fraunces14pt-SemiBold.ttf"],
+     "licence": "Fraunces-OFL.txt", "tabular_figures": False,
+     "instance": {"opsz": 14, "SOFT": 0, "WONK": 0, "wght": 600},
+     "usage": "Names of places: workspace and channel titles, onboarding and empty-state headlines"},
+    {"id": "code", "family": "DM Mono", "designer": "Colophon Foundry",
+     "styles": [{"weight": 400}], "files": ["DMMono-Regular.ttf"], "licence": "DMMono-OFL.txt",
+     "tabular_figures": None, "usage": "Code"},
+]
+
+# role: (face id, size, line height, weight, tracking wished in %, figures, extra)
+RAMP = {
+    "display": ("title", 32, 38, 600, -1, "proportional", {}),
+    "title": ("title", 20, 26, 600, -1, "proportional", {}),
+    "heading": ("text", 16, 22, 700, 0, "proportional", {}),
+    "body": ("text", 15, 22, 400, 0, "proportional", {"weights": {"button": 600}}),
+    "body-strong": ("text", 15, 22, 700, 0, "proportional", {}),
+    "label": ("text", 14.5, 20, 400, 0, "proportional", {"weights": {"selected": 600, "unread": 700}}),
+    "small": ("text", 13.5, 20, 500, 0, "proportional", {}),
+    "caption": ("text", 12.5, 16, 600, 0, "tabular", {"line_heights": {"day-divider": 20}}),
+    "micro": ("text", 11, 14, 700, 0, "tabular", {"weights": {"gutter-time": 400}}),
+    "code": ("code", 13, 21, 400, 0, "fixed", {}),
+    "body-compact": ("text", 14, 20, 400, 0, "proportional", {}),
+}
+
+ITALIC = {"body": {"face": "text", "weight": 400, "italic": True},
+          "body-strong": {"face": "text", "weight": 700, "italic": True},
+          "other_weights": "nearest bundled italic (400 or 700)",
+          "never_italic_or_bold": ["title", "code"]}
+INITIALS = {"face": "text", "weight": 700, "size_factor": 0.38}
+TITLE_FALLBACK = {"face": "text", "weight": 700,
+                  "when": "the title has a character the title face lacks (whole title, same size and line height)"}
+# How each face gives tabular figures: a feature to turn on, or none needed (fixed width).
+NUMERALS = {"text": {"feature": ["tnum", 1]}, "title": {"feature": None}, "code": {"fixed_width": True}}

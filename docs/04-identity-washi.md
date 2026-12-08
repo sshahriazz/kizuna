@@ -1,0 +1,478 @@
+# Kizuna design language v2 · identity part: Washi (和紙)
+
+> **Washi** (和紙, hand-made paper): warm, unhurried, kind, crafted; a well-kept notebook you share with the people you work and play with. **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72).
+> **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Washi's values and its own wishes. Generator inputs: `docs/design/identities/washi.py` and `washi_*.py`. D0 page: [`docs/design/identity/washi.html`](design/identity/washi.html), the page the owner chose from (Q1, 2026-12-08).
+> **Status:** filled (D11). Moved unchanged from docs/04 v2.0 (D1–D8, D10): every number is the same, checked by `tokens.py --check`. The icon weight (§8) is proposed, not yet approved.
+
+## 1. Personality and principles
+
+Washi is sheets of warm paper laid on each other, written on in ink, with one calm colour.
+
+- **Paper, not glass.** Surfaces are sheets of warm paper laid on each other. Depth comes from soft, low shadows and a hairline edge, never from blur, glow or gradients (§5).
+- **One calm colour.** Tea-green marks only the three things docs/04 §1.3 names: you, what you can act on, and what needs you.
+- **Room to breathe.** Comfortable spacing is generous between people (§6).
+- **Soft, settling motion.** Things ease in and settle, like paper landing on a desk (§7). The one burst of delight, a new reaction, was borrowed from Matsuri.
+- **Voice.** Washi's voice is a friend who is good at this: warm, calm and plain (docs/04 §12 gives the shared rules).
+
+## 2. Colour
+
+Values come from `docs/design/identities/washi_colour.py` through `palette.py`; the tables below are `python3 docs/design/palette.py --markdown washi`. docs/04 §2 gives the names, the step roles, the uses and the contrast rules.
+
+### Scales
+
+Every scale uses the same lightness ladder per base theme, so step *n* has the same job and about the same lightness in every hue; chroma tapers towards both ends, and a few of steps 9–12 are tuned where a contrast pair needs it. Chroma is reduced where a colour would fall outside sRGB, keeping hue and lightness. The high-contrast themes start from the light or dark scales and replace the values that need to be stronger (listed in `washi_colour.py`, `HC`).
+
+| Scale | Hue | Character |
+|---|---|---|
+| `neutral` | 72 | Warm paper and ink (chroma up to 0.018), so greys read as paper, not steel |
+| `accent` | 192 | Deep tea-green teal: calm, unusual in chat apps, far from v1's indigo |
+| `success` | 145 | Leaf green |
+| `warning` | 70 | Amber ochre |
+| `danger` | 28 | Brick red |
+| `info` | 248 | Ink blue |
+
+| Scale | Theme | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `neutral` | light | `#fefaf7` | `#faf5ef` | `#f4eee7` | `#ede7df` | `#e5dfd7` | `#dbd4cc` | `#cdc5bb` | `#b5aca3` | `#877f75` | `#787067` | `#635c54` | `#24201a` |
+| `neutral` | dark | `#12100e` | `#191512` | `#211d18` | `#28241e` | `#302b25` | `#3a342e` | `#49423b` | `#615951` | `#877f75` | `#968e84` | `#c4bcb3` | `#f2ece4` |
+| `accent` | light | `#f2fefd` | `#eaf9f8` | `#dcf5f4` | `#cff0ee` | `#c1e9e7` | `#a0e4e1` | `#84d7d4` | `#59c1be` | `#007c79` | `#006c6a` | `#006966` | `#003634` |
+| `accent` | dark | `#011414` | `#011b1a` | `#002322` | `#002b2a` | `#003432` | `#003e3d` | `#004f4d` | `#006966` | `#48c7c3` | `#6dd9d5` | `#73d8d4` | `#d1f8f5` |
+| `success` | light | `#f5fef5` | `#ecfbeb` | `#dff7de` | `#d2f2d2` | `#c5edc5` | `#b5e4b5` | `#9fd7a0` | `#7ec180` | `#3b8841` | `#2b7532` | `#2c6a31` | `#032907` |
+| `success` | dark | `#071407` | `#0a1b0a` | `#0b240d` | `#0c2c0f` | `#0c3510` | `#134017` | `#1a511f` | `#2c6a31` | `#5bb661` | `#71c575` | `#91d993` | `#d8f7d8` |
+| `warning` | light | `#fffaf5` | `#fff4e8` | `#ffecd6` | `#ffe3c3` | `#fed9b0` | `#f8cd9c` | `#efbb80` | `#dca158` | `#bf7b0f` | `#a86b02` | `#875814` | `#301b00` |
+| `warning` | dark | `#190e02` | `#211202` | `#2c1800` | `#361f00` | `#3f2500` | `#4c2e00` | `#5f3a00` | `#7e4f00` | `#f0a646` | `#fab45f` | `#f9be78` | `#ffe9d0` |
+| `danger` | light | `#fffaf9` | `#fff3f1` | `#ffeae6` | `#ffe0db` | `#ffd5ce` | `#ffc5bd` | `#ffaea3` | `#fa887b` | `#bd3931` | `#a82e27` | `#a8372e` | `#410705` |
+| `danger` | dark | `#1f0907` | `#280c09` | `#360f0b` | `#44100c` | `#52110d` | `#601914` | `#77211c` | `#98342c` | `#c0453b` | `#af3d34` | `#f8a59a` | `#ffe6e3` |
+| `info` | light | `#f8fcff` | `#eff7ff` | `#e3f1ff` | `#d6ebff` | `#c8e4ff` | `#b4daff` | `#98ccfd` | `#76b4ee` | `#2376b9` | `#1764a0` | `#13619d` | `#00223e` |
+| `info` | dark | `#06111d` | `#081726` | `#081f33` | `#072640` | `#062e4e` | `#0c385b` | `#134671` | `#235e91` | `#63aaec` | `#7abaf7` | `#95cafc` | `#dfefff` |
+
+### People
+
+Washi's people hues were 30, 75, 140, 200, 255 and 320; 200 sat 8° from the accent, so it became 350, and 320 moved to 305 to keep the spacing even.
+
+| Slot | Hue | Colour | Avatar fill | Name |
+|---|---|---|---|---|
+| 1 | 30 | Terracotta | `avatar-1` | `name-1` |
+| 2 | 75 | Ochre | `avatar-2` | `name-2` |
+| 3 | 140 | Moss | `avatar-3` | `name-3` |
+| 4 | 255 | Blue | `avatar-4` | `name-4` |
+| 5 | 305 | Plum | `avatar-5` | `name-5` |
+| 6 | 350 | Rose | `avatar-6` | `name-6` |
+| you | 192 | Tea-green (the accent) | `avatar-self` | `name-self` |
+
+Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable: avatars L 0.52 / C 0.10 (light), 0.50 / 0.09 (dark), 0.38 / 0.09 (both high-contrast themes); names L 0.46 / C 0.11 (light), 0.80 / 0.09 (dark), 0.36 / 0.10 (high-contrast light), 0.88 / 0.07 (high-contrast dark).
+
+### Values
+
+State layers are warm ink in the light themes and warm white in the dark ones. `shadow-ink` is warm brown in light and black in dark. `bg-highlight` is a warm marker tint.
+
+| Token | Light | Dark | HC light | HC dark |
+|---|---|---|---|---|
+| `bg-rail` | `#f4eee7` | `#0e0c09` | `#faf5ef` | `#000000` |
+| `bg-sunken` | `#f7f1eb` | `#110e0b` | `#fefaf7` | `#000000` |
+| `bg-sidebar` | `#faf5ef` | `#12100e` | `#fefaf7` | `#000000` |
+| `bg-app` | `#fefaf7` | `#191512` | `#ffffff` | `#090705` |
+| `bg-raised` | `#fffdfa` | `#211d18` | `#ffffff` | `#14110e` |
+| `bg-overlay` | `#fffffe` | `#28241e` | `#ffffff` | `#181512` |
+| `scrim` | `#1c150c66` | `#00000099` | `#1c150c99` | `#000000cc` |
+| `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff00` |
+| `shadow-ink` | `#5c3c18` | `#000000` | `#5c3c18` | `#000000` |
+| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` |
+| `bg-hover` | `#372b1d0e` | `#f9f4ee0f` | `#372b1d1a` | `#f9f4ee1f` |
+| `bg-control` | `#372b1d13` | `#f9f4ee14` | `#372b1d12` | `#f9f4ee1a` |
+| `bg-pressed` | `#372b1d1c` | `#f9f4ee1f` | `#372b1d29` | `#f9f4ee2e` |
+| `bg-selected` | `#cff0ee` | `#002b2a` | `#dcf5f4` | `#023634` |
+| `bg-highlight` | `#feefcb` | `#31240e` | `#fdeab6` | `#2e1e01` |
+| `text-selection` | `#007c7938` | `#48c7c352` | `#007c794c` | `#48c7c366` |
+| `border-subtle` | `#dbd4cc` | `#3a342e` | `#787068` | `#777069` |
+| `border-strong` | `#cdc5bb` | `#49423b` | `#534c44` | `#a49d95` |
+| `border-control` | `#877f75` | `#877f75` | `#4d463e` | `#b0aaa1` |
+| `text-primary` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` |
+| `text-secondary` | `#47413a` | `#c4bcb3` | `#28231e` | `#ebe7e2` |
+| `text-muted` | `#635c54` | `#b0aaa1` | `#3c3731` | `#dcd6d0` |
+| `text-disabled` | `#b5aca3` | `#615951` | `#b5aca3` | `#615951` |
+| `accent-solid` | `#007c79` | `#48c7c3` | `#005351` | `#7be6e2` |
+| `accent-solid-hover` | `#006c6a` | `#6dd9d5` | `#004140` | `#aef4f0` |
+| `accent-subtle` | `#dcf5f4` | `#002322` | `#dcf5f4` | `#002322` |
+| `accent-border` | `#84d7d4` | `#004f4d` | `#16716f` | `#51b0ad` |
+| `accent-text` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` |
+| `text-on-accent` | `#ffffff` | `#12100e` | `#ffffff` | `#000000` |
+| `focus-ring` | `#007c79` | `#48c7c3` | `#005351` | `#81ede8` |
+| `mention-bg` | `#eaf9f8` | `#002322` | `#eaf9f8` | `#02201f` |
+| `mention-pill-bg` | `#cff0ee` | `#003432` | `#cff0ee` | `#004140` |
+| `mention-pill-text` | `#003634` | `#d1f8f5` | `#002b2a` | `#ffffff` |
+| `unread-dot` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` |
+| `code-bg` | `#f7f1eb` | `#110e0b` | `#fefaf7` | `#000000` |
+| `code-keyword` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` |
+| `code-string` | `#2c6a31` | `#91d993` | `#18491c` | `#a9ebab` |
+| `code-comment` | `#696259` | `#b0aaa1` | `#3c3731` | `#cfcac4` |
+| `success-bg` | `#dff7de` | `#0b240d` | `#dff7de` | `#0b240d` |
+| `success-border` | `#9fd7a0` | `#1a511f` | `#9fd7a0` | `#1a511f` |
+| `success-text` | `#2c6a31` | `#91d993` | `#18491c` | `#a9ebab` |
+| `success-solid` | `#3b8841` | `#5bb661` | `#236228` | `#7bd77f` |
+| `warning-bg` | `#ffecd6` | `#2c1800` | `#ffecd6` | `#2c1800` |
+| `warning-border` | `#efbb80` | `#5f3a00` | `#efbb80` | `#5f3a00` |
+| `warning-text` | `#875814` | `#f9be78` | `#5d3904` | `#ffcd94` |
+| `warning-solid` | `#bf7b0f` | `#f0a646` | `#7b4c00` | `#ffbb69` |
+| `danger-bg` | `#ffeae6` | `#360f0b` | `#ffeae6` | `#360f0b` |
+| `danger-border` | `#ffaea3` | `#77211c` | `#ffaea3` | `#77211c` |
+| `danger-text` | `#a8372e` | `#f8a59a` | `#791a16` | `#ffbfb6` |
+| `danger-solid` | `#bd3931` | `#c0453b` | `#94221d` | `#fb998c` |
+| `danger-solid-hover` | `#a82e27` | `#af3d34` | `#791a16` | `#ffbfb6` |
+| `text-on-danger` | `#ffffff` | `#ffffff` | `#ffffff` | `#000000` |
+| `info-bg` | `#e3f1ff` | `#081f33` | `#e3f1ff` | `#081f33` |
+| `info-border` | `#98ccfd` | `#134671` | `#98ccfd` | `#134671` |
+| `info-text` | `#13619d` | `#95cafc` | `#003f6d` | `#b2d9ff` |
+| `info-solid` | `#2376b9` | `#63aaec` | `#005590` | `#85c4ff` |
+| `presence-online` | `#3b8841` | `#5bb661` | `#236228` | `#7bd77f` |
+| `presence-idle` | `#bf7b0f` | `#f0a646` | `#7b4c00` | `#ffbb69` |
+| `presence-dnd` | `#bd3931` | `#c0453b` | `#94221d` | `#fb998c` |
+| `presence-offline` | `#877f75` | `#877f75` | `#56524d` | `#b5b0aa` |
+| `text-on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
+| `avatar-1` | `#9a5146` | `#8f4e44` | `#6a2d24` | `#6a2d24` |
+| `avatar-2` | `#8a5f18` | `#815b1f` | `#5b3b00` | `#5b3b00` |
+| `avatar-3` | `#48773e` | `#46703d` | `#254e1c` | `#254e1c` |
+| `avatar-4` | `#3f6aa1` | `#3e6596` | `#1d4371` | `#1d4371` |
+| `avatar-5` | `#765997` | `#6f558c` | `#4e3468` | `#4e3468` |
+| `avatar-6` | `#934f71` | `#894d6a` | `#642c49` | `#642c49` |
+| `avatar-self` | `#007976` | `#007270` | `#004d4b` | `#004d4b` |
+| `name-1` | `#8b3c31` | `#f2a89b` | `#68231b` | `#ffc9bf` |
+| `name-2` | `#774f00` | `#e0b67b` | `#543600` | `#f3d2a4` |
+| `name-3` | `#336627` | `#9fcc95` | `#1b490f` | `#c0e3b8` |
+| `name-4` | `#285994` | `#97c1f7` | `#113d70` | `#bedaff` |
+| `name-5` | `#674689` | `#cbafed` | `#4a2d66` | `#e2ccfd` |
+| `name-6` | `#843b61` | `#eba6c6` | `#622344` | `#fcc5de` |
+| `name-self` | `#006663` | `#72d0cd` | `#004745` | `#a1e7e3` |
+
+### Steps
+
+Which of Washi's tokens sit on which step (docs/04 §2.1 gives each step's role):
+
+| Step | Typical tokens |
+|---|---|
+| 1 | `bg-app` (light), `bg-sidebar` (dark) |
+| 2 | `bg-sidebar` and `mention-bg` (light), `bg-app` (dark) |
+| 3 | `bg-rail` (light), `bg-raised` (dark), `accent-subtle`, status `-bg` |
+| 4 | `bg-selected`, `bg-overlay` (dark), `mention-pill-bg` (light) |
+| 5 | `mention-pill-bg` (dark) |
+| 6 | `border-subtle` |
+| 7 | `border-strong`, `accent-border`, status `-border` |
+| 8 | `text-disabled` |
+| 9 | `accent-solid`, `focus-ring`, `border-control`, status `-solid` |
+| 10 | `accent-solid-hover`, `danger-solid-hover` |
+| 11 | `text-muted` (light), `accent-text`, status `-text` |
+| 12 | `text-primary`, `mention-pill-text` |
+
+## 3. Type
+
+Washi's type: **Figtree** for everything people read and type, **Fraunces** only for the names of places (workspace and channel titles, onboarding and empty-state headlines), **DM Mono** for code. The values match the Washi identity page (*Typography*) that the owner chose.
+
+### Faces
+
+| Face | Family | Designer | Styles | Files | Licence |
+|---|---|---|---|---|---|
+| text | **Figtree** | Erik Kennedy | 400, 500, 600, 700, italic 400, italic 700 | `Figtree-Regular.ttf`, `Figtree-Medium.ttf`, `Figtree-SemiBold.ttf`, `Figtree-Bold.ttf`, `Figtree-Italic.ttf`, `Figtree-BoldItalic.ttf` | `Figtree-OFL.txt` |
+| title | **Fraunces 14pt** | Undercase Type (Phaedra Charles, Flavia Zimbardi) | 600 | `Fraunces14pt-SemiBold.ttf` | `Fraunces-OFL.txt` |
+| code | **DM Mono** | Colophon Foundry | 400 | `DMMono-Regular.ttf` | `DMMono-OFL.txt` |
+
+- **Figtree** (text): friendly, open geometric sans; reads well at 13–15 px; has tabular figures.
+- **Fraunces 14pt** (title): a soft "Old Style" serif that makes workspace and channel names feel like headings in a notebook.
+- **DM Mono** (code): soft, round monospace that matches Figtree; 0/O and 1/l/I are distinct.
+
+### Ramp values
+
+Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives each role's job).
+
+| Role | Face | Size / line height | Weight | Tracking wished | Figures |
+|---|---|---|---|---|---|
+| `display` | title | 32 / 38 | 600 | −1 % | proportional |
+| `title` | title | 20 / 26 | 600 | −1 % | proportional |
+| `heading` | text | 16 / 22 | 700 | 0 % | proportional |
+| `body` | text | 15 / 22 | 400 (button 600) | 0 % | proportional |
+| `body-strong` | text | 15 / 22 | 700 | 0 % | proportional |
+| `label` | text | 14.5 / 20 | 400 (selected 600; unread 700) | 0 % | proportional |
+| `small` | text | 13.5 / 20 | 500 | 0 % | proportional |
+| `caption` | text | 12.5 / 16 | 600 (day-divider 20) | 0 % | tabular |
+| `micro` | text | 11 / 14 | 700 (gutter-time 400) | 0 % | tabular |
+| `code` | code | 13 / 21 | 400 | 0 % | fixed width |
+| `body-compact` | text | 14 / 20 | 400 | 0 % | proportional |
+
+- **Tracking wished.** The identity page tightened `title` by −0.01em (−0.2 px at 20 px). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `title` and `display` take −1 %.
+- **Italic:** `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
+- **Avatar initials** use Figtree 700 at 0.38 × the avatar size.
+
+### Numerals
+
+| Face | Tabular figures |
+|---|---|
+| text | `tnum` feature |
+| title | none (never for numbers that change) |
+| code | fixed width |
+
+- **Figtree:** `tnum` is in the font's GSUB (checked in `Figtree-Regular.ttf`, version 2.001); the default figures are proportional.
+- **Fraunces 14pt** has no `tnum` feature: titles may contain numbers, but numbers that change or need to line up are never set in it.
+- **DM Mono:** every glyph is the same width (all digits are 600 units).
+
+### Coverage
+
+Figtree has Latin-1 and Latin Extended-A but almost no Latin Extended-B, no Vietnamese, Greek or Cyrillic. Fraunces adds Latin Extended-B and Vietnamese. If a workspace or channel name has a character Fraunces doesn't cover, that whole title is drawn in Figtree 700 at the same size and line height (docs/04 §3.1's title fallback). Some OS time formats put a narrow no-break space (U+202F) before "AM"/"PM", which Figtree lacks; the formatter's replacement (docs/04 §3.4) covers it.
+
+### Font files
+
+All files are TrueType (`glyf` outlines) under the **SIL Open Font License 1.1**, and none declares a Reserved Font Name. Sizes are upstream bytes; "deflated" is what `build.rs` stores in the binary (measured with zlib level 9 on the Regular of each family, the rest estimated).
+
+| File to bundle | Upstream source (pin this commit) | Font version | Size | Deflated |
+|---|---|---|---|---|
+| `Figtree-Regular.ttf` | `github.com/erikdkennedy/figtree`, `fonts/ttf/Figtree-Regular.ttf`, commit `48ad76bba9fa1d25241f5ef53382bf8143055ff5` (2025-04-02, "build fonts") | 2.001 | 57.5 KB | 31 KB |
+| `Figtree-Medium.ttf` | same, `fonts/ttf/Figtree-Medium.ttf` | 2.001 | 57.3 KB | ≈ 31 KB |
+| `Figtree-SemiBold.ttf` | same, `fonts/ttf/Figtree-SemiBold.ttf` | 2.001 | 57.6 KB | ≈ 31 KB |
+| `Figtree-Bold.ttf` | same, `fonts/ttf/Figtree-Bold.ttf` | 2.001 | 57.7 KB | ≈ 31 KB |
+| `Figtree-Italic.ttf` | same, `fonts/ttf/Figtree-Italic.ttf` | 2.001 | 56.9 KB | ≈ 31 KB |
+| `Figtree-BoldItalic.ttf` | same, `fonts/ttf/Figtree-BoldItalic.ttf` | 2.001 | 57.6 KB | ≈ 31 KB |
+| `Figtree-OFL.txt` | same, `OFL.txt` | — | 4.4 KB | — |
+| `Fraunces14pt-SemiBold.ttf` (**cut by us**, see Cuts) | `github.com/undercasetype/Fraunces`, `fonts/variable/Fraunces[SOFT,WONK,opsz,wght].ttf`, commit `ea507ccb0a2a8a3f8644385c4de7fa3fa1078ffe` (2025-10-20, "build fonts") | 1.003 | 78.8 KB | 44 KB |
+| `Fraunces-OFL.txt` | same, `OFL.txt` | — | 4.4 KB | — |
+| `DMMono-Regular.ttf` | `github.com/googlefonts/dm-mono`, `exports/DMMono-Regular.ttf`, commit `57fadabfb200a77de2812540026c249dc3013077` (2020-04-15); byte-identical to `google/fonts` `ofl/dmmono/DMMono-Regular.ttf` | 1.000 | 49.7 KB | 26 KB |
+| `DMMono-OFL.txt` | `github.com/google/fonts`, `ofl/dmmono/OFL.txt`. The DM Mono repository has no licence file; its README and the font's name table (IDs 13 and 14) state OFL 1.1 | — | 4.4 KB | — |
+
+**Total:** about 470 KB of font files, about 260 KB deflated in the binary (v1's subset Inter and JetBrains Mono files are about 1.2 MB). Figtree is already Latin-only, so subsetting it saves little. If K1 subsets anyway, it uses v1's `pyftsubset` command (`client/ui-kit/assets/fonts/README.md`) and must keep `tnum`.
+
+Not bundled: other Figtree weights; the static Fraunces files (see Cuts); DM Mono Medium, Light and the italics.
+
+### Cuts
+
+Fraunces is variable upstream, with four axes: `opsz` 9–144, `SOFT` 0–100, `wght` 100–900 and `WONK` 0–1. The repository also ships static TTFs in `fonts/ttf/`, but only at optical sizes 9, 72 and 144 (`Fraunces9pt-*`, `Fraunces72pt-*`, `Fraunces144pt-*`, each also in Soft and SuperSoft). None of them is the face the identity page showed:
+
+- **What the page drew** (checked against the font Google Fonts served for `family=Fraunces:wght@500;600`): Google pins the axes a page doesn't request to the Google Fonts axis-registry defaults. So the page drew **opsz 14, SOFT 0, WONK 0, wght 600** at every size.
+  - The served file has only a `wght` axis. Its outlines match the upstream variable font cut at opsz 14 and SOFT 0 more closely than any other value tried (9–144; SOFT 0, 50 and 100).
+  - Its baked-in `rvrn` substitution replaces `h m n s &` (and accented forms) with their `.alt` glyphs, which are the normal, upright forms that WONK 0 selects.
+- **Optical size matters.** opsz changes stroke contrast, spacing and x-height; 9pt is looser and lower in contrast, while 72pt and 144pt are tight, high-contrast display cuts. 14 is what the owner saw.
+- **WONK matters.** The upstream static files resolve WONK the way the variable font's default (WONK 1) does. The 9pt files use the normal forms, but the 72pt and 144pt files use the "wonky" leaning `h m n`. This was checked by comparing advance widths and bounds: for example `n` is 1169 units wide at 72pt, the same as the wonky glyph and not the normal `n.alt` at 1173. The page used the normal forms.
+- **SOFT** is 0 on the page (sharp, not rounded, serifs), so the Soft and SuperSoft files don't match either.
+
+So we cut **one** static instance: **opsz 14, SOFT 0, WONK 0, wght 600**. `display` (32 px) and `title` (20 px) both use it, as on the page. A separate opsz 32 file for `display` would be marginally truer to the type design, but it would add a file and differ from what the owner approved.
+
+The cut, done once and committed with the fonts. Install fontTools first (`pip install 'fonttools>=4,<5'`; checked with 4.60.2):
+
+1. Make the instance:
+   `fonttools varLib.instancer 'Fraunces[SOFT,WONK,opsz,wght].ttf' wght=600 opsz=14 SOFT=0 WONK=0 --static -o Fraunces14pt-SemiBold.ttf`.
+   `--update-name-table` fails here, because the STAT table has no axis value for opsz 14, so the names are set in step 3.
+2. **Bake the WONK 0 forms into the cmap.** The instancer leaves them as a plain `rvrn` lookup. Point each code point that `rvrn` maps (`h m n s &`, `ñ` and the other accented forms: 26 in all) to its `.alt` glyph, then delete the `rvrn` feature. The normal forms then don't depend on whether CoreText, DirectWrite or cosmic-text applies `rvrn`.
+3. **Rename in the upstream static style:**
+
+   | Name ID | Value |
+   |---|---|
+   | 1 (family) | `Fraunces 14pt SemiBold` |
+   | 2 (subfamily) | `Regular` |
+   | 3 (unique ID) | `Version 1.003;Fraunces14pt-SemiBold (static instance cut with fontTools)` |
+   | 4 (full name) | `Fraunces 14pt SemiBold` |
+   | 6 (PostScript name) | `Fraunces14pt-SemiBold` |
+   | 16 (typographic family) | `Fraunces 14pt` |
+   | 17 (typographic subfamily) | `SemiBold` |
+   | 25 (variations PostScript prefix) | removed |
+
+   The licence (OFL 1.1, no Reserved Font Name) allows keeping "Fraunces". A distinct family name ("Fraunces 14pt") still avoids a clash with any Fraunces the user has installed. The OS/2 weight class is 600 (set by the instancer). Copyright and licence records (IDs 0, 13 and 14) are kept.
+4. Result: 78.8 KB, 698 glyphs, Latin with Latin Extended-B and Vietnamese, features `aalt case liga locl ss01`, no `tnum`. A trial cut with these steps (fontTools 4.60.2, upstream 1.003) produced exactly this. The few lines of Python for steps 2 and 3 live next to the fonts with their README (K1).
+5. **Hinting.** The upstream static files are run through ttfautohint; the cut is unhinted. At 19–32 px that is fine on macOS and Linux. K1 checks Windows at 100 % scale, and runs `ttfautohint` on the cut only if titles look soft there.
+
+Figtree and DM Mono need no cut: every weight the ramp uses exists upstream as a static TTF.
+
+## 4. Shape
+
+Round and soft, never bubbly: the radius grows with the size of the thing, and the half steps of docs/04 §4 exist where Washi's round shapes need them.
+
+### Radii
+
+| Token | px |
+|---|---|
+| `radius-xs` | 6 |
+| `radius-sm` | 10 |
+| `radius-md` | 14 |
+| `radius-lg` | 18 |
+| `radius-xl` | 20 |
+| `radius-full` | 9999 |
+
+### Lines
+
+Hairlines everywhere; the focus ring and its halo are two each; bars that carry meaning are three.
+
+| Token | px |
+|---|---|
+| `line-edge` | 1 |
+| `line-strong` | 1 |
+| `line-control` | 1 |
+| `line-focus` | 2 |
+| `line-halo` | 2 |
+| `line-selected` | 2 |
+| `line-mention` | 3 |
+| `line-tone` | 3 |
+| `line-quote` | 3 |
+| `line-rail-pill` | 4 |
+| `line-badge-ring` | 3 |
+| `line-stack` | 2 |
+| `line-swatch` | 2 |
+| `line-caret` | 2 |
+
+## 5. Depth
+
+Washi's depth is paper on paper: **each layer is a lighter sheet with a hairline edge and a soft, low, warm shadow**. Two drop layers per level: a soft *key* shadow whose negative spread keeps it under the sheet, then a tight *contact* shadow on top, so it reads as paper resting close to the page, not floating. Light theme: the page is warm paper and raised sheets are brighter paper (`bg-raised`, `bg-overlay`). Dark theme ("lamplight"): each level is a step lighter.
+
+The layers are listed in paint order, bottom first (docs/04 §4.1); the colour is `shadow-ink` at the opacity shown.
+
+| Token | Light: (x, y) · blur · spread · opacity, bottom first | Dark: the same, bottom first |
+|---|---|---|
+| `shadow-0` | none | none |
+| `shadow-1` | (0, 6) · 7 · −6 · 11 % + (0, 1) · 1 · 0 · 9 % | (0, 6) · 7 · −6 · 55 % + (0, 1) · 1 · 0 · 45 % |
+| `shadow-2` | (0, 10) · 9 · −8 · 14 % + (0, 2) · 2 · 0 · 8 % | (0, 10) · 9 · −8 · 70 % + (0, 2) · 2 · 0 · 40 % + rim |
+| `shadow-3` | (0, 16) · 12 · −10 · 16 % + (0, 4) · 4 · 0 · 6 % | (0, 16) · 12 · −10 · 80 % + (0, 4) · 4 · 0 · 30 % + rim |
+| `shadow-4` | (0, 24) · 12 · −8 · 20 % + (0, 6) · 6 · 0 · 8 % | (0, 24) · 12 · −8 · 85 % + (0, 6) · 6 · 0 · 40 % + rim |
+| `shadow-button` | (0, 1) · 1 · 0 · 11 % | (0, 1) · 1 · 0 · 55 % |
+| `shadow-pressed` | none | none |
+| rim | from level 2, dark only | (0, 1) · 0 · 0, **inset**, `rim-light` |
+| high-contrast outline | from level 3 | (0, 0) · 0 · 1, `border-strong` |
+
+In CSS terms (top layer first) the light `shadow-1` is `0 1px 2px` + `0 6px 14px -6px`; the values are Washi's sample page converted.
+
+**Dark themes keep their depth** through tone first: shadows barely show on dark surfaces, so the level is carried by the lighter surface, the hairline edge and, from level 2, a faint **rim light** (an inset line along the top edge, the way a lamp catches the edge of a sheet). The shadows are black and stronger so they still separate an overlay from the page.
+
+## 6. Density values
+
+Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Washi. Compact keeps Washi's round avatars and tiles; it borrows Sumi's spacing, not its square shapes.
+
+| Token | Comfortable | Compact | Use |
+|---|---|---|---|
+| `size-control` | 38 | 30 | Buttons, inputs, selects, segmented controls, field triggers |
+| `size-control-sm` | 30 | 26 | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
+| `size-icon-button` | 34 | 28 | Icon buttons in headers and toolbars |
+| `size-row-nav` | 34 | 26 | Sidebar and side-navigation rows |
+| `size-row-menu` | 32 | 26 | Menu, list-box and mention-picker rows |
+| `size-row-line` | 40 | 32 | One-line list rows with an avatar (members, people, search results) |
+| `size-chip` | 32 | 26 | Filter and removable chips |
+| `size-reaction` | 28 | 24 | Reaction chips |
+| `size-check` | 18 | 16 | Checkbox box and radio circle |
+| `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
+| `size-emoji-reaction` | 18 | 16 | Emoji in a reaction chip, in a fixed box of this size |
+| `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
+| `size-avatar-message` | 38 | 28 | Avatar in the message column |
+| `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
+| `size-rail-tile` | 44 | 34 | Round workspace tiles on the rail |
+| `layout-rail` | 72 | 56 | Workspace rail |
+| `layout-sidebar` | 248 | 236 | Sidebar default width; collapsible |
+| `layout-header` | 58 | 44 | Pane header height (also the sidebar head) |
+| `space-rail-gap` | 10 | 6 | Between workspace tiles on the rail |
+| `space-sidebar-inset` | 10 | 6 | Sidebar rows inset from the sidebar's edges |
+| `space-row-x` | 10 | 8 | Padding in nav and menu rows |
+| `space-row-icon` | 10 | 8 | Icon to label in rows |
+| `space-row-gap` | 2 | 0 | Between nav rows |
+| `space-section` | 16 | 12 | Above a sidebar section heading |
+| `space-message-plate` | 8 | 4 | Message plate from the pane edge |
+| `space-message-x` | 14 | 12 | Padding inside the message plate |
+| `space-message-y` | 6 | 4 | Above and below each message |
+| `space-message-group` | 8 | 4 | More above a new author's run |
+| `space-avatar-gap` | 14 | 10 | Avatar to text |
+| `space-day` | 14 | 10 | Above and below a day divider |
+| `space-composer-edge` | 16 | 12 | Composer from the pane's sides and bottom |
+| `space-composer-field` | 12 × 14 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-button-x` | 16 | 12 | Button side padding |
+
+- **The compact message keeps its avatar column** (28 px, beside the text, as in Sumi); it is no longer inline with the name as in v1.
+- Gaps between people come out the same as Sumi's: 4 + 4 + 4 = 12 px in compact, against 6 + 8 + 6 = 20 px in comfortable.
+- Compact density never goes below the 24-px target: Sumi's 22-px reactions become 24.
+
+## 7. Motion values
+
+Washi's motion is soft and settling: things fade and ease into place, then settle, like paper landing on a desk. The one moment of play is borrowed from Matsuri: a small burst when you add a reaction.
+
+**Durations** (in and exit):
+
+| Token | In | Exit |
+|---|---|---|
+| `duration-micro` | 80 ms | 60 ms |
+| `duration-small` | 140 ms | 100 ms |
+| `duration-medium` | 200 ms | 140 ms |
+| `duration-large` | 260 ms | 180 ms |
+| `duration-page` | 360 ms | 240 ms |
+
+**Special durations:**
+
+| Token | Value |
+|---|---|
+| `duration-settle` | 600 ms |
+| `duration-burst` | 390 ms |
+| `duration-loop` | 1400 ms |
+| `duration-pulse` | 1600 ms |
+| `duration-spin` | 900 ms |
+
+**Easing curves:**
+
+| Token | Value | Character | SVG `Easing` |
+|---|---|---|---|
+| `ease-enter` | `cubic-bezier(0.25, 0.8, 0.3, 1)` | Quick start, long soft landing | `EaseOutQuint` |
+| `ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | Leaves without lingering | `Quadratic` |
+| `ease-move` | `cubic-bezier(0.45, 0, 0.2, 1)` | Gentle start and end | `EaseInOut` |
+| `ease-settle` | `cubic-bezier(0.42, 0, 0.58, 1)` | Even, unhurried | `EaseInOut` |
+| `ease-linear` | `linear` | Constant | `Linear` |
+
+**Springs:**
+
+| Token | Stiffness, damping, mass | Damping ratio ζ | Overshoot | Time to 95 % / 99 % |
+|---|---|---|---|---|
+| `spring-settle` | 260, 30, 1 | 0.93 | none visible (under 0.1 %) | about 260 / 350 ms |
+| `spring-snug` | 500, 42, 1 | 0.94 | none visible | about 200 / 270 ms |
+| `spring-lift` | 380, 22, 1 | 0.56 | about 12 % of the travel (from 60 %: peaks near 105 %) | about 125 ms to 95 %, settled by about 500 ms |
+
+**The burst and the emoji you add** (borrowed from Matsuri as is):
+
+| Burst | Value |
+|---|---|
+| Dots on the ring | 8 |
+| Ring radius | 15 → 35 px |
+| Ring scale | 50 % → 115 % |
+| Alpha | 1 → 0 |
+| The emoji you add grows from | 60 % |
+| The emoji's growth, at most | 9 px |
+
+**Icon motion values** (docs/04 §8.6 says what each is for):
+
+| Token | Value |
+|---|---|
+| `icon-nudge` | 4 px |
+| `icon-dip` | 2 px |
+| `icon-swing` | 14° |
+| `duration-swing` | 600 ms |
+| `icon-grow-from` | 0.6 |
+| `icon-press-from` | 0.8 |
+| `icon-press-turn` | −15° |
+| `icon-sway` | 10° |
+
+## 8. Icons
+
+Washi draws Phosphor's **regular** weight (proposed, D11; the owner picks on [the icon weights page](design/identity/icon-weights.html)), with marks inside controls in regular too and the active set in fill.
+
+| Weight | Status | Marks in controls | Active (on) | Line units |
+|---|---|---|---|---|
+| **regular** | proposed | regular | fill | 16 / 256 |
+
+| Size token | px | Line (px) |
+|---|---|---|
+| `size-icon-xs` | 12 | 0.75 |
+| `size-icon-sm` | 14 | 0.88 |
+| `size-icon-md` | 16 | 1.00 |
+| `size-icon-control` | 18 / 16 | 1.12 / 1.00 |
+| `size-icon-lg` | 20 | 1.25 |
+| `size-icon-xl` | 24 | 1.50 |
+| `size-icon-empty` | 32 | 2.00 |
+
+**What changes from the approved D10 icons.** Washi's icons change from Tabler at the approved bands to Phosphor regular (proposed): 0.75 against 1.0 px at 12, 0.88/1.17 at 14, 1.0/1.17 at 16, 1.13/1.31 at 18, 1.25/1.46 at 20; equal at 24 (1.5) and 32 (2.0); 14–25 % thinner at 12–20; bold is closest at 12–14. The approved bands stay below as the reference the owner signed off.
+
+| Size token | px | Band (D10) | File line (24 grid) | On screen (D10) |
+|---|---|---|---|---|
+| `size-icon-xs` | 12 | small | 2 | 1.00 px |
+| `size-icon-sm` | 14 | small | 2 | 1.17 px |
+| `size-icon-md` | 16 | default | 1.75 | 1.17 px |
+| `size-icon-control` | 18 (16 compact) | default | 1.75 | 1.31 px (1.17) |
+| `size-icon-lg` | 20 | default | 1.75 | 1.46 px |
+| `size-icon-xl` | 24 | large | 1.5 | 1.50 px |
+| `size-icon-empty` | 32 | large | 1.5 | 2.00 px |
+
+The D10 reasons still describe the look Washi wants: 16 and 18 px were heavier than 1.0 px so icons don't look faint beside body text on warm paper; the smallest icons never drew under 1 px; large icons didn't turn heavy. Regular draws 0.75 px at 12 px; if the owner finds that faint, bold at 12–14 is the closest match.

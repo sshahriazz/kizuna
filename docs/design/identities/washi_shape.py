@@ -1,0 +1,68 @@
+"""Washi shape (docs/04-identity-washi.md §4 and §6): radii, line widths and density values.
+
+RADII: px per radius token. LINES: px per line token (docs/04 §4 names them and their
+colours). DENSITY: every density token (docs/04 §6), (comfortable, compact) in px; an
+object value has named parts. Moved unchanged from geometry.py v2.0 (D2, D3).
+"""
+
+RADII = {
+    "radius-xs": 6,
+    "radius-sm": 10,
+    "radius-md": 14,
+    "radius-lg": 18,
+    "radius-xl": 20,
+    "radius-full": 9999,
+}
+
+LINES = {
+    "line-edge": 1,
+    "line-strong": 1,
+    "line-control": 1,
+    "line-focus": 2,
+    "line-halo": 2,
+    "line-selected": 2,
+    "line-mention": 3,
+    "line-tone": 3,
+    "line-quote": 3,
+    "line-rail-pill": 4,
+    "line-badge-ring": 3,
+    "line-stack": 2,
+    "line-swatch": 2,
+    "line-caret": 2,
+}
+
+DENSITY = {
+    "size-control": (38, 30),
+    "size-control-sm": (30, 26),
+    "size-icon-button": (34, 28),
+    "size-row-nav": (34, 26),
+    "size-row-menu": (32, 26),
+    "size-row-line": (40, 32),
+    "size-chip": (32, 26),
+    "size-reaction": (28, 24),
+    "size-check": (18, 16),
+    "size-icon-control": (18, 16),
+    "size-emoji-reaction": (18, 16),
+    "size-emoji-jumbo": (48, 40),
+    "size-avatar-message": (38, 28),
+    "size-avatar-row": (24, 20),
+    "size-rail-tile": (44, 34),
+    "layout-rail": (72, 56),
+    "layout-sidebar": (248, 236),
+    "layout-header": (58, 44),
+    "space-rail-gap": (10, 6),
+    "space-sidebar-inset": (10, 6),
+    "space-row-x": (10, 8),
+    "space-row-icon": (10, 8),
+    "space-row-gap": (2, 0),
+    "space-section": (16, 12),
+    "space-message-plate": (8, 4),
+    "space-message-x": (14, 12),
+    "space-message-y": (6, 4),
+    "space-message-group": (8, 4),
+    "space-avatar-gap": (14, 10),
+    "space-day": (14, 10),
+    "space-composer-edge": (16, 12),
+    "space-composer-field": ({"y": 12, "x": 14}, {"y": 8, "x": 12}),
+    "space-button-x": (16, 12),
+}

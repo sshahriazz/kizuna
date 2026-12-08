@@ -158,7 +158,7 @@ Every screen shows the same seven states (loading · empty · populated · error
 | ✅ | › revoke | Sessions and devices (`settings.sessions`) | ⌘, → Sessions and devices |
 | ✅ | **Notifications** | Notifications (`settings.notifications`) | ⌘, → Notifications |
 | ✅ | **Appearance** | Appearance (`settings.appearance`) | ⌘, → Appearance |
-| ✅ | › theme | Appearance (`settings.appearance`) | ⌘, → Appearance |
+| ✅ | › theme (v2: identity, mode System/Light/Dark and contrast System/Standard/High, docs/04 §0) | Appearance (`settings.appearance`) | ⌘, → Appearance |
 | ✅ | › density | Appearance (`settings.appearance`) | ⌘, → Appearance |
 | ✅ | › font size | Appearance (`settings.appearance`) | ⌘, → Appearance |
 | ✅ | **Accessibility** | Accessibility (`settings.accessibility`) | ⌘, → Accessibility |
