@@ -10,6 +10,7 @@ data modules here, which copy docs/04-DESIGN-LANGUAGE.md §3-§8:
 type_ramp.py (§3), geometry.py (§4-§6, §8.8), depth.py (§4.1), motion.py (§7, §8.6, §8.8).
 Python 3 standard library only.
 """
+import importlib.util
 import json
 import os
 import sys
@@ -103,6 +104,12 @@ def check():
         problems.append(f"contrast: {fails} pairs fail (see contrast-report.txt)")
     compared, diffs = doc_check.run(data, mod)
     problems += diffs
+    spec = importlib.util.spec_from_file_location("icon_weights", os.path.join(HERE, "identity", "icon_weights.py"))
+    icon_weights = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(icon_weights)
+    icon_counts, icon_problems = icon_weights.check()
+    problems += icon_problems
+    print("icons: " + ", ".join(f"{k} {v}" for k, v in icon_counts.items()))
     summary = ", ".join(f"{k} {v}" for k, v in counts(data).items())
     print(f"tokens: {summary}")
     print(f"docs/04: {compared} values compared; {len(diffs)} differ")

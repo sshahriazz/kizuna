@@ -18,6 +18,18 @@ Open any `.html` file here straight from disk in a browser; no server is needed.
 
 Your OS settings are respected: the page chrome follows light or dark and "Increase contrast"; the demos switch to their reduce-motion versions when Reduce motion is on (each demo also shows that version beside it).
 
+## Icon weights (D11)
+
+`icon-weights.html` compares Phosphor's weights (thin, light, regular, bold, duotone) for the three identities, each in its D0 colours and text face, beside the text it sits next to, before the weights are locked (docs/04 §8). It opens from disk with no network: glyphs, fonts and colours are inlined.
+
+```sh
+python3 -I docs/design/identity/fetch_icons.py      # once, with a network: icons, fonts, manifest (validated)
+python3 -I docs/design/identity/draw_icons.py       # our smiley-plus, on Phosphor's grid
+python3 -I docs/design/identity/icon_weights.py     # write icon-weights.html (offline)
+```
+
+`tokens.py --check` checks the page is fresh, every icon file matches the manifest and our drawings are fresh. The fonts in `src/fonts/` are fontsource's copies of Google Fonts' Latin woff2 subsets (OFL 1.1; each family's licence beside them), for this page only.
+
 ## Checking contrast
 
 ```sh
