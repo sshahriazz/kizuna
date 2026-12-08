@@ -1,6 +1,7 @@
 //! What a digest says (slice 13.4): plain text, built when it is sent.
-//! Who and where only, never what was written: mail leaves kizuna's
-//! encryption, so message text stays in the app.
+//! Who and where, and a short snippet of what was written (the owner's
+//! decision, 2026-12-08; [`super::digest_snippet`]): that text leaves
+//! kizuna's encryption in the mail.
 
 use kizuna_module_readstate::Digest;
 
@@ -14,6 +15,8 @@ pub struct MentionLine {
     /// `#general (Studio)`, or `a direct message`.
     pub place: String,
     pub reply: bool,
+    /// The message's snippet; `None`: unreadable, gone or empty.
+    pub snippet: Option<String>,
 }
 
 /// A direct message with unread messages, named.
@@ -22,6 +25,8 @@ pub struct DmLine {
     /// The others in it, or the group's name.
     pub with: String,
     pub unread: i64,
+    /// Its newest message's snippet.
+    pub snippet: Option<String>,
 }
 
 /// What is new for one person.
@@ -69,6 +74,9 @@ pub fn compose(g: &Gathered, unsubscribe: &str) -> (String, String) {
                 "mentioned you"
             };
             text.push_str(&format!("- {} {what} in {}\n", m.actor, m.place));
+            if let Some(s) = &m.snippet {
+                text.push_str(&format!("  \"{s}\"\n"));
+            }
         }
         if g.mentions.len() > LINES_MAX {
             text.push_str(&format!("- and {} more\n", g.mentions.len() - LINES_MAX));
@@ -83,6 +91,9 @@ pub fn compose(g: &Gathered, unsubscribe: &str) -> (String, String) {
                 "unread messages",
             );
             text.push_str(&format!("- {}: {unread}\n", d.with));
+            if let Some(s) = &d.snippet {
+                text.push_str(&format!("  Latest: \"{s}\"\n"));
+            }
         }
         if g.dms.len() > LINES_MAX {
             text.push_str(&format!("- and {} more\n", g.dms.len() - LINES_MAX));
@@ -114,25 +125,28 @@ mod tests {
                     actor: "Bo".into(),
                     place: "#general (Studio)".into(),
                     reply: false,
+                    snippet: Some("Ship it on Friday?".into()),
                 },
                 MentionLine {
                     actor: "Cy".into(),
                     place: "#design (Studio)".into(),
                     reply: true,
+                    snippet: None,
                 },
             ],
             dms: vec![DmLine {
                 with: "Bo".into(),
                 unread: 1,
+                snippet: Some("Lunch?".into()),
             }],
         };
         let (subject, text) = compose(&g, "https://k.example.org/u?t=ab");
         assert_eq!(subject, "Kizuna: 2 mentions and 1 direct message unread");
         for want in [
             "Hi Ada,",
-            "- Bo mentioned you in #general (Studio)",
-            "- Cy replied to you in #design (Studio)",
-            "Direct messages (1)\n- Bo: 1 unread message",
+            "- Bo mentioned you in #general (Studio)\n  \"Ship it on Friday?\"\n- Cy",
+            "- Cy replied to you in #design (Studio)\n\nDirect",
+            "Direct messages (1)\n- Bo: 1 unread message\n  Latest: \"Lunch?\"",
             "this daily digest",
             "Unsubscribe: https://k.example.org/u?t=ab",
         ] {
@@ -143,6 +157,7 @@ mod tests {
                 actor: format!("P{i}"),
                 place: "#x (S)".into(),
                 reply: false,
+                snippet: None,
             })
             .collect();
         g.dms.clear();

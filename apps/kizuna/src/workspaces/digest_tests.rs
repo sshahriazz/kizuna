@@ -134,7 +134,7 @@ async fn a_daily_digest_tells_what_is_new_and_never_sends_nothing() {
         &w,
         bo,
         &general,
-        &format!("{at_ada} {at_cy} the secret plan"),
+        &format!("{at_ada} {at_cy} the secret plan:\nhttps://evil.example/x"),
     )
     .await;
     let dm = w
@@ -201,7 +201,20 @@ async fn a_daily_digest_tells_what_is_new_and_never_sends_nothing() {
             to_ada.text
         );
     }
-    assert!(!to_ada.text.contains("secret") && !to_ada.text.contains("private"));
+    // Each with its snippet (13.4: the owner's decision), its mentions
+    // named (these names look like addresses, so they are defused too), on
+    // one line, its link defused; a DM's is its newest message's.
+    for want in [
+        "- bo@example.com mentioned you in #general (Studio)\n  \"[link] [link] the secret plan: [link]\"\n",
+        "- bo@example.com: 2 unread messages\n  Latest: \"more private words\"\n",
+    ] {
+        assert!(
+            to_ada.text.contains(want),
+            "{want} missing:\n{}",
+            to_ada.text
+        );
+    }
+    assert!(!to_ada.text.contains("evil.example") && !to_ada.text.contains("\"private words"));
     let link = to_ada.unsubscribe.clone().unwrap();
     assert!(to_ada.text.contains(&link));
     let to_cy = sent.iter().find(|m| m.to == "cy@example.org").unwrap();

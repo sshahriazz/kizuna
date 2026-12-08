@@ -1794,7 +1794,7 @@ sends = ["readstate.set_notification_prefs"]
 queries = ["readstate.fetch_notification_prefs"]
 endpoints = ["readstate.unsubscribe_digest"]
 status = "mock"
-notes = "Set in Settings → Notifications; sent over SMTP (Mailpit in dev). Owner decision 2026-12-04: kept. Server built 13.4 (2026-12-08): SetNotificationPrefs.email_digest (EmailDigest; UNSPECIFIED leaves it), fetch and notification_prefs_updated carry it (never until chosen); mailed at 08:00 in the profile's time zone; every mail's one-click unsubscribe link is readstate.unsubscribe_digest."
+notes = "Set in Settings → Notifications; sent over SMTP (Mailpit in dev). Owner decision 2026-12-04: kept. Server built 13.4 (2026-12-08): SetNotificationPrefs.email_digest (EmailDigest; UNSPECIFIED leaves it), fetch and notification_prefs_updated carry it (never until chosen); mailed at 08:00 in the profile's time zone; every mail's one-click unsubscribe link is readstate.unsubscribe_digest. Follow-up 2026-12-08: each line has a short snippet of the message (about 100 characters, links defused); that text leaves kizuna's encryption in the mail."
 
 [[extra]]
 key = "Add a bot (name, scopes; its token shown once) and a bot badge on its messages"

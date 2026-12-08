@@ -8,8 +8,10 @@
 //! - **The job** ([`Workspaces::send_digest`]) gathers when it runs: the
 //!   inbox's unread mentions and replies told since the last digest, in
 //!   channels the person can still see, and the DMs with unread messages
-//!   that came since. Nothing new: nothing sent. It names who and where
-//!   ([`super::digest_text`]); message text never goes in mail.
+//!   that came since ([`super::digest_gather`]). Nothing new: nothing
+//!   sent. It names who and where, with a short snippet of each message
+//!   ([`super::digest_text`]): that text leaves kizuna's encryption in the
+//!   mail (the owner's decision, 2026-12-08).
 //! - **To** the verified address the identity server has, asked for at
 //!   send time; none (or no identity server to ask): nothing sent.
 //! - **Done once:** the schedule moves on after the mail went (a failed
@@ -20,16 +22,15 @@
 //!   so mailboxes that collapse repeats show it once.
 //! - **Unsubscribe:** a signed link in every mail ([`crate::mail`]).
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use aws_lc_rs::digest;
 use kizuna_contract_readstate as contract;
 use kizuna_module_jobs::{Cron, Kind, New, enqueue_in};
-use kizuna_module_readstate::{Digest, Due};
+use kizuna_module_readstate::Digest;
 use uuid::Uuid;
 
-use super::digest_text::{DmLine, Gathered, MentionLine, compose};
+use super::digest_text::compose;
 use super::{Error, Workspaces, unavailable};
 use crate::mail::Outgoing;
 
@@ -61,8 +62,6 @@ pub const EMAIL_DIGEST: Kind = Kind {
 
 /// Digests enqueued per run (the next run takes the rest).
 const DUE_BATCH: i64 = 500;
-/// The most mentions a digest reads.
-const MENTIONS_MAX: i64 = 100;
 
 /// What a digest job did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,125 +195,6 @@ impl Workspaces {
             .await
             .map_err(unavailable)?;
         Ok(result)
-    }
-
-    /// What is new and unread for `principal` since `due.since_ms`.
-    async fn gather(&self, principal: Uuid, due: Due) -> Result<Gathered, Error> {
-        let mentions = self
-            .readstate
-            .unread_since(principal, due.since_ms, MENTIONS_MAX)
-            .await
-            .map_err(unavailable)?;
-        let mut channels: Vec<Uuid> = mentions.iter().map(|m| m.channel).collect();
-        channels.sort_unstable();
-        channels.dedup();
-        let seen = self.can_see(principal, &channels).await?;
-        let visible: Vec<Uuid> = channels
-            .iter()
-            .zip(seen)
-            .filter_map(|(c, ok)| ok.then_some(*c))
-            .collect();
-        let mentions: Vec<_> = mentions
-            .into_iter()
-            .filter(|m| visible.contains(&m.channel))
-            .collect();
-        let dms = self.unread_dms(principal, (due.since_ms, i64::MAX)).await?;
-
-        // Names: people, channels, workspaces.
-        let mut people: Vec<Uuid> = mentions.iter().map(|m| m.actor).collect();
-        people.push(principal);
-        people.extend(dms.iter().flat_map(|(d, _)| d.others.iter().copied()));
-        people.sort_unstable();
-        people.dedup();
-        let (profiles, channel_names, workspaces) = tokio::join!(
-            self.identity.store().profiles(&people),
-            self.conversation.names(&visible),
-            self.directory.my_workspaces(principal),
-        );
-        let names: HashMap<Uuid, String> = profiles
-            .map_err(unavailable)?
-            .into_iter()
-            .filter_map(|p| Some((Uuid::from_slice(&p.principal_id).ok()?, p.display_name)))
-            .collect();
-        let channel_names = channel_names.map_err(unavailable)?;
-        let workspace_names: HashMap<Uuid, String> = workspaces
-            .map_err(unavailable)?
-            .into_iter()
-            .map(|w| (w.id, w.name))
-            .collect();
-        let name_of = |p: &Uuid| names.get(p).cloned().unwrap_or_else(|| "Someone".into());
-        Ok(Gathered {
-            name: name_of(&principal),
-            every: due.every,
-            mentions: mentions
-                .iter()
-                .map(|m| {
-                    let place = match (channel_names.get(&m.channel), m.workspace) {
-                        (Some(c), Some(w)) => match workspace_names.get(&w) {
-                            Some(w) => format!("#{c} ({w})"),
-                            None => format!("#{c}"),
-                        },
-                        (Some(c), None) => format!("#{c}"),
-                        (None, _) => "a direct message".to_owned(),
-                    };
-                    MentionLine {
-                        actor: name_of(&m.actor),
-                        place,
-                        reply: m.reply,
-                    }
-                })
-                .collect(),
-            dms: dms
-                .iter()
-                .map(|(d, unread)| DmLine {
-                    with: d.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| {
-                        d.others.iter().map(&name_of).collect::<Vec<_>>().join(", ")
-                    }),
-                    unread: *unread,
-                })
-                .collect(),
-        })
-    }
-
-    /// `principal`'s DMs with unread messages, the newest of which came
-    /// after `since_ms` and before `until_ms`, with how many are unread.
-    pub(super) async fn unread_dms(
-        &self,
-        principal: Uuid,
-        (since_ms, until_ms): (i64, i64),
-    ) -> Result<Vec<(kizuna_module_conversation::Dm, i64)>, Error> {
-        let dms = self
-            .conversation
-            .dms_of(principal)
-            .await
-            .map_err(unavailable)?;
-        let ids: Vec<Uuid> = dms.iter().map(|d| d.channel).collect();
-        let (heads, stored) = tokio::join!(
-            self.messaging.unread_heads(&ids),
-            self.readstate.states(principal, &ids),
-        );
-        let newest: HashMap<Uuid, super::unread::Newest> = heads
-            .map_err(unavailable)?
-            .into_iter()
-            .map(|h| (h.channel_id, (h.last_message_seq, h.last_message_id)))
-            .collect();
-        let stored = stored
-            .map_err(unavailable)?
-            .into_iter()
-            .map(|s| (s.channel_id, s))
-            .collect();
-        let joined: Vec<(Uuid, i64)> = dms.iter().map(|d| (d.channel, d.joined_at_ms)).collect();
-        let read = self.read_positions(&joined, &newest, &stored).await?;
-        Ok(dms
-            .into_iter()
-            .filter_map(|d| {
-                let (head, last) = *newest.get(&d.channel)?;
-                let unread = head - read.get(&d.channel).copied().unwrap_or(head);
-                let at = last.map(super::messages::created_ms)?;
-                let fresh = at > since_ms && at < until_ms;
-                (unread > 0 && fresh).then_some((d, unread))
-            })
-            .collect())
     }
 
     /// Whether `token` is a digest unsubscribe token this server signed.

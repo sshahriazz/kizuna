@@ -55,7 +55,17 @@ impl Workspaces {
     /// The texts of `ns`' messages, opened for their reader: one read and
     /// one key load for all. Absent: unreadable or gone.
     async fn texts(&self, ns: &[Notification]) -> Result<HashMap<Uuid, String>, Error> {
-        let mut wanted: Vec<(Uuid, Uuid)> = ns.iter().map(|n| (n.channel, n.message)).collect();
+        self.message_texts(ns.iter().map(|n| (n.channel, n.message)).collect())
+            .await
+    }
+
+    /// The texts of messages `(channel, message)`, by message id, opened
+    /// with their data keys as history does: one read and one key load for
+    /// all. Absent: unreadable or gone.
+    pub(super) async fn message_texts(
+        &self,
+        mut wanted: Vec<(Uuid, Uuid)>,
+    ) -> Result<HashMap<Uuid, String>, Error> {
         wanted.sort_unstable();
         wanted.dedup();
         let stored = self.messaging.quoted(&wanted).await.map_err(unavailable)?;

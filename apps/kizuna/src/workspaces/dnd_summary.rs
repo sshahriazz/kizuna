@@ -135,7 +135,7 @@ impl Workspaces {
         let seen = self.can_see(p, &channels).await?;
         let mut places: Vec<(Uuid, Option<Uuid>)> =
             held.iter().map(|h| (h.channel, h.workspace)).collect();
-        places.extend(dms.iter().map(|(d, _)| (d.channel, None)));
+        places.extend(dms.iter().map(|(d, _, _)| (d.channel, None)));
         let silenced = self
             .readstate
             .silenced_in(p, &places)
@@ -158,7 +158,7 @@ impl Workspaces {
         }
         summary.direct_messages = count(
             dms.iter()
-                .filter(|(d, _)| !silenced.contains(&d.channel))
+                .filter(|(d, _, _)| !silenced.contains(&d.channel))
                 .count()
                 .try_into()
                 .unwrap_or(i64::MAX),

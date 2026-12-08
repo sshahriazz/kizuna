@@ -84,6 +84,8 @@ mod inbox;
 mod indexing;
 pub use indexing::{INDEXER, Indexer};
 mod digest;
+mod digest_gather;
+mod digest_snippet;
 mod digest_text;
 mod dnd_summary;
 mod export;

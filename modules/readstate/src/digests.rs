@@ -51,6 +51,8 @@ pub struct Due {
 pub struct UnreadMention {
     pub workspace: Option<Uuid>,
     pub channel: Uuid,
+    /// The message (its text is the app's to open).
+    pub message: Uuid,
     pub actor: Uuid,
     /// A reply to them (else a mention).
     pub reply: bool,
@@ -205,7 +207,7 @@ impl ReadStates {
         limit: i64,
     ) -> Result<Vec<UnreadMention>, Error> {
         let rows = sqlx::query!(
-            "SELECT workspace_id, channel_id, actor_id, kind FROM readstate.notifications
+            "SELECT workspace_id, channel_id, message_id, actor_id, kind FROM readstate.notifications
              WHERE principal_id = $1 AND read_at IS NULL AND kind IN (1, 2)
                AND id >= readstate.uuidv7_floor(to_timestamp($2::int8 / 1000.0))
              ORDER BY id DESC LIMIT $3",
@@ -220,6 +222,7 @@ impl ReadStates {
             .map(|r| UnreadMention {
                 workspace: r.workspace_id,
                 channel: r.channel_id,
+                message: r.message_id,
                 actor: r.actor_id,
                 reply: r.kind == crate::notifications::Kind::Reply.as_db(),
             })

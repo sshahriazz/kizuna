@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT workspace_id, channel_id, actor_id, kind FROM readstate.notifications\n             WHERE principal_id = $1 AND read_at IS NULL AND kind IN (1, 2)\n               AND id >= readstate.uuidv7_floor(to_timestamp($2::int8 / 1000.0))\n             ORDER BY id DESC LIMIT $3",
+  "query": "SELECT workspace_id, channel_id, message_id, actor_id, kind FROM readstate.notifications\n             WHERE principal_id = $1 AND read_at IS NULL AND kind IN (1, 2)\n               AND id >= readstate.uuidv7_floor(to_timestamp($2::int8 / 1000.0))\n             ORDER BY id DESC LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "readstate.notifications",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "actor_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "kind",
         "type_info": "Int2",
         "origin": {
@@ -59,8 +70,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "a25608acec91323ceaa81abc33cda80e7851c305f40b17eb82d8d939dc5a0ab5"
+  "hash": "5f89dd6e11824457a62a2a46c066950f4fdeab80202a6023e3060fafbcdff420"
 }
