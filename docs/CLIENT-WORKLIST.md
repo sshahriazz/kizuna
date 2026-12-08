@@ -127,7 +127,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | 27 | K9 |
 | 28 | C30, C24, S2 |
 | 29 | S3 |
-| 30 | C23, K20, C31 |
+| 30 | C23, K20 |
 | 31 | C9 |
 | 32 | S4, C20 |
 | 33 | C10 |
@@ -271,7 +271,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 |---|---|---|---|---|---|---|---|---|
 | ⬜ | S1 🔍 | App v2: window; launch and keychain restore, server picker, sign-in through the browser (ported); updates, logging, licences | M | C16, K12, K14, K16, K19, T6, K13, K15, K17, K18 | `apps/kizuna-desktop` (new) | Signs in against kizuna-dev; launch tests green | V2.1 | 16 |
 | ⬜ | S2 🔍 | The shell as cached regions (rail, sidebar, header, main, right panel, status bar), splitters, F6, adaptive layout; live workspaces and channels | M | S1, K9, K17, K18, K11 | `apps/kizuna-desktop/src/shell/` | Render-count: a connection update redraws only the status bar | V2.2 | 14 |
-| ⬜ | S3 | Channel view models: rows, grouping, day and new-messages dividers, labels, accessibility text | M | C30, C21, C22 | `client/view/src/channel/` | Plain-Rust tests | V3 | 14 |
+| ⬜ | S3 | Channel view models: rows, grouping, day and new-messages dividers, labels, accessibility text | M | C30, C21, C22, C31 | `client/view/src/channel/` | Plain-Rust tests | V3 | 14 |
 | ⬜ | S4 🔍 | The message list, live: history, grouping, dividers, the jump pill, replies, mentions, reactions, edits, tombstones, attachments, code, typing, read state | M | S2, S3, K7, K18, T3, C23, C24, K22 | `features/messaging` (new) | Every row kind in shots; bench-list under the floor | V3.1 | 12 |
 | ⬜ | S5 🔍 | The composer: rich text, drafts, reply and edit modes, mentions, emoji, attachments with progress, optimistic send | M | S4, K14, K15, K20, C24 | `features/composer` (new) | Conformance and engine tests per command | V3.2 | 10 |
 | ⬜ | S6 | Motion for the channel: send and arrive, reaction pop, unread pill, hover toolbar, icon micro-animations, animated emoji | S | S4, S5, K10, K20 | `features/messaging`, `features/composer` | Reduce motion respected; render-count tests | V3.3 | 8 |
