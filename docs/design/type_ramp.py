@@ -23,6 +23,15 @@ ROLES = [
     ("code", "Code blocks; inline code takes this role's size inside the line height of the role around it"),
     ("body-compact", "Message text in compact density"),
 ]
+# Named variants components ask for (docs/04 §3.2): role -> {"weights" | "line_heights": [names]}.
+# Every part gives each one a value (its §3 ramp table), so the shared text names no number.
+VARIANTS = {
+    "body": {"weights": ["button", "mention"]},
+    "body-compact": {"weights": ["mention"]},
+    "label": {"weights": ["selected", "unread", "name"]},
+    "caption": {"line_heights": ["day-divider"]},
+    "micro": {"weights": ["gutter-time"]},
+}
 FIGURES_RULE = {"caption": ("tabular", "fixed"), "micro": ("tabular", "fixed")}  # tabular or monospaced figures
 SCALING = {"min": 0.9, "max": 1.3, "round_line_heights": True, "applies_to": "every size and line height in the ramp"}
 MINIMUMS = {"badge_key_cap_gutter": "micro", "readable": "caption", "paragraph": "small"}
@@ -41,6 +50,7 @@ def shared():
         "scaling": SCALING,
         "minimums": MINIMUMS,
         "badge_max": "99+",
+        "variants": VARIANTS,
         "density": DENSITY,
     }
 
@@ -74,6 +84,13 @@ def key_problems(typ, ident):
             out.append(f"{ident}_type: role {name} uses unknown face {row[0]}")
     if typ["RAMP"].get("code", ("code",))[0] != "code":
         out.append(f"{ident}_type: the code role must use the code face")
+    for name, row in typ["RAMP"].items():
+        if name != "code" and row[0] == "code":
+            out.append(f"{ident}_type: role {name} uses the code face, which is for code only (docs/04 §3.1)")
+        extra = {k: sorted(v) for k, v in row[6].items()}
+        want = {k: sorted(v) for k, v in VARIANTS.get(name, {}).items()}
+        if extra != want:
+            out.append(f"{ident}_type: role {name} variants {extra} differ from docs/04 §3.2's {want}")
     for role, allowed in FIGURES_RULE.items():
         if role in typ["RAMP"] and typ["RAMP"][role][5] not in allowed:
             out.append(f"{ident}_type: {role} must use tabular or monospaced figures")

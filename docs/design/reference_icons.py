@@ -48,9 +48,10 @@ def section(v):
     for e in ic["line_px"]:
         if isinstance(e["size"], dict):
             size = f"{e['size']['comfortable']:g} / {e['size']['compact']:g}"
-            line = f"{e['line']['comfortable']:.2f} / {e['line']['compact']:.2f}"
+            line = (f"{icons.line_text(w, e['size']['comfortable'])} / "
+                    f"{icons.line_text(w, e['size']['compact'])}")
         else:
-            size, line = f"{e['size']:g}", f"{e['line']:.2f}"
+            size, line = f"{e['size']:g}", icons.line_text(w, e["size"])
         rows.append(f"<tr><td><code>{esc(e['name'])}</code></td><td class=\"num\">{size}</td>"
                     f"<td class=\"num\">{line}</td></tr>")
     grid = "".join(f'<figure>{use(w, n, 24)}{use(w, n, 16)}<span>{esc(n)}</span></figure>' for n in icons.bundled())
@@ -61,11 +62,11 @@ def section(v):
     return f"""<section id="icons-{v['identity']}"><h2>Icons</h2>
 <p class="lead">One library for every identity, {esc(icons.LIBRARY['name'])} {esc(icons.LIBRARY['version'])}
 ({esc(icons.LIBRARY['licence'])}); an identity picks the weight (docs/04 §8; the identity part's §8). This identity:
-<b>{esc(w)}</b> ({esc(status)}), marks inside controls in <b>{esc(mark)}</b>, the active set in
+<b>{esc(w)}</b> ({esc(status)}), marks in <b>{esc(mark)}</b> wherever they appear, the active set in
 <b>{esc(ic['active_weight'])}</b>. A line is {ic['line_units']} / {ic['grid']} of the icon's size. Compare the
 weights at every size on <a href="identity/icon-weights.html">the icon weights page</a>.</p>
 <div class="scroll-x"><table class="tbl"><thead><tr><th>Size token</th><th>px</th><th>Line (px)</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
 <h3>Every bundled icon (24 and 16 px)</h3><div class="ico-grid">{grid}</div>
 <h3>Active set (fill when on)</h3><div class="ico-grid">{active}</div>
-<h3>Marks inside controls</h3><div class="ico-grid">{marks}</div></section>"""
+<h3>Marks (in the mark weight)</h3><div class="ico-grid">{marks}</div></section>"""

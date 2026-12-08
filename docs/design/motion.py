@@ -55,6 +55,29 @@ ICON_USES = {
     "icon-press-turn": "Pin: its starting angle",
     "icon-sway": "Search: the sway while searching, either way (±)",
 }
+# The bell's swing, θ(t) = icon-swing · (1 − t)² · sin(5πt): its peaks as fractions of icon-swing (§8.6).
+BELL_PEAKS = (0.82, -0.50, 0.26, -0.10)
+# Icon moments and the burst (§8.6, §8.8.6): (what, the durations it runs for, one after the other).
+MOMENTS = [("copy", ["duration-micro"]), ("chevron", ["duration-small"]),
+           ("inbox", ["duration-micro", "duration-small"]), ("send", ["duration-small", "duration-medium"]),
+           ("bell", ["duration-swing"]), ("the burst", ["duration-burst"])]
+
+
+def bell_peaks():
+    """The swing's turning points, measured: they must round to BELL_PEAKS."""
+    f = [(1 - t / 2000) ** 2 * math.sin(5 * math.pi * t / 2000) for t in range(2001)]
+    return [round(f[i], 2) for i in range(1, 2000) if (f[i] - f[i - 1]) * (f[i + 1] - f[i]) < 0][:4]
+
+
+def frames(mo, names, hz=60):
+    """Frames a moment runs at hz, from an identity's motion module."""
+    ms = 0
+    for n in names:
+        ms += mo["ICON_MOTION"][n][0] if n in mo["ICON_MOTION"] else (
+            mo["SPECIAL"][n] if n in mo["SPECIAL"] else mo["DURATIONS"][n][0])
+    return round(ms * hz / 1000)
+
+
 # Animated emoji (docs/04 §8.8.3): (name, value, unit, use). Shared: one emoji set for every identity.
 EMOJI = [
     ("emoji-fps", 30, "fps", "The emoji clock: frames a second for every playing animated emoji (Noto's Lottie is 60 fps, drawn at 30)"),
@@ -93,7 +116,7 @@ MOVEMENT = [
     ("switch-knob", {"travel": "the track's travel", "spring": "spring-snug"}, "offset"),
     ("tab-underline", {"travel": "distance between tabs", "spring": "spring-snug"}, "offset and width"),
     ("reorder-gap", {"travel": "one row's height", "spring": "spring-snug"}, "placeholder size"),
-    ("check-mark", {"scale": [0.6, 1.0]}, "svg scale"),
+    ("check-mark", {"scale_from": "icon-grow-from", "scale_to": 1.0}, "svg scale"),
     ("drag-preview", {"travel": "follows the pointer"}, "none"),
 ]
 LOOPS = [
@@ -120,7 +143,7 @@ REDUCE = {
     ],
     "springs": "snap to target",
 }
-RULES = {"max_move_px": 16, "exit_ratio": "about 2/3 of the entrance",
+RULES = {"max_move_px": 16, "icon_max_move_px": 4, "exit_ratio": "about 2/3 of the entrance",
          "badge_debounce_ms": 500, "arrival_tint_quiet_ms": 1000, "tests_zero_tokens": True}
 BUDGET = [
     {"class": "gpu", "cpu_ms": 0, "max_fps": {"pulse": 30, "spin": 60}, "at_once": None},
@@ -184,12 +207,20 @@ def key_problems(mo, ident):
     for n, (i, o) in mo["DURATIONS"].items():
         if o > i:
             out.append(f"{ident}_motion: {n} exits ({o} ms) slower than it enters ({i} ms)")
-    for n in ("icon-nudge", "icon-dip"):
-        if n in mo["ICON_MOTION"] and abs(mo["ICON_MOTION"][n][0]) > RULES["max_move_px"]:
-            out.append(f"{ident}_motion: {n} moves more than {RULES['max_move_px']} px")
+    for n in ("icon-nudge", "icon-dip"):  # §8.6: an icon's movement stays inside its button or row
+        if n in mo["ICON_MOTION"] and abs(mo["ICON_MOTION"][n][0]) > RULES["icon_max_move_px"]:
+            out.append(f"{ident}_motion: {n} moves more than {RULES['icon_max_move_px']} px (docs/04 §8.6 clipping)")
+    for n in ("icon-grow-from", "icon-press-from"):  # §8.6: scale never goes above 1
+        if n in mo["ICON_MOTION"] and not 0 < mo["ICON_MOTION"][n][0] < 1:
+            out.append(f"{ident}_motion: {n} must be above 0 and below 1 (docs/04 §8.6: moments grow into place)")
+    b = mo["BURST"]
+    if b and not 0 < b["emoji_from_scale"] < 1:
+        out.append(f"{ident}_motion: BURST emoji_from_scale must be above 0 and below 1")
     return out
 
 
 def offset_problems():
+    if tuple(bell_peaks()) != BELL_PEAKS:
+        return [f"motion: BELL_PEAKS {BELL_PEAKS} differ from the swing's measured peaks {bell_peaks()}"]
     return [f"motion: {m[0]} moves {m[1]['px']} px (offsets at most {RULES['max_move_px']})"
             for m in MOVEMENT if m[2] == "offset" and m[1].get("px", 0) > RULES["max_move_px"]]

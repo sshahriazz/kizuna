@@ -12,6 +12,8 @@ docs/design/identity/ never shadows them.
 import importlib.util
 import os
 
+from icons import OUTLINE_WEIGHTS  # an identity's icon weight is one of these; fill never is
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER = os.path.join(HERE, "identities")
 ORDER = ["matsuri", "washi", "sumi"]
@@ -111,8 +113,13 @@ def problems(strict=False):
         missing = [k for k in META if m.get(k) is None]
         if missing:
             out.append(f"{i}: meta lacks {missing}")
-        if m["ICON"]["mark_weight"] != ("regular" if m["ICON"]["weight"] == "duotone" else m["ICON"]["weight"]):
+        ic = m["ICON"] or {}
+        if ic.get("weight") not in OUTLINE_WEIGHTS:
+            out.append(f"{i}: ICON weight {ic.get('weight')!r} is not an outline weight {OUTLINE_WEIGHTS}")
+        elif ic.get("mark_weight") != ("regular" if ic["weight"] == "duotone" else ic["weight"]):
             out.append(f"{i}: ICON mark_weight must be regular for duotone, else the weight itself")
+        if ic.get("status") not in ("proposed", "approved"):
+            out.append(f"{i}: ICON status {ic.get('status')!r} is not proposed or approved")
         for p in MODULES:
             s, miss = status(i, p)
             if s in ("partial", "missing"):

@@ -25,7 +25,9 @@ def preferences(themes, built, default):
         "note": "What a person chooses (synced to their account) and how the theme is found. System follows "
                 "the OS signal; the theme is theme_of[mode, contrast]. Changing any of these is one redraw "
                 "(duration-instant).",
-        "identity": {"choices": built, "default": default},
+        "identity": {"choices": built, "default": None,
+                     "unset": f"follows default_identity ({default}); while that is a slot, effective_default. Stored "
+                              "only when the person picks an identity, never seeded with a concrete id"},
         "mode": {"choices": ["system", "light", "dark"], "default": "system"},
         "contrast": {"choices": ["system", "standard", "high"], "default": "system"},
         "density": {"choices": ["comfortable", "compact"], "default": "comfortable"},
@@ -166,7 +168,7 @@ def build():
         "default_identity": identity.default(),
         "effective_default": identity.effective_default(),
         "themes": themes,
-        "preferences": preferences(themes, built, identity.effective_default()),
+        "preferences": preferences(themes, built, identity.default()),
         "shared": shared,
         "owned": owned_keys(),
         "identities": blocks,

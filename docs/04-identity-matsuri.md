@@ -44,4 +44,4 @@ _Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `id
 
 _Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
 
-Proposed weight (D11): **duotone**, marks inside controls in regular, the active set in fill. The owner picks on [the icon weights page](design/identity/icon-weights.html).
+Proposed weight (D11): **duotone**, marks in regular wherever they appear, the active set in fill. The owner picks on [the icon weights page](design/identity/icon-weights.html).

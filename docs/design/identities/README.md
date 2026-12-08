@@ -46,6 +46,12 @@ K1 need them to pass. The default identity is Matsuri; while it is a slot the ge
   complete identity in the same change; Washi's starts as a no-op alias, so its diff shows no change.
 - **Promotion.** A wish one part states becomes a shared rule only with the owner's approval; it then
   moves into docs/04 and leaves the parts, and every complete part is checked against it.
+- **Limits.** `tokens.py --check` holds every complete part to docs/04's shared rules: control and
+  row heights even, targets at least 24 in both densities, compact never larger than comfortable,
+  icons and text centred on whole pixels, `caption`'s line fitting the 24-px bars, every line at
+  least 1, the type variants of docs/04 §3.2, the code face for code only, icon movement at most
+  4 px and icon scales below 1 (`geometry.limit_problems`, `type_ramp.key_problems`,
+  `motion.key_problems`).
 - Every number a part states comes from these files; `tokens.py --check` fails if a part's tables
   differ from them, and `doc_lint.py` fails if docs/04 states an identity's look.
 

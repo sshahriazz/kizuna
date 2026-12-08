@@ -119,9 +119,14 @@ def markdown(ident=None):
 def main(argv):
     if "--markdown" in argv:
         rest = [a for a in argv if not a.startswith("--")]
+        if rest and identity.status(rest[0], "colour")[0] != "complete":
+            print(f"--markdown needs an identity whose colour is complete: "
+                  f"{', '.join(i for i in identity.ORDER if identity.status(i, 'colour')[0] == 'complete')}")
+            return 1
         print(markdown(rest[0] if rest else None))
         return 0
     data, results, problems = build()
+    problems = identity.problems(False) + problems  # a partial module fails here too, not only in --check
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(dumps(data))
     failed = 0

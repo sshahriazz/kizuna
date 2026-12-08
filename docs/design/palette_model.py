@@ -163,8 +163,9 @@ MESSAGE = ["bg-app", "bg-hover@bg-app", "bg-highlight", "bg-hover@bg-highlight",
            "mention-bg", "bg-hover@mention-bg", "bg-raised", "bg-hover@bg-raised",
            "accent-subtle", "bg-hover@accent-subtle", "danger-bg", "bg-hover@danger-bg"]
 ROWS = [f"{layer}@{s}" for layer in ("bg-hover", "bg-pressed") for s in ("bg-sidebar", "bg-overlay")]
-# A tag (bg-control) sits beside author names and in sidebars, menus and post cards. On a hovered
-# tinted message (jumped-to, mentioning you, fresh, failed) it drops its fill (§9.7), so those are not here.
+# A tag (bg-control) sits beside author names and in sidebars, menus and post cards. On a hovered,
+# pressed or selected row (ROWS, bg-selected) and on a hovered tinted message (jumped-to, mentioning
+# you, fresh, failed) it drops its fill (§9.7), so its text is checked on those as plain text instead.
 TAG_SURFACES = ["bg-sidebar", "bg-overlay"] + [m for m in MESSAGE if not (m.startswith("bg-hover@") and m not in (
     "bg-hover@bg-app", "bg-hover@bg-raised"))]
 TAGS = [f"bg-control@{s}" for s in TAG_SURFACES]

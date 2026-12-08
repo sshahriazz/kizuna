@@ -188,15 +188,16 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `display` | title | 32 / 38 | 600 | −1 % | proportional |
 | `title` | title | 20 / 26 | 600 | −1 % | proportional |
 | `heading` | text | 16 / 22 | 700 | 0 % | proportional |
-| `body` | text | 15 / 22 | 400 (button 600) | 0 % | proportional |
+| `body` | text | 15 / 22 | 400 (button 600; mention 600) | 0 % | proportional |
 | `body-strong` | text | 15 / 22 | 700 | 0 % | proportional |
-| `label` | text | 14.5 / 20 | 400 (selected 600; unread 700) | 0 % | proportional |
+| `label` | text | 14.5 / 20 | 400 (selected 600; unread 700; name 600) | 0 % | proportional |
 | `small` | text | 13.5 / 20 | 500 | 0 % | proportional |
-| `caption` | text | 12.5 / 16 | 600 (day-divider 20) | 0 % | tabular |
+| `caption` | text | 12.5 / 16 (day-divider 20) | 600 | 0 % | tabular |
 | `micro` | text | 11 / 14 | 700 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 13 / 21 | 400 | 0 % | fixed width |
-| `body-compact` | text | 14 / 20 | 400 | 0 % | proportional |
+| `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | proportional |
 
+- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows and your name in the account strip are `label` at 600, unread nav rows at 700; the day divider's label is `caption` on a 20-px line; the gutter time is `micro` at 400. These are the v2.0 values, moved unchanged.
 - **Tracking wished.** The identity page tightened `title` by −0.01em (−0.2 px at 20 px). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `title` and `display` take −1 %.
 - **Italic:** `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
 - **Avatar initials** use Figtree 700 at 0.38 × the avatar size.
@@ -331,7 +332,7 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 | rim | from level 2, dark only | (0, 1) · 0 · 0, **inset**, `rim-light` |
 | high-contrast outline | from level 3 | (0, 0) · 0 · 1, `border-strong` |
 
-In CSS terms (top layer first) the light `shadow-1` is `0 1px 2px` + `0 6px 14px -6px`; the values are Washi's sample page converted.
+The values are Washi's sample page converted: CSS lists the top layer first and its blur is twice the blur radius here (the reference page draws them that way, and `tokens.py --check` compares it).
 
 **Dark themes keep their depth** through tone first: shadows barely show on dark surfaces, so the level is carried by the lighter surface, the hairline edge and, from level 2, a faint **rim light** (an inset line along the top edge, the way a lamp catches the edge of a sheet). The shadows are black and stronger so they still separate an overlay from the page.
 
@@ -445,11 +446,13 @@ Washi's motion is soft and settling: things fade and ease into place, then settl
 | `icon-press-turn` | −15° |
 | `icon-sway` | 10° |
 
+At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 8, inbox 13, send 20, bell 36, the burst 23. The bell's peaks are about +11.5°, −7.0°, +3.6°, −1.4°.
+
 ## 8. Icons
 
-Washi draws Phosphor's **regular** weight (proposed, D11; the owner picks on [the icon weights page](design/identity/icon-weights.html)), with marks inside controls in regular too and the active set in fill.
+Washi draws Phosphor's **regular** weight (proposed, D11; the owner picks on [the icon weights page](design/identity/icon-weights.html)), with marks (`check`, `x`, `plus`, `minus`, `dots`) in regular too wherever they appear, and the active set in fill.
 
-| Weight | Status | Marks in controls | Active (on) | Line units |
+| Weight | Status | Marks | Active (on) | Line units |
 |---|---|---|---|---|
 | **regular** | proposed | regular | fill | 16 / 256 |
 
@@ -458,7 +461,7 @@ Washi draws Phosphor's **regular** weight (proposed, D11; the owner picks on [th
 | `size-icon-xs` | 12 | 0.75 |
 | `size-icon-sm` | 14 | 0.88 |
 | `size-icon-md` | 16 | 1.00 |
-| `size-icon-control` | 18 / 16 | 1.12 / 1.00 |
+| `size-icon-control` | 18 / 16 | 1.13 / 1.00 |
 | `size-icon-lg` | 20 | 1.25 |
 | `size-icon-xl` | 24 | 1.50 |
 | `size-icon-empty` | 32 | 2.00 |

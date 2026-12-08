@@ -155,9 +155,10 @@ def manifest():
 
 
 def verify(required):
-    """Check every committed Phosphor file against the manifest.
+    """Check every committed Phosphor file (phosphor/<weight>/) against the manifest.
 
-    required: {(weight, name)} that must be present. -> (files checked, [problems])."""
+    required: {(weight, name)} that must be present; files beyond it are checked too.
+    -> (files checked, [problems])."""
     m, problems, checked = manifest(), [], 0
     files = m["phosphor"]["files"]
     for weight, name in sorted(required):
@@ -188,4 +189,25 @@ def verify(required):
         except IconError as e:
             problems.append(str(e))
         checked += 1
+    names = {}  # file name -> (weight, upstream name), for the files no page requires
+    for key in files:
+        w, n = key.split("/", 1)
+        names[os.path.basename(phosphor_path(w, n))] = (w, n)
+    for weight in PHOSPHOR_WEIGHTS:
+        folder = os.path.join(ICON_ROOT, "phosphor", weight)
+        for fname in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            w_n = names.get(fname)
+            if w_n is None or w_n[0] != weight:
+                problems.append(f"phosphor/{weight}/{fname}: not a manifest file of this weight")
+                continue
+            if w_n in required:
+                continue
+            data = read_bytes(os.path.join(folder, fname))
+            if sha256(data) != files[f"{weight}/{w_n[1]}"]["sha256"]:
+                problems.append(f"phosphor/{weight}/{fname} differs from upstream (manifest hash)")
+            try:
+                phosphor(data, weight, fname)
+            except IconError as e:
+                problems.append(str(e))
+            checked += 1
     return checked, problems

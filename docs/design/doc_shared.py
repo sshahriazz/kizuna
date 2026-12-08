@@ -63,7 +63,8 @@ def check_identities(c, doc, data):
         c.eq(f"docs/04 §0 {m['NAME']} part", tick(r[1].strip("[")), m["DOC"])
         c.eq(f"docs/04 §0 {m['NAME']} status", r[2], f"{state} ({m['TASK']})")
         c.eq(f"docs/04 §0 {m['NAME']} icon weight", r[3], m["ICON"]["weight"])
-        c.eq(f"docs/04 §0 {m['NAME']} D0 page", tick(r[4].strip("[")), os.path.basename(m["D0_PAGE"]))
+        c.eq(f"docs/04 §0 {m['NAME']} mark weight", r[4], m["ICON"]["mark_weight"])
+        c.eq(f"docs/04 §0 {m['NAME']} D0 page", tick(r[5].strip("[")), os.path.basename(m["D0_PAGE"]))
     c.eq("docs/04 §0 rows", len(rows), len(identity.ORDER))
     d = identity.meta(identity.default())["NAME"]
     c.eq("docs/04 §0 default", f"{d} is the default identity." in s0, True)
@@ -110,8 +111,24 @@ def check_names(c, doc, data):
             c.diffs.append(f"docs/04: v1-style dotted colour name `{name}` (use the §2 name)")
 
 
+def _use(cell):
+    """A use as the modules write it: bold and parenthetical asides dropped."""
+    return re.sub(r" \([^)]*\)", "", cell.replace("**", ""))
+
+
+def variants_sentence():
+    parts = []
+    for role, kinds in type_ramp.VARIANTS.items():
+        for kind, names in kinds.items():
+            words = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+            noun = {"weights": "weight", "line_heights": "line height"}[kind] + ("s" if len(names) > 1 else "")
+            parts.append(f"`{role}` {words} {noun}")
+    return ", ".join(parts) + "."
+
+
 def check_type(c, doc):
     s3 = section(doc, "## 3. Typography", "## 4. ")
+    c.eq("docs/04 §3.2 the variants (type_ramp.VARIANTS)", variants_sentence() in s3, True)
     got = [(tick(r[0]), r[1]) for _, rows in table(s3, "Role") for r in rows]
     for (name, use), (want_n, want_u) in zip(got, type_ramp.ROLES):
         c.eq(f"docs/04 §3.2 role {want_n}", (name, use), (want_n, want_u))
@@ -147,6 +164,11 @@ def check_geometry(c, doc, data):
         c.eq(f"docs/04 §4-5 inline `{name}` is shared", bool(t) and not t.get("density"), True)
         if t and not t.get("density"):
             c.eq(f"docs/04 §4-5 inline `{name}`", int(v), t["value"])
+    for v, name in re.findall(r"(\d+)(?: px)?(?: wide)? \(`((?:size|space|layout)-[a-z0-9-]+)`\)", s45):
+        t = toks.get(name)
+        c.eq(f"docs/04 §4-5 `{name}` (in brackets) is shared", bool(t) and not t.get("density"), True)
+        if t and not t.get("density"):
+            c.eq(f"docs/04 §4-5 `{name}` (in brackets)", int(v), t["value"])
     for name in re.findall(r"`((?:size|space|layout)-[a-z0-9-]+)` \*\*D\*\*", s45):
         c.eq(f"docs/04 §4-5 inline `{name}` is a density token", bool(toks.get(name, {}).get("density")), True)
     radii = [(tick(r[0]), r[1]) for _, rows in table(s4, "Token") for r in rows if (tick(r[0]) or "").startswith("radius-")]
@@ -178,6 +200,32 @@ def check_layout(c, doc, data):
             if rng or t.get("range"):
                 got = [int(x) for x in rng.groups()] if rng else None
                 c.eq(f"docs/04 §5 `{name}` range", got, [t["range"]["min"], t["range"]["max"]] if t.get("range") else None)
+
+
+def valued(doc):
+    """Every space, size and layout name whose value docs/04 states: a px table (§4, §8.8), the
+    avatar line, §5's region table, an inline or bracketed value (§4-§5), or §6's density table."""
+    s4 = section(doc, "## 4. Spacing", "### 4.1")
+    s88 = section(doc, "### 8.8", "## 9. ")
+    s45 = section(doc, "## 4. Spacing", "## 6. ")
+    s6 = section(doc, "## 6. Density", "## 7. ")
+    out = {tick(r[0]) for head, rows in tables(s4) + tables(s88) if head[:2] == ["Token", "px"] for r in rows}
+    out |= {tick(r[1]) for _, rows in table(s45, "Region") for r in rows}
+    out |= {tick(r[0]) for _, rows in table(s6, "Token") for r in rows}
+    out |= set(re.findall(r"`((?:size|space|layout)-[a-z0-9-]+)` \d+\b", s45))
+    out |= set(re.findall(r"\d+(?: px)?(?: wide)? \(`((?:size|space|layout)-[a-z0-9-]+)`\)", s45))
+    m = re.search(r"Avatars are round at every size: ([\d ·]+)", s4)
+    out |= {f"size-avatar-{x}" for x in re.findall(r"\d+", m.group(1))} if m else set()
+    return out
+
+
+def check_complete(c, doc, data):
+    """A lost row or table fails: every shared space, size and layout token has its value here."""
+    have = valued(doc)
+    for g in ("space", "size", "layout"):
+        names = [t["name"] for t in data["shared"][g]["tokens"]]
+        c.eq(f"docs/04 every {g} token with its value", [n for n in names if n not in have], [])
+        c.compared += len(names) - 1
 
 
 def check_density(c, doc, data):
@@ -220,6 +268,11 @@ def check_motion(c, doc, data):
                 d = shared[name]
                 c.eq(f"docs/04 §7.2.1 `{name}`", r[1], f"{d['in']} ms" if d["in"] == d["exit"] else
                      f"{d['in']} ms in, {d['exit']} ms out")
+    for label, uses in (("easing", motion.EASING_USES), ("spring", motion.SPRING_USES)):
+        got = {tick(r[0]): _use(r[1]) for head, rows in table(s7, "Token") if head[1] == "Used for" for r in rows
+               if tick(r[0]) in uses}
+        for name, use in uses.items():
+            c.eq(f"docs/04 §7.2 {label} `{name}` use", got.get(name), use)
     for group, names in (("durations", [n for n, _, _ in motion.DURATIONS] + [n for n, _ in motion.SPECIAL]),
                          ("easings", list(motion.EASING_USES)), ("springs", list(motion.SPRING_USES)),
                          ("shared values", list(shared) + list(delays))):
@@ -260,7 +313,10 @@ def check_icons(c, doc):
         if want:
             c.eq(f"docs/04 §8.4 `{name}` Phosphor", tick(r[1]), want[1])
             c.eq(f"docs/04 §8.4 `{name}` fit", r[2], want[2])
-            c.eq(f"docs/04 §8.4 `{name}` replaces", re.findall(r"`([a-z0-9-]+)`|\bnew\b", r[3])[:2] != [], True)
+            tab, v1 = (x.strip() for x in r[3].split("/", 1)) if "/" in r[3] else (r[3], "")
+            c.eq(f"docs/04 §8.4 `{name}` replaces (D10)", re.findall(r"`([a-z0-9-]+)`", tab)[:1], [want[3]])
+            v1_name = ["new"] if v1.startswith("new") else re.findall(r"`([a-z0-9-]+)`", v1)[:1]
+            c.eq(f"docs/04 §8.4 `{name}` replaces (v1)", v1_name, [want[4]])
     c.eq("docs/04 §8.4 every icon", sorted(tick(r[0]) for r in rows), sorted(mapping))
     s86 = section(doc, "### 8.6", "### 8.7")
     icon = {t[0]: t for t in motion.ICON_SHARED}
@@ -274,6 +330,9 @@ def check_icons(c, doc):
             else:
                 c.eq(f"docs/04 §8.6 `{name}` is the part's", r[1], "the part's")
     c.eq("docs/04 §8.6 every icon motion token", sorted(seen), sorted(list(icon) + list(motion.ICON_USES)))
+    peaks = ", ".join(f"{p:.2f}".replace("-", "−") for p in motion.BELL_PEAKS[:-1])
+    peaks += f" and {motion.BELL_PEAKS[-1]:.2f}".replace("-", "−")
+    c.eq("docs/04 §8.6 the bell's peaks (motion.BELL_PEAKS)", f"peaks at about {peaks} of `icon-swing`" in s86, True)
 
 
 def check_emoji(c, doc, data):
@@ -304,11 +363,16 @@ def run(data):
     for name, fn, args in (("identities", check_identities, (doc, data)), ("palette", check_palette, (doc,)),
                            ("names", check_names, (doc, data)), ("type", check_type, (doc,)),
                            ("geometry", check_geometry, (doc, data)), ("layout", check_layout, (doc, data)),
+                           ("complete", check_complete, (doc, data)),
                            ("density", check_density, (doc, data)), ("depth", check_depth, (doc, data)),
                            ("motion", check_motion, (doc, data)), ("icons", check_icons, (doc,)),
                            ("emoji", check_emoji, (doc, data))):
         c = Checker()
-        fn(c, *args)
+        try:
+            fn(c, *args)
+        except (ValueError, AttributeError, KeyError) as e:  # a renamed heading or a broken table
+            c.diffs.append(f"docs/04: the {name} check could not read the document ({type(e).__name__}: {e}); "
+                           f"a heading or table it reads was renamed or removed")
         counts[name] = c.compared
         diffs += c.diffs
     return counts, diffs

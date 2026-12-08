@@ -1,17 +1,32 @@
 """The docs checks tokens.py --check runs: the shared document (doc_shared.py), every
 identity part (doc_part.py) and the lint (doc_lint.py).
 
-run(data) -> ({check: values compared}, [differences]). Before D11 one document held one
-identity and the check compared 768 values; 14 of them were prose values that left the
-shared document with the split (density values written inline in §4-§5, now `**D**`).
-The total must stay at or above 768 − 14, so a lost table fails instead of passing quietly.
+run(data) -> ({check: values compared}, [differences]). Every check has a floor, MINIMUMS:
+the values it compared when D11 was reviewed. A check that compares fewer has lost a row
+or a table, and fails instead of passing quietly (doc_shared's "complete" check also names
+every space, size and layout token whose value went missing). Raise a floor when a table
+grows; lower it only in the change that removes rows on purpose.
 """
 import doc_lint
 import doc_part
 import doc_shared
 
-BASELINE = 768
-REMOVED_PROSE = 14
+MINIMUMS = {
+    "identities": 21, "palette": 92, "names": 226, "type": 14, "geometry": 177, "layout": 18, "complete": 97,
+    "density": 35, "depth": 6, "motion": 33, "icons": 453, "emoji": 8,
+    "part matsuri": 12, "part washi": 783, "part sumi": 12,
+}
+# A filled part compares its value tables, far more than a slot: a slot's floor applies until its task fills it.
+
+
+def floor_problems(counts):
+    out = []
+    for name, least in MINIMUMS.items():
+        got = counts.get(name, 0)
+        if got < least:
+            out.append(f"docs: the {name} check compared {got} values, fewer than its floor {least} "
+                       f"(a row or table went missing?)")
+    return out
 
 
 def run(data):
@@ -19,10 +34,12 @@ def run(data):
     part_counts, part_diffs = doc_part.run()
     counts.update(part_counts)
     diffs += part_diffs
-    lines, lint = doc_lint.run()
+    lines, lint = doc_lint.run(data)
     counts["lint (lines read)"] = lines
     diffs += lint
-    compared = sum(v for k, v in counts.items() if not k.startswith("lint"))
-    if compared < BASELINE - REMOVED_PROSE:
-        diffs.append(f"docs: {compared} values compared, fewer than {BASELINE} − {REMOVED_PROSE} (a table went missing?)")
+    diffs += floor_problems(counts)
     return counts, diffs
+
+
+def floor():
+    return sum(MINIMUMS.values())

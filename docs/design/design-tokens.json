@@ -36,7 +36,8 @@
    "choices": [
     "washi"
    ],
-   "default": "washi"
+   "default": null,
+   "unset": "follows default_identity (matsuri); while that is a slot, effective_default. Stored only when the person picks an identity, never seeded with a concrete id"
   },
   "mode": {
    "choices": [
@@ -600,6 +601,36 @@
     "paragraph": "small"
    },
    "badge_max": "99+",
+   "variants": {
+    "body": {
+     "weights": [
+      "button",
+      "mention"
+     ]
+    },
+    "body-compact": {
+     "weights": [
+      "mention"
+     ]
+    },
+    "label": {
+     "weights": [
+      "selected",
+      "unread",
+      "name"
+     ]
+    },
+    "caption": {
+     "line_heights": [
+      "day-divider"
+     ]
+    },
+    "micro": {
+     "weights": [
+      "gutter-time"
+     ]
+    }
+   },
    "density": {
     "compact_roles": {
      "body": "body-compact"
@@ -1890,10 +1921,8 @@
     {
      "what": "check-mark",
      "how": "svg scale",
-     "scale": [
-      0.6,
-      1.0
-     ]
+     "scale_from": "icon-grow-from",
+     "scale_to": 1.0
     },
     {
      "what": "drag-preview",
@@ -1993,6 +2022,7 @@
    },
    "rules": {
     "max_move_px": 16,
+    "icon_max_move_px": 4,
     "exit_ratio": "about 2/3 of the entrance",
     "badge_debounce_ms": 500,
     "arrival_tint_quiet_ms": 1000,
@@ -2030,6 +2060,13 @@
    ]
   },
   "icons": {
+   "ships": {
+    "weights": [
+     "regular",
+     "fill"
+    ],
+    "rule": "regular always; every filled identity's weight and mark weight (the switch is one redraw, so all are in the binary); fill holds only the active set"
+   },
    "note": "One library for every identity; an identity picks the weight. Files keep upstream bytes. line_units are out of the 256 grid; on screen a line is units / 256 x size.",
    "library": {
     "name": "@phosphor-icons/core",
@@ -5312,7 +5349,8 @@
       "tracking_wish": 0,
       "figures": "proportional",
       "weights": {
-       "button": 600
+       "button": 600,
+       "mention": 600
       }
      },
      {
@@ -5338,7 +5376,8 @@
       "figures": "proportional",
       "weights": {
        "selected": 600,
-       "unread": 700
+       "unread": 700,
+       "name": 600
       }
      },
      {
@@ -5412,7 +5451,10 @@
       "weight": 400,
       "tracking": 0,
       "tracking_wish": 0,
-      "figures": "proportional"
+      "figures": "proportional",
+      "weights": {
+       "mention": 600
+      }
      }
     ],
     "italic": {

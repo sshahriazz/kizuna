@@ -161,9 +161,10 @@ def shadow_problems(data, page):
             for t in block["elevation"]["tokens"]:
                 layers = t["layers"][th["id"]]
                 parts = [] if css.get(t["name"]) in (None, "none") else css[t["name"]].split(", ")
-                want = [lay["rgba"] for lay in reversed(layers)]
-                got = [p.split()[-1] for p in parts]
+                # CSS lists the top layer first, and its blur is twice GPUI's blur radius.
+                want = [f"{'inset ' if lay['inset'] else ''}{lay['offset_x']}px {lay['offset_y']}px "
+                        f"{2 * lay['blur_radius']:g}px {lay['spread_radius']}px {lay['rgba']}" for lay in layers[::-1]]
                 n += 1
-                if got != want or (layers and parts[0].startswith("inset") != layers[-1]["inset"]):
+                if parts != want:
                     out.append(f"design-language.html: {ident} {th['id']} {t['name']} is not the JSON reversed")
     return n, out

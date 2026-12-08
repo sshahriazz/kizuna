@@ -16,8 +16,7 @@ def use(ref, size, cls="i"):
 
 
 def px(weight, size):
-    v = icons.line_px(weight, size)
-    return f"{v:.2f} px"
+    return f"{icons.line_text(weight, size)} px"
 
 
 def tabler_ref(n, size):
@@ -46,7 +45,7 @@ def role_text(ident, size):
 def header(prop, live):
     badges = "".join(f'<span class="badge">{esc(i["name"])}: {esc(prop[i["id"]])}</span>' for i in IDENTITIES)
     rows = "".join(f"<tr><td>{w}</td><td>{icons.LINE_UNITS[w]}/256</td>"
-                   + "".join(f"<td>{icons.line_px(w, s):.2f}</td>" for s in icons.SIZES) + "</tr>"
+                   + "".join(f"<td>{icons.line_text(w, s)}</td>" for s in icons.SIZES) + "</tr>"
                    for w in WEIGHT_ORDER)
     tab = "".join(f"<td>{b * s / 24:.2f}</td>" for s, b in sorted(TABLER_BANDS.items()))
     return f"""<header><h1>Icon weights: Phosphor for every identity</h1>
@@ -55,8 +54,9 @@ page is for choosing those weights before they are locked. Judge whether each id
 same weight as the text beside it, in <b>text-secondary</b> and in <b>text-muted</b> (resting icon buttons use muted,
 so muted decides), on light and dark. <b>View it at 100 % on the display the app runs on</b>: on a 1× display a line
 under one pixel turns grey rather than thin.</p>
-<p>Proposed: {badges}. Marks (check, x, plus, minus, dots inside a control) use each identity's mark weight; duotone's
-mark weight is regular.</p>
+<p>Proposed: {badges}. Marks (check, x, plus, minus, dots) use each identity's mark weight wherever they appear,
+because their duotone tone is a box or bar behind the glyph; duotone's mark weight is regular. The mark weight is
+proposed with the weight.</p>
 <p><b>Line width.</b> Phosphor draws filled outlines whose line is fixed by the weight: on screen a line is
 <i>units ÷ 256 × size</i>. Duotone exists only at regular's line weight (16/256) with a 0.2 tint behind it.</p>
 <table class="facts"><tr><th>Weight</th><th>Units</th>{''.join(f'<th>{s} px</th>' for s in icons.SIZES)}</tr>{rows}
@@ -104,7 +104,7 @@ def summary(prop):
 
 def d0_row(ident, size):
     if ident["d0_icons"] == "tabler":
-        refs = [tabler_ref(n, size)[0] if n != "smile-extra" else None for n in COMPARISON]
+        refs = [tabler_ref(n, size)[0] for n in COMPARISON]
         _, line = tabler_ref("hash", size)
         return f"D0 · Tabler {TABLER_BANDS[size]:g} · {line:.2f} px", refs
     if ident["d0_icons"] == "bootstrap":
@@ -151,8 +151,13 @@ def context(ident, prop, theme):
     def chip(w):
         return f'<span class="chip">design<span class="cx">{p("x", 12, w)}</span></span>'
 
-    rule = (f'<div class="ctx-l"><b>Marks rule ({mark}):</b> {chip(mark)} {checkbox(mark)} {menu(mark)}</div>'
-            f'<div class="ctx-l"><b>Without ({prop}):</b> {chip(prop)} {checkbox(prop)} {menu(prop)}</div>')
+    def sent(w):
+        return (f'<span class="sent"><span class="txt">Reading it now, thanks</span>'
+                f'<span class="tl">{p("check", 14, w)}</span></span>')
+
+    rule = (f'<div class="ctx-l"><b>Marks rule ({mark}):</b> {chip(mark)} {checkbox(mark)} {menu(mark)} {sent(mark)}'
+            f'</div><div class="ctx-l"><b>Without ({prop}):</b> {chip(prop)} {checkbox(prop)} {menu(prop)} '
+            f'{sent(prop)}</div>')
     btns = (f'<span class="ib">{p("bell", 18)}</span><span class="ib hov">{p("bell", 18)}</span>'
             f'<span class="tb"><span class="ib">{p("add-reaction", 18)}</span><span class="ib hov">'
             f'{p("reply", 18)}</span><span class="ib">{p("dots", 18, mark)}</span></span>')
@@ -167,7 +172,9 @@ def context(ident, prop, theme):
     err = f'<div class="err">{p("alert-circle", 14)}Couldn\'t send. Try again.</div>'
     act = "".join(f'<span class="act">{p(n, s)}<span style="color:var(--accent-text)">{p(n, s, "fill")}</span></span>'
                   for n in icons.ACTIVE for s in (16, 18))
-    return (f'<div class="ctx"><h4>In context</h4><div class="ctx-l">{btns}</div>{rule}{side}{err}'
+    return (f'<div class="ctx"><h4>In context</h4><p class="note">Control sizes and radii here are Washi\'s for '
+            f'every column until D12 and D13 fill theirs; the last item of each marks row is the sent check beside '
+            f'your message.</p><div class="ctx-l">{btns}</div>{rule}{side}{err}'
             f'<div class="ctx-l"><b>Active (fill) beside the outline:</b> {act}</div></div>')
 
 
@@ -224,7 +231,7 @@ border-radius:10px;padding:4px}.mi{display:flex;gap:8px;align-items:center;paddi
 .sr{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:8px;color:var(--text-secondary);
 font-size:14.5px}.sr.sel{background:var(--bg-selected);color:var(--text-primary)}.sr.un{color:var(--text-primary);
 font-weight:700}.sr small{color:var(--text-muted);font-size:11px;font-weight:400;margin-left:auto}
-.tl{color:var(--text-muted)}.cnt{margin-left:auto;background:var(--badge-bg);color:var(--badge-text);
+.tl{color:var(--text-muted)}.sent{display:inline-flex;align-items:center;gap:6px;font-size:15px}.cnt{margin-left:auto;background:var(--badge-bg);color:var(--badge-text);
 border-radius:9px;min-width:18px;height:18px;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
 .err{display:flex;align-items:center;gap:6px;color:var(--danger-text);font-size:13.5px}.act{display:inline-flex;gap:6px;
 color:var(--text-muted);margin-right:16px}.sheet td{border-bottom:1px solid #e4e4e0;font-size:13px}

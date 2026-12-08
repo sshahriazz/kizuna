@@ -17,7 +17,8 @@ OUTLINE_WEIGHTS = ("thin", "light", "regular", "bold", "duotone")
 TONE = 0.2  # the duotone background layer's opacity upstream
 ACTIVE_WEIGHT = "fill"
 ACTIVE = ["pin", "bookmark"]  # user toggles drawn in the fill weight when on (pinned, saved)
-# Marks: glyphs whose duotone 0.2 layer is a full box; inside a control they use the mark weight.
+# Marks: glyphs whose duotone 0.2 layer is a box or bar behind the glyph; wherever they appear they
+# use the identity's mark weight (regular when the weight is duotone).
 MARKS = ["check", "x", "plus", "minus", "dots"]
 SIZES = [12, 14, 16, 18, 20, 24, 32]
 
@@ -138,8 +139,14 @@ def line_px(weight, size):
     return LINE_UNITS[weight] * size / 256 if weight in LINE_UNITS else None
 
 
+def line_text(weight, size):
+    """line_px to two places, half up (18 px regular is 1.125: "1.13"), as docs/04 and the pages print it."""
+    from decimal import ROUND_HALF_UP, Decimal
+    return str(Decimal(repr(line_px(weight, size))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def mark_weight(weight):
-    """Marks inside a control use regular when the weight is duotone, otherwise the weight itself."""
+    """Marks use regular when the weight is duotone, otherwise the weight itself."""
     return "regular" if weight == "duotone" else weight
 
 
@@ -158,9 +165,18 @@ def required_files(weights):
     return out
 
 
+def shipped(identities):
+    """The weight folders the app ships: every filled identity's weight and mark weight, and fill."""
+    ws = {ic[k] for ic in identities.values() for k in ("weight", "mark_weight")} | {"regular", ACTIVE_WEIGHT}
+    return [w for w in WEIGHTS if w in ws]
+
+
 def build(identities):
     """The shared icons block of design-tokens.json. identities: {id: ICON dict} of complete identities."""
     return {
+        "ships": {"weights": shipped(identities),
+                  "rule": "regular always; every filled identity's weight and mark weight (the switch is one redraw, "
+                          "so all are in the binary); fill holds only the active set"},
         "note": "One library for every identity; an identity picks the weight. Files keep upstream bytes. "
                 "line_units are out of the 256 grid; on screen a line is units / 256 x size.",
         "library": LIBRARY,

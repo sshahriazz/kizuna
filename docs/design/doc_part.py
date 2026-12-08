@@ -3,7 +3,7 @@ part holds them.
 
 A filled part carries, under its eight headings, the tables `tokens.py --markdown ID`
 prints (§2 from palette.py; §3-§8 from here), pasted as they are. A slot part has the
-eight headings, each with its slot line, and no value tables. run() -> ({check: values
+eight headings, each with its slot line, the proposed icon weights (§8) and no tables. run() -> ({check: values
 compared}, [differences]).
 """
 import os
@@ -20,6 +20,14 @@ from doc_util import Checker, num_text, sections
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HEADINGS = ["1. Personality and principles", "2. Colour", "3. Type", "4. Shape", "5. Depth", "6. Density values",
             "7. Motion values", "8. Icons"]
+
+
+def proposed_line(ident):
+    """A slot part's §8 line: the icon weights D11 proposed (generated from the meta)."""
+    ic = identity.meta(ident)["ICON"]
+    return (f"Proposed weight (D11): **{ic['weight']}**, marks in {ic['mark_weight']} wherever they appear, the "
+            f"active set in {icons.ACTIVE_WEIGHT}. The owner picks on [the icon weights page]"
+            f"(design/identity/icon-weights.html).")
 
 
 def path(ident):
@@ -55,8 +63,10 @@ def type_tables(typ):
     rows = []
     for name, _ in type_ramp.ROLES:
         face, size, lh, weight, wish, figures, extra = typ["RAMP"][name]
-        more = "; ".join(f"{k} {v}" for kind in ("weights", "line_heights") for k, v in extra.get(kind, {}).items())
-        rows.append([f"`{name}`", face, f"{size:g} / {lh:g}", str(weight) + (f" ({more})" if more else ""),
+        weights = "; ".join(f"{k} {v}" for k, v in extra.get("weights", {}).items())
+        heights = "; ".join(f"{k} {v:g}" for k, v in extra.get("line_heights", {}).items())
+        rows.append([f"`{name}`", face, f"{size:g} / {lh:g}" + (f" ({heights})" if heights else ""),
+                     str(weight) + (f" ({weights})" if weights else ""),
                      f"{num_text(wish)} %", "fixed width" if figures == "fixed" else figures])
     ramp = _table(["Role", "Face", "Size / line height", "Weight", "Tracking wished", "Figures"], rows)
     num = _table(["Face", "Tabular figures"],
@@ -123,7 +133,16 @@ def motion_tables(mo):
         ["The emoji's growth, at most", f"{b['emoji_max_px']} px"]])
     units = {"px": " px", "deg": "°", "ms": " ms", "scale": ""}
     icon = _table(["Token", "Value"], [[f"`{n}`", f"{num_text(v)}{units[u]}"] for n, (v, u) in mo["ICON_MOTION"].items()])
-    return [durs, special, eases, springs, burst, icon]
+    return [durs, special, eases, springs, burst, icon, moments_line(mo)]
+
+
+def moments_line(mo):
+    """The frame counts and bell peaks docs/04 §8.6 leaves to the part (a sentence, generated)."""
+    counts = ", ".join(f"{what} {motion.frames(mo, names)}" for what, names in motion.MOMENTS)
+    swing = mo["ICON_MOTION"]["icon-swing"][0]
+    peaks = ", ".join(f"{'+' if p > 0 else '−'}{abs(p * swing):.1f}°" for p in motion.BELL_PEAKS)
+    return (f"At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: {counts}. "
+            f"The bell's peaks are about {peaks}.")
 
 
 def icon_tables(ident):
@@ -136,8 +155,8 @@ def icon_tables(ident):
             continue
         sizes = shape["DENSITY"][name] if value is geometry.D else (value,)
         rows.append([f"`{name}`", " / ".join(f"{s:g}" for s in sizes),
-                     " / ".join(f"{icons.line_px(w, s):.2f}" for s in sizes)])
-    head = _table(["Weight", "Status", "Marks in controls", "Active (on)", "Line units"],
+                     " / ".join(icons.line_text(w, s) for s in sizes)])
+    head = _table(["Weight", "Status", "Marks", "Active (on)", "Line units"],
                   [[f"**{w}**", ic["status"], ic["mark_weight"], icons.ACTIVE_WEIGHT,
                     f"{icons.LINE_UNITS[w]} / {icons.LIBRARY['grid']}"]])
     return [head, _table(["Size token", "px", "Line (px)"], rows)]
@@ -195,6 +214,9 @@ def check_part(c, ident):
         line = slot_line(ident)
         for head in HEADINGS:
             c.eq(f"{m['DOC']} §{head} slot line", line in secs.get(head, ""), True)
+        c.eq(f"{m['DOC']} §8 proposed icon weights", proposed_line(ident) in secs.get("8. Icons", ""), True)
+        tabs = [ln for ln in text.split("\n") if ln.startswith("|")]
+        c.eq(f"{m['DOC']}: a slot holds no value tables", tabs, [])
 
 
 def run():

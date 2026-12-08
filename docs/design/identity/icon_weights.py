@@ -12,6 +12,7 @@ Python 3.9 standard library only.
 import base64
 import html
 import os
+import re
 import sys
 
 sys.dont_write_bytecode = True
@@ -44,11 +45,17 @@ def proposed():
     return {i: identity.meta(i)["ICON"]["weight"] for i in identity.ORDER}
 
 
+def context_weights():
+    """The weights the "In context" rows draw: every identity's weight and mark weight."""
+    import identity
+    return sorted({identity.meta(i)["ICON"][k] for i in identity.ORDER for k in ("weight", "mark_weight")})
+
+
 def page_icons():
     """(weight, our name) symbols the page draws."""
     out = {(w, n) for w in icons.OUTLINE_WEIGHTS for n in COMPARISON + ["smile"]}
     out |= {(w, n) for w in ("regular", "light", "duotone") for n in [r[0] for r in icons.MAPPING]}
-    out |= {(w, n) for w in icons.OUTLINE_WEIGHTS for n in CONTEXT}
+    out |= {(w, n) for w in context_weights() for n in CONTEXT}
     out |= {(icons.ACTIVE_WEIGHT, n) for n in icons.ACTIVE}
     return out
 
@@ -69,7 +76,7 @@ def symbols():
         glyph = icon_files.load_phosphor(w, icons.PHOSPHOR[n])
         tone = ' class="tone"'
         paths = "".join(f'<path{tone if o else ""} d="{esc(d)}"/>' for d, o in glyph["layers"])
-        out.append(f'<symbol id="p-{w}-{n}" viewBox="0 0 256 256">{paths}</symbol>')
+        out.append(f'<symbol id="p-{w}-{n}" viewBox="0 0 256 256" fill="currentColor">{paths}</symbol>')
     for n in COMPARISON:
         t = icon_files.load_tabler(n)
         if t:
@@ -83,8 +90,18 @@ def symbols():
         if b:
             body = "".join(f"<{tag} " + " ".join(f'{k}="{esc(v)}"' for k, v in sorted(a.items())) + "/>"
                            for tag, a in b["elements"])
-            out.append(f'<symbol id="b-{n}" viewBox="0 0 16 16">{body}</symbol>')
+            out.append(f'<symbol id="b-{n}" viewBox="0 0 16 16" fill="currentColor">{body}</symbol>')
     return '<svg width="0" height="0" style="position:absolute" aria-hidden="true">' + "".join(out) + "</svg>"
+
+
+def symbol_problems(text):
+    """Every filled symbol (Phosphor, Bootstrap) paints in the text colour; Tabler strokes in it."""
+    out = []
+    for sid, attrs in re.findall(r'<symbol id="([^"]+)"([^>]*)>', text):
+        want = 'stroke="currentColor"' if sid.startswith("t-") else 'fill="currentColor"'
+        if want not in attrs:
+            out.append(f"icon-weights.html: symbol {sid} lacks {want} (it would draw in black)")
+    return out
 
 
 def use(ref, size):
@@ -153,6 +170,9 @@ def check():
     checked, probs = icon_files.verify(required())
     problems += probs
     problems += draw_icons.check()
+    if probs:  # a missing or wrong file: the page can't be built until fetch_icons.py has run
+        return {"icon files": checked}, problems
+    problems += symbol_problems(symbols())
     flags = duotone_flags()
     own = {n for n, f in flags.items() if f == "own"}
     if own != icons.DUOTONE_OWN:

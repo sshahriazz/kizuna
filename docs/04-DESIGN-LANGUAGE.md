@@ -10,25 +10,25 @@
 
 Kizuna has three identities. Each is a whole look: a person picks one, and it changes colour, type, shape, depth, density values, motion values and the icon weight together, never one of them alone. This section is the only one that names them; everything after it holds for all three.
 
-| Identity | Part | Status | Icon weight (proposed) | D0 page |
-|---|---|---|---|---|
-| **Matsuri** (祭り, festival) | [`docs/04-identity-matsuri.md`](04-identity-matsuri.md) | slot (D12) | duotone | [`matsuri.html`](design/identity/matsuri.html) |
-| **Washi** (和紙, hand-made paper) | [`docs/04-identity-washi.md`](04-identity-washi.md) | filled (D11) | regular | [`washi.html`](design/identity/washi.html) |
-| **Sumi** (墨, ink) | [`docs/04-identity-sumi.md`](04-identity-sumi.md) | slot (D13) | light | [`sumi.html`](design/identity/sumi.html) |
+| Identity | Part | Status | Icon weight (proposed) | Mark weight (proposed) | D0 page |
+|---|---|---|---|---|---|
+| **Matsuri** (祭り, festival) | [`docs/04-identity-matsuri.md`](04-identity-matsuri.md) | slot (D12) | duotone | regular | [`matsuri.html`](design/identity/matsuri.html) |
+| **Washi** (和紙, hand-made paper) | [`docs/04-identity-washi.md`](04-identity-washi.md) | filled (D11) | regular | regular | [`washi.html`](design/identity/washi.html) |
+| **Sumi** (墨, ink) | [`docs/04-identity-sumi.md`](04-identity-sumi.md) | slot (D13) | light | light | [`sumi.html`](design/identity/sumi.html) |
 
 Matsuri is the default identity. Until its part is filled, the app and the generators use the **effective default**, the first filled identity in this order (Washi). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
 
-**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight. Its personality and voice notes sit there too.
+**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2). Both weights stay proposed until the owner has seen the icon weights page. Its personality and voice notes sit there too.
 
 **What an identity never changes** (this document): token names, uses and which tokens exist; step roles, contrast minimums and the pairs checked; type roles and their jobs; the space scale, fixed sizes, layout and breakpoints; elevation levels and what each means; which tokens change with density; the icon library, its mapping and the active set; the one emoji set (Noto); components (§9), states (§10), accessibility (§11) and the voice rules (§12). Shared in every identity, by the owner's decision: compact density, person-coloured names and the reaction burst; no window vibrancy; hover, press and switches are instant; no saturation setting.
 
-**A part has eight headings**, in this order: 1. Personality and principles · 2. Colour · 3. Type · 4. Shape · 5. Depth · 6. Density values · 7. Motion values · 8. Icons. A filled part holds the value tables `tokens.py --markdown <id>` prints, pasted as they are; a slot has the eight headings, each with its slot line. The generator inputs are `docs/design/identities/<id>*.py` (its README gives the status rules).
+**A part has eight headings**, in this order: 1. Personality and principles · 2. Colour · 3. Type · 4. Shape · 5. Depth · 6. Density values · 7. Motion values · 8. Icons. A filled part holds the value tables `tokens.py --markdown <id>` prints, pasted as they are; a slot has the eight headings, each with its slot line, its proposed icon weights and no tables (both checked). The generator inputs are `docs/design/identities/<id>*.py` (its README gives the status rules).
 
 **Promotion rule.** A wish one part states (a value or a behaviour this document doesn't allow) stays in that part until the owner approves it for everyone; it then moves here as a rule and leaves the parts, and every filled part is checked against it in the same change.
 
 **Extension rule.** A new shared token (a colour, size or line a part needs and this document lacks) needs the lead's approval, or the owner's if it changes what people see. It is added here with its use (and its contrast pairs, for a colour), with a value in every filled identity in the same change. For Washi it starts as a no-op alias of the value it replaces, so Washi's diff shows no change.
 
-**Preferences** (Settings → Appearance; synced to the account): **identity** (the filled ones), **mode** (System, Light, Dark), **contrast** (System, Standard, High) and **density** (Comfortable, Compact), plus the font size (§11.1). System follows the OS: its appearance for the mode, its increase-contrast setting for contrast. Mode and contrast together give the theme: light, dark, high-contrast light or high-contrast dark (`design-tokens.json`, `preferences.theme_of`). Any change is one redraw (§7.3 row 17).
+**Preferences** (Settings → Appearance; synced to the account): **identity** (the filled ones; while unset it follows the default identity, or the effective default while that is a slot, and it is stored only once the person picks one), **mode** (System, Light, Dark), **contrast** (System, Standard, High) and **density** (Comfortable, Compact), plus the font size (§11.1). System follows the OS: its appearance for the mode, its increase-contrast setting for contrast. Mode and contrast together give the theme: light, dark, high-contrast light or high-contrast dark (`design-tokens.json`, `preferences.theme_of`). Any change is one redraw (§7.3 row 17).
 
 ## 1. Principles
 
@@ -175,7 +175,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`,
 
 - **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 272 pairs per theme in each identity (1,088 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
-- **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface; on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill, so those pairs are the message's own.
+- **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under white text (light, and danger in dark), lighter under dark text (the accent in dark). Contrast never drops on hover.
 - **Mentions of you:** the row is `mention-bg` with an `accent-solid` bar on its left edge (colour plus shape); the @name itself is a pill, `mention-pill-text` on `mention-pill-bg`, for anyone mentioned.
 - **Jumping to a message** (a link, search result, pin or reply) tints it `bg-highlight`, a marker tint kept apart from the accent, which then fades away (timing in §7).
@@ -221,7 +221,8 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 | `code` | Code blocks; inline code takes this role's size inside the line height of the role around it |
 | `body-compact` | Message text in compact density |
 
-- **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it.
+- **Variants.** A few roles have a named weight or line height that components ask for by name, never by number; every part's §3 gives each one: `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `caption` day-divider line height, `micro` gutter-time weight.
+- **Code** uses the code face, always, and only code does; inline code takes the `code` role's size inside the line height of the role around it.
 - **Density.** §6 owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). Each part states the tracking it wishes per role; if GPUI gains letter-spacing, those apply.
 - **Italic** is a style of a role, not a role: each part says which bundled italic each weight resolves to. The title and code faces are never italic or bold: a bold or italic mark over inline code keeps the code face's regular.
@@ -292,7 +293,7 @@ A 4-px grid with an 8-px rhythm, shapes whose radius grows with the size of the 
 
 - **Base unit 4 px; rhythm 8 px.** Gaps between groups and regions are multiples of 8 where they can be.
 - **Half steps** (2, 6, 10, 14) exist for insets inside controls and rows, where round shapes need them. They are never used for gaps between regions.
-- **Heights of controls and rows are even**, so text and icons centre on whole pixels.
+- **Heights of controls and rows are even**, so text and icons centre on whole pixels. `tokens.py --check` holds every part's §6 values to this, to the 24-px target in both densities and to compact being no larger than comfortable.
 - **Spacing does not scale with text size** (§11.1): rows have minimum heights and grow with their text.
 
 | Token | px | Use |
@@ -413,7 +414,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 | `line-caret` | `text-primary` | The text caret |
 
 - Lines are drawn **inside** an element's bounds in GPUI, so adding or thickening one never moves anything; a state change never changes a line's width (hover changes its colour only).
-- A hairline is one logical pixel, two device pixels on Retina.
+- Widths are logical pixels: on Retina one logical pixel is two device pixels.
 - Dashed lines (GPUI `border_dashed`) are only for "add" places: the add-workspace tile, a drop zone.
 - A labelled divider ("Today", "New messages") centres its label between two `line-edge` rules; the label sits on a `radius-full` chip (`bg-raised`, `border-subtle`).
 - Text decorations take the line of their use: a link's or the composition's underline is `line-edge` in the text's colour, as is a strikethrough.
@@ -695,7 +696,7 @@ What moves, how far, and how. Nothing else moves: messages, rows, typing dots, c
 | Switch knob | Across its track | The track's travel | Offset, `spring-snug` |
 | Tab or category underline | To the new tab | The distance between tabs; its width changes to fit | Offset and width, `spring-snug` |
 | Reorder gap | Rows after the gap shift to make room | One row's height | Size of a placeholder, `spring-snug` |
-| Check mark | Grows in | 60 % → 100 % | SVG scale |
+| Check mark | Grows in | From `icon-grow-from` to full size | SVG scale |
 | Drag preview | Follows the pointer | Wherever it goes | No animation (GPUI's drag preview) |
 | Icons | See §8 (task D5) | | SVG transforms only |
 
@@ -780,7 +781,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 40 | Press | Fill and shadow | The fill deepens and the shadow flattens at once; back at once on release. No movement | `duration-instant` | none | None (a mouse-down already redraws the window) | Same |
 | 41 | Focus ring | Ring | Appears and moves at once; never animates | `duration-instant` | none | None (a focus change already redraws the window) | Same |
 | 42 | Switch toggled | Knob, track | The knob slides across; the track's colour changes. Only when the value changes, never on first appearance | Knob `spring-snug`; colour `duration-small`, `ease-move` | `with_spring` (offset), `with_animation` (colour) | Region (a settings page; not a hot path) | Instant |
-| 43 | Checkbox or radio toggled | Check mark or dot (SVG) | Grows from 60 % and fades in; unchecking fades it out. Only on a value change | `duration-micro`, `ease-enter` | `with_animation` driving the SVG's `with_transformation` | Leaf | Instant |
+| 43 | Checkbox or radio toggled | Check mark or dot (SVG) | Grows from `icon-grow-from` and fades in; unchecking fades it out. Only on a value change | `duration-micro`, `ease-enter` | `with_animation` driving the SVG's `with_transformation` | Leaf | Instant |
 | 44 | Tab, segmented control or emoji-picker category changes | Underline | Moves to the new tab and fits its width | `spring-snug` | `with_spring` (offset, width) | Region (the tab bar) | Instant |
 | 45 | Sidebar category collapses or expands | Rows, chevron | Rows appear or go at once (fixed-height list). The chevron's turn is in §8 (D5) | `duration-instant` | none | None | Same |
 | 46 | Determinate progress (an upload) | Fill | Follows each new value smoothly and retargets on the next | `spring-snug` | `with_spring` (width) | Leaf | Jumps |
@@ -874,7 +875,7 @@ Every identity draws its icons from one library, **Phosphor**, in the weight its
 
 ### 8.2 Sizes and weight
 
-GPUI draws an SVG as an alpha mask, rasterised once per path and size at twice the icon's size (`SMOOTH_SVG_SCALE_FACTOR`, so exactly the device resolution on a Retina display), and caches the result in the sprite atlas. A weight's line is a fixed number of units on the 256 grid, so it scales with the icon: **on-screen line = units × size ÷ 256**.
+GPUI draws an SVG as an alpha mask, rasterised once per path and size at twice its device size (`SMOOTH_SVG_SCALE_FACTOR` times the scale factor, on every display) and sampled down, and caches the result in the sprite atlas. A weight's line is a fixed number of units on the 256 grid, so it scales with the icon: **on-screen line = units × size ÷ 256**.
 
 | Weight | Line units (256 grid) | At 16 px |
 |---|---|---|
@@ -896,8 +897,8 @@ GPUI draws an SVG as an alpha mask, rasterised once per path and size at twice t
 | `size-icon-empty` | 32 | Empty and error states |
 
 - **One weight at every size.** The line grows with the size, so large icons are bolder; each part's §8 lists its line at every size.
-- **Duotone** draws a second layer (Phosphor's tone path, at 20 % opacity of the icon's colour) under the outline. The mask carries it as alpha, so the tone takes the icon's colour token like the line does.
-- **Marks** (`check`, `x`, `plus`, `minus`, `dots`) inside a control use the identity's **mark weight**: regular when the weight is duotone (their tone layer is a full box), otherwise the weight itself.
+- **Duotone** draws a second layer (Phosphor's tone path, at 20 % opacity of the icon's colour) under the outline. The mask carries it as alpha, so the tone takes the icon's colour token like the line does. The 20 % is exact on macOS (Metal); on Linux and Windows (wgpu) the mask's contrast step lifts it to about 33 % with dark icon colours (to verify in K10).
+- **Marks** (`check`, `x`, `plus`, `minus`, `dots`) use the identity's **mark weight** wherever they appear (in a control, the sent check, the copied check, the rail's add tile): regular when the weight is duotone, because their duotone tone is a box or bar behind the glyph; otherwise the weight itself.
 - The active set (`pin`, `bookmark` when on) is always fill, whatever the weight.
 - Density changes only `size-icon-control`; the weight stays the same.
 
@@ -934,7 +935,7 @@ The accent never colours an icon for decoration, and a status colour never colou
 
 One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::PascalCase` in Rust, so `add-reaction` is `Icon::AddReaction`). **Phosphor** is the 2.1.1 glyph and **Fit** how close it is (exact, close or ours, with a note). **Replaces** records what each replaced: D10's glyph, then v1's ("new" means v1 had none; §8.1's history note names both libraries); all 55 of v1's are covered. The list is `docs/design/icons.py` (`MAPPING`), checked against this table.
 
-**87 icons in all:** 86 bundled glyphs plus `star`, which stays listed but unbundled. Each ships in the identity's weight, and `pin` and `bookmark` in fill as well (the active set). `add-reaction` is ours. A row marked ◆ has a micro-animation (§8.6).
+**87 icons in all:** 86 bundled glyphs plus `star`, which stays listed but unbundled. Each ships in every filled identity's weight and mark weight, and `pin` and `bookmark` in fill as well (the active set, §8.5). `add-reaction` is ours. A row marked ◆ has a micro-animation (§8.6).
 
 
 
@@ -943,10 +944,10 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | Our name | Phosphor | Fit | Replaces (D10 / v1) | Where used |
 |---|---|---|---|---|
 | `hash` | `hash` | exact | `hash` / `hash` | Channels in the sidebar, header, quick switcher, search results, inbox, create-channel modal, confirmations; admin channel pickers (moderation, retention) |
-| `lock` | `lock-simple` | close: no keyhole | `lock` / `lock` | Private channels; the permission-denied state; legal holds; security; channel access; a private forum: `lock` at `size-icon-xs` in `text-muted` after the `forum` glyph (§9.5) |
+| `lock` | `lock-simple` | close: no keyhole | `lock` / `lock` | Private channels; the permission-denied state; legal holds; security; channel access; a private forum: `lock` at `size-icon-xs` in `text-muted` after the channel's name (§9.5) |
 | `dm` | `chat-circle` | exact | `message-circle` / `message-square` | The DM tile on the rail, the DM list, the new-DM picker; forum posts; "posted" in agent activity; integration posts |
 | `threads` | `chats-circle` | exact | `messages` / `messages-square` | The Threads shortcut, a thread summary ("12 replies"), the thread panel, the threads inbox, the quick switcher; "created a thread" in agent activity |
-| `forum` | `chat-centered-text` | close: a square bubble with two lines and a centred tail | `message-2` / new | Forum channels: their sidebar row, the channel header, the quick switcher, search results, the create-channel modal's Forum kind. Not `messages`, which is already `threads` and sits beside forum rows in the sidebar; `message-2` (one square bubble with two lines of text: a post) stays apart from `threads` (two bubbles) and `dm` (a round bubble) |
+| `forum` | `chat-centered-text` | close: a square bubble with two lines and a centred tail | `message-2` / new | Forum channels: their sidebar row, the channel header, the quick switcher, search results, the create-channel modal's Forum kind. `chat-centered-text` (a square bubble with lines of text: a post) stays apart from `chats-circle` (`threads`, two round bubbles), which sits beside forum rows in the sidebar, and `chat-circle` (`dm`, one round bubble) |
 | `inbox` ◆ | `tray` | exact | `inbox` / `inbox` | The Inbox shortcut in the sidebar; inbox, audit log and agent empty states |
 | `bookmark` ◆ | `bookmark-simple` | exact | `bookmark`, `bookmark` (filled) / `bookmark` | The Saved shortcut; saving a message (fill when saved) |
 | `compass` | `compass` | exact | `compass` / new | Discover communities: the rail tile and first run |
@@ -975,7 +976,7 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | `reply` | `arrow-bend-up-left` | exact; in duotone a closed, tinted arrowhead | `arrow-back-up` / `reply` | Reply in the hover toolbar, the reply quote, the composer's reply mode, the inbox's Replies filter |
 | `pencil` | `pencil-simple` | exact | `pencil` / `pencil` | Edit a message, the composer's edit mode, edit profile and status; rename events in system messages |
 | `trash` | `trash` | exact | `trash` / `trash-2` | Delete a message, the deleted tombstone, remove an integration, delete my account, delete a channel or role |
-| `dots` | `dots-three` | exact | `dots` / `ellipsis` | "More" in the hover toolbar and every overflow menu (§5.1: overflow actions) |
+| `dots` | `dots-three` | exact | `dots` / `ellipsis` | "More" in the hover toolbar and every overflow menu (§5.1: overflow actions). A mark: in duotone its tone is a bar behind the dots, so it draws in the mark weight (§8.2) |
 | `pin` ◆ | `push-pin` | exact | `pin`, `pin` (filled) / `pin` | The header's pins button, pin or unpin a message, the pinned marker on a message (fill), the pins panel, pinned forum posts; pin events in system messages |
 | `copy` ◆ | `copy` | exact | `copy` / `copy` | Copy an invite link or code, the sign-in code, a message's text, a code block |
 | `link` | `link` | exact | `link` / new | Copy a link to a message; the invite link; a link card's source |
@@ -1059,13 +1060,13 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 
 ### 8.5 How icons ship
 
-- **Files.** `client/ui-kit/assets/icons/<weight>/<our-name>.svg`, upstream bytes from `@phosphor-icons/core` 2.1.1 (and ours, drawn on its grid), never edited. `regular/` always ships (the marks of a duotone identity, and the fallback); the active identity's weight ships beside it; `fill/` holds only the active set. The folder keeps a `README.md` (our name → Phosphor name, the version, how to add one), `manifest.json` (each file's SHA-256) and Phosphor's `LICENSE`.
+- **Files.** `client/ui-kit/assets/icons/<weight>/<our-name>.svg`, upstream bytes from `@phosphor-icons/core` 2.1.1 (and ours, drawn on its grid), never edited. `regular/` always ships (the marks of a duotone identity, and the fallback), and so does every filled identity's weight and mark weight, because the identity switch is one redraw and every built-in identity is in the binary (today `regular/`; with D12 and D13, `duotone/` and `light/` too); `fill/` holds only the active set. `design-tokens.json` lists them (`shared.icons.ships`). The folder keeps a `README.md` (our name → Phosphor name, the version, how to add one), `manifest.json` (each file's SHA-256) and Phosphor's `LICENSE`.
 - **Embedded** in the binary with `include_bytes!`, served through the app's `AssetSource`. Views draw `svg().path(path)` with a `&'static str` path from the `icons!` macro, such as `icons/regular/bell.svg`. They never use `svg().data(bytes)`: in gpui-pre 0.3.16 `Svg::data` hashes and copies the bytes and formats a path on every render (`elements/svg.rs:56-66`).
 - **The `Icon` enum** (K1 or K2, per the port audit) has one variant per name, `ALL`, `name()` and `path(weight)`; the theme carries the identity's weight and mark weight, so `icon(Icon, token)` takes a size token and never a weight.
 - **Tests** (plain Rust, no window):
   1. Every file has `viewBox="0 0 256 256"`, `fill="currentColor"`, no stroke attribute anywhere, and plain paths only (a duotone file: two, the first at opacity 0.2).
-  2. Every file matches its SHA-256 in `manifest.json`.
-  3. Every `Icon` has a file in every shipped weight, and the README's list matches `Icon::ALL`.
+  2. Every upstream file matches its SHA-256 in `manifest.json`; our own drawings (`add-reaction`) match `draw_icons.py`'s output, recorded in the same manifest with their own hash.
+  3. Every `Icon` has a file in every weight a filled identity uses (its weight and its mark weight), and the README's list matches `Icon::ALL`.
 - **Licence.** Phosphor's MIT text ships in the app's notices (About → Open-source licences) as a bundled asset in `xtask/src/licences.rs`'s `BUNDLED` list: name "Phosphor Icons (icons)", version 2.1.1, MIT, `https://github.com/phosphor-icons/core`, `client/ui-kit/assets/icons/LICENSE`. `cargo xtask licences` regenerates `apps/kizuna-desktop/licenses.json`, and `just licences` checks it.
 - **Adding an icon:** check that Phosphor 2.1.1 has it, add a row to `icons.py` and §8.4, fetch it in every weight (`docs/design/identity/fetch_icons.py` records the hashes), add a line to `icons!` (kept sorted), and run the tests.
 
@@ -1075,11 +1076,11 @@ Nine icons move, each at one moment that explains something: your message left, 
 
 **How they run in GPUI 0.3.16** (§7.5):
 - **One-shots** can't use an SVG timed transformation, which only repeats and is phase-locked to the app clock. They run in a small leaf view, the kit's **`IconMoment`** (K10): `with_animation` (or `with_animations` for two phases) sets the SVG's `with_transformation` each frame. Each play uses a new element ID (a play counter), so it starts from zero and plays once.
-- **The cost of a one-shot is Leaf**: the moment's view and its thin parents re-render each frame (≤ 1 ms, §7.4), about 5–36 frames at 60 Hz. A moment inside a message row that is already animating rides on that row's re-render (Row).
+- **The cost of a one-shot is Leaf**: the moment's view and its thin parents re-render each frame (≤ 1 ms, §7.4), for its duration at 60 Hz (each part's §7 gives the frame counts). A moment inside a message row that is already animating rides on that row's re-render (Row).
 - **Loops** (only while waiting) are SVG timed transformations: GPU, with no re-render.
 - **Pivot.** GPUI rotates and scales about the icon's centre. A pivot elsewhere (the bell's top) is the rotation plus the translation (p − c) − R(θ)(p − c), where c is the centre and p the pivot; `IconMoment` computes it each frame.
-- **Scale never goes above 1.** The raster is made at twice the icon's size, which is the device resolution on Retina, so a scale-up would blur. Moments grow from below 1 to 1.
-- **Clipping.** Movement stays within the icon's button or row (at most 4 px), so no parent clips it.
+- **Scale never goes above 1.** Moments grow into place: from below 1 to 1, never past it (`tokens.py --check` holds every part's `icon-grow-from` and `icon-press-from` below 1).
+- **Clipping.** Movement stays within the icon's button or row, so no parent clips it: a shared limit of 4 px holds every part's `icon-nudge` and `icon-dip` (checked).
 
 **Icon motion values** (tokens; tests zero the durations as §7.4 says). `icon-turn` is shared, because a chevron's collapsed angle carries meaning; each part's §7 gives the others:
 
@@ -1101,12 +1102,12 @@ Nine icons move, each at one moment that explains something: your message left, 
 
 | Icon | Trigger | What moves | Duration and easing | GPUI method | Cost | Reduce motion |
 |---|---|---|---|---|---|---|
-| `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along the plane's heading (split equally between x and −y), alpha 1 → 0.85, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf, ~20 frames | Still: the message appearing (§7.3 row 25) is the feedback |
-| `inbox` | A new mention of you, or a reply to you, reaches the Inbox while the window is focused and the shortcut is visible. Not for muted channels unless you were mentioned, not while do not disturb holds alerts, and at most once per `icon-quiet` | Translate down `icon-dip`, then back: something landed in the tray | Down `duration-micro`, `ease-enter`; back `duration-small`, `ease-move` | `with_animations` → `with_transformation`, `IconMoment` | Leaf, ~13 frames | Still: the count changing (§7.3 row 49) is the signal |
-| `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 128, 24 on the 256 grid: where the bell hangs): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks about +11°, −7°, +3.5°, −1°) | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf, ~36 frames | Still: the glyph swaps at once |
+| `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along the plane's heading (split equally between x and −y), alpha 1 → 0.85, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf | Still: the message appearing (§7.3 row 25) is the feedback |
+| `inbox` | A new mention of you, or a reply to you, reaches the Inbox while the window is focused and the shortcut is visible. Not for muted channels unless you were mentioned, not while do not disturb holds alerts, and at most once per `icon-quiet` | Translate down `icon-dip`, then back: something landed in the tray | Down `duration-micro`, `ease-enter`; back `duration-small`, `ease-move` | `with_animations` → `with_transformation`, `IconMoment` | Leaf | Still: the count changing (§7.3 row 49) is the signal |
+| `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 128, 24 on the 256 grid: where the bell hangs): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks at about 0.82, −0.50, 0.26 and −0.10 of `icon-swing`) | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf | Still: the glyph swaps at once |
 | `check` (confirm) | The server acknowledges your message (the sent check appears, §7.3 row 27); a checkbox or radio is ticked (§7.3 row 43); "Saved" after a setting is stored | Scale `icon-grow-from` → 1 and alpha 0 → 1. Going away (unticking) fades out with no scale | `duration-micro`, `ease-enter` | `with_animation` → `with_transformation`; in a message row it rides on row 27's animation, with no view of its own | Leaf (controls), Row (the sent check) | Appears at once |
-| `copy` → `check` | A copy succeeds (the clipboard write returned) | `copy` swaps to `check` in `success-text`, which grows in as the confirm check does. After `delay-copied` it swaps back to `copy` at once. "Copied" goes to the live region and the tooltip | Grow `duration-micro`, `ease-enter`; the hold is a timer | `with_animation` → `with_transformation`, `IconMoment`; timer for the swap back | Leaf, ~5 frames | Swaps at once, holds, swaps back |
-| `chevron` | You collapse or expand a disclosure (a sidebar category, the launch details, an expandable row) | Rotate 0 ↔ `icon-turn` about its centre. At rest the angle is a static `with_transformation`, which costs nothing. A second toggle mid-turn jumps to the end and turns back from there (§7.1) | `duration-small`, `ease-move` | `with_animation` → `with_transformation`, `IconMoment`; static `with_transformation` at rest | Leaf, ~9 frames | At the new angle at once (GPUI draws the end pose) |
+| `copy` → `check` | A copy succeeds (the clipboard write returned) | `copy` swaps to `check` in `success-text`, which grows in as the confirm check does. After `delay-copied` it swaps back to `copy` at once. "Copied" goes to the live region and the tooltip | Grow `duration-micro`, `ease-enter`; the hold is a timer | `with_animation` → `with_transformation`, `IconMoment`; timer for the swap back | Leaf | Swaps at once, holds, swaps back |
+| `chevron` | You collapse or expand a disclosure (a sidebar category, the launch details, an expandable row) | Rotate 0 ↔ `icon-turn` about its centre. At rest the angle is a static `with_transformation`, which costs nothing. A second toggle mid-turn jumps to the end and turns back from there (§7.1) | `duration-small`, `ease-move` | `with_animation` → `with_transformation`, `IconMoment`; static `with_transformation` at rest | Leaf | At the new angle at once (GPUI draws the end pose) |
 | `pin` / `bookmark` | You pin or save a message; the marker appears on the row and the toggle turns on. Unpinning or unsaving swaps back at once | The fill glyph replaces the outline and scales `icon-press-from` → 1, pressed in like a pin; the pin also turns from `icon-press-turn` to 0 | `duration-small`, `ease-enter` | `with_animation` → `with_transformation`; the row re-renders for the marker anyway | Row (the marker), Leaf (a toggle button) | Filled at once |
 | `search` | A search or member search has been waiting on the server for longer than `delay-pending`. It stops when results arrive. It takes the spinner's place in the search field and is the only spinner there | Rotate ±`icon-sway` about its centre, back and forth, while waiting (a loop only while in progress, §7.1) | `duration-loop` per sway there and back, `alternate()`, `Easing::EaseInOut` (`ease-settle`) | SVG timed (`TimedTransformation` from −`icon-sway` to +`icon-sway`, `alternate()`, `with_max_fps(30)`) | GPU | Still magnifier; "Searching…" in the field's live region |
 | `loader` | Waiting is real: a button's action, the status bar's sync, or a list loading, each only after `delay-pending`. `refresh` never turns: when a retry is pending it swaps to `loader` in the same box, because a timed rotation starts at the app clock's phase, and a visible glyph would jump to a random angle | Turns clockwise (§7.3 row 63) | `duration-spin`, `ease-linear` (`Easing::Linear`) | SVG timed (`TimedTransformation::rotation`, `with_max_fps(60)`) | GPU | Still, with its text label |
@@ -1314,7 +1315,7 @@ The chip's anatomy, colours and states are in §9.6 (reactions bar and reaction 
 **Adding a reaction:**
 1. **Open the picker** from the hover toolbar's `add-reaction`, the add chip (last in the bar once a message has reactions), the message's More menu, or + on the keyboard's message.
 2. **Pick.** The picker closes at once (row 57). The chip changes at once, before the server answers: a new chip fades in, or an existing one turns "yours" (row 51); the count cross-fades (row 53). The app sends the emoji fully qualified (the picker data's form, with U+FE0F where Unicode gives one), so ❤ and ❤️ never become two chips that look alike.
-3. **Pop and burst,** only for your own new reaction (rows 52–54): the emoji grows from 60 % with `spring-lift` and the eight-dot burst plays once. If Noto animates the emoji, it plays once too, inside the growing box. Never for others' reactions, never on replay, never under reduce motion.
+3. **Pop and burst,** only for your own new reaction (rows 52–54): the emoji grows from the burst's start scale with `spring-lift` and the burst plays once (the part's §7 gives both). If Noto animates the emoji, it plays once too, inside the growing box. Never for others' reactions, never on replay, never under reduce motion.
 4. **If the server refuses,** the chip goes back as it was and a toast says "Couldn't add the reaction. Try again." (or, for `TOO_MANY_REACTIONS`, "Couldn't add the reaction: this message already has 20."). A refused removal is the same the other way: your reaction comes back as it was, with "Couldn't remove the reaction. Try again.".
 5. **Picking an emoji you already reacted with** changes nothing and plays nothing (the server takes it twice as once). Pressing your own chip removes your reaction (row 56).
 6. **Offline:** adding and removing work as when online, and the command waits in the outbox (catalog `Outbox`) like a queued message, replayed when the connection is back. If it is too old to replay or is refused then, step 4's rollback and toast follow.
@@ -1345,7 +1346,7 @@ Each moment against §7.4's classes. Numbers are R1's, on an Apple M1, headless,
 | A clock tick in the message list: each playing emoji steps one sprite-sheet cell. Each `AnimatedEmoji` is its own leaf view, but a notify re-renders the view and every view above it (R1), so the row holding it and the list's frame re-render, with the other rows reused from their cache (K7) | **Row**, counted as one Row animation per tick however many emoji it steps | 0.62–0.68 ms with ten cached rows notified (measured); of that, the emoji's own share is 0.0–0.2 ms for 50 changing every tick (computed: each mode minus the static baseline) | `emoji-max-playing` (8) emoji, in one Row place |
 | A clock tick in the picker (the preview) | Leaf (the popover is its own overlay view) | One emoji | One |
 | The pop (row 52) | Row, as in §7.3 | A spring on one box | Counts against the Row limit (4) |
-| The burst (row 54) | Leaf | About 24 frames | Counts against the Leaf limit (8); emoji never take its place |
+| The burst (row 54) | Leaf | `duration-burst` at 60 Hz | Counts against the Leaf limit (8); emoji never take its place |
 | Hover starts or stops a loop | None (the hover redraw, row 39) | n/a | n/a |
 | First upload of a sprite sheet to GPUI's atlas (main thread) | Counted in the frame's 8 ms | 0.1 ms a sheet at 32 px, about 0.9 ms at 96 px (computed: opening the window with sheets minus the static baseline) | At most 2 new sheets a frame (estimated from 0.9 ms a 96 px sheet); others show the still until theirs lands |
 | Stills: the grid's and menus' `Noto-COLRv1.ttf` glyphs, and rest frames | Rasterised on a background thread; the upload is counted in the frame's 8 ms | Not measured. A still is one cell, far smaller than a 32 px sheet of about 70 cells (0.1 ms, computed); K20 measures the time per still | Visible rows first, then the rest as the grid scrolls; a cap of new stills per frame that K20 sets from its measurement. A cell stays empty until its still lands, with no fade |
@@ -1394,7 +1395,7 @@ Every component of the v2 kit, by family. Each entry gives its parts and the tok
 | Part | Tokens |
 |---|---|
 | Box | Height `size-control` (Default) or `size-control-sm` (Small). Side padding `space-button-x` (Default) or `space-3` (Small). `radius-sm`. A `line-edge` edge in every style, so a style change never changes the size |
-| Label | `body` at weight 600 (§3.2). Never truncates or wraps: the button sizes to its label |
+| Label | `body` at its button weight (§3.2). Never truncates or wraps: the button sizes to its label |
 | Icon (optional, before or after the label) | `size-icon-md`, `space-2` from the label, in the label's colour |
 | Spinner (loading) | `loader` at `size-icon-md`, centred where the label was |
 
@@ -1431,7 +1432,7 @@ Elevation: none (send: `shadow-button`). Density: the box and `size-icon-control
 | Part | Tokens |
 |---|---|
 | Text | The surrounding type role. **Accent link:** `accent-text`. **Plain link** (an author's name, a reply quote, a thread summary's time): the surrounding text colour |
-| Underline | 1 px. Links inside message text and paragraphs are always underlined, so they never rely on colour alone (WCAG 1.4.1). Links that stand alone (a "View full profile" line) underline on hover and while pressed |
+| Underline | `line-edge` in the link's colour (§4). Links inside message text and paragraphs are always underlined, so they never rely on colour alone (WCAG 1.4.1). Links that stand alone (a "View full profile" line) underline on hover and while pressed |
 | External mark | `external-link` at `size-icon-sm` after the text, when the link opens the browser |
 | Focus gutter | `space-1` of padding round the text, given back by a negative margin, so `ring-focus` never touches the glyphs (v1, as built) |
 
@@ -1485,7 +1486,7 @@ Hover and pressed as the checkbox. One Tab stop; arrow keys move and choose, wra
 | Part | Tokens |
 |---|---|
 | Track | `size-switch` (36 × 22), `radius-full`, a `line-control` edge |
-| Knob | 16 px, `radius-full`, 3 px inside the track (§4) |
+| Knob | 16 px, 3 px inside the track, `radius-full` (§4) |
 | Off | Track `bg-sunken` with a `border-control` edge; knob `border-control` |
 | On | Track and edge `accent-solid`; knob `text-on-accent` |
 | Label | In a setting row, on the left with the switch at the row's end; elsewhere `body` after the switch, `space-2` apart |
@@ -1497,7 +1498,7 @@ Hover: an off track takes the `bg-hover` layer; an on track turns `accent-solid-
 | Part | Tokens |
 |---|---|
 | Track | Height `size-control`, fill `bg-control`, `radius-md`, inset `space-0-5` |
-| Option | Equal widths, the track's height less the insets, `radius-sm`, padding `space-3`. Label `body` at 600 in `text-secondary`; optional icon `size-icon-md` before it, `space-2` apart |
+| Option | Equal widths, the track's height less the insets, `radius-sm`, padding `space-3`. Label `body` at its button weight in `text-secondary`; optional icon `size-icon-md` before it, `space-2` apart |
 | Chosen | A `bg-raised` plate under the option with `shadow-button`; label `text-primary` |
 
 Hover on an unchosen option: the `bg-hover` layer. It is a radio group to assistive technology. Used for mode (`sun`, `moon`, `device-desktop`), contrast, density and text size; the identity picker is a set of choice cards (9.8) (five steps, 90–130 %). Elevation: the plate at `shadow-button`. Density: `size-control` is **D**. Motion: row 44 (the plate moves to the chosen option, `spring-snug`). Icons: per option.
@@ -1507,8 +1508,8 @@ Hover on an unchosen option: the `bg-hover` layer. It is a radio group to assist
 | Part | Tokens |
 |---|---|
 | Bar | Height `size-tab`, a `line-edge` rule in `border-subtle` along its bottom across the whole width |
-| Tab | Padding `space-3`, tabs `space-1` apart. Label `body` at 600: `text-secondary`, `text-primary` when selected. Optional icon `size-icon-md` or count (`caption`, tabular) |
-| Selected bar | 2-px `accent-solid` along the selected tab's bottom edge, as wide as the tab less its padding |
+| Tab | Padding `space-3`, tabs `space-1` apart. Label `body` at its button weight: `text-secondary`, `text-primary` when selected. Optional icon `size-icon-md` or count (`caption`, tabular) |
+| Selected bar | A `line-selected` bar in `accent-solid` along the selected tab's bottom edge, as wide as the tab less its padding |
 
 Every tab has the same weight, so selecting one never shifts the others; colour and the bar carry the choice. Hover: label `text-primary` and the `bg-hover` layer (`radius-sm`). One Tab stop; ← → move and select (§11.2). Elevation: none. Density: none (`size-tab` is fixed). Motion: row 44. Icons: per tab.
 
@@ -1618,12 +1619,12 @@ The same rendering in the composer, an edited message and message bodies in the 
 | Strikethrough | A `line-edge` line through the text, in the text's colour |
 | Inline code | The code face at the `code` role's size (§3.2) on `code-bg`, `radius-xs`, padding `space-1` at the sides |
 | Link | `accent-text`, always underlined |
-| Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-xs`, padding `space-1` at the sides, the surrounding role at weight 600. It is one atomic piece while editing. Channel links (`#design`) use the same pill |
+| Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-xs`, padding `space-1` at the sides, the surrounding role at its mention weight (§3.2). It is one atomic piece while editing. Channel links (`#design`) use the same pill |
 | Spoiler | Hidden text on a `bg-pressed` fill, `radius-xs`, until clicked; the author always reads it |
 | Lists | Markers in `text-secondary` in a `space-6` gutter per level (• ◦ ▪; numbers count per level, tabular) |
 | Quote | A `line-quote` bar in `border-strong`, text inset `space-3-5`, in `text-secondary` |
 | Code block | As 9.6's code block |
-| Input method | Text being composed is underlined (1 px, `text-primary`) |
+| Input method | Text being composed is underlined (`line-edge`, `text-primary`) |
 | Emoji | In text, a glyph of the OS emoji font at the role's size, on its baseline, never taller than the line (§3.1). A message that is only emoji is jumbo (9.6, §8.8.2) |
 
 #### Pickers in the editor
@@ -1683,7 +1684,7 @@ One component for every row of a list, list box, tree or navigation (v1's `list_
 | Gaps | Nav rows `space-row-gap` apart; menu, line and tall rows touch |
 | Text colour | Nav rows rest in `text-secondary`; the others in `text-primary`. Icons take their text's colour (§8.3) |
 
-Row states (§10): hover `bg-hover` (nav text turns `text-primary`); pressed `bg-pressed`; selected `bg-selected` with `text-primary`; **current** (the keyboard's row while focus stays in a field, as in a list box or the quick switcher) `bg-hover`; nav rows only: unread `text-primary` at 700 and selected at 600 (§3.2), dimmed (muted channels, offline people) `text-muted`. Selected and current are separate states and never look alike (v1, as built). Elevation: none. Density: the heights, `space-row-x`, `space-row-icon`, `space-row-gap` and `size-avatar-row` are **D**. Motion: rows 39–41, 47–49, 64–67. Icons: per row.
+Row states (§10): hover `bg-hover` (nav text turns `text-primary`); pressed `bg-pressed`; selected `bg-selected` with `text-primary`; **current** (the keyboard's row while focus stays in a field, as in a list box or the quick switcher) `bg-hover`; nav rows only: unread `text-primary` at `label`'s unread weight and selected at its selected weight (§3.2), dimmed (muted channels, offline people) `text-muted`. Selected and current are separate states and never look alike (v1, as built). Elevation: none. Density: the heights, `space-row-x`, `space-row-icon`, `space-row-gap` and `size-avatar-row` are **D**. Motion: rows 39–41, 47–49, 64–67. Icons: per row.
 
 **Compact sidebar rows.** Compact density keeps `label` in a `size-row-nav` row; every part's §6 values centre the text, a `size-icon-md` icon, a `size-avatar-row` avatar and a `size-badge` badge on whole pixels, and a larger text size grows the row (rows have minimum heights, §4). No compact text role is needed.
 
@@ -1691,7 +1692,7 @@ Row states (§10): hover `bg-hover` (nav text turns `text-primary`); pressed `bg
 
 | Part | Tokens |
 |---|---|
-| Row | 24 tall (`caption`'s 16-px line with `space-1` above and below), padding `space-row-x`, `space-section` above it, `space-0-5` below |
+| Row | 24 tall: `caption`'s line, centred, with at least `space-1` above and below (every part's `caption` line height fits; checked), padding `space-row-x`, `space-section` above it, `space-0-5` below |
 | Chevron | `chevron` at `size-icon-xs`, turned to `icon-turn` while collapsed (§8.6); `space-1` before the label |
 | Label | `caption`, `text-muted`; on hover the label and chevron turn `text-secondary` |
 | Add (optional) | A `plus` icon button at `size-icon-sm` with a 24 × 24 hit area at the end, shown on hover and focus ("Create a channel in Product") |
@@ -1771,9 +1772,9 @@ Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the wor
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
 | Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption`, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
 | Sections | A section header (9.4) per category, then "Direct messages" |
-| Channel rows | Nav rows; `hash` (a text channel), `forum` (a forum channel) or `lock` (private); a private forum keeps `forum` and adds `lock` at `size-icon-xs` in `text-muted` after the name (an owner question: the icon weights page shows this and `lock` alone); states below |
+| Channel rows | Nav rows with the channel's **kind glyph**: `hash` (a text channel), `forum` (a forum channel) or `lock` (a private text channel); a private forum keeps `forum` and adds `lock` at `size-icon-xs` in `text-muted` after the name. The same glyphs mark a channel everywhere: the sidebar, the channel header, the quick switcher and search results (an owner question: the icon weights page shows this and a trailing `lock` for every private channel); states below |
 | DM rows | Nav rows with the person's avatar at `size-avatar-row` and presence (its ring takes the row's current fill); a group DM shows a stack of two faces |
-| Account strip | At the foot, a `line-edge` rule in `border-subtle` above it, padding `space-2-5` × `space-3-5`: your avatar (`size-avatar-32`, with presence) and, `space-2-5` later, your name in `label` at 600 over your status in `small`, `text-muted`. It is an avatar button that opens the presence picker (9.9). When the sidebar is collapsed, your avatar moves to the foot of the rail |
+| Account strip | At the foot, a `line-edge` rule in `border-subtle` above it, padding `space-2-5` × `space-3-5`: your avatar (`size-avatar-32`, with presence) and, `space-2-5` later, your name in `label` at its name weight over your status in `small`, `text-muted`. It is an avatar button that opens the presence picker (9.9). When the sidebar is collapsed, your avatar moves to the foot of the rail |
 
 Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (level 3 with `bg-overlay` and `shadow-3` when it opens over the main pane in a compact window, §5.1). Density: `layout-sidebar`, `layout-header`, `space-sidebar-inset` and the row tokens are **D**. Motion: rows 3–4, 18, 45, 47–49, 64–67; §8.6 `inbox`, `chevron`. Icons: `inbox`, `threads`, `bookmark`, `hash`, `forum`, `lock`, `bell-off`, `chevron`, `search`, `plus`.
 
@@ -1802,7 +1803,7 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 | Subtitle (optional) | `small`, `text-muted`, after a `line-edge` divider in `border-subtle` with `space-2-5` on its left: a channel's topic, or "#design" for a thread. Truncates; the full text is in its tooltip and the channel's details |
 | Actions | Icon buttons at the end, `space-0-5` apart; in the right panel, `x` (close) is last |
 
-**The channel header** is a pane header with: `hash`, `forum` or `lock` before the name (`title`); the topic as its subtitle; then the actions:
+**The channel header** is a pane header with: the channel's kind glyph before the name (`title`; a private forum's `lock` after it, as in the sidebar); the topic as its subtitle; then the actions:
 - **Members:** a ghost button holding three faces (`size-avatar-20`, a stack, 9.7) and the count in `caption` (`text-secondary`, tabular), named "Members, 12".
 - **Pins:** `pin`, a toggle for the pins pane.
 - **Notifications:** `bell` (`bell-off` while muted), opening the level menu; it swings on unmute (§8.6).
@@ -1832,7 +1833,7 @@ It shows only while the content overflows, and has no fade. Drag the thumb, pres
 
 | Part | Tokens |
 |---|---|
-| Bar | Along the window's bottom, `layout-statusbar` tall (`caption`'s 16-px line with `space-1` above and below), `bg-rail`, a `line-edge` rule in `border-subtle` above, padding `space-3` at the sides; items `space-4` apart |
+| Bar | Along the window's bottom, `layout-statusbar` tall (`caption`'s line, centred, with at least `space-1` above and below; checked per part), `bg-rail`, a `line-edge` rule in `border-subtle` above, padding `space-3` at the sides; items `space-4` apart |
 | Item | An icon at `size-icon-sm` and words in `caption`, `text-muted`, `space-1` apart |
 | Connection | A status dot (9.7): `success-solid` "Connected", `warning-solid` "Reconnecting…", `danger-solid` with `wifi-off` "Offline" |
 | Round trip | `activity` and "42 ms" (tabular) |
@@ -1880,7 +1881,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Reply quote (optional) | Above the body (below) |
 | Body | `body` (`body-compact` in compact density), `text-primary`; rich text as 9.3. `space-0-5` under the name line. A body of only emoji (1 to 10, with spaces) is **jumbo**: each at `size-emoji-jumbo`, `space-1` apart, wrapping, drawn by the kit (§8.8.2) |
 | After the body | Attachments, link cards, the reactions bar, then the thread summary, each `space-1-5` under what is above it |
-| Continuation | A later message in a run: no avatar and no name line. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at 400, `text-muted`, tabular, right-aligned on the first line |
+| Continuation | A later message in a run: no avatar and no name line. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at its gutter-time weight, `text-muted`, tabular, right-aligned on the first line |
 
 **Comfortable and compact.** The parts and their order are the same; the **D** tokens change (§6): the avatar 38 → 28, the plate inset 8 → 4, its padding 14 → 12, the space round a message 6 → 4, the run gap 8 → 4, the avatar gap 14 → 10, the text `body` → `body-compact`. The compact row keeps its avatar column (§6).
 
@@ -1911,7 +1912,7 @@ Elevation: none (no shadow on anything repeated in a list, §4.1). Density: as a
 | Part | Tokens |
 |---|---|
 | Rules | `border-subtle` at `line-edge` on either side of the label |
-| Label | A `radius-full` chip: `bg-raised`, `border-subtle` at `line-edge`, padding `space-3` at the sides. Text `caption`, `text-muted`, with line height 20 (§3.2) |
+| Label | A `radius-full` chip: `bg-raised`, `border-subtle` at `line-edge`, padding `space-3` at the sides. Text `caption`, `text-muted`, at its day-divider line height (§3.2) |
 | Space | `space-day` above and below; the rules line up with the plate's content (`space-message-plate` + `space-message-x` from the list's edges) |
 | New messages | The same shape: label "New messages" in `text-primary`, rules `border-strong`. Unread is ink, not the accent (§2.3), so no colour is added |
 
@@ -1923,7 +1924,7 @@ Elevation: none. Density: `space-day`, `space-message-plate` and `space-message-
 |---|---|
 | Pill | A Small button: `size-control-sm` tall, `radius-full`, `shadow-2` instead of `shadow-button`. Centred, `space-4` above the list's bottom edge |
 | Style | "12 new messages" is primary (it needs you); "Jump to present" (far up with nothing new) is secondary |
-| Content | `arrow-down` at `size-icon-md`, then the label in `body` at 600 with tabular figures for the count (§3.3) |
+| Content | `arrow-down` at `size-icon-md`, then the label in `body` at its button weight with tabular figures for the count (§3.3) |
 | Up | When the first unread is above the screen: `arrow-up` and "Jump to first unread", `space-4` under the list's top edge |
 
 Elevation: level 2. Density: `size-control-sm` is **D**. Motion: rows 23, 32–34. Icons: `arrow-down`, `arrow-up`.
@@ -2056,7 +2057,7 @@ One badge tone: counts of mentions, DMs and things waiting on you (agent approva
 
 | Mark | Tokens |
 |---|---|
-| Tag | Height `size-badge`, padding `space-1-5` at the sides, `radius-xs`, `micro`. Neutral: `text-secondary` on `bg-control` (checked on every surface a tag sits on, §2.3; on a hovered tinted message the tag drops its fill and keeps its text). Toned: a status's `-text` on its `-bg` (success, warning, danger, info). Used for "Agent", "Bot", "Owner", "Admin", "Private", "Coming soon", "Expired", file kinds, forum tags |
+| Tag | Height `size-badge`, padding `space-1-5` at the sides, `radius-xs`, `micro`. Neutral: `text-secondary` on `bg-control` (checked on every surface a tag sits on, §2.3; on a hovered, pressed or selected row, and on a hovered tinted message, the tag drops its fill and keeps its text). Toned: a status's `-text` on its `-bg` (success, warning, danger, info). Used for "Agent", "Bot", "Owner", "Admin", "Private", "Coming soon", "Expired", file kinds, forum tags |
 | Forum tag | A neutral tag; its emoji, when it has one, comes first in its text, `space-1` before the name, as an OS emoji glyph at the tag's text size (§8.8). A tag's emoji is free text up to 32 characters, so whatever it holds is drawn as text. Forum tag filters are filter chips (9.7 Chips) with the emoji the same way |
 | Status | A `size-dot` dot in a status's `-solid`, then a word in `small`, `text-secondary`, `space-1-5` apart: "Active", "Paused", "Revoked" |
 
@@ -2272,7 +2273,7 @@ Timing (v1, as built): it leaves after `delay-toast`, paused while hovered or wh
 |---|---|
 | Place | A fifth of the window's height from its top, centred |
 | Field | `search` at `size-icon-control` in `text-muted`, then the input in `body` with no box of its own (the surface is the field); padding `space-3` × `space-4`; a `line-edge` rule in `border-subtle` under it |
-| Results | Line rows (9.4) with padding `space-2` round the list: `hash`, `forum`, `lock` or a face, the name in `label`, the workspace in `small` `text-muted`, an unread dot or count badge at the end. Groups ("Recent", "Channels", "People") under `caption` `text-muted` headings. The current row is `bg-hover` |
+| Results | Line rows (9.4) with padding `space-2` round the list: a channel's kind glyph (§9.5, a private forum's `lock` after its name) or a face, the name in `label`, the workspace in `small` `text-muted`, an unread dot or count badge at the end. Groups ("Recent", "Channels", "People") under `caption` `text-muted` headings. The current row is `bg-hover` |
 | Footer | Hints in `caption` `text-muted` with key caps ("↑ ↓ to move · ↵ to open · esc to close"), padding `space-2` × `space-4`, a `line-edge` rule in `border-subtle` above |
 
 Choosing a result closes it at once (row 8). Elevation: level 4. Density: `size-row-line` is **D**. Motion: row 8. Icons: `search`, `hash`, `forum`, `lock`.
@@ -2315,7 +2316,7 @@ Features name what text is, never its size and colour (v1's rule):
 | Meta | Parts joined by " · ", as muted text that truncates |
 | Two lines | Strong over secondary |
 | Toned | `caption` in a status's `-text`, with an optional icon at `size-icon-sm` (queued, failed, over a limit) |
-| Name emphasis | Unread: `text-primary` at 700 (nav rows). Dimmed: `text-muted` (muted channels, offline people) |
+| Name emphasis | Unread: `text-primary` at `label`'s unread weight (nav rows). Dimmed: `text-muted` (muted channels, offline people) |
 
 Any role can be made a screen-reader label with an ID (`text::readable`). Quote, code block and key cap are 9.3, 9.6 and 9.7.
 
@@ -2404,7 +2405,7 @@ Rules that hold for every state:
 | **Hover** | The pointer is over it | `bg-hover` layer; icon buttons' and ghost buttons' content turns `text-primary`; cards and chips take a `border-strong` edge, cards lift to `shadow-2`; filled buttons swap to their `-hover` fill | Row 39: instant |
 | **Pressed** | The pointer is down on it, or Space or Enter is held | `bg-pressed` layer; `shadow-pressed` on buttons with a shadow; filled buttons keep their `-hover` fill | Row 40: instant |
 | **Focus-visible** | Focus came from the keyboard | `ring-focus`: a `line-focus` ring in `focus-ring` over a `line-halo` halo in `bg-app`, inside the control; a bordered control's edge turns `focus-ring` too. Never shown for a pointer click | Row 41: instant |
-| **Selected** | The current item of a set (the open channel, a chosen row) | `bg-selected` with `text-primary`; nav rows at 600 | Instant (row 18) |
+| **Selected** | The current item of a set (the open channel, a chosen row) | `bg-selected` with `text-primary`; nav rows at `label`'s selected weight | Instant (row 18) |
 | **On, chosen, checked** | A toggle's or choice's value | Checkbox, radio, switch: `accent-solid` with `text-on-accent`. Toggle buttons: `bg-selected` with `accent-text`. Filter chips, your reaction, choice cards: `accent-subtle` with `accent-border` (choice cards `accent-solid`) and `accent-text`. Segmented: the raised plate. Tabs: the bar | Rows 42–44, 51 |
 | **Current** | The keyboard's row in a list whose focus stays in a field | `bg-hover`, never `bg-selected` | Instant |
 | **Disabled** | It can't be used now | Text and icons `text-disabled`; edges `border-subtle`; primary and danger fills fall back to `bg-control` (the other styles keep their fill); no shadow, no hover, no ring; the not-allowed cursor | Instant |
@@ -2549,7 +2550,7 @@ This document is the source; code follows it. A change lands here first, then in
 | **Themes per identity** | Three identities × four themes (light, dark, high-contrast light and high-contrast dark) × two densities, each a `Theme` holding the §2 semantic tokens only (never a scale step) and every other token of the identity. The mode and contrast preferences follow the OS appearance and its increase-contrast setting unless the person picks one (§0). A change swaps at once in one redraw (§7 row 17). The theme carries the density, so every **D** token resolves through it (§6) | Planned (K1) |
 | **Motion tokens on the theme** | Every duration, delay, easing and spring of §7.2, and §8.6's icon values, are fields of `Theme`, so tests set them to zero and every animation draws its end state (§7.4). Springs, `Presence`, caller-owned transition state, the reduced fade and loops are the kit's motion module | Planned (K1 tokens, K4 module) |
 | **Shadows** | Each level's `Vec<BoxShadow>` (§4.1) is built once per theme and handed out by reference; no view builds a shadow while drawing. The high-contrast themes get their edges and outlines from the same builder | Planned (K1) |
-| **Icons** | The `Icon` enum: one variant per name, with `ALL`, `name()` and `path(weight)`; the theme carries the identity's weight and mark weight (§8.2). Files ship by weight: `regular/` always, the identity's weight beside it and `fill/` for the active set (§8.5). Micro-animations run in `IconMoment` (§8.6) | Planned (K1 enum, K10 moments) |
+| **Icons** | The `Icon` enum: one variant per name, with `ALL`, `name()` and `path(weight)`; the theme carries the identity's weight and mark weight (§8.2). Files ship by weight: `regular/` always, every filled identity's weight and mark weight, and `fill/` for the active set (§8.5). Micro-animations run in `IconMoment` (§8.6) | Planned (K1 enum, K10 moments) |
 | **Components** | Every §9 entry, built to the kit rules (V1.K): from tokens only, with the §10 states from one press core, and joining the kit with a Gallery page, an accessibility test, shots and a registry entry. Code copied from gpui-base sits in `ui-kit/src/vendored/` under its Apache-2.0 notice | Planned (K2, K11–K23; copied widgets K21) |
 | **Boundary checks** | `cargo xtask check-boundaries` fails, outside the kit, on raw sizes, colours and durations, and on `with_animation`; `deny.toml` bans gpui-component and gpui-base everywhere; v2 files stay at 500 lines or less | Planned (T1) |
 | **Gallery** | Every component on its own page, in every state, in all four themes and at both densities, with each §7.3 moment playable. A component registry makes a missing component fail a test | Planned (K3) |

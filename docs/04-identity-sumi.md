@@ -12,7 +12,7 @@ _Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity
 - People hues 25 and 85 sit 22° and 38° from the accent (47); docs/04 §2 asks for 50°.
 - `bg-raised` equals `bg-app`; docs/04 §2.2 needs every surface distinct in light and dark.
 - The page needs `badge-bg` and `badge-text`, which are not shared tokens: adding them follows the extension rule (docs/04 §0).
-- Labels and meta are set in Plex Mono: allowed, since each role names its face in the part (docs/04 §3.2).
+- Labels and meta are set in Plex Mono, the code face, but docs/04 §3.1 gives the code face to code only (and `tokens.py --check` holds every part to that). Either those roles move to the text face, or the owner approves a promotion (docs/04 §0) that lets a part set `label`, `caption` or `micro` in the code face.
 - The rail pill is 2 px: that is the part's `line-rail-pill` width, not a raw number (docs/04 §4).
 
 ## 2. Colour
@@ -43,4 +43,4 @@ _Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity
 
 _Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
 
-Proposed weight (D11): **light**, marks inside controls in light, the active set in fill. The owner picks on [the icon weights page](design/identity/icon-weights.html).
+Proposed weight (D11): **light**, marks in light wherever they appear, the active set in fill. The owner picks on [the icon weights page](design/identity/icon-weights.html).

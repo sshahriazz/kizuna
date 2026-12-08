@@ -7,7 +7,8 @@ Writes, after validating every file (docs/design/icon_files.py):
   src/icons/manifest.json         every mapped Phosphor name in all six weights: upstream path,
                                   size and SHA-256 (hex, converted from jsDelivr's base64)
   src/icons/phosphor/<weight>/    all bundled names plus star in regular, light and duotone;
-                                  thin and bold for the comparison set; fill for the active set;
+                                  thin and bold for the comparison set; the context glyphs in
+                                  each identity's weight and mark weight; fill for the active set;
                                   smiley and user-circle-plus in every weight (to draw our
                                   smiley-plus); warning-circle in five weights
   src/icons/tabler/, bootstrap/   the D0 sets' missing comparison glyphs, under our names
@@ -31,6 +32,7 @@ for _p in (DESIGN, HERE):
 
 import icon_files  # noqa: E402
 import icons  # noqa: E402
+from icon_weights import context_weights  # noqa: E402
 from icon_weights_data import COMPARISON, CONTEXT, FONTS  # noqa: E402
 
 UA = {"User-Agent": "design-docs-fetch/1.0"}
@@ -65,8 +67,9 @@ def wanted():
     """(weight, Phosphor name) pairs to commit."""
     names = [icons.PHOSPHOR[n] for n in [r[0] for r in icons.MAPPING] if n not in icons.OURS]
     out = {(w, n) for w in ("regular", "light", "duotone") for n in names}
-    comp = [icons.PHOSPHOR[n] for n in COMPARISON + CONTEXT if n not in icons.OURS] + ["smiley"]
+    comp = [icons.PHOSPHOR[n] for n in COMPARISON if n not in icons.OURS] + ["smiley"]
     out |= {(w, n) for w in ("thin", "bold") for n in comp}
+    out |= {(w, icons.PHOSPHOR[n]) for w in context_weights() for n in CONTEXT}
     out |= {(icons.ACTIVE_WEIGHT, icons.PHOSPHOR[n]) for n in icons.ACTIVE}
     out |= {(w, n) for w in icons.WEIGHTS for n in ("smiley", "user-circle-plus")}
     out |= {(w, "warning-circle") for w in icons.OUTLINE_WEIGHTS}

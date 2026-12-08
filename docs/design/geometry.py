@@ -268,6 +268,59 @@ def key_problems(shape, ident):
     return out
 
 
+# Shared rules every part's values must meet (docs/04 §4, §6, §8.3, §8.8.2, §9.4, §11).
+TARGETS = ["size-control", "size-control-sm", "size-icon-button", "size-row-nav", "size-row-menu", "size-row-line",
+           "size-chip", "size-reaction", "size-rail-tile"]  # pointer targets drawn at their own size
+EVEN = [n for n, v, _ in SIZE if v is D] + ["layout-header"]  # heights of controls and rows, icon boxes
+CENTRED = [("size-icon-button", "size-icon-control"), ("size-reaction", "size-emoji-reaction"),
+           ("size-row-nav", "size-icon-md"), ("size-row-nav", "size-avatar-row"), ("size-row-nav", "size-badge"),
+           ("size-row-menu", "size-icon-md")]  # (box, what is centred in it): whole pixels each side
+CAPTION_BARS = 24  # the section header row and layout-statusbar: caption's line with space-1 above and below
+
+
+def limit_problems(shape, typ, ident):
+    """The shared rules a part's shape (and its row text) must meet, both densities. -> [problems]."""
+    out = []
+    fixed = {n: v for n, v, _ in SIZE}
+    dens = shape["DENSITY"]
+
+    def both(name):
+        return dens[name] if name in dens else (fixed[name], fixed[name])
+
+    for n in d_tokens():
+        c, k = dens[n]
+        pairs = [(c[x], k[x], f"{n}.{x}") for x in c] if isinstance(c, dict) else [(c, k, n)]
+        for cv, kv, what in pairs:
+            if kv > cv:
+                out.append(f"{ident}_shape: {what} compact {kv:g} is larger than comfortable {cv:g} (docs/04 §6)")
+    for n in EVEN:
+        if any(v % 2 for v in dens[n]):
+            out.append(f"{ident}_shape: {n} {dens[n]} must be even in both densities (docs/04 §4: whole pixels)")
+    for n in TARGETS:
+        if min(both(n)) < MIN_TARGET:
+            out.append(f"{ident}_shape: {n} {both(n)} is below the {MIN_TARGET}-px target (docs/04 §4, §11)")
+    for box, inner in CENTRED:
+        for b, i in zip(both(box), both(inner)):
+            if b < i or (b - i) % 2:
+                out.append(f"{ident}_shape: {inner} {i:g} does not centre on whole pixels in {box} {b:g} (docs/04 §8.3)")
+    label = typ["RAMP"]["label"][2]
+    for n in ("size-row-nav", "size-row-menu"):
+        for b in both(n):
+            if b < label or (b - label) % 2:
+                out.append(f"{ident}_shape: label's {label:g}-px line does not centre in {n} {b:g} (docs/04 §9.4)")
+    cap = typ["RAMP"]["caption"][2]
+    space1 = dict((n, v) for n, v, _ in SPACE)["space-1"]
+    if CAPTION_BARS - cap < 2 * space1 or (CAPTION_BARS - cap) % 2:
+        out.append(f"{ident}_type: caption's {cap:g}-px line with space-1 above and below must fit {CAPTION_BARS} "
+                   f"(docs/04 §9.4 section header, §9.5 status bar)")
+    for n, w in shape["LINES"].items():
+        if w < 1:
+            out.append(f"{ident}_shape: {n} is {w:g}, under 1 px (docs/04 §4)")
+    if shape["RADII"]["radius-full"] < 999:
+        out.append(f"{ident}_shape: radius-full {shape['RADII']['radius-full']} is not a full round (≥ 999)")
+    return out
+
+
 def merged(shape):
     """Every space, size and layout token with its comfortable value, for checks and pages."""
     toks = {}

@@ -69,6 +69,8 @@ def module_problems(data):
         out += type_ramp.key_problems(identity.module(ident, "type"), ident)
         shape = identity.module(ident, "shape")
         out += geometry.key_problems(shape, ident)
+        if not geometry.key_problems(shape, ident) and not type_ramp.key_problems(identity.module(ident, "type"), ident):
+            out += geometry.limit_problems(shape, identity.module(ident, "type"), ident)
         out += depth.limit_problems(identity.module(ident, "depth"), shape["LINES"], ident)
         out += motion.key_problems(identity.module(ident, "motion"), ident)
     out += motion.offset_problems()
@@ -83,7 +85,16 @@ def icon_weights_check():
     return mod.check()
 
 
+def registry_blocks():
+    """Registry errors that would stop the build itself (meta, ICON, ORDER, DEFAULT): reported, not raised."""
+    return [p for p in identity.problems(False) if "_" not in p.split(":")[0]]
+
+
 def check(strict):
+    blocking = registry_blocks()
+    if blocking:
+        print("FAIL (the identities registry is broken; nothing was built)\n" + "\n".join("  " + p for p in blocking))
+        return 1
     data, files, fails = outputs()
     problems = identity.problems(strict)
     for path, text in files.items():
@@ -107,7 +118,7 @@ def check(strict):
     print(f"modules: {len(keys)} key or limit problems; page shadows {shadows} lists, {len(shadow_problems)} reversed wrong")
     print("docs: " + ", ".join(f"{k} {v}" for k, v in doc_counts.items()))
     print(f"docs: {sum(v for k, v in doc_counts.items() if not k.startswith('lint'))} values compared "
-          f"(at least {doc_check.BASELINE - doc_check.REMOVED_PROSE}); {len(diffs)} differ")
+          f"(floors add up to {doc_check.floor()}); {len(diffs)} differ")
     print("icons: " + ", ".join(f"{k} {v}" for k, v in icon_counts.items()))
     if problems:
         print("FAIL\n" + "\n".join("  " + p for p in problems))
@@ -127,6 +138,10 @@ def main(argv):
         return 0
     if "--check" in argv or "--strict" in argv:
         return check("--strict" in argv)
+    blocking = registry_blocks()
+    if blocking:
+        print("the identities registry is broken; nothing was written:\n" + "\n".join("  " + p for p in blocking))
+        return 1
     data, files, fails = outputs()
     for path, text in files.items():
         with open(path, "w", encoding="utf-8") as f:
@@ -135,9 +150,11 @@ def main(argv):
     print("tokens: " + ", ".join(f"{k} {v}" for k, v in tokens_build.counts(data).items()))
     for ident in identity.ORDER:
         print(identity.summary(ident))
+    registry = identity.problems(False)  # a partial module fails here too, not only in --check
+    print("\n".join(registry))
     if fails:
         print(f"contrast: {fails} pairs fail")
-    return 1 if fails else 0
+    return 1 if fails or registry else 0
 
 
 if __name__ == "__main__":
