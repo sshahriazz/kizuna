@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use async_nats::header::NATS_MESSAGE_ID;
 use kizuna_contract_events::{self as events, EventEnvelope, Message as _, StreamSpec};
+use kizuna_kernel::{LongLived as _, Pace};
 use kizuna_module_infra::{NewEvent, Outbox};
 use sqlx::{Connection as _, Executor as _, PgPool};
 use uuid::Uuid;
@@ -19,7 +20,7 @@ use uuid::Uuid;
 use super::cli;
 use super::jetstream::Namespace;
 use super::relay::RELAY;
-use super::{Consumer, Delivered, EventBus, Failure, Handler, JetStream};
+use super::{Consumer, Delivered, EventBus, Failure, Handler, JetStream, Wake};
 
 struct Db {
     admin: sqlx::postgres::PgConnectOptions,
@@ -242,6 +243,53 @@ async fn the_relay_stopped_mid_batch_loses_and_repeats_nothing() {
     assert_eq!(left, 0);
     let lag = outbox.lag().await.unwrap();
     assert_eq!((lag[0].consumer.as_str(), lag[0].behind), (RELAY, 0));
+
+    drop_streams(&js).await;
+    db.finish().await;
+}
+
+/// A wake after a commit ends the relay's wait at once, long before its
+/// poll (an hour here), and what was committed is relayed. Woken while
+/// another relay holds the turn, it tries again shortly, not at the poll.
+#[tokio::test]
+async fn a_wake_relays_without_waiting_for_the_poll() {
+    let Some(db) = Db::new().await else { return };
+    let Some(js) = jetstream().await else {
+        db.finish().await;
+        return;
+    };
+    let wake = Wake::default();
+    let bus = EventBus::new(db.pool.clone(), js.clone()).with_wake(wake.clone());
+    let mut relay = bus.relay().polling_every(Duration::from_secs(3600));
+    let waiting = tokio::spawn(async move {
+        let pace = relay.step().await;
+        (relay, pace)
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!waiting.is_finished(), "nothing to relay: it waits");
+    let written = write(&db.pool, 3).await;
+    wake.committed();
+    let (mut relay, pace) = tokio::time::timeout(Duration::from_secs(5), waiting)
+        .await
+        .expect("woken, not left for the poll")
+        .unwrap();
+    assert_eq!(pace, Pace::Now);
+    relay_all(&bus).await;
+    let mut seen = HashSet::new();
+    for spec in &events::STREAMS {
+        seen.extend(ids_in(&js, spec).await);
+    }
+    let want: HashSet<String> = written.iter().map(Uuid::to_string).collect();
+    assert_eq!(seen, want);
+
+    // Another relay's turn: retried shortly.
+    let mut turn = db.pool.begin().await.unwrap();
+    assert!(Outbox::take_turn(&mut turn, RELAY).await.unwrap());
+    match relay.step().await {
+        Pace::After(d) => assert!(d < Duration::from_secs(1), "{d:?}"),
+        Pace::Now => panic!("it had no turn to run"),
+    }
+    turn.rollback().await.unwrap();
 
     drop_streams(&js).await;
     db.finish().await;

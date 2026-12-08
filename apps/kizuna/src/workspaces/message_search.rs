@@ -226,3 +226,7 @@ mod jump_tests;
 #[cfg(test)]
 #[path = "search_backfill_tests.rs"]
 mod backfill_tests;
+
+#[cfg(test)]
+#[path = "relay_wake_tests.rs"]
+mod relay_wake_tests;

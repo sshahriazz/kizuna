@@ -12,18 +12,19 @@
 //!   outbox keeps everything meanwhile. The streams are made (or brought up
 //!   to date) at the first run and after any failure.
 //! - **Pruned:** after each batch, the events every reader has passed.
-//! - Polls every second (nothing wakes it after a commit yet: an event
-//!   waits up to a second).
+//! - **Woken** by [`Wake::committed`] after a commit that wrote events,
+//!   and polls every second besides (a writer that doesn't wake, an event
+//!   held back by an older open transaction). Woken while another node's
+//!   relay holds the turn, it tries again shortly rather than at the poll.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use kizuna_contract_events as events;
 use kizuna_kernel::{LongLived, Pace};
 use kizuna_module_infra::{Outbox, Stored};
 use sqlx::PgPool;
-use tokio::sync::Notify;
 
+use super::Wake;
 use super::jetstream::JetStream;
 use super::metrics;
 
@@ -32,24 +33,39 @@ pub const RELAY: &str = "jetstream";
 /// Events read and published per run.
 pub const BATCH: i64 = 500;
 const POLL: Duration = Duration::from_secs(1);
+/// After a run that found another relay holding the turn: its batch takes
+/// milliseconds, so a wake isn't left waiting for the poll.
+const TURN_TAKEN: Duration = Duration::from_millis(50);
 
 pub struct Relay {
     pool: PgPool,
     outbox: Outbox,
     js: JetStream,
-    wake: Arc<Notify>,
+    wake: Wake,
+    poll: Duration,
     streams_ready: bool,
+    /// The last run found another relay holding the turn.
+    turn_taken: bool,
 }
 
 impl Relay {
-    pub fn new(pool: PgPool, js: JetStream, wake: Arc<Notify>) -> Self {
+    pub fn new(pool: PgPool, js: JetStream, wake: Wake) -> Self {
         Self {
             outbox: Outbox::new(pool.clone()),
             pool,
             js,
             wake,
+            poll: POLL,
             streams_ready: false,
+            turn_taken: false,
         }
+    }
+
+    /// The same, polling every `poll` (a test waits for a wake only).
+    #[cfg(test)]
+    #[must_use]
+    pub fn polling_every(self, poll: Duration) -> Self {
+        Self { poll, ..self }
     }
 
     /// Relays one batch; how many events it moved past (0 too while
@@ -59,10 +75,10 @@ impl Relay {
     /// Postgres or JetStream failed; what was acked stays relayed.
     pub async fn run_once(&mut self) -> Result<usize, String> {
         let mut turn = self.pool.begin().await.map_err(|e| e.to_string())?;
-        if !Outbox::take_turn(&mut turn, RELAY)
+        self.turn_taken = !Outbox::take_turn(&mut turn, RELAY)
             .await
-            .map_err(|e| e.to_string())?
-        {
+            .map_err(|e| e.to_string())?;
+        if self.turn_taken {
             return Ok(0);
         }
         let done = self.relay_batch().await;
@@ -144,16 +160,17 @@ impl LongLived for Relay {
     async fn step(&mut self) -> Pace {
         match self.run_once().await {
             Ok(n) if n > 0 => Pace::Now,
+            Ok(_) if self.turn_taken => Pace::After(TURN_TAKEN),
             Ok(_) => {
                 tokio::select! {
-                    () = self.wake.notified() => {}
-                    () = tokio::time::sleep(POLL) => {}
+                    () = self.wake.woken() => {}
+                    () = tokio::time::sleep(self.poll) => {}
                 }
                 Pace::Now
             }
             Err(e) => {
                 tracing::warn!(error = %e, "event relay: will retry");
-                Pace::After(POLL)
+                Pace::After(self.poll)
             }
         }
     }

@@ -340,6 +340,7 @@ impl Workspaces {
             .map_err(unavailable)?;
         }
         tx.commit().await.map_err(unavailable)?;
+        self.relay.committed();
         if let Some(pending) = &made {
             self.access.committed(pending);
             tracing::info!(post = %target, forum = %channel, by = %principal, "forum post made");

@@ -202,6 +202,7 @@ impl Workspaces {
             .map_err(unavailable)?;
         search_events::author_erased(&mut tx, principal).await?;
         tx.commit().await.map_err(unavailable)?;
+        self.relay.committed();
         if let Some(keys) = &self.keys {
             keys.forget(&destroyed, principal);
         }

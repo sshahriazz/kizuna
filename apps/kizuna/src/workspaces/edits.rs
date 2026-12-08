@@ -193,6 +193,7 @@ impl Workspaces {
         )
         .await?;
         tx.commit().await.map_err(unavailable)?;
+        self.relay.committed();
         let seq = u64::try_from(edited.seq).unwrap_or(0);
         let reply = contract::Edited {
             changed: true,
@@ -292,6 +293,7 @@ impl Workspaces {
             entry.write(&mut tx).await?;
         }
         tx.commit().await.map_err(unavailable)?;
+        self.relay.committed();
         self.drop_files(&files).await;
         let seq = changed.seq;
         Ok((contract::Deleted { changed: true, seq }, Some(changed)))

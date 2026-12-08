@@ -205,6 +205,9 @@ impl Workspaces {
             .await?;
         }
         tx.commit().await.map_err(unavailable)?;
+        if set.is_some() {
+            self.relay.committed();
+        }
         Ok(set.map(|set| CardsChanged {
             workspace: set.workspace,
             channel,

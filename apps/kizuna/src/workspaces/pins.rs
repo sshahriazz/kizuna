@@ -144,6 +144,7 @@ impl Workspaces {
             None => None,
         };
         tx.commit().await.map_err(unavailable)?;
+        self.relay.committed();
         let seq = u64::try_from(done.seq).unwrap_or(0);
         let pin_count = u32::try_from(done.pin_count).unwrap_or(0);
         let update = PinUpdate {

@@ -286,6 +286,9 @@ pub struct Workspaces {
     typing: typing::Throttle,
     /// Each workspace's automod rules (10.4), briefly.
     automod: automod::Rules,
+    /// Woken after a commit that wrote events to the outbox
+    /// ([`Workspaces::with_relay_wake`]); unheard without one.
+    relay: crate::events::Wake,
     config: DirectoryConfig,
 }
 
@@ -310,6 +313,7 @@ impl Workspaces {
             places: messages::Places::default(),
             typing: typing::Throttle::default(),
             automod: automod::Rules::default(),
+            relay: crate::events::Wake::default(),
             pool,
             identity,
             access,
@@ -343,6 +347,13 @@ impl Workspaces {
             subject_key,
             ..self
         }
+    }
+
+    /// The same, waking the event relay with `relay` after each commit
+    /// that wrote events.
+    #[must_use]
+    pub fn with_relay_wake(self, relay: crate::events::Wake) -> Self {
+        Self { relay, ..self }
     }
 
     /// The same, searching messages in `index` (none: search is refused).

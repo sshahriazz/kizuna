@@ -336,6 +336,9 @@ impl Workspaces {
             _ => None,
         };
         tx.commit().await.map_err(unavailable)?;
+        if written.is_some() {
+            self.relay.committed();
+        }
         let listing = self.listing(principal, &w).await?;
         if new {
             tracing::info!(channel = %id, member = %principal, "channel joined");

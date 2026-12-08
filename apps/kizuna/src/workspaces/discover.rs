@@ -321,6 +321,9 @@ impl Workspaces {
         if accepted.joined || idem.is_some() {
             once::recorded(&mut tx, principal, idem, command, &answer).await?;
             tx.commit().await.map_err(unavailable)?;
+            if written.is_some() {
+                self.relay.committed();
+            }
         }
         if let Some(pending) = &pending {
             self.access.committed(pending);

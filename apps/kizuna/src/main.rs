@@ -785,6 +785,8 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
                 None
             }
         };
+    // Woken after a commit that wrote events (the bus's relay, below).
+    let relay_wake = events::Wake::default();
     let workspaces = workspaces::Workspaces::new(
         pool.clone(),
         identity.clone(),
@@ -795,6 +797,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     .with_files(media_http::files(&config))
     .with_link_cards(link_cards::LinkCards::from_default())
     .with_search(index.clone())
+    .with_relay_wake(relay_wake.clone())
     .with_mail(mail::Mail::from_config(&config.mail)?)
     .with_subject_key(
         config
@@ -856,6 +859,7 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
     match events::JetStream::connect(&config.nats, "kizuna").await {
         Ok(js) => {
             events::EventBus::new(pool.clone(), js.clone())
+                .with_wake(relay_wake)
                 .start(&kernel)
                 .await;
             // The search indexer (12.2), a durable consumer, and its watch

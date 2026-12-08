@@ -235,6 +235,9 @@ impl Workspaces {
             .because(reason.as_deref().unwrap_or_default());
         self.commit_logged(tx, workspace, &changes, Some(&entry))
             .await?;
+        if !deleted.is_empty() {
+            self.relay.committed();
+        }
         self.drop_files(&files).await;
         tracing::info!(%workspace, member = %target, by = %principal, deleted = deleted.len(), "a person was banned");
         ban.deleted_messages = u32::try_from(deleted.len()).unwrap_or(u32::MAX);

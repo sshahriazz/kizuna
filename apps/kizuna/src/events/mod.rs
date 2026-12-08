@@ -4,7 +4,8 @@
 //! durable consumers.
 //!
 //! - **Writing:** `kizuna_module_infra::Outbox::record_in` in the change's
-//!   transaction; the relay polls every second.
+//!   transaction, then [`Wake::committed`] after the commit (as the authz
+//!   relay is woken); the relay also polls every second.
 //! - **Relaying:** [`relay::Relay`], one at a time across nodes.
 //! - **Reading:** a [`Handler`] run as a [`Consumer`].
 //! - **Watching:** [`Monitor`] puts the outbox's lag, each consumer's
@@ -33,12 +34,46 @@ pub use consumer::{Consumer, Delivered, Failure, Handler};
 pub use jetstream::JetStream;
 pub use relay::Relay;
 
+/// Wakes this node's relay after a commit that wrote events, so they go
+/// out at once rather than at its next poll (follow-up of 12.2). Held by
+/// whoever writes events; cheap to clone.
+///
+/// In process, as the authz relay is woken (docs/03 §5.3), not by a
+/// `NOTIFY` trigger: a transaction that notifies takes Postgres's one
+/// notify lock through its commit, so every send would commit in single
+/// file, and a listener would hold a background connection. Waking only
+/// this node is enough: the relay holds its turn just for a batch, so the
+/// woken one takes it (or retries shortly while another node's batch
+/// runs). A writer that doesn't wake is still relayed by the poll.
+#[derive(Clone, Default)]
+pub struct Wake(Arc<Notify>);
+
+impl Wake {
+    /// Events were committed: relay them now. A wake while the relay is
+    /// busy is kept for its next wait, so none is lost.
+    pub fn committed(&self) {
+        self.0.notify_one();
+    }
+
+    async fn woken(&self) {
+        self.0.notified().await;
+    }
+
+    /// Whether a wake is waiting (and takes it).
+    #[cfg(test)]
+    pub async fn was_woken(&self) -> bool {
+        tokio::time::timeout(Duration::from_millis(50), self.woken())
+            .await
+            .is_ok()
+    }
+}
+
 /// The bus as the rest of the server holds it.
 #[derive(Clone)]
 pub struct EventBus {
     pool: PgPool,
     js: JetStream,
-    wake: Arc<Notify>,
+    wake: Wake,
 }
 
 impl EventBus {
@@ -46,8 +81,14 @@ impl EventBus {
         Self {
             pool,
             js,
-            wake: Arc::new(Notify::new()),
+            wake: Wake::default(),
         }
+    }
+
+    /// The same, its relay woken by `wake` (given to the event writers).
+    #[must_use]
+    pub fn with_wake(self, wake: Wake) -> Self {
+        Self { wake, ..self }
     }
 
     pub fn relay(&self) -> Relay {
