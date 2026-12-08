@@ -327,11 +327,12 @@ pub fn init_as_server_at(
 }
 
 /// Starts the app's session on the simulated server, connecting now (its
-/// wall time starts at this computer's, so mock messages show real dates).
+/// wall times are this computer's, read at each command, so mock messages
+/// show real dates, after a sleep too).
 pub fn init_mock(cx: &mut App) -> Entity<Session> {
     let now = cx.background_executor().now();
     init(
-        Box::new(MockBackend::new(now).with_wall_clock(wall_clock_ms())),
+        Box::new(MockBackend::new(now).with_wall_clock_source(wall_clock_ms)),
         cx,
     )
 }

@@ -75,6 +75,24 @@ fn the_wall_clock_moves_with_the_callers_time() {
     assert_eq!(made.created_at_ms, WALL + 5_000);
 }
 
+/// A host clock that says a fixed, far-off time (a stand-in for the
+/// computer's, which keeps going while a monotonic clock sleeps).
+fn host_clock() -> i64 {
+    1_900_000_000_000
+}
+
+#[test]
+fn a_host_clock_is_read_at_each_command() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected()
+        .with_wall_clock(1_000)
+        .with_wall_clock_source(host_clock);
+    let w = make_at(&mut b, t);
+    assert_eq!(w.created_at_ms, host_clock());
+    let invite = invite_at(&mut b, &w.id, t + Duration::from_secs(3_600));
+    assert_eq!(invite.expires_at_ms, Some(host_clock() + 1_800_000));
+}
+
 #[test]
 fn without_a_wall_clock_the_mock_starts_at_its_epoch() {
     let mut b = MockBackend::connected();

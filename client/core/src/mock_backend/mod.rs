@@ -4,7 +4,8 @@
 //! generator, so the same calls at the same times always give the same
 //! events. Wall times (messages, workspaces, invites, sessions) count from
 //! [`MOCK_EPOCH_MS`] (or [`MockBackend::with_wall_clock`]) by the times
-//! the caller passes in.
+//! the caller passes in, or come from a clock the host hands it
+//! ([`MockBackend::with_wall_clock_source`]).
 //!
 //! - **Network**
 //!   - *Normal:* replies after [`BASE_RTT`].
@@ -261,6 +262,7 @@ impl MockBackend {
             clock: WallClock {
                 origin: Some(now),
                 unix_ms: MOCK_EPOCH_MS,
+                source: None,
             },
             ..Self::at_rest()
         }
@@ -299,6 +301,7 @@ impl MockBackend {
             clock: WallClock {
                 origin: None,
                 unix_ms: MOCK_EPOCH_MS,
+                source: None,
             },
             now_ms: MOCK_EPOCH_MS,
             rng: fastrand::Rng::with_seed(MOCK_SEED),
@@ -313,6 +316,17 @@ impl MockBackend {
     pub fn with_wall_clock(mut self, unix_ms: i64) -> Self {
         self.clock.unix_ms = unix_ms;
         self.now_ms = unix_ms;
+        self
+    }
+
+    /// Wall times read from the host's clock (`read`: ms since the Unix
+    /// epoch) once per command, instead of counted from the caller's
+    /// `now`: the app, whose monotonic clock stops while the computer
+    /// sleeps. The mock itself still reads no clock; tests leave this out
+    /// and stay deterministic.
+    #[must_use]
+    pub fn with_wall_clock_source(mut self, read: fn() -> i64) -> Self {
+        self.clock.source = Some(read);
         self
     }
 
