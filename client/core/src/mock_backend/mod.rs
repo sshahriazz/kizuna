@@ -1,0 +1,363 @@
+//! A simulated server (slice 1.11): answers every command after a delay,
+//! and simulates the faults the Developer menu picks. Deterministic: it
+//! uses no clock or randomness of its own, so the same calls at the same
+//! times always give the same events.
+//!
+//! - **Network**
+//!   - *Normal:* replies after [`BASE_RTT`].
+//!   - *Offline:* no connection; commands wait in the outbox and go out,
+//!     in order, once the network is back.
+//!   - *High latency:* replies after [`HIGH_LATENCY`].
+//!   - *Flaky:* every [`FLAKY_EVERY`]th command fails.
+//! - **Restart server:** the connection drops. Reconnect attempts back off
+//!   (1 s, 2 s, 4 s… up to 30 s) until the server is up again, after
+//!   [`RESTART_DOWN`]. Commands in flight when it dropped are sent again
+//!   (their ids are idempotency keys).
+//! - **Rate limits:** like the server's `send` class (slice 2.3), posts
+//!   past [`SEND_BURST`] at once, then [`SEND_PER_SECOND`], are refused
+//!   with `RateLimited`. *Hit the rate limit* uses up the allowance for
+//!   [`RATE_LIMIT_FOR`].
+//! - **Sessions** (slice 3.3): the mock person's devices
+//!   ([`crate::mock::device_sessions`]); revoking takes them off the list.
+//!   Their "last active" times are counted back from the wall clock when
+//!   the list is asked for (the one value here that reads a clock).
+//! - **Workspaces, invites** (slices 4.1, 4.2): made, listed and joined as
+//!   the server does.
+//! - **Channels and categories** (slice 5.1): every workspace starts from
+//!   its kind's template (a team #general and #random; a community the
+//!   Information and Text channels categories). Its owner (the mock person,
+//!   in what they made) is an Admin: may create channels and categories and
+//!   post everywhere. Elsewhere they hold the base role: in a team they may
+//!   create channels, in a community neither; #rules and #announcements
+//!   are not theirs to post in. Names, kinds, privacy and categories are
+//!   checked as the server checks them.
+//! - **Messages** (slice 6.1): subscribing keeps the channels the mock
+//!   person can see (refusing the rest, and more than
+//!   [`messages::SUBSCRIBE_MAX`] at once). Sending checks the body and
+//!   posting rights as the server does, counts against the posting
+//!   allowance, gives each channel's messages their own sequence, and
+//!   posts to the subscribers (this connection, when it subscribes: the
+//!   sender's own sessions hear their messages too) with the channel's new
+//!   head, after the reply. Sent again with the same id (on reconnect, or
+//!   Retry: [`Backend::resend`], slice 6.3), it answers the same and posts
+//!   nothing more; a refused send kept nothing, so sent again it posts.
+//!   Joining by invite moves #general on (its "joined" message). Profiles
+//!   are the mock people's ([`crate::mock::PEOPLE`]).
+//! - **History** (slice 6.2): each channel keeps its messages; pages are
+//!   read from the newest, before or after a seq, or around a seq or a
+//!   message, at most [`messages::HISTORY_PAGE_MAX`] at once, as the
+//!   server reads them. A channel the mock person can't see is refused.
+//!   [`MockBackend::with_history`] starts every channel with that many
+//!   messages by the mock people (tests and the frame bench).
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use kizuna_contract_conversation::Posters;
+
+use crate::backend::{
+    BackendError, Category, Channel, ChatMessage, Command, CommandId, Event, Invite, Push, Reply,
+    Status, Workspace, WorkspacePolicy,
+};
+
+mod directory;
+mod messaging;
+mod serve;
+#[cfg(test)]
+mod tests;
+
+/// Opening a connection takes this long.
+pub const CONNECT: Duration = Duration::from_millis(300);
+/// The round trip on a good network.
+pub const BASE_RTT: Duration = Duration::from_millis(12);
+/// The round trip on "High latency".
+pub const HIGH_LATENCY: Duration = Duration::from_millis(1500);
+/// On "Flaky", every this-many-th command fails.
+pub const FLAKY_EVERY: u64 = 3;
+/// A restarted server is down this long.
+pub const RESTART_DOWN: Duration = Duration::from_millis(2500);
+/// The longest wait between reconnect attempts.
+pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
+/// Posts allowed at once (the server's `send` class,
+/// `apps/kizuna/src/gateway/limits.rs`)…
+pub const SEND_BURST: u32 = 10;
+/// …and per second after that.
+pub const SEND_PER_SECOND: u32 = 5;
+/// *Hit the rate limit* refuses posts this long.
+pub const RATE_LIMIT_FOR: Duration = Duration::from_secs(5);
+
+/// The network the mock simulates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Network {
+    #[default]
+    Normal,
+    Offline,
+    HighLatency,
+    Flaky,
+}
+
+impl Network {
+    pub const ALL: [Self; 4] = [Self::Normal, Self::Offline, Self::HighLatency, Self::Flaky];
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Offline => "Offline",
+            Self::HighLatency => "High latency",
+            Self::Flaky => "Flaky (1 in 3 commands fail)",
+        }
+    }
+
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Offline => "offline",
+            Self::HighLatency => "high-latency",
+            Self::Flaky => "flaky",
+        }
+    }
+
+    fn rtt(self) -> Duration {
+        match self {
+            Self::HighLatency => HIGH_LATENCY,
+            _ => BASE_RTT,
+        }
+    }
+}
+
+/// A fault to simulate (Developer → Network).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Simulation {
+    Network(Network),
+    RestartServer,
+    /// Use up the posting allowance (posts are refused for a while).
+    RateLimit,
+}
+
+/// A token bucket on the mock's clock (GCRA: the theoretical arrival time),
+/// so it stays deterministic.
+#[derive(Debug, Default)]
+struct Bucket {
+    tat: Option<Instant>,
+}
+
+impl Bucket {
+    const EVERY: Duration = Duration::from_millis(1000 / SEND_PER_SECOND as u64);
+
+    fn tolerance() -> Duration {
+        Self::EVERY * (SEND_BURST - 1)
+    }
+
+    /// Takes one at `now`; `Err(wait)` when over the limit.
+    fn take(&mut self, now: Instant) -> Result<(), Duration> {
+        let tat = self.tat.map_or(now, |t| t.max(now));
+        let ahead = tat.saturating_duration_since(now);
+        if ahead > Self::tolerance() {
+            return Err(ahead - Self::tolerance());
+        }
+        self.tat = Some(tat + Self::EVERY);
+        Ok(())
+    }
+
+    /// Full: nothing passes for `for_`.
+    fn exhaust(&mut self, now: Instant, for_: Duration) {
+        self.tat = Some(now + Self::tolerance() + for_);
+    }
+}
+
+/// A command on its way: its answer arrives at `due`.
+#[derive(Debug, Clone)]
+struct InFlight {
+    id: CommandId,
+    command: Command,
+    due: Instant,
+    result: Result<Reply, BackendError>,
+}
+
+/// The simulated server. Starts connecting at `now` (see [`MockBackend::new`]).
+#[derive(Debug)]
+pub struct MockBackend {
+    network: Network,
+    status: Status,
+    /// While connecting: when it is up.
+    connect_at: Option<Instant>,
+    /// After a restart: when the server is back.
+    down_until: Option<Instant>,
+    in_flight: Vec<InFlight>,
+    outbox: VecDeque<(CommandId, Command)>,
+    events: Vec<Event>,
+    next_id: CommandId,
+    /// Commands dispatched (Flaky fails every third).
+    dispatched: u64,
+    /// The last post's place, per server.
+    seq: u64,
+    /// Where each post went: sent again (its id is the idempotency key),
+    /// it gets the same answer and isn't posted twice.
+    posted: HashMap<CommandId, u64>,
+    /// The posting allowance.
+    sends: Bucket,
+    /// Sessions signed out so far.
+    revoked: HashSet<String>,
+    /// Workspaces made so far.
+    workspaces: Vec<Workspace>,
+    /// Invites made (and test ones), each with its workspace.
+    invites: Vec<(Invite, Workspace)>,
+    /// Who may create them (the mock person is a server admin).
+    policy: WorkspacePolicy,
+    /// Each workspace's channels and categories (by workspace id), and who
+    /// may post in each channel.
+    channels: HashMap<String, Structure>,
+    /// The channels this connection receives (slice 6.1).
+    subscribed: Vec<String>,
+    /// Each channel's messages, oldest first (by channel id): a message's
+    /// seq is its place here, counting from 1.
+    log: HashMap<String, Vec<ChatMessage>>,
+    /// Messages each channel starts with ([`Self::with_history`]).
+    history: u64,
+    /// Each message sent, by its command id (the idempotency key): sent
+    /// again, the same answer.
+    sent: HashMap<CommandId, Reply>,
+    /// What the command being answered pushes (moved to `pushes`).
+    fresh: Vec<Push>,
+    /// Pushes on their way, each arriving at its time (after its reply).
+    pushes: Vec<(Instant, Push)>,
+}
+
+/// A workspace's channels and categories as the mock server keeps them.
+#[derive(Debug, Clone)]
+struct Structure {
+    categories: Vec<Category>,
+    /// With who may post in each, besides Admins.
+    channels: Vec<(Channel, Posters)>,
+}
+
+impl MockBackend {
+    /// A backend that starts connecting at `now` and is up [`CONNECT`] later.
+    #[must_use]
+    pub fn new(now: Instant) -> Self {
+        Self {
+            network: Network::Normal,
+            status: Status::Connecting,
+            connect_at: Some(now + CONNECT),
+            down_until: None,
+            in_flight: Vec::new(),
+            outbox: VecDeque::new(),
+            events: Vec::new(),
+            next_id: 1,
+            dispatched: 0,
+            seq: 1000,
+            posted: HashMap::new(),
+            sends: Bucket::default(),
+            revoked: HashSet::new(),
+            workspaces: Vec::new(),
+            invites: Vec::new(),
+            // The server's default: everyone signed in may create one.
+            policy: WorkspacePolicy {
+                admins_only: false,
+                may_create: true,
+            },
+            channels: HashMap::new(),
+            subscribed: Vec::new(),
+            log: HashMap::new(),
+            history: 0,
+            sent: HashMap::new(),
+            fresh: Vec::new(),
+            pushes: Vec::new(),
+        }
+    }
+
+    /// From now on, who may create workspaces (tests of a server that
+    /// says no).
+    pub fn set_workspace_policy(&mut self, policy: WorkspacePolicy) {
+        self.policy = policy;
+    }
+
+    /// Every channel starts with `n` messages by the mock people, a few
+    /// minutes apart and ending just now (tests and the frame bench: a
+    /// 100,000-message channel).
+    #[must_use]
+    pub fn with_history(mut self, n: u64) -> Self {
+        self.set_history(n);
+        self
+    }
+
+    /// As [`Self::with_history`], for channels not read yet.
+    pub fn set_history(&mut self, n: u64) {
+        self.history = n;
+    }
+
+    /// A backend already connected (tests that don't care about start-up).
+    #[must_use]
+    pub fn connected() -> Self {
+        Self {
+            status: Status::Connected { rtt: BASE_RTT },
+            connect_at: None,
+            ..Self::new(Instant::now())
+        }
+    }
+
+    /// The network simulated now.
+    #[must_use]
+    pub fn network(&self) -> Network {
+        self.network
+    }
+
+    /// Commands waiting in the outbox.
+    #[must_use]
+    pub fn queued(&self) -> usize {
+        self.outbox.len()
+    }
+
+    fn set_status(&mut self, status: Status) {
+        if self.status != status {
+            self.status = status;
+            self.events.push(Event::Status(status));
+        }
+    }
+
+    /// Up: everything in the outbox goes out, oldest first.
+    fn connect(&mut self, now: Instant) {
+        self.connect_at = None;
+        self.down_until = None;
+        self.set_status(Status::Connected {
+            rtt: self.network.rtt(),
+        });
+        while let Some((id, command)) = self.outbox.pop_front() {
+            self.dispatch(id, command, now);
+        }
+    }
+
+    /// Command `id` goes now, or waits in the outbox while not connected.
+    fn go(&mut self, id: CommandId, command: Command, now: Instant) {
+        if self.status.is_connected() {
+            self.dispatch(id, command, now);
+        } else {
+            self.outbox.push_back((id, command));
+            self.events.push(Event::Queued(id));
+        }
+    }
+
+    /// The connection dropped: what was in flight goes back to the outbox
+    /// (in order), to be sent again.
+    fn drop_in_flight(&mut self) {
+        // What was being pushed is lost with the connection.
+        self.pushes.clear();
+        self.in_flight.sort_by_key(|f| f.id);
+        for f in self.in_flight.drain(..).rev() {
+            self.outbox.push_front((f.id, f.command));
+        }
+    }
+
+    fn backoff(attempt: u32) -> Duration {
+        let secs = 1u64 << attempt.saturating_sub(1).min(5);
+        Duration::from_secs(secs).min(BACKOFF_MAX)
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}

@@ -1,0 +1,284 @@
+//! The mock's tests: shared helpers and the connection's.
+
+use std::time::{Duration, Instant};
+
+use super::{
+    BASE_RTT, CONNECT, HIGH_LATENCY, MockBackend, Network, RATE_LIMIT_FOR, SEND_BURST, Simulation,
+};
+use crate::backend::{
+    Backend, BackendError, ChannelKind, Command, CommandId, Event, Reply, Status, Workspace,
+    WorkspaceChannels, WorkspaceKind,
+};
+
+mod channels;
+mod directory;
+mod messaging;
+
+fn post(text: &str) -> Command {
+    Command::Post {
+        conversation: "design".into(),
+        text: text.into(),
+    }
+}
+
+fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+
+#[test]
+fn it_connects_then_answers_after_a_round_trip() {
+    let t = Instant::now();
+    let mut b = MockBackend::new(t);
+    assert_eq!(b.status(), Status::Connecting);
+    assert_eq!(b.next_wake(), Some(t + CONNECT));
+    assert_eq!(
+        b.poll(t + CONNECT),
+        [Event::Status(Status::Connected { rtt: BASE_RTT })]
+    );
+    let at = t + CONNECT;
+    let id = b.send(post("hi"), at);
+    assert!(b.poll(at).is_empty(), "not yet");
+    assert_eq!(b.next_wake(), Some(at + BASE_RTT));
+    assert_eq!(
+        b.poll(at + BASE_RTT),
+        [Event::Reply(id, Ok(Reply::Posted { seq: 1001 }))]
+    );
+    assert_eq!(b.next_wake(), None, "nothing pending");
+}
+
+#[test]
+fn offline_commands_wait_and_go_out_in_order_when_back() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected();
+    assert!(b.simulate(Simulation::Network(Network::Offline), t));
+    assert_eq!(b.poll(t), [Event::Status(Status::Offline)]);
+    let first = b.send(post("one"), t);
+    let second = b.send(post("two"), t);
+    assert_eq!(b.poll(t), [Event::Queued(first), Event::Queued(second)]);
+    assert_eq!(b.queued(), 2);
+    assert_eq!(b.next_wake(), None, "offline: nothing until it's back");
+
+    b.simulate(Simulation::Network(Network::Normal), t);
+    assert_eq!(b.poll(t), [Event::Status(Status::Connecting)]);
+    let up = t + CONNECT;
+    assert_eq!(
+        b.poll(up),
+        [Event::Status(Status::Connected { rtt: BASE_RTT })]
+    );
+    assert_eq!(
+        b.poll(up + BASE_RTT),
+        [
+            Event::Reply(first, Ok(Reply::Posted { seq: 1001 })),
+            Event::Reply(second, Ok(Reply::Posted { seq: 1002 })),
+        ]
+    );
+}
+
+#[test]
+fn high_latency_slows_answers_and_shows_in_the_round_trip() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected();
+    b.simulate(Simulation::Network(Network::HighLatency), t);
+    assert_eq!(
+        b.poll(t),
+        [Event::Status(Status::Connected { rtt: HIGH_LATENCY })]
+    );
+    let id = b.send(Command::Ping, t);
+    assert!(b.poll(t + ms(1000)).is_empty());
+    assert_eq!(
+        b.poll(t + HIGH_LATENCY),
+        [Event::Reply(id, Ok(Reply::Pong))]
+    );
+}
+
+#[test]
+fn flaky_fails_every_third_command() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected();
+    b.simulate(Simulation::Network(Network::Flaky), t);
+    let ids: Vec<_> = (0..6).map(|i| b.send(post(&i.to_string()), t)).collect();
+    let failed: Vec<CommandId> = b
+        .poll(t + BASE_RTT)
+        .into_iter()
+        .filter_map(|e| match e {
+            Event::Reply(id, Err(_)) => Some(id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(failed, [ids[2], ids[5]]);
+}
+
+#[test]
+fn a_restart_backs_off_then_reconnects_and_resends() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected();
+    let id = b.send(post("in flight"), t);
+    b.simulate(Simulation::RestartServer, t);
+    assert_eq!(
+        b.poll(t),
+        [Event::Status(Status::Reconnecting {
+            attempt: 1,
+            retry_at: t + ms(1000)
+        })]
+    );
+    // 1 s: still down; try again 2 s later.
+    assert_eq!(
+        b.poll(t + ms(1000)),
+        [Event::Status(Status::Reconnecting {
+            attempt: 2,
+            retry_at: t + ms(3000)
+        })]
+    );
+    // 3 s: up (it was down 2.5 s); what was in flight is sent again.
+    assert_eq!(
+        b.poll(t + ms(3000)),
+        [Event::Status(Status::Connected { rtt: BASE_RTT })]
+    );
+    assert_eq!(
+        b.poll(t + ms(3000) + BASE_RTT),
+        [Event::Reply(id, Ok(Reply::Posted { seq: 1001 }))],
+        "answered once"
+    );
+}
+
+#[test]
+fn posts_past_the_send_limit_are_refused_with_a_wait() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected();
+    let ids: Vec<_> = (0..=SEND_BURST)
+        .map(|i| b.send(post(&i.to_string()), t))
+        .collect();
+    let replies = b.poll(t + BASE_RTT);
+    let limited: Vec<_> = replies
+        .iter()
+        .filter_map(|e| match e {
+            Event::Reply(id, Err(BackendError::RateLimited { retry_after })) => {
+                Some((*id, *retry_after))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        limited,
+        [(ids[SEND_BURST as usize], ms(200))],
+        "the 11th waits 200 ms"
+    );
+    // 200 ms later one more goes through.
+    let later = t + ms(200);
+    let id = b.send(post("later"), later);
+    assert_eq!(
+        b.poll(later + BASE_RTT),
+        [Event::Reply(id, Ok(Reply::Posted { seq: 1011 }))]
+    );
+    // Pings are never limited by posts.
+    let ping = b.send(Command::Ping, later);
+    assert_eq!(
+        b.poll(later + BASE_RTT),
+        [Event::Reply(ping, Ok(Reply::Pong))]
+    );
+}
+
+#[test]
+fn hitting_the_rate_limit_refuses_posts_for_a_while() {
+    let t = Instant::now();
+    let mut b = MockBackend::connected();
+    assert!(b.simulate(Simulation::RateLimit, t));
+    let id = b.send(post("too soon"), t);
+    assert_eq!(
+        b.poll(t + BASE_RTT),
+        [Event::Reply(
+            id,
+            Err(BackendError::RateLimited {
+                retry_after: RATE_LIMIT_FOR
+            })
+        )]
+    );
+    let after = t + RATE_LIMIT_FOR;
+    let id = b.send(post("fine now"), after);
+    assert!(matches!(b.poll(after + BASE_RTT)[..], [Event::Reply(i, Ok(_))] if i == id));
+}
+
+#[test]
+fn backoff_doubles_up_to_the_cap() {
+    let waits: Vec<u64> = (1..=8).map(|a| MockBackend::backoff(a).as_secs()).collect();
+    assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+}
+
+/// Sends `command` and returns its answer.
+fn answer(b: &mut MockBackend, command: Command) -> Result<Reply, BackendError> {
+    let t = Instant::now();
+    let id = b.send(command, t);
+    match b.poll(t + BASE_RTT).pop() {
+        Some(Event::Reply(got, result)) if got == id => result,
+        other => panic!("an answer, got {other:?}"),
+    }
+}
+
+fn make(b: &mut MockBackend, name: &str, kind: WorkspaceKind) -> Workspace {
+    let Ok(Reply::WorkspaceCreated(w)) = answer(
+        b,
+        Command::CreateWorkspace {
+            name: name.into(),
+            kind,
+        },
+    ) else {
+        panic!("made")
+    };
+    w
+}
+
+fn fetch(b: &mut MockBackend, workspace: &str) -> WorkspaceChannels {
+    let Ok(Reply::Channels(list)) = answer(
+        b,
+        Command::FetchChannels {
+            workspace: workspace.into(),
+        },
+    ) else {
+        panic!("the channels")
+    };
+    list
+}
+
+fn names(list: &WorkspaceChannels) -> Vec<&str> {
+    list.channels.iter().map(|c| c.name.as_str()).collect()
+}
+
+/// An uncategorised channel of `kind`.
+fn with(workspace: &str, name: &str, kind: ChannelKind, private: bool, topic: &str) -> Command {
+    Command::CreateChannel {
+        workspace: workspace.into(),
+        name: name.into(),
+        kind,
+        category: None,
+        private,
+        topic: topic.into(),
+    }
+}
+
+fn text(workspace: &str, name: &str, category: Option<&str>) -> Command {
+    Command::CreateChannel {
+        workspace: workspace.into(),
+        name: name.into(),
+        kind: ChannelKind::Text,
+        category: category.map(str::to_owned),
+        private: false,
+        topic: String::new(),
+    }
+}
+
+fn refused(why: &str) -> Result<Reply, BackendError> {
+    Err(BackendError::Server(why.to_owned()))
+}
+/// Everything that arrives for `command` within a round trip.
+fn exchange(b: &mut MockBackend, command: Command) -> (CommandId, Vec<Event>) {
+    let t = Instant::now();
+    let id = b.send(command, t);
+    (id, b.poll(t + BASE_RTT))
+}
+
+fn say(channel: &str, text: &str) -> Command {
+    Command::SendMessage {
+        channel: channel.into(),
+        text: text.into(),
+    }
+}

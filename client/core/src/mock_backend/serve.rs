@@ -1,0 +1,251 @@
+//! Serving: each command answered (or refused) after the network's
+//! delay, and the [`Backend`] calls that drive it.
+
+use std::time::Instant;
+
+use super::directory::usable;
+use super::messaging::fetch_profiles;
+use super::{
+    CONNECT, FLAKY_EVERY, InFlight, MockBackend, Network, RATE_LIMIT_FOR, RESTART_DOWN, Simulation,
+};
+use crate::backend::{
+    Backend, BackendError, Command, CommandId, Event, NOT_RESENT, Reply, RevokeTarget, Status,
+};
+
+impl MockBackend {
+    /// Sends `command` now: its answer comes after the network's delay.
+    pub(super) fn dispatch(&mut self, id: CommandId, command: Command, now: Instant) {
+        self.dispatched += 1;
+        let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
+        let limited = match command {
+            Command::Post { .. } | Command::SendMessage { .. } => self.sends.take(now).err(),
+            Command::Ping
+            | Command::FetchSessions
+            | Command::RevokeSessions(_)
+            | Command::FetchMyWorkspaces
+            | Command::CreateWorkspace { .. }
+            | Command::CreateInvite { .. }
+            | Command::FetchInvites { .. }
+            | Command::RevokeInvite { .. }
+            | Command::AcceptInvite { .. }
+            | Command::FetchChannels { .. }
+            | Command::CreateChannel { .. }
+            | Command::CreateCategory { .. }
+            | Command::SubscribeChannels { .. }
+            | Command::FetchProfiles { .. }
+            | Command::FetchHistory { .. } => None,
+        };
+        let result = if let Some(retry_after) = limited {
+            Err(BackendError::RateLimited { retry_after })
+        } else if fails {
+            Err(BackendError::Server(
+                "The server couldn't take it just now.".into(),
+            ))
+        } else {
+            match command {
+                Command::Post { .. } => {
+                    let seq = *self.posted.entry(id).or_insert_with(|| {
+                        self.seq += 1;
+                        self.seq
+                    });
+                    Ok(Reply::Posted { seq })
+                }
+                Command::Ping => Ok(Reply::Pong),
+                Command::FetchSessions => Ok(Reply::Sessions(self.sessions())),
+                Command::RevokeSessions(ref target) => {
+                    let gone: Vec<String> = self
+                        .sessions()
+                        .into_iter()
+                        .filter(|s| !s.is_current)
+                        .filter(|s| match target {
+                            RevokeTarget::One(id) => s.id == *id,
+                            RevokeTarget::AllOthers => true,
+                        })
+                        .map(|s| s.id)
+                        .collect();
+                    let n = u32::try_from(gone.len()).unwrap_or(u32::MAX);
+                    self.revoked.extend(gone);
+                    Ok(Reply::SessionsRevoked(n))
+                }
+                Command::FetchMyWorkspaces => Ok(Reply::MyWorkspaces {
+                    workspaces: self.workspaces.clone(),
+                    policy: self.policy,
+                }),
+                Command::CreateWorkspace { ref name, kind } => self.create_workspace(name, kind),
+                Command::CreateInvite {
+                    ref workspace,
+                    expires_in_s,
+                    max_uses,
+                } => self.create_invite(workspace, expires_in_s, max_uses),
+                Command::FetchInvites { ref workspace } => Ok(Reply::Invites(
+                    self.invites
+                        .iter()
+                        .rev()
+                        .map(|(i, _)| i)
+                        .filter(|i| i.workspace_id == *workspace && usable(i).is_none())
+                        .cloned()
+                        .collect(),
+                )),
+                Command::RevokeInvite {
+                    ref workspace,
+                    ref code,
+                } => self.revoke_invite(workspace, code),
+                Command::AcceptInvite { ref code } => self.accept_invite(code),
+                Command::FetchChannels { ref workspace } => self.fetch_channels(workspace),
+                Command::CreateChannel {
+                    ref workspace,
+                    ref name,
+                    kind,
+                    ref category,
+                    private,
+                    ref topic,
+                } => {
+                    self.create_channel(workspace, name, kind, category.as_deref(), private, topic)
+                }
+                Command::CreateCategory {
+                    ref workspace,
+                    ref name,
+                } => self.create_category(workspace, name),
+                Command::SubscribeChannels { ref channels } => self.subscribe(channels),
+                Command::SendMessage {
+                    ref channel,
+                    ref text,
+                } => self.send_message(id, channel, text),
+                Command::FetchProfiles { ref ids } => fetch_profiles(ids),
+                Command::FetchHistory {
+                    ref channel,
+                    ref anchor,
+                    limit,
+                } => self.fetch_history(channel, anchor, limit),
+            }
+        };
+        let due = now + self.network.rtt();
+        for push in self.fresh.drain(..) {
+            self.pushes.push((due, push));
+        }
+        self.in_flight.push(InFlight {
+            id,
+            command,
+            due,
+            result,
+        });
+    }
+}
+
+impl Backend for MockBackend {
+    fn send(&mut self, command: Command, now: Instant) -> CommandId {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.go(id, command, now);
+        id
+    }
+
+    fn resend(&mut self, id: CommandId, command: Command, now: Instant) {
+        if id == 0 || id >= self.next_id {
+            self.events.push(Event::Reply(
+                id,
+                Err(BackendError::Server(NOT_RESENT.to_owned())),
+            ));
+            return;
+        }
+        let on_its_way = self.in_flight.iter().any(|f| f.id == id)
+            || self.outbox.iter().any(|(queued, _)| *queued == id);
+        if !on_its_way {
+            self.go(id, command, now);
+        }
+    }
+
+    fn poll(&mut self, now: Instant) -> Vec<Event> {
+        match self.status {
+            Status::Connecting if self.connect_at.is_some_and(|at| at <= now) => {
+                self.connect(now);
+            }
+            Status::Reconnecting { attempt, retry_at } if retry_at <= now => {
+                if self.down_until.is_some_and(|until| until > now) {
+                    let attempt = attempt + 1;
+                    self.set_status(Status::Reconnecting {
+                        attempt,
+                        retry_at: now + Self::backoff(attempt),
+                    });
+                } else {
+                    self.connect(now);
+                }
+            }
+            _ => {}
+        }
+        // Answers, in the order they arrive.
+        self.in_flight.sort_by_key(|f| (f.due, f.id));
+        let arrived = self.in_flight.iter().take_while(|f| f.due <= now).count();
+        for f in self.in_flight.drain(..arrived) {
+            self.events.push(Event::Reply(f.id, f.result));
+        }
+        // Then what they pushed, in order.
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pushes)
+            .into_iter()
+            .partition(|(at, _)| *at <= now);
+        self.pushes = later;
+        self.events
+            .extend(due.into_iter().map(|(_, push)| Event::Pushed(push)));
+        std::mem::take(&mut self.events)
+    }
+
+    fn next_wake(&self) -> Option<Instant> {
+        let mut next = self
+            .in_flight
+            .iter()
+            .map(|f| f.due)
+            .chain(self.pushes.iter().map(|(at, _)| *at))
+            .min();
+        let mut consider = |at: Instant| next = Some(next.map_or(at, |n: Instant| n.min(at)));
+        match self.status {
+            Status::Connecting => {
+                if let Some(at) = self.connect_at {
+                    consider(at);
+                }
+            }
+            Status::Reconnecting { retry_at, .. } => consider(retry_at),
+            _ => {}
+        }
+        next
+    }
+
+    fn status(&self) -> Status {
+        self.status
+    }
+
+    fn simulate(&mut self, simulation: Simulation, now: Instant) -> bool {
+        match simulation {
+            Simulation::Network(Network::Offline) => {
+                self.network = Network::Offline;
+                self.connect_at = None;
+                self.down_until = None;
+                self.drop_in_flight();
+                self.set_status(Status::Offline);
+            }
+            Simulation::Network(network) => {
+                let was_offline = self.network == Network::Offline;
+                self.network = network;
+                if was_offline {
+                    self.connect_at = Some(now + CONNECT);
+                    self.set_status(Status::Connecting);
+                } else if self.status.is_connected() {
+                    self.set_status(Status::Connected { rtt: network.rtt() });
+                }
+            }
+            Simulation::RateLimit => self.sends.exhaust(now, RATE_LIMIT_FOR),
+            Simulation::RestartServer => {
+                if self.network == Network::Offline {
+                    return true;
+                }
+                self.down_until = Some(now + RESTART_DOWN);
+                self.connect_at = None;
+                self.drop_in_flight();
+                self.set_status(Status::Reconnecting {
+                    attempt: 1,
+                    retry_at: now + Self::backoff(1),
+                });
+            }
+        }
+        true
+    }
+}
