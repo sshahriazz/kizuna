@@ -40,7 +40,7 @@ Restore into a **new** volume to a time before the damage. The old volume stays 
 4. Add `KIZUNA_RESTORE_REPO=1` and `KIZUNA_RESTORE_TARGET=<yyyy-mm-dd hh:mm:ss+00>` to the db environment (`dokploy compose save-environment`, from db.env plus these two lines; don't write them into db.env). Then run `dokploy compose deploy`.
 5. `dokploy compose read-logs`: wait for "restore: files restored", then "database system is ready to accept connections" after promotion.
 6. Remove the two variables (save-environment from db.env) and deploy once more. Postgres starts on the restored volume and archives on a new timeline.
-7. Before readiness, run the erasure-ledger replay and the SpiceDB rebuild (docs/03 §11.4): start kizuna-server, then `kizuna authz rebuild`. Readiness waits for it.
+7. Before readiness, run the erasure-ledger replay and the SpiceDB rebuild (docs/03 §11.4): `kizuna migrate` (it replays the ledger from Postgres and its copy in the files bucket, and fails if that can't be read; with the bucket lost, fetch the copies with rclone and pass `--ledger-dir <dir>`), then start kizuna-server and run `kizuna authz rebuild`. Readiness waits for it.
 8. Run `kizuna doctor`, then a smoke test with two clients. Delete the old volume only after a week, through Dokploy.
 
 The quickest dry run of this procedure is the restore drill (§4).
@@ -108,13 +108,14 @@ KIZUNA_ENV=dev just restore-drill offsite         # once off-site is on: R2 alon
 What it does (`deploy/dokploy/scripts/restore-drill.sh`, `deploy/dokploy/kizuna-drill.compose.yml`):
 
 1. It creates a throwaway compose, `kizuna-<env>-drill`, through the Dokploy API, with only drill-* services. Only the two fetchers join the live network to reach SeaweedFS, using the read-only identity.
-2. It restores OpenBao from the newest snapshot, using the same static seal key, so the live KEK, policies and AppRoles come back.
+2. It restores OpenBao from the newest snapshot, using the same static seal key, so the live KEK, policies and AppRoles come back. From the same source it fetches the erasure ledger's copies (`erasure-ledger/` in the files bucket, and the ledger bucket; off-site `files/erasure-ledger/` and `ledger/`) into a drill volume.
 3. It restores Postgres from one repository alone to the target time (default: 15 min ago), replays WAL and promotes.
-4. It starts a kizuna node on them, with every other dependency absent. It rebuilds the throwaway SpiceDB from Postgres and reconciles; the drift must be 0.
-5. It opens a sample of encrypted messages: Transit unwraps the DEK, then AES-GCM with the row-bound AAD.
-6. It prints `DRILL RESULT {...}` and appends a row (PASS/FAIL, wall time, counts) to `deploy/drills/restore-drills.md`. Then it deletes the compose and its volumes (`--keep` to inspect).
+4. It runs `kizuna migrate --ledger-dir /ledger` on the restored Postgres (drill-migrate), as step 7 of §2 does: the schemas, then the erasure-ledger replay from Postgres and the fetched copies (every key an entry lists is destroyed again; entries only in the copies are written back; nothing is copied out). A failed replay fails the drill.
+5. It starts a kizuna node on them, with every other dependency absent. It rebuilds the throwaway SpiceDB from Postgres and reconciles; the drift must be 0.
+6. It opens a sample of encrypted messages: Transit unwraps the DEK, then AES-GCM with the row-bound AAD. No data key the ledger lists may still have its wrapped key.
+7. It prints `DRILL RESULT {...}` and appends a row (PASS/FAIL, wall time, counts) to `deploy/drills/restore-drills.md`. Then it deletes the compose and its volumes (`--keep` to inspect).
 
-Commit the row. If it fails, the compose's logs show which step. Fix it before the next release, and re-run. The ledger replay is counted but not run yet: there is nothing to replay before erasure exists.
+Commit the row. If it fails, the compose's logs show which step. Fix it before the next release, and re-run. The row's `ledger_entries` is how many erasures the replay covered.
 
 ## 5. Changing the backup setup
 

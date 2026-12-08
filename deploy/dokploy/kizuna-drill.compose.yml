@@ -20,14 +20,18 @@
 #            server lost" case; the SeaweedFS identity isn't even passed.
 #
 #   drill-restore-bao  newest OpenBao snapshot → drill-openbao (same static
-#                      seal key: the offline kit) → the live KEK, policies, AppRoles
+#                      seal key: the offline kit) → the live KEK, policies, AppRoles;
+#                      and the erasure ledger's copies → the drill-ledger volume
 #   drill-postgres     pgBackRest restore from that repository alone to
 #                      DRILL_TARGET, WAL replay, promote
 #   drill-spicedb      empty, in memory
+#   drill-migrate      `kizuna migrate --ledger-dir /ledger`: schemas, then the
+#                      erasure-ledger replay into the restored Postgres
 #   drill-kizuna       the kizuna server on the restored Postgres + OpenBao; every
 #                      other dependency points at drill-absent (it degrades)
 #   drill-check        SpiceDB rebuilt and reconciled from Postgres, encrypted
-#                      messages read back; prints "DRILL RESULT {...}"
+#                      messages read back, no key the ledger lists still live;
+#                      prints "DRILL RESULT {...}"
 #
 # Environment (written by restore-drill.sh from ~/.kizuna/secrets/<env>/, never
 # printed): KIZUNA_ENV, DRILL_SOURCE, DRILL_TARGET, DRILL_STARTED_AT,
@@ -52,7 +56,7 @@ services:
     networks: [drill]
 
   drill-restore-bao:
-    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r5
+    image: ghcr.io/sshahriazz/kizuna-offsite:1.76.0-r6
     entrypoint: ["/usr/local/lib/kizuna-backup/drill-openbao.sh"]
     restart: "no"
     depends_on: [drill-openbao]
@@ -67,13 +71,16 @@ services:
       - OFFSITE_CRYPT_PASSWORD=${OFFSITE_CRYPT_PASSWORD:-}
       - OFFSITE_CRYPT_SALT=${OFFSITE_CRYPT_SALT:-}
       - DRILL_OPENBAO_ADDR=http://drill-openbao:8200
+      - DRILL_LEDGER_DIR=/ledger
+    volumes:
+      - drill-ledger:/ledger
     tmpfs: [/tmp]
     mem_limit: 128m
     cpus: 0.2
     networks: [drill, live]
 
   drill-postgres:
-    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r5
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r6
     entrypoint: ["/usr/local/lib/kizuna-backup/drill-postgres.sh"]
     environment:
       # drill-postgres.sh writes pgbackrest.conf for the one repository it may use.
@@ -109,13 +116,54 @@ services:
     cpus: 0.3
     networks: [drill]
 
-  drill-kizuna:
+  # `kizuna migrate` on the restored database, as before every serve after a
+  # restore (RUNBOOK-recovery): the schemas, then the erasure-ledger replay
+  # from the copies drill-restore-bao fetched (--ledger-dir: read only,
+  # nothing is copied out), then the SpiceDB schema. Fails the drill if the
+  # replay fails.
+  drill-migrate:
     image: ghcr.io/sshahriazz/kizuna-server:dev
-    command: ["serve"]
+    command: ["migrate", "--ledger-dir", "/ledger"]
+    restart: "no"
     depends_on:
       drill-postgres:
         condition: service_healthy
       drill-restore-bao:
+        condition: service_completed_successfully
+      drill-spicedb:
+        condition: service_started
+    environment:
+      KIZUNA_CONFIG: /etc/kizuna/kizuna.dev-server.toml
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID}
+      SPICEDB_PRESHARED_KEY: ${SPICEDB_PRESHARED_KEY}
+      KIZUNA__POSTGRES__URL: postgres://kizuna_app@drill-postgres:5432/kizuna_${KIZUNA_ENV}?sslmode=disable
+      KIZUNA__OPENBAO__URL: http://drill-openbao:8200
+      KIZUNA__SPICEDB__ENDPOINT: http://drill-spicedb:50051
+      KIZUNA__NATS__URL: nats://drill-absent:4222
+      KIZUNA__VALKEY__URL: redis://drill-absent:6379
+      KIZUNA__OPENSEARCH__URL: http://drill-absent:9200
+      KIZUNA__OPENOBSERVE__URL: http://drill-absent:5080
+      KIZUNA__S3__ENDPOINT: http://drill-absent:8333
+      KIZUNA__ZITADEL__ISSUER: https://drill-absent.invalid
+      KIZUNA__TELEMETRY__EXPORT: "false"
+      TZ: UTC
+    volumes:
+      - drill-ledger:/ledger:ro
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 256m
+    cpus: 0.5
+    networks: [drill]
+
+  drill-kizuna:
+    image: ghcr.io/sshahriazz/kizuna-server:dev
+    command: ["serve"]
+    depends_on:
+      drill-migrate:
         condition: service_completed_successfully
       drill-spicedb:
         condition: service_started
@@ -146,7 +194,7 @@ services:
     networks: [drill]
 
   drill-check:
-    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r5
+    image: ghcr.io/sshahriazz/kizuna-postgres:18.7-r6
     entrypoint: ["/usr/local/lib/kizuna-backup/drill-check.sh"]
     restart: "no"
     user: root          # installs python3 + py3-cryptography (Alpine) in this throwaway container
@@ -189,6 +237,7 @@ configs:
 volumes:
   drill-pg:
   drill-bao:
+  drill-ledger:
 
 networks:
   drill:

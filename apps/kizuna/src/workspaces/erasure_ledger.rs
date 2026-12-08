@@ -11,7 +11,9 @@
 //!   entries only in object storage are written back to Postgres, and
 //!   entries only in Postgres are copied out. Object storage that can't
 //!   be read fails the migration: serving keys an erasure destroyed would
-//!   be worse than not starting.
+//!   be worse than not starting. `kizuna migrate --ledger-dir` replays
+//!   from copies fetched into a directory instead ([`replay_from_dir`]:
+//!   the restore drill), copying nothing out.
 //!
 //! Neither copy holds personal data: key ids, and a hash of the person's
 //! id ([`subject_ref`]): an HMAC-SHA256 with the server's subject key
@@ -20,6 +22,7 @@
 //! entry says which (`subject_form`).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use aws_lc_rs::{digest, hmac};
 use bytes::Bytes;
@@ -168,18 +171,67 @@ pub struct Replayed {
     pub copied: usize,
 }
 
+/// The entries in a directory of copies (`*.json`, in subdirectories
+/// too, as `rclone copy` of a bucket prefix leaves them).
+///
+/// # Errors
+/// The directory can't be read, or a copy isn't a ledger entry.
+pub fn read_dir(dir: &Path) -> Result<Vec<LedgerEntry>, String> {
+    let mut out = Vec::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        let listed = std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))?;
+        for item in listed {
+            let path = item.map_err(|e| format!("{}: {e}", d.display()))?.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|x| x == "json") {
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let entry = serde_json::from_slice::<Value>(&bytes)
+                    .ok()
+                    .as_ref()
+                    .and_then(from_json)
+                    .ok_or_else(|| format!("{} isn't a ledger entry", path.display()))?;
+                out.push(entry);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Replays the erasure ledger (the module docs). `blobs`: the files
 /// bucket, `None` where this node has none (Postgres's copy alone).
 ///
 /// # Errors
 /// Postgres or object storage failed, or a copy isn't a ledger entry.
 pub async fn replay_erasures(pool: &PgPool, blobs: Option<&Blobs>) -> Result<Replayed, String> {
-    let compliance = Compliance::new(pool.clone());
-    let stored = compliance.ledger().await.map_err(|e| e.to_string())?;
     let elsewhere = match blobs {
         Some(blobs) => copied(blobs).await?,
         None => Vec::new(),
     };
+    replay(pool, elsewhere, blobs).await
+}
+
+/// Replays the erasure ledger from Postgres and the copies in `dir`
+/// (`kizuna migrate --ledger-dir`): read only, nothing is copied out
+/// (`Replayed::copied` stays 0).
+///
+/// # Errors
+/// Postgres or the directory failed, or a copy isn't a ledger entry.
+pub async fn replay_from_dir(pool: &PgPool, dir: &Path) -> Result<Replayed, String> {
+    let elsewhere = read_dir(dir)?;
+    replay(pool, elsewhere, None).await
+}
+
+/// The replay itself: `elsewhere`, the copies read; `copy_to`, where the
+/// entries only Postgres has are copied (`None`: nowhere).
+async fn replay(
+    pool: &PgPool,
+    elsewhere: Vec<LedgerEntry>,
+    copy_to: Option<&Blobs>,
+) -> Result<Replayed, String> {
+    let compliance = Compliance::new(pool.clone());
+    let stored = compliance.ledger().await.map_err(|e| e.to_string())?;
     let mut all: BTreeMap<Uuid, LedgerEntry> = BTreeMap::new();
     let in_pg: Vec<Uuid> = stored.iter().map(|e| e.id).collect();
     let in_bucket: Vec<Uuid> = elsewhere.iter().map(|e| e.id).collect();
@@ -203,7 +255,7 @@ pub async fn replay_erasures(pool: &PgPool, blobs: Option<&Blobs>) -> Result<Rep
         .map_err(|e| e.to_string())?
         .len();
     tx.commit().await.map_err(|e| e.to_string())?;
-    if let Some(blobs) = blobs {
+    if let Some(blobs) = copy_to {
         for e in all.values().filter(|e| !in_bucket.contains(&e.id)) {
             mirror(blobs, e).await?;
             done.copied += 1;

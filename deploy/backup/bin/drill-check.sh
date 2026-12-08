@@ -8,7 +8,9 @@
 #      reconciles (POST /opsz/authz/reconcile): nothing may need repair;
 #   2. reads back encrypted messages: unwraps their data keys with the restored
 #      OpenBao's KEK (Transit) and opens a sample of bodies (AES-256-GCM, AAD
-#      bound to the row).
+#      bound to the row);
+#   3. checks the erasure-ledger replay (drill-migrate's `kizuna migrate
+#      --ledger-dir`): no key an entry lists still has its wrapped key.
 # Prints counts only, never message contents, then one line
 #   DRILL RESULT {...}
 # that scripts/restore-drill.sh reads from the container log.
@@ -40,6 +42,16 @@ counts=$(psql -XAtq -F ' ' -c "
 set -- $counts
 messages=$1 keys=$2 newest=$3
 
+ledger=$(psql -XAtq -F ' ' -c "
+  select (select count(*) from compliance.erasure_ledger),
+         (select count(*) from crypto.data_keys k
+           where k.wrapped_dek is not null
+             and exists (select 1 from compliance.erasure_ledger l where k.id = any(l.key_ids)))") \
+  || fail "the restored database has no erasure ledger to check"
+set -- $ledger
+ledger_entries=$1 erased_live=$2
+[ "$erased_live" = 0 ] || fail "$erased_live data keys the erasure ledger destroyed are live after the replay"
+
 decrypted=$(psql -XAtq -F '	' -c "
   select m.channel_id, m.id, m.author_id, m.kind, m.key_id,
          encode(m.body_ct, 'hex'), encode(m.body_nonce, 'hex'), convert_from(k.wrapped_dek, 'UTF8')
@@ -52,6 +64,6 @@ ok=true
 case "$decrypted" in 0/0) ;; *) [ "${decrypted%%/*}" = "${decrypted#*/}" ] || ok=false ;; esac
 elapsed=""
 [ -n "${DRILL_STARTED_AT:-}" ] && elapsed=$(( $(date +%s) - DRILL_STARTED_AT ))
-printf 'DRILL RESULT {"ok":%s,"env":"%s","source":"%s","target":"%s","newest_message":"%s","messages":%s,"live_keys":%s,"decrypted":"%s","spicedb_relationships":%s,"elapsed_s":"%s"}\n' \
-  "$ok" "$KIZUNA_ENV" "${DRILL_SOURCE:-local}" "$DRILL_TARGET" "$newest" "$messages" "$keys" "$decrypted" "$expected" "$elapsed"
+printf 'DRILL RESULT {"ok":%s,"env":"%s","source":"%s","target":"%s","newest_message":"%s","messages":%s,"live_keys":%s,"decrypted":"%s","spicedb_relationships":%s,"ledger_entries":%s,"elapsed_s":"%s"}\n' \
+  "$ok" "$KIZUNA_ENV" "${DRILL_SOURCE:-local}" "$DRILL_TARGET" "$newest" "$messages" "$keys" "$decrypted" "$expected" "$ledger_entries" "$elapsed"
 [ "$ok" = true ]

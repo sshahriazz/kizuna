@@ -173,7 +173,7 @@ To switch off-site off again, empty the R2 values in both environments and redep
 | `bin/postgres-entrypoint.sh` | Sets up repo2 if configured, then the official entrypoint |
 | `bin/pgbackrest-sidecar.sh` | Backups, expire, verify, metrics (kizuna-db `pgbackrest`) |
 | `bin/offsite.sh` | OpenBao snapshot, off-site copies, budget (kizuna-backup) |
-| `bin/drill-*.sh`, `bin/drill-decrypt.py` | The restore drill's steps (`deploy/dokploy/kizuna-drill.compose.yml`) |
+| `bin/drill-*.sh`, `bin/drill-decrypt.py` | The restore drill's steps (`deploy/dokploy/kizuna-drill.compose.yml`): OpenBao and the erasure ledger's copies (`drill-openbao.sh`), Postgres, the checks after `kizuna migrate --ledger-dir` replayed the ledger (`drill-check.sh`) |
 | `metrics.txt` | Metric streams the jobs push |
 | `../dokploy/scripts/backup-credentials.sh` | Snapshot secret-id; R2 tokens (`--r2`) |
 | `../dokploy/scripts/restore-drill.sh` | The drill, through the Dokploy API |

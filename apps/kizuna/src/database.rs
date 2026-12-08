@@ -153,11 +153,17 @@ pub async fn migrate(cfg: &PostgresConfig) -> Result<()> {
 /// `kizuna migrate`, after the schemas: replays the erasure ledger (slice
 /// 14.2; docs/03 §11.4) as the migrator, from Postgres and its copy in the
 /// files bucket, so a restored database never serves a key an erasure
-/// destroyed. The bucket must be readable: otherwise this fails.
+/// destroyed. The bucket must be readable: otherwise this fails. With
+/// `ledger_dir` (`--ledger-dir`: copies fetched from a backup, as the
+/// restore drill does) the copies come from there instead and the bucket
+/// isn't touched.
 ///
 /// # Errors
-/// No migrator login, Postgres or object storage failed.
-pub async fn replay_erasures(config: &kizuna_config::Config) -> Result<()> {
+/// No migrator login, Postgres, object storage or the directory failed.
+pub async fn replay_erasures(
+    config: &kizuna_config::Config,
+    ledger_dir: Option<&std::path::Path>,
+) -> Result<()> {
     let Some(login) = &config.postgres.migrator else {
         bail!("[postgres] migrator_user is not set: migrations run as the schema owner");
     };
@@ -167,12 +173,16 @@ pub async fn replay_erasures(config: &kizuna_config::Config) -> Result<()> {
         .connect_with(migrator_options(&config.postgres, login)?)
         .await
         .context("connecting to replay the erasure ledger")?;
-    let blobs =
-        kizuna_module_media::Blobs::new(std::sync::Arc::new(crate::probes::s3_store(&config.s3)?));
-    let replayed = crate::workspaces::replay_erasures(&pool, Some(&blobs))
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))
-        .context("replaying the erasure ledger")?;
+    let replayed = if let Some(dir) = ledger_dir {
+        crate::workspaces::erasure_ledger::replay_from_dir(&pool, dir).await
+    } else {
+        let blobs = kizuna_module_media::Blobs::new(std::sync::Arc::new(crate::probes::s3_store(
+            &config.s3,
+        )?));
+        crate::workspaces::replay_erasures(&pool, Some(&blobs)).await
+    }
+    .map_err(|e| anyhow::anyhow!("{e}"))
+    .context("replaying the erasure ledger")?;
     tracing::info!(
         entries = replayed.entries,
         destroyed = replayed.destroyed,

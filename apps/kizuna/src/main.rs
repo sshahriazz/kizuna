@@ -70,7 +70,7 @@ enum Command {
     /// Bring the database schema up to date, as its owner
     /// (`[postgres] migrator_user`). Run before `serve` after every upgrade;
     /// safe to run again.
-    Migrate(ConfigArg),
+    Migrate(MigrateArgs),
     /// Check every dependency once and explain what is wrong. Exit 1 if not ready.
     Doctor(DoctorArgs),
     /// Load the configuration (file → env overrides → OpenBao/env/files secrets →
@@ -213,6 +213,17 @@ struct DoctorArgs {
     /// into this binary) to OpenObserve, replacing edits made in its UI.
     #[arg(long)]
     apply_observability: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct MigrateArgs {
+    #[command(flatten)]
+    config: ConfigArg,
+    /// Replay the erasure ledger from the `*.json` copies in this directory
+    /// (fetched from a backup, e.g. by the restore drill) instead of the
+    /// files bucket. Read only: nothing is copied out.
+    #[arg(long, value_name = "DIR")]
+    ledger_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -474,13 +485,13 @@ fn serve_main(arg: &ConfigArg) -> Result<()> {
     result
 }
 
-fn migrate_main(arg: &ConfigArg) -> Result<()> {
-    let config = Config::load(&arg.config)?;
+fn migrate_main(arg: &MigrateArgs) -> Result<()> {
+    let config = Config::load(&arg.config.config)?;
     let telemetry = Telemetry::init(&telemetry_settings(&config))?;
     let result = runtime().and_then(|rt| {
         rt.block_on(async {
             database::migrate(&config.postgres).await?;
-            database::replay_erasures(&config).await?;
+            database::replay_erasures(&config, arg.ledger_dir.as_deref()).await?;
             authz::load_schema(&config.spicedb).await
         })
     });

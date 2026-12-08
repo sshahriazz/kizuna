@@ -15,7 +15,9 @@ use kizuna_module_crypto::{KeyCacheConfig, Keys};
 use kizuna_module_identity::FakeDirectory;
 use uuid::Uuid;
 
-use super::super::erasure_ledger::{SubjectKey, object_of, replay_erasures, subject_ref};
+use super::super::erasure_ledger::{
+    SubjectKey, object_of, replay_erasures, replay_from_dir, subject_ref,
+};
 use super::super::files::tests::Team;
 use super::super::indexing::Indexer;
 use super::super::tests::relay_all;
@@ -359,23 +361,7 @@ async fn deleting_my_account_waits_out_its_grace_then_erases_me_for_good() {
 
     // The done-check: a database copy from before the erasure is restored
     // (its keys back, its ledger without the entry)…
-    for (key, wrapped, was_active) in &keys_before {
-        sqlx::query(
-            "UPDATE crypto.data_keys SET wrapped_dek = $2, destroyed_at = NULL, active = $3
-             WHERE id = $1",
-        )
-        .bind(key)
-        .bind(wrapped)
-        .bind(was_active)
-        .execute(&t.world.pool)
-        .await
-        .unwrap();
-    }
-    sqlx::query("DELETE FROM compliance.erasure_ledger WHERE id = $1")
-        .bind(id)
-        .execute(&t.world.pool)
-        .await
-        .unwrap();
+    restore_before(&t.world.pool, &keys_before, id).await;
     let fresh = || {
         Keys::new(
             t.world.pool.clone(),
@@ -402,6 +388,57 @@ async fn deleting_my_account_waits_out_its_grace_then_erases_me_for_good() {
     // Replaying again changes nothing.
     let again = replay_erasures(&t.world.pool, Some(&blobs)).await.unwrap();
     assert_eq!((again.destroyed, again.restored, again.copied), (0, 0, 0));
+
+    // The restore drill: the same restore, with the bucket lost and its
+    // copies fetched into a directory (`kizuna migrate --ledger-dir`).
+    restore_before(&t.world.pool, &keys_before, id).await;
+    assert_eq!(fresh().load(&key_ids).await.unwrap().len(), key_ids.len());
+    let dir = std::env::temp_dir().join(format!("kizuna-ledger-{}", Uuid::new_v4()));
+    let nested = dir.join("erasure-ledger");
+    std::fs::create_dir_all(&nested).unwrap();
+    let copy = blobs.get_small(&object_of(id)).await.unwrap();
+    std::fs::write(nested.join(format!("{id}.json")), &copy).unwrap();
+    std::fs::write(dir.join("README.txt"), b"not an entry").unwrap();
+    let from_dir = replay_from_dir(&t.world.pool, &dir).await;
+    // A file that isn't an entry fails the replay, as a bad copy does.
+    std::fs::write(dir.join("broken.json"), b"{}").unwrap();
+    let broken = replay_from_dir(&t.world.pool, &dir).await;
+    std::fs::remove_dir_all(&dir).unwrap();
+    let from_dir = from_dir.unwrap();
+    assert_eq!(
+        (
+            from_dir.entries,
+            from_dir.destroyed,
+            from_dir.restored,
+            from_dir.copied
+        ),
+        (1, key_ids.len(), 1, 0)
+    );
+    assert!(fresh().load(&key_ids).await.unwrap().is_empty());
+    assert!(w.compliance.ledger_entry(id).await.unwrap().is_some());
+    assert!(broken.unwrap_err().contains("isn't a ledger entry"));
+}
+
+/// Puts a database copy from before erasure `ledger_id` back: its keys
+/// as they were, its ledger without the entry.
+async fn restore_before(pool: &sqlx::PgPool, keys: &[(Uuid, Vec<u8>, bool)], ledger_id: Uuid) {
+    for (key, wrapped, was_active) in keys {
+        sqlx::query(
+            "UPDATE crypto.data_keys SET wrapped_dek = $2, destroyed_at = NULL, active = $3
+             WHERE id = $1",
+        )
+        .bind(key)
+        .bind(wrapped)
+        .bind(was_active)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("DELETE FROM compliance.erasure_ledger WHERE id = $1")
+        .bind(ledger_id)
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 /// The owner of a workspace keeps it, as a "Deleted user", and an identity
