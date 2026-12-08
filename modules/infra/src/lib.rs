@@ -1,6 +1,8 @@
 //! Infra (docs/03 §5.12, ADR 033): the one copy of the tables every
 //! context shares: the event bus's outbox, cursors and inbox (slice 2.5,
-//! [`Outbox`], [`Inbox`]) and **command idempotency** (slice 6.3):
+//! [`Outbox`], [`Inbox`]), JetStream consumers' watermarks and resumable
+//! backfills (follow-up of 12.2, [`Watermarks`], [`Backfills`]) and
+//! **command idempotency** (slice 6.3):
 //! `infra.idempotency`, one row per (person, key) a mutating command was
 //! sent with.
 //!
@@ -29,8 +31,10 @@
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+mod backfill;
 mod inbox;
 mod outbox;
+pub use backfill::{Backfill, Backfills, Watermarks};
 pub use inbox::{INBOX_DAYS, Inbox};
 pub use outbox::{Cursor, LAG_COUNT_MAX, Lag, NewEvent, Outbox, Stored};
 

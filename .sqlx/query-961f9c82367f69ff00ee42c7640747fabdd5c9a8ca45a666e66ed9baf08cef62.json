@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO infra.backfills AS b (name, pass, state)\n               VALUES ($1, $2, $3::text::jsonb)\n               ON CONFLICT (name) DO UPDATE\n                 SET pass = EXCLUDED.pass, step = 0, state = EXCLUDED.state, done = 0,\n                     started_at = now(), updated_at = now(), finished_at = NULL\n                 WHERE b.finished_at IS NOT NULL OR $4\n               RETURNING true AS \"began!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "began!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "961f9c82367f69ff00ee42c7640747fabdd5c9a8ca45a666e66ed9baf08cef62"
+}

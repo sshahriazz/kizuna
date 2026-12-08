@@ -91,6 +91,9 @@ enum Command {
     /// Dead letters of the event bus (slice 2.5): list, replay.
     #[command(subcommand)]
     Dlq(events::cli::DlqCommand),
+    /// The message index (12.2): reindex from Postgres, backfill status.
+    #[command(subcommand)]
+    Search(search::cli::SearchCommand),
     /// Print the open-source licences of every third-party crate in this binary.
     Licenses,
     /// Print version and source commit.
@@ -309,6 +312,7 @@ fn main() -> ExitCode {
         }
         Some(Command::Jobs(command)) => jobs_cli::run(command),
         Some(Command::Dlq(command)) => events::cli::run(command),
+        Some(Command::Search(command)) => search::cli::run(command),
         Some(Command::Licenses) => kizuna_notices::Notices::parse(LICENSES_JSON)
             .map(|notices| {
                 // Ignore write errors: `kizuna licenses | head` closes the pipe early.
@@ -835,8 +839,19 @@ async fn serve(config: Config, exporting: bool) -> Result<()> {
             events::EventBus::new(pool.clone(), js.clone())
                 .start(&kernel)
                 .await;
-            // The search indexer (12.2), a durable consumer.
+            // The search indexer (12.2), a durable consumer, and its watch
+            // (catch-ups from Postgres when the stream let go of events).
             if let Some(index) = index {
+                let watching = pool.clone();
+                let js_watch = js.clone();
+                kernel
+                    .supervise(TaskSpec::new("search.watch"), move || {
+                        search::watch::Watch {
+                            pool: watching.clone(),
+                            js: js_watch.clone(),
+                        }
+                    })
+                    .await;
                 let indexing = workspaces.clone();
                 kernel
                     .supervise(TaskSpec::new("search.indexer"), move || {

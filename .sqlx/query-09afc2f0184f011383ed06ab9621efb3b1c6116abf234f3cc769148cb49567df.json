@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE infra.backfills SET step = step + 1, updated_at = now()\n             WHERE name = $1 AND pass = $2 AND step = $3 AND finished_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09afc2f0184f011383ed06ab9621efb3b1c6116abf234f3cc769148cb49567df"
+}

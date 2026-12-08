@@ -10,7 +10,7 @@ use futures_util::future::BoxFuture;
 use kizuna_contract_messaging::search;
 use uuid::Uuid;
 
-use super::{Doc, Find, Found, IndexError, MessageIndex};
+use super::{Change, Doc, Find, Found, IndexError, MessageIndex};
 
 #[derive(Default)]
 pub struct Memory {
@@ -57,34 +57,42 @@ impl Memory {
     }
 }
 
+impl Memory {
+    fn put(&self, doc: &Doc) {
+        let gone = self.removed.lock().unwrap().get(&doc.message).copied();
+        let mut docs = self.docs.lock().unwrap();
+        let newer = docs
+            .get(&doc.message)
+            .map(|d| d.version)
+            .into_iter()
+            .chain(gone)
+            .any(|v| v > doc.version);
+        if !newer {
+            docs.insert(doc.message, doc.clone());
+        }
+    }
+
+    fn remove(&self, id: Uuid, version: i64) {
+        let mut docs = self.docs.lock().unwrap();
+        if docs.get(&id).is_none_or(|d| d.version <= version) {
+            docs.remove(&id);
+            self.removed.lock().unwrap().insert(id, version);
+        }
+    }
+}
+
 impl MessageIndex for Memory {
     fn ensure(&self) -> BoxFuture<'_, Result<(), IndexError>> {
         Box::pin(async { Ok(()) })
     }
 
-    fn put<'a>(&'a self, doc: &'a Doc) -> BoxFuture<'a, Result<(), IndexError>> {
+    fn write_all<'a>(&'a self, changes: &'a [Change]) -> BoxFuture<'a, Result<(), IndexError>> {
         Box::pin(async move {
-            let gone = self.removed.lock().unwrap().get(&doc.message).copied();
-            let mut docs = self.docs.lock().unwrap();
-            let newer = docs
-                .get(&doc.message)
-                .map(|d| d.version)
-                .into_iter()
-                .chain(gone)
-                .any(|v| v > doc.version);
-            if !newer {
-                docs.insert(doc.message, doc.clone());
-            }
-            Ok(())
-        })
-    }
-
-    fn remove(&self, id: Uuid, version: i64) -> BoxFuture<'_, Result<(), IndexError>> {
-        Box::pin(async move {
-            let mut docs = self.docs.lock().unwrap();
-            if docs.get(&id).is_none_or(|d| d.version <= version) {
-                docs.remove(&id);
-                self.removed.lock().unwrap().insert(id, version);
+            for change in changes {
+                match change {
+                    Change::Put(doc) => self.put(doc),
+                    Change::Remove { id, version } => self.remove(*id, *version),
+                }
             }
             Ok(())
         })

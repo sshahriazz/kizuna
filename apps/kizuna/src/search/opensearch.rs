@@ -24,7 +24,7 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{Doc, Find, Found, IndexError, MessageIndex};
+use super::{Change, Doc, Find, Found, IndexError, MessageIndex};
 
 /// The alias searches and writes go through.
 pub const ALIAS: &str = "kizuna-messages";
@@ -81,6 +81,62 @@ pub fn doc_json(doc: &Doc) -> Value {
         "body": doc.body,
         "has": doc.has.iter().map(|h| h.name()).collect::<Vec<_>>(),
         "mentions": doc.mentions.iter().map(Uuid::to_string).collect::<Vec<_>>(),
+    })
+}
+
+/// `changes` as a `_bulk` body (NDJSON, ending with a newline), each
+/// versioned as a single write is.
+#[must_use]
+pub fn bulk_body(changes: &[Change]) -> String {
+    let mut out = String::new();
+    for change in changes {
+        match change {
+            Change::Put(doc) => {
+                let action = json!({ "index": {
+                    "_id": doc.message.to_string(),
+                    "version": doc.version.max(0),
+                    "version_type": "external_gte"
+                } });
+                out.push_str(&action.to_string());
+                out.push('\n');
+                out.push_str(&doc_json(doc).to_string());
+            }
+            Change::Remove { id, version } => {
+                let action = json!({ "delete": {
+                    "_id": id.to_string(),
+                    "version": (*version).max(0),
+                    "version_type": "external_gte"
+                } });
+                out.push_str(&action.to_string());
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// The first item of a `_bulk` response that failed for real: a newer
+/// version there (409) or a delete of nothing (404) is fine; 429 and 5xx
+/// are the index being down; anything else refused the write.
+#[must_use]
+pub fn bulk_failure(body: &Value) -> Option<IndexError> {
+    if body["errors"].as_bool() != Some(true) {
+        return None;
+    }
+    body["items"].as_array()?.iter().find_map(|item| {
+        let (_, result) = item.as_object()?.iter().next()?;
+        let status = result["status"].as_u64().unwrap_or(0);
+        let why = || {
+            result["error"]["reason"]
+                .as_str()
+                .unwrap_or("no reason given")
+                .to_owned()
+        };
+        match status {
+            200..=299 | 404 | 409 => None,
+            429 | 500..=599 => Some(IndexError::Unavailable(format!("HTTP {status}: {}", why()))),
+            _ => Some(IndexError::Rejected(format!("HTTP {status}: {}", why()))),
+        }
     })
 }
 
@@ -321,6 +377,30 @@ impl OpenSearch {
         }
     }
 
+    async fn write_all_now(&self, changes: &[Change]) -> Result<(), IndexError> {
+        match changes {
+            [] => return Ok(()),
+            [Change::Put(doc)] => return self.put_now(doc).await,
+            [Change::Remove { id, version }] => return self.remove_now(*id, *version).await,
+            _ => {}
+        }
+        let path = format!(
+            "{}/_bulk?{}",
+            self.alias,
+            self.refresh_param().trim_start_matches('&')
+        );
+        let (status, body) = Self::send(
+            self.request(reqwest::Method::POST, &path)
+                .header(reqwest::header::CONTENT_TYPE, "application/x-ndjson")
+                .body(bulk_body(changes)),
+        )
+        .await?;
+        if !status.is_success() {
+            return Err(Self::refused(status, &body));
+        }
+        bulk_failure(&body).map_or(Ok(()), Err)
+    }
+
     /// Deletes `author`'s documents, then asks for the segments holding
     /// deleted documents to be merged away (in the background), so their
     /// words leave the index's files, not just its results (docs/03
@@ -383,11 +463,8 @@ impl MessageIndex for OpenSearch {
     fn ensure(&self) -> BoxFuture<'_, Result<(), IndexError>> {
         Box::pin(self.ensure_now())
     }
-    fn put<'a>(&'a self, doc: &'a Doc) -> BoxFuture<'a, Result<(), IndexError>> {
-        Box::pin(self.put_now(doc))
-    }
-    fn remove(&self, id: Uuid, version: i64) -> BoxFuture<'_, Result<(), IndexError>> {
-        Box::pin(self.remove_now(id, version))
+    fn write_all<'a>(&'a self, changes: &'a [Change]) -> BoxFuture<'a, Result<(), IndexError>> {
+        Box::pin(self.write_all_now(changes))
     }
     fn remove_by_author(&self, author: Uuid) -> BoxFuture<'_, Result<(), IndexError>> {
         Box::pin(self.remove_by_author_now(author))

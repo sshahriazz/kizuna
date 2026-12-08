@@ -79,7 +79,7 @@ mod held;
 mod history;
 mod inbox;
 mod indexing;
-pub use indexing::Indexer;
+pub use indexing::{INDEXER, Indexer};
 mod digest;
 mod digest_text;
 mod export;
@@ -114,6 +114,7 @@ mod roles;
 mod saved;
 mod scheduled;
 mod screening;
+mod search_backfill;
 mod search_events;
 mod send;
 mod sessions;
@@ -151,6 +152,10 @@ pub use reactions::ReactionChanged;
 pub use roles::Announced;
 pub use saved::{REMINDER, ReminderArgs};
 pub use scheduled::{Ran, SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, job_id_of};
+pub use search_backfill::{
+    CATCH_UP, MARGIN_MS, PER_SECOND, REINDEX, SEARCH_CATCH_UP, SEARCH_REINDEX, begin_catch_up,
+    begin_reindex,
+};
 pub use send::{Posted, Sent};
 pub use threads::ThreadBegun;
 

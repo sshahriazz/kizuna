@@ -1132,7 +1132,7 @@ Because no file ever sits at rest in plaintext, crypto-shredding covers files to
 - **Data protection:** the index contains plaintext terms, so it is classified *Restricted*. It runs on an encrypted volume with the OpenSearch security plugin, TLS and a role limited to `kizuna-*`. Erasure runs `delete_by_query` on `author_id`; retention deletes by `created_at` range; `regulated_phi` workspaces can opt out of indexing.
 - **Zero-downtime reindex:** versioned indices behind aliases (`kizuna-messages-v2` built by a durable `reindex` job, then the alias flips). `kizuna search reindex` triggers it.
 - **Dev fallback:** `kizuna serve --dev` can use an embedded Tantivy index behind the same `SearchEngine` port, so search works on a laptop without OpenSearch.
-- **Built in slice 12.2 (2026-12-08; docs/02 §9.48):** `kizuna-messages-v1` behind the alias `kizuna-messages`, fed by the `search` consumer of `EVT_MESSAGING`'s `message_changed` events. Choices made where this section was open, conservatively: the body is indexed but **left out of `_source`** (OpenSearch never returns the text; snippets are made by kizuna from the decrypted message, so `highlight` isn't used); `asciifolding` instead of `icu_folding` (the stock image has no ICU plugin) and the standard tokenizer, no per-language analyzers or `edge_ngram` yet (typos through `fuzziness: AUTO`); no routing on one shard; external versions from the change's channel seq. Not yet: the files, people and channels indexes, the relevance boosts, the watermark and catch-up, the reindex and the security role. Erasure built in 14.2: an `author_erased` event deletes the person's documents and expunges them from the segments (Architecture §9.53).
+- **Built in slice 12.2 (2026-12-08; docs/02 §9.48):** `kizuna-messages-v1` behind the alias `kizuna-messages`, fed by the `search` consumer of `EVT_MESSAGING`'s `message_changed` events. Choices made where this section was open, conservatively: the body is indexed but **left out of `_source`** (OpenSearch never returns the text; snippets are made by kizuna from the decrypted message, so `highlight` isn't used); `asciifolding` instead of `icu_folding` (the stock image has no ICU plugin) and the standard tokenizer, no per-language analyzers or `edge_ngram` yet (typos through `fuzziness: AUTO`); no routing on one shard; external versions from the change's channel seq. Not yet: the files, people and channels indexes, the relevance boosts and the security role. **The watermark, the catch-up and the reindex** came as a follow-up (2026-12-08, §9.5; Architecture §9.48). Erasure built in 14.2: an `author_erased` event deletes the person's documents and expunges them from the segments (Architecture §9.53).
 
 ### 5.9 Compliance and the key vault
 
@@ -1402,6 +1402,25 @@ CREATE TABLE infra.inbox (
   event_id     uuid NOT NULL,
   processed_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (consumer, event_id)
+);
+
+-- Follow-up of 12.2 (modules/infra/migrations/0003_backfills.sql, 2026-12-08): JetStream consumers'
+-- watermarks (kept apart from consumer_cursors, whose rows hold back the outbox prune) and resumable
+-- backfills run as chains of durable jobs (the search catch-up and reindex, §9.5).
+CREATE TABLE infra.watermarks (
+  consumer      text PRIMARY KEY,
+  watermark_at  timestamptz NOT NULL,                 -- the newest event it applied (occurred_at); only raised
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE infra.backfills (
+  name          text PRIMARY KEY,                     -- 'search.reindex', 'search.catch_up'
+  pass          uuid NOT NULL,                        -- this run; a job of another pass does nothing
+  step          integer NOT NULL DEFAULT 0,           -- the step whose job may run; handed over with the next job's enqueue
+  state         jsonb NOT NULL DEFAULT '{}'::jsonb,   -- the walker's cursor and bounds (ids, seqs, times; no content), <= 2 KB
+  done          bigint NOT NULL DEFAULT 0,
+  started_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  finished_at   timestamptz
 );
 
 -- Command idempotency (24 h). Inserted FIRST in the command's transaction (§5.5).
@@ -1719,6 +1738,7 @@ File storage for every stream except `OPS`. Discard policy is `old` for event st
 - **Search catch-up since the watermark:** the `search_catch_up` job reads `messaging.channel_events` from the watermark (minus a safety margin) forward, which covers creates, edits and deletes for up to 7 days, and re-indexes the touched messages from `messages` (document version = `seq` of the change, so replays never overwrite newer data). A gap older than 7 days needs the full reindex below.
 - **Beyond retention:** the `rebuild_projection` durable job scans the source tables in Postgres (the truth) and regenerates the projection. Search full rebuild and analytics backfill use it; `rebuild_spicedb` (§10.3) is the same idea for permissions.
 - Rebuilds run on the `maintenance` queue with rate limits, so they never starve live traffic.
+- **Built (follow-up of 12.2, 2026-12-08; Architecture §9.48):** the watermark is `infra.watermarks` (not `consumer_cursors.watermark_at`: a cursor row there would hold back the outbox prune), saved by the indexer every 5 s. The `search.catch_up` job reads the event log by `(created_at, channel_id, seq)` in 10-minute windows (the log has a BRIN index, no btree) and re-indexes each touched message at the seq of its latest change seen. It is started by the indexer's watch when `EVT_MESSAGING`'s oldest event is newer than the watermark (or than what the last catch-up reached), not on a timer. The full rebuild is `search.reindex` (`kizuna search reindex`), walking `messaging.messages` by `(channel_id, seq)` with each channel's `last_seq` from the same snapshot as the version. Both run as chains of short steps on the `maintenance` queue (concurrency 1, at most 100 messages a second by default, resting as long as each page took), resumable through `infra.backfills`.
 
 ---
 

@@ -39,7 +39,7 @@ impl TestDb {
             .connect_with(admin.clone().database(&name))
             .await
             .expect("connect to the test database");
-        assert_eq!(pending_migrations(&pool).await.unwrap(), [1, 2]);
+        assert_eq!(pending_migrations(&pool).await.unwrap(), [1, 2, 3]);
         migrate(&pool).await.unwrap();
         migrate(&pool).await.unwrap();
         assert!(pending_migrations(&pool).await.unwrap().is_empty());

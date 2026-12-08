@@ -19,6 +19,10 @@
 //! files), and the hourly sweep of expired archives. Both tell the person's
 //! sessions here (`compliance.data_request_updated`).
 //!
+//! The follow-up of 12.2 adds the search backfills (the catch-up and the
+//! reindex) on a `maintenance` queue of their own, one job at a time per
+//! node ([`crate::workspaces::Workspaces::backfill_step`]).
+//!
 //! Slice 14.2 adds the account erasure: one job per request, queued to run
 //! when its grace period ends ([`crate::workspaces::Workspaces::run_erasure`]).
 
@@ -27,7 +31,9 @@ use std::sync::Arc;
 use kizuna_contract_compliance::DATA_REQUEST_UPDATED;
 use kizuna_contract_messaging::{Message as _, saved, scheduled};
 use kizuna_kernel::{Kernel, TaskSpec};
-use kizuna_module_jobs::{Cron, Failure, HEARTBEAT, HEARTBEAT_CRON, Handlers, Job, Jobs, Queue};
+use kizuna_module_jobs::{
+    Cron, Failure, HEARTBEAT, HEARTBEAT_CRON, Handlers, Job, Jobs, Kind, Queue,
+};
 use uuid::Uuid;
 
 use crate::gateway::channels::{self, Here};
@@ -35,9 +41,9 @@ use crate::gateway::presence::Presence;
 use crate::gateway::registry::{Push, Sessions};
 use crate::workspaces::{
     DATA_EXPORT, DIGESTS_DUE, DIGESTS_DUE_CRON, EMAIL_DIGEST, ERASE_ACCOUNT, EXPORTS_SWEEP,
-    EXPORTS_SWEEP_CRON, LINK_CARDS, REMINDER, Ran, ReminderArgs, SEND_SCHEDULED, SWEEP_SCHEDULED,
-    SWEEP_SCHEDULED_CRON, Workspaces, digest_job_of, erase_job_of, export_job_of, job_id_of,
-    link_cards_job_of,
+    EXPORTS_SWEEP_CRON, LINK_CARDS, REMINDER, Ran, ReminderArgs, SEARCH_CATCH_UP, SEARCH_REINDEX,
+    SEND_SCHEDULED, SWEEP_SCHEDULED, SWEEP_SCHEDULED_CRON, Workspaces, digest_job_of, erase_job_of,
+    export_job_of, job_id_of, link_cards_job_of,
 };
 
 /// Scheduled messages, reminders, sweeps, digests, the heartbeat: short,
@@ -64,11 +70,20 @@ pub const EXPORTS: Queue = Queue {
     per_second: None,
 };
 
+/// Backfills (the search catch-up and reindex): long walks in short
+/// steps, one at a time, so live work always has the rest of the box.
+pub const MAINTENANCE: Queue = Queue {
+    name: "maintenance",
+    concurrency: 1,
+    per_second: None,
+};
+
 /// Every queue this node works, with its task's name.
-const QUEUES: [(&str, Queue); 3] = [
+const QUEUES: [(&str, Queue); 4] = [
     ("jobs.default", DEFAULT),
     ("jobs.links", LINKS),
     ("jobs.exports", EXPORTS),
+    ("jobs.maintenance", MAINTENANCE),
 ];
 
 /// The recurring jobs.
@@ -263,6 +278,17 @@ impl Live {
     }
 }
 
+impl Live {
+    /// `search.reindex` / `search.catch_up`: one step of the backfill.
+    async fn backfill(self, kind: Kind, job: Job) -> Result<(), Failure> {
+        self.workspaces
+            .backfill_step(kind, &job.args)
+            .await
+            .map(|_| ())
+            .map_err(Failure::retry)
+    }
+}
+
 /// The kinds this node runs, each with its handler.
 #[must_use]
 pub fn handlers(live: &Live) -> Handlers {
@@ -270,6 +296,7 @@ pub fn handlers(live: &Live) -> Handlers {
         (live.clone(), live.clone(), live.clone(), live.clone());
     let (finding, digesting) = (live.clone(), live.clone());
     let (exporting, expiring, erasing) = (live.clone(), live.clone(), live.clone());
+    let (reindexing, catching_up) = (live.clone(), live.clone());
     Handlers::new()
         .on(HEARTBEAT, kizuna_module_jobs::heartbeat)
         .on(REMINDER, move |job| reminding.clone().remind(job))
@@ -283,6 +310,12 @@ pub fn handlers(live: &Live) -> Handlers {
             expiring.clone().exports_sweep(job)
         })
         .on(ERASE_ACCOUNT, move |job| erasing.clone().erase_account(job))
+        .on(SEARCH_REINDEX, move |job| {
+            reindexing.clone().backfill(SEARCH_REINDEX, job)
+        })
+        .on(SEARCH_CATCH_UP, move |job| {
+            catching_up.clone().backfill(SEARCH_CATCH_UP, job)
+        })
 }
 
 /// Starts a worker per queue and the upkeep, supervised.
@@ -309,7 +342,7 @@ mod tests {
     use super::*;
 
     /// The kinds [`handlers`] runs.
-    const KINDS: [kizuna_module_jobs::Kind; 10] = [
+    const KINDS: [kizuna_module_jobs::Kind; 12] = [
         HEARTBEAT,
         REMINDER,
         SEND_SCHEDULED,
@@ -320,6 +353,8 @@ mod tests {
         DATA_EXPORT,
         EXPORTS_SWEEP,
         ERASE_ACCOUNT,
+        SEARCH_REINDEX,
+        SEARCH_CATCH_UP,
     ];
 
     #[test]

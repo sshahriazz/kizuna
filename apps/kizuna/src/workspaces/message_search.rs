@@ -222,3 +222,7 @@ mod tests;
 #[cfg(test)]
 #[path = "jump_tests.rs"]
 mod jump_tests;
+
+#[cfg(test)]
+#[path = "search_backfill_tests.rs"]
+mod backfill_tests;

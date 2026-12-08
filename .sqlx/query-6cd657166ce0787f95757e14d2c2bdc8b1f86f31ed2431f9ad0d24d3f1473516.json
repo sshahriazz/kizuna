@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (extract(epoch FROM watermark_at) * 1000)::int8 AS \"ms!\"\n               FROM infra.watermarks WHERE consumer = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6cd657166ce0787f95757e14d2c2bdc8b1f86f31ed2431f9ad0d24d3f1473516"
+}

@@ -7,7 +7,7 @@ use kizuna_contract_messaging::search::{self, Has};
 use serde_json::json;
 use uuid::Uuid;
 
-use super::super::{Doc, Find, MessageIndex as _};
+use super::super::{Change, Doc, Find, MessageIndex as _};
 use super::{OpenSearch, author_query_json, doc_json, found, mapping, query_json};
 
 fn doc(channel: Uuid, body: &str, version: i64) -> Doc {
@@ -145,13 +145,16 @@ async fn round_trip_on_a_real_opensearch() {
     let (seen, hidden) = (Uuid::now_v7(), Uuid::now_v7());
     let a = doc(seen, "The deploy is on Friday, read the release notes", 5);
     let b = doc(hidden, "deploy secrets", 3);
-    index.put(&a).await.unwrap();
-    index.put(&b).await.unwrap();
+    index.write_all(&[Change::Put(a.clone())]).await.unwrap();
+    index.write_all(&[Change::Put(b.clone())]).await.unwrap();
     // An older version doesn't replace a newer one.
     let mut stale = a.clone();
     stale.body = "nothing".into();
     stale.version = 4;
-    index.put(&stale).await.unwrap();
+    index
+        .write_all(&[Change::Put(stale.clone())])
+        .await
+        .unwrap();
 
     let find = |q: &search::Query| {
         let q = q.clone();
@@ -184,8 +187,20 @@ async fn round_trip_on_a_real_opensearch() {
     );
     assert!(find(&search::parse("secrets").unwrap()).await.is_empty());
 
-    index.remove(a.message, 6).await.unwrap();
-    index.remove(a.message, 6).await.unwrap();
+    index
+        .write_all(&[Change::Remove {
+            id: a.message,
+            version: 6,
+        }])
+        .await
+        .unwrap();
+    index
+        .write_all(&[Change::Remove {
+            id: a.message,
+            version: 6,
+        }])
+        .await
+        .unwrap();
     assert!(find(&search::parse("deploy").unwrap()).await.is_empty());
 
     // An erased author's messages all go; someone else's stay.
@@ -196,7 +211,7 @@ async fn round_trip_on_a_real_opensearch() {
     also.author = erased;
     let other = doc(seen, "quarterly review", 1);
     for d in [&theirs, &also, &other] {
-        index.put(d).await.unwrap();
+        index.write_all(&[Change::Put((*d).clone())]).await.unwrap();
     }
     index.remove_by_author(erased).await.unwrap();
     index.remove_by_author(erased).await.unwrap();

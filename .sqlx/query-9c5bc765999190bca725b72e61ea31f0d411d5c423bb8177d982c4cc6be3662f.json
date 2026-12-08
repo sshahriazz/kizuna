@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO infra.watermarks AS w (consumer, watermark_at)\n             VALUES ($1, to_timestamp($2::int8 / 1000.0))\n             ON CONFLICT (consumer) DO UPDATE\n               SET watermark_at = EXCLUDED.watermark_at, updated_at = now()\n               WHERE w.watermark_at < EXCLUDED.watermark_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c5bc765999190bca725b72e61ea31f0d411d5c423bb8177d982c4cc6be3662f"
+}

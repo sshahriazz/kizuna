@@ -10,7 +10,9 @@
 //! ids (message, channel, thread, workspace, author, those it mentions),
 //! when it was sent and what it has (file, link, image, pin).
 
+pub mod cli;
 pub mod opensearch;
+pub mod watch;
 
 #[cfg(test)]
 pub mod memory;
@@ -41,6 +43,16 @@ pub struct Doc {
     /// The channel seq of the change it reflects: an older one never
     /// replaces it.
     pub version: i64,
+}
+
+/// One write ([`MessageIndex::write_all`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// Adds or replaces the document (unless the index has a newer
+    /// version).
+    Put(Doc),
+    /// Removes message `id` as of `version` (gone already is fine).
+    Remove { id: Uuid, version: i64 },
 }
 
 /// What a search asks the index.
@@ -95,10 +107,9 @@ impl std::fmt::Display for IndexError {
 pub trait MessageIndex: Send + Sync + 'static {
     /// Makes the index if it isn't there.
     fn ensure(&self) -> BoxFuture<'_, Result<(), IndexError>>;
-    /// Adds or replaces `doc` (unless the index has a newer version).
-    fn put<'a>(&'a self, doc: &'a Doc) -> BoxFuture<'a, Result<(), IndexError>>;
-    /// Removes message `id` as of `version` (gone already is fine).
-    fn remove(&self, id: Uuid, version: i64) -> BoxFuture<'_, Result<(), IndexError>>;
+    /// Applies `changes` (one request where the index can, a backfill's
+    /// page; or one message's change).
+    fn write_all<'a>(&'a self, changes: &'a [Change]) -> BoxFuture<'a, Result<(), IndexError>>;
     /// Removes every message by `author` (their erasure, 14.2), and makes
     /// the index drop their words from its files too.
     fn remove_by_author(&self, author: Uuid) -> BoxFuture<'_, Result<(), IndexError>>;

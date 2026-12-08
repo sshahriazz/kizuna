@@ -15,12 +15,19 @@
 //!   attachment), `link` (link cards, or a link in its words), `pin`.
 //! - **An erased person** (14.2): their `author_erased` event removes
 //!   every document they wrote ([`MessageIndex::remove_by_author`]).
+//! - **Its watermark** (follow-up of 12.2): the time of the newest event
+//!   it applied, saved every few seconds (`infra.watermarks`), where the
+//!   search catch-up starts (`search_backfill.rs`).
+//! - **In batches** ([`Workspaces::index_messages`]): the catch-up and the
+//!   reindex read, open and write a page of messages together.
 //! - **Down is not poison:** the index, Postgres or OpenBao failing pauses
 //!   the consumer and the event waits ([`Failure::Unavailable`]); only a
 //!   malformed event or a refused document is retried toward the DLQ.
 
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use kizuna_contract_events::{
     self as events, AuthorErased, EventEnvelope, Message as _, MessageChanged,
@@ -28,9 +35,12 @@ use kizuna_contract_events::{
 use kizuna_contract_messaging::{self as contract, search::Has};
 use uuid::Uuid;
 
-use super::{Error, Workspaces};
+use kizuna_module_infra::Watermarks;
+use kizuna_module_messaging::Stored;
+
+use super::{Error, Workspaces, unavailable};
 use crate::events::{Delivered, Failure, Handler};
-use crate::search::{Doc, IndexError, MessageIndex};
+use crate::search::{Change, Doc, IndexError, MessageIndex};
 
 /// The durable consumer's name.
 pub const INDEXER: &str = "search";
@@ -98,48 +108,130 @@ impl Workspaces {
     pub async fn index_message(
         &self,
         index: &dyn MessageIndex,
-        (channel, id): (Uuid, Uuid),
+        at: (Uuid, Uuid),
         version: i64,
     ) -> Result<(), Failure> {
-        let stored = self.stored((channel, id)).await.map_err(down)?;
-        let Some(stored) = stored.filter(|m| !m.deleted && m.kind.has_body()) else {
-            return index.remove(id, version).await.map_err(failure);
-        };
-        let Some(place) = self
-            .places(&[channel])
-            .await
-            .map_err(down)?
-            .remove(&channel)
-        else {
-            return index.remove(id, version).await.map_err(failure);
-        };
-        let parent = self.asked_of(channel);
-        let thread = (parent != channel).then_some(channel);
-        let opened = self.open_all(vec![stored]).await.map_err(down)?.pop();
-        let doc = opened
-            .filter(|m| !m.unreadable)
-            .and_then(|m| doc_of(&m, (parent, thread, place.workspace()), version));
-        match doc {
-            Some(doc) => index.put(&doc).await.map_err(failure),
-            None => index.remove(id, version).await.map_err(failure),
+        self.index_messages(index, &[(at, version)]).await
+    }
+
+    /// The same for each of `messages` (`(channel, id)` and the version),
+    /// read, opened and written together.
+    ///
+    /// # Errors
+    /// As the module says.
+    pub async fn index_messages(
+        &self,
+        index: &dyn MessageIndex,
+        messages: &[((Uuid, Uuid), i64)],
+    ) -> Result<(), Failure> {
+        if messages.is_empty() {
+            return Ok(());
         }
+        let wanted: Vec<(Uuid, Uuid)> = messages.iter().map(|(at, _)| *at).collect();
+        let mut stored: HashMap<(Uuid, Uuid), Stored> = self
+            .messaging
+            .quoted(&wanted)
+            .await
+            .map_err(|e| down(unavailable(e)))?
+            .into_iter()
+            .map(|m| ((m.channel_id, m.id), m))
+            .collect();
+        let mut rows = Vec::with_capacity(messages.len());
+        let mut gone = Vec::new();
+        for &(at, version) in messages {
+            match stored.remove(&at) {
+                Some(m) => rows.push((m, version)),
+                None => gone.push(Change::Remove { id: at.1, version }),
+            }
+        }
+        let mut changes = self.changes_of(rows).await?;
+        changes.extend(gone);
+        index.write_all(&changes).await.map_err(failure)
+    }
+
+    /// What the index should hold for each of `rows` (a stored message and
+    /// the version to write it at): its document, or its removal for a
+    /// deleted, unreadable or system message, or one whose channel is gone.
+    ///
+    /// # Errors
+    /// As the module says.
+    pub(super) async fn changes_of(
+        &self,
+        rows: Vec<(Stored, i64)>,
+    ) -> Result<Vec<Change>, Failure> {
+        let mut channels: Vec<Uuid> = rows.iter().map(|(m, _)| m.channel_id).collect();
+        channels.sort_unstable();
+        channels.dedup();
+        let places = self.places(&channels).await.map_err(down)?;
+        let mut out = Vec::with_capacity(rows.len());
+        let (mut open, mut versions) = (Vec::new(), Vec::new());
+        for (m, version) in rows {
+            if m.deleted || !m.kind.has_body() || !places.contains_key(&m.channel_id) {
+                out.push(Change::Remove { id: m.id, version });
+            } else {
+                versions.push((m.channel_id, m.id, version));
+                open.push(m);
+            }
+        }
+        let opened = self.open_all(open).await.map_err(down)?;
+        for (m, (channel, id, version)) in opened.into_iter().zip(versions) {
+            let parent = self.asked_of(channel);
+            let thread = (parent != channel).then_some(channel);
+            let workspace = places.get(&channel).and_then(|p| p.workspace());
+            let doc = Some(m)
+                .filter(|m| !m.unreadable)
+                .and_then(|m| doc_of(&m, (parent, thread, workspace), version));
+            out.push(match doc {
+                Some(doc) => Change::Put(doc),
+                None => Change::Remove { id, version },
+            });
+        }
+        Ok(out)
     }
 }
+
+/// The watermark is saved at most this often (a catch-up starts a margin
+/// before it, so a few seconds unsaved cost nothing).
+const WATERMARK_EVERY: Duration = Duration::from_secs(5);
 
 /// The indexer as a consumer.
 pub struct Indexer {
     workspaces: Workspaces,
     index: Arc<dyn MessageIndex>,
     ready: AtomicBool,
+    watermarks: Watermarks,
+    /// The newest event applied (ms) and when the watermark was saved.
+    newest: Mutex<(i64, Option<Instant>)>,
 }
 
 impl Indexer {
     #[must_use]
     pub fn new(workspaces: Workspaces, index: Arc<dyn MessageIndex>) -> Self {
         Self {
+            watermarks: Watermarks::new(workspaces.pool.clone()),
             workspaces,
             index,
             ready: AtomicBool::new(false),
+            newest: Mutex::new((0, None)),
+        }
+    }
+
+    /// Notes an event of `occurred_ms` applied, and saves the watermark if
+    /// it is due (a failure to save is only logged: the next one saves).
+    async fn applied(&self, occurred_ms: i64) {
+        let due = {
+            let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+            newest.0 = newest.0.max(occurred_ms);
+            let due = newest.1.is_none_or(|at| at.elapsed() >= WATERMARK_EVERY);
+            if due {
+                newest.1 = Some(Instant::now());
+            }
+            due.then_some(newest.0)
+        };
+        if let Some(at) = due.filter(|at| *at > 0)
+            && let Err(e) = self.watermarks.raise(INDEXER, at).await
+        {
+            tracing::warn!(error = %e, "search watermark not saved");
         }
     }
 }
@@ -149,15 +241,13 @@ fn bad(e: &dyn std::fmt::Display) -> Failure {
 }
 
 /// The person an `author_erased` event names.
-fn erased(payload: &[u8]) -> Result<Uuid, Failure> {
-    let envelope = EventEnvelope::decode(payload).map_err(|e| bad(&e))?;
+fn erased(envelope: &EventEnvelope) -> Result<Uuid, Failure> {
     let erased = AuthorErased::decode(envelope.payload.as_slice()).map_err(|e| bad(&e))?;
     Uuid::from_slice(&erased.principal_id).map_err(|e| bad(&e))
 }
 
 /// The message an event names, and its change's seq.
-fn named(payload: &[u8]) -> Result<((Uuid, Uuid), i64), Failure> {
-    let envelope = EventEnvelope::decode(payload).map_err(|e| bad(&e))?;
+fn named(envelope: &EventEnvelope) -> Result<((Uuid, Uuid), i64), Failure> {
     let changed = MessageChanged::decode(envelope.payload.as_slice()).map_err(|e| bad(&e))?;
     let channel = Uuid::from_slice(&changed.channel_id).map_err(|e| bad(&e))?;
     let message = Uuid::from_slice(&changed.message_id).map_err(|e| bad(&e))?;
@@ -185,16 +275,20 @@ impl Handler for Indexer {
             self.index.ensure().await.map_err(failure)?;
             self.ready.store(true, Ordering::Release);
         }
+        let envelope = EventEnvelope::decode(event.payload.as_ref()).map_err(|e| bad(&e))?;
         if event
             .subject
             .ends_with(&format!(".{}", events::AUTHOR_ERASED))
         {
-            let author = erased(&event.payload)?;
-            return self.index.remove_by_author(author).await.map_err(failure);
+            let author = erased(&envelope)?;
+            self.index.remove_by_author(author).await.map_err(failure)?;
+        } else {
+            let (at, version) = named(&envelope)?;
+            self.workspaces
+                .index_message(self.index.as_ref(), at, version)
+                .await?;
         }
-        let (at, version) = named(&event.payload)?;
-        self.workspaces
-            .index_message(self.index.as_ref(), at, version)
-            .await
+        self.applied(envelope.occurred_at_ms).await;
+        Ok(())
     }
 }

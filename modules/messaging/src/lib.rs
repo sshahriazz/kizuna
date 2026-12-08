@@ -60,6 +60,7 @@ pub mod pins;
 mod post;
 pub mod reactions;
 pub mod saved;
+pub mod scan;
 pub mod scheduled;
 pub mod threads;
 pub mod unread;
