@@ -12,7 +12,7 @@ use crate::mock_backend::MOCK_EPOCH_MS;
 /// Sends `command` at `at` and returns its answer.
 fn answer_at(b: &mut MockBackend, command: Command, at: Moment) -> Result<Reply, BackendError> {
     let id = b.send(command, at);
-    match b.poll(at + BASE_RTT).pop() {
+    match answered(b.poll(at + BASE_RTT)).pop() {
         Some(Event::Reply(got, result)) if got == id => result,
         other => panic!("an answer, got {other:?}"),
     }
@@ -162,7 +162,10 @@ fn a_refused_channel_draws_no_id() {
         if refused_first {
             assert_eq!(
                 answer_at(&mut b, text(&w.id, "general", None), t),
-                refused(&kizuna_contract_conversation::channel_taken("general"))
+                refused(
+                    ErrorCode::Invalid,
+                    &kizuna_contract_conversation::channel_taken("general")
+                )
             );
         }
         let Ok(Reply::ChannelCreated(made)) = answer_at(&mut b, text(&w.id, "plans", None), t)

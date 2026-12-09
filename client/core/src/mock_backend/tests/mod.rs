@@ -8,8 +8,8 @@ use super::{
     BASE_RTT, CONNECT, HIGH_LATENCY, MockBackend, Network, RATE_LIMIT_FOR, SEND_BURST, Simulation,
 };
 use crate::backend::{
-    Backend, BackendError, ChannelKind, Command, CommandId, Event, Reply, Status, Workspace,
-    WorkspaceChannels, WorkspaceKind,
+    ApiError, Backend, BackendError, ChannelKind, Command, CommandId, ErrorCode, Event, Reply,
+    Status, Workspace, WorkspaceChannels, WorkspaceKind,
 };
 
 mod channels;
@@ -162,15 +162,15 @@ fn posts_past_the_send_limit_are_refused_with_a_wait() {
     let limited: Vec<_> = replies
         .iter()
         .filter_map(|e| match e {
-            Event::Reply(id, Err(BackendError::RateLimited { retry_after })) => {
-                Some((*id, *retry_after))
+            Event::Reply(id, Err(BackendError::Api(e))) if e.code == ErrorCode::RateLimited => {
+                Some((*id, e.retry_after))
             }
             _ => None,
         })
         .collect();
     assert_eq!(
         limited,
-        [(ids[SEND_BURST as usize], ms(200))],
+        [(ids[SEND_BURST as usize], Some(ms(200)))],
         "the 11th waits 200 ms"
     );
     // 200 ms later one more goes through.
@@ -195,12 +195,12 @@ fn hitting_the_rate_limit_refuses_posts_for_a_while() {
     assert!(b.simulate(Simulation::RateLimit, t));
     let id = b.send(post("too soon"), t);
     assert_eq!(
-        b.poll(t + BASE_RTT),
+        answered(b.poll(t + BASE_RTT)),
         [Event::Reply(
             id,
-            Err(BackendError::RateLimited {
-                retry_after: RATE_LIMIT_FOR
-            })
+            Err(BackendError::Api(
+                ApiError::new(ErrorCode::RateLimited, "Slow down").with_retry_after(RATE_LIMIT_FOR)
+            ))
         )]
     );
     let after = t + RATE_LIMIT_FOR;
@@ -218,10 +218,26 @@ fn backoff_doubles_up_to_the_cap() {
 fn answer(b: &mut MockBackend, command: Command) -> Result<Reply, BackendError> {
     let t = Moment::ZERO;
     let id = b.send(command, t);
-    match b.poll(t + BASE_RTT).pop() {
+    match answered(b.poll(t + BASE_RTT)).pop() {
         Some(Event::Reply(got, result)) if got == id => result,
         other => panic!("an answer, got {other:?}"),
     }
+}
+
+/// `events`, each server error checked for its error id (the server
+/// sends one with every error) and then without it, to compare.
+fn answered(events: Vec<Event>) -> Vec<Event> {
+    events
+        .into_iter()
+        .map(|e| match e {
+            Event::Reply(id, Err(BackendError::Api(mut e))) => {
+                let error_id = e.error_id.take().expect("an error id");
+                assert_eq!(error_id.len(), 32, "{error_id}");
+                Event::Reply(id, Err(BackendError::Api(e)))
+            }
+            other => other,
+        })
+        .collect()
 }
 
 fn make(b: &mut MockBackend, name: &str, kind: WorkspaceKind) -> Workspace {
@@ -276,8 +292,9 @@ fn text(workspace: &str, name: &str, category: Option<&str>) -> Command {
     }
 }
 
-fn refused(why: &str) -> Result<Reply, BackendError> {
-    Err(BackendError::Server(why.to_owned()))
+/// The server's refusal: `code`, in its words.
+fn refused(code: ErrorCode, why: &str) -> Result<Reply, BackendError> {
+    Err(BackendError::Api(ApiError::new(code, why)))
 }
 /// Everything that arrives for `command` within a round trip.
 fn exchange(b: &mut MockBackend, command: Command) -> (CommandId, Vec<Event>) {

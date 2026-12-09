@@ -39,9 +39,7 @@ use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use kizuna_contract_envelope::v1::{control, reply};
-use kizuna_contract_envelope::{
-    Body, ErrorCode, Frame, Heartbeat, MAX_FRAME_BYTES, decode, encode, frame,
-};
+use kizuna_contract_envelope::{Body, Frame, Heartbeat, MAX_FRAME_BYTES, decode, encode, frame};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{Notify, mpsc};
 use tokio_tungstenite::WebSocketStream;
@@ -58,8 +56,8 @@ use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 use kizuna_client_core::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
     ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Invite,
-    MessageKind, NOT_RESENT, Profile, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason,
-    Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
+    MessageKind, Profile, Push, Refusal, Reply, RevokeTarget, ServerInfo, SignedOutReason, Status,
+    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
 use kizuna_client_core::time::Moment;
 
@@ -170,24 +168,21 @@ impl Backend for LiveBackend {
         let id = self.next_id;
         self.next_id += 1;
         if self.to_conn.send(ToConn::Send(id, command)).is_err() {
-            self.local.push(Event::Reply(
-                id,
-                Err(BackendError::Server("The connection stopped.".to_owned())),
-            ));
+            self.local
+                .push(Event::Reply(id, Err(Refusal::NotConnected.into())));
         }
         id
     }
 
     fn resend(&mut self, id: CommandId, command: Command, _now: Moment) {
         let why = if id == 0 || id >= self.next_id {
-            NOT_RESENT
+            Refusal::NotResent
         } else if self.to_conn.send(ToConn::Send(id, command)).is_err() {
-            "The connection stopped."
+            Refusal::NotConnected
         } else {
             return;
         };
-        self.local
-            .push(Event::Reply(id, Err(BackendError::Server(why.to_owned()))));
+        self.local.push(Event::Reply(id, Err(why.into())));
     }
 
     fn poll(&mut self, now: Moment) -> Vec<Event> {
@@ -801,7 +796,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
 }
 
 fn not_understood() -> BackendError {
-    BackendError::Server("The server's answer wasn't understood.".to_owned())
+    BackendError::NotUnderstood
 }
 
 /// A session as the app keeps it.
@@ -1104,15 +1099,8 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                 }))
             }
         },
-        Some(reply::Result::Error(e)) if e.code == i32::from(ErrorCode::RateLimited) => {
-            Err(BackendError::RateLimited {
-                retry_after: Duration::from_millis(e.retry_after_ms.max(1).into()),
-            })
-        }
-        Some(reply::Result::Error(e)) => Err(BackendError::Server(e.message)),
-        None => Err(BackendError::Server(
-            "The server's answer was empty.".to_owned(),
-        )),
+        Some(reply::Result::Error(e)) => Err(BackendError::Api(crate::wire_error::api_error(e))),
+        None => Err(not_understood()),
     }
 }
 

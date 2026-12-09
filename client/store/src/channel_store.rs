@@ -170,7 +170,7 @@ impl Channels {
 
 #[cfg(test)]
 mod tests {
-    use kizuna_client_core::backend::{ChannelKind, ChannelList};
+    use kizuna_client_core::backend::{ApiError, ChannelKind, ChannelList, ErrorCode};
 
     use super::*;
 
@@ -326,7 +326,10 @@ mod tests {
         // A failure keeps the list and says why.
         s.asked("w", 3);
         assert_eq!(
-            s.replied(3, &Err(BackendError::Server("down".into()))),
+            s.replied(
+                3,
+                &Err(ApiError::new(ErrorCode::Unavailable, "down").into())
+            ),
             Some("w".into())
         );
         assert_eq!(s.error("w"), Some("down"));

@@ -20,6 +20,9 @@ fastrand = { version = "2", default-features = false }
 kizuna-contract-directory.workspace = true
 # Channels and categories (slice 5.1).
 kizuna-contract-conversation.workspace = true
+# The server's error codes (C7): `ApiError` keeps the envelope's own
+# `ErrorCode` (already reached through the other contracts).
+kizuna-contract-envelope.workspace = true
 # Signing in (slice 3.1): the server's identity API.
 kizuna-contract-identity.workspace = true
 # Messages (slice 6.1).

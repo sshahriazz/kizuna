@@ -70,11 +70,12 @@ pub use kizuna_client_store::{
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
-    Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
-    ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Invite,
-    MessageKind, MockBackend, Network, Platform, Profile, Push, Reply, RevokeTarget, SOMEONE,
-    ServerInfo, SignedOutReason, Simulation, Status, Workspace, WorkspaceChannels, WorkspaceKind,
-    WorkspacePolicy, WorkspaceVisibility, channels, invite_defaults, invites, messages, profiles,
+    ApiError, Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList,
+    ChannelRef, ChatMessage, Command, CommandId, DeviceSession, ErrorCode, Event, History,
+    HistoryAnchor, Invite, MessageKind, MockBackend, Network, Platform, Profile, Push, Refusal,
+    Reply, RevokeTarget, SOMEONE, ServerCode, ServerInfo, SignedOutReason, Simulation, Status,
+    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
+    invite_defaults, invites, messages, profiles,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::time::Moment;
@@ -466,7 +467,7 @@ impl Session {
 
     /// Sends `text` to `channel` of `workspace`: it shows at once among
     /// your messages on their way ([`Messages::outgoing`]); its local id.
-    /// Or why not, in words for people, sending nothing: the body rule
+    /// Or why not ([`Refusal`]), sending nothing: the body rule
     /// ([`messages::body`]) and posting rights (when the channel is known)
     /// are checked here first. What the server says comes later: the real
     /// message ([`SessionEvent::Sent`]), or failed, with why.
@@ -479,18 +480,14 @@ impl Session {
         channel: &str,
         text: &str,
         cx: &mut Context<Self>,
-    ) -> Result<String, BackendError> {
-        let refuse = |why: &str| Err(BackendError::Server(why.to_owned()));
-        let text = match messages::body(text) {
-            Ok(text) => text,
-            Err(why) => return refuse(why),
-        };
+    ) -> Result<String, Refusal> {
+        let text = messages::body(text).map_err(|why| Refusal::Invalid(why.to_owned()))?;
         let known = self
             .channels
             .get(workspace)
             .and_then(|l| l.channel(channel));
         if known.is_some_and(|c| !c.can_post) {
-            return refuse(messages::CANNOT_POST);
+            return Err(Refusal::Forbidden(messages::CANNOT_POST.to_owned()));
         }
         let author = self.me_id().unwrap_or_default();
         let now = self.now(cx);
@@ -602,10 +599,7 @@ impl Session {
         // Heard once however many failed together; going too fast says
         // "Slow down" itself.
         let failed = self.messages.take_failed();
-        if failed
-            .iter()
-            .any(|e| !matches!(e, BackendError::RateLimited { .. }))
-        {
+        if failed.iter().any(|e| !e.is_rate_limited()) {
             self.announce(NOT_SENT, false, cx);
         }
         for channel in self.messages.take_heads() {
@@ -1110,8 +1104,11 @@ impl Session {
             Event::Reply(id, result) => {
                 self.pending.remove(id);
                 self.queued.remove(id);
-                if let Err(BackendError::RateLimited { retry_after }) = result {
-                    self.slowed(*retry_after, cx);
+                if let Err(BackendError::Api(e)) = result
+                    && e.code == ErrorCode::RateLimited
+                {
+                    // No wait named: the next command may go at once.
+                    self.slowed(e.retry_after.unwrap_or(Duration::from_millis(1)), cx);
                 }
                 if self.workspaces.replied(*id, result) {
                     cx.emit(SessionEvent::Workspaces);

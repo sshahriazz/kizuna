@@ -127,6 +127,8 @@ impl People {
 
 #[cfg(test)]
 mod tests {
+    use kizuna_client_core::backend::{ApiError, ErrorCode};
+
     use super::*;
 
     fn profile(id: &str, name: &str) -> Profile {
@@ -178,7 +180,10 @@ mod tests {
         p.want("zoe");
         let batch = p.take_batches().remove(0);
         p.asked(2, batch);
-        assert!(p.replied(2, &Err(BackendError::Server("down".into()))));
+        assert!(p.replied(
+            2,
+            &Err(ApiError::new(ErrorCode::Unavailable, "down").into())
+        ));
         p.want("zoe");
         assert_eq!(p.take_batches(), [vec!["zoe".to_owned()]]);
 

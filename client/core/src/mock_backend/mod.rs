@@ -19,8 +19,11 @@
 //!   (their ids are idempotency keys).
 //! - **Rate limits:** like the server's `send` class (slice 2.3), posts
 //!   past [`SEND_BURST`] at once, then [`SEND_PER_SECOND`], are refused
-//!   with `RateLimited`. *Hit the rate limit* uses up the allowance for
-//!   [`RATE_LIMIT_FOR`].
+//!   with `RATE_LIMITED` and the wait. *Hit the rate limit* uses up the
+//!   allowance for [`RATE_LIMIT_FOR`].
+//! - **Errors** are the server's: each an
+//!   [`ApiError`](crate::backend::ApiError) with the code the server
+//!   gives that refusal, its words and an error id.
 //! - **Sessions** (slice 3.3): the mock person's devices
 //!   ([`crate::mock::device_sessions`]); revoking takes them off the list.
 //!   Their "last active" times are counted back from the mock's wall

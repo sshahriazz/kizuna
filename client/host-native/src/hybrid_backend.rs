@@ -30,7 +30,7 @@ use tokio::sync::Notify;
 
 use crate::live_backend::LiveBackend;
 use kizuna_client_core::backend::{
-    Backend, BackendError, Command, CommandId, Event, MockBackend, NOT_RESENT, Simulation, Status,
+    Backend, BackendError, Command, CommandId, Event, MockBackend, Refusal, Simulation, Status,
 };
 use kizuna_client_core::time::Moment;
 
@@ -176,7 +176,7 @@ impl Backend for HybridBackend {
             if !on_its_way {
                 self.events.push(Event::Reply(
                     id,
-                    Err(BackendError::Server(NOT_RESENT.to_owned())),
+                    Err(BackendError::Refused(Refusal::NotResent)),
                 ));
             }
             return;

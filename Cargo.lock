@@ -3218,6 +3218,7 @@ dependencies = [
  "fastrand",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
+ "kizuna-contract-envelope",
  "kizuna-contract-identity",
  "kizuna-contract-messaging",
  "serde",

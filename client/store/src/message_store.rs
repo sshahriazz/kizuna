@@ -609,7 +609,7 @@ impl Messages {
                 });
                 return;
             }
-            Ok(_) => BackendError::Server("The server's answer wasn't understood.".to_owned()),
+            Ok(_) => BackendError::NotUnderstood,
             Err(e) => e.clone(),
         };
         // `at` was found above and nothing was removed on this path.
@@ -636,10 +636,7 @@ impl Messages {
         let page = match result {
             Ok(Reply::History(page)) => page,
             Ok(_) => {
-                w.error = Some((
-                    asked.page,
-                    "The server's answer wasn't understood.".to_owned(),
-                ));
+                w.error = Some((asked.page, BackendError::NotUnderstood.message().to_owned()));
                 self.changed.entry(asked.channel.clone()).or_default();
                 return;
             }

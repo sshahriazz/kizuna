@@ -138,7 +138,9 @@ impl Workspaces {
 
 #[cfg(test)]
 mod tests {
-    use kizuna_client_core::backend::{ChannelRef, WorkspaceKind, WorkspaceVisibility};
+    use kizuna_client_core::backend::{
+        ApiError, ChannelRef, ErrorCode, WorkspaceKind, WorkspaceVisibility,
+    };
 
     use super::*;
 
@@ -233,7 +235,10 @@ mod tests {
         assert_eq!(ids, ["old", "new"]);
 
         w.asked(3);
-        assert!(w.replied(3, &Err(BackendError::Server("down".into()))));
+        assert!(w.replied(
+            3,
+            &Err(ApiError::new(ErrorCode::Unavailable, "down").into())
+        ));
         assert_eq!(w.error(), Some("down"));
         assert_eq!(w.list().len(), 2, "kept");
         assert_eq!(w.policy(), Some(ADMIN), "kept");

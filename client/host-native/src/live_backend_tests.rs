@@ -15,8 +15,15 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::*;
 use crate::clock::at_now;
+use kizuna_client_core::backend::ApiError;
 
 type Server = WebSocketStream<TcpStream>;
+
+/// The server's `FORBIDDEN`, in its words (no error id: the tests' frames
+/// leave it out).
+fn forbidden(why: &str) -> Result<Reply, BackendError> {
+    Err(BackendError::Api(ApiError::new(ErrorCode::Forbidden, why)))
+}
 
 /// A gateway that hands each new TCP connection to the test.
 async fn gateway() -> (String, mpsc::UnboundedReceiver<TcpStream>) {
@@ -295,7 +302,7 @@ async fn a_refused_send_is_retried_with_its_own_key() {
         seen.last(),
         Some(&Event::Reply(
             999,
-            Err(BackendError::Server(NOT_RESENT.to_owned()))
+            Err(BackendError::Refused(Refusal::NotResent))
         ))
     );
 }
@@ -410,18 +417,24 @@ async fn rate_limited_and_failed_commands_say_why() {
         |e| matches!(e, Event::Reply(id, _) if *id == unavailable),
     )
     .await;
-    assert!(seen.contains(&Event::Reply(
-        limited,
-        Err(BackendError::RateLimited {
-            retry_after: Duration::from_millis(1500)
-        })
-    )));
+    // Code, words, wait and error id all arrive (C7).
+    let why = "This server can't do that yet";
+    assert!(
+        seen.contains(&Event::Reply(
+            limited,
+            Err(BackendError::Api(
+                ApiError::new(ErrorCode::RateLimited, why)
+                    .with_retry_after(Duration::from_millis(1500))
+                    .with_error_id("e")
+            ))
+        ))
+    );
     assert_eq!(
         seen.last(),
         Some(&Event::Reply(
             unavailable,
-            Err(BackendError::Server(
-                "This server can't do that yet".to_owned()
+            Err(BackendError::Api(
+                ApiError::new(ErrorCode::Unavailable, why).with_error_id("e")
             ))
         ))
     );
@@ -729,7 +742,7 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     let seen = until(&mut backend, |e| matches!(e, Event::Reply(..))).await;
     assert!(matches!(
         seen.last(),
-        Some(Event::Reply(id, Err(BackendError::Server(_)))) if *id == all
+        Some(Event::Reply(id, Err(BackendError::NotUnderstood))) if *id == all
     ));
 }
 
@@ -833,10 +846,7 @@ fn workspaces_are_read_from_the_wire() {
         message: directory::ADMINS_ONLY.into(),
         ..Error::default()
     }));
-    assert_eq!(
-        result(&create, refused),
-        Err(BackendError::Server(directory::ADMINS_ONLY.into()))
-    );
+    assert_eq!(result(&create, refused), forbidden(directory::ADMINS_ONLY));
 
     // Another device's creation is pushed.
     let push = directory::WorkspaceCreated {
@@ -978,10 +988,7 @@ fn invites_are_read_from_the_wire() {
         message: directory::BANNED.into(),
         ..Error::default()
     }));
-    assert_eq!(
-        result(&accept, refused),
-        Err(BackendError::Server(directory::BANNED.into()))
-    );
+    assert_eq!(result(&accept, refused), forbidden(directory::BANNED));
     let push = directory::MemberJoined {
         workspace: Some(joined),
     }
@@ -1175,7 +1182,7 @@ fn channels_are_read_from_the_wire() {
     }));
     assert_eq!(
         result(&create, refused),
-        Err(BackendError::Server(conversation::NO_CHANNELS.into()))
+        forbidden(conversation::NO_CHANNELS)
     );
     let push = conversation::ChannelCreated {
         channel: Some(made),
@@ -1381,10 +1388,7 @@ fn messages_are_read_from_the_wire() {
         message: messaging::CANNOT_POST.into(),
         ..Error::default()
     }));
-    assert_eq!(
-        result(&send, refused),
-        Err(BackendError::Server(messaging::CANNOT_POST.into()))
-    );
+    assert_eq!(result(&send, refused), forbidden(messaging::CANNOT_POST));
 
     // Posted: a person's text, and a system message.
     let posted = |m: messaging::ChatMessage| {

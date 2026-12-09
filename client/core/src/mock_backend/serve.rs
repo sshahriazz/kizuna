@@ -9,7 +9,8 @@ use super::{
     CONNECT, FLAKY_EVERY, InFlight, MockBackend, Network, RATE_LIMIT_FOR, RESTART_DOWN, Simulation,
 };
 use crate::backend::{
-    Backend, BackendError, Command, CommandId, Event, NOT_RESENT, Reply, RevokeTarget, Status,
+    ApiError, Backend, BackendError, Command, CommandId, ErrorCode, Event, Refusal, Reply,
+    RevokeTarget, Status,
 };
 
 impl MockBackend {
@@ -38,10 +39,11 @@ impl MockBackend {
             | Command::FetchHistory { .. } => None,
         };
         let result = if let Some(retry_after) = limited {
-            Err(BackendError::RateLimited { retry_after })
+            Err(ApiError::new(ErrorCode::RateLimited, "Slow down").with_retry_after(retry_after))
         } else if fails {
-            Err(BackendError::Server(
-                "The server couldn't take it just now.".into(),
+            Err(ApiError::new(
+                ErrorCode::Unavailable,
+                "The server couldn't take it just now.",
             ))
         } else {
             match command {
@@ -123,6 +125,9 @@ impl MockBackend {
                 } => self.fetch_history(channel, anchor, limit),
             }
         };
+        // Every failure carries an id for support, as the server's do.
+        let result = result
+            .map_err(|e| BackendError::Api(e.with_error_id(format!("{:032x}", self.dispatched))));
         let due = now + self.network.rtt();
         for push in self.fresh.drain(..) {
             self.pushes.push((due, push));
@@ -148,7 +153,7 @@ impl Backend for MockBackend {
         if id == 0 || id >= self.next_id {
             self.events.push(Event::Reply(
                 id,
-                Err(BackendError::Server(NOT_RESENT.to_owned())),
+                Err(BackendError::Refused(Refusal::NotResent)),
             ));
             return;
         }

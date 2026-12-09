@@ -37,28 +37,40 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     assert_eq!(made.created_by.as_deref(), Some(crate::mock::ME));
     assert_eq!(
         answer(&mut b, text(&team.id, "plan-2027", None)),
-        refused(&conversation::channel_taken("plan-2027"))
+        refused(
+            ErrorCode::Invalid,
+            &conversation::channel_taken("plan-2027")
+        )
     );
     assert_eq!(
         answer(&mut b, text(&team.id, "Plan 2027", None)),
-        refused("Use lowercase letters, digits and hyphens only (no spaces).")
+        refused(
+            ErrorCode::Invalid,
+            "Use lowercase letters, digits and hyphens only (no spaces)."
+        )
     );
     assert_eq!(
         answer(&mut b, text(&team.id, "x", Some("no-such-category"))),
-        refused(crate::backend::channels::NO_SUCH_CATEGORY)
+        refused(
+            ErrorCode::NotFound,
+            crate::backend::channels::NO_SUCH_CATEGORY
+        )
     );
     let forum = with(&team.id, "ideas", ChannelKind::Forum, false, "");
-    assert_eq!(answer(&mut b, forum), refused(conversation::KIND_NOT_YET));
+    assert_eq!(
+        answer(&mut b, forum),
+        refused(ErrorCode::Invalid, conversation::KIND_NOT_YET)
+    );
     let private = with(&team.id, "secret", ChannelKind::Text, true, "");
     assert_eq!(
         answer(&mut b, private),
-        refused(conversation::NO_PRIVATE_YET)
+        refused(ErrorCode::Invalid, conversation::NO_PRIVATE_YET)
     );
     let topic = "a".repeat(conversation::TOPIC_MAX + 1);
     let long = with(&team.id, "long", ChannelKind::Text, false, &topic);
     assert_eq!(
         answer(&mut b, long),
-        refused(crate::backend::channels::TOPIC_TOO_LONG)
+        refused(ErrorCode::Invalid, crate::backend::channels::TOPIC_TOO_LONG)
     );
     assert_eq!(
         names(&fetch(&mut b, &team.id)),
@@ -73,11 +85,11 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
                 workspace: "elsewhere".into()
             }
         ),
-        refused(conversation::NOT_A_MEMBER)
+        refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER)
     );
     assert_eq!(
         answer(&mut b, text("elsewhere", "hi", None)),
-        refused(conversation::NOT_A_MEMBER)
+        refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER)
     );
 }
 
@@ -131,7 +143,10 @@ fn a_community_starts_with_its_categories_and_makes_more() {
                 name: "PROJECTS".into(),
             }
         ),
-        refused(&conversation::category_taken("Projects"))
+        refused(
+            ErrorCode::Invalid,
+            &conversation::category_taken("Projects")
+        )
     );
     assert_eq!(
         answer(
@@ -141,7 +156,7 @@ fn a_community_starts_with_its_categories_and_makes_more() {
                 name: " ".into(),
             }
         ),
-        refused("Give the category a name.")
+        refused(ErrorCode::Invalid, "Give the category a name.")
     );
     // In a category, at its end; uncategorised, before every category.
     let info = list.categories[0].id.clone();
@@ -194,7 +209,7 @@ fn a_member_sees_what_the_base_role_may_do() {
                 workspace: community.id.clone()
             }
         ),
-        refused(conversation::NOT_A_MEMBER),
+        refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER),
         "not before joining"
     );
     answer(
@@ -221,7 +236,7 @@ fn a_member_sees_what_the_base_role_may_do() {
     );
     assert_eq!(
         answer(&mut b, text(&community.id, "mine", None)),
-        refused(conversation::NO_CHANNELS)
+        refused(ErrorCode::Forbidden, conversation::NO_CHANNELS)
     );
     assert_eq!(
         answer(
@@ -231,7 +246,7 @@ fn a_member_sees_what_the_base_role_may_do() {
                 name: "Mine".into(),
             }
         ),
-        refused(conversation::NO_CATEGORIES)
+        refused(ErrorCode::Forbidden, conversation::NO_CATEGORIES)
     );
 
     let team = theirs(WorkspaceKind::Team, 4);

@@ -90,7 +90,7 @@ fn an_unknown_command_can_t_be_sent_again() {
         hybrid.poll(now),
         vec![Event::Reply(
             42,
-            Err(BackendError::Server(NOT_RESENT.to_owned()))
+            Err(BackendError::Refused(Refusal::NotResent))
         )]
     );
     // Waiting for the connection: left to its first answer.
@@ -194,7 +194,7 @@ async fn a_refused_command_is_sent_again_to_its_side_with_its_key() {
     let later = t + Duration::from_secs(1);
     assert!(matches!(
         hybrid.poll(later).as_slice(),
-        [Event::Reply(r, Err(BackendError::RateLimited { .. }))] if *r == post_id
+        [Event::Reply(r, Err(e))] if *r == post_id && e.is_rate_limited()
     ));
     let after = t + kizuna_client_core::backend::RATE_LIMIT_FOR + Duration::from_secs(1);
     hybrid.resend(post_id, post(), after);
@@ -293,7 +293,7 @@ async fn once_connected_held_posts_go_to_the_mock_and_ping_goes_live() {
     assert!(
         !seen
             .iter()
-            .any(|e| matches!(e, Event::Reply(_, Err(BackendError::Server(_))))),
+            .any(|e| matches!(e, Event::Reply(_, Err(e)) if !e.is_rate_limited())),
         "{seen:?}"
     );
 }

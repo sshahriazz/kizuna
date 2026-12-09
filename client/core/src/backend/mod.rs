@@ -19,8 +19,9 @@
 //! read by the host, never here.
 //!
 //! The types live in one file each by what they are about (`command`:
-//! commands, replies and errors; `connection`: status, events, pushes and
-//! sessions; `workspace`, `channel`, `message`), all re-exported here.
+//! commands and replies; `error`: why a command didn't work;
+//! `connection`: status, events, pushes and sessions; `workspace`,
+//! `channel`, `message`), all re-exported here.
 
 use std::sync::Arc;
 
@@ -29,6 +30,7 @@ pub use kizuna_contract_identity::sessions::Platform;
 pub use self::channel::*;
 pub use self::command::*;
 pub use self::connection::*;
+pub use self::error::*;
 pub use self::message::*;
 pub use self::workspace::*;
 pub use crate::time::Moment;
@@ -47,6 +49,7 @@ pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
 mod channel;
 mod command;
 mod connection;
+mod error;
 mod message;
 mod workspace;
 

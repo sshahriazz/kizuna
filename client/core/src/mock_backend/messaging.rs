@@ -4,9 +4,9 @@
 use kizuna_contract_conversation::Posters;
 
 use super::MockBackend;
-use super::directory::is_admin;
+use super::directory::{forbidden, invalid, is_admin};
 use crate::backend::{
-    BackendError, Channel, ChannelHead, ChatMessage, CommandId, History, HistoryAnchor,
+    ApiError, Channel, ChannelHead, ChatMessage, CommandId, ErrorCode, History, HistoryAnchor,
     MessageKind, Profile, Push, Reply, Workspace, messages, profiles,
 };
 use crate::mock::nth;
@@ -32,9 +32,9 @@ impl MockBackend {
     }
 
     /// Receives `channels` from now on: those the mock person can see.
-    pub(super) fn subscribe(&mut self, channels: &[String]) -> Result<Reply, BackendError> {
+    pub(super) fn subscribe(&mut self, channels: &[String]) -> Result<Reply, ApiError> {
         if channels.len() > messages::SUBSCRIBE_MAX {
-            return Err(BackendError::Server(messages::TOO_MANY_CHANNELS.to_owned()));
+            return Err(invalid(messages::TOO_MANY_CHANNELS));
         }
         let (seen, refused): (Vec<String>, Vec<String>) = channels
             .iter()
@@ -54,19 +54,18 @@ impl MockBackend {
         id: CommandId,
         channel: &str,
         text: &str,
-    ) -> Result<Reply, BackendError> {
+    ) -> Result<Reply, ApiError> {
         if let Some(reply) = self.sent.get(&id) {
             return Ok(reply.clone());
         }
-        let refuse = |why: &str| Err(BackendError::Server(why.to_owned()));
         let Some((w, _, may_post)) = self.visible(channel) else {
-            return refuse(messages::CANNOT_POST);
+            return Err(forbidden(messages::CANNOT_POST));
         };
         if !may_post {
-            return refuse(messages::CANNOT_POST);
+            return Err(forbidden(messages::CANNOT_POST));
         }
         let workspace = w.id.clone();
-        let text = messages::body(text).map_err(|why| BackendError::Server(why.to_owned()))?;
+        let text = messages::body(text).map_err(invalid)?;
         let message = self.post(&workspace, channel, MessageKind::Text(text));
         let reply = Reply::MessageSent {
             id: message.id,
@@ -128,9 +127,9 @@ impl MockBackend {
         channel: &str,
         anchor: &HistoryAnchor,
         limit: u32,
-    ) -> Result<Reply, BackendError> {
+    ) -> Result<Reply, ApiError> {
         if self.visible(channel).is_none() {
-            return Err(BackendError::Server(messages::CANNOT_READ.to_owned()));
+            return Err(forbidden(messages::CANNOT_READ));
         }
         let max = messages::HISTORY_PAGE_MAX;
         let limit = if limit == 0 { max } else { limit.min(max) } as usize;
@@ -141,7 +140,7 @@ impl MockBackend {
             let end = (at.saturating_sub(limit / 2) + limit).min(len);
             (end.saturating_sub(limit), end)
         };
-        let gone = || BackendError::Server(messages::NO_SUCH_MESSAGE.to_owned());
+        let gone = || ApiError::new(ErrorCode::NotFound, messages::NO_SUCH_MESSAGE);
         // Indexes: seq n is at n - 1.
         let (lo, hi) = match anchor {
             HistoryAnchor::Latest => (len.saturating_sub(limit), len),
@@ -175,9 +174,9 @@ impl MockBackend {
 
 /// The mock people asked for (each once; unknown ids left out), as the
 /// server answers `identity.fetch_profiles`.
-pub(super) fn fetch_profiles(ids: &[String]) -> Result<Reply, BackendError> {
+pub(super) fn fetch_profiles(ids: &[String]) -> Result<Reply, ApiError> {
     if ids.len() > profiles::PROFILES_MAX {
-        return Err(BackendError::Server(profiles::TOO_MANY_PROFILES.to_owned()));
+        return Err(invalid(profiles::TOO_MANY_PROFILES));
     }
     let mut out: Vec<Profile> = Vec::new();
     for id in ids {

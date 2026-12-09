@@ -1,3 +1,5 @@
+use kizuna_client_core::backend::{ApiError, ErrorCode};
+
 use super::*;
 
 const PAGE: usize = messages::HISTORY_PAGE_MAX as usize;
@@ -301,7 +303,7 @@ fn a_page_that_no_longer_fits_is_dropped_and_failures_say_why() {
     let sent = send(&mut s, &mut next);
     s.replied(
         sent[0].0,
-        &Err(BackendError::Server(messages::CANNOT_READ.into())),
+        &Err(ApiError::new(ErrorCode::Forbidden, messages::CANNOT_READ).into()),
     );
     let w = window(&s, "general");
     assert_eq!(w.error(), Some((Page::Older, messages::CANNOT_READ)));
@@ -316,7 +318,7 @@ fn a_page_that_no_longer_fits_is_dropped_and_failures_say_why() {
     let sent = send(&mut s, &mut next);
     s.replied(
         sent[0].0,
-        &Err(BackendError::Server(messages::CANNOT_READ.into())),
+        &Err(ApiError::new(ErrorCode::Forbidden, messages::CANNOT_READ).into()),
     );
     let w = window(&s, "general");
     assert!(!w.is_loaded());
@@ -464,13 +466,17 @@ fn a_failed_send_is_retried_under_its_command_or_discarded() {
     let (mut s, _) = opened(&c);
     let first = s.asked_send(7, "general", "one".into(), "me".into(), 5);
     let second = s.asked_send(8, "general", "two".into(), "me".into(), 6);
-    let unavailable = BackendError::Server("The server couldn't take it just now.".into());
+    let unavailable = BackendError::Api(ApiError::new(
+        ErrorCode::Unavailable,
+        "The server couldn't take it just now.",
+    ));
     s.replied(7, &Err(unavailable.clone()));
     s.replied(
         8,
-        &Err(BackendError::RateLimited {
-            retry_after: std::time::Duration::from_secs(1),
-        }),
+        &Err(BackendError::Api(
+            ApiError::new(ErrorCode::RateLimited, "Slow down")
+                .with_retry_after(std::time::Duration::from_secs(1)),
+        )),
     );
     assert_eq!(
         outgoing(&s, "general")[0],

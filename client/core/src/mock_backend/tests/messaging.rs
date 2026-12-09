@@ -5,9 +5,7 @@ use std::time::Duration;
 use crate::time::Moment;
 
 use super::*;
-use crate::backend::{
-    History, HistoryAnchor, Invite, NOT_RESENT, Profile, Push, messages, profiles,
-};
+use crate::backend::{History, HistoryAnchor, Invite, Profile, Push, Refusal, messages, profiles};
 
 /// Slice 6.1: sending checks the body and posting rights, sequences
 /// each channel, and posts to subscribers after the reply; subscribing
@@ -88,15 +86,15 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
     // The body rule and posting rights, as the server checks them.
     assert_eq!(
         answer(&mut b, say(&general, " \n ")),
-        refused(messages::EMPTY_BODY)
+        refused(ErrorCode::Invalid, messages::EMPTY_BODY)
     );
     assert_eq!(
         answer(&mut b, say(&general, &"a".repeat(messages::BODY_MAX + 1))),
-        refused(messages::BODY_TOO_LONG)
+        refused(ErrorCode::Invalid, messages::BODY_TOO_LONG)
     );
     assert_eq!(
         answer(&mut b, say("nowhere", "hi")),
-        refused(messages::CANNOT_POST)
+        refused(ErrorCode::Forbidden, messages::CANNOT_POST)
     );
     assert_eq!(
         answer(
@@ -105,7 +103,7 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
                 channels: vec![general; messages::SUBSCRIBE_MAX + 1],
             }
         ),
-        refused(messages::TOO_MANY_CHANNELS)
+        refused(ErrorCode::Invalid, messages::TOO_MANY_CHANNELS)
     );
 }
 
@@ -149,7 +147,7 @@ fn members_post_where_the_base_role_may() {
     let general = list.channel_named("general").unwrap().id.clone();
     assert_eq!(
         answer(&mut b, say(&rules, "hi")),
-        refused(messages::CANNOT_POST)
+        refused(ErrorCode::Forbidden, messages::CANNOT_POST)
     );
     let (_, events) = exchange(&mut b, say(&general, "hi"));
     assert!(
@@ -182,7 +180,7 @@ fn profiles_are_the_mock_people_s() {
                 ids: vec!["x".into(); profiles::PROFILES_MAX + 1],
             }
         ),
-        refused(profiles::TOO_MANY_PROFILES)
+        refused(ErrorCode::Invalid, profiles::TOO_MANY_PROFILES)
     );
 }
 
@@ -201,7 +199,7 @@ fn sending_is_rate_limited() {
     let id = b.send(say(&general, "hi"), t);
     assert!(matches!(
         b.poll(t + BASE_RTT).as_slice(),
-        [Event::Reply(got, Err(BackendError::RateLimited { .. }))] if *got == id
+        [Event::Reply(got, Err(e))] if *got == id && e.is_rate_limited()
     ));
 
     // Slice 6.3: Retry once the limit is over sends it under its id
@@ -234,7 +232,7 @@ fn sending_is_rate_limited() {
         b.poll(later + BASE_RTT * 2),
         [Event::Reply(
             9_999,
-            Err(BackendError::Server(NOT_RESENT.to_owned()))
+            Err(BackendError::Refused(Refusal::NotResent))
         )]
     );
 }
@@ -345,7 +343,7 @@ fn history_is_read_in_pages_from_any_anchor() {
                     limit: 0,
                 }
             ),
-            refused(messages::NO_SUCH_MESSAGE)
+            refused(ErrorCode::NotFound, messages::NO_SUCH_MESSAGE)
         );
     }
 
@@ -380,7 +378,7 @@ fn history_is_read_in_pages_from_any_anchor() {
                 limit: 0,
             }
         ),
-        refused(messages::CANNOT_READ)
+        refused(ErrorCode::Forbidden, messages::CANNOT_READ)
     );
     let mut empty = MockBackend::connected();
     let w = make(&mut empty, "Quiet", WorkspaceKind::Team);

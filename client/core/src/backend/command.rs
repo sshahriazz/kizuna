@@ -1,7 +1,5 @@
 //! What the app asks the server ([`Command`]) and what comes back
-//! ([`Reply`], [`BackendError`]).
-
-use std::time::Duration;
+//! ([`Reply`]; failures are [`super::BackendError`]).
 
 use super::{
     Category, Channel, ChannelKind, DeviceSession, History, Invite, Profile, Workspace,
@@ -155,24 +153,4 @@ pub enum Reply {
     Profiles(Vec<Profile>),
     /// A page of a channel's messages ([`Command::FetchHistory`]).
     History(History),
-}
-
-/// Why a command didn't work, in words for people.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BackendError {
-    /// The server failed or refused it; trying again may work.
-    Server(String),
-    /// Too many of these too fast (`RATE_LIMITED`): nothing was done; the
-    /// same command may go again after `retry_after`.
-    RateLimited { retry_after: Duration },
-}
-
-impl BackendError {
-    #[must_use]
-    pub fn message(&self) -> &str {
-        match self {
-            Self::Server(m) => m,
-            Self::RateLimited { .. } => "Slow down",
-        }
-    }
 }

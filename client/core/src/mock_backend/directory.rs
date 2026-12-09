@@ -8,8 +8,8 @@ use kizuna_contract_conversation::{self as conversation, Posters};
 use super::messaging::uuid;
 use super::{MockBackend, Structure};
 use crate::backend::{
-    BackendError, Category, Channel, ChannelKind, ChannelList, ChannelRef, Invite, MessageKind,
-    Reply, Workspace, WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
+    ApiError, Category, Channel, ChannelKind, ChannelList, ChannelRef, ErrorCode, Invite,
+    MessageKind, Reply, Workspace, WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
 };
 
 impl MockBackend {
@@ -19,14 +19,11 @@ impl MockBackend {
         &mut self,
         name: &str,
         kind: WorkspaceKind,
-    ) -> Result<Reply, BackendError> {
+    ) -> Result<Reply, ApiError> {
         if !self.policy.may_create {
-            return Err(BackendError::Server(
-                kizuna_contract_directory::ADMINS_ONLY.to_owned(),
-            ));
+            return Err(forbidden(kizuna_contract_directory::ADMINS_ONLY));
         }
-        let name = kizuna_contract_directory::workspace_name(name)
-            .map_err(|why| BackendError::Server(why.to_owned()))?;
+        let name = kizuna_contract_directory::workspace_name(name).map_err(invalid)?;
         let now_ms = self.now_ms;
         let base =
             kizuna_contract_directory::slug_base(&name).unwrap_or_else(|| "workspace".into());
@@ -61,15 +58,15 @@ impl MockBackend {
     }
 
     /// The workspace the mock person is in, or the server's refusal.
-    fn member_of(&self, workspace: &str) -> Result<&Workspace, BackendError> {
+    fn member_of(&self, workspace: &str) -> Result<&Workspace, ApiError> {
         self.workspaces
             .iter()
             .find(|w| w.id == workspace)
-            .ok_or_else(|| BackendError::Server(conversation::NOT_A_MEMBER.to_owned()))
+            .ok_or_else(|| forbidden(conversation::NOT_A_MEMBER))
     }
 
     /// What the mock person sees of `workspace` (a member).
-    pub(super) fn fetch_channels(&mut self, workspace: &str) -> Result<Reply, BackendError> {
+    pub(super) fn fetch_channels(&mut self, workspace: &str) -> Result<Reply, ApiError> {
         let w = self.member_of(workspace)?.clone();
         let admin = is_admin(&w);
         let structure = structure_of(&mut self.channels, &mut self.rng, &w);
@@ -103,32 +100,33 @@ impl MockBackend {
         category: Option<&str>,
         private: bool,
         topic: &str,
-    ) -> Result<Reply, BackendError> {
-        let refuse = |why: &str| Err(BackendError::Server(why.to_owned()));
+    ) -> Result<Reply, ApiError> {
         let w = self.member_of(workspace)?.clone();
         if !may_create_channels(&w) {
-            return refuse(conversation::NO_CHANNELS);
+            return Err(forbidden(conversation::NO_CHANNELS));
         }
         if !kind.is_offered() {
-            return refuse(conversation::KIND_NOT_YET);
+            return Err(invalid(conversation::KIND_NOT_YET));
         }
         if private {
-            return refuse(conversation::NO_PRIVATE_YET);
+            return Err(invalid(conversation::NO_PRIVATE_YET));
         }
-        let name =
-            conversation::channel_name(name).map_err(|why| BackendError::Server(why.to_owned()))?;
+        let name = conversation::channel_name(name).map_err(invalid)?;
         if topic.chars().count() > conversation::TOPIC_MAX {
-            return refuse(crate::backend::channels::TOPIC_TOO_LONG);
+            return Err(invalid(crate::backend::channels::TOPIC_TOO_LONG));
         }
         let structure = structure_of(&mut self.channels, &mut self.rng, &w);
         let category = category.filter(|c| !c.is_empty());
         if let Some(id) = category
             && !structure.categories.iter().any(|c| c.id == id)
         {
-            return refuse(crate::backend::channels::NO_SUCH_CATEGORY);
+            return Err(ApiError::new(
+                ErrorCode::NotFound,
+                crate::backend::channels::NO_SUCH_CATEGORY,
+            ));
         }
         if structure.channels.iter().any(|(c, _)| c.name == name) {
-            return refuse(&conversation::channel_taken(&name));
+            return Err(invalid(&conversation::channel_taken(&name)));
         }
         let position = structure
             .channels
@@ -160,13 +158,12 @@ impl MockBackend {
         &mut self,
         workspace: &str,
         name: &str,
-    ) -> Result<Reply, BackendError> {
+    ) -> Result<Reply, ApiError> {
         let w = self.member_of(workspace)?.clone();
         if !is_admin(&w) {
-            return Err(BackendError::Server(conversation::NO_CATEGORIES.to_owned()));
+            return Err(forbidden(conversation::NO_CATEGORIES));
         }
-        let name = conversation::category_name(name)
-            .map_err(|why| BackendError::Server(why.to_owned()))?;
+        let name = conversation::category_name(name).map_err(invalid)?;
         let structure = structure_of(&mut self.channels, &mut self.rng, &w);
         let folded = name.to_lowercase();
         if let Some(have) = structure
@@ -174,9 +171,7 @@ impl MockBackend {
             .iter()
             .find(|c| c.name.to_lowercase() == folded)
         {
-            return Err(BackendError::Server(conversation::category_taken(
-                &have.name,
-            )));
+            return Err(invalid(&conversation::category_taken(&have.name)));
         }
         let made = Category {
             id: uuid(&mut self.rng),
@@ -200,16 +195,14 @@ impl MockBackend {
         workspace: &str,
         expires_in_s: u32,
         max_uses: u32,
-    ) -> Result<Reply, BackendError> {
+    ) -> Result<Reply, ApiError> {
         use kizuna_contract_directory::invites::{EXPIRY_CHOICES, MAX_USES_CHOICES, code_from};
         let Some(w) = self.workspaces.iter().find(|w| w.id == workspace).cloned() else {
-            return Err(BackendError::Server(
-                kizuna_contract_directory::NO_INVITES.to_owned(),
-            ));
+            return Err(forbidden(kizuna_contract_directory::NO_INVITES));
         };
         if !EXPIRY_CHOICES.contains(&expires_in_s) || !MAX_USES_CHOICES.contains(&max_uses) {
-            return Err(BackendError::Server(
-                "Choose how long the invite lasts and how many can use it from the lists.".into(),
+            return Err(invalid(
+                "Choose how long the invite lasts and how many can use it from the lists.",
             ));
         }
         let now = self.now_ms;
@@ -228,41 +221,31 @@ impl MockBackend {
         Ok(Reply::Invite(made))
     }
 
-    pub(super) fn revoke_invite(
-        &mut self,
-        workspace: &str,
-        code: &str,
-    ) -> Result<Reply, BackendError> {
+    pub(super) fn revoke_invite(&mut self, workspace: &str, code: &str) -> Result<Reply, ApiError> {
         let code = canonical(code)?;
         let (i, _) = self
             .invites
             .iter_mut()
             .find(|(i, _)| i.code == code && i.workspace_id == workspace)
-            .ok_or_else(|| {
-                BackendError::Server(kizuna_contract_directory::invites::UNKNOWN.to_owned())
-            })?;
+            .ok_or_else(unknown_invite)?;
         i.revoked = true;
         Ok(Reply::Invite(i.clone()))
     }
 
     /// Joins as the server does: in already is fine; otherwise the invite
     /// must still work, and its use is counted.
-    pub(super) fn accept_invite(&mut self, code: &str) -> Result<Reply, BackendError> {
+    pub(super) fn accept_invite(&mut self, code: &str) -> Result<Reply, ApiError> {
         let code = canonical(code)?;
         let (invite, workspace) = self
             .invites
             .iter_mut()
             .find(|(i, _)| i.code == code)
-            .ok_or_else(|| {
-                BackendError::Server(kizuna_contract_directory::invites::UNKNOWN.to_owned())
-            })?;
+            .ok_or_else(unknown_invite)?;
         if let Some(w) = self.workspaces.iter().find(|w| w.id == workspace.id) {
             return Ok(Reply::Joined(w.clone()));
         }
         if let Some(problem) = usable(invite, self.now_ms) {
-            return Err(BackendError::Server(
-                problem.message(&invite.created_by_name),
-            ));
+            return Err(invalid(&problem.message(&invite.created_by_name)));
         }
         invite.uses += 1;
         workspace.member_count += 1;
@@ -310,12 +293,30 @@ fn structure_of<'a>(
         .or_insert_with(|| Structure::template(w, rng))
 }
 
-fn canonical(code: &str) -> Result<String, BackendError> {
+fn canonical(code: &str) -> Result<String, ApiError> {
     use kizuna_contract_directory::invites::{Parsed, parse};
     match parse(code) {
         Parsed::Code(c) => Ok(c),
-        Parsed::Incomplete(why) | Parsed::Wrong(why) => Err(BackendError::Server(why.to_owned())),
+        Parsed::Incomplete(why) | Parsed::Wrong(why) => Err(invalid(why)),
     }
+}
+
+/// The server's `FORBIDDEN`, in its words.
+pub(super) fn forbidden(why: &str) -> ApiError {
+    ApiError::new(ErrorCode::Forbidden, why)
+}
+
+/// The server's `INVALID`, in its words.
+pub(super) fn invalid(why: &str) -> ApiError {
+    ApiError::new(ErrorCode::Invalid, why)
+}
+
+/// The server's `NOT_FOUND` for an invite code it doesn't have.
+fn unknown_invite() -> ApiError {
+    ApiError::new(
+        ErrorCode::NotFound,
+        kizuna_contract_directory::invites::UNKNOWN,
+    )
 }
 
 /// Why `invite` can't be used at `now_ms`, if it can't.

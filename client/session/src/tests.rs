@@ -25,6 +25,16 @@ fn said(session: &Entity<Session>, cx: &mut TestAppContext) -> Option<String> {
     session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()))
 }
 
+/// The server's code and words in `e`, once checked for the error id the
+/// server sends with every error.
+fn coded(e: &BackendError) -> Option<(ErrorCode, String)> {
+    let BackendError::Api(e) = e else {
+        return None;
+    };
+    assert!(e.error_id.is_some(), "an error id: {e:?}");
+    Some((e.code.known()?, e.message.clone()))
+}
+
 fn post() -> Command {
     Command::Post {
         conversation: "design".into(),
@@ -147,7 +157,7 @@ fn going_too_fast_says_slow_down_and_counts_down(cx: &mut TestAppContext) {
     wait(cx, 20);
     assert!(matches!(
         replies.borrow().as_slice(),
-        [SessionEvent::Reply(got, Err(BackendError::RateLimited { .. }))] if *got == id
+        [SessionEvent::Reply(got, Err(e))] if *got == id && e.is_rate_limited()
     ));
     assert_eq!(
         said(&session, cx).as_deref(),
@@ -366,9 +376,10 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
         s.create_channel(team.clone(), "plan-2027", None, "", cx)
     });
     wait(cx, 20);
-    assert!(heard.borrow().contains(&SessionEvent::Reply(
-        again,
-        Err(BackendError::Server(channels::channel_taken("plan-2027")))
+    assert!(heard.borrow().iter().any(|e| matches!(
+        e,
+        SessionEvent::Reply(got, Err(e)) if *got == again
+            && coded(e) == Some((ErrorCode::Invalid, channels::channel_taken("plan-2027")))
     )));
     assert_eq!(channel_names(&session, &team, cx).len(), 3);
 
@@ -486,9 +497,10 @@ impl Backend for Injecting {
                     gone.push(message);
                     events.push(Event::Reply(
                         id,
-                        Err(BackendError::Server(
-                            "The connection dropped before the answer came.".into(),
-                        )),
+                        Err(BackendError::Api(ApiError::new(
+                            ErrorCode::Unavailable,
+                            "The connection dropped before the answer came.",
+                        ))),
                     ));
                 }
                 Event::Pushed(Push::MessagePosted(m)) if gone.contains(&m.id) => {}
@@ -819,10 +831,7 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
     let (session, _, sent) = signed_in(cx);
     let (team, general, _) = team_with_channels(&session, cx);
     let blank = session.update(cx, |s, cx| s.send_message(&team, &general, " \n\t", cx));
-    assert_eq!(
-        blank,
-        Err(BackendError::Server(messages::EMPTY_BODY.into()))
-    );
+    assert_eq!(blank, Err(Refusal::Invalid(messages::EMPTY_BODY.into())));
     assert!(
         !sent
             .borrow()
@@ -844,7 +853,7 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
     let read_only = session.update(cx, |s, cx| s.send_message(&team, &general, "hi", cx));
     assert_eq!(
         read_only,
-        Err(BackendError::Server(messages::CANNOT_POST.into()))
+        Err(Refusal::Forbidden(messages::CANNOT_POST.into()))
     );
     assert!(
         session.read_with(cx, |s, _| s.messages().outgoing(&general).next().is_none()),
@@ -861,11 +870,12 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
             .outgoing_message(&unknown)
             .map(|o| o.delivery.clone())
     });
+    let Some(Delivery::Failed(why)) = failed else {
+        panic!("failed, got {failed:?}")
+    };
     assert_eq!(
-        failed,
-        Some(Delivery::Failed(BackendError::Server(
-            messages::CANNOT_POST.into()
-        )))
+        coded(&why),
+        Some((ErrorCode::Forbidden, messages::CANNOT_POST.into()))
     );
     let heard = session.read_with(cx, |s, _| s.announcement().cloned());
     let heard = heard.expect("announced");

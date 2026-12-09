@@ -12,7 +12,7 @@ fn invites_work_like_the_server_s() {
     let mut b = MockBackend::connected();
     let answer = |b: &mut MockBackend, command: Command| {
         let id = b.send(command, t);
-        match b.poll(t + BASE_RTT).pop() {
+        match answered(b.poll(t + BASE_RTT)).pop() {
             Some(Event::Reply(got, result)) if got == id => result,
             other => panic!("an answer, got {other:?}"),
         }
@@ -126,9 +126,10 @@ fn invites_work_like_the_server_s() {
                 code: "3RTY-0000-EXPD".into()
             }
         ),
-        Err(BackendError::Server(
-            "This invite no longer works. Ask Ada Okafor for a new one.".into()
-        ))
+        refused(
+            ErrorCode::Invalid,
+            "This invite no longer works. Ask Ada Okafor for a new one."
+        )
     );
 }
 
@@ -139,7 +140,7 @@ fn workspaces_are_made_and_listed_like_the_server_does() {
     let mut b = MockBackend::connected();
     let answer = |b: &mut MockBackend, command: Command| {
         let id = b.send(command, t);
-        match b.poll(t + BASE_RTT).pop() {
+        match answered(b.poll(t + BASE_RTT)).pop() {
             Some(Event::Reply(got, result)) if got == id => result,
             other => panic!("an answer, got {other:?}"),
         }
@@ -150,7 +151,7 @@ fn workspaces_are_made_and_listed_like_the_server_does() {
     };
     assert_eq!(
         answer(&mut b, create("  ")),
-        Err(BackendError::Server("Give the workspace a name.".into()))
+        refused(ErrorCode::Invalid, "Give the workspace a name.")
     );
     let Ok(Reply::WorkspaceCreated(first)) = answer(&mut b, create(" Book club ")) else {
         panic!("made")
