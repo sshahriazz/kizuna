@@ -4,10 +4,12 @@
 //! traits every component shares ([`press`], [`traits`], [`prelude`]); the component
 //! [`registry`] that drives the Gallery (`client/ui-gallery`); keyboard focus and F6 regions
 //! ([`focus`]), the accessibility settings and tree ([`a11y`]) and the shortcut registry with
-//! the kit's actions ([`shortcuts`]). Screens read tokens only, through `cx.theme()`; nothing
-//! outside [`tokens`] knows which identity is active.
+//! the kit's actions ([`shortcuts`]); the text editor behind every field and the composer
+//! ([`text_editor`]) and the clipboard it reads and writes ([`clipboard`]). Screens read tokens
+//! only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
+pub mod clipboard;
 pub mod contrast;
 pub mod focus;
 pub mod fonts;
@@ -18,6 +20,7 @@ pub mod press;
 pub mod registry;
 pub mod responsive;
 pub mod shortcuts;
+pub mod text_editor;
 pub mod theme;
 pub mod tokens;
 pub mod traits;
@@ -30,6 +33,7 @@ pub use shortcuts::actions::{
     SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev, ShowShortcuts, TextBigger,
     TextReset, TextSmaller,
 };
+pub use text_editor::{TextEditor, TextEditorEvent};
 pub use theme::{ActiveTheme, Theme};
 pub use typography::TypographyExt;
 
@@ -42,4 +46,5 @@ pub fn init(preferences: theme::Preferences, cx: &mut gpui::App) {
     theme::init(preferences, cx);
     a11y::init(cx);
     shortcuts::init(cx);
+    text_editor::init(cx);
 }

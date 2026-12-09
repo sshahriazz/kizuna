@@ -10,6 +10,7 @@
 use gpui::{AnyElement, App, Window};
 
 use crate::press::Specimen;
+use crate::text_editor::TextEditor;
 
 /// Where a component belongs: the families of docs/04 §9, plus the foundation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -157,7 +158,7 @@ impl std::fmt::Debug for Entry {
 }
 
 /// Every kit component, by scope, then in the order the Gallery lists them.
-pub const COMPONENTS: &[Entry] = &[Entry::of::<Specimen>()];
+pub const COMPONENTS: &[Entry] = &[Entry::of::<Specimen>(), Entry::of::<TextEditor>()];
 
 /// The entry called `name`.
 #[must_use]

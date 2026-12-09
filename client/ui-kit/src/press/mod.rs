@@ -39,7 +39,11 @@
 //!   both apply until the mouse comes up.
 //!
 //! Space or Enter held is kit state (`press/held.rs`): GPUI's `active` follows the mouse only.
+//!
+//! A text field is focusable but never pressed: it takes the core through
+//! [`Press::wire_field`] (`press/field.rs`), with no hover, pressed or held state.
 
+mod field;
 mod held;
 mod paint;
 mod specimen;

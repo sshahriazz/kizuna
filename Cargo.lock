@@ -4526,6 +4526,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "gpui-pre",
+ "kizuna-rich-text",
  "kizuna-ui-kit",
  "log",
  "objc2 0.6.5",

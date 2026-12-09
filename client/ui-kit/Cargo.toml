@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-ui-kit"
-description = "Kizuna's GPUI UI kit, v2: the theme generated from the design tokens for three identities, fonts, typography, size classes, icons."
+description = "Kizuna's GPUI UI kit, v2: the theme generated from the design tokens for three identities, fonts, typography, size classes, icons, focus, shortcuts, the text editor."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+# The document model behind every text field and the composer (portable; the editor draws it).
+kizuna-rich-text.workspace = true
 # The bundled fonts are stored deflated (build.rs), about half their size.
 flate2.workspace = true
 # GPUI reports through the `log` facade; the kit does too (a font that fails to register).
