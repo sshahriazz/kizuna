@@ -180,7 +180,7 @@ At each time unit: the tasks that start, with critical-path tasks first. Rerun t
 | Status | ID | Task | Size | Needs | Owns | Done when | Plan | Chain |
 |---|---|---|---|---|---|---|---|---|
 | ✅ | Q1 | **Owner:** choose the identity direction (or mix) | S (no build) | D0 | owner | Choice written in the plan's decisions | — | 32 |
-| ⬜ | Q2 | **Owner:** sign off design language v2.0 (the HTML reference, every identity) | S (no build) | D6, D8, D10, D11, D12, D13 | owner | docs/04 marked v2.0 | V0.4 | 9 |
+| ✅ | Q2 | **Owner:** sign off design language v2.0 (the HTML reference, every identity) | S (no build) | D6, D8, D10, D11, D12, D13 | owner | docs/04 marked v2.0. **2026-12-09:** signed off by the owner after the second page-fidelity sweep (every identity follows its D0 page; 1,132 of 1,132 contrast pairs per identity), with three last calls: Washi drops its unused Figtree Medium file; Sumi's sent-message edge stays; Sumi's edges use the strong border, as its page | V0.4 | 9 |
 | ✅ | Q3 | **Owner:** all three identities built in, Matsuri the default; switching changes the whole identity including icons; one emoji set (Noto); compact density, per-person names and the reaction burst shared by every identity (2026-12-09) | S (no build) | D0 | owner | Recorded in the plan's decisions | — | — |
 | ⬜ | S7 | **Owner + review:** the reference slice against the checklist, on macOS; bench under the floor; VoiceOver | S (no build) | S6, D9, T5 | owner | Passed | V3 | 7 |
 
