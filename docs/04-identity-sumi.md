@@ -17,7 +17,7 @@ Sumi is ink: one black, ground fine, and a red seal where it matters. It treats 
 
 ### From the D0 page to the shared rules
 
-The D0 page was drawn before the shared rules existed. This part keeps its look wherever the rules allow; where they don't, the line below says what changed. Each item has its own line, so a later change touches only its own.
+The D0 page was drawn before the shared rules existed, and it is the spec (owner, 2026-12-09): this part follows it unless a hard reason stands in the way (a GPUI limit, an accessibility check or an owner decision), and the line below says what changed and why. Each item has its own line, so a later change touches only its own.
 
 - **People hues.** D0's 25 and 85 sat 22° and 38° from the accent (47); docs/04 §2 asks for 50°. They moved to 355 (Rose) and 100 (Olive), 52° and 53° away; the other four hues, and every lightness and chroma, are D0's (§2).
 - **Distinct surfaces.** On D0, light `bg-app`, `bg-raised` and `bg-overlay` were the same white and `bg-sunken` equalled `bg-sidebar` in both modes; docs/04 §2.2 needs six distinct surfaces. Small nudges keep the look of white on white with hairlines (§2, Values).

@@ -19,7 +19,7 @@ The D0 page listed a sixth thing, its delight moments: a send plane that flies o
 
 ### How the D0 page meets the shared rules
 
-Where the page and docs/04 differ, the shared rule holds and the page's way is kept as a wish (below) or, where only a shared change could keep it, was proposed to the owner (the last list in this section). A row that names "the extension" shows a proposal the owner approved, now a shared rule, with Matsuri's value.
+The page is the spec (owner, 2026-12-09). Where it and docs/04 differed, the part follows the page, through an extension where the shared rules lacked a token, unless a hard reason stands in the way: a GPUI limit, an accessibility check or an owner decision; the right column says which. What is left is a wish (below). A row that names "the extension" shows a shared token or rule added for it, with Matsuri's value.
 
 | The D0 page | The shared rule | Matsuri |
 |---|---|---|
