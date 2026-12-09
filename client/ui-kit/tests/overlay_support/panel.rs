@@ -1,16 +1,18 @@
 //! A fixture overlay: a small panel of named buttons on the kit's layer, the way K15 and K16
-//! will build theirs; a modal one has a short scrolling list too. Its renders and samples are
+//! will build theirs; a modal one has a short scrolling list and a text field (`"field:Note"`)
+//! too. Its renders and samples are
 //! recorded for the tests.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui::{DismissEvent, Empty, EventEmitter, Focusable, Point, ScrollHandle};
+use gpui::{DismissEvent, Empty, Entity, EventEmitter, Focusable, Point, ScrollHandle};
 use kizuna_ui_kit::motion::choreography;
 use kizuna_ui_kit::overlay::{
     Kind, Layer, Overlay, Place, Shown, Side, Slot, Stage, TriggerBounds, dismisser,
 };
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::text_editor::TextEditor;
 
 use super::item::Item;
 
@@ -48,6 +50,8 @@ pub struct Panel {
     nested: Slot<Panel>,
     nested_trigger: TriggerBounds,
     list: ScrollHandle,
+    /// A modal's text field, its last Tab stop: Tab from it still wraps inside.
+    field: Option<Entity<TextEditor>>,
     seen: Seen,
 }
 
@@ -87,6 +91,10 @@ impl Panel {
                 .collect(),
             nested_trigger: TriggerBounds::new(),
             list: ScrollHandle::new(),
+            field: spec
+                .kind
+                .is_modal()
+                .then(|| cx.new(|cx| TextEditor::single_line("Note", cx))),
             seen,
         }
     }
@@ -193,6 +201,7 @@ impl Render for Panel {
             .bg(theme.colors.bg_overlay)
             .children(buttons)
             .children(list)
+            .children(self.field.clone())
             .children(self.nested.render());
         let mut layer = Layer::new(
             self.spec.name,

@@ -83,7 +83,11 @@ fn focus_falls_back_when_the_trigger_is_alive_but_not_drawn(cx: &mut TestAppCont
         host.read_with(cx, |h, _| h.trigger("Popover").focus.is_some()),
         "still alive"
     );
-    assert_eq!(press(cx, "escape"), "host:root", "the fallback, not nowhere");
+    assert_eq!(
+        press(cx, "escape"),
+        "host:root",
+        "the fallback, not nowhere"
+    );
 
     // It leaves in the same update as the popover closes: focus goes back to it (it was drawn
     // last frame), it isn't drawn in the next, and the slot moves focus to the fallback.
@@ -128,12 +132,9 @@ fn a_modal_dialog_is_one_named_dialog_for_screen_readers(cx: &mut TestAppContext
     assert_eq!(dialogs.len(), 1, "one dialog: {}", tree.root.outline());
     let dialog = dialogs[0];
     assert_eq!(dialog.label.as_deref(), Some("dialog"));
-    assert!(
-        dialog
-            .element_id
-            .as_deref()
-            .is_some_and(|id| id.contains("\"dialog\"")),
-        "the layer's panel wrapper: {:?}",
-        dialog.element_id
+    assert_eq!(
+        dialog.element_id.as_deref(),
+        Some("dialog"),
+        "the layer's panel wrapper"
     );
 }

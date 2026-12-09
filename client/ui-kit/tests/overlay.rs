@@ -87,7 +87,11 @@ fn every_overlay_opens_and_closes_by_keyboard_and_focus_returns(cx: &mut TestApp
     // Only modals trap F6: in a popover it closes it, and the same press goes on to the next
     // pane; Shift-F6 comes back to the trigger, where the page's focus last was.
     activate(cx, "enter");
-    assert_eq!(press(cx, "f6"), "side:Button", "closed, and on to the next pane");
+    assert_eq!(
+        press(cx, "f6"),
+        "side:Button",
+        "closed, and on to the next pane"
+    );
     assert!(!is_open(&host, cx, "popover"));
     assert_eq!(press(cx, "shift-f6"), "trigger:Popover");
 
@@ -99,16 +103,18 @@ fn every_overlay_opens_and_closes_by_keyboard_and_focus_returns(cx: &mut TestApp
     assert_eq!(focused(cx), "trigger:Popover");
     assert!(bounds(cx, "popover").is_none(), "closed at once, no fade");
 
-    // A dialog: focus inside; Tab and Shift-Tab wrap inside; F6 stays; Esc closes it.
+    // A dialog: focus inside; Tab and Shift-Tab wrap inside, from a text field too (the
+    // editor passes Tab on); F6 stays; Esc closes it.
     assert_eq!(press(cx, "tab"), "trigger:Dialog");
     activate(cx, "enter");
     assert_eq!(focused(cx), "dialog:One");
     assert_eq!(
-        walk(cx, "tab", 3),
-        ["dialog:Pick", "dialog:Nested", "dialog:One"]
+        walk(cx, "tab", 4),
+        ["dialog:Pick", "dialog:Nested", "field:Note", "dialog:One"]
     );
-    assert_eq!(press(cx, "shift-tab"), "dialog:Nested", "Shift-Tab wraps");
-    assert_eq!(press(cx, "f6"), "dialog:Nested", "F6 stays in a modal");
+    assert_eq!(press(cx, "shift-tab"), "field:Note", "Shift-Tab wraps");
+    assert_eq!(press(cx, "f6"), "field:Note", "F6 stays in a modal");
+    assert_eq!(press(cx, "shift-tab"), "dialog:Nested");
     assert_eq!(press(cx, "escape"), "trigger:Dialog");
     assert!(!is_open(&host, cx, "dialog"));
 }

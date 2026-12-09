@@ -206,12 +206,7 @@ impl Render for Host {
             .track_focus(self.regions.container("side"))
             .flex_none()
             .p(cx.theme().space.s3)
-            .child(Item::new(
-                "side",
-                "Button",
-                Role::Button,
-                self.side.clone(),
-            ));
+            .child(Item::new("side", "Button", Role::Button, self.side.clone()));
         let region = self
             .region
             .clone()
