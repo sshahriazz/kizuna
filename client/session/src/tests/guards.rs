@@ -3,39 +3,61 @@
 
 use super::*;
 
-/// A fresh state folder for one test (named, so tests never share one).
-fn temp_prefs(name: &str) -> Prefs {
-    let dir = std::env::temp_dir().join(format!("kizuna-session-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    Prefs::at(dir)
+/// A closed port: the sign-out call to the server fails at once.
+const BASE: &str = "http://127.0.0.1:9";
+
+/// What this device keeps: the session in the vault, and a state folder of
+/// the test's own (named, so tests never share one), gone when the test
+/// ends, even a failing one.
+struct Kept {
+    prefs: Prefs,
+    vault: Arc<MemoryVault>,
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.prefs.dir());
+    }
 }
 
 /// Device state and the person's state, saved; the session signed in with
-/// them.
+/// them, wired as `init_live` wires the app's.
 fn signed_in_with_prefs(
     name: &str,
     cx: &mut TestAppContext,
-) -> (Entity<Session>, Shared<Event>, Prefs) {
-    let prefs = temp_prefs(name);
-    prefs.save("shell", &true).unwrap();
-    prefs
+) -> (Entity<Session>, Shared<Event>, Kept) {
+    let dir = std::env::temp_dir().join(format!("kizuna-session-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let kept = Kept {
+        prefs: Prefs::at(dir),
+        vault: Arc::new(MemoryVault::default()),
+    };
+    kept.prefs.save("shell", &true).unwrap();
+    kept.prefs
         .account()
         .save("rail", &vec!["acme".to_owned()])
         .unwrap();
     let (session, inject, _) = signed_in(cx);
-    session.update(cx, |s, _| s.prefs = Some(prefs.clone()));
-    (session, inject, prefs)
+    session.update(cx, |s, cx| {
+        let account = s.account.clone();
+        kept.vault.save(BASE, account.as_ref().unwrap()).unwrap();
+        let vault: Arc<dyn Vault> = kept.vault.clone();
+        s.attach_live(BASE.into(), vault, Some(kept.prefs.clone()), account, cx);
+    });
+    (session, inject, kept)
 }
 
-/// The person's state went; the device's stayed.
-fn assert_wiped(prefs: &Prefs) {
+/// The person's state and kept session went; the device's state stayed.
+fn assert_wiped(kept: &Kept) {
+    let prefs = &kept.prefs;
     assert_eq!(prefs.account().load::<Vec<String>>("rail"), None);
-    assert!(!prefs.dir().join("account").exists(), "the folder went");
+    assert!(!prefs.account().dir().exists(), "the folder went");
     assert_eq!(
         prefs.load::<bool>("shell"),
         Some(true),
         "the device's stays"
     );
+    assert_eq!(kept.vault.load(BASE), Ok(None), "the keychain entry went");
 }
 
 /// A build too old for the server: views hear it once, with what to show,
@@ -78,7 +100,7 @@ fn update_required_reaches_views(cx: &mut TestAppContext) {
 /// of the person goes with it.
 #[gpui::test]
 fn signed_out_wipes_the_person_s_local_state(cx: &mut TestAppContext) {
-    let (session, inject, prefs) = signed_in_with_prefs("signed-out", cx);
+    let (session, inject, kept) = signed_in_with_prefs("signed-out", cx);
     let (heard, _sub) = listen(&session, cx);
     inject
         .borrow_mut()
@@ -86,24 +108,22 @@ fn signed_out_wipes_the_person_s_local_state(cx: &mut TestAppContext) {
     session.update(cx, |s, cx| s.retry_now(cx));
     cx.run_until_parked();
 
-    assert_wiped(&prefs);
+    assert_wiped(&kept);
     assert!(session.read_with(cx, |s, _| s.account().is_none()));
     assert!(
         heard
             .borrow()
             .contains(&SessionEvent::SignedOut(SignedOutReason::Revoked))
     );
-    let _ = std::fs::remove_dir_all(prefs.dir());
 }
 
 /// Signing out here wipes it too (v1 did it on every Sign out).
 #[gpui::test]
 fn signing_out_here_wipes_it_too(cx: &mut TestAppContext) {
-    let (session, _, prefs) = signed_in_with_prefs("sign-out", cx);
+    let (session, _, kept) = signed_in_with_prefs("sign-out", cx);
     session.update(cx, |s, cx| s.sign_out(cx));
     cx.run_until_parked();
 
-    assert_wiped(&prefs);
+    assert_wiped(&kept);
     assert!(session.read_with(cx, |s, _| s.account().is_none()));
-    let _ = std::fs::remove_dir_all(prefs.dir());
 }

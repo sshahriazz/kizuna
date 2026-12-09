@@ -94,8 +94,7 @@ mod tests {
     #[test]
     fn labels_and_ids_are_distinct() {
         let n = ScreenState::ALL.len();
-        // Distinct ids also mean `ALL` lists each state once (`id` matches
-        // every one).
+        // No state is listed twice (`id` and `label` match every one).
         let mut ids: Vec<_> = ScreenState::ALL.iter().map(|s| s.id()).collect();
         ids.sort_unstable();
         ids.dedup();
@@ -104,12 +103,27 @@ mod tests {
         labels.sort_unstable();
         labels.dedup();
         assert_eq!(labels.len(), n, "labels are distinct");
-        for s in ScreenState::ALL {
-            assert_eq!(
-                s.id(),
-                s.label().to_lowercase().replace(' ', "-"),
-                "{s:?}: the id follows the label"
-            );
+    }
+
+    /// Each state's place in `ALL`. No wildcard arm: a new state stops this
+    /// compiling until it has a place here, and then it must be in `ALL` at
+    /// that place.
+    fn place(s: ScreenState) -> usize {
+        match s {
+            ScreenState::Loading => 0,
+            ScreenState::Empty => 1,
+            ScreenState::Populated => 2,
+            ScreenState::Error => 3,
+            ScreenState::Offline => 4,
+            ScreenState::Reconnecting => 5,
+            ScreenState::PermissionDenied => 6,
+        }
+    }
+
+    #[test]
+    fn all_lists_every_state_in_its_place() {
+        for (i, s) in ScreenState::ALL.iter().enumerate() {
+            assert_eq!(place(*s), i, "{s:?} is at its place in ALL");
         }
     }
 

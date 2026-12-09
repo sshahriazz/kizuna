@@ -171,8 +171,9 @@ pub struct Session {
     base_url: Option<String>,
     /// Where the session is kept (live).
     vault: Option<Arc<dyn Vault>>,
-    /// The person's local state (rail order, caches), wiped when the
-    /// session ends (live).
+    /// This device's state folder (live); its part for the person
+    /// ([`Prefs::account`]: rail order, caches) is wiped when the session
+    /// ends.
     prefs: Option<Prefs>,
     /// Who is signed in (live).
     account: Option<StoredSession>,
@@ -236,12 +237,7 @@ pub fn init_live(
     let session = init(Box::new(HybridBackend::new(live)), cx);
     let token = account.as_ref().map(|a| a.token.clone());
     session.update(cx, |s, cx| {
-        s.live = true;
-        s.base_url = Some(base_url.clone());
-        s.vault = Some(vault);
-        s.prefs = prefs;
-        s.account = account;
-        s.sync_me(cx);
+        s.attach_live(base_url.clone(), vault, prefs, account, cx);
     });
     find_identity_host(&session, base_url.clone(), cx);
     if let Some(token) = token {
@@ -828,6 +824,26 @@ impl Session {
         }
         self.people.clear();
         cx.emit(SessionEvent::People);
+    }
+
+    /// Live on `base_url`: where the session is kept (`vault`), this
+    /// device's state (`prefs`; the person's part is wiped when the
+    /// session ends) and who is signed in. [`init_live`] wires the app's
+    /// session with it; tests call it too, so that wiring is tested.
+    fn attach_live(
+        &mut self,
+        base_url: String,
+        vault: Arc<dyn Vault>,
+        prefs: Option<Prefs>,
+        account: Option<StoredSession>,
+        cx: &mut Context<Self>,
+    ) {
+        self.live = true;
+        self.base_url = Some(base_url);
+        self.vault = Some(vault);
+        self.prefs = prefs;
+        self.account = account;
+        self.sync_me(cx);
     }
 
     /// The session ended: what this device kept of the person goes (the
