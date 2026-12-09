@@ -3737,6 +3737,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-ui-kit"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "gpui-pre",
+ "log",
+ "serde_json",
+]
+
+[[package]]
 name = "kurbo"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

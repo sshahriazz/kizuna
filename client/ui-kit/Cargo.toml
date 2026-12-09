@@ -1,0 +1,25 @@
+[package]
+name = "kizuna-ui-kit"
+description = "Kizuna's GPUI UI kit, v2: the theme generated from the design tokens for three identities, fonts, typography, size classes, icons."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The bundled fonts are stored deflated (build.rs), about half their size.
+flate2.workspace = true
+# GPUI reports through the `log` facade; the kit does too (a font that fails to register).
+log.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+# The token generator and its drift test read docs/design/design-tokens.json.
+serde_json.workspace = true
+
+[lints]
+workspace = true
