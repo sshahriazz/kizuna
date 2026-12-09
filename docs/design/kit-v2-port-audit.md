@@ -170,7 +170,7 @@ Each was checked in the code. Line numbers are at `c62f829`.
    - the switch knob's `left` (`choice.rs:280`) and the check mark's `size` (`choice.rs:163`);
    - `hop`'s `top` (`motion.rs:266`);
    - the pressed button's `top(px(1.0))` (`button.rs:359`);
-   - the progress and shimmer sweeps' `left` (`status.rs:178`, `:226`);
+   - the progress and shimmer sweeps' `left` (`status.rs:178`, `:226`; v2 drops the shimmer: skeletons pulse, docs/04 §9.8);
    - arrivals' `top` (`virtual_list.rs:601`);
    - the dialog and sheet's `top` and `left` (`overlay/dialog.rs:479`, `:496`, `:507`).
 

@@ -91,11 +91,6 @@
     "usage": "Colour of every drop shadow, only ever at a level's opacity (§4.1)."
    },
    {
-    "name": "shimmer",
-    "group": "effect",
-    "usage": "The highlight that sweeps over skeleton blocks (bg-control)."
-   },
-   {
     "name": "bg-hover",
     "group": "state",
     "usage": "State layer: hovered rows, messages, items and ghost buttons."
@@ -1301,21 +1296,6 @@
       "dark": "#000000",
       "high-contrast-light": "#46145a",
       "high-contrast-dark": "#000000"
-     }
-    },
-    {
-     "name": "shimmer",
-     "value": {
-      "light": "#ffffff99",
-      "dark": "#ffffff14",
-      "high-contrast-light": "#ffffff99",
-      "high-contrast-dark": "#ffffff1a"
-     },
-     "oklch": {
-      "light": "#ffffff99",
-      "dark": "#ffffff14",
-      "high-contrast-light": "#ffffff99",
-      "high-contrast-dark": "#ffffff1a"
      }
     },
     {
@@ -3231,21 +3211,6 @@
      }
     },
     {
-     "name": "shimmer",
-     "value": {
-      "light": "#ffffff99",
-      "dark": "#ffffff0f",
-      "high-contrast-light": "#ffffff99",
-      "high-contrast-dark": "#ffffff1a"
-     },
-     "oklch": {
-      "light": "#ffffff99",
-      "dark": "#ffffff0f",
-      "high-contrast-light": "#ffffff99",
-      "high-contrast-dark": "#ffffff1a"
-     }
-    },
-    {
      "name": "bg-hover",
      "value": {
       "light": "#372b1d0e",
@@ -5155,21 +5120,6 @@
       "dark": "#000000",
       "high-contrast-light": "#101418",
       "high-contrast-dark": "#000000"
-     }
-    },
-    {
-     "name": "shimmer",
-     "value": {
-      "light": "#ffffff99",
-      "dark": "#ffffff0f",
-      "high-contrast-light": "#ffffff99",
-      "high-contrast-dark": "#ffffff1a"
-     },
-     "oklch": {
-      "light": "#ffffff99",
-      "dark": "#ffffff0f",
-      "high-contrast-light": "#ffffff99",
-      "high-contrast-dark": "#ffffff1a"
      }
     },
     {

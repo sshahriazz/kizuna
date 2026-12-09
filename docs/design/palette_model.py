@@ -29,7 +29,6 @@ TOKENS = [
     ("scrim", "Backdrop behind modals."),
     ("rim-light", "Top-edge highlight on raised surfaces where the identity has a rim (none in high contrast, §4.1)."),
     ("shadow-ink", "Colour of every drop shadow, only ever at a level's opacity (§4.1)."),
-    ("shimmer", "The highlight that sweeps over skeleton blocks (bg-control)."),
     ("bg-hover", "State layer: hovered rows, messages, items and ghost buttons."),
     ("bg-control", "Resting fill of soft buttons, chips and tags."),
     ("bg-pressed", "State layer: pressed, and hovered chips or soft buttons."),
@@ -94,7 +93,7 @@ NAMES = [t[0] for t in TOKENS] + [t[0] for t in PEOPLE_TOKENS]
 VALUE_NAMES = [t[0] for t in TOKENS]  # the tokens an identity gives a recipe (people come from its hues)
 USAGE = dict(TOKENS + PEOPLE_TOKENS)
 
-GROUP_OF = {n: "effect" for n in ("scrim", "rim-light", "shadow-ink", "shimmer")}
+GROUP_OF = {n: "effect" for n in ("scrim", "rim-light", "shadow-ink")}
 GROUP_OF.update({n: "state" for n in ("bg-hover", "bg-control", "bg-pressed", "bg-selected", "bg-highlight",
                                      "text-selection")})
 GROUP_OF.update({"text-on-accent": "accent", "focus-ring": "accent", "text-on-danger": "status",

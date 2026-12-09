@@ -91,7 +91,6 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `scrim` | Backdrop behind modals. |
 | `rim-light` | Top-edge highlight on raised surfaces where the identity has a rim (none in high contrast, §4.1). |
 | `shadow-ink` | Colour of every drop shadow, only ever at a level's opacity (§4.1). |
-| `shimmer` | The highlight that sweeps over skeleton blocks (bg-control). |
 | `bg-hover` | State layer: hovered rows, messages, items and ghost buttons. |
 | `bg-control` | Resting fill of soft buttons, chips and tags. |
 | `bg-pressed` | State layer: pressed, and hovered chips or soft buttons. |
@@ -871,7 +870,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | No exit animations | Leaving elements vanish | The kit's `Presence` keeps them mounted until the exit ends | n/a (kit-owned by design) |
 | No transform on boxes | Boxes can't scale or rotate (no dialog zoom, no chip pop) | Opacity, colour, size and offset only; the emoji's drawn size in a fixed box | n/a (designed around it) |
 | No snapshot of a window or layer to cross-fade | Theme and screen changes can't cross-fade cheaply | Instant (rows 17–19) or fade-in only (row 21) | n/a (instant is the choice) |
-| Timed SVGs are clipped by the bounds of their starting pose | A shimmer sweep can't travel across a skeleton | The synced pulse (row 62) | n/a |
+| Timed SVGs are clipped by the bounds of their starting pose | A highlight can't travel across a skeleton | The synced pulse (row 62); no sweep is designed | n/a |
 
 ## 8. Iconography
 
@@ -2169,7 +2168,7 @@ Every screen draws the same seven states (inventory): **loading** (skeletons sha
 | Shape | Like what it stands for: a message is an avatar block at `size-avatar-message`, a name bar and two text bars at 60–90 % of the line; a bar is as tall as its role's font size, centred in the role's line height |
 | Group | A container named for what is loading ("Loading messages"), marked busy |
 
-It appears only if loading takes longer than `delay-pending`, so fast loads go straight to content. The `shimmer` token is **not used**: skeletons pulse, they never sweep (§7.3 row 62). Elevation: none. Motion: row 62. Icons: none.
+It appears only if loading takes longer than `delay-pending`, so fast loads go straight to content. Skeletons pulse, they never sweep (§7.3 row 62). Elevation: none. Motion: row 62. Icons: none.
 
 #### Spinner
 

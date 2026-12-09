@@ -155,11 +155,6 @@
      "usage": "Colour of every drop shadow, only ever at a level's opacity (§4.1)."
     },
     {
-     "name": "shimmer",
-     "group": "effect",
-     "usage": "The highlight that sweeps over skeleton blocks (bg-control)."
-    },
-    {
      "name": "bg-hover",
      "group": "state",
      "usage": "State layer: hovered rows, messages, items and ghost buttons."
@@ -3270,7 +3265,6 @@
    "scrim",
    "rim-light",
    "shadow-ink",
-   "shimmer",
    "bg-hover",
    "bg-control",
    "bg-pressed",
@@ -3616,21 +3610,6 @@
        "dark": "#000000",
        "high-contrast-light": "#46145a",
        "high-contrast-dark": "#000000"
-      }
-     },
-     {
-      "name": "shimmer",
-      "value": {
-       "light": "#ffffff99",
-       "dark": "#ffffff14",
-       "high-contrast-light": "#ffffff99",
-       "high-contrast-dark": "#ffffff1a"
-      },
-      "oklch": {
-       "light": "#ffffff99",
-       "dark": "#ffffff14",
-       "high-contrast-light": "#ffffff99",
-       "high-contrast-dark": "#ffffff1a"
       }
      },
      {
@@ -6820,21 +6799,6 @@
        "dark": "#000000",
        "high-contrast-light": "oklch(0.386 0.068 66)",
        "high-contrast-dark": "#000000"
-      }
-     },
-     {
-      "name": "shimmer",
-      "value": {
-       "light": "#ffffff99",
-       "dark": "#ffffff0f",
-       "high-contrast-light": "#ffffff99",
-       "high-contrast-dark": "#ffffff1a"
-      },
-      "oklch": {
-       "light": "#ffffff99",
-       "dark": "#ffffff0f",
-       "high-contrast-light": "#ffffff99",
-       "high-contrast-dark": "#ffffff1a"
       }
      },
      {
@@ -10092,21 +10056,6 @@
        "dark": "#000000",
        "high-contrast-light": "#101418",
        "high-contrast-dark": "#000000"
-      }
-     },
-     {
-      "name": "shimmer",
-      "value": {
-       "light": "#ffffff99",
-       "dark": "#ffffff0f",
-       "high-contrast-light": "#ffffff99",
-       "high-contrast-dark": "#ffffff1a"
-      },
-      "oklch": {
-       "light": "#ffffff99",
-       "dark": "#ffffff0f",
-       "high-contrast-light": "#ffffff99",
-       "high-contrast-dark": "#ffffff1a"
       }
      },
      {

@@ -139,7 +139,6 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `scrim` | `#22132b66` | `#00000099` | `#22132b99` | `#000000cc` |
 | `rim-light` | `#ffffff00` | `#ffffff00` | `#ffffff00` | `#ffffff00` |
 | `shadow-ink` | `#46145a` | `#000000` | `#46145a` | `#000000` |
-| `shimmer` | `#ffffff99` | `#ffffff14` | `#ffffff99` | `#ffffff1a` |
 | `bg-hover` | `#3e1a5113` | `#f8f3fb12` | `#3e1a5117` | `#f8f3fb1f` |
 | `bg-control` | `#3e1a511a` | `#f8f3fb17` | `#3e1a5114` | `#f8f3fb1a` |
 | `bg-pressed` | `#3e1a5121` | `#f8f3fb1f` | `#3e1a5129` | `#f8f3fb2e` |

@@ -137,7 +137,7 @@ Each theme uses one lightness and chroma for all avatar fills and one for all na
 
 ### Values
 
-The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` and `mention.text` are `mention-pill-bg` and `mention-pill-text`; D0's `badge.bg` and `badge.text` are `badge-bg` and `badge-text` (§1). `bg-control`, `text-selection`, `shimmer`, `scrim`, `rim-light` (none) and `bg-highlight` are v2 tokens the D0 page didn't show.
+The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` and `mention.text` are `mention-pill-bg` and `mention-pill-text`; D0's `badge.bg` and `badge.text` are `badge-bg` and `badge-text` (§1). `bg-control`, `text-selection`, `scrim`, `rim-light` (none) and `bg-highlight` are v2 tokens the D0 page didn't show.
 
 - **State layers** are graphite ink (L 0.20) in the light themes and chalk (L 0.98) in the dark ones. Laid over the surfaces they land close to D0's opaque steps: light hover on the sidebar `#e9ebed` (D0 `#e8ebed`) and pressed `#dddfe1` (D0 `#e1e3e5`); dark hover on the page `#1e1f20` (D0 `#1c1e1f`) and pressed `#2c2d2e` (D0 `#222426`). In high contrast they are a little stronger than D0's: light hover on white `#e7e7e7` (D0 `#eff1f3`) and pressed `#d9dada` (D0 `#e8ebed`); dark hover on black `#232323` (D0 `#252728`) and pressed `#2d2d2d` (D0 `#313335`). In every theme a hovered row is the faintest of the three and the selected fill stands further from the surface than hover does, as on D0.
 - **Surfaces.** In light, `bg-raised` is `#fefeff` and `bg-overlay` pure white over the `#fcfeff` page, and `bg-sunken` is `#f3f5f6`, a step below the sidebar. The page and a card differ by 2/255, so in practice the hairline carries a card's edge, as on D0, rather than its tone: `border-edge` is `border-subtle`, so raised edges and dividers are the same hairline. In dark, `bg-sunken` is `#08090a`, just under the sidebar.
@@ -159,7 +159,6 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `scrim` | `#0a0b0d66` | `#00000099` | `#0a0b0d99` | `#000000cc` |
 | `rim-light` | `#ffffff00` | `#ffffff00` | `#ffffff00` | `#ffffff00` |
 | `shadow-ink` | `#101418` | `#000000` | `#101418` | `#000000` |
-| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` |
 | `bg-hover` | `#1416180f` | `#f7f9fa0f` | `#1416181a` | `#f7f9fa24` |
 | `bg-control` | `#14161812` | `#f7f9fa14` | `#14161812` | `#f7f9fa1a` |
 | `bg-pressed` | `#1416181c` | `#f7f9fa1f` | `#14161829` | `#f7f9fa2e` |

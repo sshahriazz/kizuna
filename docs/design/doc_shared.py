@@ -29,7 +29,7 @@ from doc_util import Checker, fmt, num, section, table, tables, tick
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOC = os.path.join(os.path.dirname(HERE), "04-DESIGN-LANGUAGE.md")
 COLOUR_PREFIXES = ("bg-", "text-", "border-", "accent-", "mention-", "code-", "presence-", "avatar-", "name-",
-                   "success-", "warning-", "danger-", "info-", "focus-", "scrim", "rim-", "shadow-ink", "shimmer",
+                   "success-", "warning-", "danger-", "info-", "focus-", "scrim", "rim-", "shadow-ink",
                    "unread-")
 OTHER_PREFIXES = ("space-", "size-", "layout-", "radius-", "shadow-", "ring-", "duration-", "delay-", "ease-",
                   "spring-", "emoji-", "line-", "corner-")

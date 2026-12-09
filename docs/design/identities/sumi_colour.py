@@ -69,7 +69,6 @@ VALUES = {
     "scrim": ([0.150, 0.004, 240, 0.400], "#00000099"),
     "rim-light": ("#ffffff00", "#ffffff00"),
     "shadow-ink": ("#101418", "#000000"),
-    "shimmer": ("#ffffff99", "#ffffff0f"),
     "bg-hover": ([*INK_L, 0.060], [*INK_D, 0.060]),
     "bg-control": ([*INK_L, 0.070], [*INK_D, 0.080]),
     "bg-pressed": ([*INK_L, 0.110], [*INK_D, 0.120]),
@@ -144,7 +143,7 @@ HC = {
     "high-contrast-dark": {
         "bg-rail": "#000000", "bg-sidebar": "#000000", "bg-app": "#000000", "bg-sunken": "#000000",
         "bg-raised": [0.170, 0.003, 240], "bg-overlay": [0.200, 0.003, 240],
-        "scrim": "#000000cc", "shimmer": "#ffffff1a",
+        "scrim": "#000000cc",
         "bg-hover": [*INK_D, 0.14], "bg-control": [*INK_D, 0.10], "bg-pressed": [*INK_D, 0.18],
         "bg-selected": [0.320, 0.004, 240], "mention-bg": [0.220, 0.045, 47], "bg-highlight": "info.4",
         "text-selection": "accent.9/0.30",

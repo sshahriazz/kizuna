@@ -77,7 +77,6 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `scrim` | `#1c150c66` | `#00000099` | `#1c150c99` | `#000000cc` |
 | `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff00` |
 | `shadow-ink` | `#5c3c18` | `#000000` | `#5c3c18` | `#000000` |
-| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` |
 | `bg-hover` | `#372b1d0e` | `#f9f4ee0f` | `#372b1d1a` | `#f9f4ee1f` |
 | `bg-control` | `#372b1d13` | `#f9f4ee14` | `#372b1d12` | `#f9f4ee1a` |
 | `bg-pressed` | `#372b1d1c` | `#f9f4ee1f` | `#372b1d29` | `#f9f4ee2e` |
