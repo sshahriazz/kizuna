@@ -157,7 +157,7 @@ Dependencies point one way: `features → session → engine → store / protoco
 - **Cached regions, thin parents.** Each region is an entity view embedded with `.cached(style)`, observing only the topics it shows: rail, sidebar, header, message list, composer, members and status bar. A `notify` re-renders every view above it, so the parents' `render` stays thin.
 - **A full redraw is budgeted too:** clicks, focus changes and resizes bypass every cache.
 - **Animation lives in small views.**
-  - Loops (spinner, shimmer, typing dots) use an SVG timed transform or `with_max_fps`, never a frame request in a big view.
+  - Loops (spinner, typing dots) use an SVG timed transform or `with_max_fps`, never a frame request in a big view.
   - Motion animates opacity and colour before size and position.
   - Frequent actions (hover in dense lists, selection, typing) are instant or within 80 ms.
 - **Lists by kind:**
