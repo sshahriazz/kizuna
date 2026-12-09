@@ -48,7 +48,7 @@ K1 need them to pass. The default identity is Matsuri; while it is a slot the ge
   moves into docs/04 and leaves the parts, and every complete part is checked against it.
 - **Limits.** `tokens.py --check` holds every complete part to docs/04's shared rules: control and
   row heights even, targets at least 24 in both densities, compact never larger than comfortable,
-  icons and text centred on whole pixels, `caption`'s line fitting the 24-px bars, every line at
+  icons and text centred on whole pixels, `caption`'s line fitting the section row and the status bar, every line at
   least 1 (`line-avatar` may be 0: none), every corner's fraction above 0 and at most 0.5 and its
   limit at least 1 px or none, the type variants of docs/04 §3.2, the code face for code and
   `caption` only (the gutter time takes `caption`'s face), icon movement at most 4 px, icon scales below 1, and every weight a part asks for

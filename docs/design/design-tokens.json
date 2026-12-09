@@ -662,6 +662,15 @@
       "name"
      ]
     },
+    "small": {
+     "weights": [
+      "typing",
+      "typing-name"
+     ],
+     "sizes": [
+      "typing"
+     ]
+    },
     "caption": {
      "weights": [
       "count",
@@ -739,9 +748,14 @@
      "usage": "Composer from the pane edges; section gap in the sidebar; toast from the window edges"
     },
     {
+     "name": "space-4-5",
+     "value": 18,
+     "usage": "Pane header padding on the leading side"
+    },
+    {
      "name": "space-5",
      "value": 20,
-     "usage": "Pane header padding"
+     "usage": "Between groups where `space-4` is too tight"
     },
     {
      "name": "space-6",
@@ -853,6 +867,12 @@
      "density": true
     },
     {
+     "name": "space-typing-dot",
+     "value": null,
+     "usage": "Between the typing dots",
+     "density": true
+    },
+    {
      "name": "space-button-x",
      "value": null,
      "usage": "Button side padding",
@@ -905,6 +925,11 @@
      "density": true
     },
     {
+     "name": "size-row-section",
+     "value": 22,
+     "usage": "Section header and group label rows (a section header's hit area is 24 tall)"
+    },
+    {
      "name": "size-row-table",
      "value": 48,
      "usage": "Table rows"
@@ -951,6 +976,18 @@
      "name": "size-dot",
      "value": 8,
      "usage": "Unread dot, badge without a count"
+    },
+    {
+     "name": "size-typing-dot",
+     "value": null,
+     "usage": "A typing dot",
+     "density": true
+    },
+    {
+     "name": "size-presence-row",
+     "value": null,
+     "usage": "Presence badge on size-avatar-row avatars: sidebar DMs, the account strip",
+     "density": true
     },
     {
      "name": "size-progress",
@@ -1151,11 +1188,17 @@
    "presence": [
     {
      "avatars": [
-      16,
+      16
+     ],
+     "badge": 8,
+     "ring": 2
+    },
+    {
+     "avatars": [
       20,
       24
      ],
-     "badge": 8,
+     "badge": "size-presence-row",
      "ring": 2
     },
     {
@@ -1569,6 +1612,8 @@
     "size-chip",
     "size-reaction",
     "size-check",
+    "size-typing-dot",
+    "size-presence-row",
     "size-icon-control",
     "size-emoji-reaction",
     "size-emoji-jumbo",
@@ -1592,6 +1637,7 @@
     "space-day",
     "space-composer-edge",
     "space-composer-field",
+    "space-typing-dot",
     "space-button-x"
    ],
    "type": [
@@ -3437,6 +3483,8 @@
    "size-chip",
    "size-reaction",
    "size-check",
+   "size-typing-dot",
+   "size-presence-row",
    "size-icon-control",
    "size-emoji-reaction",
    "size-emoji-jumbo",
@@ -3460,6 +3508,7 @@
    "space-day",
    "space-composer-edge",
    "space-composer-field",
+   "space-typing-dot",
    "space-button-x"
   ],
   "elevation": [
@@ -5607,7 +5656,14 @@
       "weight": 500,
       "tracking": 0,
       "tracking_wish": 0,
-      "figures": "proportional"
+      "figures": "proportional",
+      "weights": {
+       "typing": 400,
+       "typing-name": 700
+      },
+      "sizes": {
+       "typing": 12
+      }
      },
      {
       "name": "caption",
@@ -5920,6 +5976,18 @@
       "usage": "Checkbox box and radio circle"
      },
      {
+      "name": "size-typing-dot",
+      "comfortable": 6,
+      "compact": 6,
+      "usage": "A typing dot"
+     },
+     {
+      "name": "size-presence-row",
+      "comfortable": 12,
+      "compact": 10,
+      "usage": "Presence badge on size-avatar-row avatars: sidebar DMs, the account strip"
+     },
+     {
       "name": "size-icon-control",
       "comfortable": 18,
       "compact": 16,
@@ -6062,6 +6130,12 @@
        "x": 12
       },
       "usage": "Composer field padding, vertical × horizontal"
+     },
+     {
+      "name": "space-typing-dot",
+      "comfortable": 4,
+      "compact": 4,
+      "usage": "Between the typing dots"
      },
      {
       "name": "space-button-x",
@@ -8851,7 +8925,14 @@
       "weight": 500,
       "tracking": 0,
       "tracking_wish": 0,
-      "figures": "proportional"
+      "figures": "proportional",
+      "weights": {
+       "typing": 400,
+       "typing-name": 600
+      },
+      "sizes": {
+       "typing": 12.5
+      }
      },
      {
       "name": "caption",
@@ -9164,6 +9245,18 @@
       "usage": "Checkbox box and radio circle"
      },
      {
+      "name": "size-typing-dot",
+      "comfortable": 5,
+      "compact": 5,
+      "usage": "A typing dot"
+     },
+     {
+      "name": "size-presence-row",
+      "comfortable": 11,
+      "compact": 9,
+      "usage": "Presence badge on size-avatar-row avatars: sidebar DMs, the account strip"
+     },
+     {
       "name": "size-icon-control",
       "comfortable": 18,
       "compact": 16,
@@ -9306,6 +9399,12 @@
        "x": 12
       },
       "usage": "Composer field padding, vertical × horizontal"
+     },
+     {
+      "name": "space-typing-dot",
+      "comfortable": 3,
+      "compact": 3,
+      "usage": "Between the typing dots"
      },
      {
       "name": "space-button-x",
@@ -12104,7 +12203,14 @@
       "weight": 400,
       "tracking": 0,
       "tracking_wish": 0,
-      "figures": "tabular"
+      "figures": "tabular",
+      "weights": {
+       "typing": 400,
+       "typing-name": 600
+      },
+      "sizes": {
+       "typing": 11.5
+      }
      },
      {
       "name": "caption",
@@ -12406,6 +12512,18 @@
       "usage": "Checkbox box and radio circle"
      },
      {
+      "name": "size-typing-dot",
+      "comfortable": 4,
+      "compact": 4,
+      "usage": "A typing dot"
+     },
+     {
+      "name": "size-presence-row",
+      "comfortable": 11,
+      "compact": 9,
+      "usage": "Presence badge on size-avatar-row avatars: sidebar DMs, the account strip"
+     },
+     {
       "name": "size-icon-control",
       "comfortable": 18,
       "compact": 16,
@@ -12548,6 +12666,12 @@
        "x": 12
       },
       "usage": "Composer field padding, vertical × horizontal"
+     },
+     {
+      "name": "space-typing-dot",
+      "comfortable": 3,
+      "compact": 3,
+      "usage": "Between the typing dots"
      },
      {
       "name": "space-button-x",

@@ -27,6 +27,9 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles). docs/04 §3.2 lets a part set `caption` in its code face (the promotion S1, approved by the owner on 2026-12-09), so `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta exactly. Category labels and the day divider take Meta's size and weight, not D0's Label (Plex Mono 500 at 10.5 / 14 in capitals): a variant holds only a weight or a line height, and capitals are a wish. Badges and key caps stay `micro`, Plex Sans 600, as D0 drew its badges. Mono times and counts are what makes a busy Sumi channel read as a log, the look the owner chose; the costs are small (§3, Coverage).
 - **Gutter time.** D0 drew the time beside a continued message in Plex Mono 11 px at 400 (`--gutter-font`), like the header time. docs/04 §3.2 now sets the gutter time in `caption`'s face, at `micro`'s size and its gutter-time weight (2026-12-09, following the page; Washi's and Matsuri's `caption` is their text face, so nothing changes for them), so Sumi's is Plex Mono 11 px at 400, as on D0.
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
+- **Typing line.** D0 set it in Plex Sans at 11.5 px, 400, with the names at 600 and 4-px dots 3 apart: `small`'s typing size and weights (§3) and `size-typing-dot` 4, `space-typing-dot` 3 (§6), as on D0 (2026-12-09).
+- **Presence marks** were 9 px on D0's 18-px avatars: `size-presence-row` is 9 compact and 11 comfortable (§6).
+- **Section rows and the pane header.** D0's section rows are 22 tall and its header starts 18 px from its leading edge, as on every D0 page; both are shared now (docs/04 §4, §9.4, §9.5).
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so numbers in running text are tabular too. docs/04 §3.3 allows that for a text face with no proportional figures (the promotion S4, approved by the owner on 2026-12-09).
 - **Workspace name.** D0 set it at 14 px, a size under the channel title's 15; it is `title` at its workspace size, 14 (docs/04 §3.2, 2026-12-09: every D0 page drew the workspace name smaller than the channel title).
 - **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 allows a family that reserves its name if it ships unmodified (the promotion S5, approved by the owner on 2026-12-09).
@@ -275,14 +278,14 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body` | text | 14 / 20 | 400 (button 600; mention 600) | 0 % | tabular |
 | `body-strong` | text | 14 / 20 | 600 | 0 % | tabular |
 | `label` | text | 13 / 18 | 400 (selected 600; unread 600; name 600) | 0 % | tabular |
-| `small` | text | 12.5 / 18 | 400 | 0 % | tabular |
-| `caption` | code | 11.5 / 16 (day-divider 16) | 400 (count 400; category 400; day-divider 400) | 0 % | fixed width |
+| `small` | text | 12.5 / 18 (typing 11.5) | 400 (typing 400; typing-name 600) | 0 % | tabular |
+| `caption` | code | 11.5 / 16 (day-divider / 16) | 400 (count 400; category 400; day-divider 400) | 0 % | fixed width |
 | `micro` | text | 11 / 14 | 600 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 19 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
 
 - **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. D0's CSS asked for 700 on unread rows, but the page drew 600. Unread and selected rows therefore share a weight, and the selected fill alone tells them apart (§2, Values, gives how far). The page is the spec, so Sumi stays at 600 and bundles no Plex Sans Bold (about 210 KB as it ships).
-- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 14 px, as on D0; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 14 px, as on D0; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the typing line is `small` (Plex Sans) at 11.5 px and 400, its names at 600; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
 - **`body-compact` equals `body`.** D0's 14 / 20 is already its compact text; compact density changes only spacing.
 - **Tracking wished.** The D0 ramp tightens `display` by −2 %; the channel title was drawn at 0 (`--title-tracking: 0`). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `display` takes −2 %.
 - **Italic:** `body` italic uses Plex Sans Italic and `body-strong` italic uses Plex Sans SemiBold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 600). The D0 page never showed italics; docs/04 §3.2 needs them for messages. Plex Mono is never italic or bold: a bold or italic mark over inline code keeps Plex Mono 400.
@@ -420,6 +423,8 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `size-chip` | 28 | 24 | Filter and removable chips |
 | `size-reaction` | 26 | 24 | Reaction chips |
 | `size-check` | 16 | 14 | Checkbox box and radio circle |
+| `size-typing-dot` | 4 | 4 | A typing dot |
+| `size-presence-row` | 11 | 9 | Presence badge on size-avatar-row avatars: sidebar DMs, the account strip |
 | `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
 | `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | 40 | 32 | Emoji in a message that is only emoji (jumbo) |
@@ -443,6 +448,7 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `space-day` | 12 | 10 | Above and below a day divider |
 | `space-composer-edge` | 16 | 12 | Composer from the pane's sides and bottom |
 | `space-composer-field` | 10 × 12 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-typing-dot` | 3 | 3 | Between the typing dots |
 | `space-button-x` | 12 | 10 | Button side padding |
 
 - **Gaps between people** are D0's: 2 + 8 + 2 = 12 px in compact and 4 + 12 + 4 = 20 px in comfortable. Within one person's run messages sit 4 and 8 px apart (D0 had 6 and 10).

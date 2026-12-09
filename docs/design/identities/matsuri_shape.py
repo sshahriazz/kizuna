@@ -64,6 +64,8 @@ DENSITY = {
     "size-avatar-message": (38, 32),
     "size-avatar-row": (24, 20),
     "size-rail-tile": (48, 40),
+    "size-presence-row": (12, 10),  # the page's 12-px mark on its 24-px DM avatars; half the avatar
+    "size-typing-dot": (6, 6),  # the page's dots (its hop and person colours were declined; the size stays)
     "layout-rail": (76, 64),
     "layout-sidebar": (256, 240),
     "layout-header": (62, 52),
@@ -82,4 +84,5 @@ DENSITY = {
     "space-composer-edge": (14, 10),
     "space-composer-field": ({"y": 12, "x": 14}, {"y": 8, "x": 12}),
     "space-button-x": (16, 12),
+    "space-typing-dot": (4, 4),
 }

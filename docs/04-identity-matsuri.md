@@ -47,6 +47,8 @@ The page is the spec (owner, 2026-12-09). Where it and docs/04 differed, the par
 | Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | As the shared rules: the owner declined these on 2026-12-09 (§7) |
 | The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7); the bouncier lift was declined by the owner on 2026-12-09 |
 | Typing dots hop in a wave in three person colours | The shared typing line | Shared: the hop was declined by the owner on 2026-12-09 |
+| The typing dots 6 px, 4 apart; the typing line at 12 px (`caption`'s size) at 400, names at 600 | The shared dots were 4 px, 2 apart, and the line was `small` | As on the page (2026-12-09): `size-typing-dot` 6 and `space-typing-dot` 4 (§6), the hop and the person colours still declined; `small`'s typing size 12 at its typing weight 400, names at its typing-name weight 700, the page's 600 drawn bold (§3) |
+| Presence marks 12 px on the 24-px DM avatars; section rows 22 tall; the pane header 18 from its leading edge | Presence on avatars up to 24 px was 8; section rows 24; header padding 20 | `size-presence-row` 12 (10 compact, half the avatar, §6); section rows and the header's padding are shared now (`size-row-section`, `space-4-5`, docs/04 §4), as every page draws them |
 | Your own reaction chip keeps a dark fuchsia edge (`accent-solid`, 4.5:1 on its `accent-subtle` fill in light) | Yours was edged in `accent-border`, which is also the edge of filter chips, choice cards and the Today ring | `accent-edge` is `accent-solid`, as on the page (the extension `accent-edge`, 2026-12-09, docs/04 §2.2); `accent-border` stays the pale step 7 for the others. A hovered chip of yours keeps its edge and shows hover by its layer, as others' chips do here |
 | Rail tile monograms in the title face | Tiles took the avatar initials' face | Bricolage Grotesque 800, as on the page (a part names its tile monogram's face and weight, docs/04 §3.2, 2026-12-09) |
 | Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles were round, with no outline | `corner-avatar` 0.35, `corner-tile` 0.33 and `line-avatar` 2 (§4; the extension P2) |
@@ -261,13 +263,13 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body` | text | 14.5 / 22 | 400 (button 700; mention 800) | 0 % | proportional |
 | `body-strong` | text | 14.5 / 22 | 800 | 0 % | proportional |
 | `label` | text | 14.5 / 20 | 400 (selected 700; unread 700; name 800) | 0 % | proportional |
-| `small` | text | 13 / 20 | 500 | 0 % | proportional |
-| `caption` | text | 12 / 16 (day-divider 22) | 400 (count 700; category 800; day-divider 800) | 0 % | tabular |
+| `small` | text | 13 / 20 (typing 12) | 500 (typing 400; typing-name 700) | 0 % | proportional |
+| `caption` | text | 12 / 16 (day-divider / 22) | 400 (count 700; category 800; day-divider 800) | 0 % | tabular |
 | `micro` | text | 11 / 14 | 800 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 20 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 800) | 0 % | proportional |
 
-- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 21 px, as on the page; buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; counts are `caption` at 700, category labels at 800, and the day divider's label at 800 on a 22-px line; the gutter time is `micro` at 400.
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 21 px, as on the page; buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; counts are `caption` at 700, category labels at 800, and the day divider's label at 800 on a 22-px line; the typing line is `small` at 12 px and 400, its names at 700; the gutter time is `micro` at 400.
 - **No 600.** The page asked for weight 600 in about sixteen places but never loaded it, so the browser drew them at 700; Matsuri uses 700 there, as the owner saw it, and bundles no SemiBold.
 - **Line heights.** The page set body at 14.5 / 22.5 (1.55) and the day label at 12 / 21.6; GPUI lays text on whole pixels, so they are 22 and 22. The page's own name row was 14.5 / 22.
 - **`caption`** is 400, as the page's channel draws timestamps and file details (owner, 2026-12-09). The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"); the channel drew counts at 700 (asked as 600) and category and day labels at 800, and those keep their weight through the shared variants: `count` 700, `category` 800, `day-divider` 800.
@@ -420,6 +422,8 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `size-chip` | 32 | 28 | Filter and removable chips |
 | `size-reaction` | 30 | 24 | Reaction chips |
 | `size-check` | 20 | 18 | Checkbox box and radio circle |
+| `size-typing-dot` | 6 | 6 | A typing dot |
+| `size-presence-row` | 12 | 10 | Presence badge on size-avatar-row avatars: sidebar DMs, the account strip |
 | `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
 | `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
@@ -443,6 +447,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `space-day` | 14 | 10 | Above and below a day divider |
 | `space-composer-edge` | 14 | 10 | Composer from the pane's sides and bottom |
 | `space-composer-field` | 12 × 14 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-typing-dot` | 4 | 4 | Between the typing dots |
 | `space-button-x` | 16 | 12 | Button side padding |
 
 - **From the page:** rows 34 / 30, the rail tile 48 in a 76-px rail (compact 40 in 64), the header 62 / 52, the composer 14 / 10 from the edges, message padding 6 and 10 px between people. Two values moved: the message avatar is 38, a shared avatar size, where the page drew 40 (compact 32 is the page's), a deliberate difference the owner kept on 2026-12-09; and compact message padding is 4, on the grid, where the page had 3.

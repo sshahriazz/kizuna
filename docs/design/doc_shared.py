@@ -155,7 +155,8 @@ def check_geometry(c, doc, data):
     sizes = [int(x) for x in re.findall(r"\d+", m.group(1))] if m else None
     c.eq("docs/04 §4 avatar sizes", sizes, [t["value"] for n, t in toks.items() if re.fullmatch(r"size-avatar-\d+", n)])
     want = [[(f"{p['avatars'][0]}–{p['avatars'][-1]}" if len(p["avatars"]) > 1 else str(p["avatars"][0])),
-             str(p["badge"]), str(p["ring"])] for p in sh["size"]["presence"]]
+             f"`{p['badge']}` **D**" if isinstance(p["badge"], str) else str(p["badge"]), str(p["ring"])]
+            for p in sh["size"]["presence"]]
     c.eq("docs/04 §4 presence badge table", [r[:3] for _, rows in table(s4, "Avatar") for r in rows], want)
     c.eq("docs/04 §4 hit target", "**24 × 24 px**" in s4, sh["size"]["min_target"] == 24)
     s45 = section(doc, "## 4. Spacing", "## 6. ")

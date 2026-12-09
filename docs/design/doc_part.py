@@ -58,6 +58,13 @@ def _layers(drops, light):
 
 # ------------------------------------------------------------------ the tables of §3-§8
 
+def variant_sizes(extra):
+    """A role's size and line-height variants: "workspace 21", "day-divider 12 / 22" or "day-divider / 22"."""
+    sizes, lhs = extra.get("sizes", {}), extra.get("line_heights", {})
+    out = [f"{k} {v:g}" + (f" / {lhs[k]:g}" if k in lhs else "") for k, v in sizes.items()]
+    return "; ".join(out + [f"{k} / {v:g}" for k, v in lhs.items() if k not in sizes])
+
+
 def type_tables(typ):
     faces = _table(["Face", "Family", "Designer", "Styles", "Files", "Licence"],
                    [[f["id"], f"**{f['family']}**", f["designer"],
@@ -67,8 +74,7 @@ def type_tables(typ):
     for name, _ in type_ramp.ROLES:
         face, size, lh, weight, wish, figures, extra = typ["RAMP"][name]
         weights = "; ".join(f"{k} {v}" for k, v in extra.get("weights", {}).items())
-        heights = "; ".join(f"{k} {v:g}" for k, v in list(extra.get("sizes", {}).items())
-                            + list(extra.get("line_heights", {}).items()))
+        heights = variant_sizes(extra)
         rows.append([f"`{name}`", face, f"{size:g} / {lh:g}" + (f" ({heights})" if heights else ""),
                      str(weight) + (f" ({weights})" if weights else ""),
                      f"{num_text(wish)} %", "fixed width" if figures == "fixed" else figures])

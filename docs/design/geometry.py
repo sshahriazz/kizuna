@@ -25,7 +25,8 @@ SPACE = [
     ("space-3", 12, "Card and popover padding; gap inside cards"),
     ("space-3-5", 14, "Message plate inner padding; avatar to text"),
     ("space-4", 16, "Composer from the pane edges; section gap in the sidebar; toast from the window edges"),
-    ("space-5", 20, "Pane header padding"),
+    ("space-4-5", 18, "Pane header padding on the leading side"),
+    ("space-5", 20, "Between groups where `space-4` is too tight"),
     ("space-6", 24, "Dialog padding; gap between form sections"),
     ("space-8", 32, "Gap between page sections (settings)"),
     ("space-10", 40, "Empty-state spacing"),
@@ -46,6 +47,7 @@ SPACE = [
     ("space-day", D, "Above and below a day divider"),
     ("space-composer-edge", D, "Composer from the pane's sides and bottom"),
     ("space-composer-field", D, "Composer field padding, vertical × horizontal"),
+    ("space-typing-dot", D, "Between the typing dots"),
     ("space-button-x", D, "Button side padding"),
 ]
 
@@ -58,6 +60,7 @@ SIZE = [
     ("size-row-nav", D, "Sidebar and side-navigation rows"),
     ("size-row-menu", D, "Menu, list-box and mention-picker rows"),
     ("size-row-line", D, "One-line list rows with an avatar (members, people, search results)"),
+    ("size-row-section", 22, "Section header and group label rows (a section header's hit area is 24 tall)"),
     ("size-row-table", 48, "Table rows"),
     ("size-tab", 38, "Tabs"),
     ("size-chip", D, "Filter and removable chips"),
@@ -66,6 +69,8 @@ SIZE = [
     ("size-switch", {"width": 36, "height": 22, "knob": 16, "inset": 3}, "Switch track (knob 16, 3 px inset)"),
     ("size-badge", 18, "Count badge height and minimum width"),
     ("size-dot", 8, "Unread dot, badge without a count"),
+    ("size-typing-dot", D, "A typing dot"),
+    ("size-presence-row", D, "Presence badge on size-avatar-row avatars: sidebar DMs, the account strip"),
     ("size-progress", 4, "Progress bar track"),
     ("size-scrollbar", {"thumb": 6, "thumb_hovered": 8, "track": 12}, "Scroll thumb; its track is 12"),
     # icons (§4)
@@ -105,7 +110,8 @@ SIZE = [
 
 # Presence badge and ring (in the surface colour) per avatar size (§4).
 PRESENCE = [
-    {"avatars": [16, 20, 24], "badge": 8, "ring": 2},
+    {"avatars": [16], "badge": 8, "ring": 2},
+    {"avatars": [20, 24], "badge": "size-presence-row", "ring": 2},
     {"avatars": [28, 32, 38, 44], "badge": 12, "ring": 2},
     {"avatars": [64], "badge": 14, "ring": 3},
     {"avatars": [96], "badge": 18, "ring": 3},
@@ -297,11 +303,16 @@ def key_problems(shape, ident):
 # Shared rules every part's values must meet (docs/04 §4, §6, §8.3, §8.8.2, §9.4, §11).
 TARGETS = ["size-control", "size-control-sm", "size-icon-button", "size-row-nav", "size-row-menu", "size-row-line",
            "size-chip", "size-reaction", "size-rail-tile"]  # pointer targets drawn at their own size
-EVEN = [n for n, v, _ in SIZE if v is D] + ["layout-header"]  # heights of controls and rows, icon boxes
+# Heights of controls and rows, and icon boxes. Marks drawn at a corner or in a row of their own (a presence
+# badge, a typing dot) are not centred in anything, so the pages' odd sizes are allowed.
+MARKS = ("size-presence-row", "size-typing-dot")
+EVEN = [n for n, v, _ in SIZE if v is D and n not in MARKS] + ["layout-header"]
 CENTRED = [("size-icon-button", "size-icon-control"), ("size-reaction", "size-emoji-reaction"),
            ("size-row-nav", "size-icon-md"), ("size-row-nav", "size-avatar-row"), ("size-row-nav", "size-badge"),
            ("size-row-menu", "size-icon-md")]  # (box, what is centred in it): whole pixels each side
-CAPTION_BARS = 24  # the section header row and layout-statusbar: caption's line with space-1 above and below
+# Bars caption's line must fit, centred on whole pixels, with at least this space above and below.
+CAPTION_BARS = [("size-row-section", "space-0-5", "docs/04 §9.4 section header"),
+                ("layout-statusbar", "space-1", "docs/04 §9.5 status bar")]
 
 
 def limit_problems(shape, typ, ident):
@@ -335,10 +346,12 @@ def limit_problems(shape, typ, ident):
             if b < label or (b - label) % 2:
                 out.append(f"{ident}_shape: label's {label:g}-px line does not centre in {n} {b:g} (docs/04 §9.4)")
     cap = typ["RAMP"]["caption"][2]
-    space1 = dict((n, v) for n, v, _ in SPACE)["space-1"]
-    if CAPTION_BARS - cap < 2 * space1 or (CAPTION_BARS - cap) % 2:
-        out.append(f"{ident}_type: caption's {cap:g}-px line with space-1 above and below must fit {CAPTION_BARS} "
-                   f"(docs/04 §9.4 section header, §9.5 status bar)")
+    spaces = {n: v for n, v, _ in SPACE}
+    bars = dict(fixed, **{n: v for n, v, _, _ in LAYOUT})
+    for bar, gap, where in CAPTION_BARS:
+        if bars[bar] - cap < 2 * spaces[gap] or (bars[bar] - cap) % 2:
+            out.append(f"{ident}_type: caption's {cap:g}-px line with {gap} above and below must fit {bar} "
+                       f"{bars[bar]:g}, centred ({where})")
     for n, w in shape["LINES"].items():
         if n in OPTIONAL_LINES and w < 0:
             out.append(f"{ident}_shape: {n} is {w:g}, below 0 (0 means none; docs/04 §4)")

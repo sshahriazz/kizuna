@@ -228,7 +228,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 | `code` | Code blocks; inline code takes this role's size inside the line height of the role around it |
 | `body-compact` | Message text in compact density |
 
-- **Variants.** A few roles have a named weight, line height or size that components ask for by name, never by number; every part's §3 gives each one: `title` workspace size, `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `caption` count, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
+- **Variants.** A few roles have a named weight, line height or size that components ask for by name, never by number; every part's §3 gives each one: `title` workspace size, `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `small` typing and typing-name weights, `small` typing size, `caption` count, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
 - **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at weights that face bundles; no other role. Its part says so. The gutter time is a time too, so it takes `caption`'s face, at `micro`'s size and its gutter-time weight (checked: that face bundles the weight).
 - **Density.** §6 owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). Each part states the tracking it wishes per role; if GPUI gains letter-spacing, those apply.
@@ -314,7 +314,8 @@ A 4-px grid with an 8-px rhythm, shapes whose radius grows with the size of the 
 | `space-3` | 12 | Card and popover padding; gap inside cards |
 | `space-3-5` | 14 | Message plate inner padding; avatar to text |
 | `space-4` | 16 | Composer from the pane edges; section gap in the sidebar; toast from the window edges |
-| `space-5` | 20 | Pane header padding |
+| `space-4-5` | 18 | Pane header padding on the leading side (every D0 page) |
+| `space-5` | 20 | Between groups where `space-4` is too tight |
 | `space-6` | 24 | Dialog padding; gap between form sections |
 | `space-8` | 32 | Gap between page sections (settings) |
 | `space-10` | 40 | Empty-state spacing |
@@ -338,6 +339,7 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | `size-row-nav` | **D** | Sidebar and side-navigation rows |
 | `size-row-menu` | **D** | Menu, list-box and mention-picker rows |
 | `size-row-line` | **D** | One-line list rows with an avatar (members, people, search results) |
+| `size-row-section` | 22 | Section header and group label rows; a section header's hit area is 24 tall (§9.4) |
 | `size-row-table` | 48 | Table rows |
 | `size-tab` | 38 | Tabs |
 | `size-chip` | **D** | Filter and removable chips |
@@ -346,6 +348,8 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | `size-switch` | 36 × 22 | Switch track (knob 16, 3 px inset) |
 | `size-badge` | 18 | Count badge height and minimum width |
 | `size-dot` | 8 | Unread dot, badge without a count |
+| `size-typing-dot` | **D** | A typing dot (§9.6) |
+| `size-presence-row` | **D** | Presence badge on `size-avatar-row` avatars: sidebar DMs, the account strip |
 | `size-progress` | 4 | Progress bar track |
 | `size-scrollbar` | 6 (8 hovered) | Scroll thumb; its track is 12 |
 
@@ -373,7 +377,8 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 
 | Avatar | Presence badge | Ring (in the surface colour) |
 |---|---|---|
-| 16–24 | 8 | 2 |
+| 16 | 8 | 2 |
+| 20–24 | `size-presence-row` **D** | 2 |
 | 28–44 | 12 | 2 |
 | 64 | 14 | 3 |
 | 96 | 18 | 3 |
@@ -581,6 +586,8 @@ Every token that changes (each part's §6 gives both values):
 | `size-chip` | Filter and removable chips |
 | `size-reaction` | Reaction chips |
 | `size-check` | Checkbox box and radio circle |
+| `size-typing-dot` | A typing dot |
+| `size-presence-row` | Presence badge on size-avatar-row avatars: sidebar DMs, the account strip |
 | `size-icon-control` | Icon buttons, header actions, composer tools |
 | `size-emoji-reaction` | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | Emoji in a message that is only emoji (jumbo) |
@@ -604,6 +611,7 @@ Every token that changes (each part's §6 gives both values):
 | `space-day` | Above and below a day divider |
 | `space-composer-edge` | Composer from the pane's sides and bottom |
 | `space-composer-field` | Composer field padding, vertical × horizontal |
+| `space-typing-dot` | Between the typing dots |
 | `space-button-x` | Button side padding |
 
 | Text | Comfortable | Compact |
@@ -1714,7 +1722,7 @@ Row states (§10): hover `bg-hover` (nav text turns `text-primary`); pressed `bg
 
 | Part | Tokens |
 |---|---|
-| Row | 24 tall: `caption`'s line, centred, with at least `space-1` above and below (every part's `caption` line height fits; checked), padding `space-row-x`, `space-section` above it, `space-0-5` below |
+| Row | `size-row-section` tall, as every D0 page draws it: `caption`'s line, centred, with at least `space-0-5` above and below (every part's `caption` line height fits; checked), padding `space-row-x`, `space-section` above it, `space-0-5` below. The header's hit area is 24 tall, centred on the row, so it reaches into the space above and below and the target stays 24 (§4) |
 | Chevron | `chevron` at `size-icon-xs`, turned to `icon-turn` while collapsed (§8.6); `space-1` before the label |
 | Label | `caption` at its category weight, `text-muted`; on hover the label and chevron turn `text-secondary` |
 | Add (optional) | A `plus` icon button at `size-icon-sm` with a 24 × 24 hit area at the end, shown on hover and focus ("Create a channel in Product") |
@@ -1818,7 +1826,7 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 
 | Part | Tokens |
 |---|---|
-| Bar | `layout-header` tall (always its compact value in short windows, §5.1), padding `space-5` on the left and `space-3` on the right, a `line-divider` rule in `border-subtle` under it |
+| Bar | `layout-header` tall (always its compact value in short windows, §5.1), padding `space-4-5` on the left and `space-3` on the right (every D0 page), a `line-divider` rule in `border-subtle` under it |
 | Leading (optional) | A back button (`chevron-left` icon button), or the pane's icon at `size-icon-control` in `text-muted`, `space-2` before the title |
 | Title | `title` when it names a place (a channel, a workspace, a settings page); `heading` when it names a pane ("Thread", "Members", "Pinned messages", "Files", "Details"). Truncates |
 | Count (optional) | `small`, `text-muted`, `space-2` after the title; heard with it ("Members, 14") |
@@ -2021,7 +2029,7 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 
 #### Typing indicator
 
-A line `layout-typing-line` tall (§5) between the list and the composer, starting where the plate's content starts: three dots, each 4 px across (`space-1`), `space-0-5` apart, in `text-muted`; then `space-2` later "**Aiko** and **Mateo** are typing…" in `small`, `text-muted`, with the names in `text-secondary`. It is exposed as text but not announced (it would interrupt). Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
+A line `layout-typing-line` tall (§5) between the list and the composer, starting where the plate's content starts: three dots, each `size-typing-dot` across, `space-typing-dot` apart, in `text-muted`; then `space-2` later "**Aiko** and **Mateo** are typing…" in `small` at its typing size and typing weight, `text-muted`, with the names at its typing-name weight in `text-secondary` (every D0 page sets the line at `caption`'s size, in the text face, which `small` always is). It is exposed as text but not announced (it would interrupt). Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
 
 ### 9.7 People, marks and labels (K18; dot and pill K17)
 
@@ -2046,7 +2054,7 @@ Screen readers hear "name, presence" unless the name is already beside the avata
 
 #### Presence
 
-A mark at the avatar's bottom-right, sized by §4's table (8, 12, 14 or 18 px) with a ring (2 or 3 px) in the colour of the surface behind it, composited with the row's state layer so a hovered or selected row keeps a clean cut.
+A mark at the avatar's bottom-right, sized by §4's table (8 px, the part's `size-presence-row`, or 12, 14 or 18 px) with a ring (2 or 3 px) in the colour of the surface behind it, composited with the row's state layer so a hovered or selected row keeps a clean cut.
 
 | Presence | Shape | Colour |
 |---|---|---|

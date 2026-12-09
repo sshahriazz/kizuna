@@ -61,6 +61,8 @@ DENSITY = {
     "size-avatar-message": (38, 28),
     "size-avatar-row": (24, 20),
     "size-rail-tile": (44, 34),
+    "size-presence-row": (11, 9),  # the page's 11-px mark on 24-px avatars; compact as Sumi's
+    "size-typing-dot": (5, 5),
     "layout-rail": (72, 56),
     "layout-sidebar": (248, 236),
     "layout-header": (58, 44),
@@ -79,4 +81,5 @@ DENSITY = {
     "space-composer-edge": (16, 12),
     "space-composer-field": ({"y": 12, "x": 14}, {"y": 8, "x": 12}),
     "space-button-x": (16, 12),
+    "space-typing-dot": (3, 3),
 }

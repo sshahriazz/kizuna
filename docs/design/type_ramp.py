@@ -32,6 +32,7 @@ VARIANTS = {
     "body": {"weights": ["button", "mention"]},
     "body-compact": {"weights": ["mention"]},
     "label": {"weights": ["selected", "unread", "name"]},
+    "small": {"weights": ["typing", "typing-name"], "sizes": ["typing"]},
     "caption": {"weights": ["count", "category", "day-divider"], "line_heights": ["day-divider"]},
     "micro": {"weights": ["gutter-time"]},
 }
