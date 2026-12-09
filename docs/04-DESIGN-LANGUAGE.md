@@ -2,7 +2,7 @@
 
 > **What this is:** the shared design language of the desktop app: every token's name and use, every rule, component, state and word. Three **identities** (§0) give the values: each is a whole look a person picks, written in its own part (`docs/04-identity-<id>.md`). This document never states an identity's look; its lint (`docs/design/doc_lint.py`) holds it to that.
 > **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which `docs/design/tokens.py` builds per identity from `docs/design/palette.json` (colour, §2), the shared modules in `docs/design/` (this document) and `docs/design/identities/` (each part's values). `tokens.py --check` fails if this document, a part and the generated values differ; the contrast report and the reference page `design-language.html` come from the same run. v1's generator and outputs are archived, unbuilt, in `archive/ui-v1/docs-design/` (task P5). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v2.1 draft, 2026-12-09: split into a shared document and identity parts (D11); the parts are filled by D11–D13 (§0 gives each one's status); owner sign-off (Q2) pending. (v2.0 described one identity in one document; v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
+> **Status:** v2.1 draft, 2026-12-09: split into a shared document and identity parts (D11); all three parts are filled (D11–D13; §0 gives each one's status); owner sign-off (Q2) pending. (v2.0 described one identity in one document; v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
 
 ---
 
@@ -14,7 +14,7 @@ Kizuna has three identities. Each is a whole look: a person picks one, and it ch
 |---|---|---|---|---|---|
 | **Matsuri** (祭り, festival) | [`docs/04-identity-matsuri.md`](04-identity-matsuri.md) | filled (D12) | duotone | regular | [`matsuri.html`](design/identity/matsuri.html) |
 | **Washi** (和紙, hand-made paper) | [`docs/04-identity-washi.md`](04-identity-washi.md) | filled (D11) | regular | regular | [`washi.html`](design/identity/washi.html) |
-| **Sumi** (墨, ink) | [`docs/04-identity-sumi.md`](04-identity-sumi.md) | slot (D13) | light | light | [`sumi.html`](design/identity/sumi.html) |
+| **Sumi** (墨, ink) | [`docs/04-identity-sumi.md`](04-identity-sumi.md) | filled (D13) | light | light | [`sumi.html`](design/identity/sumi.html) |
 
 Matsuri is the default identity. The app and the generators use the **effective default**: the default identity when its part is filled, otherwise the first filled identity in this order. Today they are the same (Matsuri). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
 
@@ -176,7 +176,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`,
 - **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 272 pairs per theme in each identity (1,088 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
-- **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under white text (light, and danger in dark), lighter under dark text (the accent in dark). Contrast never drops on hover.
+- **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
 - **Mentions of you:** the row is `mention-bg` with an `accent-solid` bar on its left edge (colour plus shape); the @name itself is a pill, `mention-pill-text` on `mention-pill-bg`, for anyone mentioned.
 - **Jumping to a message** (a link, search result, pin or reply) tints it `bg-highlight`, a marker tint kept apart from the accent, which then fades away (timing in §7).
 - **Unread** is a bold name in `text-primary`, and the rail's unread pill and the unread dot are `unread-dot`; the **mention count** is an `accent-solid` pill with `text-on-accent`. Muted channels drop to `text-muted` and never show a pill unless you were mentioned.
@@ -1518,7 +1518,7 @@ Every tab has the same weight, so selecting one never shifts the others; colour 
 | Part | Tokens |
 |---|---|
 | Trigger | A secondary button (9.1): height `size-control`, `bg-raised`, `border-strong` at `line-strong`, `shadow-button`, `radius-sm`, padding `space-3` |
-| Value | `body` (400, it is data, not an action), `text-primary`, left-aligned, truncates; placeholder `text-muted` |
+| Value | `body` (its plain weight: it is data, not an action), `text-primary`, left-aligned, truncates; placeholder `text-muted` |
 | Chevron | `chevron` at `size-icon-md`, `text-muted`, at the end, `space-2` from the value |
 | List | A menu (9.9) under the trigger, at least as wide as it, the current choice marked with `check` |
 
@@ -1782,11 +1782,11 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 
 | State | Fill | Label | Icon | End slot |
 |---|---|---|---|---|
-| Read | none | `text-secondary`, 400 | `text-secondary` | none |
-| Unread | none | `text-primary`, 700 | `text-primary` | none: the weight is the mark (§2.3) |
-| Mentioned | none | `text-primary`, 700 | `text-primary` | A count badge |
-| Selected | `bg-selected` | `text-primary`, 600 | `text-primary` | A badge if any |
-| Muted | none | `text-muted`, 400 | `text-muted` | `bell-off` at `size-icon-sm`; a badge only if you were mentioned |
+| Read | none | `text-secondary`, `label` weight | `text-secondary` | none |
+| Unread | none | `text-primary`, `label` unread weight | `text-primary` | none: the weight is the mark (§2.3) |
+| Mentioned | none | `text-primary`, `label` unread weight | `text-primary` | A count badge |
+| Selected | `bg-selected` | `text-primary`, `label` selected weight | `text-primary` | A badge if any |
+| Muted | none | `text-muted`, `label` weight | `text-muted` | `bell-off` at `size-icon-sm`; a badge only if you were mentioned |
 | Forum | as above | as above | `forum` instead of `hash` | as above |
 | Private | as above | as above | `lock` instead of `hash`; a private forum: `forum`, then `lock` after the name | as above |
 
@@ -1883,7 +1883,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | After the body | Attachments, link cards, the reactions bar, then the thread summary, each `space-1-5` under what is above it |
 | Continuation | A later message in a run: no avatar and no name line. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at its gutter-time weight, `text-muted`, tabular, right-aligned on the first line |
 
-**Comfortable and compact.** The parts and their order are the same; the **D** tokens change (§6): the avatar 38 → 28, the plate inset 8 → 4, its padding 14 → 12, the space round a message 6 → 4, the run gap 8 → 4, the avatar gap 14 → 10, the text `body` → `body-compact`. The compact row keeps its avatar column (§6).
+**Comfortable and compact.** The parts and their order are the same; the **D** tokens change (§6): the avatar, the plate's inset and padding, the space round a message, the run gap and the avatar gap get their compact values, and the text `body` becomes `body-compact`. The compact row keeps its avatar column (§6).
 
 **Row variants and states**
 
@@ -2048,7 +2048,7 @@ A round button with `space-1` of gutter round its avatar, so `ring-focus` (drawn
 |---|---|
 | Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `radius-full`. `micro` (tabular) in `text-on-accent` on `accent-solid`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
 | Unread dot | `size-dot`, `radius-full`, `unread-dot` (a badge without a count) |
-| Rail unread pill | §5: a 4 × 8 `unread-dot` bar on the rail's edge |
+| Rail unread pill | §5: a `line-rail-pill` × 8 `unread-dot` bar on the rail's edge |
 | Plain count | Where a number is information, not a call (the Inbox shortcut, a tab's total): `caption`, `text-muted`, tabular, no pill |
 
 One badge tone: counts of mentions, DMs and things waiting on you (agent approvals) are all `accent-solid` (§2.3). Motion: rows 47–49. Icons: none.

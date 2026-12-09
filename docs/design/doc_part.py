@@ -74,7 +74,9 @@ def type_tables(typ):
     ramp = _table(["Role", "Face", "Size / line height", "Weight", "Tracking wished", "Figures"], rows)
     num = _table(["Face", "Tabular figures"],
                  [[k, f"`{v['feature'][0]}` feature" if v.get("feature") else
-                   ("fixed width" if v.get("fixed_width") else "none (never for numbers that change)")]
+                   ("fixed width" if v.get("fixed_width") else
+                    "default figures (every digit is the same width)" if v.get("default_tabular") else
+                    "none (never for numbers that change)")]
                   for k, v in typ["NUMERALS"].items()])
     return [faces, ramp, num]
 

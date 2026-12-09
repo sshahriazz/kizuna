@@ -1,46 +1,500 @@
 # Kizuna design language v2 · identity part: Sumi (墨)
 
-> **Sumi** (墨, ink). **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds and how a slot is filled).
-> **Status:** a slot. D13 fills it from the D0 page and its data, with the generator inputs `docs/design/identities/sumi_*.py` (every variable is None until then). Until it is filled, Sumi is not built, not checked and not offered in the identity picker.
+> **Sumi** (墨, ink): precise, quiet, quick, exact; an instrument for people who live on the keyboard. **Accent:** signal orange (OKLCH hue 47) carrying ink-black text, on graphite neutrals (hue 240, chroma at most 0.005).
+> **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Sumi's values and its own wishes. Generator inputs: `docs/design/identities/sumi.py` and `sumi_*.py`. D0 page: [`docs/design/identity/sumi.html`](design/identity/sumi.html), the page the owner chose from (Q1, 2026-12-08), with its data `identity/sumi.json` and its sources `identity/src/sumi.html` and `sumi.css`.
+> **Status:** filled (D13), from the D0 page; every number is checked by `tokens.py --check`. The icon weight (§8), Phosphor light, was approved by the owner on 2026-12-09.
 
 ## 1. Personality and principles
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Sumi is ink: one black, ground fine, and a red seal where it matters. It treats the app as a tool: dense, aligned, fast, and silent until something needs you. It suits teams that run their work in chat and people who never leave the keyboard.
 
-**Known D0 conflicts with shared rules** (to resolve when the slot is filled; each needs the lead's or the owner's answer):
+- **Information first.** Alignment and tabular numbers; every pixel shows the conversation or helps you move through it. Compact density is Sumi at its most itself (§6).
+- **Lines, not shadows.** Structure is drawn with hairlines and steps of tone. Only things that float (menus, popovers, toasts, dialogs) cast a shadow, one tight one (§5).
+- **Orange is a signal.** Signal orange marks only the three things docs/04 §1.3 names: you, what you can act on, and what needs you, on small areas. Everything else is graphite.
+- **Instant.** What moves finishes within 120 ms, in a straight line or a firm stop, and never overshoots visibly (§7).
+- **Keyboard native.** Focus is a crisp ring, always visible (§4).
+- **Voice.** Sumi's voice is precise and plain: short, exact words, no exclamation marks (docs/04 §12 gives the shared rules).
 
-- People hues 25 and 85 sit 22° and 38° from the accent (47); docs/04 §2 asks for 50°.
-- `bg-raised` equals `bg-app`; docs/04 §2.2 needs every surface distinct in light and dark.
-- The page needs `badge-bg` and `badge-text`, which are not shared tokens: adding them follows the extension rule (docs/04 §0).
-- Labels and meta are set in Plex Mono, the code face, but docs/04 §3.1 gives the code face to code only (and `tokens.py --check` holds every part to that). Either those roles move to the text face, or the owner approves a promotion (docs/04 §0) that lets a part set `label`, `caption` or `micro` in the code face.
-- The rail pill is 2 px: that is the part's `line-rail-pill` width, not a raw number (docs/04 §4).
+### From the D0 page to the shared rules
+
+The D0 page was drawn before the shared rules existed. This part keeps its look wherever the rules allow; where they don't, the line below says what changed. Each item has its own line, so a later change touches only its own.
+
+- **People hues.** D0's 25 and 85 sat 22° and 38° from the accent (47); docs/04 §2 asks for 50°. They moved to 355 (Rose) and 100 (Olive), 52° and 53° away; the other four hues, and every lightness and chroma, are D0's (§2).
+- **Distinct surfaces.** On D0, light `bg-app`, `bg-raised` and `bg-overlay` were the same white and `bg-sunken` equalled `bg-sidebar` in both modes; docs/04 §2.2 needs six distinct surfaces. Small nudges keep the look of white on white with hairlines (§2, Values).
+- **State layers.** D0's hover and pressed were opaque neutral steps; docs/04 §2.2 makes them translucent layers. They are graphite ink in light and chalk in dark, and land within a step of D0's tones (§2, Values).
+- **Count badges.** D0's badges were ink (`neutral.12`, white text) and needed `badge-bg` and `badge-text`, which are not shared tokens. Here the mention count is the shared `accent-solid` pill with `text-on-accent` (orange with ink text). Extension P2 (proposed to the owner) would add the two tokens.
+- **Jumped-to messages.** D0 had no `bg-highlight`; Sumi's is a cool graphite marker, kept apart from the orange accent and from `warning-bg` (§2, Values).
+- **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles), but docs/04 §3.1 gives the code face to code only. Here `caption` is Plex Sans 11.5 / 16 at 400. Promotion P1 (proposed to the owner) would let a part set `caption` in its code face.
+- **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
+- **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so docs/04 §3.3's "numbers in running text stay proportional" cannot hold for Sumi. P4 (proposed to the owner) would allow it; refusing it means Sumi needs a different text face.
+- **Workspace name.** D0 set it at 14 px; it is the shared `title` role, 15 px here (§3).
+- **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 says no bundled face has a Reserved Font Name. P5 (proposed to the owner) would allow it; refusing it means Sumi needs a different face.
+- **Rail pill.** D0's 2-px orange edge is the part's `line-rail-pill` width (§4), not a raw number.
+- **Sharp shapes.** D0 had square avatars and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. `radius-full` is a full round (docs/04 §4: avatars are round) and concentric corners ask a menu around 4-px rows with an 8-px gap for 12 px, so here avatars, tiles, chips, reactions and badges are round and `radius-lg` and `radius-xl` are 12 (D0's composer and toasts were 4, its menus and dialogs 6). P3 (proposed to the owner) would bring the sharp shapes back.
+- **Row corners.** D0's rows were 3 px and its buttons 4 px; both are `radius-sm` (docs/04 §4), 4 here.
+- **Reaction chips.** D0's 22-px chips are under the 24-px target (docs/04 §4); compact `size-reaction` is 24.
+- **Small avatars.** 18 px is not an avatar size (docs/04 §4); compact `size-avatar-row` is 20, comfortable 24.
+- **Message spacing.** D0's 3-px and 5-px message padding are off the 4-px grid; `space-message-y` is 2 and 4, and `space-message-group` 8 and 12, so the gap between people is D0's 12 and 20 px (§6).
+- **Default density.** D0 was compact by default; the app's default is Comfortable in every identity (docs/04 §0, §1.4). Compact is D0's own spacing (§6).
+- **Composer and hovered cards.** No shadow, as on D0 (levels 1 and 2 are flat, §5). The "N new messages" pill loses D0's 1-px shadow and keeps its hairline.
+- **New messages.** D0 showed a new message in the same frame; docs/04 §7.1 fades it in, here over `duration-medium` (80 ms, §7).
+- **Toast and pill offsets.** D0 raised the toast and dropped the pill 4 px; docs/04 §7.2.4 moves them 12 px and 8 px, at Sumi's 80 ms.
+- **Reduced fade.** D0's reduced fade was 60 ms; the shared `duration-reduced` is 100 ms in and 80 ms out.
+- **The reaction pop.** D0 had "no pop"; the pop and burst are a shared feature (owner decision), drawn here in Sumi's style: four dots, a short ring, the emoji dipping only to 88 % (§7).
+- **Bell.** D0 ticked ±10° three times, linear; docs/04 §8.6 swings with a decay, here from 10° in 240 ms (§7).
+- **Icons.** Bootstrap Icons on the D0 page became Phosphor **light**, the one icon library (owner, 2026-12-09; §8).
+- **Icon buttons.** D0 drew resting icon buttons in `text-secondary`; docs/04 §8.3 rests them in `text-muted` (§8 gives the effect on 12–14 px icons).
+- **Emoji.** Fluent Emoji flat became Noto, the one emoji set (owner decision). D0's "emoji always still" is the shared **Animate emoji** switch turned off.
+
+### Wishes
+
+Things the D0 page showed that the shared rules don't allow and no proposal covers. They stay here until the owner promotes one (docs/04 §0):
+
+- Category labels, the day divider and the ⌘K hint in capitals with +8 % tracking. docs/04 §12 asks for sentence case, GPUI has no letter-spacing, and capitals depend on the language, so this part doesn't recommend promoting it.
+- Times leading each message line, in a 34-px column before the name (docs/04 §9.6 puts the time after the name).
+- A left-aligned day label with no chip around it.
+- Square presence marks.
+- Cards with `border-strong` at rest.
+- A sent message marked by a 3-px orange edge that fades to the border colour, instead of the fresh tint.
+- New messages appearing in the same frame, with no fade.
+- Toasts and the pill moving 4 px, and a 60-ms reduced fade.
+- The bell's equal ±10° ticks, linear.
+- Resting icon buttons in `text-secondary`.
+- The typing indicator as three squares lit one at a time, stepping about three times a second.
+- The ⌘K hint beside the workspace name.
+- A hairline between the rail and the sidebar.
+- Rail tile letters in Plex Mono 600.
 
 ## 2. Colour
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Values come from `docs/design/identities/sumi_colour.py` through `palette.py`; the tables below are `python3 docs/design/palette.py --markdown sumi`. docs/04 §2 gives the names, the step roles, the uses and the contrast rules.
+
+### Scales
+
+The ladders, hues, chroma and step overrides are the D0 page's (`identity/sumi.json`), unchanged. Every scale uses the same lightness ladder per base theme, so step *n* has the same job and about the same lightness in every hue; chroma tapers towards both ends, and steps 9–12 are tuned where a contrast pair needs it. Chroma is reduced where a colour would fall outside sRGB, keeping hue and lightness. The neutrals are graphite, almost untinted. The accent is signal orange: too bright for white text, so it carries ink-black text, like warning tape; in light it turns lighter on hover, away from that ink. Danger is pushed towards crimson (hue 20) so it never reads as the accent, and always comes with an icon. The high-contrast themes start from the light or dark scales and replace the values that need to be stronger (listed in `sumi_colour.py`, `HC`).
+
+| Scale | Hue | Character |
+|---|---|---|
+| `neutral` | 240 | Graphite, almost untinted (chroma up to 0.005): ink on paper, chalk on slate |
+| `accent` | 47 | Signal orange: too bright for white text, so it carries ink-black text |
+| `success` | 150 | Signal green |
+| `warning` | 95 | Ochre yellow |
+| `danger` | 20 | Crimson, pushed away from the accent; always with an icon |
+| `info` | 235 | Steel blue |
+
+| Scale | Theme | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `neutral` | light | `#fcfeff` | `#f6f8fa` | `#eff1f3` | `#e8ebed` | `#e1e3e5` | `#d7d9db` | `#c6c9cc` | `#a8abae` | `#838789` | `#787b7d` | `#616466` | `#141618` |
+| `neutral` | dark | `#0a0b0c` | `#101112` | `#161718` | `#1c1e1f` | `#222426` | `#2b2d2e` | `#373a3c` | `#4d5052` | `#838789` | `#96999b` | `#b1b5b7` | `#eceff1` |
+| `accent` | light | `#fffdfc` | `#fff6f1` | `#ffede4` | `#ffe4d8` | `#ffdac8` | `#ffcdb4` | `#ffb591` | `#fb8647` | `#de6100` | `#f36e14` | `#a84800` | `#552100` |
+| `accent` | dark | `#180601` | `#210900` | `#2b0d00` | `#341100` | `#3f1600` | `#4c1c00` | `#5f2500` | `#823600` | `#f7721a` | `#ff894a` | `#ff9a66` | `#ffe5d9` |
+| `success` | light | `#fafffb` | `#edfdef` | `#dff9e4` | `#d2f5d8` | `#c4f0cc` | `#b3e9bd` | `#9adba7` | `#70c082` | `#218a45` | `#2a904b` | `#146d34` | `#001d07` |
+| `success` | dark | `#030e05` | `#051509` | `#061d0c` | `#05240e` | `#032d11` | `#033716` | `#03461d` | `#0d602c` | `#4ac06c` | `#53af6b` | `#7cd591` | `#dcf7e0` |
+| `warning` | light | `#fffdf7` | `#fcf8e8` | `#f8f1d8` | `#f4ebc9` | `#efe3b8` | `#e7d9a5` | `#dac98a` | `#bfaa5c` | `#977e0d` | `#917900` | `#6f5c00` | `#1c1600` |
+| `warning` | dark | `#0e0b02` | `#151103` | `#1d1702` | `#241d00` | `#2c2300` | `#362c00` | `#453800` | `#5f4f00` | `#f2cf3b` | `#ae973b` | `#f2d76c` | `#f6efd4` |
+| `danger` | light | `#fffdfd` | `#fff5f5` | `#ffeceb` | `#ffe3e2` | `#ffd8d7` | `#ffcac9` | `#ffb1b0` | `#fc7f82` | `#c1253b` | `#aa1c31` | `#af2938` | `#320006` |
+| `danger` | dark | `#180505` | `#210809` | `#2c090c` | `#380a0f` | `#450b12` | `#540e16` | `#6a131e` | `#8e212d` | `#c83846` | `#b6303e` | `#f98e8f` | `#ffe8e8` |
+| `info` | light | `#fcfeff` | `#f0f9ff` | `#e3f4ff` | `#d5efff` | `#c5e9ff` | `#afe1ff` | `#92d2f8` | `#65b5e2` | `#007eb0` | `#0e84b7` | `#00658e` | `#001926` |
+| `info` | dark | `#020d14` | `#03131c` | `#031a26` | `#012031` | `#00283b` | `#003147` | `#003e59` | `#00577a` | `#4cb0e5` | `#45a3d4` | `#7ac8f5` | `#ddf2ff` |
+
+### People
+
+Sumi's people hues were 25, 85, 150, 200, 255 and 310 on the D0 page; 25 and 85 sat 22° and 38° from the accent, so they became 355 and 100. The other four stay. Two hues sit near status hues: Rose (355) is 25° from danger and Olive (100) 5° from warning, and Olive's name colour is close to `warning-text`. Washi carries the same compromise (Ochre beside its warning). It is safe because a person's colour is always beside their name or initials and never stands alone (docs/04 §2.3).
+
+| Slot | Hue | Colour | Avatar fill | Name |
+|---|---|---|---|---|
+| 1 | 355 | Rose | `avatar-1` | `name-1` |
+| 2 | 100 | Olive | `avatar-2` | `name-2` |
+| 3 | 150 | Green | `avatar-3` | `name-3` |
+| 4 | 200 | Teal | `avatar-4` | `name-4` |
+| 5 | 255 | Blue | `avatar-5` | `name-5` |
+| 6 | 310 | Violet | `avatar-6` | `name-6` |
+| you | 47 | Signal orange (the accent) | `avatar-self` | `name-self` |
+
+Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable; the values are D0's: avatars L 0.50 / C 0.06 (light), 0.48 / 0.06 (dark), 0.38 / 0.06 (both high-contrast themes); names L 0.46 / C 0.08 (light), 0.80 / 0.07 (dark), 0.36 / 0.08 (high-contrast light), 0.88 / 0.06 (high-contrast dark). Low chroma keeps people quieter than the accent.
+
+### Values
+
+The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` and `mention.text` are `mention-pill-bg` and `mention-pill-text`; D0's `badge.bg` and `badge.text` have no shared token (§1). `bg-control`, `text-selection`, `shimmer`, `scrim`, `rim-light` (none) and `bg-highlight` are v2 tokens the D0 page didn't show.
+
+- **State layers** are graphite ink (L 0.20) in the light themes and chalk (L 0.98) in the dark ones. Laid over the surfaces they land close to D0's opaque steps: light hover on the sidebar `#e9ebed` (D0 `#e8ebed`) and pressed `#dddfe1` (D0 `#e1e3e5`); dark hover on the page `#1e1f20` (D0 `#1c1e1f`) and pressed `#2c2d2e` (D0 `#222426`). In high contrast they are a little stronger than D0's: light hover on white `#e7e7e7` (D0 `#eff1f3`) and pressed `#d9dada` (D0 `#e8ebed`); dark hover on black `#232323` (D0 `#252728`) and pressed `#2d2d2d` (D0 `#313335`).
+- **Surfaces.** In light, `bg-raised` is `#fefeff` and `bg-overlay` pure white over the `#fcfeff` page, and `bg-sunken` is `#f3f5f6`, a step below the sidebar. The page and a card differ by 2/255, so in practice the hairline (`border-subtle`) carries a card's edge, as on D0, rather than its tone. In dark, `bg-sunken` is `#08090a`, just under the sidebar.
+- **Selection** is graphite (`neutral.5` light, `neutral.6` dark), as on D0: orange is kept for what needs you.
+- **Jumped-to messages** (`bg-highlight`) take a cool graphite marker, `#eaf1f6` light and `#20272d` dark: apart from the orange accent and clearly apart from `warning-bg` (`#f8f1d8`, `#1d1702`), so it never reads as a warning.
+- **Code blocks** are `neutral.2` in light and `neutral.1` in dark, D0's values, so a block keeps its tone on the white high-contrast page.
+- **Unread** marks are orange (accent step 11 in light, step 9 in dark), as on D0; in high contrast they are black or white.
+- **Tuned from D0 to pass the checks:** light `text-muted` L 0.500 → 0.485 (`#616466` → `#5d5f62`, for muted text on pressed rows); dark `text-muted` L 0.700 → 0.720 (`#9c9fa1` → `#a2a5a7`); high-contrast light `accent-text` L 0.40 → 0.38 (`#753000` → `#6d2c00`, so the hovered tints reach 7:1); high-contrast dark `text-muted` L 0.87 → 0.90 (`#d2d4d6` → `#dcdee0`) and `accent-text` L 0.84 → 0.87 (`#ffb895` → `#ffc6aa`). Every other D0 colour is unchanged.
+
+| Token | Light | Dark | HC light | HC dark |
+|---|---|---|---|---|
+| `bg-rail` | `#eff1f3` | `#070708` | `#f6f8fa` | `#000000` |
+| `bg-sunken` | `#f3f5f6` | `#08090a` | `#fcfeff` | `#000000` |
+| `bg-sidebar` | `#f6f8fa` | `#0a0b0c` | `#fcfeff` | `#000000` |
+| `bg-app` | `#fcfeff` | `#101112` | `#ffffff` | `#000000` |
+| `bg-raised` | `#fefeff` | `#161718` | `#ffffff` | `#0e1011` |
+| `bg-overlay` | `#ffffff` | `#1c1e1f` | `#ffffff` | `#151617` |
+| `scrim` | `#0a0b0d66` | `#00000099` | `#0a0b0d99` | `#000000cc` |
+| `rim-light` | `#ffffff00` | `#ffffff00` | `#ffffff00` | `#ffffff00` |
+| `shadow-ink` | `#101418` | `#000000` | `#101418` | `#000000` |
+| `shimmer` | `#ffffff99` | `#ffffff0f` | `#ffffff99` | `#ffffff1a` |
+| `bg-hover` | `#1416180f` | `#f7f9fa0f` | `#1416181a` | `#f7f9fa24` |
+| `bg-control` | `#14161812` | `#f7f9fa14` | `#14161812` | `#f7f9fa1a` |
+| `bg-pressed` | `#1416181c` | `#f7f9fa1f` | `#14161829` | `#f7f9fa2e` |
+| `bg-selected` | `#e1e3e5` | `#2b2d2e` | `#e8ebed` | `#313335` |
+| `bg-highlight` | `#eaf1f6` | `#20272d` | `#eaf1f6` | `#192025` |
+| `text-selection` | `#de610040` | `#f7721a4c` | `#de61004c` | `#f7721a66` |
+| `border-subtle` | `#d7d9db` | `#2b2d2e` | `#6f7274` | `#6f7274` |
+| `border-strong` | `#c6c9cc` | `#373a3c` | `#45484a` | `#a2a5a7` |
+| `border-control` | `#838789` | `#838789` | `#45484a` | `#a9abad` |
+| `text-primary` | `#141618` | `#eceff1` | `#000000` | `#ffffff` |
+| `text-secondary` | `#404345` | `#b1b5b7` | `#202223` | `#e6e8ea` |
+| `text-muted` | `#5d5f62` | `#a2a5a7` | `#343637` | `#dcdee0` |
+| `text-disabled` | `#a8abae` | `#4d5052` | `#a8abae` | `#4d5052` |
+| `accent-solid` | `#de6100` | `#f7721a` | `#863800` | `#ffa477` |
+| `accent-solid-hover` | `#f36e14` | `#ff894a` | `#6d2c00` | `#ffc1a3` |
+| `accent-subtle` | `#ffede4` | `#2b0d00` | `#ffede4` | `#2b0d00` |
+| `accent-border` | `#ffb591` | `#5f2500` | `#ffb591` | `#5f2500` |
+| `accent-text` | `#a84800` | `#ff9a66` | `#6d2c00` | `#ffc6aa` |
+| `text-on-accent` | `#141618` | `#0a0b0c` | `#ffffff` | `#000000` |
+| `focus-ring` | `#a84800` | `#f7721a` | `#753000` | `#ffb895` |
+| `mention-bg` | `#fff6f1` | `#210900` | `#fff6f1` | `#2b1307` |
+| `mention-pill-bg` | `#ffe4d8` | `#341100` | `#ffe4d8` | `#58290e` |
+| `mention-pill-text` | `#552100` | `#ffe5d9` | `#4e1d00` | `#ffffff` |
+| `unread-dot` | `#a84800` | `#f7721a` | `#000000` | `#ffffff` |
+| `code-bg` | `#f6f8fa` | `#0a0b0c` | `#f6f8fa` | `#000000` |
+| `code-keyword` | `#a84800` | `#ff9a66` | `#753000` | `#ffb895` |
+| `code-string` | `#00658e` | `#7ac8f5` | `#004867` | `#9ddafe` |
+| `code-comment` | `#616466` | `#9c9fa1` | `#343637` | `#c8cbcd` |
+| `success-bg` | `#dff9e4` | `#061d0c` | `#dff9e4` | `#061d0c` |
+| `success-border` | `#9adba7` | `#03461d` | `#9adba7` | `#03461d` |
+| `success-text` | `#146d34` | `#7cd591` | `#114c24` | `#99ebaa` |
+| `success-solid` | `#218a45` | `#4ac06c` | `#15632f` | `#66da85` |
+| `warning-bg` | `#f8f1d8` | `#1d1702` | `#f8f1d8` | `#1d1702` |
+| `warning-border` | `#dac98a` | `#453800` | `#dac98a` | `#453800` |
+| `warning-text` | `#6f5c00` | `#f2d76c` | `#4f4100` | `#f9dd73` |
+| `warning-solid` | `#977e0d` | `#f2cf3b` | `#695700` | `#f9d544` |
+| `danger-bg` | `#ffeceb` | `#2c090c` | `#ffeceb` | `#2c090c` |
+| `danger-border` | `#ffb1b0` | `#6a131e` | `#ffb1b0` | `#6a131e` |
+| `danger-text` | `#af2938` | `#f98e8f` | `#860f23` | `#ffb4b3` |
+| `danger-solid` | `#c1253b` | `#c83846` | `#97182b` | `#f98e8f` |
+| `danger-solid-hover` | `#aa1c31` | `#b6303e` | `#7c1021` | `#ffb4b3` |
+| `text-on-danger` | `#ffffff` | `#ffffff` | `#ffffff` | `#000000` |
+| `info-bg` | `#e3f4ff` | `#031a26` | `#e3f4ff` | `#031a26` |
+| `info-border` | `#92d2f8` | `#003e59` | `#92d2f8` | `#003e59` |
+| `info-text` | `#00658e` | `#7ac8f5` | `#004867` | `#9ddafe` |
+| `info-solid` | `#007eb0` | `#4cb0e5` | `#005a7e` | `#71c9fa` |
+| `presence-online` | `#218a45` | `#4ac06c` | `#15632f` | `#66da85` |
+| `presence-idle` | `#977e0d` | `#f2cf3b` | `#695700` | `#f9d544` |
+| `presence-dnd` | `#c1253b` | `#c83846` | `#97182b` | `#f98e8f` |
+| `presence-offline` | `#838789` | `#838789` | `#505355` | `#afb1b3` |
+| `text-on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
+| `avatar-1` | `#7f5565` | `#794f5f` | `#5b3444` | `#5b3444` |
+| `avatar-2` | `#6b643b` | `#655f35` | `#4a431a` | `#4a431a` |
+| `avatar-3` | `#4a6d51` | `#45674c` | `#294b31` | `#294b31` |
+| `avatar-4` | `#356e71` | `#2e686b` | `#0c4c4f` | `#0c4c4f` |
+| `avatar-5` | `#4c6585` | `#465f7f` | `#2c4462` | `#2c4462` |
+| `avatar-6` | `#6e5a7d` | `#685477` | `#4c395a` | `#4c395a` |
+| `avatar-self` | `#805945` | `#7a5340` | `#5d3826` | `#5d3826` |
+| `name-1` | `#7b445a` | `#e3acc0` | `#5d293f` | `#f9c8d9` |
+| `name-2` | `#63591d` | `#c8bf8b` | `#463d00` | `#e0d9ac` |
+| `name-3` | `#346440` | `#9ecba6` | `#174825` | `#bce3c3` |
+| `name-4` | `#006569` | `#86cccf` | `#00474a` | `#a9e4e7` |
+| `name-5` | `#385984` | `#a0c0eb` | `#1d3e66` | `#bedaff` |
+| `name-6` | `#664b79` | `#ccb2e0` | `#4a305c` | `#e4cdf6` |
+| `name-self` | `#7c492f` | `#e4b198` | `#5e2e14` | `#faccb6` |
+
+### Steps
+
+Which of Sumi's tokens sit on which step (docs/04 §2.1 gives each step's role):
+
+| Step | Typical tokens |
+|---|---|
+| 1 | `bg-app` (light), `bg-sidebar` and `code-bg` (dark), `text-on-accent` (dark) |
+| 2 | `bg-sidebar` and `code-bg` (light), `bg-app` (dark), `mention-bg` |
+| 3 | `bg-rail` (light), `bg-raised` (dark), `accent-subtle`, status `-bg` |
+| 4 | `bg-overlay` (dark), `mention-pill-bg` |
+| 5 | `bg-selected` (light) |
+| 6 | `border-subtle`, `bg-selected` (dark) |
+| 7 | `border-strong`, `accent-border`, status `-border` |
+| 8 | `text-disabled` |
+| 9 | `accent-solid`, `border-control`, `presence-offline`, status `-solid`; `focus-ring` and `unread-dot` (dark) |
+| 10 | `accent-solid-hover`, `danger-solid-hover` |
+| 11 | `accent-text`, `code-keyword`, `code-string`, status `-text`, `text-secondary` (dark); `focus-ring` and `unread-dot` (light) |
+| 12 | `text-primary`, `mention-pill-text`, `text-on-accent` (light) |
 
 ## 3. Type
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Sumi's type is one engineered family in two voices: **IBM Plex Sans** for everything people read and type, and for titles (the D0 page has no display face), and **IBM Plex Mono** for code. The values match the Sumi identity page (*Typography*) that the owner chose.
+
+| Face | Family | Designer | Styles | Files | Licence |
+|---|---|---|---|---|---|
+| text | **IBM Plex Sans** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 400, 600, italic 400, italic 600 | `IBMPlexSans-Regular.ttf`, `IBMPlexSans-SemiBold.ttf`, `IBMPlexSans-Italic.ttf`, `IBMPlexSans-SemiBoldItalic.ttf` | `IBMPlex-OFL.txt` |
+| title | **IBM Plex Sans** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 600 | `IBMPlexSans-SemiBold.ttf` | `IBMPlex-OFL.txt` |
+| code | **IBM Plex Mono** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 400 | `IBMPlexMono-Regular.ttf` | `IBMPlex-OFL.txt` |
+
+- **IBM Plex Sans** (text and title): a grotesque with engineered details; clear at 12–14 px, with distinct `Il1` and open counters. Titles are its SemiBold: hierarchy comes from weight and colour, not a change of voice.
+- **IBM Plex Mono** (code): the same design, fixed width; `0` and `O`, `1`, `l` and `I` are distinct. Its `zero` feature gives a slashed zero (the D0 numerals demo); it is not used.
+
+### Ramp values
+
+Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives each role's job).
+
+| Role | Face | Size / line height | Weight | Tracking wished | Figures |
+|---|---|---|---|---|---|
+| `display` | title | 28 / 34 | 600 | −2 % | tabular |
+| `title` | title | 15 / 20 | 600 | 0 % | tabular |
+| `heading` | text | 14 / 20 | 600 | 0 % | tabular |
+| `body` | text | 14 / 20 | 400 (button 600; mention 600) | 0 % | tabular |
+| `body-strong` | text | 14 / 20 | 600 | 0 % | tabular |
+| `label` | text | 13 / 18 | 400 (selected 600; unread 600; name 600) | 0 % | tabular |
+| `small` | text | 12.5 / 18 | 400 | 0 % | tabular |
+| `caption` | text | 11.5 / 16 (day-divider 16) | 400 | 0 % | tabular |
+| `micro` | text | 11 / 14 | 600 (gutter-time 400) | 0 % | tabular |
+| `code` | code | 12.5 / 19 | 400 | 0 % | fixed width |
+| `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
+
+- **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. Unread and selected rows therefore share a weight; colour and the selected fill tell them apart.
+- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; the day divider's label is `caption` on its own 16-px line; the gutter time is `micro` at 400.
+- **`body-compact` equals `body`.** D0's 14 / 20 is already its compact text; compact density changes only spacing.
+- **Tracking wished.** The D0 ramp tightens `display` by −2 %; the channel title was drawn at 0 (`--title-tracking: 0`). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `display` takes −2 %.
+- **Italic:** `body` italic uses Plex Sans Italic and `body-strong` italic uses Plex Sans SemiBold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 600). The D0 page never showed italics; docs/04 §3.2 needs them for messages. Plex Mono is never italic or bold: a bold or italic mark over inline code keeps Plex Mono 400.
+- **Avatar initials** use Plex Sans 600 at 0.38 × the avatar size.
+- **Title fallback.** The title face is the text face, so a title never mixes faces; the fallback (Plex Sans 600) is the same face.
+
+### Numerals
+
+| Face | Tabular figures |
+|---|---|
+| text | default figures (every digit is the same width) |
+| title | default figures (every digit is the same width) |
+| code | fixed width |
+
+- **IBM Plex Sans** has no `tnum` and no `pnum` feature, but all ten default digits are 600 units wide in every weight (checked in the 3.006 files), so its figures are already tabular and no feature is requested. It cannot draw proportional figures, so numbers in running text are tabular too (§1, P4).
+- **IBM Plex Mono:** every glyph is 600 units wide.
+- **For K1:** `default_tabular: true` in the numerals data means "request no feature: the default figures are already tabular". A `("tnum", 1)` request would do nothing on Plex.
+
+### Coverage
+
+Plex Sans covers Latin-1, all of Latin Extended-A, 33 Latin Extended-B code points, 73 Greek, 192 Cyrillic and full Vietnamese, and has U+202F and U+00A0. Plex Mono has the same Latin, Cyrillic and Vietnamese, but only one Greek code point (π), so Greek in code falls back to the OS font. Neither has ⌘ ⌥ ⇧; they come from the OS (docs/04 §3.4). Both have ✓.
+
+### Font files
+
+All files are TrueType (`glyf` outlines, hinted, static: no `fvar`) under the **SIL Open Font License 1.1 with the Reserved Font Name "Plex"**. Sizes are upstream bytes; "deflated" is zlib level 9, what `build.rs` stores in the binary. Pin by commit, never by release name: the Plex monorepo's tags and release names disagree.
+
+| File to bundle | Upstream source (pin this commit) | Font version | Size | Deflated |
+|---|---|---|---|---|
+| `IBMPlexSans-Regular.ttf` | `github.com/IBM/plex`, `packages/plex-sans/fonts/complete/ttf/IBMPlexSans-Regular.ttf`, commit `2e90fe366fdc27c12682db13e5aa20ded3d90908` (tag `@ibm/plex-sans@2.0.0`) | 3.006 | 207,768 B | 90,755 B |
+| `IBMPlexSans-SemiBold.ttf` | same, `IBMPlexSans-SemiBold.ttf` | 3.006 | 209,768 B | 95,734 B |
+| `IBMPlexSans-Italic.ttf` | same, `IBMPlexSans-Italic.ttf` | 3.006 | 215,392 B | 96,437 B |
+| `IBMPlexSans-SemiBoldItalic.ttf` | same, `IBMPlexSans-SemiBoldItalic.ttf` | 3.006 | 218,440 B | 101,217 B |
+| `IBMPlexMono-Regular.ttf` | `github.com/IBM/plex`, `packages/plex-mono/fonts/complete/ttf/IBMPlexMono-Regular.ttf`, commit `2f9ba1b25957d958db71a849e85d72e3ecfb845a` (tag `@ibm/plex-mono@2.5.0`) | 2.005 | 173,052 B | 71,405 B |
+| `IBMPlex-OFL.txt` | `packages/plex-sans/LICENSE.txt` at the Sans commit; the same text as `packages/plex-mono/LICENSE.txt` and the repository's `LICENSE.txt` | — | 4,456 B | — |
+
+**Total:** 1,024,420 B of font files (about 1.0 MB), 455,548 B deflated; with the licence, 1,028,876 B. That is about 2.2 times Washi's fonts (1.75 times deflated): each Plex face covers Latin, Greek (Sans), Cyrillic and Vietnamese and carries hinting. The two italics add 433,832 B (197,654 B deflated); docs/04 §3.2 needs them.
+
+- **Ship the files unmodified.** "Plex" is a Reserved Font Name: a subset, a cut instance or a renamed file is a Modified Version and may not keep "Plex" in its name (OFL §3; OFL FAQ 2.6–2.8). So K1 never subsets, instances or renames these files. Deflating them in the binary is fine: the bytes inflate back unchanged.
+- **Credit by name only.** The notices name "IBM Plex" with the copyright lines and the licence (OFL §2, §4). Name ID 7 says IBM Plex is a trademark of IBM Corp.: never use IBM's name, Plex or Carbon to promote Kizuna, and never describe Sumi as IBM-like.
+- **Fetch from git, not npm.** Take the files from the pinned commits (or the release ZIPs of those tags); the npm packages ship only WOFF and WOFF2 and run a postinstall script.
+- **Family names (for K1).** The SemiBold files use the legacy family "IBM Plex Sans SmBld" (name ID 1) with typographic family "IBM Plex Sans" (ID 16). GPUI on macOS groups bundled fonts by CoreText's family name, which should read ID 16; the K3 Gallery checks on macOS, Windows and Linux that 600 resolves to the SemiBold file under the plain family name.
+
+Not bundled: Plex Sans 500 and 700 and the other weights; Plex Mono's other weights and its italics.
+
+### Cuts
+
+None. Every weight the ramp uses exists upstream as a static, hinted TTF, and the Reserved Font Name rules out cutting anyway (docs/04 §3.7 is unused). The D0 page drew Google Fonts' variable Plex Sans (version 3.201) at the named weights; the upstream statics are the same design at those weights.
 
 ## 4. Shape
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Sharp but not hostile: small radii take the edge off without softening, and lines are hairlines. The D0 page's radii were 2 (badges, chips, code), 3 (rows, reactions), 4 (buttons, inputs, cards, avatars) and 6 (menus, dialogs), with round kept for switches.
+
+| Token | px |
+|---|---|
+| `radius-xs` | 2 |
+| `radius-sm` | 4 |
+| `radius-md` | 4 |
+| `radius-lg` | 12 |
+| `radius-xl` | 12 |
+| `radius-full` | 9999 |
+
+- `radius-sm` is 4 for buttons and rows alike (D0's rows were 3). `radius-md` is 4 too: cards, code blocks and message plates stay sharp.
+- `radius-lg` and `radius-xl` are 12, not D0's 6, because docs/04 §4's concentric corners ask a menu with 8-px padding around 4-px rows for 4 + 8. The composer and toasts take `radius-lg` too (D0 drew them at 4). P3 (§1) proposes D0's sharp shapes.
+- `radius-full` is a full round: avatars, workspace tiles, chips, reactions and badges are round here (§1).
+
+### Lines
+
+Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0 describes. The bars that carry meaning (the mention bar, toned edges, quotes, the rail pill) are 2 px, as on D0.
+
+| Token | px |
+|---|---|
+| `line-edge` | 1 |
+| `line-strong` | 1 |
+| `line-control` | 1 |
+| `line-focus` | 2 |
+| `line-halo` | 1 |
+| `line-selected` | 2 |
+| `line-mention` | 2 |
+| `line-tone` | 2 |
+| `line-quote` | 2 |
+| `line-rail-pill` | 2 |
+| `line-badge-ring` | 3 |
+| `line-stack` | 2 |
+| `line-swatch` | 2 |
+| `line-caret` | 2 |
 
 ## 5. Depth
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Sumi is flat: **levels are steps of tone separated by hairlines, and only things that float cast a shadow.** Levels 1 and 2 (cards, the composer, a hovered card, the pill, the floating toolbar) have no shadow, as on D0; their edge is `border-subtle`. Levels 3 and 4 (menus, popovers, toasts, dialogs) cast D0's single overlay shadow, the cheapest that still separates a menu from the page. A modal adds nothing more: it also sits over the scrim. Light theme: white on white, the overlay pure white. Dark theme: each level is a step lighter, as on D0.
+
+The layers are listed in paint order, bottom first (docs/04 §4.1); the colour is `shadow-ink` at the opacity shown.
+
+| Token | Light: (x, y) · blur · spread · opacity, bottom first | Dark: the same, bottom first |
+|---|---|---|
+| `shadow-0` | none | none |
+| `shadow-1` | none | none |
+| `shadow-2` | none | none |
+| `shadow-3` | (0, 4) · 6 · 0 · 12 % | (0, 4) · 6 · 0 · 72 % |
+| `shadow-4` | (0, 4) · 6 · 0 · 12 % | (0, 4) · 6 · 0 · 72 % |
+| `shadow-button` | none | none |
+| `shadow-pressed` | none | none |
+| high-contrast outline | from level 3 | (0, 0) · 0 · 1, `border-strong` |
+
+The values are D0's `0 4px 12px`, at 1.2 × the theme's shadow opacity (light 0.10 of `#101418`, dark 0.60 of black), converted for GPUI: its blur is the Gaussian sigma, half the CSS blur, so 12 becomes 6 (the reference page draws it doubled again, and `tokens.py --check` compares it). Spread is 0, so the element's radii hold. There is no rim in any theme: the dark themes keep their depth through tone, the hairline edge and the stronger black shadow on overlays.
 
 ## 6. Density values
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Compact is the D0 page's own spacing (it was compact by default); comfortable is D0's own comfortable table: 30-px rows, 32-px avatars, 38-px tiles in a 60-px rail, a 50-px header and the composer 16 px from the edges. Every other comfortable value is the compact one plus 4, kept even.
+
+| Token | Comfortable | Compact | Use |
+|---|---|---|---|
+| `size-control` | 34 | 30 | Buttons, inputs, selects, segmented controls, field triggers |
+| `size-control-sm` | 30 | 26 | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
+| `size-icon-button` | 32 | 28 | Icon buttons in headers and toolbars |
+| `size-row-nav` | 30 | 26 | Sidebar and side-navigation rows |
+| `size-row-menu` | 30 | 26 | Menu, list-box and mention-picker rows |
+| `size-row-line` | 36 | 32 | One-line list rows with an avatar (members, people, search results) |
+| `size-chip` | 28 | 24 | Filter and removable chips |
+| `size-reaction` | 26 | 24 | Reaction chips |
+| `size-check` | 16 | 14 | Checkbox box and radio circle |
+| `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
+| `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
+| `size-emoji-jumbo` | 40 | 32 | Emoji in a message that is only emoji (jumbo) |
+| `size-avatar-message` | 32 | 28 | Avatar in the message column |
+| `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
+| `size-rail-tile` | 38 | 34 | Round workspace tiles on the rail |
+| `layout-rail` | 60 | 56 | Workspace rail |
+| `layout-sidebar` | 236 | 236 | Sidebar default width; collapsible |
+| `layout-header` | 50 | 44 | Pane header height (also the sidebar head) |
+| `space-rail-gap` | 8 | 6 | Between workspace tiles on the rail |
+| `space-sidebar-inset` | 8 | 6 | Sidebar rows inset from the sidebar's edges |
+| `space-row-x` | 10 | 8 | Padding in nav and menu rows |
+| `space-row-icon` | 8 | 8 | Icon to label in rows |
+| `space-row-gap` | 2 | 0 | Between nav rows |
+| `space-section` | 16 | 12 | Above a sidebar section heading |
+| `space-message-plate` | 4 | 4 | Message plate from the pane edge |
+| `space-message-x` | 16 | 12 | Padding inside the message plate |
+| `space-message-y` | 4 | 2 | Above and below each message |
+| `space-message-group` | 12 | 8 | More above a new author's run |
+| `space-avatar-gap` | 12 | 10 | Avatar to text |
+| `space-day` | 12 | 10 | Above and below a day divider |
+| `space-composer-edge` | 16 | 12 | Composer from the pane's sides and bottom |
+| `space-composer-field` | 10 × 12 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-button-x` | 12 | 10 | Button side padding |
+
+- **Gaps between people** are D0's: 2 + 8 + 2 = 12 px in compact and 4 + 12 + 4 = 20 px in comfortable. Within one person's run messages sit 4 and 8 px apart (D0 had 6 and 10).
+- **The message plate** sits 4 px from the pane edge in both densities, with 12 and 16 px inside it: D0's 16 px from the edge to the text in compact.
+- Compact never goes below the 24-px target: D0's 22-px reactions become 24, and its 18-px small avatars become 20 (§1).
 
 ## 7. Motion values
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters with a fast start and a firm stop, and leaves in a straight line. D0's tokens map to the shared ones: `tick` (80 ms) is `duration-micro`, `duration-small` and `duration-medium`; `quick` (120 ms) is `duration-large` and `duration-page`, and the time `spring-settle` takes; `exit` (60–80 ms, linear) is every exit and `ease-exit`; `mark` (300–400 ms, colour only) is `duration-settle`; `ease-exact` is `ease-enter`. D0 had two speeds, so the durations ladder has three equal steps: small things and medium things both take 80 ms.
+
+| Token | In | Exit |
+|---|---|---|
+| `duration-micro` | 80 ms | 60 ms |
+| `duration-small` | 80 ms | 60 ms |
+| `duration-medium` | 80 ms | 60 ms |
+| `duration-large` | 120 ms | 80 ms |
+| `duration-page` | 120 ms | 80 ms |
+
+| Token | Value |
+|---|---|
+| `duration-settle` | 400 ms |
+| `duration-burst` | 160 ms |
+| `duration-loop` | 900 ms |
+| `duration-pulse` | 1200 ms |
+| `duration-spin` | 800 ms |
+
+| Token | Value | Character | SVG `Easing` |
+|---|---|---|---|
+| `ease-enter` | `cubic-bezier(0.2, 0, 0, 1)` | Fast start, firm stop | `EaseOutQuint` |
+| `ease-exit` | `linear` | Straight out, no lingering | `Linear` |
+| `ease-move` | `linear` | Straight | `Linear` |
+| `ease-settle` | `cubic-bezier(0.4, 0, 0.6, 1)` | Even | `EaseInOut` |
+| `ease-linear` | `linear` | Constant | `Linear` |
+
+`ease-settle` stays a gentle curve, not linear: the shared typing wave and skeleton pulse use it, and GPUI's SVG easing for them is `EaseInOut`. The typing wave runs at D0's 0.9 s period (D0's stepped squares are a wish, §1).
+
+| Token | Stiffness, damping, mass | Damping ratio ζ | Overshoot | Time to 95 % / 99 % |
+|---|---|---|---|---|
+| `spring-settle` | 1600, 80, 1 | 1.00 | none (critically damped) | about 120 / 165 ms |
+| `spring-snug` | 2500, 100, 1 | 1.00 | none (critically damped) | about 95 / 135 ms |
+| `spring-lift` | 1400, 52, 1 | 0.69 | about 5 % of the travel (from 88 %: peaks near 100.6 %, under half a pixel) | about 75 ms to 95 %, settled by about 175 ms |
+
+- `spring-settle` opens panes and sheets in about D0's 120 ms; `spring-snug` closes them in about its 80 ms. D0's drag spring (stiffness 500, damping 45, about 215 ms) folds into `spring-snug`.
+- **`spring-lift` overshoots by about 5 % of its short travel,** which is under half a pixel at reaction sizes: Sumi never overshoots visibly. docs/04 §7.1 lets only `spring-lift` overshoot and asks for "only a little"; here it is less than that, in keeping with D0's "never overshoots".
+
+**The burst and the emoji you add,** in Sumi's style: few dots, a short ring, a linear fade; the emoji dips to D0's key-press 88 % and returns.
+
+| Burst | Value |
+|---|---|
+| Dots on the ring | 4 |
+| Ring radius | 10 → 16 px |
+| Ring scale | 80 % → 100 % |
+| Alpha | 1 → 0 |
+| The emoji you add grows from | 88 % |
+| The emoji's growth, at most | 2 px |
+
+**Icon motion values** (docs/04 §8.6 says what each is for). D0's micro-animations give them: the send arrow steps 3 px, the reaction face presses to 88 %, the bell swings from 10° in 240 ms.
+
+| Token | Value |
+|---|---|
+| `icon-nudge` | 3 px |
+| `icon-dip` | 2 px |
+| `icon-swing` | 10° |
+| `duration-swing` | 240 ms |
+| `icon-grow-from` | 0.88 |
+| `icon-press-from` | 0.88 |
+| `icon-press-turn` | −10° |
+| `icon-sway` | 6° |
+
+At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 5, inbox 10, send 10, bell 14, the burst 10. The bell's peaks are about +8.2°, −5.0°, +2.6°, −1.0°.
+
+Reduce motion is the shared one (docs/04 §7.2.5).
 
 ## 8. Icons
 
-_Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
+Sumi draws Phosphor's **light** weight (owner, 2026-12-09, after seeing [the icon weights page](design/identity/icon-weights.html)), with marks (`check`, `x`, `plus`, `minus`, `dots`) in light too wherever they appear, and the active set in fill. It replaces the Bootstrap Icons the D0 page showed.
 
-Weight: **light** (approved by the owner on 2026-12-09, after seeing [the icon weights page](design/identity/icon-weights.html)), marks in light wherever they appear, the active set in fill. D13 checks its legibility at 12–14 px.
+| Weight | Status | Marks | Active (on) | Line units |
+|---|---|---|---|---|
+| **light** | approved | light | fill | 12 / 256 |
+
+| Size token | px | Line (px) |
+|---|---|---|
+| `size-icon-xs` | 12 | 0.56 |
+| `size-icon-sm` | 14 | 0.66 |
+| `size-icon-md` | 16 | 0.75 |
+| `size-icon-control` | 18 / 16 | 0.84 / 0.75 |
+| `size-icon-lg` | 20 | 0.94 |
+| `size-icon-xl` | 24 | 1.13 |
+| `size-icon-empty` | 32 | 1.50 |
+
+**Legibility at 12–14 px, stated honestly.** Nothing was rendered: these are estimates from a coverage model, the WCAG contrast of the icon colour laid over its surface at the line's coverage (a line under one device pixel wide drawn at that fraction).
+
+- **At 2× (Retina, most Macs)** every light line is at least 1.1 device px, so icons reach their colour's full contrast: `text-muted` 6.3:1 in light, 7.6:1 in dark.
+- **At 1× (Windows and Linux at 100 %), resting icon buttons** (`text-muted`, `size-icon-control`) come to about 4.4:1 at 18 px (comfortable) and 3.6:1 at 16 px (compact) in light, 5.7 and 4.8 in dark, and 5.6 in high-contrast light at 16 px. All pass 3:1; compact light only just.
+- **At 1×, 12–14 px icons in `text-muted` fall below 3:1 in light:** about 2.4:1 at 12 px and 2.9:1 at 14 px; dark 3.2 and 3.9; high-contrast light 3.3 and 4.2 (under its 4.5). These are chevrons, a chip's ×, the reply quote, the sent check and toned text. Each sits beside text that carries its meaning (docs/04 §1.9), and the wgpu and D3D11 renderers boost thin masks for dark colours, so this is the worst case.
+- **Levers inside the rules don't close the gap.** D0 drew icon buttons in `text-secondary`, which would give about 3.0 and 3.7:1 at 12 and 14 px, but docs/04 §8.3 rests them in `text-muted`. Darkening Sumi's light `text-muted` to L 0.45 (`#535658`) would give only 2.6 and 3.2:1, and darken every time and caption. Phosphor regular at 12–14 px would give about 3.6 and 4.7:1, but docs/04 §8.2 gives one weight at every size, so that needs the owner.
+- **K10's Gallery checks Sumi's icons at 100 % on Windows and Linux.** If 12–14 px icons look faint there, the fix to ask for is regular at 12–14 px for Sumi.
+
+D0's icon micro-animations map to the values in §7: the bell, the send arrow and the reaction press.

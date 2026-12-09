@@ -12,6 +12,8 @@ GOOGLE = {
     "Plus Jakarta Sans": ("Plus Jakarta Sans", "Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,700;0,800;1,400;1,700"),
     "Bricolage Grotesque": ("Bricolage Grotesque", "Bricolage+Grotesque:wght@800"),
     "Space Mono": ("Space Mono", "Space+Mono:wght@400"),
+    "IBM Plex Sans": ("IBM Plex Sans", "IBM+Plex+Sans:ital,wght@0,400;0,600;1,400;1,600"),
+    "IBM Plex Mono": ("IBM Plex Mono", "IBM+Plex+Mono:wght@400"),
 }
 FALLBACK = {"text": "system-ui, sans-serif", "title": "Georgia, serif", "code": "ui-monospace, monospace"}
 # A family far from its job's fallback above gets its own (a sans title face falls back to a sans).

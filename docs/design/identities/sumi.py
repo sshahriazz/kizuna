@@ -1,8 +1,8 @@
 """Sumi (墨, ink): identity meta. Generator input for docs/04-identity-sumi.md.
 
 The meta names the identity and its files; the values live in sumi_colour.py,
-sumi_type.py, sumi_shape.py, sumi_depth.py and sumi_motion.py (see README.md).
-They are slots for D13: every value is None until D13 fills them from the D0 page.
+sumi_type.py, sumi_shape.py, sumi_depth.py and sumi_motion.py (see README.md), filled
+by D13 from the D0 page (sumi.html, sumi.json, src/sumi.css).
 """
 
 ID = "sumi"

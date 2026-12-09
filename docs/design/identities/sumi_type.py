@@ -1,13 +1,57 @@
-"""Sumi type (docs/04-identity-sumi.md §3): a slot for D13.
+"""Sumi type (docs/04-identity-sumi.md §3): faces, the ramp's values, numerals.
 
-Every variable is None until D13 fills it from docs/design/identity/sumi.html and
-sumi.json. identities/washi_type.py shows each variable's shape. Fill all of them
-in one change: a module with some set and some None fails every check (partial).
+FACES: the text, title and code faces (docs/04 §3 names the jobs). RAMP: per shared role
+(type_ramp.py), the face, size / line height (px at 100 %, comfortable), weight, the
+tracking wished (% of the size; GPUI draws 0), figures, and the named variants (weights or
+line heights; docs/04 §3.2 names them, type_ramp.VARIANTS).
+From the D0 page (docs/design/identity/sumi.html, Typography; src/sumi.css). The page has no
+display face: titles are the text face at 600. It loaded no Plex Sans 700, so every bold the
+owner saw was SemiBold 600, and 600 is Sumi's bold here too.
 """
 
-FACES = None  # the text, title and code faces; see washi_type.FACES
-RAMP = None  # role: (face, size, line height, weight, tracking wished %, figures, extra); see washi_type.RAMP
-ITALIC = None  # how italic resolves; see washi_type.ITALIC
-INITIALS = None  # avatar initials: face, weight, size factor; see washi_type.INITIALS
-TITLE_FALLBACK = None  # the face and weight a title falls back to; see washi_type.TITLE_FALLBACK
-NUMERALS = None  # face: how it gives tabular figures; see washi_type.NUMERALS
+_DESIGNER = "Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM"
+
+FACES = [
+    {"id": "text", "family": "IBM Plex Sans", "designer": _DESIGNER,
+     "styles": [{"weight": 400}, {"weight": 600}, {"weight": 400, "italic": True}, {"weight": 600, "italic": True}],
+     "files": ["IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf", "IBMPlexSans-Italic.ttf",
+               "IBMPlexSans-SemiBoldItalic.ttf"],
+     "licence": "IBMPlex-OFL.txt", "tabular_figures": True,
+     "usage": "All UI and message text"},
+    {"id": "title", "family": "IBM Plex Sans", "designer": _DESIGNER,
+     "styles": [{"weight": 600}], "files": ["IBMPlexSans-SemiBold.ttf"],
+     "licence": "IBMPlex-OFL.txt", "tabular_figures": True,
+     "usage": "Names of places: the text face at 600 (the D0 page has no display face)"},
+    {"id": "code", "family": "IBM Plex Mono", "designer": _DESIGNER,
+     "styles": [{"weight": 400}], "files": ["IBMPlexMono-Regular.ttf"], "licence": "IBMPlex-OFL.txt",
+     "tabular_figures": None, "usage": "Code"},
+]
+
+# role: (face id, size, line height, weight, tracking wished in %, figures, extra)
+# Plex Sans has only tabular figures (every digit 600 units, no pnum), so every text role says so.
+RAMP = {
+    "display": ("title", 28, 34, 600, -2, "tabular", {}),
+    "title": ("title", 15, 20, 600, 0, "tabular", {}),
+    "heading": ("text", 14, 20, 600, 0, "tabular", {}),
+    "body": ("text", 14, 20, 400, 0, "tabular", {"weights": {"button": 600, "mention": 600}}),
+    "body-strong": ("text", 14, 20, 600, 0, "tabular", {}),
+    "label": ("text", 13, 18, 400, 0, "tabular", {"weights": {"selected": 600, "unread": 600, "name": 600}}),
+    "small": ("text", 12.5, 18, 400, 0, "tabular", {}),
+    "caption": ("text", 11.5, 16, 400, 0, "tabular", {"line_heights": {"day-divider": 16}}),
+    "micro": ("text", 11, 14, 600, 0, "tabular", {"weights": {"gutter-time": 400}}),
+    "code": ("code", 12.5, 19, 400, 0, "fixed", {}),
+    "body-compact": ("text", 14, 20, 400, 0, "tabular", {"weights": {"mention": 600}}),
+}
+
+ITALIC = {"body": {"face": "text", "weight": 400, "italic": True},
+          "body-strong": {"face": "text", "weight": 600, "italic": True},
+          "other_weights": "nearest bundled italic (400 or 600)",
+          "never_italic_or_bold": ["title", "code"]}
+INITIALS = {"face": "text", "weight": 600, "size_factor": 0.38}
+TITLE_FALLBACK = {"face": "text", "weight": 600,
+                  "when": "never in practice: the title face is the text face, so a title is never mixed"}
+# How each face gives tabular figures: a feature to turn on, none needed because the default
+# figures are already tabular (default_tabular), or a fixed-width face.
+NUMERALS = {"text": {"feature": None, "default_tabular": True},
+            "title": {"feature": None, "default_tabular": True},
+            "code": {"fixed_width": True}}

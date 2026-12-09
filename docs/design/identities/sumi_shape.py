@@ -1,10 +1,73 @@
-"""Sumi shape (docs/04-identity-sumi.md §4 and §6): a slot for D13.
+"""Sumi shape (docs/04-identity-sumi.md §4 and §6): radii, line widths and density values.
 
-Every variable is None until D13 fills it from docs/design/identity/sumi.html and
-sumi.json. identities/washi_shape.py shows each variable's shape. Fill all of them
-in one change: a module with some set and some None fails every check (partial).
+RADII: px per radius token. LINES: px per line token (docs/04 §4 names them and their
+colours). DENSITY: every density token (docs/04 §6), (comfortable, compact) in px; an
+object value has named parts.
+From the D0 page (docs/design/identity/sumi.html, Shape and Density; src/sumi.css). The D0
+page is compact by default: its values are Sumi's compact column. Its Density table gives
+the comfortable rows (30), avatar (32), rail tile (38 in a 60 rail), header (50) and composer
+(16); every other comfortable value is compact + 4, rounded to even. radius-lg and radius-xl
+are 12, not D0's 6, because docs/04 §4's concentric corners ask for row radius + gap.
 """
 
-RADII = None  # radius token: px; see washi_shape.RADII
-LINES = None  # line token: px; see washi_shape.LINES
-DENSITY = None  # density token: (comfortable, compact); see washi_shape.DENSITY
+RADII = {
+    "radius-xs": 2,
+    "radius-sm": 4,
+    "radius-md": 4,
+    "radius-lg": 12,
+    "radius-xl": 12,
+    "radius-full": 9999,
+}
+
+LINES = {
+    "line-edge": 1,
+    "line-strong": 1,
+    "line-control": 1,
+    "line-focus": 2,
+    "line-halo": 1,
+    "line-selected": 2,
+    "line-mention": 2,
+    "line-tone": 2,
+    "line-quote": 2,
+    "line-rail-pill": 2,
+    "line-badge-ring": 3,
+    "line-stack": 2,
+    "line-swatch": 2,
+    "line-caret": 2,
+}
+
+DENSITY = {
+    "size-control": (34, 30),
+    "size-control-sm": (30, 26),
+    "size-icon-button": (32, 28),
+    "size-row-nav": (30, 26),
+    "size-row-menu": (30, 26),
+    "size-row-line": (36, 32),
+    "size-chip": (28, 24),
+    "size-reaction": (26, 24),
+    "size-check": (16, 14),
+    "size-icon-control": (18, 16),
+    "size-emoji-reaction": (16, 14),
+    "size-emoji-jumbo": (40, 32),
+    "size-avatar-message": (32, 28),
+    "size-avatar-row": (24, 20),
+    "size-rail-tile": (38, 34),
+    "layout-rail": (60, 56),
+    "layout-sidebar": (236, 236),
+    "layout-header": (50, 44),
+    "space-rail-gap": (8, 6),
+    "space-sidebar-inset": (8, 6),
+    "space-row-x": (10, 8),
+    "space-row-icon": (8, 8),
+    "space-row-gap": (2, 0),
+    "space-section": (16, 12),
+    "space-message-plate": (4, 4),
+    "space-message-x": (16, 12),
+    "space-message-y": (4, 2),
+    "space-message-group": (12, 8),
+    "space-avatar-gap": (12, 10),
+    "space-day": (12, 10),
+    "space-composer-edge": (16, 12),
+    "space-composer-field": ({"y": 10, "x": 12}, {"y": 8, "x": 12}),
+    "space-button-x": (12, 10),
+}

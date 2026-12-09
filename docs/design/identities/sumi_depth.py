@@ -1,10 +1,21 @@
-"""Sumi depth (docs/04-identity-sumi.md §5): a slot for D13.
+"""Sumi depth (docs/04-identity-sumi.md §5): flat. Lines, not shadows.
 
-Every variable is None until D13 fills it from docs/design/identity/sumi.html and
-sumi.json. identities/washi_depth.py shows each variable's shape. Fill all of them
-in one change: a module with some set and some None fails every check (partial).
+DROP: per shadow token, its drop layers in paint order (bottom first): (y, blur, spread,
+light opacity, dark opacity). x is always 0; blur is GPUI's sigma (half a CSS blur).
+RIM: none. HC_OUTLINE: the high-contrast outline. The focus ring comes from the line
+widths (line-focus over line-halo).
+From the D0 page (src/sumi.css): cards, buttons and the composer have no shadow; only things
+that float cast one, D0's single overlay shadow "0 4px 12px" at 1.2 × the shadow opacity.
 """
 
-DROP = None  # shadow token: drop layers in paint order; see washi_depth.DROP
-RIM = None  # the rim, or {} for none; see washi_depth.RIM
-HC_OUTLINE = None  # the high-contrast outline; see washi_depth.HC_OUTLINE
+DROP = {
+    "shadow-0": [],
+    "shadow-1": [],
+    "shadow-2": [],
+    "shadow-3": [(4, 6, 0, 0.12, 0.72)],
+    "shadow-4": [(4, 6, 0, 0.12, 0.72)],
+    "shadow-button": [],
+    "shadow-pressed": [],
+}
+RIM = {}
+HC_OUTLINE = {"from_level": 3, "spread": 1, "color": "border-strong"}
