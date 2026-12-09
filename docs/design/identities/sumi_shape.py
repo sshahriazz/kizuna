@@ -71,6 +71,7 @@ DENSITY = {
     "size-control": (34, 30),
     "size-control-sm": (30, 26),
     "size-icon-button": (32, 28),
+    "size-send": (32, 28),  # D0's compact 28; comfortable +4, as the controls
     "size-row-nav": (30, 26),
     "size-row-menu": (30, 26),
     "size-row-line": (36, 32),
@@ -78,6 +79,7 @@ DENSITY = {
     "size-reaction": (26, 24),
     "size-check": (16, 14),
     "size-icon-control": (18, 16),
+    "size-icon-send": (16, 14),  # D0's compact 14; comfortable +2, as the glyph boxes
     "size-emoji-reaction": (16, 14),
     "size-emoji-jumbo": (40, 32),
     "size-avatar-message": (32, 28),
@@ -101,7 +103,7 @@ DENSITY = {
     "space-avatar-gap": (12, 10),
     "space-day": (12, 10),
     "space-composer-edge": (16, 12),
-    "space-composer-field": ({"y": 10, "x": 12}, {"y": 8, "x": 12}),
+    "space-composer-field": ({"top": 11, "x": 12, "bottom": 4}, {"top": 9, "x": 12, "bottom": 2}),
     "space-button-x": (12, 10),
     "space-typing-dot": (3, 3),
 }

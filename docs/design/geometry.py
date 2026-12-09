@@ -46,7 +46,7 @@ SPACE = [
     ("space-avatar-gap", D, "Avatar to text"),
     ("space-day", D, "Above and below a day divider"),
     ("space-composer-edge", D, "Composer from the pane's sides and bottom"),
-    ("space-composer-field", D, "Composer field padding, vertical × horizontal"),
+    ("space-composer-field", D, "Composer field padding: top × sides × bottom"),
     ("space-typing-dot", D, "Between the typing dots"),
     ("space-button-x", D, "Button side padding"),
 ]
@@ -56,6 +56,7 @@ SIZE = [
     ("size-control", D, "Buttons, inputs, selects, segmented controls, field triggers"),
     ("size-control-sm", D, "Compact buttons (banners, toasts, the \"N new messages\" pill), composer tool buttons"),
     ("size-icon-button", D, "Icon buttons in headers and toolbars"),
+    ("size-send", D, "The composer's send button"),
     ("size-tool", 28, "Floating and selection toolbar tools"),
     ("size-row-nav", D, "Sidebar and side-navigation rows"),
     ("size-row-menu", D, "Menu, list-box and mention-picker rows"),
@@ -78,6 +79,7 @@ SIZE = [
     ("size-icon-sm", 14, "Inline with small text: reply quote, read check, toned text"),
     ("size-icon-md", 16, "Rows, menus, buttons with a label, inputs"),
     ("size-icon-control", D, "Icon buttons, header actions, composer tools"),
+    ("size-icon-send", D, "The send glyph in the send button"),
     ("size-icon-lg", 20, "Rail tiles, file tiles, toolbar emphasis"),
     ("size-icon-xl", 24, "A spinner on its own"),
     ("size-icon-empty", 32, "Empty and error states"),
@@ -314,14 +316,14 @@ def key_problems(shape, ident):
 
 # Shared rules every part's values must meet (docs/04 §4, §6, §8.3, §8.8.2, §9.4, §11).
 TARGETS = ["size-control", "size-control-sm", "size-icon-button", "size-row-nav", "size-row-menu", "size-row-line",
-           "size-chip", "size-reaction", "size-rail-tile"]  # pointer targets drawn at their own size
+           "size-chip", "size-reaction", "size-rail-tile", "size-send"]  # pointer targets drawn at their own size
 # Heights of controls and rows, and icon boxes. Marks drawn at a corner or in a row of their own (a presence
 # badge, a typing dot) are not centred in anything, so the pages' odd sizes are allowed.
 MARKS = ("size-presence-row", "size-typing-dot")
 EVEN = [n for n, v, _ in SIZE if v is D and n not in MARKS] + ["layout-header"]
 CENTRED = [("size-icon-button", "size-icon-control"), ("size-reaction", "size-emoji-reaction"),
            ("size-row-nav", "size-icon-md"), ("size-row-nav", "size-avatar-row"), ("size-row-nav", "size-badge"),
-           ("size-row-menu", "size-icon-md")]  # (box, what is centred in it): whole pixels each side
+           ("size-row-menu", "size-icon-md"), ("size-send", "size-icon-send")]  # (box, what is centred in it): whole pixels each side
 # Bars caption's line must fit, centred on whole pixels, with at least this space above and below.
 CAPTION_BARS = [("size-row-section", "space-0-5", "docs/04 §9.4 section header"),
                 ("layout-statusbar", "space-1", "docs/04 §9.5 status bar")]

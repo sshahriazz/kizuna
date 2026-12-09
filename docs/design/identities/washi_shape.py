@@ -61,6 +61,7 @@ DENSITY = {
     "size-control": (38, 30),
     "size-control-sm": (30, 26),
     "size-icon-button": (34, 28),
+    "size-send": (32, 26),  # the page's 32; compact as size-control-sm
     "size-row-nav": (34, 26),
     "size-row-menu": (32, 26),
     "size-row-line": (40, 32),
@@ -68,6 +69,7 @@ DENSITY = {
     "size-reaction": (28, 24),
     "size-check": (18, 16),
     "size-icon-control": (18, 16),
+    "size-icon-send": (18, 16),  # the page's 17 on whole pixels (centred in an even box)
     "size-emoji-reaction": (16, 14),
     "size-emoji-jumbo": (48, 40),
     "size-avatar-message": (38, 28),
@@ -76,13 +78,13 @@ DENSITY = {
     "size-presence-row": (11, 9),  # the page's 11-px mark on 24-px avatars; compact as Sumi's
     "size-typing-dot": (5, 5),
     "layout-rail": (72, 56),
-    "layout-sidebar": (248, 236),
+    "layout-sidebar": (250, 236),
     "layout-header": (58, 44),
     "space-rail-gap": (10, 6),
     "space-sidebar-inset": (10, 6),
     "space-row-x": (10, 8),
     "space-row-icon": (10, 8),
-    "space-row-gap": (2, 0),
+    "space-row-gap": (1, 0),
     "space-section": (16, 12),
     "space-message-plate": (8, 4),
     "space-message-x": (14, 12),
@@ -91,7 +93,7 @@ DENSITY = {
     "space-avatar-gap": (14, 10),
     "space-day": (14, 10),
     "space-composer-edge": (16, 12),
-    "space-composer-field": ({"y": 12, "x": 14}, {"y": 8, "x": 12}),
+    "space-composer-field": ({"top": 11, "x": 14, "bottom": 4}, {"top": 9, "x": 12, "bottom": 2}),
     "space-button-x": (16, 12),
     "space-typing-dot": (3, 3),
 }

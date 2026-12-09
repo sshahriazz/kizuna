@@ -335,6 +335,7 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | `size-control` | **D** | Buttons, inputs, selects, segmented controls, field triggers |
 | `size-control-sm` | **D** | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
 | `size-icon-button` | **D** | Icon buttons in headers and toolbars |
+| `size-send` | **D** | The composer's send button |
 | `size-tool` | 28 | Floating and selection toolbar tools |
 | `size-row-nav` | **D** | Sidebar and side-navigation rows |
 | `size-row-menu` | **D** | Menu, list-box and mention-picker rows |
@@ -361,6 +362,7 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | `size-icon-sm` | 14 | Inline with `small` text: reply quote, read check, toned text |
 | `size-icon-md` | 16 | Rows, menus, buttons with a label, inputs |
 | `size-icon-control` | **D** | Icon buttons, header actions, composer tools |
+| `size-icon-send` | **D** | The send glyph in the send button |
 | `size-icon-lg` | 20 | Rail tiles, file tiles, toolbar emphasis |
 | `size-icon-xl` | 24 | A spinner on its own |
 | `size-icon-empty` | 32 | Empty and error states |
@@ -500,7 +502,7 @@ Depth tells you what sits above what and what you can touch. Each level is a sur
 | **Buttons** | Primary and secondary rest at `shadow-button`. **Pressed:** the shadow flattens to `shadow-pressed` and the fill deepens, at once (§7) |
 | **Stickers** | Reaction chips and rail tiles rest at `shadow-sticker` (empty in an identity without stickers). **Pressed:** `shadow-pressed`, at once |
 | **Keyboard focus** | `ring-focus`: a `line-focus` ring in `focus-ring` over a `line-halo` halo in `bg-app`, drawn **inside** the control as inset shadows, so a neighbour can't cover it, a clip or scroll area can't cut it off, and no control needs spare padding round it. A bordered control's border takes `focus-ring` too. The composer uses the same ring (no glow) |
-| **Composer** | `bg-raised`, `border-control`, `radius-composer`, `shadow-2` at rest and while focused (focus adds the ring) |
+| **Composer** | `bg-raised`, `border-control`, `radius-composer`, `shadow-composer` at rest and while focused (focus adds the ring): level 2 as the identity draws its composer |
 | **Cards and attachments** | Rest at level 1; hovered, level 2 and `border-strong` |
 | **Modals** | Level 4 over `scrim` |
 | **Dragged items** | Level 4. No scale: GPUI divs have no transform, and resizing a box would reflow it |
@@ -595,6 +597,7 @@ Every token that changes (each part's §6 gives both values):
 | `size-control` | Buttons, inputs, selects, segmented controls, field triggers |
 | `size-control-sm` | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
 | `size-icon-button` | Icon buttons in headers and toolbars |
+| `size-send` | The composer's send button |
 | `size-row-nav` | Sidebar and side-navigation rows |
 | `size-row-menu` | Menu, list-box and mention-picker rows |
 | `size-row-line` | One-line list rows with an avatar (members, people, search results) |
@@ -604,6 +607,7 @@ Every token that changes (each part's §6 gives both values):
 | `size-typing-dot` | A typing dot |
 | `size-presence-row` | Presence badge on size-avatar-row avatars: sidebar DMs, the account strip |
 | `size-icon-control` | Icon buttons, header actions, composer tools |
+| `size-icon-send` | The send glyph in the send button |
 | `size-emoji-reaction` | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | Avatar in the message column |
@@ -625,7 +629,7 @@ Every token that changes (each part's §6 gives both values):
 | `space-avatar-gap` | Avatar to text |
 | `space-day` | Above and below a day divider |
 | `space-composer-edge` | Composer from the pane's sides and bottom |
-| `space-composer-field` | Composer field padding, vertical × horizontal |
+| `space-composer-field` | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | Between the typing dots |
 | `space-button-x` | Button side padding |
 
@@ -937,6 +941,7 @@ GPUI draws an SVG as an alpha mask, rasterised once per path and size at twice i
 | `size-icon-sm` | 14 | Inline with `small` text: reply quote, sent check, toned text |
 | `size-icon-md` | 16 | Rows, menus, buttons with a label, inputs |
 | `size-icon-control` | **D** | Icon buttons, header actions, composer tools |
+| `size-icon-send` | **D** | The send glyph in the send button |
 | `size-icon-lg` | 20 | Rail tiles, file tiles, toolbar emphasis |
 | `size-icon-xl` | 24 | A spinner on its own |
 | `size-icon-empty` | 32 | Empty and error states |
@@ -1468,9 +1473,9 @@ Elevation: primary, secondary and danger rest at `shadow-button`; soft and ghost
 | Tooltip | Always: the button's name and its shortcut (9.9) |
 
 - **Toggle on** (the open pane's button, pinned, saved): fill `bg-selected`, icon `accent-text`, in the fill weight where §8.1 allows (`pin` and `bookmark`, the active set).
-- **Send** is the one filled icon button: a primary button (fill `accent-solid`, icon `text-on-accent`, `shadow-button`), at `size-control-sm`, `radius-send` (square, or round where the part's `radius-send` is `radius-full`), `send` at `size-icon-control`.
+- **Send** is the one filled icon button: a primary button (fill `accent-solid`, icon `text-on-accent`, `shadow-button`), at `size-send`, `radius-send` (square, or round where the part's `radius-send` is `radius-full`), `send` at `size-icon-send`.
 
-Elevation: none (send: `shadow-button`). Density: the box and `size-icon-control` are **D**. Motion: rows 39–41; §8.6 `send`, `bell`, `copy`, `pin` and `bookmark`. Icons: per use.
+Elevation: none (send: `shadow-button`). Density: the box, `size-icon-control`, `size-send` and `size-icon-send` are **D**. Motion: rows 39–41; §8.6 `send`, `bell`, `copy`, `pin` and `bookmark`. Icons: per use.
 
 #### Link
 
@@ -1628,18 +1633,18 @@ Hover: edge `border-strong`. Elevation: none. Density: the heights are **D**. Mo
 
 | Part | Tokens |
 |---|---|
-| Frame | `bg-raised`, `border-control` at `line-control`, `radius-composer`, `shadow-2`. `space-composer-edge` from the pane's sides and bottom. Grows with its text to 40 % of the pane (30 % in short windows, §5.1), then scrolls inside |
+| Frame | `bg-raised`, `border-control` at `line-control`, `radius-composer`, `shadow-composer`. `space-composer-edge` from the pane's sides and bottom. Grows with its text to 40 % of the pane (30 % in short windows, §5.1), then scrolls inside |
 | Context bar (reply and edit modes) | At the frame's top: `reply` or `pencil` at `size-icon-sm` in `text-muted`; "Replying to **Aiko Tanaka**" or "Editing message" in `small`, `text-secondary` (the name `text-primary`); an `x` icon button (`size-tool`) at the end. Padding `space-1-5` × `space-3`; a `line-divider` rule in `border-subtle` under it |
 | Attachment tray | Upload tiles (below) in a wrapping row, `space-2` apart, padding `space-2` × `space-3`, between the context bar and the field |
-| Field | The rich editor (below). Padding `space-composer-field`. Text `body` in both densities (only message text in the list changes size, §6). Placeholder "Message #design" in `text-muted` |
+| Field | The rich editor (below). Padding `space-composer-field`: more above than below, so the text sits close to its tool row, as every D0 page draws it. Text `body` in both densities (only message text in the list changes size, §6). Placeholder "Message #design" in `text-muted` |
 | Tool row | Padding `space-1` above, `space-1-5` at the sides and below. Icon buttons at `size-control-sm`, `space-0-5` apart: `plus`; a `line-divider` divider in `border-subtle` `size-icon-md` tall with `space-1` either side; `at`, `smile`, `paperclip`. Then status text, then send at the end |
 | Status text | `caption`, `text-muted`, with an icon at `size-icon-sm`. **Slow mode:** `hourglass` and the countdown ("12 s", tabular). **Offline:** `cloud-off` and "Will send when you're back online" |
 | Send | The send icon button (9.1). Disabled while the field is empty or slow mode counts down. In edit mode it becomes a Small primary button "Save" with `check`; Esc cancels |
 
-- **Focus:** `ring-focus` and the edge turns `focus-ring`; the shadow stays `shadow-2` (no glow in any identity).
+- **Focus:** `ring-focus` and the edge turns `focus-ring`; the shadow stays `shadow-composer` (no glow in any identity).
 - **Read-only** (you may read the channel but not post): the frame is replaced by a strip with the same edge distances and radius: `bg-sunken`, `border-subtle` at `line-edge`, no shadow, `eye` at `size-icon-md` and "You can read #deploys but not post." in `small`, `text-muted`. It is text, not a Tab stop.
 
-Elevation: level 2. Density: `space-composer-edge`, `space-composer-field`, `size-control-sm` and `size-icon-control` are **D**. Motion: row 24 (the draft clears at once); §8.6 `send`; rows 25–29 belong to the new message. Icons: `plus`, `at`, `smile`, `paperclip`, `send`, `reply`, `pencil`, `x`, `hourglass`, `cloud-off`, `check`, `eye`.
+Elevation: level 2 (`shadow-composer`). Density: `space-composer-edge`, `space-composer-field`, `size-control-sm`, `size-icon-control`, `size-send` and `size-icon-send` are **D**. Motion: row 24 (the draft clears at once); §8.6 `send`; rows 25–29 belong to the new message. Icons: `plus`, `at`, `smile`, `paperclip`, `send`, `reply`, `pencil`, `x`, `hourglass`, `cloud-off`, `check`, `eye`.
 
 #### Upload tile (in the composer)
 

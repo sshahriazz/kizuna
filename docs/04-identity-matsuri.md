@@ -53,7 +53,8 @@ The page is the spec (owner, 2026-12-09). Where it and docs/04 differed, the par
 | Rail tile monograms in the title face | Tiles took the avatar initials' face | Bricolage Grotesque 800, as on the page (a part names its tile monogram's face and weight, docs/04 §3.2, 2026-12-09) |
 | Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles were round, with no outline | `corner-avatar` 0.35, `corner-tile` 0.33 and `line-avatar` 2 (§4; the extension P2) |
 | The selected nav row has an inset 2-px `accent-border` ring | No line token drew it | `line-row-ring` 2, as on the page (the extension `line-row-ring`, 2026-12-09, docs/04 §4: Washi and Sumi set it to 0, none) |
-| A round 36-px send button with its own 2-px shadow | Send is a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.3) | As the shared rule; a wish |
+| A round 36-px send button with a 17-px glyph and a hard shadow | Send was a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.1) | As on the page: `size-send` 36 and `radius-send` round (§4, §6), with the chat's 3-px `shadow-button` (the 2-px shadow was the motion demo's 24-px miniature of it); the glyph is 18 (`size-icon-send`), because GPUI places an icon on whole device pixels and an odd glyph in an even button sits half a pixel off centre at 1× |
+| The composer field padded 11 above, 14 at the sides and 4 below | The field was 12 × 14, even above and below | As on the page: `space-composer-field` 11 × 14 × 4 (§6), as every D0 page draws it (docs/04 §9.3) |
 | Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | `shadow-sticker`, one 2-px zero-blur layer, on reaction chips and rail tiles (§5; the extension P3), so a tile's ledge is 2 px where the page drew 3; filter chips stay flat |
 | Headings tracked tighter (−4 %, −2.5 %), category and day labels and avatar initials looser (+2 %), tile monograms +1 % | GPUI draws tracking 0 (docs/04 §3.2) | Wishes (§3) |
 | Card, file, reaction and message outlines in `border-strong`; dividers 1 px in `border-subtle` | Raised edges and dividers were both `border-subtle` | `border-edge` is `border-strong` (2.4:1 on `bg-raised` in light, as on the page); dividers stay `border-subtle` (§2; the extension P4) |
@@ -61,7 +62,6 @@ The page is the spec (owner, 2026-12-09). Where it and docs/04 differed, the par
 **Wishes** (each needs the owner's approval to become a shared rule, docs/04 §0):
 
 - Tracking: `display` −4 % and `title` −2.5 % (in the ramp, §3); category and day labels and avatar initials +2 %; rail tile monograms +1 %. A tightened cut of Bricolage is the only way while GPUI has no letter spacing.
-- A round 36-px send button with a 2-px sticker shadow.
 
 **Declined by the owner on 2026-12-09:** the delight beyond the reaction that the page showed: the toast and the unread pill springing up with one overshoot, the send plane flying off and a new one springing in, the bell growing while it swings, the add-reaction smile's wiggle, the reaction emoji springing past 125 % (a bouncier lift), and the typing dots hopping in a wave in three person colours. Matsuri moves as the shared catalogue says (§7).
 
@@ -405,12 +405,13 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 | `shadow-2` | (0, 4) · 0 · 0 · 26 % | (0, 4) · 0 · 0 · 100 % |
 | `shadow-3` | (0, 14) · 11 · −10 · 24 % + (0, 5) · 0 · 0 · 26 % | (0, 14) · 11 · −10 · 100 % + (0, 5) · 0 · 0 · 100 % |
 | `shadow-4` | (0, 18) · 12 · −10 · 24 % + (0, 6) · 0 · 0 · 26 % | (0, 18) · 12 · −10 · 100 % + (0, 6) · 0 · 0 · 100 % |
+| `shadow-composer` | (0, 4) · 0 · 0 · 26 % | (0, 4) · 0 · 0 · 100 % |
 | `shadow-button` | (0, 3) · 0 · 0 · 26 % | (0, 3) · 0 · 0 · 100 % |
 | `shadow-pressed` | none | none |
 | `shadow-sticker` | (0, 2) · 0 · 0 · 26 % | (0, 2) · 0 · 0 · 100 % |
 | high-contrast outline | from level 3 | (0, 0) · 0 · 2, `border-strong` |
 
-- **From the page.** The hard layer is the page's shadow colour at 2.2 times its alpha: 26 % of a deep plum in light, and in dark 2.2 × 55 %, which clamps to 100 % black. Cards are 3 px (level 1), the composer 4 (level 2), menus and toasts 5 plus the soft layer (level 3); the page had no modal level, so dialogs (level 4) take 6 plus a deeper soft layer. The soft layer is the page's 22-px CSS blur, which is sigma 11 in GPUI; its −10 spread keeps it under the surface, and in GPUI a drop shadow's spread keeps the element's own corner radii.
+- **From the page.** The hard layer is the page's shadow colour at 2.2 times its alpha: 26 % of a deep plum in light, and in dark 2.2 × 55 %, which clamps to 100 % black. Cards are 3 px (level 1), the composer 4 (level 2, `shadow-composer` the same as `shadow-2`), menus and toasts 5 plus the soft layer (level 3); the page had no modal level, so dialogs (level 4) take 6 plus a deeper soft layer. The soft layer is the page's 22-px CSS blur, which is sigma 11 in GPUI; its −10 spread keeps it under the surface, and in GPUI a drop shadow's spread keeps the element's own corner radii.
 - **Cheap and crisp.** A zero-blur layer takes GPUI's exact crisp path in every shader (Metal, wgpu): one quad, no blur pass. Keep sticker elements on whole pixels so the ledge stays sharp. A drop shadow is not cut out under a see-through element, so every surface that casts one is opaque.
 - **`shadow-pressed` is empty**, not the page's `0 0 0`: a zero-offset layer can still leave a hairline of one device pixel where GPUI covers the bounds.
 - **High contrast** has no drop shadows (docs/04 §4.1): levels 1 and 2 turn their edge `border-strong`, levels 3 and 4 add a 2-px outline in the same colour.
@@ -426,6 +427,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `size-control` | 40 | 32 | Buttons, inputs, selects, segmented controls, field triggers |
 | `size-control-sm` | 32 | 28 | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
 | `size-icon-button` | 36 | 28 | Icon buttons in headers and toolbars |
+| `size-send` | 36 | 28 | The composer's send button |
 | `size-row-nav` | 34 | 30 | Sidebar and side-navigation rows |
 | `size-row-menu` | 34 | 28 | Menu, list-box and mention-picker rows |
 | `size-row-line` | 44 | 36 | One-line list rows with an avatar (members, people, search results) |
@@ -435,6 +437,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `size-typing-dot` | 6 | 6 | A typing dot |
 | `size-presence-row` | 12 | 10 | Presence badge on size-avatar-row avatars: sidebar DMs, the account strip |
 | `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
+| `size-icon-send` | 18 | 16 | The send glyph in the send button |
 | `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 38 | 32 | Avatar in the message column |
@@ -456,7 +459,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `space-avatar-gap` | 14 | 10 | Avatar to text |
 | `space-day` | 14 | 10 | Above and below a day divider |
 | `space-composer-edge` | 14 | 10 | Composer from the pane's sides and bottom |
-| `space-composer-field` | 12 × 14 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-composer-field` | 11 × 14 × 4 | 9 × 12 × 2 | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | 4 | 4 | Between the typing dots |
 | `space-button-x` | 16 | 12 | Button side padding |
 
@@ -551,6 +554,7 @@ Matsuri draws Phosphor's **duotone** weight (owner, 2026-12-09, after seeing [th
 | `size-icon-sm` | 14 | 0.88 |
 | `size-icon-md` | 16 | 1.00 |
 | `size-icon-control` | 18 / 16 | 1.13 / 1.00 |
+| `size-icon-send` | 18 / 16 | 1.13 / 1.00 |
 | `size-icon-lg` | 20 | 1.25 |
 | `size-icon-xl` | 24 | 1.50 |
 | `size-icon-empty` | 32 | 2.00 |

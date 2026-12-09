@@ -64,6 +64,7 @@ DENSITY = {
     "size-control": (40, 32),
     "size-control-sm": (32, 28),
     "size-icon-button": (36, 28),
+    "size-send": (36, 28),  # the page's round 36-px send; compact as size-control-sm
     "size-row-nav": (34, 30),
     "size-row-menu": (34, 28),
     "size-row-line": (44, 36),
@@ -71,6 +72,7 @@ DENSITY = {
     "size-reaction": (30, 24),
     "size-check": (20, 18),
     "size-icon-control": (18, 16),
+    "size-icon-send": (18, 16),  # the page's 17 on whole pixels (centred in an even box)
     "size-emoji-reaction": (16, 14),
     "size-emoji-jumbo": (48, 40),
     "size-avatar-message": (38, 32),
@@ -94,7 +96,7 @@ DENSITY = {
     "space-avatar-gap": (14, 10),
     "space-day": (14, 10),
     "space-composer-edge": (14, 10),
-    "space-composer-field": ({"y": 12, "x": 14}, {"y": 8, "x": 12}),
+    "space-composer-field": ({"top": 11, "x": 14, "bottom": 4}, {"top": 9, "x": 12, "bottom": 2}),
     "space-button-x": (16, 12),
     "space-typing-dot": (4, 4),
 }

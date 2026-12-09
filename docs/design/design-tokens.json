@@ -863,7 +863,7 @@
     {
      "name": "space-composer-field",
      "value": null,
-     "usage": "Composer field padding, vertical × horizontal",
+     "usage": "Composer field padding: top × sides × bottom",
      "density": true
     },
     {
@@ -899,6 +899,12 @@
      "name": "size-icon-button",
      "value": null,
      "usage": "Icon buttons in headers and toolbars",
+     "density": true
+    },
+    {
+     "name": "size-send",
+     "value": null,
+     "usage": "The composer's send button",
      "density": true
     },
     {
@@ -1022,6 +1028,12 @@
      "name": "size-icon-control",
      "value": null,
      "usage": "Icon buttons, header actions, composer tools",
+     "density": true
+    },
+    {
+     "name": "size-icon-send",
+     "value": null,
+     "usage": "The send glyph in the send button",
      "density": true
     },
     {
@@ -1646,6 +1658,7 @@
     "size-control",
     "size-control-sm",
     "size-icon-button",
+    "size-send",
     "size-row-nav",
     "size-row-menu",
     "size-row-line",
@@ -1655,6 +1668,7 @@
     "size-typing-dot",
     "size-presence-row",
     "size-icon-control",
+    "size-icon-send",
     "size-emoji-reaction",
     "size-emoji-jumbo",
     "size-avatar-message",
@@ -1791,6 +1805,10 @@
     {
      "name": "shadow-4",
      "usage": "Level 4, modal: dialogs, sheets, the quick switcher, a dragged item."
+    },
+    {
+     "name": "shadow-composer",
+     "usage": "The composer, at rest and while focused: level 2 in the identity's own drawing (the same layers as shadow-2 where it has none of its own)."
     },
     {
      "name": "shadow-button",
@@ -3527,6 +3545,7 @@
    "size-control",
    "size-control-sm",
    "size-icon-button",
+   "size-send",
    "size-row-nav",
    "size-row-menu",
    "size-row-line",
@@ -3536,6 +3555,7 @@
    "size-typing-dot",
    "size-presence-row",
    "size-icon-control",
+   "size-icon-send",
    "size-emoji-reaction",
    "size-emoji-jumbo",
    "size-avatar-message",
@@ -3567,6 +3587,7 @@
    "shadow-2",
    "shadow-3",
    "shadow-4",
+   "shadow-composer",
    "shadow-button",
    "shadow-pressed",
    "shadow-sticker",
@@ -6031,6 +6052,12 @@
       "usage": "Icon buttons in headers and toolbars"
      },
      {
+      "name": "size-send",
+      "comfortable": 36,
+      "compact": 28,
+      "usage": "The composer's send button"
+     },
+     {
       "name": "size-row-nav",
       "comfortable": 34,
       "compact": 30,
@@ -6083,6 +6110,12 @@
       "comfortable": 18,
       "compact": 16,
       "usage": "Icon buttons, header actions, composer tools"
+     },
+     {
+      "name": "size-icon-send",
+      "comfortable": 18,
+      "compact": 16,
+      "usage": "The send glyph in the send button"
      },
      {
       "name": "size-emoji-reaction",
@@ -6213,14 +6246,16 @@
      {
       "name": "space-composer-field",
       "comfortable": {
-       "y": 12,
-       "x": 14
+       "top": 11,
+       "x": 14,
+       "bottom": 4
       },
       "compact": {
-       "y": 8,
-       "x": 12
+       "top": 9,
+       "x": 12,
+       "bottom": 2
       },
-      "usage": "Composer field padding, vertical × horizontal"
+      "usage": "Composer field padding: top × sides × bottom"
      },
      {
       "name": "space-typing-dot",
@@ -6469,6 +6504,39 @@
          "rgba": "#a9a1ae"
         }
        ]
+      }
+     },
+     {
+      "name": "shadow-composer",
+      "layers": {
+       "light": [
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 4,
+         "blur_radius": 0,
+         "spread_radius": 0,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 0.26,
+         "rgba": "#46145a42"
+        }
+       ],
+       "dark": [
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 4,
+         "blur_radius": 0,
+         "spread_radius": 0,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 1.0,
+         "rgba": "#000000"
+        }
+       ],
+       "high-contrast-light": [],
+       "high-contrast-dark": []
       }
      },
      {
@@ -6885,6 +6953,17 @@
      },
      {
       "name": "size-icon-control",
+      "size": {
+       "comfortable": 18,
+       "compact": 16
+      },
+      "line": {
+       "comfortable": 1.125,
+       "compact": 1.0
+      }
+     },
+     {
+      "name": "size-icon-send",
       "size": {
        "comfortable": 18,
        "compact": 16
@@ -9341,6 +9420,12 @@
       "usage": "Icon buttons in headers and toolbars"
      },
      {
+      "name": "size-send",
+      "comfortable": 32,
+      "compact": 26,
+      "usage": "The composer's send button"
+     },
+     {
       "name": "size-row-nav",
       "comfortable": 34,
       "compact": 26,
@@ -9395,6 +9480,12 @@
       "usage": "Icon buttons, header actions, composer tools"
      },
      {
+      "name": "size-icon-send",
+      "comfortable": 18,
+      "compact": 16,
+      "usage": "The send glyph in the send button"
+     },
+     {
       "name": "size-emoji-reaction",
       "comfortable": 16,
       "compact": 14,
@@ -9432,7 +9523,7 @@
      },
      {
       "name": "layout-sidebar",
-      "comfortable": 248,
+      "comfortable": 250,
       "compact": 236,
       "usage": "Sidebar default width; collapsible"
      },
@@ -9468,7 +9559,7 @@
      },
      {
       "name": "space-row-gap",
-      "comfortable": 2,
+      "comfortable": 1,
       "compact": 0,
       "usage": "Between nav rows"
      },
@@ -9523,14 +9614,16 @@
      {
       "name": "space-composer-field",
       "comfortable": {
-       "y": 12,
-       "x": 14
+       "top": 11,
+       "x": 14,
+       "bottom": 4
       },
       "compact": {
-       "y": 8,
-       "x": 12
+       "top": 9,
+       "x": 12,
+       "bottom": 2
       },
-      "usage": "Composer field padding, vertical × horizontal"
+      "usage": "Composer field padding: top × sides × bottom"
      },
      {
       "name": "space-typing-dot",
@@ -9823,6 +9916,61 @@
          "rgba": "#a49d95"
         }
        ]
+      }
+     },
+     {
+      "name": "shadow-composer",
+      "layers": {
+       "light": [
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 8,
+         "blur_radius": 8,
+         "spread_radius": -8,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 0.12,
+         "rgba": "#5c3c181f"
+        },
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 2,
+         "blur_radius": 2,
+         "spread_radius": 0,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 0.06,
+         "rgba": "#5c3c180f"
+        }
+       ],
+       "dark": [
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 8,
+         "blur_radius": 8,
+         "spread_radius": -8,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 0.6,
+         "rgba": "#00000099"
+        },
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 2,
+         "blur_radius": 2,
+         "spread_radius": 0,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 0.3,
+         "rgba": "#0000004c"
+        }
+       ],
+       "high-contrast-light": [],
+       "high-contrast-dark": []
       }
      },
      {
@@ -10215,6 +10363,17 @@
      },
      {
       "name": "size-icon-control",
+      "size": {
+       "comfortable": 18,
+       "compact": 16
+      },
+      "line": {
+       "comfortable": 1.125,
+       "compact": 1.0
+      }
+     },
+     {
+      "name": "size-icon-send",
       "size": {
        "comfortable": 18,
        "compact": 16
@@ -12649,6 +12808,12 @@
       "usage": "Icon buttons in headers and toolbars"
      },
      {
+      "name": "size-send",
+      "comfortable": 32,
+      "compact": 28,
+      "usage": "The composer's send button"
+     },
+     {
       "name": "size-row-nav",
       "comfortable": 30,
       "compact": 26,
@@ -12701,6 +12866,12 @@
       "comfortable": 18,
       "compact": 16,
       "usage": "Icon buttons, header actions, composer tools"
+     },
+     {
+      "name": "size-icon-send",
+      "comfortable": 16,
+      "compact": 14,
+      "usage": "The send glyph in the send button"
      },
      {
       "name": "size-emoji-reaction",
@@ -12831,14 +13002,16 @@
      {
       "name": "space-composer-field",
       "comfortable": {
-       "y": 10,
-       "x": 12
+       "top": 11,
+       "x": 12,
+       "bottom": 4
       },
       "compact": {
-       "y": 8,
-       "x": 12
+       "top": 9,
+       "x": 12,
+       "bottom": 2
       },
-      "usage": "Composer field padding, vertical × horizontal"
+      "usage": "Composer field padding: top × sides × bottom"
      },
      {
       "name": "space-typing-dot",
@@ -12995,6 +13168,15 @@
          "rgba": "#a2a5a7"
         }
        ]
+      }
+     },
+     {
+      "name": "shadow-composer",
+      "layers": {
+       "light": [],
+       "dark": [],
+       "high-contrast-light": [],
+       "high-contrast-dark": []
       }
      },
      {
@@ -13360,6 +13542,17 @@
       "line": {
        "comfortable": 0.84375,
        "compact": 0.75
+      }
+     },
+     {
+      "name": "size-icon-send",
+      "size": {
+       "comfortable": 16,
+       "compact": 14
+      },
+      "line": {
+       "comfortable": 0.75,
+       "compact": 0.65625
       }
      },
      {

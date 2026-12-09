@@ -14,6 +14,7 @@ DROP = {
     "shadow-2": [],
     "shadow-3": [(4, 6, 0, 0.12, 0.72)],
     "shadow-4": [(4, 6, 0, 0.12, 0.72)],
+    "shadow-composer": [],  # no shadow, as on D0
     "shadow-button": [],
     "shadow-pressed": [],
     "shadow-sticker": [],  # flat: reaction chips and rail tiles keep their hairline

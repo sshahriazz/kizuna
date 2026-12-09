@@ -31,6 +31,8 @@ Washi's values came from docs/04 v2.0, which was drawn from this page. On 2026-1
 - **Presence marks** on the 24-px DM avatars are 11 px, the page's (`size-presence-row`; 9 compact, as Sumi's compact, §6).
 - **Section rows** are 22 tall and **the pane header** starts 18 px from its leading edge, as every D0 page draws them (docs/04 §4, §9.4, §9.5).
 - **Corners** are the page's, through the component radii (§4): buttons and the file tile 12, the send button 12, rows 11, menus and popovers 20 (`radius-lg`), the composer 18, and toasts a pill.
+- **The composer** is the page's: its own softer shadow (`shadow-composer`, §5), its field padded 11 above, 14 at the sides and 4 below (`space-composer-field`, §6), and a 32-px send button (`size-send`).
+- **The sidebar** is 250 wide and its nav rows 1 px apart, the page's (`layout-sidebar`, `space-row-gap`, §6).
 
 **Kept, for a hard reason:**
 
@@ -45,6 +47,7 @@ Washi's values came from docs/04 v2.0, which was drawn from this page. On 2026-1
 - **Compact density** is shared (owner): Washi wears Sumi's compact spacing (§6), not the page's compact column.
 - **Title tracking** −1 % is a wish: GPUI has no letter spacing (§3).
 - **Icons** are Phosphor regular, not the page's Tabler (owner, §8); **window corners** are the OS's.
+- **The send glyph** is 18 px (`size-icon-send`), not the page's 17: GPUI places an icon on whole device pixels, so an odd glyph in an even button sits half a pixel off centre at 1×.
 
 ## 2. Colour
 
@@ -395,12 +398,13 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 | `shadow-2` | (0, 10) · 9 · −8 · 14 % + (0, 2) · 2 · 0 · 8 % | (0, 10) · 9 · −8 · 70 % + (0, 2) · 2 · 0 · 40 % |
 | `shadow-3` | (0, 16) · 12 · −10 · 16 % + (0, 4) · 4 · 0 · 6 % | (0, 16) · 12 · −10 · 80 % + (0, 4) · 4 · 0 · 30 % |
 | `shadow-4` | (0, 24) · 12 · −8 · 20 % + (0, 6) · 6 · 0 · 8 % | (0, 24) · 12 · −8 · 85 % + (0, 6) · 6 · 0 · 40 % |
+| `shadow-composer` | (0, 8) · 8 · −8 · 12 % + (0, 2) · 2 · 0 · 6 % | (0, 8) · 8 · −8 · 60 % + (0, 2) · 2 · 0 · 30 % |
 | `shadow-button` | (0, 1) · 1 · 0 · 11 % | (0, 1) · 1 · 0 · 55 % |
 | `shadow-pressed` | none | none |
 | `shadow-sticker` | none | none |
 | high-contrast outline | from level 3 | (0, 0) · 0 · 1, `border-strong` |
 
-The values are Washi's sample page converted: CSS lists the top layer first and its blur is twice the blur radius here (the reference page draws them that way, and `tokens.py --check` compares it).
+The composer has a shadow of its own, the page's `--sh-composer`: softer and closer than level 2's, so the composer rests on the page rather than floating over it. The values are Washi's sample page converted: CSS lists the top layer first and its blur is twice the blur radius here (the reference page draws them that way, and `tokens.py --check` compares it).
 
 **Dark themes keep their depth** through tone first: shadows barely show on dark surfaces, so the level is carried by the lighter surface and the hairline edge; there is no rim light, as on the D0 page. The shadows are black and stronger so they still separate an overlay from the page.
 
@@ -413,6 +417,7 @@ Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Wa
 | `size-control` | 38 | 30 | Buttons, inputs, selects, segmented controls, field triggers |
 | `size-control-sm` | 30 | 26 | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
 | `size-icon-button` | 34 | 28 | Icon buttons in headers and toolbars |
+| `size-send` | 32 | 26 | The composer's send button |
 | `size-row-nav` | 34 | 26 | Sidebar and side-navigation rows |
 | `size-row-menu` | 32 | 26 | Menu, list-box and mention-picker rows |
 | `size-row-line` | 40 | 32 | One-line list rows with an avatar (members, people, search results) |
@@ -422,19 +427,20 @@ Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Wa
 | `size-typing-dot` | 5 | 5 | A typing dot |
 | `size-presence-row` | 11 | 9 | Presence badge on size-avatar-row avatars: sidebar DMs, the account strip |
 | `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
+| `size-icon-send` | 18 | 16 | The send glyph in the send button |
 | `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 38 | 28 | Avatar in the message column |
 | `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
 | `size-rail-tile` | 44 | 34 | Workspace tiles on the rail |
 | `layout-rail` | 72 | 56 | Workspace rail |
-| `layout-sidebar` | 248 | 236 | Sidebar default width; collapsible |
+| `layout-sidebar` | 250 | 236 | Sidebar default width; collapsible |
 | `layout-header` | 58 | 44 | Pane header height (also the sidebar head) |
 | `space-rail-gap` | 10 | 6 | Between workspace tiles on the rail |
 | `space-sidebar-inset` | 10 | 6 | Sidebar rows inset from the sidebar's edges |
 | `space-row-x` | 10 | 8 | Padding in nav and menu rows |
 | `space-row-icon` | 10 | 8 | Icon to label in rows |
-| `space-row-gap` | 2 | 0 | Between nav rows |
+| `space-row-gap` | 1 | 0 | Between nav rows |
 | `space-section` | 16 | 12 | Above a sidebar section heading |
 | `space-message-plate` | 8 | 4 | Message plate from the pane edge |
 | `space-message-x` | 14 | 12 | Padding inside the message plate |
@@ -443,7 +449,7 @@ Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Wa
 | `space-avatar-gap` | 14 | 10 | Avatar to text |
 | `space-day` | 14 | 10 | Above and below a day divider |
 | `space-composer-edge` | 16 | 12 | Composer from the pane's sides and bottom |
-| `space-composer-field` | 12 × 14 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-composer-field` | 11 × 14 × 4 | 9 × 12 × 2 | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | 3 | 3 | Between the typing dots |
 | `space-button-x` | 16 | 12 | Button side padding |
 
@@ -533,6 +539,7 @@ Washi draws Phosphor's **regular** weight (owner, 2026-12-09, after seeing [the 
 | `size-icon-sm` | 14 | 0.88 |
 | `size-icon-md` | 16 | 1.00 |
 | `size-icon-control` | 18 / 16 | 1.13 / 1.00 |
+| `size-icon-send` | 18 / 16 | 1.13 / 1.00 |
 | `size-icon-lg` | 20 | 1.25 |
 | `size-icon-xl` | 24 | 1.50 |
 | `size-icon-empty` | 32 | 2.00 |

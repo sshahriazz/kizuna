@@ -14,6 +14,7 @@ DROP = {
     "shadow-2": [(4, 0, 0, 0.26, 1.0)],
     "shadow-3": [(14, 11, -10, 0.24, 1.0), (5, 0, 0, 0.26, 1.0)],
     "shadow-4": [(18, 12, -10, 0.24, 1.0), (6, 0, 0, 0.26, 1.0)],
+    "shadow-composer": [(4, 0, 0, 0.26, 1.0)],  # the page's --sh-composer: its level 2
     "shadow-button": [(3, 0, 0, 0.26, 1.0)],
     "shadow-pressed": [],
     "shadow-sticker": [(2, 0, 0, 0.26, 1.0)],

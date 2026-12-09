@@ -23,6 +23,8 @@ USAGE = {
     "shadow-2": "Level 2, lifted: the composer, a hovered card, the pill, the floating message toolbar.",
     "shadow-3": "Level 3, overlay: menus, popovers, tooltips, toasts, panes over the main pane.",
     "shadow-4": "Level 4, modal: dialogs, sheets, the quick switcher, a dragged item.",
+    "shadow-composer": "The composer, at rest and while focused: level 2 in the identity's own drawing "
+                       "(the same layers as shadow-2 where it has none of its own).",
     "shadow-button": "Primary and secondary buttons at rest.",
     "shadow-pressed": "Pressed buttons: the shadow flattens.",
     "shadow-sticker": "Level 0 lift for reaction chips and rail tiles where the identity draws them as stickers: "

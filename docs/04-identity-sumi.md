@@ -30,6 +30,7 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **Typing line.** D0 set it in Plex Sans at 11.5 px, 400, with the names at 600 and 4-px dots 3 apart: `small`'s typing size and weights (§3) and `size-typing-dot` 4, `space-typing-dot` 3 (§6), as on D0 (2026-12-09).
 - **Presence marks** were 9 px on D0's 18-px avatars: `size-presence-row` is 9 compact and 11 comfortable (§6).
 - **Section rows and the pane header.** D0's section rows are 22 tall and its header starts 18 px from its leading edge, as on every D0 page; both are shared now (docs/04 §4, §9.4, §9.5).
+- **Send and the composer field.** D0's send button is 28 px with a 14-px glyph, and its field is padded 9 above, 12 at the sides and 2 below: `size-send` 28 and `size-icon-send` 14 compact, 32 and 16 comfortable (controls 4 larger, glyphs 2, as the rest of comfortable), and `space-composer-field` 9 × 12 × 2 compact, 11 × 12 × 4 comfortable (§6, 2026-12-09).
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so numbers in running text are tabular too. docs/04 §3.3 allows that for a text face with no proportional figures (the promotion S4, approved by the owner on 2026-12-09).
 - **Workspace name.** D0 set it at 14 px, a size under the channel title's 15; it is `title` at its workspace size, 14 (docs/04 §3.2, 2026-12-09: every D0 page drew the workspace name smaller than the channel title).
 - **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 allows a family that reserves its name if it ships unmodified (the promotion S5, approved by the owner on 2026-12-09).
@@ -44,7 +45,7 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **Message spacing.** D0's 3-px and 5-px message padding are off the 4-px grid; `space-message-y` is 2 and 4, and `space-message-group` 8 and 12, so the gap between people is D0's 12 and 20 px (§6).
 - **Default density.** D0 was compact by default; the app's default is Comfortable in every identity (docs/04 §0, §1.4). Compact is D0's own spacing (§6).
 - **Code blocks.** D0 edged a code block's left side with a 2-px `border-strong` line; the shared block (docs/04 §9.6) has a hairline all round, so the edge is a wish.
-- **Composer and hovered cards.** No shadow, as on D0 (levels 1 and 2 are flat, §5). The "N new messages" pill loses D0's 1-px shadow and keeps its hairline.
+- **Composer and hovered cards.** No shadow, as on D0 (levels 1 and 2 are flat and `shadow-composer` is empty, §5). The "N new messages" pill loses D0's 1-px shadow and keeps its hairline.
 - **New messages.** D0 showed a new message in the same frame; docs/04 §7.1 fades it in, here over `duration-medium` (80 ms, §7).
 - **Pane contents.** D0 showed a pane's contents together with its panel; docs/04 §7.2 fades them in after the shared `delay-content` (60 ms).
 - **Toast and pill offsets.** D0 raised the toast and dropped the pill 4 px; docs/04 §7.2.4 moves them 12 px and 8 px, at Sumi's 80 ms.
@@ -411,6 +412,7 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 | `shadow-2` | none | none |
 | `shadow-3` | (0, 4) · 6 · 0 · 12 % | (0, 4) · 6 · 0 · 72 % |
 | `shadow-4` | (0, 4) · 6 · 0 · 12 % | (0, 4) · 6 · 0 · 72 % |
+| `shadow-composer` | none | none |
 | `shadow-button` | none | none |
 | `shadow-pressed` | none | none |
 | `shadow-sticker` | none | none |
@@ -427,6 +429,7 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `size-control` | 34 | 30 | Buttons, inputs, selects, segmented controls, field triggers |
 | `size-control-sm` | 30 | 26 | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
 | `size-icon-button` | 32 | 28 | Icon buttons in headers and toolbars |
+| `size-send` | 32 | 28 | The composer's send button |
 | `size-row-nav` | 30 | 26 | Sidebar and side-navigation rows |
 | `size-row-menu` | 30 | 26 | Menu, list-box and mention-picker rows |
 | `size-row-line` | 36 | 32 | One-line list rows with an avatar (members, people, search results) |
@@ -436,6 +439,7 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `size-typing-dot` | 4 | 4 | A typing dot |
 | `size-presence-row` | 11 | 9 | Presence badge on size-avatar-row avatars: sidebar DMs, the account strip |
 | `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
+| `size-icon-send` | 16 | 14 | The send glyph in the send button |
 | `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | 40 | 32 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 32 | 28 | Avatar in the message column |
@@ -457,7 +461,7 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `space-avatar-gap` | 12 | 10 | Avatar to text |
 | `space-day` | 12 | 10 | Above and below a day divider |
 | `space-composer-edge` | 16 | 12 | Composer from the pane's sides and bottom |
-| `space-composer-field` | 10 × 12 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-composer-field` | 11 × 12 × 4 | 9 × 12 × 2 | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | 3 | 3 | Between the typing dots |
 | `space-button-x` | 12 | 10 | Button side padding |
 
@@ -546,6 +550,7 @@ Sumi draws Phosphor's **light** weight (owner, 2026-12-09, after seeing [the ico
 | `size-icon-sm` | 14 | 0.66 |
 | `size-icon-md` | 16 | 0.75 |
 | `size-icon-control` | 18 / 16 | 0.84 / 0.75 |
+| `size-icon-send` | 16 / 14 | 0.75 / 0.66 |
 | `size-icon-lg` | 20 | 0.94 |
 | `size-icon-xl` | 24 | 1.13 |
 | `size-icon-empty` | 32 | 1.50 |
