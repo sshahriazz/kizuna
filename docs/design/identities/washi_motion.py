@@ -41,8 +41,8 @@ BURST = {"dots": 8, "radius_px": [15, 35], "scale": [0.5, 1.15], "alpha": [1, 0]
 ICON_MOTION = {
     "icon-nudge": (4, "px"),
     "icon-dip": (2, "px"),
-    "icon-swing": (14, "deg"),
-    "duration-swing": (600, "ms"),
+    "icon-swing": (17, "deg"),
+    "duration-swing": (700, "ms"),
     "icon-grow-from": (0.6, "scale"),
     "icon-press-from": (0.8, "scale"),
     "icon-press-turn": (-15, "deg"),

@@ -3204,13 +3204,13 @@
      "name": "rim-light",
      "value": {
       "light": "#ffffff00",
-      "dark": "#ffffff0f",
+      "dark": "#ffffff00",
       "high-contrast-light": "#ffffff00",
       "high-contrast-dark": "#ffffff00"
      },
      "oklch": {
       "light": "#ffffff00",
-      "dark": "#ffffff0f",
+      "dark": "#ffffff00",
       "high-contrast-light": "#ffffff00",
       "high-contrast-dark": "#ffffff00"
      }
@@ -3564,13 +3564,13 @@
      "name": "mention-bg",
      "value": {
       "light": "#eaf9f8",
-      "dark": "#002322",
+      "dark": "#011b1a",
       "high-contrast-light": "#eaf9f8",
       "high-contrast-dark": "#02201f"
      },
      "oklch": {
       "light": "oklch(0.972 0.016 192)",
-      "dark": "oklch(0.232 0.040 192)",
+      "dark": "oklch(0.200 0.033 192)",
       "high-contrast-light": "oklch(0.972 0.016 192)",
       "high-contrast-dark": "oklch(0.220 0.035 192)"
      }
@@ -3579,13 +3579,13 @@
      "name": "mention-pill-bg",
      "value": {
       "light": "#cff0ee",
-      "dark": "#003432",
+      "dark": "#002b2a",
       "high-contrast-light": "#cff0ee",
       "high-contrast-dark": "#004140"
      },
      "oklch": {
       "light": "oklch(0.930 0.034 192)",
-      "dark": "oklch(0.292 0.050 192)",
+      "dark": "oklch(0.262 0.045 192)",
       "high-contrast-light": "oklch(0.930 0.034 192)",
       "high-contrast-dark": "oklch(0.340 0.058 192)"
      }

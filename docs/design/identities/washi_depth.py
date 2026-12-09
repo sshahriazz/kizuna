@@ -3,7 +3,7 @@
 DROP: per shadow token, its drop layers in paint order (bottom first: the soft key shadow,
 then the tight contact shadow): (y, blur, spread, light opacity, dark opacity). x is always
 0 (one light, straight above); blur is GPUI's sigma. RIM: the inset top line on raised
-surfaces. HC_OUTLINE: the high-contrast outline. The focus ring comes from the line
+surfaces (none, as on the D0 page). HC_OUTLINE: the high-contrast outline. The focus ring comes from the line
 widths (line-focus over line-halo). Moved unchanged from depth.py v2.0 (D4), layers reversed
 into paint order.
 """
@@ -18,5 +18,5 @@ DROP = {
     "shadow-pressed": [],
     "shadow-sticker": [],
 }
-RIM = {"from_level": 2, "themes": ["dark"], "offset_y": 1, "blur": 0, "spread": 0, "color": "rim-light"}
+RIM = {}  # none: the D0 page drew no rim (2026-12-09)
 HC_OUTLINE = {"from_level": 3, "spread": 1, "color": "border-strong"}

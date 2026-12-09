@@ -2,7 +2,7 @@
 
 > **Washi** (和紙, hand-made paper): warm, unhurried, kind, crafted; a well-kept notebook you share with the people you work and play with. **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72).
 > **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Washi's values and its own wishes. Generator inputs: `docs/design/identities/washi.py` and `washi_*.py`. D0 page: [`docs/design/identity/washi.html`](design/identity/washi.html), the page the owner chose from (Q1, 2026-12-08).
-> **Status:** filled (D11). Moved unchanged from docs/04 v2.0 (D1–D8, D10): every number is the same, checked by `tokens.py --check`. The icon weight (§8), Phosphor regular, was approved by the owner on 2026-12-09.
+> **Status:** filled (D11), moved from docs/04 v2.0 (D1–D8, D10) and checked against its D0 page again on 2026-12-09 (§1); every number is checked by `tokens.py --check`. The icon weight (§8), Phosphor regular, was approved by the owner on 2026-12-09.
 
 ## 1. Personality and principles
 
@@ -13,6 +13,34 @@ Washi is sheets of warm paper laid on each other, written on in ink, with one ca
 - **Room to breathe.** Comfortable spacing is generous between people (§6).
 - **Soft, settling motion.** Things ease in and settle, like paper landing on a desk (§7). The one burst of delight, a new reaction, was borrowed from Matsuri.
 - **Voice.** Washi's voice is a friend who is good at this: warm, calm and plain (docs/04 §12 gives the shared rules).
+
+### From the D0 page to the shared rules
+
+Washi's values came from docs/04 v2.0, which was drawn from this page. On 2026-12-09 the part was checked against the page again (the page is the spec, owner); where they differed with no hard reason, the part now follows the page. Each item has its own line.
+
+**Now as on the page** (2026-12-09):
+
+- **Timestamps and file details** are `caption` at 400, as the channel draws them; the ramp's 600 stays for counts, category labels and the day divider through the shared variants (§3). Matsuri's page had the same split, settled by the owner in the channel's favour.
+- **The workspace name** is 19 px, through `title`'s workspace size (§3), not the channel title's 20.
+- **Icon buttons** rest in `text-secondary`, and **a continuation** has no space above it, so a run reads as one block (docs/04 §8.3, §9.6: every D0 page draws both).
+- **No rim light** in dark: the page drew none (§5).
+- **The dark mention row and pill** are `accent.2` and `accent.4`, the page's; they pass every check.
+- **The bell** swings from 17° over 700 ms: the page's 700 ms, with its first swing at about 14° as drawn; the later swings follow the shared decay (docs/04 §8.6), a little smaller than the page's −10°, 6°, −3°.
+- **Reaction emoji** sit in a 16-px box (14 compact), the page's.
+
+**Kept, for a hard reason:**
+
+- **People hues.** 200 sat 8° from the accent and the shared rules keep every person 50° from yours, so a person's colour never reads as you (§2, People).
+- **High-contrast `accent-border`.** The page's (1.7:1 on white) is under the 4.5:1 its own page promises for borders; the part's is 5.8:1 and 7.3:1.
+- **State layers** are translucent ink, not the page's opaque steps, so one hover works over every surface (cards, menus, tinted messages) and is checked on each; light hover lands a shade paler than the page's.
+- **Dark `text-muted`** is L 0.74, not the page's 0.71, which fails 4.5:1 on pressed rows (4.2:1).
+- **Light `bg-sunken`** is a hair below the sidebar, which the page made equal: the shared rules need six distinct surfaces; the difference is invisible.
+- **High contrast has no soft shadows**, only edges and an outline (docs/04 §4.1).
+- **Hover, press and switches are instant** (owner): the page's 120-ms hover, 70-ms press, 80-ms draft clear and the add-reaction face's hover lift are gone.
+- **The reaction burst**, which the page didn't draw, is shared (owner).
+- **Compact density** is shared (owner): Washi wears Sumi's compact spacing (§6), not the page's compact column.
+- **Title tracking** −1 % is a wish: GPUI has no letter spacing (§3).
+- **Icons** are Phosphor regular, not the page's Tabler (owner, §8); **window corners** are the OS's.
 
 ## 2. Colour
 
@@ -75,7 +103,7 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `bg-raised` | `#fffdfa` | `#211d18` | `#ffffff` | `#14110e` |
 | `bg-overlay` | `#fffffe` | `#28241e` | `#ffffff` | `#181512` |
 | `scrim` | `#1c150c66` | `#00000099` | `#1c150c99` | `#000000cc` |
-| `rim-light` | `#ffffff00` | `#ffffff0f` | `#ffffff00` | `#ffffff00` |
+| `rim-light` | `#ffffff00` | `#ffffff00` | `#ffffff00` | `#ffffff00` |
 | `shadow-ink` | `#5c3c18` | `#000000` | `#5c3c18` | `#000000` |
 | `bg-hover` | `#372b1d0e` | `#f9f4ee0f` | `#372b1d1a` | `#f9f4ee1f` |
 | `bg-control` | `#372b1d13` | `#f9f4ee14` | `#372b1d12` | `#f9f4ee1a` |
@@ -99,8 +127,8 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `accent-text` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` |
 | `text-on-accent` | `#ffffff` | `#12100e` | `#ffffff` | `#000000` |
 | `focus-ring` | `#007c79` | `#48c7c3` | `#005351` | `#81ede8` |
-| `mention-bg` | `#eaf9f8` | `#002322` | `#eaf9f8` | `#02201f` |
-| `mention-pill-bg` | `#cff0ee` | `#003432` | `#cff0ee` | `#004140` |
+| `mention-bg` | `#eaf9f8` | `#011b1a` | `#eaf9f8` | `#02201f` |
+| `mention-pill-bg` | `#cff0ee` | `#002b2a` | `#cff0ee` | `#004140` |
 | `mention-pill-text` | `#003634` | `#d1f8f5` | `#002b2a` | `#ffffff` |
 | `unread-dot` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` |
 | `badge-bg` | `#007c79` | `#48c7c3` | `#005351` | `#7be6e2` |
@@ -158,10 +186,10 @@ Which of Washi's tokens sit on which step (docs/04 §2.1 gives each step's role)
 | Step | Typical tokens |
 |---|---|
 | 1 | `bg-app` (light), `bg-sidebar` (dark) |
-| 2 | `bg-sidebar` and `mention-bg` (light), `bg-app` (dark) |
+| 2 | `bg-sidebar` (light), `bg-app` (dark), `mention-bg` |
 | 3 | `bg-rail` (light), `bg-raised` (dark), `accent-subtle`, status `-bg` |
-| 4 | `bg-selected`, `bg-overlay` (dark), `mention-pill-bg` (light) |
-| 5 | `mention-pill-bg` (dark) |
+| 4 | `bg-selected`, `bg-overlay` (dark), `mention-pill-bg` |
+| 5 | none (the page's pressed fill, now a state layer) |
 | 6 | `border-subtle` |
 | 7 | `border-strong`, `accent-border`, `accent-edge`, status `-border` |
 | 8 | `text-disabled` |
@@ -348,18 +376,17 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 |---|---|---|
 | `shadow-0` | none | none |
 | `shadow-1` | (0, 6) · 7 · −6 · 11 % + (0, 1) · 1 · 0 · 9 % | (0, 6) · 7 · −6 · 55 % + (0, 1) · 1 · 0 · 45 % |
-| `shadow-2` | (0, 10) · 9 · −8 · 14 % + (0, 2) · 2 · 0 · 8 % | (0, 10) · 9 · −8 · 70 % + (0, 2) · 2 · 0 · 40 % + rim |
-| `shadow-3` | (0, 16) · 12 · −10 · 16 % + (0, 4) · 4 · 0 · 6 % | (0, 16) · 12 · −10 · 80 % + (0, 4) · 4 · 0 · 30 % + rim |
-| `shadow-4` | (0, 24) · 12 · −8 · 20 % + (0, 6) · 6 · 0 · 8 % | (0, 24) · 12 · −8 · 85 % + (0, 6) · 6 · 0 · 40 % + rim |
+| `shadow-2` | (0, 10) · 9 · −8 · 14 % + (0, 2) · 2 · 0 · 8 % | (0, 10) · 9 · −8 · 70 % + (0, 2) · 2 · 0 · 40 % |
+| `shadow-3` | (0, 16) · 12 · −10 · 16 % + (0, 4) · 4 · 0 · 6 % | (0, 16) · 12 · −10 · 80 % + (0, 4) · 4 · 0 · 30 % |
+| `shadow-4` | (0, 24) · 12 · −8 · 20 % + (0, 6) · 6 · 0 · 8 % | (0, 24) · 12 · −8 · 85 % + (0, 6) · 6 · 0 · 40 % |
 | `shadow-button` | (0, 1) · 1 · 0 · 11 % | (0, 1) · 1 · 0 · 55 % |
 | `shadow-pressed` | none | none |
 | `shadow-sticker` | none | none |
-| rim | from level 2, dark only | (0, 1) · 0 · 0, **inset**, `rim-light` |
 | high-contrast outline | from level 3 | (0, 0) · 0 · 1, `border-strong` |
 
 The values are Washi's sample page converted: CSS lists the top layer first and its blur is twice the blur radius here (the reference page draws them that way, and `tokens.py --check` compares it).
 
-**Dark themes keep their depth** through tone first: shadows barely show on dark surfaces, so the level is carried by the lighter surface, the hairline edge and, from level 2, a faint **rim light** (an inset line along the top edge, the way a lamp catches the edge of a sheet). The shadows are black and stronger so they still separate an overlay from the page.
+**Dark themes keep their depth** through tone first: shadows barely show on dark surfaces, so the level is carried by the lighter surface and the hairline edge; there is no rim light, as on the D0 page. The shadows are black and stronger so they still separate an overlay from the page.
 
 ## 6. Density values
 
@@ -377,7 +404,7 @@ Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Wa
 | `size-reaction` | 28 | 24 | Reaction chips |
 | `size-check` | 18 | 16 | Checkbox box and radio circle |
 | `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
-| `size-emoji-reaction` | 18 | 16 | Emoji in a reaction chip, in a fixed box of this size |
+| `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 38 | 28 | Avatar in the message column |
 | `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
@@ -464,14 +491,14 @@ Washi's motion is soft and settling: things fade and ease into place, then settl
 |---|---|
 | `icon-nudge` | 4 px |
 | `icon-dip` | 2 px |
-| `icon-swing` | 14° |
-| `duration-swing` | 600 ms |
+| `icon-swing` | 17° |
+| `duration-swing` | 700 ms |
 | `icon-grow-from` | 0.6 |
 | `icon-press-from` | 0.8 |
 | `icon-press-turn` | −15° |
 | `icon-sway` | 10° |
 
-At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 8, inbox 13, send 20, bell 36, the burst 23. The bell's peaks are about +11.5°, −7.0°, +3.6°, −1.4°.
+At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 8, inbox 13, send 20, bell 42, the burst 23. The bell's peaks are about +13.9°, −8.5°, +4.4°, −1.7°.
 
 ## 8. Icons
 

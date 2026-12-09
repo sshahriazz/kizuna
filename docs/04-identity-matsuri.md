@@ -36,6 +36,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Pane dividers at 1, day rules and card edges at 2 | `line-edge` was every raised edge and every divider | Dividers and pane edges at 1 (`line-divider`), raised edges and the day rules at 2 (§4; the extension P4) |
 | Message avatars 40 (compact 32) | Avatars come in nine sizes, with presence sized per size (docs/04 §4) | 38 (compact 32), the shared size: a deliberate difference, kept by the owner on 2026-12-09 (§6) |
 | Compact message padding 3 | A 4-px grid | 4 (§6) |
+| Reaction emoji in a 16-px box | `size-emoji-reaction` is the part's | 16 (14 compact), as on the page (2026-12-09; it was 18) |
 | Body 14.5 / 22.5, the day label 12 / 21.6 | Whole-pixel line heights | 14.5 / 22 and 12 / 22 (§3) |
 | Weight 600 asked for in about sixteen places (selected row, counts, buttons) but never loaded, so drawn at 700 | Each part's weights are bundled styles | 700, as the owner saw it (§3) |
 | `caption` set at 800 in the type ramp; timestamps and file details drawn at 400 in the channel, counts at 700, category and day labels at 800 | One weight per role, variants named by docs/04 §3.2 | 400, as the channel draws it (owner, 2026-12-09), with the shared variants `count` 700, `category` 800 and `day-divider` 800 (§3) |
@@ -420,7 +421,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `size-reaction` | 30 | 24 | Reaction chips |
 | `size-check` | 20 | 18 | Checkbox box and radio circle |
 | `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
-| `size-emoji-reaction` | 18 | 16 | Emoji in a reaction chip, in a fixed box of this size |
+| `size-emoji-reaction` | 16 | 14 | Emoji in a reaction chip, in a fixed box of this size |
 | `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 38 | 32 | Avatar in the message column |
 | `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |

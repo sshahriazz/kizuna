@@ -56,7 +56,7 @@ DENSITY = {
     "size-reaction": (28, 24),
     "size-check": (18, 16),
     "size-icon-control": (18, 16),
-    "size-emoji-reaction": (18, 16),
+    "size-emoji-reaction": (16, 14),
     "size-emoji-jumbo": (48, 40),
     "size-avatar-message": (38, 28),
     "size-avatar-row": (24, 20),
