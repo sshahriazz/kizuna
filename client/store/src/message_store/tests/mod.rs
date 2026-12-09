@@ -70,12 +70,12 @@ impl Channel {
             HistoryAnchor::After(seq) => (seq + 1, (seq + limit).min(len)),
             HistoryAnchor::AroundSeq(_) | HistoryAnchor::AroundId(_) => unreachable!(),
         };
-        Reply::History(History {
+        Reply::Messaging(MessagingReply::History(History {
             messages: (lo..=hi).map(|seq| self.message(seq)).collect(),
             more_before: lo > 1,
             more_after: hi < len,
             last_seq: len,
-        })
+        }))
     }
 }
 
@@ -131,11 +131,11 @@ fn opened(c: &Channel) -> (Messages, CommandId) {
 
 /// The reply to a send: message `message`, `seq`.
 fn sent(message: &str, seq: u64) -> Result<Reply, BackendError> {
-    Ok(Reply::MessageSent {
+    Ok(Reply::Messaging(MessagingReply::MessageSent {
         id: id::<ChatMessage>(message),
         seq,
         created_at_ms: 9,
-    })
+    }))
 }
 
 /// Message `name`'s id.

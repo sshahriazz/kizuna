@@ -9,7 +9,9 @@ use super::{
 };
 use crate::backend::{
     ApiError, Backend, BackendError, CategoryId, ChannelId, ChannelKind, Command, CommandId,
-    ErrorCode, Event, Id, Reply, Status, Workspace, WorkspaceChannels, WorkspaceId, WorkspaceKind,
+    ConversationCommand, ConversationReply, DirectoryCommand, DirectoryReply, ErrorCode, Event, Id,
+    MessagingCommand, MessagingReply, Reply, Status, Workspace, WorkspaceChannels, WorkspaceId,
+    WorkspaceKind,
 };
 
 mod channels;
@@ -26,10 +28,10 @@ fn foreign_id<T>(n: u32) -> Id<T> {
 }
 
 fn post(text: &str) -> Command {
-    Command::Post {
+    Command::Messaging(MessagingCommand::Post {
         conversation: "design".into(),
         text: text.into(),
-    }
+    })
 }
 
 fn ms(n: u64) -> Duration {
@@ -52,7 +54,10 @@ fn it_connects_then_answers_after_a_round_trip() {
     assert_eq!(b.next_wake(), Some(at + BASE_RTT));
     assert_eq!(
         b.poll(at + BASE_RTT),
-        [Event::Reply(id, Ok(Reply::Posted { seq: 1001 }))]
+        [Event::Reply(
+            id,
+            Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
+        )]
     );
     assert_eq!(b.next_wake(), None, "nothing pending");
 }
@@ -79,8 +84,14 @@ fn offline_commands_wait_and_go_out_in_order_when_back() {
     assert_eq!(
         b.poll(up + BASE_RTT),
         [
-            Event::Reply(first, Ok(Reply::Posted { seq: 1001 })),
-            Event::Reply(second, Ok(Reply::Posted { seq: 1002 })),
+            Event::Reply(
+                first,
+                Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
+            ),
+            Event::Reply(
+                second,
+                Ok(Reply::Messaging(MessagingReply::Posted { seq: 1002 }))
+            ),
         ]
     );
 }
@@ -147,7 +158,10 @@ fn a_restart_backs_off_then_reconnects_and_resends() {
     );
     assert_eq!(
         b.poll(t + ms(3000) + BASE_RTT),
-        [Event::Reply(id, Ok(Reply::Posted { seq: 1001 }))],
+        [Event::Reply(
+            id,
+            Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
+        )],
         "answered once"
     );
 }
@@ -179,7 +193,10 @@ fn posts_past_the_send_limit_are_refused_with_a_wait() {
     let id = b.send(post("later"), later);
     assert_eq!(
         b.poll(later + BASE_RTT),
-        [Event::Reply(id, Ok(Reply::Posted { seq: 1011 }))]
+        [Event::Reply(
+            id,
+            Ok(Reply::Messaging(MessagingReply::Posted { seq: 1011 }))
+        )]
     );
     // Pings are never limited by posts.
     let ping = b.send(Command::Ping, later);
@@ -242,12 +259,12 @@ fn answered(events: Vec<Event>) -> Vec<Event> {
 }
 
 fn make(b: &mut MockBackend, name: &str, kind: WorkspaceKind) -> Workspace {
-    let Ok(Reply::WorkspaceCreated(w)) = answer(
+    let Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(w))) = answer(
         b,
-        Command::CreateWorkspace {
+        Command::Directory(DirectoryCommand::CreateWorkspace {
             name: name.into(),
             kind,
-        },
+        }),
     ) else {
         panic!("made")
     };
@@ -255,7 +272,10 @@ fn make(b: &mut MockBackend, name: &str, kind: WorkspaceKind) -> Workspace {
 }
 
 fn fetch(b: &mut MockBackend, workspace: WorkspaceId) -> WorkspaceChannels {
-    let Ok(Reply::Channels(list)) = answer(b, Command::FetchChannels { workspace }) else {
+    let Ok(Reply::Conversation(ConversationReply::Channels(list))) = answer(
+        b,
+        Command::Conversation(ConversationCommand::FetchChannels { workspace }),
+    ) else {
         panic!("the channels")
     };
     list
@@ -273,25 +293,25 @@ fn with(
     private: bool,
     topic: &str,
 ) -> Command {
-    Command::CreateChannel {
+    Command::Conversation(ConversationCommand::CreateChannel {
         workspace,
         name: name.into(),
         kind,
         category: None,
         private,
         topic: topic.into(),
-    }
+    })
 }
 
 fn text(workspace: WorkspaceId, name: &str, category: Option<CategoryId>) -> Command {
-    Command::CreateChannel {
+    Command::Conversation(ConversationCommand::CreateChannel {
         workspace,
         name: name.into(),
         kind: ChannelKind::Text,
         category,
         private: false,
         topic: String::new(),
-    }
+    })
 }
 
 /// The server's refusal: `code`, in its words.
@@ -306,8 +326,8 @@ fn exchange(b: &mut MockBackend, command: Command) -> (CommandId, Vec<Event>) {
 }
 
 fn say(channel: ChannelId, text: &str) -> Command {
-    Command::SendMessage {
+    Command::Messaging(MessagingCommand::SendMessage {
         channel,
         text: text.into(),
-    }
+    })
 }

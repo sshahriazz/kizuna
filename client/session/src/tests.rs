@@ -48,10 +48,10 @@ fn person(name: &str) -> PersonId {
 }
 
 fn post() -> Command {
-    Command::Post {
+    Command::Messaging(MessagingCommand::Post {
         conversation: "design".into(),
         text: "hi".into(),
-    }
+    })
 }
 
 /// It connects by itself; screens show content throughout (what was saved
@@ -105,11 +105,10 @@ fn offline_and_back(cx: &mut TestAppContext) {
         Some("Connected again. Sending 1 waiting message.")
     );
     wait(cx, 12);
-    assert!(
-        replies
-            .borrow()
-            .contains(&SessionEvent::Reply(id, Ok(Reply::Posted { seq: 1001 })))
-    );
+    assert!(replies.borrow().contains(&SessionEvent::Reply(
+        id,
+        Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
+    )));
     assert_eq!(session.read_with(cx, |s, _| s.unanswered()), 0);
 }
 
@@ -246,7 +245,8 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
     wait(cx, 300);
     assert!(heard.borrow().iter().any(|e| matches!(
         e,
-        SessionEvent::Reply(got, Ok(Reply::Joined(w))) if *got == id && w.name == "Garden"
+        SessionEvent::Reply(got, Ok(Reply::Directory(DirectoryReply::Joined(w))))
+            if *got == id && w.name == "Garden"
     )));
     assert!(heard.borrow().contains(&SessionEvent::Workspaces));
     let names: Vec<String> = session.read_with(cx, |s, _| {
@@ -268,7 +268,11 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
     let made = session.update(cx, |s, cx| s.create_invite(mine, expires, uses, cx));
     wait(cx, 300);
     let code = heard.borrow().iter().find_map(|e| match e {
-        SessionEvent::Reply(got, Ok(Reply::Invite(i))) if *got == made => Some(i.code.clone()),
+        SessionEvent::Reply(got, Ok(Reply::Directory(DirectoryReply::Invite(i))))
+            if *got == made =>
+        {
+            Some(i.code.clone())
+        }
         _ => None,
     });
     let code = code.expect("an invite");
@@ -276,7 +280,8 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
     wait(cx, 300);
     assert!(heard.borrow().iter().any(|e| matches!(
         e,
-        SessionEvent::Reply(got, Ok(Reply::Invites(list))) if *got == listed && list[0].code == code
+        SessionEvent::Reply(got, Ok(Reply::Directory(DirectoryReply::Invites(list))))
+            if *got == listed && list[0].code == code
     )));
 
     // The simulation has no server to preview at, nor links to share.
@@ -319,7 +324,11 @@ fn made(
     let id = session.update(cx, |s, cx| s.create_workspace(name, kind, cx));
     wait(cx, 20);
     let made = heard.borrow().iter().find_map(|e| match e {
-        SessionEvent::Reply(got, Ok(Reply::WorkspaceCreated(w))) if *got == id => Some(w.id),
+        SessionEvent::Reply(got, Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(w))))
+            if *got == id =>
+        {
+            Some(w.id)
+        }
         _ => None,
     });
     made.expect("made")
@@ -369,7 +378,8 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
     wait(cx, 20);
     assert!(heard.borrow().iter().any(|e| matches!(
         e,
-        SessionEvent::Reply(got, Ok(Reply::ChannelCreated(c))) if *got == id && c.topic == "Next year"
+        SessionEvent::Reply(got, Ok(Reply::Conversation(ConversationReply::ChannelCreated(c))))
+            if *got == id && c.topic == "Next year"
     )));
     assert_eq!(
         channel_names(&session, team, cx),
@@ -422,7 +432,10 @@ fn a_community_s_categories_come_in_order(cx: &mut TestAppContext) {
     let id = session.update(cx, |s, cx| s.create_category(club, "Projects", cx));
     wait(cx, 20);
     let projects = heard.borrow().iter().find_map(|e| match e {
-        SessionEvent::Reply(got, Ok(Reply::CategoryCreated(c))) if *got == id => Some(c.id),
+        SessionEvent::Reply(
+            got,
+            Ok(Reply::Conversation(ConversationReply::CategoryCreated(c))),
+        ) if *got == id => Some(c.id),
         _ => None,
     });
     let projects = projects.expect("a category");
@@ -497,9 +510,10 @@ impl Backend for Injecting {
         let mut lost = self.lost.borrow_mut();
         for event in self.mock.poll(now) {
             match event {
-                Event::Reply(id, Ok(Reply::MessageSent { id: message, .. }))
-                    if lost.contains(&id) =>
-                {
+                Event::Reply(
+                    id,
+                    Ok(Reply::Messaging(MessagingReply::MessageSent { id: message, .. })),
+                ) if lost.contains(&id) => {
                     lost.retain(|l| *l != id);
                     gone.push(message);
                     events.push(Event::Reply(
@@ -557,7 +571,12 @@ fn channels_are_fetched_again_on_welcome_and_forgotten_on_sign_out(cx: &mut Test
     let fetches = |sent: &std::rc::Rc<std::cell::RefCell<Vec<Command>>>| {
         sent.borrow()
             .iter()
-            .filter(|c| matches!(c, Command::FetchChannels { .. }))
+            .filter(|c| {
+                matches!(
+                    c,
+                    Command::Conversation(ConversationCommand::FetchChannels { .. })
+                )
+            })
             .count()
     };
     assert_eq!(fetches(&sent), 2);
@@ -667,7 +686,9 @@ fn subscribes(sent: &Shared<Command>) -> Vec<Vec<ChannelId>> {
     sent.borrow()
         .iter()
         .filter_map(|c| match c {
-            Command::SubscribeChannels { channels } => Some(channels.clone()),
+            Command::Messaging(MessagingCommand::SubscribeChannels { channels }) => {
+                Some(channels.clone())
+            }
             _ => None,
         })
         .collect()
@@ -804,7 +825,7 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
         .borrow()
         .iter()
         .filter_map(|c| match c {
-            Command::FetchProfiles { ids } => Some(ids.clone()),
+            Command::Identity(IdentityCommand::FetchProfiles { ids }) => Some(ids.clone()),
             _ => None,
         })
         .collect();
@@ -831,7 +852,7 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
     let asked = sent
         .borrow()
         .iter()
-        .filter(|c| matches!(c, Command::FetchProfiles { .. }))
+        .filter(|c| matches!(c, Command::Identity(IdentityCommand::FetchProfiles { .. })))
         .count();
     assert_eq!(asked, 1);
 
@@ -858,7 +879,7 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
         !sent
             .borrow()
             .iter()
-            .any(|c| matches!(c, Command::SendMessage { .. })),
+            .any(|c| matches!(c, Command::Messaging(MessagingCommand::SendMessage { .. }))),
         "checked here first"
     );
     // A channel this person can't post in, known to the store: refused
@@ -870,7 +891,10 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
         let mut ch = list.channel(general).unwrap().clone();
         ch.can_post = false;
         list.add_channel(&ch);
-        s.channels.replied(fetch_id, &Ok(Reply::Channels(list)));
+        s.channels.replied(
+            fetch_id,
+            &Ok(Reply::Conversation(ConversationReply::Channels(list))),
+        );
     });
     let read_only = session.update(cx, |s, cx| s.send_message(team, general, "hi", cx));
     assert_eq!(
@@ -959,7 +983,7 @@ fn live_with_nobody_signed_in_refuses_to_send(cx: &mut TestAppContext) {
         !sent
             .borrow()
             .iter()
-            .any(|c| matches!(c, Command::SendMessage { .. })),
+            .any(|c| matches!(c, Command::Messaging(MessagingCommand::SendMessage { .. }))),
         "nothing sent"
     );
     assert!(session.read_with(cx, |s, _| s.messages().outgoing(general).next().is_none()));
@@ -1115,10 +1139,11 @@ fn subscriptions_follow_what_is_opened_and_come_back_on_welcome(cx: &mut TestApp
     assert_eq!(again.len(), before + 1, "subscribed again");
     assert_eq!(again.last(), Some(&last));
     assert!(
-        sent.borrow()
-            .iter()
-            .rev()
-            .any(|c| matches!(c, Command::FetchProfiles { ids } if ids == &[person("stranger")])),
+        sent.borrow().iter().rev().any(|c| matches!(
+            c,
+            Command::Identity(IdentityCommand::FetchProfiles { ids })
+                if ids == &[person("stranger")]
+        )),
         "asked for again"
     );
 }
@@ -1127,7 +1152,9 @@ fn history_asked(sent: &Shared<Command>) -> Vec<HistoryAnchor> {
     sent.borrow()
         .iter()
         .filter_map(|c| match c {
-            Command::FetchHistory { anchor, .. } => Some(anchor.clone()),
+            Command::Messaging(MessagingCommand::FetchHistory { anchor, .. }) => {
+                Some(anchor.clone())
+            }
             _ => None,
         })
         .collect()
@@ -1171,7 +1198,7 @@ fn history_loads_through_the_session(cx: &mut TestAppContext) {
     assert!(
         sent.borrow()
             .iter()
-            .any(|c| matches!(c, Command::FetchProfiles { .. }))
+            .any(|c| matches!(c, Command::Identity(IdentityCommand::FetchProfiles { .. })))
     );
     let author = session.read_with(cx, |s, _| s.messages().get(general)[0].author_id);
     assert_ne!(

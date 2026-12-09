@@ -1,9 +1,13 @@
 //! C8: ids at the wire edge: out as their 16 bytes, and a bad one in is
 //! an error, never an empty or guessed id.
 
-use kizuna_client_core::backend::CategoryId;
-use kizuna_contract_envelope::v1::reply;
-use kizuna_contract_envelope::{Any, Body};
+use kizuna_client_core::backend::{
+    Category, CategoryId, ChannelKind, ConversationCommand, DirectoryCommand, HistoryAnchor,
+    IdentityCommand, MessagingCommand,
+};
+use kizuna_contract_conversation as conversation;
+use kizuna_contract_envelope::{Any, Body, Message as _};
+use kizuna_contract_messaging as messaging;
 
 use super::*;
 
@@ -13,13 +17,15 @@ use super::*;
 fn ids_go_out_as_their_sixteen_bytes() {
     let text = "0192e0a0-0000-7000-8000-00000000000f";
     let category: CategoryId = Id::parse(text).unwrap();
-    let create = |category| Command::CreateChannel {
-        workspace: Id::from_bytes([7u8; 16]),
-        name: "plans".into(),
-        kind: ChannelKind::Text,
-        category,
-        private: false,
-        topic: String::new(),
+    let create = |category| {
+        Command::Conversation(ConversationCommand::CreateChannel {
+            workspace: Id::from_bytes([7u8; 16]),
+            name: "plans".into(),
+            kind: ChannelKind::Text,
+            category,
+            private: false,
+            topic: String::new(),
+        })
     };
     let sent = |command: &Command| {
         let Some(Body::Command(cmd)) = wire(1, None, command).body else {
@@ -72,7 +78,7 @@ fn a_bad_id_is_an_error_at_the_edge() {
         };
         assert_eq!(
             result(
-                &Command::FetchSessions,
+                &Command::Identity(IdentityCommand::FetchSessions),
                 ok(sessions::SESSION_LIST_TYPE, list.encode_to_vec())
             ),
             not_understood
@@ -84,14 +90,14 @@ fn a_bad_id_is_an_error_at_the_edge() {
             category_id: bad.clone(),
             ..Default::default()
         };
-        let create = Command::CreateChannel {
+        let create = Command::Conversation(ConversationCommand::CreateChannel {
             workspace: Id::from_bytes(good),
             name: "x".into(),
             kind: ChannelKind::Text,
             category: None,
             private: false,
             topic: String::new(),
-        };
+        });
         assert_eq!(
             result(
                 &create,
@@ -105,10 +111,10 @@ fn a_bad_id_is_an_error_at_the_edge() {
             seq: 1,
             ..Default::default()
         };
-        let send = Command::SendMessage {
+        let send = Command::Messaging(MessagingCommand::SendMessage {
             channel: Id::from_bytes(good),
             text: "hi".into(),
-        };
+        });
         assert_eq!(
             result(
                 &send,
@@ -121,9 +127,9 @@ fn a_bad_id_is_an_error_at_the_edge() {
             channel_ids: vec![good.to_vec()],
             refused: vec![bad.clone()],
         };
-        let subscribe = Command::SubscribeChannels {
+        let subscribe = Command::Messaging(MessagingCommand::SubscribeChannels {
             channels: vec![Id::from_bytes(good)],
-        };
+        });
         assert_eq!(
             result(
                 &subscribe,
@@ -147,11 +153,11 @@ fn a_bad_id_is_an_error_at_the_edge() {
             }],
             ..Default::default()
         };
-        let history = Command::FetchHistory {
+        let history = Command::Messaging(MessagingCommand::FetchHistory {
             channel: Id::from_bytes(good),
             anchor: HistoryAnchor::Latest,
             limit: 0,
-        };
+        });
         assert_eq!(
             result(&history, ok(messaging::HISTORY_TYPE, page.encode_to_vec())),
             not_understood
@@ -163,9 +169,9 @@ fn a_bad_id_is_an_error_at_the_edge() {
                 ..Default::default()
             }],
         };
-        let fetch = Command::FetchProfiles {
+        let fetch = Command::Identity(IdentityCommand::FetchProfiles {
             ids: vec![Id::from_bytes(good)],
-        };
+        });
         assert_eq!(
             result(&fetch, ok(profiles::PROFILES_TYPE, found.encode_to_vec())),
             not_understood
@@ -177,7 +183,7 @@ fn a_bad_id_is_an_error_at_the_edge() {
         };
         assert_eq!(
             result(
-                &Command::AcceptInvite { code: "x".into() },
+                &Command::Directory(DirectoryCommand::AcceptInvite { code: "x".into() }),
                 ok(directory::WORKSPACE_TYPE, theirs.encode_to_vec())
             ),
             not_understood
@@ -189,37 +195,4 @@ fn a_bad_id_is_an_error_at_the_edge() {
             None
         );
     }
-}
-
-/// C8 review: a Welcome naming a bad principal (not 16 bytes, or nil) is a
-/// lost connection: nobody is taken as signed in, and it comes back.
-#[tokio::test]
-async fn a_welcome_with_a_bad_principal_is_lost() {
-    use super::tests::{accept, connected, gateway, read, until, welcome, write};
-
-    let (base, mut conns) = gateway().await;
-    let mut backend = LiveBackend::start(&base).unwrap();
-    for bad in [vec![1, 2], vec![0u8; 16]] {
-        let mut ws = accept(&mut conns).await;
-        assert!(matches!(read(&mut ws).await, Body::Hello(_)));
-        let mut odd = welcome(25_000);
-        if let Body::Welcome(w) = &mut odd {
-            w.principal_id = bad;
-        }
-        write(&mut ws, odd).await;
-        let seen = until(&mut backend, |e| {
-            matches!(e, Event::Status(Status::Reconnecting { .. }))
-        })
-        .await;
-        assert!(
-            !seen
-                .iter()
-                .any(|e| matches!(e, Event::Welcome(_)) || connected(e)),
-            "lost, not welcomed: {seen:?}"
-        );
-    }
-    let mut ws = accept(&mut conns).await;
-    assert!(matches!(read(&mut ws).await, Body::Hello(_)));
-    write(&mut ws, welcome(25_000)).await;
-    until(&mut backend, connected).await;
 }

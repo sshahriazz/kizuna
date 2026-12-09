@@ -77,6 +77,7 @@ fn the_module_tree_is_scanned_and_test_files_are_not() {
             ("client/core/src/orphan.rs", "fn o() { Instant::now(); }\n"),
             ("client/store/src/lib.rs", "mod missing;\n"),
             ("client/engine/src/lib.rs", "pub fn ok() {}\n"),
+            ("client/protocol/src/lib.rs", "pub fn ok() {}\n"),
             ("client/rich-text/src/lib.rs", "fn broken( {\n"),
             (
                 "client/host-native/src/lib.rs",
@@ -112,9 +113,10 @@ fn the_module_tree_is_scanned_and_test_files_are_not() {
         "{}",
         problems[6]
     );
-    // lib, clock, sub, load_tests, deeper, odd; store's lib; engine's lib.
+    // lib, clock, sub, load_tests, deeper, odd; store's, engine's and
+    // protocol's lib.
     // Not tests.rs, orphan.rs, rich-text (it does not parse) or host-native.
-    assert_eq!(scanned, 8);
+    assert_eq!(scanned, 9);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -127,6 +129,7 @@ fn a_workspace_crate_a_portable_crate_reaches_is_scanned_too() {
             ("client/core/src/lib.rs", "pub fn ok() {}\n"),
             ("client/store/src/lib.rs", "pub fn ok() {}\n"),
             ("client/engine/src/lib.rs", "pub fn ok() {}\n"),
+            ("client/protocol/src/lib.rs", "pub fn ok() {}\n"),
             ("client/rich-text/src/lib.rs", "pub fn ok() {}\n"),
             (
                 "client/host-native/src/lib.rs",

@@ -8,9 +8,9 @@ use kizuna_contract_conversation::{self as conversation, Posters};
 use super::messaging::new_id;
 use super::{MockBackend, Structure};
 use crate::backend::{
-    ApiError, Category, CategoryId, Channel, ChannelKind, ChannelList, ChannelRef, ErrorCode,
-    Invite, MessageKind, Reply, Workspace, WorkspaceChannels, WorkspaceId, WorkspaceKind,
-    WorkspaceVisibility,
+    ApiError, Category, CategoryId, Channel, ChannelKind, ChannelList, ChannelRef,
+    ConversationReply, DirectoryReply, ErrorCode, Invite, MessageKind, Workspace,
+    WorkspaceChannels, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
 };
 use crate::mock::ME_ID;
 
@@ -21,7 +21,7 @@ impl MockBackend {
         &mut self,
         name: &str,
         kind: WorkspaceKind,
-    ) -> Result<Reply, ApiError> {
+    ) -> Result<DirectoryReply, ApiError> {
         if !self.policy.may_create {
             return Err(forbidden(kizuna_contract_directory::ADMINS_ONLY));
         }
@@ -56,7 +56,7 @@ impl MockBackend {
         made.default_channel = structure.general();
         self.channels.insert(made.id, structure);
         self.workspaces.push(made.clone());
-        Ok(Reply::WorkspaceCreated(made))
+        Ok(DirectoryReply::WorkspaceCreated(made))
     }
 
     /// The workspace the mock person is in, or the server's refusal.
@@ -68,7 +68,10 @@ impl MockBackend {
     }
 
     /// What the mock person sees of `workspace` (a member).
-    pub(super) fn fetch_channels(&mut self, workspace: WorkspaceId) -> Result<Reply, ApiError> {
+    pub(super) fn fetch_channels(
+        &mut self,
+        workspace: WorkspaceId,
+    ) -> Result<ConversationReply, ApiError> {
         let w = self.member_of(workspace)?.clone();
         let admin = is_admin(&w);
         let structure = structure_of(&mut self.channels, &mut self.rng, &w);
@@ -89,7 +92,7 @@ impl MockBackend {
             may_create_categories: admin,
         };
         list.sort();
-        Ok(Reply::Channels(list))
+        Ok(ConversationReply::Channels(list))
     }
 
     /// A text channel made as the server makes one, at the end of its
@@ -102,7 +105,7 @@ impl MockBackend {
         category: Option<CategoryId>,
         private: bool,
         topic: &str,
-    ) -> Result<Reply, ApiError> {
+    ) -> Result<ConversationReply, ApiError> {
         let w = self.member_of(workspace)?.clone();
         if !may_create_channels(&w) {
             return Err(forbidden(conversation::NO_CHANNELS));
@@ -151,7 +154,7 @@ impl MockBackend {
             can_post: true,
         };
         structure.channels.push((made.clone(), Posters::Everyone));
-        Ok(Reply::ChannelCreated(made))
+        Ok(ConversationReply::ChannelCreated(made))
     }
 
     /// A category made as the server makes one (Admins), last.
@@ -159,7 +162,7 @@ impl MockBackend {
         &mut self,
         workspace: WorkspaceId,
         name: &str,
-    ) -> Result<Reply, ApiError> {
+    ) -> Result<ConversationReply, ApiError> {
         let w = self.member_of(workspace)?.clone();
         if !is_admin(&w) {
             return Err(forbidden(conversation::NO_CATEGORIES));
@@ -186,7 +189,7 @@ impl MockBackend {
                 .unwrap_or(0),
         };
         structure.categories.push(made.clone());
-        Ok(Reply::CategoryCreated(made))
+        Ok(ConversationReply::CategoryCreated(made))
     }
 
     /// An invite to one of the mock person's workspaces, as the server
@@ -196,7 +199,7 @@ impl MockBackend {
         workspace: WorkspaceId,
         expires_in_s: u32,
         max_uses: u32,
-    ) -> Result<Reply, ApiError> {
+    ) -> Result<DirectoryReply, ApiError> {
         use kizuna_contract_directory::invites::{EXPIRY_CHOICES, MAX_USES_CHOICES, code_from};
         let Some(w) = self.workspaces.iter().find(|w| w.id == workspace).cloned() else {
             return Err(forbidden(kizuna_contract_directory::NO_INVITES));
@@ -219,14 +222,14 @@ impl MockBackend {
             revoked: false,
         };
         self.invites.push((made.clone(), w));
-        Ok(Reply::Invite(made))
+        Ok(DirectoryReply::Invite(made))
     }
 
     pub(super) fn revoke_invite(
         &mut self,
         workspace: WorkspaceId,
         code: &str,
-    ) -> Result<Reply, ApiError> {
+    ) -> Result<DirectoryReply, ApiError> {
         let code = canonical(code)?;
         let (i, _) = self
             .invites
@@ -234,12 +237,12 @@ impl MockBackend {
             .find(|(i, _)| i.code == code && i.workspace_id == workspace)
             .ok_or_else(unknown_invite)?;
         i.revoked = true;
-        Ok(Reply::Invite(i.clone()))
+        Ok(DirectoryReply::Invite(i.clone()))
     }
 
     /// Joins as the server does: in already is fine; otherwise the invite
     /// must still work, and its use is counted.
-    pub(super) fn accept_invite(&mut self, code: &str) -> Result<Reply, ApiError> {
+    pub(super) fn accept_invite(&mut self, code: &str) -> Result<DirectoryReply, ApiError> {
         let code = canonical(code)?;
         let (invite, workspace) = self
             .invites
@@ -247,7 +250,7 @@ impl MockBackend {
             .find(|(i, _)| i.code == code)
             .ok_or_else(unknown_invite)?;
         if let Some(w) = self.workspaces.iter().find(|w| w.id == workspace.id) {
-            return Ok(Reply::Joined(w.clone()));
+            return Ok(DirectoryReply::Joined(w.clone()));
         }
         if let Some(problem) = usable(invite, self.now_ms) {
             return Err(invalid(&problem.message(&invite.created_by_name)));
@@ -263,7 +266,7 @@ impl MockBackend {
         if let Some(general) = general {
             self.write(general.id, ME_ID, MessageKind::Joined);
         }
-        Ok(Reply::Joined(joined))
+        Ok(DirectoryReply::Joined(joined))
     }
 
     /// Tests: an invite to someone else's `workspace` (one the mock person

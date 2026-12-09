@@ -1,0 +1,48 @@
+//! The client's side of the wire protocol (ADR 038, C12): plain functions
+//! from core's [`Command`]s to the envelope's frames, and from the
+//! server's replies, pushes and error frames back to core's types. No
+//! socket, clock or thread: the host (`kizuna-client-host-native` on the
+//! desktop) moves the bytes, and this crate builds for every host
+//! (wasm32 included, `just portable`).
+//!
+//! [`wire`] holds one file per server context, as the contracts are split
+//! under `contracts/`:
+//!
+//! - `wire/identity.rs`: sessions and profiles;
+//! - `wire/directory.rs`: workspaces and invites;
+//! - `wire/conversation.rs`: channels and categories;
+//! - `wire/messaging.rs`: subscribing, sending, history;
+//! - `wire/gateway.rs`: the connection's own (`gateway.ping`, `Welcome`,
+//!   `Control.SignedOut`'s reason);
+//! - `wire/error.rs`: the server's error frame as core's `ApiError`;
+//! - `wire/ids.rs`: typed ids in and out of the wire's bytes (C8).
+//!
+//! Each context file has, for its context only, the request (command →
+//! type and payload), the reply (the server's `Any` → core's reply) and
+//! the pushes (event type and payload → core's `Push`). `wire/mod.rs`
+//! only routes by context, so it never names a single command.
+//!
+//! # How to add a command
+//!
+//! Say identity gains `identity.fetch_blocks`:
+//!
+//! 1. **Core:** a variant in `IdentityCommand` and its answer in
+//!    `IdentityReply` (`client/core/src/backend/command/identity.rs`).
+//! 2. **The wire:** its arm in `request`, `reply` (and, if it serves the
+//!    simulation only, `on_server`) in `wire/identity.rs`, with a test in
+//!    `wire/tests/identity.rs`: out as the gateway expects, back as the
+//!    app keeps it, a wrong type or bad id not understood.
+//! 3. **The mock:** its arm in `MockBackend`'s `serve_identity`
+//!    (`client/core/src/mock_backend/serve.rs`), answering as the server
+//!    does.
+//! 4. **The engine** (today `kizuna-session`): who sends it and where the
+//!    reply goes.
+//!
+//! Nothing else: the routing in `wire/mod.rs`, the live backend and
+//! `HybridBackend` match contexts, not commands, and the compiler points
+//! at each `match` the new variant must join. A new *context* adds a file
+//! here, an enum pair in core and one arm in each router.
+//!
+//! [`Command`]: kizuna_client_core::backend::Command
+
+pub mod wire;

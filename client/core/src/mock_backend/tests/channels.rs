@@ -29,7 +29,9 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     );
 
     // Made at the end; once only.
-    let Ok(Reply::ChannelCreated(made)) = answer(&mut b, text(team.id, " plan-2027 ", None)) else {
+    let Ok(Reply::Conversation(ConversationReply::ChannelCreated(made))) =
+        answer(&mut b, text(team.id, " plan-2027 ", None))
+    else {
         panic!("made")
     };
     assert_eq!((made.name.as_str(), made.position), ("plan-2027", 2));
@@ -80,9 +82,9 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     assert_eq!(
         answer(
             &mut b,
-            Command::FetchChannels {
+            Command::Conversation(ConversationCommand::FetchChannels {
                 workspace: foreign_id(8)
-            }
+            })
         ),
         refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER)
     );
@@ -124,12 +126,12 @@ fn a_community_starts_with_its_categories_and_makes_more() {
         "the owner posts everywhere"
     );
 
-    let Ok(Reply::CategoryCreated(projects)) = answer(
+    let Ok(Reply::Conversation(ConversationReply::CategoryCreated(projects))) = answer(
         &mut b,
-        Command::CreateCategory {
+        Command::Conversation(ConversationCommand::CreateCategory {
             workspace: club.id,
             name: "  Projects ".into(),
-        },
+        }),
     ) else {
         panic!("made")
     };
@@ -137,10 +139,10 @@ fn a_community_starts_with_its_categories_and_makes_more() {
     assert_eq!(
         answer(
             &mut b,
-            Command::CreateCategory {
+            Command::Conversation(ConversationCommand::CreateCategory {
                 workspace: club.id,
                 name: "PROJECTS".into(),
-            }
+            })
         ),
         refused(
             ErrorCode::Invalid,
@@ -150,16 +152,18 @@ fn a_community_starts_with_its_categories_and_makes_more() {
     assert_eq!(
         answer(
             &mut b,
-            Command::CreateCategory {
+            Command::Conversation(ConversationCommand::CreateCategory {
                 workspace: club.id,
                 name: " ".into(),
-            }
+            })
         ),
         refused(ErrorCode::Invalid, "Give the category a name.")
     );
     // In a category, at its end; uncategorised, before every category.
     let info = list.categories[0].id;
-    let Ok(Reply::ChannelCreated(faq)) = answer(&mut b, text(club.id, "faq", Some(info))) else {
+    let Ok(Reply::Conversation(ConversationReply::ChannelCreated(faq))) =
+        answer(&mut b, text(club.id, "faq", Some(info)))
+    else {
         panic!("made")
     };
     assert_eq!(faq.position, 2);
@@ -204,18 +208,18 @@ fn a_member_sees_what_the_base_role_may_do() {
     assert_eq!(
         answer(
             &mut b,
-            Command::FetchChannels {
+            Command::Conversation(ConversationCommand::FetchChannels {
                 workspace: community.id
-            }
+            })
         ),
         refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER),
         "not before joining"
     );
     answer(
         &mut b,
-        Command::AcceptInvite {
+        Command::Directory(DirectoryCommand::AcceptInvite {
             code: "8XK2PQ7M4D9R".into(),
-        },
+        }),
     )
     .unwrap();
     let list = fetch(&mut b, community.id);
@@ -240,10 +244,10 @@ fn a_member_sees_what_the_base_role_may_do() {
     assert_eq!(
         answer(
             &mut b,
-            Command::CreateCategory {
+            Command::Conversation(ConversationCommand::CreateCategory {
                 workspace: community.id,
                 name: "Mine".into(),
-            }
+            })
         ),
         refused(ErrorCode::Forbidden, conversation::NO_CATEGORIES)
     );
@@ -253,9 +257,9 @@ fn a_member_sees_what_the_base_role_may_do() {
     b.add_invite_to(team.clone(), invite("3RTY0000EXPD", &team));
     answer(
         &mut b,
-        Command::AcceptInvite {
+        Command::Directory(DirectoryCommand::AcceptInvite {
             code: "3RTY0000EXPD".into(),
-        },
+        }),
     )
     .unwrap();
     let list = fetch(&mut b, team.id);

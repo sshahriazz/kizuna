@@ -5,53 +5,63 @@ use std::time::Duration;
 
 use super::*;
 use crate::clock::at_now;
-use kizuna_client_core::backend::{BackendError, Id, Reply, RevokeTarget};
+use kizuna_client_core::backend::{
+    BackendError, ConversationCommand, Id, IdentityCommand, MessagingCommand, MessagingReply,
+    Reply, RevokeTarget,
+};
 
 fn post() -> Command {
-    Command::Post {
+    Command::Messaging(MessagingCommand::Post {
         conversation: "general".to_owned(),
         text: "hi".to_owned(),
-    }
+    })
 }
 
 #[test]
 fn commands_go_where_they_can_be_answered() {
     assert_eq!(HybridBackend::routes(&Command::Ping), Side::Live);
-    assert_eq!(HybridBackend::routes(&Command::FetchSessions), Side::Live);
     assert_eq!(
-        HybridBackend::routes(&Command::RevokeSessions(RevokeTarget::AllOthers)),
+        HybridBackend::routes(&Command::Identity(IdentityCommand::FetchSessions)),
         Side::Live
     );
     assert_eq!(
-        HybridBackend::routes(&Command::FetchChannels {
+        HybridBackend::routes(&Command::Identity(IdentityCommand::RevokeSessions(
+            RevokeTarget::AllOthers
+        ))),
+        Side::Live
+    );
+    assert_eq!(
+        HybridBackend::routes(&Command::Conversation(ConversationCommand::FetchChannels {
             workspace: Id::from_bytes([1; 16])
-        }),
+        })),
         Side::Live
     );
     assert_eq!(
-        HybridBackend::routes(&Command::CreateCategory {
-            workspace: Id::from_bytes([1; 16]),
-            name: "Projects".to_owned()
-        }),
+        HybridBackend::routes(&Command::Conversation(
+            ConversationCommand::CreateCategory {
+                workspace: Id::from_bytes([1; 16]),
+                name: "Projects".to_owned()
+            }
+        )),
         Side::Live
     );
     assert_eq!(HybridBackend::routes(&post()), Side::Mock);
     for messaging in [
-        Command::SubscribeChannels {
+        Command::Messaging(MessagingCommand::SubscribeChannels {
             channels: vec![Id::from_bytes([2; 16])],
-        },
-        Command::SendMessage {
+        }),
+        Command::Messaging(MessagingCommand::SendMessage {
             channel: Id::from_bytes([2; 16]),
             text: "hi".to_owned(),
-        },
-        Command::FetchProfiles {
+        }),
+        Command::Identity(IdentityCommand::FetchProfiles {
             ids: vec![Id::from_bytes([3; 16])],
-        },
-        Command::FetchHistory {
+        }),
+        Command::Messaging(MessagingCommand::FetchHistory {
             channel: Id::from_bytes([2; 16]),
             anchor: kizuna_client_core::backend::HistoryAnchor::Latest,
             limit: 0,
-        },
+        }),
     ] {
         assert_eq!(
             HybridBackend::routes(&messaging),
@@ -200,7 +210,10 @@ async fn a_refused_command_is_sent_again_to_its_side_with_its_key() {
     hybrid.resend(post_id, post(), after);
     let posted = hybrid.poll(after + Duration::from_secs(1));
     assert!(
-        matches!(posted.as_slice(), [Event::Reply(r, Ok(Reply::Posted { .. }))] if *r == post_id),
+        matches!(
+            posted.as_slice(),
+            [Event::Reply(r, Ok(Reply::Messaging(MessagingReply::Posted { .. })))] if *r == post_id
+        ),
         "{posted:?}"
     );
 }
@@ -285,8 +298,10 @@ async fn once_connected_held_posts_go_to_the_mock_and_ping_goes_live() {
 
     assert!(seen.contains(&Event::Queued(held)));
     assert!(
-        seen.iter()
-            .any(|e| matches!(e, Event::Reply(id, Ok(Reply::Posted { .. })) if *id == held)),
+        seen.iter().any(|e| matches!(
+            e,
+            Event::Reply(id, Ok(Reply::Messaging(MessagingReply::Posted { .. }))) if *id == held
+        )),
         "{seen:?}"
     );
     assert!(seen.contains(&Event::Reply(ping.unwrap(), Ok(Reply::Pong))));

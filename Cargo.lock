@@ -3990,7 +3990,7 @@ dependencies = [
  "keyring",
  "kizuna-build-info",
  "kizuna-client-core",
- "kizuna-contract-conversation",
+ "kizuna-client-protocol",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
  "kizuna-contract-health",
@@ -4006,6 +4006,18 @@ dependencies = [
  "tungstenite",
  "ureq",
  "webpki-roots",
+]
+
+[[package]]
+name = "kizuna-client-protocol"
+version = "0.1.0"
+dependencies = [
+ "kizuna-client-core",
+ "kizuna-contract-conversation",
+ "kizuna-contract-directory",
+ "kizuna-contract-envelope",
+ "kizuna-contract-identity",
+ "kizuna-contract-messaging",
 ]
 
 [[package]]

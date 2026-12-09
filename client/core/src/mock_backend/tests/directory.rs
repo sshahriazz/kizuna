@@ -3,7 +3,7 @@
 use crate::time::Moment;
 
 use super::*;
-use crate::backend::{Invite, WorkspaceKind};
+use crate::backend::{IdentityCommand, IdentityReply, Invite, WorkspaceKind};
 
 #[test]
 fn invites_work_like_the_server_s() {
@@ -17,12 +17,12 @@ fn invites_work_like_the_server_s() {
             other => panic!("an answer, got {other:?}"),
         }
     };
-    let Ok(Reply::WorkspaceCreated(mine)) = answer(
+    let Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(mine))) = answer(
         &mut b,
-        Command::CreateWorkspace {
+        Command::Directory(DirectoryCommand::CreateWorkspace {
             name: "Book club".into(),
             kind: WorkspaceKind::Community,
-        },
+        }),
     ) else {
         panic!("made")
     };
@@ -30,27 +30,29 @@ fn invites_work_like_the_server_s() {
     assert!(
         answer(
             &mut b,
-            Command::CreateInvite {
+            Command::Directory(DirectoryCommand::CreateInvite {
                 workspace: mine.id,
                 expires_in_s: 5,
                 max_uses: 0
-            }
+            })
         )
         .is_err()
     );
-    let Ok(Reply::Invite(made)) = answer(
+    let Ok(Reply::Directory(DirectoryReply::Invite(made))) = answer(
         &mut b,
-        Command::CreateInvite {
+        Command::Directory(DirectoryCommand::CreateInvite {
             workspace: mine.id,
             expires_in_s: 3_600,
             max_uses: 1,
-        },
+        }),
     ) else {
         panic!("an invite")
     };
     assert_eq!(made.uses_label(), "0 / 1");
-    let Ok(Reply::Invites(list)) = answer(&mut b, Command::FetchInvites { workspace: mine.id })
-    else {
+    let Ok(Reply::Directory(DirectoryReply::Invites(list))) = answer(
+        &mut b,
+        Command::Directory(DirectoryCommand::FetchInvites { workspace: mine.id }),
+    ) else {
         panic!("the list")
     };
     assert_eq!(list, vec![made.clone()]);
@@ -72,11 +74,11 @@ fn invites_work_like_the_server_s() {
             ..made.clone()
         },
     );
-    let Ok(Reply::Joined(joined)) = answer(
+    let Ok(Reply::Directory(DirectoryReply::Joined(joined))) = answer(
         &mut b,
-        Command::AcceptInvite {
+        Command::Directory(DirectoryCommand::AcceptInvite {
             code: "https://x.example/invite/8xk2-pq7m-4d9r".into(),
-        },
+        }),
     ) else {
         panic!("joined")
     };
@@ -84,18 +86,18 @@ fn invites_work_like_the_server_s() {
     assert!(matches!(
         answer(
             &mut b,
-            Command::AcceptInvite {
+            Command::Directory(DirectoryCommand::AcceptInvite {
                 code: display_code("8XK2PQ7M4D9R")
-            }
+            })
         ),
-        Ok(Reply::Joined(_))
+        Ok(Reply::Directory(DirectoryReply::Joined(_)))
     ));
-    let Ok(Reply::Invite(revoked)) = answer(
+    let Ok(Reply::Directory(DirectoryReply::Invite(revoked))) = answer(
         &mut b,
-        Command::RevokeInvite {
+        Command::Directory(DirectoryCommand::RevokeInvite {
             workspace: mine.id,
             code: made.code.clone(),
-        },
+        }),
     ) else {
         panic!("revoked")
     };
@@ -118,9 +120,9 @@ fn invites_work_like_the_server_s() {
     assert_eq!(
         answer(
             &mut b,
-            Command::AcceptInvite {
+            Command::Directory(DirectoryCommand::AcceptInvite {
                 code: "3RTY-0000-EXPD".into()
-            }
+            })
         ),
         refused(
             ErrorCode::Invalid,
@@ -141,15 +143,19 @@ fn workspaces_are_made_and_listed_like_the_server_does() {
             other => panic!("an answer, got {other:?}"),
         }
     };
-    let create = |name: &str| Command::CreateWorkspace {
-        name: name.into(),
-        kind: WorkspaceKind::Team,
+    let create = |name: &str| {
+        Command::Directory(DirectoryCommand::CreateWorkspace {
+            name: name.into(),
+            kind: WorkspaceKind::Team,
+        })
     };
     assert_eq!(
         answer(&mut b, create("  ")),
         refused(ErrorCode::Invalid, "Give the workspace a name.")
     );
-    let Ok(Reply::WorkspaceCreated(first)) = answer(&mut b, create(" Book club ")) else {
+    let Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(first))) =
+        answer(&mut b, create(" Book club "))
+    else {
         panic!("made")
     };
     assert_eq!(
@@ -160,12 +166,16 @@ fn workspaces_are_made_and_listed_like_the_server_does() {
         first.default_channel.as_ref().map(|c| c.name.as_str()),
         Some("general")
     );
-    let Ok(Reply::WorkspaceCreated(second)) = answer(&mut b, create("Book Club")) else {
+    let Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(second))) =
+        answer(&mut b, create("Book Club"))
+    else {
         panic!("made")
     };
     assert_eq!(second.slug, "book-club-2");
-    let Ok(Reply::MyWorkspaces { workspaces, policy }) = answer(&mut b, Command::FetchMyWorkspaces)
-    else {
+    let Ok(Reply::Directory(DirectoryReply::MyWorkspaces { workspaces, policy })) = answer(
+        &mut b,
+        Command::Directory(DirectoryCommand::FetchMyWorkspaces),
+    ) else {
         panic!("listed")
     };
     assert_eq!(workspaces, vec![first, second]);
@@ -177,9 +187,13 @@ fn sessions_are_listed_this_device_first_and_revoked() {
     let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     let fetch = |b: &mut MockBackend, at: Moment| {
-        let id = b.send(Command::FetchSessions, at);
+        let id = b.send(Command::Identity(IdentityCommand::FetchSessions), at);
         match b.poll(at + BASE_RTT).pop() {
-            Some(Event::Reply(got, Ok(Reply::Sessions(list)))) if got == id => list,
+            Some(Event::Reply(got, Ok(Reply::Identity(IdentityReply::Sessions(list)))))
+                if got == id =>
+            {
+                list
+            }
             other => panic!("the list, got {other:?}"),
         }
     };
@@ -187,28 +201,54 @@ fn sessions_are_listed_this_device_first_and_revoked() {
     assert_eq!(all.len(), 5);
     assert!(all[0].is_current && all[1..].iter().all(|s| !s.is_current));
     let phone = all[1].id;
-    let one = b.send(Command::RevokeSessions(RevokeTarget::One(phone)), t);
-    assert_eq!(
-        b.poll(t + BASE_RTT),
-        [Event::Reply(one, Ok(Reply::SessionsRevoked(1)))]
+    let one = b.send(
+        Command::Identity(IdentityCommand::RevokeSessions(RevokeTarget::One(phone))),
+        t,
     );
-    let again = b.send(Command::RevokeSessions(RevokeTarget::One(phone)), t);
     assert_eq!(
         b.poll(t + BASE_RTT),
-        [Event::Reply(again, Ok(Reply::SessionsRevoked(0)))],
+        [Event::Reply(
+            one,
+            Ok(Reply::Identity(IdentityReply::SessionsRevoked(1)))
+        )]
+    );
+    let again = b.send(
+        Command::Identity(IdentityCommand::RevokeSessions(RevokeTarget::One(phone))),
+        t,
+    );
+    assert_eq!(
+        b.poll(t + BASE_RTT),
+        [Event::Reply(
+            again,
+            Ok(Reply::Identity(IdentityReply::SessionsRevoked(0)))
+        )],
         "idempotent"
     );
-    let this = b.send(Command::RevokeSessions(RevokeTarget::One(all[0].id)), t);
+    let this = b.send(
+        Command::Identity(IdentityCommand::RevokeSessions(RevokeTarget::One(
+            all[0].id,
+        ))),
+        t,
+    );
     assert_eq!(
         b.poll(t + BASE_RTT),
-        [Event::Reply(this, Ok(Reply::SessionsRevoked(0)))],
+        [Event::Reply(
+            this,
+            Ok(Reply::Identity(IdentityReply::SessionsRevoked(0)))
+        )],
         "not this device"
     );
     assert_eq!(fetch(&mut b, t).len(), 4);
-    let rest = b.send(Command::RevokeSessions(RevokeTarget::AllOthers), t);
+    let rest = b.send(
+        Command::Identity(IdentityCommand::RevokeSessions(RevokeTarget::AllOthers)),
+        t,
+    );
     assert_eq!(
         b.poll(t + BASE_RTT),
-        [Event::Reply(rest, Ok(Reply::SessionsRevoked(3)))]
+        [Event::Reply(
+            rest,
+            Ok(Reply::Identity(IdentityReply::SessionsRevoked(3)))
+        )]
     );
     assert_eq!(fetch(&mut b, t).len(), 1);
 }

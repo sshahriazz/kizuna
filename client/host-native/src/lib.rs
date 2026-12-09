@@ -3,8 +3,9 @@
 //!
 //! - [`live_backend`]: the real connection (slice 2.3), on its own Tokio
 //!   thread, behind core's `Backend` trait; [`HybridBackend`] puts the
-//!   mock behind it for what the server can't answer yet. `wire_error`
-//!   turns the server's error frame into core's `ApiError` (C7).
+//!   mock behind it for what the server can't answer yet. What goes in
+//!   the frames (commands, replies, pushes, error frames) is
+//!   `kizuna-client-protocol`'s (C12); this crate moves the bytes.
 //! - [`clock`] (C6): this computer's monotonic clock as core's `Moment`,
 //!   the time the portable crates take (the conversion is here, at the
 //!   edge).
@@ -28,7 +29,6 @@ pub mod keychain;
 pub mod live_backend;
 pub mod prefs;
 pub mod sign_in;
-mod wire_error;
 
 pub use hybrid_backend::{HybridBackend, Side};
 pub use live_backend::LiveBackend;

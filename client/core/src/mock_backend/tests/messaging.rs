@@ -5,7 +5,10 @@ use std::time::Duration;
 use crate::time::Moment;
 
 use super::*;
-use crate::backend::{History, HistoryAnchor, Invite, Profile, Push, Refusal, messages, profiles};
+use crate::backend::{
+    History, HistoryAnchor, IdentityCommand, IdentityReply, Invite, Profile, Push, Refusal,
+    messages, profiles,
+};
 
 /// Slice 6.1: sending checks the body and posting rights, sequences
 /// each channel, and posts to subscribers after the reply; subscribing
@@ -20,7 +23,9 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
 
     // Not subscribed: the reply and the head, no message.
     let (id, events) = exchange(&mut b, say(general, "  hello  "));
-    let Some(Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))) = events.first() else {
+    let Some(Event::Reply(got, Ok(Reply::Messaging(MessagingReply::MessageSent { seq: 1, .. })))) =
+        events.first()
+    else {
         panic!("sent first: {events:?}")
     };
     assert_eq!(*got, id);
@@ -31,26 +36,26 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
 
     let (id, events) = exchange(
         &mut b,
-        Command::SubscribeChannels {
+        Command::Messaging(MessagingCommand::SubscribeChannels {
             channels: vec![general, foreign_id(7)],
-        },
+        }),
     );
     assert_eq!(
         events,
         [Event::Reply(
             id,
-            Ok(Reply::Subscribed {
+            Ok(Reply::Messaging(MessagingReply::Subscribed {
                 channels: vec![general],
                 refused: vec![foreign_id(7)],
-            })
+            }))
         )]
     );
     let (id, events) = exchange(&mut b, say(general, "again"));
     let Event::Reply(
         _,
-        Ok(Reply::MessageSent {
+        Ok(Reply::Messaging(MessagingReply::MessageSent {
             id: sent, seq: 2, ..
-        }),
+        })),
     ) = &events[0]
     else {
         panic!("sent: {events:?}")
@@ -69,7 +74,10 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
     assert!(
         matches!(
             events.as_slice(),
-            [Event::Reply(_, Ok(Reply::MessageSent { seq: 2, .. }))]
+            [Event::Reply(
+                _,
+                Ok(Reply::Messaging(MessagingReply::MessageSent { seq: 2, .. }))
+            )]
         ),
         "{events:?}"
     );
@@ -78,7 +86,10 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
     assert!(matches!(
         events.as_slice(),
         [
-            Event::Reply(_, Ok(Reply::MessageSent { seq: 1, .. })),
+            Event::Reply(
+                _,
+                Ok(Reply::Messaging(MessagingReply::MessageSent { seq: 1, .. }))
+            ),
             Event::Pushed(Push::ChannelHeadAdvanced(_))
         ]
     ));
@@ -99,9 +110,9 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
     assert_eq!(
         answer(
             &mut b,
-            Command::SubscribeChannels {
+            Command::Messaging(MessagingCommand::SubscribeChannels {
                 channels: vec![general; messages::SUBSCRIBE_MAX + 1],
-            }
+            })
         ),
         refused(ErrorCode::Invalid, messages::TOO_MANY_CHANNELS)
     );
@@ -137,9 +148,9 @@ fn members_post_where_the_base_role_may() {
     );
     answer(
         &mut b,
-        Command::AcceptInvite {
+        Command::Directory(DirectoryCommand::AcceptInvite {
             code: "8XK2PQ7M4D9R".into(),
-        },
+        }),
     )
     .unwrap();
     let list = fetch(&mut b, community.id);
@@ -153,7 +164,10 @@ fn members_post_where_the_base_role_may() {
     assert!(
         matches!(
             &events[0],
-            Event::Reply(_, Ok(Reply::MessageSent { seq: 2, .. }))
+            Event::Reply(
+                _,
+                Ok(Reply::Messaging(MessagingReply::MessageSent { seq: 2, .. }))
+            )
         ),
         "after the joined message: {events:?}"
     );
@@ -162,13 +176,13 @@ fn members_post_where_the_base_role_may() {
 #[test]
 fn profiles_are_the_mock_people_s() {
     let mut b = MockBackend::connected();
-    let Ok(Reply::Profiles(found)) = answer(
+    let Ok(Reply::Identity(IdentityReply::Profiles(found))) = answer(
         &mut b,
-        Command::FetchProfiles {
+        Command::Identity(IdentityCommand::FetchProfiles {
             ids: ["mei", "nobody", "mei", "ada"]
                 .map(crate::mock::person_id)
                 .to_vec(),
-        },
+        }),
     ) else {
         panic!("profiles")
     };
@@ -178,9 +192,9 @@ fn profiles_are_the_mock_people_s() {
     assert_eq!(
         answer(
             &mut b,
-            Command::FetchProfiles {
+            Command::Identity(IdentityCommand::FetchProfiles {
                 ids: vec![foreign_id(1); profiles::PROFILES_MAX + 1],
-            }
+            })
         ),
         refused(ErrorCode::Invalid, profiles::TOO_MANY_PROFILES)
     );
@@ -214,7 +228,10 @@ fn sending_is_rate_limited() {
     assert!(
         matches!(
             replies.as_slice(),
-            [Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))] if *got == id
+            [Event::Reply(
+                got,
+                Ok(Reply::Messaging(MessagingReply::MessageSent { seq: 1, .. }))
+            )] if *got == id
         ),
         "{events:?}"
     );
@@ -222,7 +239,7 @@ fn sending_is_rate_limited() {
     b.resend(id, say(general, "hi"), later);
     assert!(matches!(
         b.poll(later + BASE_RTT * 2).as_slice(),
-        [Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))] if *got == id
+        [Event::Reply(got, Ok(Reply::Messaging(MessagingReply::MessageSent { seq: 1, .. })))] if *got == id
     ));
     // Never sent: can't be sent again.
     b.resend(9_999, say(general, "hi"), later);
@@ -257,13 +274,13 @@ fn history_is_read_in_pages_from_any_anchor() {
     let w = make(&mut b, "Acme", WorkspaceKind::Team);
     let general = fetch(&mut b, w.id).channel_named("general").unwrap().id;
     let page = |b: &mut MockBackend, anchor: HistoryAnchor, limit: u32| {
-        let Ok(Reply::History(h)) = answer(
+        let Ok(Reply::Messaging(MessagingReply::History(h))) = answer(
             b,
-            Command::FetchHistory {
+            Command::Messaging(MessagingCommand::FetchHistory {
                 channel: general,
                 anchor,
                 limit,
-            },
+            }),
         ) else {
             panic!("a page")
         };
@@ -309,13 +326,13 @@ fn history_is_read_in_pages_from_any_anchor() {
         (Some(1), Some(10), 10, false, true, 300)
     );
     // Around a message by its id; a message that isn't there.
-    let Ok(Reply::History(h)) = answer(
+    let Ok(Reply::Messaging(MessagingReply::History(h))) = answer(
         &mut b,
-        Command::FetchHistory {
+        Command::Messaging(MessagingCommand::FetchHistory {
             channel: general,
             anchor: HistoryAnchor::AroundSeq(299),
             limit: 1,
-        },
+        }),
     ) else {
         panic!("a page")
     };
@@ -331,11 +348,11 @@ fn history_is_read_in_pages_from_any_anchor() {
         assert_eq!(
             answer(
                 &mut b,
-                Command::FetchHistory {
+                Command::Messaging(MessagingCommand::FetchHistory {
                     channel: general,
                     anchor: gone,
                     limit: 0,
-                }
+                })
             ),
             refused(ErrorCode::NotFound, messages::NO_SUCH_MESSAGE)
         );
@@ -345,15 +362,21 @@ fn history_is_read_in_pages_from_any_anchor() {
     let (_, events) = exchange(&mut b, say(general, "newest"));
     assert!(matches!(
         events.first(),
-        Some(Event::Reply(_, Ok(Reply::MessageSent { seq: 301, .. })))
+        Some(Event::Reply(
+            _,
+            Ok(Reply::Messaging(MessagingReply::MessageSent {
+                seq: 301,
+                ..
+            }))
+        ))
     ));
-    let Ok(Reply::History(h)) = answer(
+    let Ok(Reply::Messaging(MessagingReply::History(h))) = answer(
         &mut b,
-        Command::FetchHistory {
+        Command::Messaging(MessagingCommand::FetchHistory {
             channel: general,
             anchor: HistoryAnchor::Latest,
             limit: 2,
-        },
+        }),
     ) else {
         panic!("a page")
     };
@@ -366,11 +389,11 @@ fn history_is_read_in_pages_from_any_anchor() {
     assert_eq!(
         answer(
             &mut b,
-            Command::FetchHistory {
+            Command::Messaging(MessagingCommand::FetchHistory {
                 channel: foreign_id(7),
                 anchor: HistoryAnchor::Latest,
                 limit: 0,
-            }
+            })
         ),
         refused(ErrorCode::Forbidden, messages::CANNOT_READ)
     );
@@ -380,12 +403,14 @@ fn history_is_read_in_pages_from_any_anchor() {
     assert_eq!(
         answer(
             &mut empty,
-            Command::FetchHistory {
+            Command::Messaging(MessagingCommand::FetchHistory {
                 channel: general,
                 anchor: HistoryAnchor::Latest,
                 limit: 0,
-            }
+            })
         ),
-        Ok(Reply::History(History::default()))
+        Ok(Reply::Messaging(
+            MessagingReply::History(History::default())
+        ))
     );
 }

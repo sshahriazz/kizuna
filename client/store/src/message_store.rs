@@ -46,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kizuna_client_core::backend::{
     BackendError, ChannelHead, ChannelId, ChatMessage, CommandId, HistoryAnchor, MessageId,
-    PersonId, Push, Reply, messages,
+    MessagingReply, PersonId, Push, Reply, messages,
 };
 
 pub use self::outbox::{Delivery, LOCAL_PREFIX, LocalId, MessageKey, NOT_SENT, Outgoing};
@@ -311,7 +311,7 @@ impl Messages {
     pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) {
         if self.subscribing == Some(id) {
             self.subscribing = None;
-            if let Ok(Reply::Subscribed { channels, refused }) = result {
+            if let Ok(Reply::Messaging(MessagingReply::Subscribed { channels, refused })) = result {
                 self.subscribed.clone_from(channels);
                 self.refused.clone_from(refused);
             }
@@ -338,7 +338,7 @@ impl Messages {
             *slot = None;
         }
         let page = match result {
-            Ok(Reply::History(page)) => page,
+            Ok(Reply::Messaging(MessagingReply::History(page))) => page,
             Ok(_) => {
                 w.error = Some((asked.page, BackendError::NotUnderstood.message().to_owned()));
                 self.changed.entry(asked.channel).or_default();

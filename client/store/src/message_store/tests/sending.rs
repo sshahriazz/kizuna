@@ -1,6 +1,6 @@
 //! Your messages on their way (slice 6.3).
 
-use kizuna_client_core::backend::{ApiError, Command, ErrorCode};
+use kizuna_client_core::backend::{ApiError, Command, ErrorCode, MessagingCommand};
 
 use super::*;
 
@@ -158,10 +158,10 @@ fn a_failed_send_is_retried_under_its_command_or_discarded() {
         s.retry(first),
         Some((
             7,
-            Command::SendMessage {
+            Command::Messaging(MessagingCommand::SendMessage {
                 channel: ch("general"),
                 text: "one".into()
-            }
+            })
         ))
     );
     assert_eq!(outgoing(&s, "general")[0].1, Delivery::Sending);

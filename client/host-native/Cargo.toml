@@ -9,15 +9,13 @@ publish.workspace = true
 [dependencies]
 # The portable half: types, the Backend and Vault traits, the mock.
 kizuna-client-core.workspace = true
+# Commands and replies to and from the wire, one file per context (C12).
+kizuna-client-protocol.workspace = true
 base64.workspace = true
 getrandom.workspace = true
 # Signing in (slice 3.1): the server's identity API, PKCE, the keychain.
 kizuna-contract-directory.workspace = true
-# Channels and categories (slice 5.1).
-kizuna-contract-conversation.workspace = true
 kizuna-contract-identity.workspace = true
-# Messages (slice 6.1).
-kizuna-contract-messaging.workspace = true
 keyring.workspace = true
 ring.workspace = true
 # Release channel and the server a release build talks to.
@@ -38,6 +36,10 @@ serde_json.workspace = true
 tungstenite.workspace = true
 ureq.workspace = true
 webpki-roots.workspace = true
+
+[dev-dependencies]
+# The live backend's socket tests write messaging frames (slice 6.3).
+kizuna-contract-messaging.workspace = true
 
 [lints]
 workspace = true

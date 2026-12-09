@@ -19,7 +19,7 @@
 //! read by the host, never here.
 //!
 //! The types live in one file each by what they are about (`command`:
-//! commands and replies; `error`: why a command didn't work;
+//! commands and replies, split by the server's context, C12; `error`: why a command didn't work;
 //! `connection`: status, events, pushes and sessions; `workspace`,
 //! `channel`, `message`; `id`: typed ids, C8), all re-exported here.
 

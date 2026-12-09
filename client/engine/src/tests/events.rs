@@ -1,7 +1,8 @@
 //! Each backend event marks exactly the topics it changes.
 
 use kizuna_client_core::backend::{
-    ApiError, BackendError, ErrorCode, Push, Reply, SignedOutReason, WorkspaceId, WorkspacePolicy,
+    ApiError, BackendError, DirectoryReply, ErrorCode, Push, Reply, SignedOutReason, WorkspaceId,
+    WorkspacePolicy,
 };
 use kizuna_client_store::MessageKey;
 
@@ -113,13 +114,13 @@ fn the_workspaces_reply_changes_the_workspaces() {
     let (mut e, script) = signed_in();
     e.handle(Intent::RefreshWorkspaces, at(1));
     e.poll(at(1));
-    let reply = Ok(Reply::MyWorkspaces {
+    let reply = Ok(Reply::Directory(DirectoryReply::MyWorkspaces {
         workspaces: Vec::new(),
         policy: WorkspacePolicy {
             admins_only: false,
             may_create: true,
         },
-    });
+    }));
     script.say(Event::Reply(1, reply.clone()));
     let update = e.poll(at(2));
     assert_eq!(update.topics, [Topic::Outbox, Topic::Workspaces]);

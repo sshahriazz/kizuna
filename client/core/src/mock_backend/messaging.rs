@@ -7,8 +7,8 @@ use super::MockBackend;
 use super::directory::{forbidden, invalid, is_admin};
 use crate::backend::{
     ApiError, Channel, ChannelHead, ChannelId, ChatMessage, CommandId, ErrorCode, History,
-    HistoryAnchor, Id, MessageKind, PersonId, Profile, Push, Reply, Workspace, WorkspaceId,
-    messages, profiles,
+    HistoryAnchor, Id, IdentityReply, MessageKind, MessagingReply, PersonId, Profile, Push,
+    Workspace, WorkspaceId, messages, profiles,
 };
 use crate::mock::{ME_ID, nth, person_id, person_with_id};
 
@@ -28,14 +28,14 @@ impl MockBackend {
     }
 
     /// Receives `channels` from now on: those the mock person can see.
-    pub(super) fn subscribe(&mut self, channels: &[ChannelId]) -> Result<Reply, ApiError> {
+    pub(super) fn subscribe(&mut self, channels: &[ChannelId]) -> Result<MessagingReply, ApiError> {
         if channels.len() > messages::SUBSCRIBE_MAX {
             return Err(invalid(messages::TOO_MANY_CHANNELS));
         }
         let (seen, refused): (Vec<ChannelId>, Vec<ChannelId>) =
             channels.iter().partition(|c| self.visible(**c).is_some());
         self.subscribed.clone_from(&seen);
-        Ok(Reply::Subscribed {
+        Ok(MessagingReply::Subscribed {
             channels: seen,
             refused,
         })
@@ -48,7 +48,7 @@ impl MockBackend {
         id: CommandId,
         channel: ChannelId,
         text: &str,
-    ) -> Result<Reply, ApiError> {
+    ) -> Result<MessagingReply, ApiError> {
         if let Some(reply) = self.sent.get(&id) {
             return Ok(reply.clone());
         }
@@ -61,7 +61,7 @@ impl MockBackend {
         let workspace = w.id;
         let text = messages::body(text).map_err(invalid)?;
         let message = self.post(workspace, channel, MessageKind::Text(text));
-        let reply = Reply::MessageSent {
+        let reply = MessagingReply::MessageSent {
             id: message.id,
             seq: message.seq,
             created_at_ms: message.created_at_ms,
@@ -131,7 +131,7 @@ impl MockBackend {
         channel: ChannelId,
         anchor: &HistoryAnchor,
         limit: u32,
-    ) -> Result<Reply, ApiError> {
+    ) -> Result<MessagingReply, ApiError> {
         if self.visible(channel).is_none() {
             return Err(forbidden(messages::CANNOT_READ));
         }
@@ -166,7 +166,7 @@ impl MockBackend {
                 around(log.iter().position(|m| m.id == *id).ok_or_else(gone)?)
             }
         };
-        Ok(Reply::History(History {
+        Ok(MessagingReply::History(History {
             // lo ≤ hi ≤ len by construction; empty if that ever broke.
             messages: log.get(lo..hi).unwrap_or_default().to_vec(),
             more_before: lo > 0,
@@ -178,7 +178,7 @@ impl MockBackend {
 
 /// The mock people asked for (each once; unknown ids left out), as the
 /// server answers `identity.fetch_profiles`.
-pub(super) fn fetch_profiles(ids: &[PersonId]) -> Result<Reply, ApiError> {
+pub(super) fn fetch_profiles(ids: &[PersonId]) -> Result<IdentityReply, ApiError> {
     if ids.len() > profiles::PROFILES_MAX {
         return Err(invalid(profiles::TOO_MANY_PROFILES));
     }
@@ -195,7 +195,7 @@ pub(super) fn fetch_profiles(ids: &[PersonId]) -> Result<Reply, ApiError> {
             });
         }
     }
-    Ok(Reply::Profiles(out))
+    Ok(IdentityReply::Profiles(out))
 }
 /// What the mock people say in a channel's starting history.
 const SAID: [&str; 8] = [

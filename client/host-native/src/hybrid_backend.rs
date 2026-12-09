@@ -20,8 +20,9 @@
 //!   id, so with the same idempotency key. The most recent
 //!   [`FAILED_KEPT`] failures can be sent again.
 //!
-//! As the server gains commands, they move from [`HybridBackend::routes`]'
-//! mock side to the live side, one family at a time.
+//! As the server gains commands, they move from the mock side to the live
+//! side in their context's wire file (`kizuna-client-protocol`'s
+//! `on_server`), one family at a time.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
@@ -33,6 +34,7 @@ use kizuna_client_core::backend::{
     Backend, BackendError, Command, CommandId, Event, MockBackend, Refusal, Simulation, Status,
 };
 use kizuna_client_core::time::Moment;
+use kizuna_client_protocol::wire;
 
 /// How many commands answered with an error can be sent again (Retry);
 /// older ones are forgotten.
@@ -75,27 +77,15 @@ impl HybridBackend {
         }
     }
 
-    /// Where `command` goes.
+    /// Where `command` goes: to the server when it answers it
+    /// ([`kizuna_client_protocol::wire::on_server`], decided in the
+    /// command's context file), else to the mock.
     #[must_use]
     pub fn routes(command: &Command) -> Side {
-        match command {
-            Command::Ping
-            | Command::FetchSessions
-            | Command::RevokeSessions(_)
-            | Command::FetchMyWorkspaces
-            | Command::CreateWorkspace { .. }
-            | Command::CreateInvite { .. }
-            | Command::FetchInvites { .. }
-            | Command::RevokeInvite { .. }
-            | Command::AcceptInvite { .. }
-            | Command::FetchChannels { .. }
-            | Command::CreateChannel { .. }
-            | Command::CreateCategory { .. }
-            | Command::SubscribeChannels { .. }
-            | Command::SendMessage { .. }
-            | Command::FetchProfiles { .. }
-            | Command::FetchHistory { .. } => Side::Live,
-            Command::Post { .. } => Side::Mock,
+        if wire::on_server(command) {
+            Side::Live
+        } else {
+            Side::Mock
         }
     }
 

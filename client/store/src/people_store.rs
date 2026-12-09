@@ -13,7 +13,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use kizuna_client_core::backend::{
-    BackendError, CommandId, PersonId, Profile, Reply, SOMEONE, profiles,
+    BackendError, CommandId, IdentityReply, PersonId, Profile, Reply, SOMEONE, profiles,
 };
 
 /// The people store.
@@ -97,7 +97,7 @@ impl People {
             return false;
         };
         // A failure: asked for again when they next show up.
-        if let Ok(Reply::Profiles(found)) = result {
+        if let Ok(Reply::Identity(IdentityReply::Profiles(found))) = result {
             for p in found {
                 self.known.insert(p.id, p.clone());
             }
@@ -156,7 +156,12 @@ mod tests {
         p.want(id("mei"));
         assert!(p.take_batches().is_empty());
         assert_eq!(p.name(id("mei")), "Someone");
-        assert!(p.replied(1, &Ok(Reply::Profiles(vec![profile("mei", "Mei Chen")]))));
+        assert!(p.replied(
+            1,
+            &Ok(Reply::Identity(IdentityReply::Profiles(vec![profile(
+                "mei", "Mei Chen"
+            )])))
+        ));
         assert_eq!(
             (p.name(id("mei")), p.name(id("me"))),
             ("Mei Chen".into(), "Ada".into())

@@ -18,7 +18,8 @@
 use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{
-    BackendError, Category, Channel, CommandId, Push, Reply, WorkspaceChannels, WorkspaceId,
+    BackendError, Category, Channel, CommandId, ConversationReply, Push, Reply, WorkspaceChannels,
+    WorkspaceId,
 };
 
 /// One workspace's state.
@@ -119,7 +120,7 @@ impl Channels {
             entry.fetching = None;
             let since = std::mem::take(&mut entry.since);
             let changed = match result {
-                Ok(Reply::Channels(list)) => {
+                Ok(Reply::Conversation(ConversationReply::Channels(list))) => {
                     let before = entry.list.replace(list.clone());
                     entry.error = None;
                     for made in &since {
@@ -136,8 +137,12 @@ impl Channels {
             return changed.then_some(*workspace);
         }
         match result {
-            Ok(Reply::ChannelCreated(c)) => self.made(c.workspace_id, Made::Channel(c.clone())),
-            Ok(Reply::CategoryCreated(c)) => self.made(c.workspace_id, Made::Category(c.clone())),
+            Ok(Reply::Conversation(ConversationReply::ChannelCreated(c))) => {
+                self.made(c.workspace_id, Made::Channel(c.clone()))
+            }
+            Ok(Reply::Conversation(ConversationReply::CategoryCreated(c))) => {
+                self.made(c.workspace_id, Made::Category(c.clone()))
+            }
             _ => None,
         }
     }
@@ -248,14 +253,25 @@ mod tests {
                 channel("announcements", Some("info"), 1),
             ],
         );
-        assert_eq!(s.replied(1, &Ok(Reply::Channels(fetched))), Some(w()));
+        assert_eq!(
+            s.replied(
+                1,
+                &Ok(Reply::Conversation(ConversationReply::Channels(fetched)))
+            ),
+            Some(w())
+        );
         assert!(s.loaded(w()) && !s.fetching(w()));
         assert_eq!(names(&s), ["rules", "announcements", "general"]);
 
         // Made here, then pushed too: once, in its place.
         let faq = channel("faq", Some("info"), 2);
         assert_eq!(
-            s.replied(2, &Ok(Reply::ChannelCreated(faq.clone()))),
+            s.replied(
+                2,
+                &Ok(Reply::Conversation(ConversationReply::ChannelCreated(
+                    faq.clone()
+                )))
+            ),
             Some(w())
         );
         assert_eq!(s.pushed(&Push::ChannelCreated(faq)), None);
@@ -319,11 +335,20 @@ mod tests {
         );
         // The superseded answer is ignored.
         let old = list(Vec::new(), vec![channel("stale", None, 0)]);
-        assert_eq!(s.replied(1, &Ok(Reply::Channels(old))), None);
+        assert_eq!(
+            s.replied(
+                1,
+                &Ok(Reply::Conversation(ConversationReply::Channels(old)))
+            ),
+            None
+        );
         assert!(s.fetching(w()) && !s.loaded(w()));
         // The list was read before "new" committed: kept.
         let fresh = list(Vec::new(), vec![channel("general", None, 0)]);
-        s.replied(2, &Ok(Reply::Channels(fresh)));
+        s.replied(
+            2,
+            &Ok(Reply::Conversation(ConversationReply::Channels(fresh))),
+        );
         assert_eq!(names(&s), ["general", "new"]);
 
         // A failure keeps the list and says why.
@@ -338,7 +363,13 @@ mod tests {
         assert_eq!(s.error(w()), Some("down"));
         assert_eq!(names(&s), ["general", "new"], "kept");
         s.asked(w(), 4);
-        s.replied(4, &Ok(Reply::Channels(list(Vec::new(), Vec::new()))));
+        s.replied(
+            4,
+            &Ok(Reply::Conversation(ConversationReply::Channels(list(
+                Vec::new(),
+                Vec::new(),
+            )))),
+        );
         assert_eq!(s.error(w()), None);
 
         assert_eq!(s.workspaces().collect::<Vec<_>>(), [w()]);

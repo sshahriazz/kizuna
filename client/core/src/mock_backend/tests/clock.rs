@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::time::Moment;
 
 use super::*;
-use crate::backend::Invite;
+use crate::backend::{IdentityCommand, IdentityReply, Invite};
 use crate::mock_backend::MOCK_EPOCH_MS;
 
 /// Sends `command` at `at` and returns its answer.
@@ -19,12 +19,12 @@ fn answer_at(b: &mut MockBackend, command: Command, at: Moment) -> Result<Reply,
 }
 
 fn make_at(b: &mut MockBackend, at: Moment) -> Workspace {
-    let Ok(Reply::WorkspaceCreated(w)) = answer_at(
+    let Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(w))) = answer_at(
         b,
-        Command::CreateWorkspace {
+        Command::Directory(DirectoryCommand::CreateWorkspace {
             name: "Acme".into(),
             kind: WorkspaceKind::Team,
-        },
+        }),
         at,
     ) else {
         panic!("made")
@@ -33,13 +33,13 @@ fn make_at(b: &mut MockBackend, at: Moment) -> Workspace {
 }
 
 fn invite_at(b: &mut MockBackend, workspace: WorkspaceId, at: Moment) -> Invite {
-    let Ok(Reply::Invite(invite)) = answer_at(
+    let Ok(Reply::Directory(DirectoryReply::Invite(invite))) = answer_at(
         b,
-        Command::CreateInvite {
+        Command::Directory(DirectoryCommand::CreateInvite {
             workspace,
             expires_in_s: 1_800,
             max_uses: 0,
-        },
+        }),
         at,
     ) else {
         panic!("an invite")
@@ -48,7 +48,11 @@ fn invite_at(b: &mut MockBackend, workspace: WorkspaceId, at: Moment) -> Invite 
 }
 
 fn invites_at(b: &mut MockBackend, workspace: WorkspaceId, at: Moment) -> Vec<Invite> {
-    let Ok(Reply::Invites(list)) = answer_at(b, Command::FetchInvites { workspace }, at) else {
+    let Ok(Reply::Directory(DirectoryReply::Invites(list))) = answer_at(
+        b,
+        Command::Directory(DirectoryCommand::FetchInvites { workspace }),
+        at,
+    ) else {
         panic!("the list")
     };
     list
@@ -61,7 +65,7 @@ fn the_wall_clock_moves_with_the_callers_time() {
     let mut b = MockBackend::connected().with_wall_clock(WALL);
     let w = make_at(&mut b, t);
     assert_eq!((w.created_at_ms, w.joined_at_ms), (WALL, WALL));
-    let Ok(Reply::ChannelCreated(made)) = answer_at(
+    let Ok(Reply::Conversation(ConversationReply::ChannelCreated(made))) = answer_at(
         &mut b,
         text(w.id, "later", None),
         t + Duration::from_secs(5),
@@ -119,8 +123,14 @@ fn sessions_count_back_from_the_mocks_clock() {
     const WALL: i64 = 1_800_000_000_000;
     let mut b = MockBackend::connected().with_wall_clock(WALL);
     assert_eq!(
-        answer_at(&mut b, Command::FetchSessions, Moment::ZERO),
-        Ok(Reply::Sessions(crate::mock::device_sessions(WALL)))
+        answer_at(
+            &mut b,
+            Command::Identity(IdentityCommand::FetchSessions),
+            Moment::ZERO
+        ),
+        Ok(Reply::Identity(IdentityReply::Sessions(
+            crate::mock::device_sessions(WALL)
+        )))
     );
 }
 
@@ -128,7 +138,9 @@ fn sessions_count_back_from_the_mocks_clock() {
 /// mock given the same calls (as text).
 fn made_by(b: &mut MockBackend, t: Moment) -> [String; 4] {
     let w = make_at(b, t);
-    let Ok(Reply::ChannelCreated(channel)) = answer_at(b, text(w.id, "plans", None), t) else {
+    let Ok(Reply::Conversation(ConversationReply::ChannelCreated(channel))) =
+        answer_at(b, text(w.id, "plans", None), t)
+    else {
         panic!("made")
     };
     let invite = invite_at(b, w.id, t);
@@ -170,7 +182,8 @@ fn a_refused_channel_draws_no_id() {
                 )
             );
         }
-        let Ok(Reply::ChannelCreated(made)) = answer_at(&mut b, text(w.id, "plans", None), t)
+        let Ok(Reply::Conversation(ConversationReply::ChannelCreated(made))) =
+            answer_at(&mut b, text(w.id, "plans", None), t)
         else {
             panic!("made")
         };

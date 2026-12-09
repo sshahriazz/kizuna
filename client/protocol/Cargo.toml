@@ -1,0 +1,45 @@
+[package]
+name = "kizuna-client-protocol"
+description = "Portable client protocol (ADR 038): each command and reply to and from the wire, one file per server context, and the server's pushes and error frames. No sockets, clocks or threads."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kizuna]
+# Portable (ADR 038): no GPUI, sockets, threads, clock reads or keychain;
+# `cargo xtask check-boundaries` refuses them.
+portable = true
+
+[dependencies]
+# The app's side: commands, replies, pushes, typed ids, ApiError.
+kizuna-client-core.workspace = true
+# The wire's side: the envelope (frames, Any, error frames) and each
+# context's contract.
+kizuna-contract-envelope.workspace = true
+kizuna-contract-identity.workspace = true
+kizuna-contract-directory.workspace = true
+kizuna-contract-conversation.workspace = true
+kizuna-contract-messaging.workspace = true
+
+# Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
+# beside it, and portable crates add four. So this is [workspace.lints]
+# copied, plus the four; `cargo xtask check-boundaries` fails if the copy
+# drifts from the workspace's or anything lowers the four (ADR 038, C0.6).
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "warn"
+print_stdout = "allow"
+# No unwrap, expect, unchecked indexing or panic! outside tests (the common
+# panics, not all: Vec::remove, % 0 and underflow are not covered). Forbid,
+# so no #[allow] in the source can lower them; tests may (clippy.toml's
+# allow-*-in-tests). A local allow or warn goes below them: priority = -1.
+unwrap_used = "forbid"
+expect_used = "forbid"
+indexing_slicing = "forbid"
+panic = "forbid"

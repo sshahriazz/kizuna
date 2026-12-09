@@ -5,8 +5,8 @@
 use std::fmt;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, ChatMessage, Command, CommandId, MessageId, MessageKind, PersonId,
-    Reply,
+    BackendError, ChannelId, ChatMessage, Command, CommandId, MessageId, MessageKind,
+    MessagingCommand, MessagingReply, PersonId, Reply,
 };
 
 use super::Messages;
@@ -152,10 +152,10 @@ impl Messages {
         self.changed.entry(o.channel).or_default();
         Some((
             o.command,
-            Command::SendMessage {
+            Command::Messaging(MessagingCommand::SendMessage {
                 channel: o.channel,
                 text: o.text.clone(),
-            },
+            }),
         ))
     }
 
@@ -196,11 +196,11 @@ impl Messages {
             return;
         };
         let why = match result {
-            Ok(Reply::MessageSent {
+            Ok(Reply::Messaging(MessagingReply::MessageSent {
                 id,
                 seq,
                 created_at_ms,
-            }) => {
+            })) => {
                 let out = self.outbox.remove(at);
                 self.sent.push((out.channel, out.local_id, *id));
                 // Shown in its place now (its push, if it came first,

@@ -3,7 +3,7 @@
 
 use super::{ChannelId, MessageId, PersonId, WorkspaceId};
 
-/// A page of a channel's messages ([`Reply::History`](super::Reply::History)).
+/// A page of a channel's messages ([`MessagingReply::History`](super::MessagingReply::History)).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct History {
     /// Oldest first.

@@ -1,9 +1,7 @@
 //! The server's error frame (`kizuna.v1.Error`) as the app keeps it: the
-//! one place a wire error becomes core's [`ApiError`]. Nothing is dropped:
-//! the code as sent (one this build doesn't know stays
-//! [`ServerCode::Unknown`]), the words, the wait and the error id. A plain
-//! function of the frame, so it moves with the rest of the wire mapping
-//! (C12, `client/protocol`).
+//! one place a wire error becomes core's [`ApiError`] (C7). Nothing is
+//! dropped: the code as sent (one this build doesn't know stays
+//! [`ServerCode::Unknown`]), the words, the wait and the error id.
 //!
 //! [`ServerCode::Unknown`]: kizuna_client_core::backend::ServerCode::Unknown
 
@@ -37,7 +35,7 @@ mod tests {
     /// decoded as the live backend decodes it: every field arrives.
     #[test]
     fn the_golden_error_frame_arrives_whole() {
-        let bytes = include_bytes!("../../../contracts/envelope/golden/reply-error.bin");
+        let bytes = include_bytes!("../../../../contracts/envelope/golden/reply-error.bin");
         let Ok(frame) = decode(bytes) else {
             panic!("the golden frame decodes")
         };

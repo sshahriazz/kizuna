@@ -31,10 +31,10 @@ fn the_latest_subscribe_answer_and_head_win() {
     s.asked_subscribe(1);
     s.asked_subscribe(2);
     let answer = |channels: &[&str]| {
-        Ok(Reply::Subscribed {
+        Ok(Reply::Messaging(MessagingReply::Subscribed {
             channels: channels.iter().map(|c| ch(c)).collect(),
             refused: vec![ch("gone")],
-        })
+        }))
     };
     s.replied(1, &answer(&["old"]));
     assert!(s.subscribed().is_empty(), "superseded");

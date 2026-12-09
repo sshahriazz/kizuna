@@ -61,9 +61,10 @@ const TOKIO_ALLOWED: [&str; 2] = ["default", "sync"];
 
 /// The floor (ADR 038): these crates exist and carry the mark, so dropping
 /// `portable = true` cannot silently turn the guard off.
-const ADR_038_PORTABLE: [&str; 4] = [
+const ADR_038_PORTABLE: [&str; 5] = [
     "kizuna-client-core",
     "kizuna-client-engine",
+    "kizuna-client-protocol",
     "kizuna-client-store",
     "kizuna-rich-text",
 ];

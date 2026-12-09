@@ -13,7 +13,7 @@
 //! - Signing out or in forgets it all.
 
 use kizuna_client_core::backend::{
-    BackendError, CommandId, Push, Reply, Workspace, WorkspaceId, WorkspacePolicy,
+    BackendError, CommandId, DirectoryReply, Push, Reply, Workspace, WorkspaceId, WorkspacePolicy,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,7 +92,7 @@ impl Workspaces {
         if self.fetching == Some(id) {
             self.fetching = None;
             return match result {
-                Ok(Reply::MyWorkspaces { workspaces, policy }) => {
+                Ok(Reply::Directory(DirectoryReply::MyWorkspaces { workspaces, policy })) => {
                     // Made here while the list was on its way: keep them.
                     let made_since: Vec<Workspace> = self
                         .list
@@ -117,7 +117,9 @@ impl Workspaces {
             };
         }
         match result {
-            Ok(Reply::WorkspaceCreated(w) | Reply::Joined(w)) => self.add(w),
+            Ok(Reply::Directory(
+                DirectoryReply::WorkspaceCreated(w) | DirectoryReply::Joined(w),
+            )) => self.add(w),
             _ => false,
         }
     }
@@ -179,17 +181,22 @@ mod tests {
         assert!(w.fetching());
         assert!(w.replied(
             1,
-            &Ok(Reply::MyWorkspaces {
+            &Ok(Reply::Directory(DirectoryReply::MyWorkspaces {
                 workspaces: vec![ws("a", "Alpha")],
                 policy: ADMIN,
-            })
+            }))
         ));
         assert!(w.loaded() && !w.fetching());
         assert_eq!(w.policy(), Some(ADMIN));
 
         // Made here, then pushed again (another tab of the same server
         // racing): once.
-        assert!(w.replied(2, &Ok(Reply::WorkspaceCreated(ws("b", "Beta")))));
+        assert!(w.replied(
+            2,
+            &Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(ws(
+                "b", "Beta"
+            ))))
+        ));
         assert!(!w.pushed(&Push::WorkspaceCreated(ws("b", "Beta"))));
         // Made on another device.
         assert!(w.pushed(&Push::WorkspaceCreated(ws("c", "Gamma"))));
@@ -202,35 +209,46 @@ mod tests {
     fn a_workspace_joined_here_or_elsewhere_appears_once() {
         let mut w = Workspaces::default();
         w.asked(1);
-        assert!(w.replied(2, &Ok(Reply::Joined(ws("j", "Joined")))));
+        assert!(w.replied(
+            2,
+            &Ok(Reply::Directory(DirectoryReply::Joined(ws("j", "Joined"))))
+        ));
         assert!(!w.pushed(&Push::WorkspaceJoined(ws("j", "Joined"))));
         assert!(w.pushed(&Push::WorkspaceJoined(ws("k", "Elsewhere"))));
         // The list was read before either join committed: both kept.
         w.replied(
             1,
-            &Ok(Reply::MyWorkspaces {
+            &Ok(Reply::Directory(DirectoryReply::MyWorkspaces {
                 workspaces: vec![ws("old", "Old")],
                 policy: ADMIN,
-            }),
+            })),
         );
         let ids: Vec<WorkspaceId> = w.list().iter().map(|w| w.id).collect();
         assert_eq!(ids, ["old", "j", "k"].map(id));
         // Joining again answers with it: nothing changes.
-        assert!(!w.replied(3, &Ok(Reply::Joined(ws("j", "Joined")))));
+        assert!(!w.replied(
+            3,
+            &Ok(Reply::Directory(DirectoryReply::Joined(ws("j", "Joined"))))
+        ));
     }
 
     #[test]
     fn a_fetch_keeps_what_was_made_meanwhile_and_failures_keep_the_list() {
         let mut w = Workspaces::default();
         w.asked(1);
-        w.replied(2, &Ok(Reply::WorkspaceCreated(ws("new", "New"))));
+        w.replied(
+            2,
+            &Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(ws(
+                "new", "New",
+            )))),
+        );
         // The list was read before "New" committed.
         w.replied(
             1,
-            &Ok(Reply::MyWorkspaces {
+            &Ok(Reply::Directory(DirectoryReply::MyWorkspaces {
                 workspaces: vec![ws("old", "Old")],
                 policy: ADMIN,
-            }),
+            })),
         );
         let ids: Vec<WorkspaceId> = w.list().iter().map(|w| w.id).collect();
         assert_eq!(ids, ["old", "new"].map(id));

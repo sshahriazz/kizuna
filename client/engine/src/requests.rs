@@ -3,33 +3,36 @@
 //! are matched by the stores (`kizuna-client-store`), so a change to the
 //! command enums (C12 splits them by context) touches this file only.
 
-use kizuna_client_core::backend::{ChannelId, Command, HistoryAnchor, PersonId, WorkspaceId};
+use kizuna_client_core::backend::{
+    ChannelId, Command, ConversationCommand, DirectoryCommand, HistoryAnchor, IdentityCommand,
+    MessagingCommand, PersonId, WorkspaceId,
+};
 
 /// `directory.fetch_my_workspaces`.
 pub(crate) fn my_workspaces() -> Command {
-    Command::FetchMyWorkspaces
+    Command::Directory(DirectoryCommand::FetchMyWorkspaces)
 }
 
 /// `conversation.fetch_channels` for `workspace`.
 pub(crate) fn channels(workspace: WorkspaceId) -> Command {
-    Command::FetchChannels { workspace }
+    Command::Conversation(ConversationCommand::FetchChannels { workspace })
 }
 
 /// `messaging.subscribe_channels`: receive these channels live.
 pub(crate) fn subscribe(channels: Vec<ChannelId>) -> Command {
-    Command::SubscribeChannels { channels }
+    Command::Messaging(MessagingCommand::SubscribeChannels { channels })
 }
 
 /// `messaging.fetch_history`: a full page of `channel` from `anchor`.
 pub(crate) fn history(channel: ChannelId, anchor: HistoryAnchor) -> Command {
-    Command::FetchHistory {
+    Command::Messaging(MessagingCommand::FetchHistory {
         channel,
         anchor,
         limit: 0,
-    }
+    })
 }
 
 /// `identity.fetch_profiles` for `ids`.
 pub(crate) fn profiles(ids: Vec<PersonId>) -> Command {
-    Command::FetchProfiles { ids }
+    Command::Identity(IdentityCommand::FetchProfiles { ids })
 }

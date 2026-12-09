@@ -71,12 +71,13 @@ use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedSt
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
     ApiError, Backend, BackendError, Category, CategoryId, Channel, ChannelHead, ChannelId,
-    ChannelKind, ChannelList, ChannelRef, ChatMessage, Command, CommandId, DeviceSession,
-    DeviceSessionId, ErrorCode, Event, History, HistoryAnchor, Id, IdError, Invite, MessageId,
-    MessageKind, MockBackend, Network, Person, PersonId, Platform, Profile, Push, Refusal, Reply,
-    RevokeTarget, SOMEONE, ServerCode, ServerInfo, SignedOutReason, Simulation, Status, Workspace,
-    WorkspaceChannels, WorkspaceId, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
-    invite_defaults, invites, messages, profiles,
+    ChannelKind, ChannelList, ChannelRef, ChatMessage, Command, CommandId, ConversationCommand,
+    ConversationReply, DeviceSession, DeviceSessionId, DirectoryCommand, DirectoryReply, ErrorCode,
+    Event, History, HistoryAnchor, Id, IdError, IdentityCommand, IdentityReply, Invite, MessageId,
+    MessageKind, MessagingCommand, MessagingReply, MockBackend, Network, Person, PersonId,
+    Platform, Profile, Push, Refusal, Reply, RevokeTarget, SOMEONE, ServerCode, ServerInfo,
+    SignedOutReason, Simulation, Status, Workspace, WorkspaceChannels, WorkspaceId, WorkspaceKind,
+    WorkspacePolicy, WorkspaceVisibility, channels, invite_defaults, invites, messages, profiles,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::time::Moment;
@@ -498,10 +499,10 @@ impl Session {
         let author = self.me_id().ok_or(Refusal::NotSignedIn)?;
         let now = self.now(cx);
         let id = self.backend.send(
-            Command::SendMessage {
+            Command::Messaging(MessagingCommand::SendMessage {
                 channel,
                 text: text.clone(),
-            },
+            }),
             now,
         );
         self.pending.insert(id);
@@ -577,9 +578,10 @@ impl Session {
         if !self.live || self.account.is_none() || channels.is_empty() {
             return;
         }
-        let id = self
-            .backend
-            .send(Command::SubscribeChannels { channels }, now);
+        let id = self.backend.send(
+            Command::Messaging(MessagingCommand::SubscribeChannels { channels }),
+            now,
+        );
         self.pending.insert(id);
         self.messages.asked_subscribe(id);
     }
@@ -591,11 +593,11 @@ impl Session {
         if self.live && self.account.is_some() {
             for (channel, page, anchor) in pages {
                 let id = self.backend.send(
-                    Command::FetchHistory {
+                    Command::Messaging(MessagingCommand::FetchHistory {
                         channel,
                         anchor,
                         limit: 0,
-                    },
+                    }),
                     now,
                 );
                 self.pending.insert(id);
@@ -622,9 +624,10 @@ impl Session {
             cx.emit(SessionEvent::ChannelHead { channel });
         }
         for ids in self.people.take_batches() {
-            let id = self
-                .backend
-                .send(Command::FetchProfiles { ids: ids.clone() }, now);
+            let id = self.backend.send(
+                Command::Identity(IdentityCommand::FetchProfiles { ids: ids.clone() }),
+                now,
+            );
             self.pending.insert(id);
             self.people.asked(id, ids);
         }
@@ -658,7 +661,7 @@ impl Session {
     /// (`category`: a category's id, `None` uncategorised; `topic` may be
     /// empty). Check `name` with [`channels::channel_name`] first. Its
     /// [`SessionEvent::Reply`] carries the id returned
-    /// ([`Reply::ChannelCreated`], or the server's refusal in words, such
+    /// ([`ConversationReply::ChannelCreated`], or the server's refusal in words, such
     /// as [`channels::channel_taken`]); the store has the channel then.
     pub fn create_channel(
         &mut self,
@@ -669,21 +672,21 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
-            Command::CreateChannel {
+            Command::Conversation(ConversationCommand::CreateChannel {
                 workspace,
                 name: name.into(),
                 kind: ChannelKind::Text,
                 category,
                 private: false,
                 topic: topic.into(),
-            },
+            }),
             cx,
         )
     }
 
     /// Asks the server to make a category `name` in `workspace` (Admins;
     /// check `name` with [`channels::category_name`] first). Its
-    /// [`SessionEvent::Reply`] is [`Reply::CategoryCreated`] or the
+    /// [`SessionEvent::Reply`] is [`ConversationReply::CategoryCreated`] or the
     /// refusal; the store has it then.
     pub fn create_category(
         &mut self,
@@ -692,10 +695,10 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
-            Command::CreateCategory {
+            Command::Conversation(ConversationCommand::CreateCategory {
                 workspace,
                 name: name.into(),
-            },
+            }),
             cx,
         )
     }
@@ -703,7 +706,10 @@ impl Session {
     /// Sends `conversation.fetch_channels` for `workspace`; the caller
     /// pumps.
     fn ask_channels(&mut self, workspace: WorkspaceId, now: Moment) {
-        let id = self.backend.send(Command::FetchChannels { workspace }, now);
+        let id = self.backend.send(
+            Command::Conversation(ConversationCommand::FetchChannels { workspace }),
+            now,
+        );
         self.pending.insert(id);
         self.channels.asked(workspace, id);
     }
@@ -725,16 +731,16 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
-            Command::CreateWorkspace {
+            Command::Directory(DirectoryCommand::CreateWorkspace {
                 name: name.into(),
                 kind,
-            },
+            }),
             cx,
         )
     }
 
     /// A new invite link to `workspace` (slice 4.2); its
-    /// [`SessionEvent::Reply`] is [`Reply::Invite`]. Pick `expires_in_s` and
+    /// [`SessionEvent::Reply`] is [`DirectoryReply::Invite`]. Pick `expires_in_s` and
     /// `max_uses` from [`invites::EXPIRY_CHOICES`] and
     /// [`invites::MAX_USES_CHOICES`], starting from [`invite_defaults`].
     pub fn create_invite(
@@ -745,22 +751,25 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
-            Command::CreateInvite {
+            Command::Directory(DirectoryCommand::CreateInvite {
                 workspace,
                 expires_in_s,
                 max_uses,
-            },
+            }),
             cx,
         )
     }
 
     /// The invites of `workspace` that still work, newest first
-    /// ([`Reply::Invites`]; managers only).
+    /// ([`DirectoryReply::Invites`]; managers only).
     pub fn fetch_invites(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) -> CommandId {
-        self.send(Command::FetchInvites { workspace }, cx)
+        self.send(
+            Command::Directory(DirectoryCommand::FetchInvites { workspace }),
+            cx,
+        )
     }
 
-    /// Stops invite `code` of `workspace` ([`Reply::Invite`], revoked).
+    /// Stops invite `code` of `workspace` ([`DirectoryReply::Invite`], revoked).
     pub fn revoke_invite(
         &mut self,
         workspace: WorkspaceId,
@@ -768,19 +777,22 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
-            Command::RevokeInvite {
+            Command::Directory(DirectoryCommand::RevokeInvite {
                 workspace,
                 code: code.into(),
-            },
+            }),
             cx,
         )
     }
 
     /// Joins with invite `code` (a link or a code; signed in). Its
-    /// [`SessionEvent::Reply`] is [`Reply::Joined`], and the list has the
+    /// [`SessionEvent::Reply`] is [`DirectoryReply::Joined`], and the list has the
     /// workspace then; in already answers the same way.
     pub fn accept_invite(&mut self, code: impl Into<String>, cx: &mut Context<Self>) -> CommandId {
-        self.send(Command::AcceptInvite { code: code.into() }, cx)
+        self.send(
+            Command::Directory(DirectoryCommand::AcceptInvite { code: code.into() }),
+            cx,
+        )
     }
 
     /// What invite `input` (a link or a code) leads to, asked of the server
@@ -817,7 +829,9 @@ impl Session {
         if !self.live || self.account.is_none() {
             return;
         }
-        let id = self.backend.send(Command::FetchMyWorkspaces, now);
+        let id = self
+            .backend
+            .send(Command::Directory(DirectoryCommand::FetchMyWorkspaces), now);
         self.pending.insert(id);
         self.workspaces.asked(id);
     }

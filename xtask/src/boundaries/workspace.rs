@@ -256,12 +256,12 @@ mod tests {
     #[test]
     fn only_workspace_members_get_layers() {
         let ws = parse(&fixture()).unwrap();
-        assert_eq!(ws.members.len(), 6);
+        assert_eq!(ws.members.len(), 7);
         assert!(ws.packages.len() > ws.members.len());
         assert!(ws.members.values().all(|m| m.layer == Some(Layer::Client)));
         let (problems, crates, edges) = crate::boundaries::layers::check(&ws);
         assert!(problems.is_empty(), "{problems:?}");
-        assert_eq!((crates, edges), (6, 6));
+        assert_eq!((crates, edges), (7, 8));
     }
 
     #[test]

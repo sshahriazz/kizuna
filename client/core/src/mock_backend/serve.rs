@@ -9,8 +9,9 @@ use super::{
     CONNECT, FLAKY_EVERY, InFlight, MockBackend, Network, RATE_LIMIT_FOR, RESTART_DOWN, Simulation,
 };
 use crate::backend::{
-    ApiError, Backend, BackendError, Command, CommandId, ErrorCode, Event, Refusal, Reply,
-    RevokeTarget, Status,
+    ApiError, Backend, BackendError, Command, CommandId, ConversationCommand, ConversationReply,
+    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply,
+    MessagingCommand, MessagingReply, Refusal, Reply, RevokeTarget, Status,
 };
 
 impl MockBackend {
@@ -20,23 +21,11 @@ impl MockBackend {
         self.now_ms = self.clock.at(now);
         self.dispatched += 1;
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
-        let limited = match command {
-            Command::Post { .. } | Command::SendMessage { .. } => self.sends.take(now).err(),
-            Command::Ping
-            | Command::FetchSessions
-            | Command::RevokeSessions(_)
-            | Command::FetchMyWorkspaces
-            | Command::CreateWorkspace { .. }
-            | Command::CreateInvite { .. }
-            | Command::FetchInvites { .. }
-            | Command::RevokeInvite { .. }
-            | Command::AcceptInvite { .. }
-            | Command::FetchChannels { .. }
-            | Command::CreateChannel { .. }
-            | Command::CreateCategory { .. }
-            | Command::SubscribeChannels { .. }
-            | Command::FetchProfiles { .. }
-            | Command::FetchHistory { .. } => None,
+        let limited = match &command {
+            Command::Messaging(
+                MessagingCommand::Post { .. } | MessagingCommand::SendMessage { .. },
+            ) => self.sends.take(now).err(),
+            _ => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(ApiError::new(ErrorCode::RateLimited, "Slow down").with_retry_after(retry_after))
@@ -46,77 +35,7 @@ impl MockBackend {
                 "The server couldn't take it just now.",
             ))
         } else {
-            match command {
-                Command::Post { .. } => {
-                    let seq = *self.posted.entry(id).or_insert_with(|| {
-                        self.seq += 1;
-                        self.seq
-                    });
-                    Ok(Reply::Posted { seq })
-                }
-                Command::Ping => Ok(Reply::Pong),
-                Command::FetchSessions => Ok(Reply::Sessions(self.sessions())),
-                Command::RevokeSessions(ref target) => {
-                    let gone: Vec<_> = self
-                        .sessions()
-                        .into_iter()
-                        .filter(|s| !s.is_current)
-                        .filter(|s| match target {
-                            RevokeTarget::One(id) => s.id == *id,
-                            RevokeTarget::AllOthers => true,
-                        })
-                        .map(|s| s.id)
-                        .collect();
-                    let n = u32::try_from(gone.len()).unwrap_or(u32::MAX);
-                    self.revoked.extend(gone);
-                    Ok(Reply::SessionsRevoked(n))
-                }
-                Command::FetchMyWorkspaces => Ok(Reply::MyWorkspaces {
-                    workspaces: self.workspaces.clone(),
-                    policy: self.policy,
-                }),
-                Command::CreateWorkspace { ref name, kind } => self.create_workspace(name, kind),
-                Command::CreateInvite {
-                    workspace,
-                    expires_in_s,
-                    max_uses,
-                } => self.create_invite(workspace, expires_in_s, max_uses),
-                Command::FetchInvites { workspace } => Ok(Reply::Invites(
-                    self.invites
-                        .iter()
-                        .rev()
-                        .map(|(i, _)| i)
-                        .filter(|i| i.workspace_id == workspace && usable(i, self.now_ms).is_none())
-                        .cloned()
-                        .collect(),
-                )),
-                Command::RevokeInvite {
-                    workspace,
-                    ref code,
-                } => self.revoke_invite(workspace, code),
-                Command::AcceptInvite { ref code } => self.accept_invite(code),
-                Command::FetchChannels { workspace } => self.fetch_channels(workspace),
-                Command::CreateChannel {
-                    workspace,
-                    ref name,
-                    kind,
-                    category,
-                    private,
-                    ref topic,
-                } => self.create_channel(workspace, name, kind, category, private, topic),
-                Command::CreateCategory {
-                    workspace,
-                    ref name,
-                } => self.create_category(workspace, name),
-                Command::SubscribeChannels { ref channels } => self.subscribe(channels),
-                Command::SendMessage { channel, ref text } => self.send_message(id, channel, text),
-                Command::FetchProfiles { ref ids } => fetch_profiles(ids),
-                Command::FetchHistory {
-                    channel,
-                    ref anchor,
-                    limit,
-                } => self.fetch_history(channel, anchor, limit),
-            }
+            self.serve(id, &command)
         };
         // Every failure carries an id for support, as the server's do.
         let result = result
@@ -131,6 +50,112 @@ impl MockBackend {
             due,
             result,
         });
+    }
+
+    /// The answer to `command`, from its context's server.
+    fn serve(&mut self, id: CommandId, command: &Command) -> Result<Reply, ApiError> {
+        match command {
+            Command::Ping => Ok(Reply::Pong),
+            Command::Identity(c) => self.serve_identity(c).map(Reply::Identity),
+            Command::Directory(c) => self.serve_directory(c).map(Reply::Directory),
+            Command::Conversation(c) => self.serve_conversation(c).map(Reply::Conversation),
+            Command::Messaging(c) => self.serve_messaging(id, c).map(Reply::Messaging),
+        }
+    }
+
+    fn serve_identity(&mut self, command: &IdentityCommand) -> Result<IdentityReply, ApiError> {
+        match command {
+            IdentityCommand::FetchSessions => Ok(IdentityReply::Sessions(self.sessions())),
+            IdentityCommand::RevokeSessions(target) => {
+                let gone: Vec<_> = self
+                    .sessions()
+                    .into_iter()
+                    .filter(|s| !s.is_current)
+                    .filter(|s| match target {
+                        RevokeTarget::One(id) => s.id == *id,
+                        RevokeTarget::AllOthers => true,
+                    })
+                    .map(|s| s.id)
+                    .collect();
+                let n = u32::try_from(gone.len()).unwrap_or(u32::MAX);
+                self.revoked.extend(gone);
+                Ok(IdentityReply::SessionsRevoked(n))
+            }
+            IdentityCommand::FetchProfiles { ids } => fetch_profiles(ids),
+        }
+    }
+
+    fn serve_directory(&mut self, command: &DirectoryCommand) -> Result<DirectoryReply, ApiError> {
+        match command {
+            DirectoryCommand::FetchMyWorkspaces => Ok(DirectoryReply::MyWorkspaces {
+                workspaces: self.workspaces.clone(),
+                policy: self.policy,
+            }),
+            DirectoryCommand::CreateWorkspace { name, kind } => self.create_workspace(name, *kind),
+            DirectoryCommand::CreateInvite {
+                workspace,
+                expires_in_s,
+                max_uses,
+            } => self.create_invite(*workspace, *expires_in_s, *max_uses),
+            DirectoryCommand::FetchInvites { workspace } => Ok(DirectoryReply::Invites(
+                self.invites
+                    .iter()
+                    .rev()
+                    .map(|(i, _)| i)
+                    .filter(|i| i.workspace_id == *workspace && usable(i, self.now_ms).is_none())
+                    .cloned()
+                    .collect(),
+            )),
+            DirectoryCommand::RevokeInvite { workspace, code } => {
+                self.revoke_invite(*workspace, code)
+            }
+            DirectoryCommand::AcceptInvite { code } => self.accept_invite(code),
+        }
+    }
+
+    fn serve_conversation(
+        &mut self,
+        command: &ConversationCommand,
+    ) -> Result<ConversationReply, ApiError> {
+        match command {
+            ConversationCommand::FetchChannels { workspace } => self.fetch_channels(*workspace),
+            ConversationCommand::CreateChannel {
+                workspace,
+                name,
+                kind,
+                category,
+                private,
+                topic,
+            } => self.create_channel(*workspace, name, *kind, *category, *private, topic),
+            ConversationCommand::CreateCategory { workspace, name } => {
+                self.create_category(*workspace, name)
+            }
+        }
+    }
+
+    fn serve_messaging(
+        &mut self,
+        id: CommandId,
+        command: &MessagingCommand,
+    ) -> Result<MessagingReply, ApiError> {
+        match command {
+            MessagingCommand::Post { .. } => {
+                let seq = *self.posted.entry(id).or_insert_with(|| {
+                    self.seq += 1;
+                    self.seq
+                });
+                Ok(MessagingReply::Posted { seq })
+            }
+            MessagingCommand::SubscribeChannels { channels } => self.subscribe(channels),
+            MessagingCommand::SendMessage { channel, text } => {
+                self.send_message(id, *channel, text)
+            }
+            MessagingCommand::FetchHistory {
+                channel,
+                anchor,
+                limit,
+            } => self.fetch_history(*channel, anchor, *limit),
+        }
     }
 }
 

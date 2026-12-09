@@ -1,5 +1,5 @@
 //! The portable check over a small cargo-metadata fixture: members core,
-//! store, engine and rich-text (portable), host-native and session (not); registry
+//! store, engine, protocol and rich-text (portable), host-native and session (not); registry
 //! crates gpui-pre, keyring, tokio and rustls. Each test patches it.
 
 use serde_json::{Value, json};
@@ -64,8 +64,9 @@ fn the_fixture_passes() {
     let meta = fixture();
     assert!(problems(&meta).is_empty(), "{:?}", problems(&meta));
     let (_, counts) = check(&parse(&meta).unwrap());
-    assert_eq!(counts.crates.len(), 4);
-    // tokio (from core), core (from store and engine), store (from engine).
+    assert_eq!(counts.crates.len(), 5);
+    // tokio (from core), core (from store, engine and protocol), store
+    // (from engine).
     assert_eq!(counts.dependencies, 3);
 }
 
@@ -86,13 +87,16 @@ fn a_gpui_dependency_in_core_fails() {
             .iter()
             .any(|p| p.contains("kizuna-client-store (portable) → kizuna-client-core → gpui-pre"))
     );
-    // So does the engine, directly (the shortest path).
-    assert!(
-        found
-            .iter()
-            .any(|p| p.contains("kizuna-client-engine (portable) → kizuna-client-core → gpui-pre"))
-    );
-    assert_eq!(found.len(), 3, "{found:?}");
+    // So do the engine and protocol, directly (the shortest path).
+    for through in ["kizuna-client-engine", "kizuna-client-protocol"] {
+        assert!(
+            found.iter().any(|p| p.contains(&format!(
+                "{through} (portable) → kizuna-client-core → gpui-pre"
+            ))),
+            "{through}: {found:?}"
+        );
+    }
+    assert_eq!(found.len(), 4, "{found:?}");
 }
 
 #[test]
@@ -256,6 +260,7 @@ fn names_lists_the_portable_crates_sorted_or_every_malformed_marker() {
         [
             "kizuna-client-core",
             "kizuna-client-engine",
+            "kizuna-client-protocol",
             "kizuna-client-store",
             "kizuna-rich-text"
         ]
@@ -407,6 +412,7 @@ fn shipped_members_are_the_portable_crates_and_what_they_reach() {
         [
             "kizuna-client-core@0.1.0",
             "kizuna-client-engine@0.1.0",
+            "kizuna-client-protocol@0.1.0",
             "kizuna-rich-text@0.1.0",
             "kizuna-client-store@0.1.0"
         ]

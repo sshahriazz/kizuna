@@ -69,7 +69,7 @@ use kizuna_contract_conversation::Posters;
 use self::clock::WallClock;
 use crate::backend::{
     BackendError, Category, Channel, ChannelId, ChatMessage, Command, CommandId, DeviceSessionId,
-    Event, Invite, Push, Reply, Status, Workspace, WorkspaceId, WorkspacePolicy,
+    Event, Invite, MessagingReply, Push, Reply, Status, Workspace, WorkspaceId, WorkspacePolicy,
 };
 
 mod clock;
@@ -237,7 +237,7 @@ pub struct MockBackend {
     history: u64,
     /// Each message sent, by its command id (the idempotency key): sent
     /// again, the same answer.
-    sent: HashMap<CommandId, Reply>,
+    sent: HashMap<CommandId, MessagingReply>,
     /// What the command being answered pushes (moved to `pushes`).
     fresh: Vec<Push>,
     /// Pushes on their way, each arriving at its time (after its reply).
