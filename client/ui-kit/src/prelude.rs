@@ -4,7 +4,8 @@
 //! component touches. Nothing that names an identity or the raw tokens (screens read the
 //! resolved theme only), and none of GPUI's raw-value helpers (`px`, `rems`, `rgb`, `hsla`):
 //! sizes, colours and durations come from the theme (kit rule 1). `gpui::Size` is left out,
-//! so [`Size`] is the kit's one size.
+//! so [`Size`] is the kit's one size. The press core isn't here either: a screen never spells
+//! a state (docs/04 §10), so only kit components use `crate::press`.
 
 pub use gpui::prelude::*;
 pub use gpui::{
@@ -12,7 +13,6 @@ pub use gpui::{
     Stateful, Window, div,
 };
 
-pub use crate::press::{FocusRing, Layers, Look, Paint, Press, Shadow};
 pub use crate::theme::{ActiveTheme, Elevation, Theme, Tone};
 pub use crate::traits::{
     Clickable, Disableable, Selectable, Sizable, Size, ToggleState, Toggleable,
