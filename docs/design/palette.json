@@ -5300,16 +5300,16 @@
     {
      "name": "border-edge",
      "value": {
-      "light": "#d7d9db",
-      "dark": "#2b2d2e",
-      "high-contrast-light": "#6f7274",
-      "high-contrast-dark": "#7e8082"
+      "light": "#c6c9cc",
+      "dark": "#373a3c",
+      "high-contrast-light": "#45484a",
+      "high-contrast-dark": "#a2a5a7"
      },
      "oklch": {
-      "light": "oklch(0.885 0.004 240)",
-      "dark": "oklch(0.295 0.004 240)",
-      "high-contrast-light": "oklch(0.550 0.005 240)",
-      "high-contrast-dark": "oklch(0.600 0.004 240)"
+      "light": "oklch(0.835 0.005 240)",
+      "dark": "oklch(0.345 0.005 240)",
+      "high-contrast-light": "oklch(0.400 0.005 240)",
+      "high-contrast-dark": "oklch(0.720 0.004 240)"
      }
     },
     {

@@ -76,7 +76,7 @@ VALUES = {
     "bg-highlight": ("info.3", "info.5"),
     "text-selection": ("accent.9/0.15", "accent.9/0.25"),
     "border-subtle": ("neutral.6", "neutral.6"),
-    "border-edge": ("@border-subtle", "@border-subtle"),  # hairlines: raised edges are dividers' colour
+    "border-edge": ("@border-strong", "@border-strong"),  # cards, chips, menus edged as D0 draws cards (owner, 2026-12-09)
     "border-strong": ("neutral.7", "neutral.7"),
     "border-control": ("neutral.9", "neutral.9"),
     "text-primary": ("neutral.12", "neutral.12"),

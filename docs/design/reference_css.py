@@ -6,7 +6,7 @@ sizes, radii and fonts from the token variables (--space-2, --radius-md, ...).""
 # identity's faces -> (the name Google serves it under, its css2 spec). A family not listed falls
 # back to the system face on this page.
 GOOGLE = {
-    "Figtree": ("Figtree", "Figtree:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700"),
+    "Figtree": ("Figtree", "Figtree:ital,wght@0,400;0,600;0,700;1,400;1,700"),
     "Fraunces 14pt": ("Fraunces", "Fraunces:wght@600"),
     "DM Mono": ("DM Mono", "DM+Mono:wght@400"),
     "Plus Jakarta Sans": ("Plus Jakarta Sans", "Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,700;0,800;1,400;1,700"),

@@ -1452,7 +1452,7 @@
     {
      "name": "line-sent",
      "color": "accent-solid",
-     "usage": "The edge on the left of a message you just sent, in place of the fresh tint, settling to border-subtle, where the identity has one (0: none)"
+     "usage": "The edge on the left of every message you sent, in place of the fresh tint: accent-solid as you send it, settling to border-subtle and staying, where the identity has one (0: none)"
     },
     {
      "name": "line-code-lead",
@@ -9203,9 +9203,6 @@
         "weight": 400
        },
        {
-        "weight": 500
-       },
-       {
         "weight": 600
        },
        {
@@ -9222,7 +9219,6 @@
       ],
       "files": [
        "Figtree-Regular.ttf",
-       "Figtree-Medium.ttf",
        "Figtree-SemiBold.ttf",
        "Figtree-Bold.ttf",
        "Figtree-Italic.ttf",
@@ -11013,16 +11009,16 @@
      {
       "name": "border-edge",
       "value": {
-       "light": "#d7d9db",
-       "dark": "#2b2d2e",
-       "high-contrast-light": "#6f7274",
-       "high-contrast-dark": "#7e8082"
+       "light": "#c6c9cc",
+       "dark": "#373a3c",
+       "high-contrast-light": "#45484a",
+       "high-contrast-dark": "#a2a5a7"
       },
       "oklch": {
-       "light": "oklch(0.885 0.004 240)",
-       "dark": "oklch(0.295 0.004 240)",
-       "high-contrast-light": "oklch(0.550 0.005 240)",
-       "high-contrast-dark": "oklch(0.600 0.004 240)"
+       "light": "oklch(0.835 0.005 240)",
+       "dark": "oklch(0.345 0.005 240)",
+       "high-contrast-light": "oklch(0.400 0.005 240)",
+       "high-contrast-dark": "oklch(0.720 0.004 240)"
       }
      },
      {

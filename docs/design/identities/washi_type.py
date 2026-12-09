@@ -9,9 +9,10 @@ Moved unchanged from type_ramp.py v2.0 (D2).
 
 FACES = [
     {"id": "text", "family": "Figtree", "designer": "Erik Kennedy",
-     "styles": [{"weight": 400}, {"weight": 500}, {"weight": 600}, {"weight": 700},
+     # No Medium (500): nothing uses it since `small` is 400 (owner, 2026-12-09).
+     "styles": [{"weight": 400}, {"weight": 600}, {"weight": 700},
                 {"weight": 400, "italic": True}, {"weight": 700, "italic": True}],
-     "files": ["Figtree-Regular.ttf", "Figtree-Medium.ttf", "Figtree-SemiBold.ttf", "Figtree-Bold.ttf",
+     "files": ["Figtree-Regular.ttf", "Figtree-SemiBold.ttf", "Figtree-Bold.ttf",
                "Figtree-Italic.ttf", "Figtree-BoldItalic.ttf"],
      "licence": "Figtree-OFL.txt", "tabular_figures": True,
      "usage": "All UI and message text"},

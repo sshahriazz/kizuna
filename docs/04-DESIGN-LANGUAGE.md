@@ -2,7 +2,7 @@
 
 > **What this is:** the shared design language of the desktop app: every token's name and use, every rule, component, state and word. Three **identities** (§0) give the values: each is a whole look a person picks, written in its own part (`docs/04-identity-<id>.md`). This document never states an identity's look; its lint (`docs/design/doc_lint.py`) holds it to that.
 > **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which `docs/design/tokens.py` builds per identity from `docs/design/palette.json` (colour, §2), the shared modules in `docs/design/` (this document) and `docs/design/identities/` (each part's values). `tokens.py --check` fails if this document, a part and the generated values differ; the contrast report and the reference page `design-language.html` come from the same run. v1's generator and outputs are archived, unbuilt, in `archive/ui-v1/docs-design/` (task P5). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v2.1 draft, 2026-12-09: split into a shared document and identity parts (D11); all three parts are filled (D11–D13; §0 gives each one's status); owner sign-off (Q2) pending. (v2.0 described one identity in one document; v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
+> **Status:** v2.0, signed off by the owner on 2026-12-09 (Q2): a shared document and three identity parts, all filled (D11–D13; §0 gives each one's status). (Its drafts, first one identity in one document, then the split into a shared document and parts (D11), and v1.9, the calm indigo language that desktop v1 was built with, are in git history.)
 
 ---
 
@@ -466,7 +466,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 | `line-avatar` | `border-strong` | The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring |
 | `line-row-ring` | `accent-border` | The ring inside a selected nav row, where the identity has one (0: none) |
 | `line-code` | `border-subtle` | The edge of a code block, where the identity has one (0: none) |
-| `line-sent` | `accent-solid` | The edge on the left of a message you just sent, in place of the fresh tint, settling to border-subtle, where the identity has one (0: none) |
+| `line-sent` | `accent-solid` | The edge on the left of every message you sent, in place of the fresh tint: accent-solid as you send it, settling to border-subtle and staying, where the identity has one (0: none) |
 | `line-code-lead` | `border-strong` | A code block's leading edge, drawn over its line-code edge, where the identity has one (0: none) |
 | `line-rail-edge` | `border-subtle` | The rule between the workspace rail and the sidebar, where the identity has one (0: none) |
 
@@ -836,7 +836,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 24 | You send: the draft clears | Composer | The text clears at once. The send icon's nudge belongs to §8 (D5) | `duration-instant` | none | None | Same |
 | 25 | You send: the message appears (pending) | Your new row | Room is made at once (the list follows its tail); the row fades in with the fresh tint (`accent-subtle`, §2) and keeps it while pending; where the part has a `line-sent` edge, the row carries that edge in `accent-solid` on its left instead of the tint. Queued while offline: the same, with the queued note | `duration-arrive`, `ease-enter` | `with_animation` (opacity) | Row | Reduced fade; no tint |
 | 26 | Still pending after `delay-pending` | "Sending…" note | Fades in under the message | `duration-micro` | `with_animation` | Row | Instant |
-| 27 | Confirmed (the server's ack) | Your row | The note goes at once; the tint settles back to the surface, starting when the fade-in has ended (a `line-sent` edge settles to `border-subtle`, then goes) | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Instant (no tint was shown) |
+| 27 | Confirmed (the server's ack) | Your row | The note goes at once; the tint settles back to the surface, starting when the fade-in has ended (a `line-sent` edge settles to `border-subtle` and stays on every message you sent) | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Instant (no tint was shown) |
 | 28 | Sending failed | Your row | The tint turns to the danger tint (`danger-bg`, §2); the danger icon and "Couldn't send. Try again." appear. No shake and no movement | `duration-small`, `ease-move` | `with_animation` (colour, opacity) | Row | Instant |
 | 29 | Try again | Your row | Back to row 25's pending state: the danger tint changes to the fresh tint | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
 | 30 | A message arrives while you are at the bottom | New row | Like rows 25 and 27: room made at once, fades in with the fresh tint, the tint settles. If another arrived within the last second, the new one fades in with no tint, so a busy channel stays calm | `duration-arrive` + `duration-settle` | `with_animation` | Row | Reduced fade; no tint |
@@ -941,7 +941,7 @@ Every identity draws its icons from one library, **Phosphor**, in the weight its
 | **Drawing** | Phosphor's grid: a 256 × 256 viewBox, every line a filled outline (no strokes), `fill="currentColor"`. Files keep upstream bytes; nothing is rewritten |
 | **Not in the set** | Things the kit draws itself, never icons: presence marks (§2), the unread dot, badges, the checkbox box and radio dot, the switch, typing dots, skeleton bars, the reaction burst ring (§7.3 row 54) and the Kizuna mark on the launch screen. Emoji are §7.3 rows 51–61 and §8.8, not icons |
 
-**History.** v2.0 drew Tabler Icons 3.56.0 at three stroke bands (replacing v1's Lucide); D11 moved every identity to one library, Phosphor, so an identity changes only the weight.
+**History.** The one-identity draft of v2.0 drew Tabler Icons 3.56.0 at three stroke bands (replacing v1's Lucide); D11 moved every identity to one library, Phosphor, so an identity changes only the weight.
 
 **Mixing libraries is not allowed.** If a screen needs a glyph that Phosphor lacks, ask first; the answer is either a different Phosphor glyph or a new one drawn by us on Phosphor's grid in every weight, added to §8.4 with a note (`add-reaction` is one, approved by the owner on 2026-12-09: `docs/design/identity/draw_icons.py` draws it from Phosphor's own parts).
 
@@ -1987,7 +1987,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Mentions you | `mention-bg`, with a `line-mention` bar in `accent-solid` on the plate's left edge (right corners rounded, §4); hovered, `bg-hover` over it | | |
 | Jumped to (a link, search result, pin, reply) | `bg-highlight`, settling back to the plate's resting fill | | 22 |
 | Yours, pending | `accent-subtle` (the fresh tint) while pending | After `delay-pending`: `clock` at `size-icon-sm` and "Sending…" in `caption`, `text-muted`, under the body | 25–26 |
-| Yours, sent | The tint settles to the resting fill | The sent check grows in (§8.6 `check`) | 27 |
+| Yours, sent | The tint settles to the resting fill; where the part has a `line-sent` edge, the edge settles to `border-subtle` and stays | The sent check grows in (§8.6 `check`) | 27 |
 | Yours, failed | `danger-bg` | `alert-circle` at `size-icon-sm` and "Couldn't send." in `small`, `danger-text`, then the links "Try again" and "Delete" | 28–29 |
 | Yours, queued offline | `accent-subtle` | `cloud-off` and "Will send when you're back online" in `caption`, `text-muted` | 25 |
 | Arrived from someone else, at the bottom | `accent-subtle`, settling; no tint if another arrived within the last second | | 30 |

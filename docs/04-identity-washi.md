@@ -2,7 +2,7 @@
 
 > **Washi** (和紙, hand-made paper): warm, unhurried, kind, crafted; a well-kept notebook you share with the people you work and play with. **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72).
 > **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Washi's values and its own wishes. Generator inputs: `docs/design/identities/washi.py` and `washi_*.py`. D0 page: [`docs/design/identity/washi.html`](design/identity/washi.html), the page the owner chose from (Q1, 2026-12-08).
-> **Status:** filled (D11), moved from docs/04 v2.0 (D1–D8, D10) and checked against its D0 page again on 2026-12-09 (§1); every number is checked by `tokens.py --check`. The icon weight (§8), Phosphor regular, was approved by the owner on 2026-12-09.
+> **Status:** filled (D11), moved from docs/04's one-identity v2.0 draft (D1–D8, D10) and checked against its D0 page again on 2026-12-09 (§1); every number is checked by `tokens.py --check`. The icon weight (§8), Phosphor regular, was approved by the owner on 2026-12-09. Signed off by the owner with docs/04 v2.0 on 2026-12-09 (Q2).
 
 ## 1. Personality and principles
 
@@ -16,7 +16,7 @@ Washi is sheets of warm paper laid on each other, written on in ink, with one ca
 
 ### From the D0 page to the shared rules
 
-Washi's values came from docs/04 v2.0, which was drawn from this page. On 2026-12-09 the part was checked against the page again (the page is the spec, owner); where they differed with no hard reason, the part now follows the page. Each item has its own line.
+Washi's values came from docs/04's one-identity v2.0 draft, which was drawn from this page. On 2026-12-09 the part was checked against the page again (the page is the spec, owner); where they differed with no hard reason, the part now follows the page. Each item has its own line.
 
 **Now as on the page** (2026-12-09):
 
@@ -217,7 +217,7 @@ Washi's type: **Figtree** for everything people read and type, **Fraunces** only
 
 | Face | Family | Designer | Styles | Files | Licence |
 |---|---|---|---|---|---|
-| text | **Figtree** | Erik Kennedy | 400, 500, 600, 700, italic 400, italic 700 | `Figtree-Regular.ttf`, `Figtree-Medium.ttf`, `Figtree-SemiBold.ttf`, `Figtree-Bold.ttf`, `Figtree-Italic.ttf`, `Figtree-BoldItalic.ttf` | `Figtree-OFL.txt` |
+| text | **Figtree** | Erik Kennedy | 400, 600, 700, italic 400, italic 700 | `Figtree-Regular.ttf`, `Figtree-SemiBold.ttf`, `Figtree-Bold.ttf`, `Figtree-Italic.ttf`, `Figtree-BoldItalic.ttf` | `Figtree-OFL.txt` |
 | title | **Fraunces 14pt** | Undercase Type (Phaedra Charles, Flavia Zimbardi) | 600 | `Fraunces14pt-SemiBold.ttf` | `Fraunces-OFL.txt` |
 | code | **DM Mono** | Colophon Foundry | 400 | `DMMono-Regular.ttf` | `DMMono-OFL.txt` |
 
@@ -272,7 +272,6 @@ All files are TrueType (`glyf` outlines) under the **SIL Open Font License 1.1**
 | File to bundle | Upstream source (pin this commit) | Font version | Size | Deflated |
 |---|---|---|---|---|
 | `Figtree-Regular.ttf` | `github.com/erikdkennedy/figtree`, `fonts/ttf/Figtree-Regular.ttf`, commit `48ad76bba9fa1d25241f5ef53382bf8143055ff5` (2025-04-02, "build fonts") | 2.001 | 57.5 KB | 31 KB |
-| `Figtree-Medium.ttf` | same, `fonts/ttf/Figtree-Medium.ttf` | 2.001 | 57.3 KB | ≈ 31 KB |
 | `Figtree-SemiBold.ttf` | same, `fonts/ttf/Figtree-SemiBold.ttf` | 2.001 | 57.6 KB | ≈ 31 KB |
 | `Figtree-Bold.ttf` | same, `fonts/ttf/Figtree-Bold.ttf` | 2.001 | 57.7 KB | ≈ 31 KB |
 | `Figtree-Italic.ttf` | same, `fonts/ttf/Figtree-Italic.ttf` | 2.001 | 56.9 KB | ≈ 31 KB |
@@ -283,9 +282,9 @@ All files are TrueType (`glyf` outlines) under the **SIL Open Font License 1.1**
 | `DMMono-Regular.ttf` | `github.com/googlefonts/dm-mono`, `exports/DMMono-Regular.ttf`, commit `57fadabfb200a77de2812540026c249dc3013077` (2020-04-15); byte-identical to `google/fonts` `ofl/dmmono/DMMono-Regular.ttf` | 1.000 | 49.7 KB | 26 KB |
 | `DMMono-OFL.txt` | `github.com/google/fonts`, `ofl/dmmono/OFL.txt`. The DM Mono repository has no licence file; its README and the font's name table (IDs 13 and 14) state OFL 1.1 | — | 4.4 KB | — |
 
-**Total:** about 470 KB of font files, about 260 KB deflated in the binary (v1's subset Inter and JetBrains Mono files are about 1.2 MB). Figtree is already Latin-only, so subsetting it saves little. If K1 subsets anyway, it uses v1's `pyftsubset` command (`client/ui-kit/assets/fonts/README.md`) and must keep `tnum`.
+**Total:** about 415 KB of font files, about 225 KB deflated in the binary (v1's subset Inter and JetBrains Mono files are about 1.2 MB). Figtree is already Latin-only, so subsetting it saves little. If K1 subsets anyway, it uses v1's `pyftsubset` command (`client/ui-kit/assets/fonts/README.md`) and must keep `tnum`.
 
-Not bundled: other Figtree weights; the static Fraunces files (see Cuts); DM Mono Medium, Light and the italics.
+Not bundled: other Figtree weights, Medium (500) among them: nothing uses it since `small` is 400 (owner, 2026-12-09); the static Fraunces files (see Cuts); DM Mono Medium, Light and the italics.
 
 ### Cuts
 

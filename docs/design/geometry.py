@@ -176,7 +176,7 @@ LINES = [
     ("line-avatar", "border-strong", "The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring"),
     ("line-row-ring", "accent-border", "The ring inside a selected nav row, where the identity has one (0: none)"),
     ("line-code", "border-subtle", "The edge of a code block, where the identity has one (0: none)"),
-    ("line-sent", "accent-solid", "The edge on the left of a message you just sent, in place of the fresh tint, settling to border-subtle, where the identity has one (0: none)"),
+    ("line-sent", "accent-solid", "The edge on the left of every message you sent, in place of the fresh tint: accent-solid as you send it, settling to border-subtle and staying, where the identity has one (0: none)"),
     ("line-code-lead", "border-strong", "A code block's leading edge, drawn over its line-code edge, where the identity has one (0: none)"),
     ("line-rail-edge", "border-subtle", "The rule between the workspace rail and the sidebar, where the identity has one (0: none)"),
 ]

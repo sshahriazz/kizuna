@@ -2,7 +2,7 @@
 
 > **Matsuri** (祭り, festival): bright, bouncy, bold, together; the place your communities gather, where every person has a colour and a reaction feels like a cheer. **Accent:** fuchsia (OKLCH hue 352) on plum-tinted neutrals (hue 312).
 > **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Matsuri's values and its own wishes. Generator inputs: `docs/design/identities/matsuri.py` and `matsuri_*.py`. D0 page: [`docs/design/identity/matsuri.html`](design/identity/matsuri.html) and its data `identity/matsuri.json`, the page the owner chose from (Q1, 2026-12-08).
-> **Status:** filled (D12) from the D0 page; every number is checked by `tokens.py --check`. Matsuri is the default identity, and now that its part is filled it is also the effective default (docs/04 §0): the app and the reference page open on it. The icon weight (§8), Phosphor duotone, was approved by the owner on 2026-12-09.
+> **Status:** filled (D12) from the D0 page; every number is checked by `tokens.py --check`. Matsuri is the default identity, and now that its part is filled it is also the effective default (docs/04 §0): the app and the reference page open on it. The icon weight (§8), Phosphor duotone, was approved by the owner on 2026-12-09. Signed off by the owner with docs/04 v2.0 on 2026-12-09 (Q2).
 
 ## 1. Personality and principles
 
@@ -313,7 +313,7 @@ All files are TrueType (`glyf` outlines) under the **SIL Open Font License 1.1**
 | `SpaceMono-Regular.ttf` | `github.com/googlefonts/spacemono`, `fonts/ttf/SpaceMono-Regular.ttf`, commit `329858c2c4dbd3476f972a4ae00624b018cf4b81` (2025-01-17); byte-identical to `google/fonts` `ofl/spacemono/SpaceMono-Regular.ttf` (not the processed file the Google Fonts CSS API serves) | 1.003 | 99.4 KB | ≈ 46 KB |
 | `SpaceMono-OFL.txt` | same, `OFL.txt` (not the older `LICENSE.txt`) | — | 4.4 KB | — |
 
-**Total:** about 1.0 MB of font files, about 460 KB deflated in the binary (Washi's set is about 470 KB and 260 KB). If K1 subsets, it uses v1's `pyftsubset` command (`client/ui-kit/assets/fonts/README.md`) and must keep `tnum`.
+**Total:** about 1.0 MB of font files, about 460 KB deflated in the binary (Washi's set is about 415 KB and 225 KB). If K1 subsets, it uses v1's `pyftsubset` command (`client/ui-kit/assets/fonts/README.md`) and must keep `tnum`.
 
 Not bundled: Plus Jakarta Sans SemiBold (the page drew 600 as 700) and its other weights; Bricolage Grotesque Bold (page chrome only), the 12-pt and 96-pt statics and the variable file (its default is the 96-pt master, about 10 % tighter); Space Mono Bold and the italics.
 
