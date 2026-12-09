@@ -11,7 +11,7 @@ impl VirtualList {
     /// Makes the row at `position` (in the whole set) active and brings it into view. Ignored if
     /// it isn't loaded.
     pub fn select(&mut self, position: usize, cx: &mut Context<Self>) {
-        if let Some(ix) = position.checked_sub(self.first) {
+        if let Some(ix) = self.loaded_ix(position) {
             self.go(ix, cx);
         }
     }

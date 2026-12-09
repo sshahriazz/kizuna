@@ -1,8 +1,10 @@
-//! The virtual list's motion (docs/04 §7.3 rows 23, 30, 35) in a headless window with motion
-//! on: a new message makes room at once and fades in, with nothing moving while it fades; a row
-//! scrolled back to doesn't fade again; reduce motion keeps the fade (the reduced one); a
-//! deleted row fades where it is and then its gap closes; going back to the newest glides when
-//! near and jumps when far or under reduce motion. Frames are delivered by hand.
+//! The virtual list's motion (docs/04 §7.3 rows 23, 25, 30, 35) in a headless window with
+//! motion on: a new message (your own send or one that came in, one path) makes room at once
+//! and fades in, with nothing moving while it fades; a row scrolled back to doesn't fade again,
+//! and one scrolled away mid-fade carries on from where it was; an arrival that never drew
+//! doesn't play late; reduce motion keeps the fade (the reduced one); a deleted row fades where
+//! it is and then its gap closes; going back to the newest glides when near and jumps when far
+//! or under reduce motion. Frames are delivered by hand.
 
 mod list_support;
 
@@ -27,7 +29,7 @@ fn opacity(
 #[gpui::test]
 fn a_new_message_makes_room_at_once_and_fades_in(cx: &mut TestAppContext) {
     let (view, cx) = open_with(cx, true);
-    edit(&view, cx, |l, cx| l.arrive(1, cx));
+    edit(&view, cx, |l, cx| l.push(1, cx));
     // Room is made in the first frame: the new row is laid out whole at the bottom...
     assert!(shows(cx, NEWEST + 1), "in place at once");
     let fading = opacity(&view, cx, NEWEST + 1).expect("drawn");
@@ -52,7 +54,7 @@ fn a_new_message_makes_room_at_once_and_fades_in(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_row_scrolled_back_to_does_not_fade_again(cx: &mut TestAppContext) {
     let (view, cx) = open_with(cx, true);
-    edit(&view, cx, |l, cx| l.arrive(1, cx));
+    edit(&view, cx, |l, cx| l.push(1, cx));
     play(cx, SETTLED_MS);
     // Far enough up that it is no longer drawn, then back.
     for _ in 0..8 {
@@ -71,10 +73,54 @@ fn a_row_scrolled_back_to_does_not_fade_again(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_row_scrolled_away_mid_fade_carries_on_when_back(cx: &mut TestAppContext) {
+    let (view, cx) = open_with(cx, true);
+    edit(&view, cx, |l, cx| l.push(1, cx));
+    play(cx, 32);
+    let was = opacity(&view, cx, NEWEST + 1).expect("drawn");
+    assert!(was < 1.0, "mid-fade: {was}");
+    for _ in 0..8 {
+        wheel(cx, 400.0);
+    }
+    assert_eq!(
+        opacity(&view, cx, NEWEST + 1),
+        None,
+        "out of the drawn rows"
+    );
+    for _ in 0..8 {
+        wheel(cx, -400.0);
+    }
+    let back = opacity(&view, cx, NEWEST + 1).expect("drawn again");
+    assert!(back >= was, "no restart from nothing: {was} → {back}");
+    play(cx, SETTLED_MS);
+    assert_eq!(opacity(&view, cx, NEWEST + 1), Some(1.0));
+}
+
+#[gpui::test]
+fn an_arrival_that_never_drew_does_not_play_late(cx: &mut TestAppContext) {
+    let (view, cx) = open_with(cx, true);
+    // It arrives at the bottom, but the view leaves for an older row before the next frame.
+    edit(&view, cx, |l, cx| {
+        l.push(1, cx);
+        l.select(NEWEST - 150, cx);
+    });
+    assert_eq!(opacity(&view, cx, NEWEST + 1), None, "never drawn");
+    play(cx, SETTLED_MS);
+    // Far: back down is a jump, and the row is simply there.
+    edit(&view, cx, VirtualList::jump_to_latest);
+    assert!(shows(cx, NEWEST + 1));
+    assert_eq!(
+        opacity(&view, cx, NEWEST + 1),
+        Some(1.0),
+        "nothing catches up"
+    );
+}
+
+#[gpui::test]
 fn reduce_motion_keeps_the_arrival_fade(cx: &mut TestAppContext) {
     let (view, cx) = open_with(cx, true);
     cx.update(|_, cx| a11y::set_reduce_motion(true, cx));
-    edit(&view, cx, |l, cx| l.arrive(1, cx));
+    edit(&view, cx, |l, cx| l.push(1, cx));
     assert!(shows(cx, NEWEST + 1), "in place at once");
     let fading = opacity(&view, cx, NEWEST + 1).expect("drawn");
     assert!(fading < 1.0, "still fades (the reduced fade): {fading}");

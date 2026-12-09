@@ -22,16 +22,18 @@ impl VirtualList {
         if range.is_empty() && count == 0 {
             return;
         }
+        self.pin_view();
         self.state.splice(range.clone(), count);
         self.total = self.total + count - range.len();
         self.moved(&range, count);
-        self.unhinted = true;
+        self.hints.added(count);
         cx.notify();
     }
 
     /// How many rows of the whole set are not loaded before the oldest loaded row and after the
     /// newest (the owner's count, or its estimate). Asks for more again on either side
-    /// ([`VirtualListEvent::NeedOlder`], [`VirtualListEvent::NeedNewer`]).
+    /// ([`VirtualListEvent::NeedOlder`], [`VirtualListEvent::NeedNewer`]). Loaded rows keep
+    /// their place, their fades and the keyboard's place; only their positions change.
     pub fn set_unloaded(&mut self, before: usize, after: usize, cx: &mut Context<Self>) {
         let loaded = self.state.item_count();
         self.first = before;
@@ -46,9 +48,9 @@ impl VirtualList {
     }
 
     /// Replaces every row with the `loaded` newest, `before` more unloaded above them, and shows
-    /// the newest (jumping to the present).
+    /// the newest (jumping to the present). Each row counts at the last estimate until drawn.
     pub fn reset(&mut self, before: usize, loaded: usize, cx: &mut Context<Self>) {
-        self.state.reset(loaded);
+        self.hints.reset(&self.state, loaded);
         self.state.scroll_to_end();
         self.first = before;
         self.after = 0;
@@ -60,7 +62,6 @@ impl VirtualList {
         self.glide = None;
         self.drawn.borrow_mut().clear();
         self.fades.clear();
-        self.unhinted = true;
         cx.notify();
     }
 
@@ -75,14 +76,17 @@ impl VirtualList {
         self.state.splice(0..0, count);
         self.first -= count;
         // Positions don't change; loaded indices move down by `count`.
-        self.active = self.active.map(|a| a + count);
-        self.drawn.borrow_mut().splice(0..0, count);
-        self.unhinted = true;
+        self.moved(&(0..0), count);
+        self.hints.added(count);
         cx.notify();
     }
 
-    /// Adds `count` new rows at the bottom, there at once (your own sends). At the bottom they
-    /// come into view; scrolled up they are counted as unseen.
+    /// Adds `count` new rows at the bottom: your own sends (§7.3 row 25, pending) and messages
+    /// that came in (row 30) alike. At the bottom their room is made at once and they fade in
+    /// where they land (`duration-arrive`; the reduced fade under reduce motion), so nothing
+    /// slides; scrolled up, what you read stays put and they are counted as unseen (they show
+    /// without a fade when you get there). To follow your own send from far up, call
+    /// [`Self::jump_to_latest`] first.
     ///
     /// With the newest rows not loaded ([`Self::set_unloaded`]), they stay unloaded and are
     /// counted.
@@ -101,22 +105,15 @@ impl VirtualList {
         let len = self.state.item_count();
         self.state.splice(len..len, count);
         self.total += count;
-        if !at_bottom {
+        if at_bottom {
+            let now = cx.background_executor().now();
+            self.fades.arrive(len..len + count, now);
+        } else {
             // Off screen: they need an estimate until the reader scrolls down to them.
             self.unseen += count;
-            self.unhinted = true;
+            self.hints.added(count);
         }
         cx.notify();
-    }
-
-    /// Adds `count` rows that just came in (someone else's messages): as [`Self::push`], and at
-    /// the bottom they fade in where they land (§7.3 row 30; the reduced fade under reduce
-    /// motion). Their room is made at once, so nothing slides.
-    pub fn arrive(&mut self, count: usize, cx: &mut Context<Self>) {
-        if self.after == 0 && self.is_at_bottom() {
-            self.fades.arrive(self.total..self.total + count);
-        }
-        self.push(count, cx);
     }
 
     /// The row at `position` changed height (a reaction, an edit): lays it out again. Nothing on
@@ -129,14 +126,16 @@ impl VirtualList {
     }
 
     /// The row at `position` was deleted: it fades out where it is (§7.3 row 35), then it is
-    /// taken out and its gap closes at once, and [`VirtualListEvent::Removed`] says so: keep its
-    /// data until then. Off screen, or under reduce motion, it is taken out at once. A row not
-    /// loaded is ignored: drop it and say so with [`Self::set_unloaded`].
+    /// taken out and its gap closes at once, and [`VirtualListEvent::Removed`] says so with its
+    /// position then (the row keeps its fade through splices, prepends and
+    /// [`Self::set_unloaded`]): keep its data until then. Off screen, or under reduce motion, it
+    /// is taken out at once. A row not loaded is ignored: drop it and say so with
+    /// [`Self::set_unloaded`].
     pub fn remove(&mut self, position: usize, cx: &mut Context<Self>) {
         let Some(ix) = self.loaded_ix(position) else {
             return;
         };
-        if self.fades.is_leaving(position) {
+        if self.fades.is_leaving(ix) {
             return;
         }
         let policy = choreography::row_item(&cx.theme().motion).presence;
@@ -145,19 +144,19 @@ impl VirtualList {
         presence.sample_at(true, &policy, now, false);
         let fades = !cx.reduce_motion() && !policy.exit.is_instant();
         if fades && self.drawn.borrow().contains(ix) {
-            self.fades.leave(position, presence);
+            self.fades.leave(ix, presence);
             cx.notify();
         } else {
-            self.take_out(position, cx);
+            self.take_out(ix, cx);
         }
     }
 
-    /// Takes out the deleted row at `position` (its fade has ended) and says so.
-    pub(super) fn take_out(&mut self, position: usize, cx: &mut Context<Self>) {
-        let Some(ix) = self.loaded_ix(position) else {
-            self.fades.forget(position);
+    /// Takes out the deleted row at loaded index `ix` (its fade has ended) and says so.
+    pub(super) fn take_out(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if ix >= self.state.item_count() {
             return;
-        };
+        }
+        let position = self.first + ix;
         let removed = ix..ix + 1;
         self.state.splice(removed.clone(), 0);
         self.total -= 1;
@@ -171,7 +170,20 @@ impl VirtualList {
     fn moved(&mut self, removed: &Range<usize>, added: usize) {
         self.active = self.active.and_then(|ix| shift(ix, removed, added));
         self.drawn.borrow_mut().splice(removed.clone(), added);
-        let positions = self.first + removed.start..self.first + removed.end;
-        self.fades.splice(&positions, added);
+        self.fades.splice(removed, added);
+    }
+
+    /// Scrolled up to the end of the loaded rows with newer ones not loaded, GPUI keeps no
+    /// anchor (it shows the end of whatever is loaded), so rows added below would jump the view
+    /// to their end. Pins the view to the row under its top edge first.
+    fn pin_view(&mut self) {
+        let len = self.state.item_count();
+        if self.after == 0 || self.state.logical_scroll_top().item_ix < len {
+            return;
+        }
+        let top = self.drawn.borrow().top(self.state.viewport_bounds());
+        if let Some(top) = top {
+            self.state.scroll_to(top);
+        }
     }
 }

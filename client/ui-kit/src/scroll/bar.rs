@@ -33,6 +33,7 @@ struct BarState {
 pub struct Scrollbar {
     id: ElementId,
     source: Rc<dyn Source>,
+    on_move: Option<Rc<dyn Fn()>>,
 }
 
 /// The bar for a pane that `track_scroll`s `handle`. Place it as the last child of a
@@ -42,6 +43,7 @@ pub fn scrollbar(id: impl Into<ElementId>, handle: &ScrollHandle) -> Scrollbar {
     Scrollbar {
         id: id.into(),
         source: Rc::new(handle.clone()),
+        on_move: None,
     }
 }
 
@@ -53,10 +55,19 @@ pub fn list_scrollbar(id: impl Into<ElementId>, state: &ListState) -> Scrollbar 
     Scrollbar {
         id: id.into(),
         source: Rc::new(state.clone()),
+        on_move: None,
     }
 }
 
 impl Scrollbar {
+    /// Called each time the bar moves the scroll (a drag, a press on the track), before the
+    /// next frame: an owner that moves the scroll itself (a glide) stops for the reader.
+    #[must_use]
+    pub fn on_move(mut self, f: impl Fn() + 'static) -> Self {
+        self.on_move = Some(Rc::new(f));
+        self
+    }
+
     fn track(source: &dyn Source, cx: &App) -> Track {
         Track {
             viewport: f32::from(source.viewport()),
@@ -75,6 +86,7 @@ impl RenderOnce for Scrollbar {
             .drag
             .clone();
         let source = self.source;
+        let on_move = self.on_move;
         canvas(
             // The wheel goes through to the pane under the bar; every other pointer event
             // stops here.
@@ -91,8 +103,12 @@ impl RenderOnce for Scrollbar {
 
                 let set = {
                     let source = source.clone();
+                    let on_move = on_move.clone();
                     move |top: f32, window: &mut Window| {
                         source.scroll_to(px(track.scrolled_for(top)));
+                        if let Some(on_move) = &on_move {
+                            on_move();
+                        }
                         window.refresh();
                     }
                 };

@@ -61,7 +61,7 @@ impl VirtualList {
         let distance = self.max_scroll() - self.scrolled();
         let near = distance > 0.0 && distance <= viewport * GLIDE_SCREENS;
         if near && !cx.reduce_motion() {
-            self.wheeled.set(false);
+            self.took_over.set(false);
             self.glide = Some(Spring::from(distance));
         } else {
             self.glide = None;
@@ -70,12 +70,14 @@ impl VirtualList {
     }
 
     /// Moves a glide on by one frame, before the list lays out: the spring is the distance still
-    /// to go. The reader scrolling meanwhile (the wheel, the bar) ends it where they put it.
+    /// to go. The reader scrolling meanwhile ends it where they put it: the wheel, a drag on the
+    /// bar, or a press on its track (pressed and released within one frame, which only the
+    /// bar's one-shot flag sees).
     pub(super) fn step_glide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(left) = self.glide.clone() else {
             return;
         };
-        if self.wheeled.get() || self.state.is_scrollbar_dragging() {
+        if self.took_over.get() || self.state.is_scrollbar_dragging() {
             self.glide = None;
             return;
         }
@@ -103,7 +105,7 @@ impl VirtualList {
 
     /// How far down the list is scrolled, in px.
     fn scrolled(&self) -> f32 {
-        -f32::from(self.state.scroll_px_offset_for_scrollbar().y)
+        f32::from(self.scroll_offset())
     }
 
     /// Announces a change in what the jump pill offers.

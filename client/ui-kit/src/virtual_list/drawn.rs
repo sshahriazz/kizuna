@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use gpui::{Bounds, Pixels};
+use gpui::{Bounds, ListOffset, Pixels};
 
 /// Layout rounding: a row this far past an edge still counts as inside it, in px.
 const SLACK: f32 = 0.5;
@@ -90,6 +90,22 @@ impl Frame {
             .collect()
     }
 
+    /// Where the view's top edge falls, as GPUI's scroll anchor: the row under it (counting the
+    /// space above the row as its own, as the list lays it out) and how far into that row.
+    /// `None` if no drawn row reaches the view.
+    #[must_use]
+    pub fn top(&self, view: Bounds<Pixels>) -> Option<ListOffset> {
+        let (ix, drawn) = self
+            .rows
+            .iter()
+            .find(|(_, d)| d.bounds.bottom() > view.top())?;
+        let row_top = drawn.bounds.top() - drawn.gap;
+        Some(ListOffset {
+            item_ix: *ix,
+            offset_in_item: (view.top() - row_top).max(Pixels::ZERO),
+        })
+    }
+
     /// The height a row not yet measured is counted at: the mean of the rows drawn (each with
     /// the space above it). `None` until a row has been drawn.
     #[must_use]
@@ -166,6 +182,23 @@ mod tests {
         frame.splice(4..5, 3);
         assert_eq!(frame.ends(), Some((1, 10)));
         assert!(!frame.contains(4) && frame.contains(10));
+    }
+
+    #[test]
+    fn the_top_is_the_row_under_the_views_top_edge() {
+        let mut frame = Frame::default();
+        assert_eq!(frame.top(view(0., 100.)), None);
+        frame.record(3, row(-30., 20., 0.)); // above the view
+        frame.record(4, row(-4., 20., 8.)); // under its top edge, with space above it
+        frame.record(5, row(16., 20., 0.));
+        let top = frame.top(view(0., 100.)).unwrap();
+        assert_eq!((top.item_ix, top.offset_in_item), (4, px(12.)));
+        let in_gap = frame.top(view(-8., 100.)).unwrap();
+        assert_eq!(
+            (in_gap.item_ix, in_gap.offset_in_item),
+            (4, px(4.)),
+            "in its space"
+        );
     }
 
     #[test]

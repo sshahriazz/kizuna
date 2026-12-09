@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use super::drawn::{Drawn, Frame};
-use super::fades::{Fade, Fades};
+use super::fades::{Fade, Fades, arrival_window};
 use super::row::{Plate, slot};
 use super::{LOAD_AHEAD, RenderRow, VirtualList};
 use crate::motion::choreography;
@@ -44,15 +44,15 @@ impl Rows {
         let theme = Arc::clone(cx.theme());
         let arrival = choreography::arrival(&theme.motion).presence;
         let removal = choreography::row_item(&theme.motion).presence;
-        let opacity = match self.fades.sample(position, &arrival, &removal, window, cx) {
+        let opacity = match self.fades.sample(ix, &arrival, &removal, window, cx) {
             Fade::Shown => 1.0,
             Fade::Partly(opacity) => opacity,
             Fade::Gone => {
-                // Its fade has ended: the gap closes in this frame, and it is taken out after.
+                // Its fade has ended: the gap closes in this frame. Not recorded as drawn, so
+                // the next render takes it out (`settle_leaving`).
                 let this = self.this.clone();
                 cx.defer(move |cx| {
-                    this.update(cx, |list, cx| list.finish_leaving(position, cx))
-                        .ok();
+                    this.update(cx, |_, cx| cx.notify()).ok();
                 });
                 return div().into_any_element();
             }
@@ -85,6 +85,12 @@ impl Rows {
     /// Records where the row landed (for the keyboard, paging and the estimates), and near an
     /// end of what is loaded asks for more once the frame is done (keys and the bar move the
     /// view after render).
+    ///
+    /// GPUI lays the rows out inside `window.transact`, and tries again from another scroll
+    /// top when a row asks to be scrolled into view (autoscroll). The frame is the list's own
+    /// record, outside that rollback, so a discarded try's rows stay recorded: real rows near
+    /// the view either way. Nothing in the list asks for autoscroll, so this is rare, and every
+    /// use of the frame (the rows on screen, the ends, the mean) tolerates a few extra rows.
     fn record(&self, ix: usize, gap: gpui::Pixels, opacity: f32) -> impl IntoElement {
         let drawn = Rc::clone(&self.drawn);
         let near_end = (self.wants_older && ix < LOAD_AHEAD)
@@ -118,44 +124,35 @@ impl Rows {
 }
 
 impl VirtualList {
-    /// A deleted row's fade has ended: take it out (once).
-    fn finish_leaving(&mut self, position: usize, cx: &mut Context<Self>) {
-        if self.fades.is_leaving(position) {
-            self.take_out(position, cx);
-        }
-    }
-
-    /// Deleted rows that weren't drawn in the last frame (scrolled out mid-fade) are taken out
-    /// at once: nothing off screen runs (§7.4). Newest first, so positions still to do don't
-    /// move.
+    /// Deleted rows that weren't drawn in the last frame are taken out: their fade ended (an
+    /// ended fade draws nothing), or they were scrolled out mid-fade and nothing off screen
+    /// runs (§7.4). Newest first, so the indices still to do don't move.
     fn settle_leaving(&mut self, cx: &mut Context<Self>) {
-        for position in self.fades.leaving().into_iter().rev() {
-            let drawn = self
-                .loaded_ix(position)
-                .is_some_and(|ix| self.drawn.borrow().contains(ix));
-            if !drawn {
-                self.take_out(position, cx);
+        for ix in self.fades.leaving().into_iter().rev() {
+            if !self.drawn.borrow().contains(ix) {
+                self.take_out(ix, cx);
             }
         }
     }
 
-    /// After layout: if the reader moved away from (or back to) the newest rows with this
-    /// frame's scroll, or rows wait for an estimate the rows just drawn can give, draw again.
+    /// After layout, in the same frame: rows without a height get the estimate the rows just
+    /// drawn give (`hints.rs`; the bar, painted after, counts them), and if the reader moved
+    /// away from (or back to) the newest rows with this frame's scroll, draw again.
     fn after_layout(&self, away: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
         let drawn = Rc::clone(&self.drawn);
+        let hints = Rc::clone(&self.hints);
         let this = cx.entity().downgrade();
-        let (after, unhinted, hinted_width) = (self.after, self.unhinted, self.hinted_width);
+        let after = self.after;
         canvas(
             move |_, _, cx| {
+                hints.apply(&state, &drawn.borrow());
                 let len = state.item_count();
                 let now_away = after > 0
                     || (len > 0
                         && state.logical_scroll_top().item_ix < len
                         && !drawn.borrow().contains(len - 1));
-                let width_changed = hinted_width != Some(state.viewport_bounds().size.width);
-                let can_hint = drawn.borrow().estimate().is_some();
-                if now_away != away || ((unhinted || width_changed) && can_hint) {
+                if now_away != away {
                     cx.defer(move |cx| {
                         this.update(cx, |_, cx| cx.notify()).ok();
                     });
@@ -189,7 +186,9 @@ impl Render for VirtualList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Settled on the last frame's rows, before they are forgotten.
         self.settle_leaving(cx);
-        self.hint();
+        let arrival = choreography::arrival(&cx.theme().motion).presence;
+        let now = cx.background_executor().now();
+        self.fades.expire(now, arrival_window(&arrival));
         self.step_glide(window, cx);
         if self.is_at_bottom() {
             self.unseen = 0;
@@ -245,9 +244,11 @@ impl Render for VirtualList {
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(list)
             .child(self.after_layout(away, cx))
-            .child(scroll::list_scrollbar(
-                "virtual-list-scrollbar",
-                &self.state,
-            ))
+            .child(
+                scroll::list_scrollbar("virtual-list-scrollbar", &self.state).on_move({
+                    let took_over = Rc::clone(&self.took_over);
+                    move || took_over.set(true)
+                }),
+            )
     }
 }

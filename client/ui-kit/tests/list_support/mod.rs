@@ -6,7 +6,7 @@
 
 pub mod history;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -28,6 +28,10 @@ pub type Events = Rc<RefCell<Vec<VirtualListEvent>>>;
 
 pub struct Channel {
     root: FocusHandle,
+    /// Messages the owner dropped from the start of the channel's data: position `p` shows
+    /// message `p + skew`, so a test can splice rows out above and the rows after them keep
+    /// their text under their new positions (as real data would).
+    pub skew: Rc<Cell<usize>>,
     pub page: ScrollHandle,
     pub list: Entity<VirtualList>,
     pub after: FocusHandle,
@@ -37,12 +41,14 @@ pub struct Channel {
 
 impl Channel {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let skew = Rc::new(Cell::new(0));
         let list = cx.new(|cx| {
+            let skew = Rc::clone(&skew);
             VirtualList::new(
                 "Messages in #design",
                 history::MESSAGES,
                 history::PAGE,
-                |position, _, cx| history::row(position, cx),
+                move |position, _, cx| history::row(position + skew.get(), cx),
                 cx,
             )
         });
@@ -60,6 +66,7 @@ impl Channel {
         focus::name(&after, "after", cx);
         Self {
             root,
+            skew,
             page: ScrollHandle::new(),
             list,
             after,
@@ -161,6 +168,12 @@ pub fn shows(cx: &mut VisualTestContext, position: usize) -> bool {
     let frame = frame(cx);
     row_bounds(cx, position)
         .is_some_and(|b| b.top() >= frame.top() - px(1.0) && b.bottom() <= frame.bottom() + px(1.0))
+}
+
+/// Resizes the window (the list's width follows).
+pub fn resize(cx: &mut VisualTestContext, width: f32) {
+    cx.simulate_resize(size(px(width), px(WINDOW.1)));
+    cx.run_until_parked();
 }
 
 /// Turns the wheel over the list (`dy` > 0 scrolls up, towards older rows).

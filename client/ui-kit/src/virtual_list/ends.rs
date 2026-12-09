@@ -1,5 +1,4 @@
-//! The ends of what is loaded, and what isn't measured yet: asking for older or newer pages as
-//! the reader nears them, and giving rows not yet laid out a height estimate.
+//! The ends of what is loaded: asking for older or newer pages as the reader nears them.
 
 use gpui::Context;
 
@@ -33,29 +32,5 @@ impl VirtualList {
             self.waiting_newer = true;
             cx.emit(VirtualListEvent::NeedNewer);
         }
-    }
-
-    /// Whether rows not laid out yet need their estimate (new rows, or the width changed, which
-    /// makes GPUI forget every height), and one can be made from the rows drawn.
-    pub(super) fn needs_hints(&self) -> bool {
-        let width_changed = self.hinted_width != Some(self.state.viewport_bounds().size.width);
-        (self.unhinted || width_changed) && self.drawn.borrow().estimate().is_some()
-    }
-
-    /// Gives every row not laid out yet the mean height of the rows drawn, so the scrollbar
-    /// counts them near right before they are measured; each is measured when it comes into
-    /// view and its real height replaces the estimate. Nothing on screen moves: the list keeps
-    /// its place by row, not by pixel.
-    pub(super) fn hint(&mut self) {
-        if !self.needs_hints() {
-            return;
-        }
-        let Some(estimate) = self.drawn.borrow().estimate() else {
-            return;
-        };
-        // GPUI's hint for every row without a height; a shared handle, so this is our state.
-        drop(self.state.clone().with_uniform_item_height(estimate));
-        self.unhinted = false;
-        self.hinted_width = Some(self.state.viewport_bounds().size.width);
     }
 }

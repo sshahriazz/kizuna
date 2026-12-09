@@ -273,17 +273,37 @@ fn a_window_on_long_history_asks_for_newer_rows_and_the_latest(cx: &mut TestAppC
     edit(&view, cx, |l, cx| l.reset(total - PAGE, PAGE, cx));
     assert!(shows(cx, total - 1), "the newest shows");
     assert_eq!(list(&view, cx, VirtualList::jump), None);
-    // A splice of loaded rows above what shows: the newest stays at the bottom, five positions
-    // lower. (The fixture draws each row from its position, so rows can't be compared by text.)
-    edit(&view, cx, |l, cx| l.splice(0..10, 5, cx));
-    assert_eq!(list(&view, cx, VirtualList::total), total - 5);
+}
+
+#[gpui::test]
+fn a_splice_above_keeps_what_you_read_and_the_keyboards_place(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    // Scrolled up, reading, with a row active.
+    wheel(cx, 300.0);
+    let reading = list(&view, cx, VirtualList::rows_on_screen);
+    let anchor = reading[reading.len() / 2];
+    let active = reading[1];
+    edit(&view, cx, |l, cx| l.select(active, cx));
+    let before = row_bounds(cx, anchor).expect("drawn");
+    // The owner drops ten loaded rows far above and puts five back: everything after them is
+    // five positions lower (and shows the same message there).
+    view.update(cx, |c, cx| {
+        c.skew.set(c.skew.get() + 5);
+        c.list.update(cx, |l, cx| l.splice(0..10, 5, cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(list(&view, cx, VirtualList::total), MESSAGES - 5);
     assert_eq!(list(&view, cx, VirtualList::loaded), PAGE - 5);
+    assert_eq!(row_bounds(cx, anchor - 5), Some(before), "nothing moved");
     assert_eq!(
-        list(&view, cx, VirtualList::rows_on_screen).last(),
-        Some(&(total - 6))
+        list(&view, cx, VirtualList::rows_on_screen),
+        reading.iter().map(|p| p - 5).collect::<Vec<_>>()
     );
-    assert!(shows(cx, total - 6), "still at the newest");
-    assert!(list(&view, cx, VirtualList::is_at_bottom));
+    assert_eq!(
+        list(&view, cx, VirtualList::active),
+        Some(active - 5),
+        "the keyboard's place moved with its row"
+    );
 }
 
 #[gpui::test]

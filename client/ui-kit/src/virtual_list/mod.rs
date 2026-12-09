@@ -20,19 +20,16 @@
 //!   [`VirtualList::reset`].
 //! - **Height estimates.** A row not laid out yet counts at the mean height of the rows drawn,
 //!   so the scrollbar is near right before rows are measured (GPUI's size hints), and settles as
-//!   they are. A row that changes height ([`VirtualList::remeasure`]) is laid out again with
-//!   nothing on screen moving. The cost: GPUI takes one hint for every row
-//!   (`ListState::with_uniform_item_height`), and the mean is known only once rows are drawn,
-//!   so the first frame (and the first after a width change, a splice, a prepend, a reset or
-//!   rows pushed off screen) is followed by one extra render that applies it; that render also
-//!   turns rows already measured back into hinted ones, so the rows on screen and in the
-//!   overdraw are laid out once more.
-//! - **Motion** (§7.1, §7.3): a row that arrives ([`VirtualList::arrive`]) makes its room at
-//!   once and fades in (`duration-arrive`; the reduced fade under reduce motion); your own sends
-//!   ([`VirtualList::push`]) are there at once (their tint is the row's, a `motion::Tint`). A
-//!   deleted row ([`VirtualList::remove`]) fades out where it is, then its gap closes at once.
-//!   The fades are kept by the list, so a row scrolled out and back doesn't replay, and nothing
-//!   slides or re-wraps.
+//!   they are. The hint is given in the frame that drew the rows, never in a render of its own;
+//!   what it costs (the overdraw's measured rows laid out once more) and when the list pays it
+//!   is in `hints.rs`. A row that changes height ([`VirtualList::remeasure`]) is laid out again
+//!   with nothing on screen moving.
+//! - **Motion** (§7.1, §7.3): a row added at the bottom ([`VirtualList::push`]: your own send,
+//!   row 25, or one that came in, row 30) makes its room at once and fades in
+//!   (`duration-arrive`; the reduced fade under reduce motion; its tint is the row's, a
+//!   `motion::Tint`). A deleted row ([`VirtualList::remove`]) fades out where it is, then its
+//!   gap closes at once. The fades are kept by the list, so a row scrolled out and back doesn't
+//!   replay, an arrival that never drew doesn't play late, and nothing slides or re-wraps.
 //! - **Screen readers** get each row's position in the *whole* set ("message 3,412 of
 //!   100,000") although only the rows on screen exist in the tree.
 //! - **Keyboard.** The list is one Tab stop. ↑ ↓ move between rows, Page Up / Page Down by a
@@ -48,6 +45,7 @@ mod drawn;
 mod edit;
 mod ends;
 mod fades;
+mod hints;
 mod keys;
 mod latest;
 mod preview;
@@ -66,6 +64,7 @@ use crate::ActiveTheme as _;
 use crate::motion::Spring;
 use drawn::Frame;
 use fades::Fades;
+use hints::Hints;
 
 /// Within this many rows of the oldest (or newest) loaded one, ask for more.
 pub const LOAD_AHEAD: usize = 40;
@@ -151,12 +150,10 @@ pub struct VirtualList {
     fades: Fades,
     /// Gliding to the newest row (§7.3 row 23): the distance still to go.
     glide: Option<Spring>,
-    /// The reader turned the wheel over the list (since a glide started).
-    wheeled: Rc<Cell<bool>>,
-    /// Rows were added that have no height estimate yet.
-    unhinted: bool,
-    /// The width the estimates were given at (GPUI forgets them when the width changes).
-    hinted_width: Option<Pixels>,
+    /// The reader scrolled the list (the wheel or the bar) since a glide started.
+    took_over: Rc<Cell<bool>>,
+    /// The height estimates for rows not laid out yet.
+    hints: Rc<Hints>,
     /// What [`Self::jump`] was when last announced.
     announced: Option<Jump>,
     render_row: Rc<RenderRow>,
@@ -181,12 +178,14 @@ impl VirtualList {
         cx: &mut Context<Self>,
     ) -> Self {
         let loaded = loaded.min(total);
+        // GPUI takes the overdraw only here. It is a layout rule, the same in every identity and
+        // at every text size, so reading it once is not a cached theme value.
         let overdraw = cx.theme().layout.list_overdraw;
         let state = ListState::new(loaded, ListAlignment::Bottom, overdraw);
-        let wheeled = Rc::new(Cell::new(false));
+        let took_over = Rc::new(Cell::new(false));
         state.set_scroll_handler({
-            let wheeled = Rc::clone(&wheeled);
-            move |_, _, _| wheeled.set(true)
+            let took_over = Rc::clone(&took_over);
+            move |_, _, _| took_over.set(true)
         });
         Self {
             label: label.into(),
@@ -202,9 +201,8 @@ impl VirtualList {
             drawn: Rc::default(),
             fades: Fades::default(),
             glide: None,
-            wheeled,
-            unhinted: true,
-            hinted_width: None,
+            took_over,
+            hints: Rc::default(),
             announced: None,
             render_row: Rc::new(render_row),
         }
@@ -277,6 +275,13 @@ impl VirtualList {
     #[must_use]
     pub fn scroll_max(&self) -> Pixels {
         self.state.max_offset_for_scrollbar().y
+    }
+
+    /// How far down the list is scrolled, as its scrollbar shows it (`0` at the oldest loaded
+    /// row, [`Self::scroll_max`] at the newest).
+    #[must_use]
+    pub fn scroll_offset(&self) -> Pixels {
+        -self.state.scroll_px_offset_for_scrollbar().y
     }
 
     /// The height a row not yet laid out counts at: the mean of the rows drawn in the last
