@@ -142,6 +142,8 @@ def weight_problems(typ, ident):
     asks += [(f"italic {k}", v["face"], v["weight"], True) for k, v in typ["ITALIC"].items() if isinstance(v, dict)]
     asks += [(what, typ[key]["face"], typ[key]["weight"], False)
              for what, key in (("avatar initials", "INITIALS"), ("title fallback", "TITLE_FALLBACK"))]
+    tile = typ["INITIALS"].get("tile", {})
+    asks += [("rail tile monogram", tile.get("face"), tile.get("weight"), False)]
     return [f"{ident}_type: {what} asks for {face} {'italic ' if it else ''}{w}, which that face doesn't bundle"
             for what, face, w, it in asks if (w, it) not in styles.get(face, set())]
 

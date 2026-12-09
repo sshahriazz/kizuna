@@ -33,6 +33,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Selected rows.** D0's high-contrast light `bg-selected` was `neutral.4`, lighter than the v2 hover layer there; it is `neutral.6` here, so a selected row stays darker than a hovered one and apart from an unread one (§2, Values).
 - **High-contrast hairlines.** D0's high-contrast dark `border-subtle` (L 0.55) came to 4.34:1 on black and 3.74:1 on `bg-overlay`, under the 4.5:1 its own page promised for borders; it is L 0.60 here (§2, Values).
 - **Rail pill.** D0's 2-px orange edge is the part's `line-rail-pill` width (§4), not a raw number.
+- **Rail edge.** D0's hairline between the rail and the sidebar is `line-rail-edge`, 1 px (docs/04 §4, 2026-12-09; Washi and Matsuri set it to 0).
 - **Sharp shapes.** D0 had square avatars (3 px on small ones, 4 px from 28) and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. They are kept (S3, approved by the owner on 2026-12-09): avatars take `corner-avatar` (0.15 of the size, at most 4) and tiles `corner-tile` at most 4, pills `corner-pill` at most 3 (§4, Corners), and docs/04 §4 lets a part with sharp corners keep them rather than make them concentric, so `radius-lg` and `radius-xl` are D0's 6. The composer and toasts take `radius-lg`, 6 here, where D0 drew them at 4.
 - **Row corners.** D0's rows were 3 px and its buttons 4 px; both are `radius-sm` (docs/04 §4), 4 here.
 - **Reaction chips.** D0's 22-px chips are under the 24-px target (docs/04 §4); compact `size-reaction` is 24.
@@ -70,7 +71,6 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - The bell's equal ±10° ticks, linear.
 - The typing indicator as three squares lit one at a time, stepping about three times a second.
 - The ⌘K hint beside the workspace name.
-- A hairline between the rail and the sidebar.
 - Rail tile letters in Plex Mono 600.
 
 **Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; they are named S1 to S5 so they don't collide with Matsuri's P1 to P4. Each is now a shared rule in docs/04, and every filled identity gives its tokens a value; Washi's and Matsuri's change nothing they draw unless the item says so):
@@ -360,7 +360,7 @@ D0's square shapes (S3). D0 drew its small avatars (18 and 22 px) with a 3-px co
 
 ### Lines
 
-Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0 describes. The bars that carry meaning (the mention bar, toned edges, quotes, the rail pill) are 2 px, as on D0.
+Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0 describes. The bars that carry meaning (the mention bar, toned edges, quotes, the rail pill) are 2 px, as on D0. D0's hairline between the rail and the sidebar is `line-rail-edge` (the extension of 2026-12-09); code blocks keep a hairline all round (`line-code`) and selected rows have no ring.
 
 | Token | px |
 |---|---|
@@ -381,6 +381,9 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 | `line-swatch` | 2 |
 | `line-caret` | 2 |
 | `line-avatar` | 0 |
+| `line-row-ring` | 0 |
+| `line-code` | 1 |
+| `line-rail-edge` | 1 |
 
 ## 5. Depth
 

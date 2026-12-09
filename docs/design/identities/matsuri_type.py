@@ -45,7 +45,8 @@ ITALIC = {"body": {"face": "text", "weight": 400, "italic": True},
           "body-strong": {"face": "text", "weight": 700, "italic": True},
           "other_weights": "nearest bundled italic (400 or 700)",
           "never_italic_or_bold": ["title", "code"]}
-INITIALS = {"face": "text", "weight": 700, "size_factor": 0.38}
+# tile: the rail tile's monogram (docs/04 §9.5); the page drew it in Bricolage 800.
+INITIALS = {"face": "text", "weight": 700, "size_factor": 0.38, "tile": {"face": "title", "weight": 800}}
 TITLE_FALLBACK = {"face": "text", "weight": 800,
                   "when": "the title has a character the title face lacks (whole title, same size and line height)"}
 # How each face gives tabular figures: a feature to turn on, or none needed (fixed width).

@@ -236,7 +236,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 - **Hierarchy** comes from weight and colour first, size second. The message list uses only `body`, `body-strong`, `small`, `caption`, `micro` and `code`. Text colours (`text-primary`, `text-secondary`, `text-muted`, `accent-text`) belong to §2.
 - **Minimum size.** `micro` is for badges, key caps and the gutter time only. Text people read is never below `caption`, and paragraphs are never below `small`.
 - **User scaling.** The font-size setting (90 %–130 %) multiplies every size and line height in the ramp. Line heights are rounded to whole pixels after scaling.
-- **Avatar initials** use the face, weight and size factor the part gives. Avatar sizes belong to §4.
+- **Avatar initials** use the face, weight and size factor the part gives; so does a rail tile's monogram, in the face and weight its part names (the title face is allowed: a workspace is a place). Avatar sizes belong to §4.
 
 ### 3.3 Numerals
 
@@ -430,6 +430,9 @@ Every line has a token: its colour is the shared token named here, its width is 
 | `line-swatch` | `text-primary` | The ring round the chosen colour swatch |
 | `line-caret` | `text-primary` | The text caret |
 | `line-avatar` | `border-strong` | The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring |
+| `line-row-ring` | `accent-border` | The ring inside a selected nav row, where the identity has one (0: none) |
+| `line-code` | `border-subtle` | The edge of a code block, where the identity has one (0: none) |
+| `line-rail-edge` | `border-subtle` | The rule between the workspace rail and the sidebar, where the identity has one (0: none) |
 
 - Lines are drawn **inside** an element's bounds in GPUI, so adding or thickening one never moves anything; a state change never changes a line's width (hover changes its colour only).
 - Widths are logical pixels: on Retina one logical pixel is two device pixels.
@@ -1703,7 +1706,7 @@ One component for every row of a list, list box, tree or navigation (v1's `list_
 | Gaps | Nav rows `space-row-gap` apart; menu, line and tall rows touch |
 | Text colour | Nav rows rest in `text-secondary`; the others in `text-primary`. Icons take their text's colour (§8.3) |
 
-Row states (§10): hover `bg-hover` (nav text turns `text-primary`); pressed `bg-pressed`; selected `bg-selected` with `text-primary`; **current** (the keyboard's row while focus stays in a field, as in a list box or the quick switcher) `bg-hover`; nav rows only: unread `text-primary` at `label`'s unread weight and selected at its selected weight (§3.2), dimmed (muted channels, offline people) `text-muted`. Selected and current are separate states and never look alike (v1, as built). Elevation: none. Density: the heights, `space-row-x`, `space-row-icon`, `space-row-gap` and `size-avatar-row` are **D**. Motion: rows 39–41, 47–49, 64–67. Icons: per row.
+Row states (§10): hover `bg-hover` (nav text turns `text-primary`); pressed `bg-pressed`; selected `bg-selected` with `text-primary` (a nav row also has a `line-row-ring` ring in `accent-border` inside it, where the identity has one); **current** (the keyboard's row while focus stays in a field, as in a list box or the quick switcher) `bg-hover`; nav rows only: unread `text-primary` at `label`'s unread weight and selected at its selected weight (§3.2), dimmed (muted channels, offline people) `text-muted`. Selected and current are separate states and never look alike (v1, as built). Elevation: none. Density: the heights, `space-row-x`, `space-row-icon`, `space-row-gap` and `size-avatar-row` are **D**. Motion: rows 39–41, 47–49, 64–67. Icons: per row.
 
 **Compact sidebar rows.** Compact density keeps `label` in a `size-row-nav` row; every part's §6 values centre the text, a `size-icon-md` icon, a `size-avatar-row` avatar and a `size-badge` badge on whole pixels, and a larger text size grows the row (rows have minimum heights, §4). No compact text role is needed.
 
@@ -1769,8 +1772,8 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-divid
 
 | Part | Tokens |
 |---|---|
-| Rail | `layout-rail` wide, `bg-rail`; tiles centred, `space-3` from the top, `space-rail-gap` apart |
-| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the avatar-initials face and weight (§3.2) at a third of the tile in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
+| Rail | `layout-rail` wide, `bg-rail`, with a `line-rail-edge` rule in `border-subtle` on its right edge where the identity has one; tiles centred, `space-3` from the top, `space-rail-gap` apart |
+| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the part's tile-monogram face and weight (§3.2; in the title face, the title fallback when it lacks a character) at a third of the tile in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
 | Selected | A tile of initials turns `accent-solid` with `text-on-accent` (§8.3); a picture stays as it is. In both, the active pill |
 | Active pill | A `line-rail-pill` bar in `accent-solid` on the rail's left edge, 62 % of the tile tall, right corners rounded (§5) |
 | Unread pill | The same bar, 8 px tall, in `unread-dot` |
@@ -2008,7 +2011,7 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 
 | Part | Tokens |
 |---|---|
-| Block | `code-bg`, `border-subtle` at `line-edge`, `radius-md`, padding `space-2-5` × `space-3` |
+| Block | `code-bg`, `border-subtle` at `line-code` where the identity has an edge, `radius-md`, padding `space-2-5` × `space-3` |
 | Text | `code`, `code-text`; `code-keyword`, `code-string` and `code-comment` for syntax. No wrapping: the block scrolls sideways with its own scrollbar (9.5) |
 | Language | `caption`, `code-muted`, at the top right, shown with the copy button |
 | Copy | A `copy` icon button (`size-tool`) at the top right, shown on hover and focus; swaps to `check` (§8.6 `copy`). It sits on `code-bg`, so its icon is `code-muted` at rest and `code-text` on hover and press (over `bg-hover` and `bg-pressed`); its focus is `ring-focus`, whose `bg-app` halo carries it on any card |

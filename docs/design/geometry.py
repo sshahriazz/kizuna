@@ -151,8 +151,11 @@ LINES = [
     ("line-swatch", "text-primary", "The ring round the chosen colour swatch"),
     ("line-caret", "text-primary", "The text caret"),
     ("line-avatar", "border-strong", "The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring"),
+    ("line-row-ring", "accent-border", "The ring inside a selected nav row, where the identity has one (0: none)"),
+    ("line-code", "border-subtle", "The edge of a code block, where the identity has one (0: none)"),
+    ("line-rail-edge", "border-subtle", "The rule between the workspace rail and the sidebar, where the identity has one (0: none)"),
 ]
-OPTIONAL_LINES = ("line-avatar",)  # lines an identity may set to 0 (none)
+OPTIONAL_LINES = ("line-avatar", "line-row-ring", "line-code", "line-rail-edge")  # lines an identity may set to 0 (none)
 TEXT_LINE_MAX = 1  # line-text: text decorations stay thin in every identity (owner, 2026-12-09)
 
 # (name, px or D, range or None, use)

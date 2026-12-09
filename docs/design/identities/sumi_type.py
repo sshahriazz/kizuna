@@ -52,7 +52,8 @@ ITALIC = {"body": {"face": "text", "weight": 400, "italic": True},
           "body-strong": {"face": "text", "weight": 600, "italic": True},
           "other_weights": "nearest bundled italic (400 or 600)",
           "never_italic_or_bold": ["title", "code"]}
-INITIALS = {"face": "text", "weight": 600, "size_factor": 0.38}
+# tile: the rail tile's monogram (docs/04 §9.5); D0 drew Plex Mono 600, which Sumi doesn't bundle.
+INITIALS = {"face": "text", "weight": 600, "size_factor": 0.38, "tile": {"face": "text", "weight": 600}}
 TITLE_FALLBACK = {"face": "text", "weight": 600,
                   "when": "never in practice: the title face is the text face, so a title is never mixed"}
 # How each face gives tabular figures: a feature to turn on, none needed because the default

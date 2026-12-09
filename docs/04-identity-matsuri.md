@@ -41,14 +41,15 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | `caption` set at 800 in the type ramp; timestamps and file details drawn at 400 in the channel, counts at 700, category and day labels at 800 | One weight per role, variants named by docs/04 §3.2 | 400, as the channel draws it (owner, 2026-12-09), with the shared variants `count` 700, `category` 800 and `day-divider` 800 (§3) |
 | Hover 80 ms, press 60 ms | Hover, press and switches are instant (owner) | Instant |
 | Fluent Emoji 3D | One emoji set, Noto (owner) | Noto |
+| Code blocks with no edge | The shared block had a `line-edge` edge | `line-code` 0, as on the page (docs/04 §4, 2026-12-09) |
 | Code on a dark card in both themes, with its own `code-text` | Code sits on `code-bg` in `text-primary` | Code blocks on a dark plum card in both themes, in `code-text`; inline code a light chip (§2; the extension P1) |
 | Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | As the shared rules: the owner declined these on 2026-12-09 (§7) |
 | The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7); the bouncier lift was declined by the owner on 2026-12-09 |
 | Typing dots hop in a wave in three person colours | The shared typing line | Shared: the hop was declined by the owner on 2026-12-09 |
 | Your own reaction chip keeps a dark fuchsia edge (`accent-solid`, 4.5:1 on its `accent-subtle` fill in light) | Yours was edged in `accent-border`, which is also the edge of filter chips, choice cards and the Today ring | `accent-edge` is `accent-solid`, as on the page (the extension `accent-edge`, 2026-12-09, docs/04 §2.2); `accent-border` stays the pale step 7 for the others. A hovered chip of yours keeps its edge and shows hover by its layer, as others' chips do here |
-| Rail tile monograms in the title face | Tiles take the avatar initials' face | Plus Jakarta Sans 700; a wish |
+| Rail tile monograms in the title face | Tiles took the avatar initials' face | Bricolage Grotesque 800, as on the page (a part names its tile monogram's face and weight, docs/04 §3.2, 2026-12-09) |
 | Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles were round, with no outline | `corner-avatar` 0.35, `corner-tile` 0.33 and `line-avatar` 2 (§4; the extension P2) |
-| The selected nav row has an inset 2-px `accent-border` ring | No line token draws it | A wish |
+| The selected nav row has an inset 2-px `accent-border` ring | No line token drew it | `line-row-ring` 2, as on the page (the extension `line-row-ring`, 2026-12-09, docs/04 §4: Washi and Sumi set it to 0, none) |
 | A round 36-px send button with its own 2-px shadow | Send is a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.3) | As the shared rule; a wish |
 | Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | `shadow-sticker`, one 2-px zero-blur layer, on reaction chips and rail tiles (§5; the extension P3), so a tile's ledge is 2 px where the page drew 3; filter chips stay flat |
 | Headings tracked tighter (−4 %, −2.5 %), category and day labels and avatar initials looser (+2 %), tile monograms +1 % | GPUI draws tracking 0 (docs/04 §3.2) | Wishes (§3) |
@@ -57,10 +58,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 **Wishes** (each needs the owner's approval to become a shared rule, docs/04 §0):
 
 - Tracking: `display` −4 % and `title` −2.5 % (in the ramp, §3); category and day labels and avatar initials +2 %; rail tile monograms +1 %. A tightened cut of Bricolage is the only way while GPUI has no letter spacing.
-- Rail tile monograms in Bricolage Grotesque 800.
-- The selected nav row's inset 2-px `accent-border` ring.
 - A round 36-px send button with a 2-px sticker shadow.
-- Code blocks with no edge: the page drew the dark card borderless, where the shared block has a `line-edge` edge.
 
 **Declined by the owner on 2026-12-09:** the delight beyond the reaction that the page showed: the toast and the unread pill springing up with one overshoot, the send plane flying off and a new one springing in, the bell growing while it swings, the add-reaction smile's wiggle, the reaction emoji springing past 125 % (a bouncier lift), and the typing dots hopping in a wave in three person colours. Matsuri moves as the shared catalogue says (§7).
 
@@ -274,7 +272,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 - **`caption`** is 400, as the page's channel draws timestamps and file details (owner, 2026-12-09). The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"); the channel drew counts at 700 (asked as 600) and category and day labels at 800, and those keep their weight through the shared variants: `count` 700, `category` 800, `day-divider` 800.
 - **Tracking wished.** The page tightened `display` by −0.04em and `title` by −0.025em, and loosened category and day labels and avatar initials by +0.02em and tile monograms by +0.01em. GPUI draws tracking 0 (docs/04 §3.2); if it gains letter spacing, these are Matsuri's values. Until then Bricolage titles sit a little looser than on the page; a tightened, renamed cut of Bricolage ExtraBold (OFL 1.1 allows it) is the other way, and needs the owner's approval.
 - **Italic:** `body` italic uses Plus Jakarta Sans Italic and `body-strong` italic uses Plus Jakarta Sans Bold Italic. No ExtraBold Italic is bundled, so `body-strong` (800) drops to 700 in italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Bricolage Grotesque and Space Mono are never italic or bold: a bold or italic mark over inline code keeps Space Mono 400.
-- **Avatar initials** use Plus Jakarta Sans 700 at 0.38 × the avatar size, in `text-on-avatar` (dark initials on pastel). The rail tile's monogram takes the same face (the page drew it in Bricolage 800: a wish).
+- **Avatar initials** use Plus Jakarta Sans 700 at 0.38 × the avatar size, in `text-on-avatar` (dark initials on pastel). The rail tile's monogram is Bricolage Grotesque 800, as on the page (in Plus Jakarta Sans 800, the title fallback, when a workspace's initials are characters Bricolage lacks).
 
 ### Numerals
 
@@ -372,9 +370,13 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 | `line-swatch` | 2 |
 | `line-caret` | 2 |
 | `line-avatar` | 2 |
+| `line-row-ring` | 2 |
+| `line-code` | 0 |
+| `line-rail-edge` | 0 |
 
 - From the page: the 2-px outline, the 4-px mention bar, the 5-px rail pill and the 3-px cut ring round a badge. `line-selected` (3) and `line-stack` (2) are chosen: the page drew no tab bar, and it drew stacked avatars with no ring.
 - Dividers, pane edges and table rules are `line-divider`, 1 as on the page (the extension P4); the day divider's rules stay `line-edge`, 2 as on the page.
+- The selected nav row wears the page's inset 2-px ring in `accent-border` (`line-row-ring`); code blocks have no edge (`line-code` 0), the page's borderless dark card; the rail has no rule beside the sidebar (`line-rail-edge` 0). All three extensions date from 2026-12-09.
 - Text decorations are `line-text`, 1 px (the owner's extension of 2026-12-09, docs/04 §4): link underlines, strikethroughs, the input method's composition underline and the key cap's edge stay thin, as the page drew text, though Matsuri's edges are 2.
 
 ## 5. Depth

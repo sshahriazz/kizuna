@@ -39,6 +39,9 @@ LINES = {
     "line-swatch": 2,
     "line-caret": 2,
     "line-text": 1,
+    "line-row-ring": 0,
+    "line-code": 1,
+    "line-rail-edge": 0,
     "line-avatar": 0,
 }
 

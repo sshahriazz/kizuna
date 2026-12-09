@@ -1318,6 +1318,21 @@
      "name": "line-avatar",
      "color": "border-strong",
      "usage": "The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring"
+    },
+    {
+     "name": "line-row-ring",
+     "color": "accent-border",
+     "usage": "The ring inside a selected nav row, where the identity has one (0: none)"
+    },
+    {
+     "name": "line-code",
+     "color": "border-subtle",
+     "usage": "The edge of a code block, where the identity has one (0: none)"
+    },
+    {
+     "name": "line-rail-edge",
+     "color": "border-subtle",
+     "usage": "The rule between the workspace rail and the sidebar, where the identity has one (0: none)"
     }
    ]
   },
@@ -3407,7 +3422,10 @@
    "line-stack",
    "line-swatch",
    "line-caret",
-   "line-avatar"
+   "line-avatar",
+   "line-row-ring",
+   "line-code",
+   "line-rail-edge"
   ],
   "density": [
    "size-control",
@@ -5688,7 +5706,11 @@
     "avatar_initials": {
      "face": "text",
      "weight": 700,
-     "size_factor": 0.38
+     "size_factor": 0.38,
+     "tile": {
+      "face": "title",
+      "weight": 800
+     }
     },
     "title_fallback": {
      "face": "text",
@@ -5826,6 +5848,18 @@
      {
       "name": "line-avatar",
       "width": 2
+     },
+     {
+      "name": "line-row-ring",
+      "width": 2
+     },
+     {
+      "name": "line-code",
+      "width": 0
+     },
+     {
+      "name": "line-rail-edge",
+      "width": 0
      }
     ]
    },
@@ -8916,7 +8950,11 @@
     "avatar_initials": {
      "face": "text",
      "weight": 700,
-     "size_factor": 0.38
+     "size_factor": 0.38,
+     "tile": {
+      "face": "text",
+      "weight": 700
+     }
     },
     "title_fallback": {
      "face": "text",
@@ -9053,6 +9091,18 @@
      },
      {
       "name": "line-avatar",
+      "width": 0
+     },
+     {
+      "name": "line-row-ring",
+      "width": 0
+     },
+     {
+      "name": "line-code",
+      "width": 1
+     },
+     {
+      "name": "line-rail-edge",
       "width": 0
      }
     ]
@@ -12183,7 +12233,11 @@
     "avatar_initials": {
      "face": "text",
      "weight": 600,
-     "size_factor": 0.38
+     "size_factor": 0.38,
+     "tile": {
+      "face": "text",
+      "weight": 600
+     }
     },
     "title_fallback": {
      "face": "text",
@@ -12322,6 +12376,18 @@
      {
       "name": "line-avatar",
       "width": 0
+     },
+     {
+      "name": "line-row-ring",
+      "width": 0
+     },
+     {
+      "name": "line-code",
+      "width": 1
+     },
+     {
+      "name": "line-rail-edge",
+      "width": 1
      }
     ]
    },

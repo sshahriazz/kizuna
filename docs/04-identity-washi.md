@@ -313,7 +313,7 @@ Avatars, workspace tiles and pills (chips, reactions, count badges, the jump pil
 
 ### Lines
 
-Hairlines everywhere; the focus ring and its halo are two each; bars that carry meaning are three.
+Hairlines everywhere; the focus ring and its halo are two each; bars that carry meaning are three. No ring on a selected row and no rule beside the rail, as on the page; code blocks have a hairline edge.
 
 | Token | px |
 |---|---|
@@ -334,6 +334,9 @@ Hairlines everywhere; the focus ring and its halo are two each; bars that carry 
 | `line-swatch` | 2 |
 | `line-caret` | 2 |
 | `line-avatar` | 0 |
+| `line-row-ring` | 0 |
+| `line-code` | 1 |
+| `line-rail-edge` | 0 |
 
 ## 5. Depth
 
