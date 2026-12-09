@@ -1450,6 +1450,11 @@
      "usage": "The edge of a code block, where the identity has one (0: none)"
     },
     {
+     "name": "line-sent",
+     "color": "accent-solid",
+     "usage": "The edge on the left of a message you just sent, in place of the fresh tint, settling to border-subtle, where the identity has one (0: none)"
+    },
+    {
      "name": "line-code-lead",
      "color": "border-strong",
      "usage": "A code block's leading edge, drawn over its line-code edge, where the identity has one (0: none)"
@@ -1877,13 +1882,6 @@
      "usage": "Hover, press, selection, focus ring, typing, scrolling, channel and workspace switch, resize, theme, identity or density change, presence"
     },
     {
-     "name": "duration-reduced",
-     "in": 100,
-     "exit": 80,
-     "distance": "none (fade only)",
-     "usage": "The reduced fade (reduce motion)"
-    },
-    {
      "name": "duration-micro",
      "distance": "≤ 4 px",
      "usage": "Count cross-fades, a badge appearing, check marks, tooltips, the pending note"
@@ -1896,7 +1894,7 @@
     {
      "name": "duration-medium",
      "distance": "≤ 16 px",
-     "usage": "Messages fading in, popovers, the emoji picker, dialogs, toasts, the \"N new messages\" pill"
+     "usage": "Popovers, the emoji picker, dialogs, toasts, the \"N new messages\" pill"
     },
     {
      "name": "duration-large",
@@ -1909,8 +1907,17 @@
      "usage": "Signing in to the shell, onboarding steps. Rare by design"
     },
     {
+     "name": "duration-reduced",
+     "distance": "none (fade only)",
+     "usage": "The reduced fade (reduce motion)"
+    },
+    {
      "name": "duration-settle",
      "usage": "A tint fading back to the surface: a sent or arrived message, a jumped-to message, a dropped item"
+    },
+    {
+     "name": "duration-arrive",
+     "usage": "A new message fading in, yours or another's (0: it appears in the same frame)"
     },
     {
      "name": "duration-burst",
@@ -1946,11 +1953,6 @@
      "usage": "A sending message waits this long before \"Sending…\" shows"
     },
     {
-     "name": "delay-content",
-     "value": 60,
-     "usage": "A pane's content starts fading in this long after its surface starts to open"
-    },
-    {
      "name": "delay-toast",
      "value": 5000,
      "usage": "How long a toast stays before it leaves by itself; errors stay until dismissed"
@@ -1969,6 +1971,10 @@
      "name": "icon-quiet",
      "value": 10000,
      "usage": "Inbox: at most one dip per this period"
+    },
+    {
+     "name": "delay-content",
+     "usage": "A pane's content starts fading in this long after its surface starts to open (0: with it)"
     }
    ],
    "easings": [
@@ -2045,6 +2051,24 @@
     {
      "name": "icon-sway",
      "usage": "Search: the sway while searching, either way (±)"
+    },
+    {
+     "name": "duration-tint",
+     "usage": "Reduce motion: an icon moment's tint to accent-text, in and out (0: at once)"
+    },
+    {
+     "name": "duration-tint-hold",
+     "usage": "Reduce motion: how long the tint holds"
+    }
+   ],
+   "moves": [
+    {
+     "name": "move-toast",
+     "usage": "Toast: the rise from the window's bottom edge"
+    },
+    {
+     "name": "move-pill",
+     "usage": "The \"N new messages\" pill: the travel toward its resting place"
     }
    ],
    "emoji": [
@@ -2094,13 +2118,13 @@
     {
      "what": "toast",
      "how": "offset",
-     "px": 12,
+     "token": "move-toast",
      "direction": "up from the window's bottom edge"
     },
     {
      "what": "new-messages-pill",
      "how": "offset",
-     "px": 8,
+     "token": "move-pill",
      "direction": "toward its resting place"
     },
     {
@@ -2211,11 +2235,8 @@
    "reduce_motion": {
     "fade": {
      "duration": "duration-reduced",
-     "in": 100,
-     "out": 80,
      "easing": "ease-linear",
      "property": "opacity",
-     "frames_about": 6,
      "driver": "request_animation_frame (the kit's only hand-written loop)"
     },
     "rules": [
@@ -2247,6 +2268,13 @@
      {
       "what": "spring-lift and the burst",
       "becomes": "none"
+     },
+     {
+      "what": "icon moments (§8.6)",
+      "becomes": "tint",
+      "colour": "accent-text",
+      "in_out": "duration-tint",
+      "hold": "duration-tint-hold"
      },
      {
       "what": "loops",
@@ -3636,6 +3664,7 @@
    "line-avatar",
    "line-row-ring",
    "line-code",
+   "line-sent",
    "line-code-lead",
    "line-rail-edge"
   ],
@@ -3697,7 +3726,10 @@
    "duration-medium",
    "duration-large",
    "duration-page",
+   "duration-reduced",
    "duration-settle",
+   "duration-arrive",
+   "delay-content",
    "duration-burst",
    "duration-loop",
    "duration-pulse",
@@ -3718,6 +3750,10 @@
    "icon-press-from",
    "icon-press-turn",
    "icon-sway",
+   "duration-tint",
+   "duration-tint-hold",
+   "move-toast",
+   "move-pill",
    "burst"
   ],
   "variants": [
@@ -6165,6 +6201,10 @@
       "width": 0
      },
      {
+      "name": "line-sent",
+      "width": 0
+     },
+     {
       "name": "line-code-lead",
       "width": 0
      },
@@ -6896,9 +6936,19 @@
       "exit": 220
      },
      {
+      "name": "duration-reduced",
+      "in": 100,
+      "exit": 80
+     },
+     {
       "name": "duration-settle",
       "in": 520,
       "exit": 520
+     },
+     {
+      "name": "duration-arrive",
+      "in": 160,
+      "exit": 160
      },
      {
       "name": "duration-burst",
@@ -6919,6 +6969,24 @@
       "name": "duration-spin",
       "in": 800,
       "exit": 800
+     }
+    ],
+    "delays": [
+     {
+      "name": "delay-content",
+      "value": 40
+     }
+    ],
+    "moves": [
+     {
+      "name": "move-toast",
+      "value": 12,
+      "unit": "px"
+     },
+     {
+      "name": "move-pill",
+      "value": 8,
+      "unit": "px"
      }
     ],
     "easings": [
@@ -7047,6 +7115,16 @@
       "name": "icon-sway",
       "value": 12,
       "unit": "deg"
+     },
+     {
+      "name": "duration-tint",
+      "value": 90,
+      "unit": "ms"
+     },
+     {
+      "name": "duration-tint-hold",
+      "value": 510,
+      "unit": "ms"
      }
     ],
     "burst": {
@@ -9598,6 +9676,10 @@
       "width": 1
      },
      {
+      "name": "line-sent",
+      "width": 0
+     },
+     {
       "name": "line-code-lead",
       "width": 0
      },
@@ -10371,9 +10453,19 @@
       "exit": 240
      },
      {
+      "name": "duration-reduced",
+      "in": 100,
+      "exit": 80
+     },
+     {
       "name": "duration-settle",
       "in": 600,
       "exit": 600
+     },
+     {
+      "name": "duration-arrive",
+      "in": 200,
+      "exit": 200
      },
      {
       "name": "duration-burst",
@@ -10394,6 +10486,24 @@
       "name": "duration-spin",
       "in": 900,
       "exit": 900
+     }
+    ],
+    "delays": [
+     {
+      "name": "delay-content",
+      "value": 60
+     }
+    ],
+    "moves": [
+     {
+      "name": "move-toast",
+      "value": 12,
+      "unit": "px"
+     },
+     {
+      "name": "move-pill",
+      "value": 8,
+      "unit": "px"
      }
     ],
     "easings": [
@@ -10522,6 +10632,16 @@
       "name": "icon-sway",
       "value": 10,
       "unit": "deg"
+     },
+     {
+      "name": "duration-tint",
+      "value": 120,
+      "unit": "ms"
+     },
+     {
+      "name": "duration-tint-hold",
+      "value": 480,
+      "unit": "ms"
      }
     ],
     "burst": {
@@ -13059,6 +13179,10 @@
       "width": 1
      },
      {
+      "name": "line-sent",
+      "width": 3
+     },
+     {
       "name": "line-code-lead",
       "width": 2
      },
@@ -13626,9 +13750,19 @@
       "exit": 80
      },
      {
+      "name": "duration-reduced",
+      "in": 60,
+      "exit": 60
+     },
+     {
       "name": "duration-settle",
       "in": 400,
       "exit": 400
+     },
+     {
+      "name": "duration-arrive",
+      "in": 0,
+      "exit": 0
      },
      {
       "name": "duration-burst",
@@ -13649,6 +13783,24 @@
       "name": "duration-spin",
       "in": 800,
       "exit": 800
+     }
+    ],
+    "delays": [
+     {
+      "name": "delay-content",
+      "value": 0
+     }
+    ],
+    "moves": [
+     {
+      "name": "move-toast",
+      "value": 4,
+      "unit": "px"
+     },
+     {
+      "name": "move-pill",
+      "value": 4,
+      "unit": "px"
      }
     ],
     "easings": [
@@ -13767,6 +13919,16 @@
       "name": "icon-sway",
       "value": 6,
       "unit": "deg"
+     },
+     {
+      "name": "duration-tint",
+      "value": 0,
+      "unit": "ms"
+     },
+     {
+      "name": "duration-tint-hold",
+      "value": 600,
+      "unit": "ms"
      }
     ],
     "burst": {

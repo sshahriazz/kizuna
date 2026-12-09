@@ -47,11 +47,8 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **Default density.** D0 was compact by default; the app's default is Comfortable in every identity (docs/04 §0, §1.4). Compact is D0's own spacing (§6).
 - **Code blocks.** D0 edged a code block's left side with a 2-px `border-strong` line over its hairline: `line-code-lead` 2 (§4, 2026-12-09).
 - **Composer and hovered cards.** No shadow, as on D0 (levels 1 and 2 are flat and `shadow-composer` is empty, §5). The "N new messages" pill loses D0's 1-px shadow and keeps its hairline.
-- **New messages.** D0 showed a new message in the same frame; docs/04 §7.1 fades it in, here over `duration-medium` (80 ms, §7).
-- **Pane contents.** D0 showed a pane's contents together with its panel; docs/04 §7.2 fades them in after the shared `delay-content` (60 ms).
-- **Toast and pill offsets.** D0 raised the toast and dropped the pill 4 px; docs/04 §7.2.4 moves them 12 px and 8 px, at Sumi's 80 ms.
-- **Reduced fade.** D0's reduced fade was 60 ms; the shared `duration-reduced` is 100 ms in and 80 ms out, so under reduce motion Sumi's fades are a little longer than its own 80 and 60 ms (§7).
-- **Icons under reduce motion.** D0 tinted the bell, the send arrow and the reaction face `accent-text` for a moment instead of moving them; docs/04 §8.6 gives icons no reduced motion, so they stand still.
+- **Motion as on D0** (§7, 2026-12-09): a new message appears in the same frame (`duration-arrive` 0) and a pane's contents with its panel (`delay-content` 0); your sent message carries D0's 3-px orange commit mark, settling to the border colour, instead of the fresh tint (`line-sent` 3, §4; docs/04 §7.3 rows 25 and 27); the toast and the pill move 4 px (`move-toast`, `move-pill`); the reduced fade is 60 ms (`duration-reduced`); under reduce motion the bell, the send arrow and the inbox tint `accent-text` at once and hold it 600 ms (`duration-tint` 0, `duration-tint-hold` 600), as every D0 page draws it (docs/04 §7.2.5). D0 tinted the reaction face too; the add-reaction face has no moment of its own (docs/04 §8.6), so it has nothing to tint.
+- **An arrived message's tint** settles over `duration-settle`, 400 ms, D0's commit mark; D0's arrival tint cleared in 300 ms.
 - **The reaction pop.** D0 had "no pop"; the pop and burst are a shared feature (owner decision), drawn here in Sumi's style: four dots, a short ring, the emoji dipping only to 88 % (§7).
 - **Icons.** Bootstrap Icons on the D0 page became Phosphor **light**, the one icon library (owner, 2026-12-09; §8).
 - **Icon buttons.** D0 drew resting icon buttons in `text-secondary`, as every D0 page did, and docs/04 §8.3 now rests them there too (2026-12-09).
@@ -63,11 +60,6 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 
 - Category labels, the day divider and the ⌘K hint in capitals with +8 % tracking. docs/04 §12 asks for sentence case, GPUI has no letter-spacing, and capitals depend on the language, so this part doesn't recommend promoting it.
 - Cards with `border-strong` at rest. Since the owner approved `border-edge` (2026-12-09) this needs no shared change, only Sumi's `border-edge` set to `border-strong`, which would also darken the edges of chips, reactions, menus and dialogs.
-- A sent message marked by a 3-px orange edge that fades to the border colour, instead of the fresh tint.
-- New messages appearing in the same frame, with no fade.
-- Toasts and the pill moving 4 px, and a 60-ms reduced fade.
-- Icons that tint to `accent-text` for a moment under reduce motion instead of standing still.
-- A pane's contents shown with its panel, with no `delay-content`.
 
 **Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; they are named S1 to S5 so they don't collide with Matsuri's P1 to P4. Each is now a shared rule in docs/04, and every filled identity gives its tokens a value; Washi's and Matsuri's change nothing they draw unless the item says so):
 
@@ -394,6 +386,7 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 | `line-avatar` | 0 |
 | `line-row-ring` | 0 |
 | `line-code` | 1 |
+| `line-sent` | 3 |
 | `line-code-lead` | 2 |
 | `line-rail-edge` | 1 |
 
@@ -489,10 +482,14 @@ Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters wi
 | `duration-medium` | 80 ms | 60 ms |
 | `duration-large` | 120 ms | 80 ms |
 | `duration-page` | 120 ms | 80 ms |
+| `duration-reduced` | 60 ms | 60 ms |
+| `duration-reduced` | 60 ms | 60 ms |
 
 | Token | Value |
 |---|---|
 | `duration-settle` | 400 ms |
+| `duration-arrive` | 0 ms |
+| `delay-content` | 0 ms |
 | `duration-burst` | 160 ms |
 | `duration-loop` | 900 ms |
 | `duration-pulse` | 1200 ms |
@@ -540,6 +537,17 @@ Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters wi
 | `icon-press-from` | 0.88 |
 | `icon-press-turn` | −10° |
 | `icon-sway` | 6° |
+| `duration-tint` | 0 ms |
+| `duration-tint-hold` | 600 ms |
+| `duration-tint` | 0 ms |
+| `duration-tint-hold` | 600 ms |
+
+**Movement** (docs/04 §7.2.4):
+
+| Token | Value |
+|---|---|
+| `move-toast` | 4 px |
+| `move-pill` | 4 px |
 
 **Structure variants** (docs/04 §9.0):
 
@@ -550,7 +558,7 @@ Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters wi
 
 At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 5, inbox 10, send 10, bell 14, the burst 10. The bell ticks to +10°, −10° and +10°, then rests (`bell` `tick`).
 
-Reduce motion is the shared one (docs/04 §7.2.5). Its fades (`duration-reduced`, 100 ms in and 80 ms out) are a little longer than Sumi's own 80 and 60 ms; a 60-ms reduced fade is a wish (§1).
+Reduce motion is the shared one (docs/04 §7.2.5) at D0's values: its fade is 60 ms each way (`duration-reduced`), and an icon moment tints at once and holds 600 ms.
 
 ## 8. Icons
 

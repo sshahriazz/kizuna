@@ -38,6 +38,11 @@ def view(data, ident):
                for e in m_sh["easings"]]
     springs = [dict(s, **{k: v for k, v in _by_name(m_own["springs"])[s["name"]].items() if k != "name"})
                for s in m_sh["springs"]]
+    delay_own = _by_name(m_own["delays"])
+    delays = [dict(d, **{k: v for k, v in delay_own.get(d["name"], {}).items() if k != "name"})
+              for d in m_sh["delays"]]
+    moves = [dict(d, **{k: v for k, v in _by_name(m_own["moves"])[d["name"]].items() if k != "name"})
+             for d in m_sh["moves"]]
     icon_own = _by_name(m_own["icon"])
     icon = [dict(i, **{k: v for k, v in icon_own.get(i["name"], {}).items() if k != "name"}) for i in m_sh["icon"]]
     return {
@@ -50,7 +55,7 @@ def view(data, ident):
         "corner": {"tokens": corners}, "line": {"tokens": lines},
         "density": {"tokens": own["density"]["tokens"], "type": sh["density"]["type"]},
         "elevation": {"tokens": elev, "levels": sh["elevation"]["levels"], "rules": own["elevation"]["rules"]},
-        "motion": {"durations": durations, "delays": m_sh["delays"], "easings": easings, "springs": springs,
+        "motion": {"durations": durations, "delays": delays, "moves": moves, "easings": easings, "springs": springs,
                    "icon": icon, "emoji": m_sh["emoji"], "loops": m_sh["loops"], "movement": m_sh["movement"],
                    "burst": m_own["burst"], "spring_epsilon": m_sh["spring_epsilon"],
                    "reduce_motion": m_sh["reduce_motion"]},

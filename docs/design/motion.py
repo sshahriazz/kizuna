@@ -1,5 +1,5 @@
 """Motion: docs/04 §7 as data (shared): the duration names and what they are for, the
-delays, `duration-instant` and `duration-reduced`, `icon-turn`, the epsilon, movement
+delays, `duration-instant`, `icon-turn`, the epsilon, movement
 offsets, loops, reduce motion and the frame budget, plus §8.6's and §8.8's shared values.
 Each identity gives its durations, special durations, curves, springs, the burst and the
 icon motion values (identities/<id>_motion.py; its part §7).
@@ -13,21 +13,23 @@ DURATIONS = [
     ("duration-small", "≤ 8 px",
      "Menus, reaction chips, the typing line, a failed state, a pane's content fading in, the quick switcher"),
     ("duration-medium", "≤ 16 px",
-     "Messages fading in, popovers, the emoji picker, dialogs, toasts, the \"N new messages\" pill"),
+     "Popovers, the emoji picker, dialogs, toasts, the \"N new messages\" pill"),
     ("duration-large", "edge to edge, or a size change over 200 px",
      "Scrims; the time spring-settle roughly takes (panes and sheets use the spring)"),
     ("duration-page", "none (fade only)", "Signing in to the shell, onboarding steps. Rare by design"),
+    ("duration-reduced", "none (fade only)", "The reduced fade (reduce motion)"),
 ]
 # Shared durations: the same in every identity.
 FIXED = [
     ("duration-instant", 0, 0, "none",
      "Hover, press, selection, focus ring, typing, scrolling, channel and workspace switch, resize, theme, identity "
      "or density change, presence"),
-    ("duration-reduced", 100, 80, "none (fade only)", "The reduced fade (reduce motion)"),
 ]
 # (name, use): each identity gives one value
 SPECIAL = [
     ("duration-settle", "A tint fading back to the surface: a sent or arrived message, a jumped-to message, a dropped item"),
+    ("duration-arrive", "A new message fading in, yours or another's (0: it appears in the same frame)"),
+    ("delay-content", "A pane's content starts fading in this long after its surface starts to open (0: with it)"),
     ("duration-burst", "The reaction burst"),
     ("duration-loop", "One period of the typing wave"),
     ("duration-pulse", "One period of the skeleton pulse (there and back)"),
@@ -37,7 +39,6 @@ DELAYS = [
     ("delay-tooltip", 500, "Pointer hover before a tooltip shows. Keyboard focus shows it at once, with no delay"),
     ("delay-tooltip-swap", 300, "For this long after a tooltip hides, the next one shows at once, with no delay"),
     ("delay-pending", 500, "A sending message waits this long before \"Sending…\" shows"),
-    ("delay-content", 60, "A pane's content starts fading in this long after its surface starts to open"),
     ("delay-toast", 5000, "How long a toast stays before it leaves by itself; errors stay until dismissed"),
     ("delay-toast-resume", 2000, "How long a paused toast stays after the pointer or focus leaves it"),
     ("delay-copied", 1500, "Copy: how long the check stays"),
@@ -54,6 +55,13 @@ ICON_USES = {
     "icon-press-from": "Pin and bookmark: their starting scale",
     "icon-press-turn": "Pin: its starting angle",
     "icon-sway": "Search: the sway while searching, either way (±)",
+    "duration-tint": "Reduce motion: an icon moment's tint to accent-text, in and out (0: at once)",
+    "duration-tint-hold": "Reduce motion: how long the tint holds",
+}
+# How far things travel apart from fades (§7.2.4) where an identity's page draws its own distance: px.
+MOVE_USES = {
+    "move-toast": "Toast: the rise from the window's bottom edge",
+    "move-pill": "The \"N new messages\" pill: the travel toward its resting place",
 }
 # The bell's swing, θ(t) = icon-swing · (1 − t)² · sin(5πt): its peaks as fractions of icon-swing (§8.6).
 BELL_PEAKS = (0.82, -0.50, 0.26, -0.10)
@@ -104,8 +112,8 @@ MOVEMENT = [
     ("menu-popover-picker", {"px": 4, "direction": "away from the anchor"}, "offset"),
     ("quick-switcher", {"px": 4, "direction": "up"}, "offset"),
     ("dialog", {"px": 8, "direction": "up"}, "offset"),
-    ("toast", {"px": 12, "direction": "up from the window's bottom edge"}, "offset"),
-    ("new-messages-pill", {"px": 8, "direction": "toward its resting place"}, "offset"),
+    ("toast", {"token": "move-toast", "direction": "up from the window's bottom edge"}, "offset"),
+    ("new-messages-pill", {"token": "move-pill", "direction": "toward its resting place"}, "offset"),
     ("pane-over-main", {"travel": "full width (compact sheets: height)", "spring": "spring-settle"}, "offset"),
     ("pane-beside-main", {"travel": "its width", "spring": "spring-settle"}, "size"),
     ("connection-banner", {"travel": "its height", "max_px": 40}, "size"),
@@ -128,8 +136,8 @@ LOOPS = [
      "reduced": {"static": True, "with_label": True}},
 ]
 REDUCE = {
-    "fade": {"duration": "duration-reduced", "in": 100, "out": 80, "easing": "ease-linear", "property": "opacity",
-             "frames_about": 6, "driver": "request_animation_frame (the kit's only hand-written loop)"},
+    "fade": {"duration": "duration-reduced", "easing": "ease-linear", "property": "opacity",
+             "driver": "request_animation_frame (the kit's only hand-written loop)"},
     "rules": [
         {"what": "entering: movement or size change", "becomes": "reduced fade at the end position and size"},
         {"what": "leaving: movement or size change", "becomes": "reduced fade out where it is, then removed"},
@@ -138,6 +146,8 @@ REDUCE = {
         {"what": "a tint that carries meaning (a jumped-to message)", "becomes": "hold", "hold_ms": 1000},
         {"what": "a tint that only decorates (sent or arrived message)", "becomes": "none"},
         {"what": "spring-lift and the burst", "becomes": "none"},
+        {"what": "icon moments (§8.6)", "becomes": "tint", "colour": "accent-text", "in_out": "duration-tint",
+         "hold": "duration-tint-hold"},
         {"what": "loops", "becomes": "static", "typing_dots_opacity": 0.7, "skeleton_opacity": 1.0,
          "spinner": "still icon with its text label"},
     ],
@@ -166,12 +176,14 @@ def shared():
                 "and the nearest GPUI SVG Easing for timed transformations. Springs: GPUI SpringConfig.",
         "durations": [{"name": n, "in": i, "exit": o, "distance": d, "usage": u} for n, i, o, d, u in FIXED]
         + [{"name": n, "distance": d, "usage": u} for n, d, u in DURATIONS]
-        + [{"name": n, "usage": u} for n, u in SPECIAL],
-        "delays": [{"name": n, "value": v, "usage": u} for n, v, u in DELAYS],
+        + [{"name": n, "usage": u} for n, u in SPECIAL if n.startswith("duration-")],
+        "delays": [{"name": n, "value": v, "usage": u} for n, v, u in DELAYS]
+        + [{"name": n, "usage": u} for n, u in SPECIAL if n.startswith("delay-")],
         "easings": [{"name": n, "usage": u} for n, u in EASING_USES.items()],
         "springs": [{"name": n, "usage": u} for n, u in SPRING_USES.items()],
         "icon": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in ICON_SHARED]
         + [{"name": n, "usage": u} for n, u in ICON_USES.items()],
+        "moves": [{"name": n, "usage": u} for n, u in MOVE_USES.items()],
         "emoji": [{"name": n, "value": v, "unit": un, "usage": u} for n, v, un, u in EMOJI],
         "spring_epsilon": EPSILON,
         "movement": [{"what": w, "how": h, **far} for w, far, h in MOVEMENT],
@@ -185,7 +197,9 @@ def shared():
 def owned(mo):
     return {
         "durations": [{"name": n, "in": mo["DURATIONS"][n][0], "exit": mo["DURATIONS"][n][1]} for n, _, _ in DURATIONS]
-        + [{"name": n, "in": mo["SPECIAL"][n], "exit": mo["SPECIAL"][n]} for n, _ in SPECIAL],
+        + [{"name": n, "in": mo["SPECIAL"][n], "exit": mo["SPECIAL"][n]} for n, _ in SPECIAL if n.startswith("duration-")],
+        "delays": [{"name": n, "value": mo["SPECIAL"][n]} for n, _ in SPECIAL if n.startswith("delay-")],
+        "moves": [{"name": n, "value": mo["MOVES"][n], "unit": "px"} for n in MOVE_USES],
         "easings": [{"name": n, "cubic_bezier": list(p) if p else None,
                      "css": f"cubic-bezier({', '.join(f'{v:g}' for v in p)})" if p else "linear",
                      "svg_easing": svg, "character": ch} for n, (p, svg, ch) in mo["EASINGS"].items()],
@@ -200,7 +214,8 @@ def owned(mo):
 def key_problems(mo, ident):
     out = []
     for var, want in (("DURATIONS", [n for n, _, _ in DURATIONS]), ("SPECIAL", [n for n, _ in SPECIAL]),
-                      ("EASINGS", list(EASING_USES)), ("SPRINGS", list(SPRING_USES)), ("ICON_MOTION", list(ICON_USES))):
+                      ("EASINGS", list(EASING_USES)), ("SPRINGS", list(SPRING_USES)), ("ICON_MOTION", list(ICON_USES)),
+                      ("MOVES", list(MOVE_USES))):
         got = set(mo[var])
         if got != set(want):
             out.append(f"{ident}_motion: {var} keys differ: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
@@ -213,6 +228,9 @@ def key_problems(mo, ident):
     for n in ("icon-grow-from", "icon-press-from"):  # §8.6: scale never goes above 1
         if n in mo["ICON_MOTION"] and not 0 < mo["ICON_MOTION"][n][0] < 1:
             out.append(f"{ident}_motion: {n} must be above 0 and below 1 (docs/04 §8.6: moments grow into place)")
+    for n, px in mo["MOVES"].items():
+        if not 0 < px <= RULES["max_move_px"]:
+            out.append(f"{ident}_motion: {n} is {px} px; offsets are above 0 and at most {RULES['max_move_px']} (docs/04 §7.2.4)")
     b = mo["BURST"]
     if b and not 0 < b["emoji_from_scale"] < 1:
         out.append(f"{ident}_motion: BURST emoji_from_scale must be above 0 and below 1")

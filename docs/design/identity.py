@@ -26,7 +26,7 @@ REQUIRED = {
     "type": ("FACES", "RAMP", "ITALIC", "INITIALS", "TITLE_FALLBACK", "NUMERALS"),
     "shape": ("RADII", "CORNERS", "LINES", "DENSITY", "VARIANTS"),
     "depth": ("DROP", "RIM", "HC_OUTLINE"),
-    "motion": ("DURATIONS", "SPECIAL", "EASINGS", "SPRINGS", "BURST", "ICON_MOTION", "VARIANTS"),
+    "motion": ("DURATIONS", "SPECIAL", "EASINGS", "SPRINGS", "BURST", "ICON_MOTION", "MOVES", "VARIANTS"),
 }
 _cache = {}
 

@@ -10,10 +10,13 @@ DURATIONS = {
     "duration-medium": (200, 140),
     "duration-large": (260, 180),
     "duration-page": (360, 240),
+    "duration-reduced": (100, 80),
 }
 # special durations: one value each
 SPECIAL = {
     "duration-settle": 600,
+    "duration-arrive": 200,
+    "delay-content": 60,
     "duration-burst": 390,
     "duration-loop": 1400,
     "duration-pulse": 1600,
@@ -47,7 +50,14 @@ ICON_MOTION = {
     "icon-press-from": (0.8, "scale"),
     "icon-press-turn": (-15, "deg"),
     "icon-sway": (10, "deg"),
+    "duration-tint": (120, "ms"),
+    "duration-tint-hold": (480, "ms"),
 }
+
+# How far the toast and the pill travel (docs/04 §7.2.4), px.
+MOVES = {"move-toast": 12, "move-pill": 8}
+# From the page (2026-12-09): the page's reduced fade 100 / 80 ms; a message fades in over 200; a pane's
+# content 60 ms after it; icons tint in 120 ms and hold 480.
 
 # Structure variants (docs/04 §9.0): the typing dots' loop and the bell's moment, as the page draws them.
 VARIANTS = {

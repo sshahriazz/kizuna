@@ -150,8 +150,9 @@ def motion_tables(mo):
         ["The emoji's growth, at most", f"{b['emoji_max_px']} px"]])
     units = {"px": " px", "deg": "°", "ms": " ms", "scale": ""}
     icon = _table(["Token", "Value"], [[f"`{n}`", f"{num_text(v)}{units[u]}"] for n, (v, u) in mo["ICON_MOTION"].items()])
+    moves = _table(["Token", "Value"], [[f"`{n}`", f"{mo['MOVES'][n]} px"] for n in motion.MOVE_USES])
     varied = _table(["Variant", "Choice", "What it draws"], variants.markdown_rows(mo, "motion"))
-    return [durs, special, eases, springs, burst, icon, varied, moments_line(mo)]
+    return [durs, special, eases, springs, burst, icon, moves, varied, moments_line(mo)]
 
 
 def moments_line(mo):

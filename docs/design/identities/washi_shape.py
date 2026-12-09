@@ -55,6 +55,7 @@ LINES = {
     "line-text": 1,
     "line-row-ring": 0,
     "line-code": 1,
+    "line-sent": 0,
     "line-code-lead": 0,
     "line-rail-edge": 0,
     "line-avatar": 0,

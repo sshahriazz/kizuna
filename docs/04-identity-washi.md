@@ -31,6 +31,7 @@ Washi's values came from docs/04 v2.0, which was drawn from this page. On 2026-1
 - **Reaction emoji** sit in a 16-px box (14 compact), the page's.
 - **The typing line** is set at `caption`'s size, 12.5 px, at 400 with the names at 600, through `small`'s typing variants (§3); its dots are 5 px, 3 apart (§6).
 - **Presence marks** on the 24-px DM avatars are 11 px, the page's (`size-presence-row`; 9 compact, as Sumi's compact, §6).
+- **Motion values the page draws** (§7, 2026-12-09): a message fades in over 200 ms (`duration-arrive`) and a pane's content 60 ms after its surface (`delay-content`); the toast rises 12 px and the pill travels 8 (`move-toast`, `move-pill`); the reduced fade is 100 ms in and 80 out (`duration-reduced`), and under reduce motion the bell, the send arrow and the inbox tint `accent-text` over 120 ms and hold it 480 (`duration-tint`, `duration-tint-hold`).
 - **Section rows** are 22 tall and **the pane header** starts 18 px from its leading edge, as every D0 page draws them (docs/04 §4, §9.4, §9.5).
 - **Corners** are the page's, through the component radii (§4): buttons and the file tile 12, the send button 12, rows 11, menus and popovers 20 (`radius-lg`), the composer 18, and toasts a pill.
 - **The composer** is the page's: its own softer shadow (`shadow-composer`, §5), its field padded 11 above, 14 at the sides and 4 below (`space-composer-field`, §6), and a 32-px send button (`size-send`).
@@ -388,6 +389,7 @@ Hairlines everywhere; the focus ring and its halo are two each; bars that carry 
 | `line-avatar` | 0 |
 | `line-row-ring` | 0 |
 | `line-code` | 1 |
+| `line-sent` | 0 |
 | `line-code-lead` | 0 |
 | `line-rail-edge` | 0 |
 
@@ -487,12 +489,16 @@ Washi's motion is soft and settling: things fade and ease into place, then settl
 | `duration-medium` | 200 ms | 140 ms |
 | `duration-large` | 260 ms | 180 ms |
 | `duration-page` | 360 ms | 240 ms |
+| `duration-reduced` | 100 ms | 80 ms |
+| `duration-reduced` | 100 ms | 80 ms |
 
 **Special durations:**
 
 | Token | Value |
 |---|---|
 | `duration-settle` | 600 ms |
+| `duration-arrive` | 200 ms |
+| `delay-content` | 60 ms |
 | `duration-burst` | 390 ms |
 | `duration-loop` | 1400 ms |
 | `duration-pulse` | 1600 ms |
@@ -539,6 +545,17 @@ Washi's motion is soft and settling: things fade and ease into place, then settl
 | `icon-press-from` | 0.8 |
 | `icon-press-turn` | −15° |
 | `icon-sway` | 10° |
+| `duration-tint` | 120 ms |
+| `duration-tint-hold` | 480 ms |
+| `duration-tint` | 120 ms |
+| `duration-tint-hold` | 480 ms |
+
+**Movement** (docs/04 §7.2.4):
+
+| Token | Value |
+|---|---|
+| `move-toast` | 12 px |
+| `move-pill` | 8 px |
 
 **Structure variants** (docs/04 §9.0):
 

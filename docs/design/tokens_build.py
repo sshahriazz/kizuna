@@ -104,7 +104,7 @@ def owned_keys():
         "density": geometry.d_tokens(),
         "elevation": depth.SHADOWS + ["ring-focus"],
         "motion": [n for n, _, _ in motion.DURATIONS] + [n for n, _ in motion.SPECIAL] + list(motion.EASING_USES)
-        + list(motion.SPRING_USES) + list(motion.ICON_USES) + ["burst"],
+        + list(motion.SPRING_USES) + list(motion.ICON_USES) + list(motion.MOVE_USES) + ["burst"],
         "variants": list(variants.NAMES),
         "icons": ["weight", "mark_weight", "second_tone"],
     }
@@ -114,7 +114,7 @@ def shared_keys(sh):
     """Group -> the token names whose values are in shared (the same everywhere)."""
     geo = [t["name"] for g in ("space", "size", "layout") for t in sh[g]["tokens"] if not t.get("density")]
     m = sh["motion"]
-    mo = [d["name"] for d in m["durations"] if "in" in d] + [d["name"] for d in m["delays"]] \
+    mo = [d["name"] for d in m["durations"] if "in" in d] + [d["name"] for d in m["delays"] if "value" in d] \
         + [i["name"] for i in m["icon"] if "value" in i] + [e["name"] for e in m["emoji"]]
     return {"geometry": geo, "motion": mo, "icons": ["library", "mapping", "active", "marks", "pivots"]}
 
@@ -123,7 +123,7 @@ def contract(sh):
     """Every token name the kit reads, by group."""
     geo = [t["name"] for g in ("space", "size", "layout") for t in sh[g]["tokens"]]
     m = sh["motion"]
-    mo = [d["name"] for k in ("durations", "delays", "icon", "emoji") for d in m[k]] \
+    mo = [d["name"] for k in ("durations", "delays", "icon", "emoji", "moves") for d in m[k]] \
         + [e["name"] for e in m["easings"]] + [s["name"] for s in m["springs"]] + ["burst"]
     return {"color": [t["name"] for t in sh["color"]["tokens"]], "type": [r["name"] for r in sh["type"]["roles"]],
             "radius": [t["name"] for t in sh["radius"]["tokens"]],
@@ -192,7 +192,7 @@ def counts(data):
         "radius": len(sh["radius"]["tokens"]), "corner": len(sh["corner"]["tokens"]), "line": len(sh["line"]["tokens"]),
         "layout": len(sh["layout"]["tokens"]), "density": len(sh["density"]["tokens"]),
         "elevation": len(sh["elevation"]["tokens"]), "variants": len(sh["variants"]["variants"]),
-        "motion": sum(len(m[k]) for k in ("durations", "delays", "easings", "springs", "icon", "emoji")),
+        "motion": sum(len(m[k]) for k in ("durations", "delays", "easings", "springs", "icon", "emoji", "moves")),
         "icons": len(sh["icons"]["mapping"]),
         "identities built": sum(1 for b in data["identities"].values() if b["status"] == "complete"),
     }

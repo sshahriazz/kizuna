@@ -55,6 +55,7 @@ The page is the spec (owner, 2026-12-09). Where it and docs/04 differed, the par
 | The selected nav row has an inset 2-px `accent-border` ring | No line token drew it | `line-row-ring` 2, as on the page (the extension `line-row-ring`, 2026-12-09, docs/04 §4: Washi and Sumi set it to 0, none) |
 | A round 36-px send button with a 17-px glyph and a hard shadow | Send was a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.1) | As on the page: `size-send` 36 and `radius-send` round (§4, §6), with the chat's 3-px `shadow-button` (the 2-px shadow was the motion demo's 24-px miniature of it); the glyph is 18 (`size-icon-send`), because GPUI places an icon on whole device pixels and an odd glyph in an even button sits half a pixel off centre at 1× |
 | The composer field padded 11 above, 14 at the sides and 4 below | The field was 12 × 14, even above and below | As on the page: `space-composer-field` 11 × 14 × 4 (§6), as every D0 page draws it (docs/04 §9.3) |
+| A pane's content fading in 40 ms after its surface; under reduce motion, icons tinting `accent-text` for half a second | The shared `delay-content` was 60 ms, and icons stood still under reduce motion | As on the page: `delay-content` 40, `duration-tint` 90 and `duration-tint-hold` 510 (§7; docs/04 §7.2.5) |
 | Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | `shadow-sticker`, one 2-px zero-blur layer, on reaction chips and rail tiles (§5; the extension P3), so a tile's ledge is 2 px where the page drew 3; filter chips stay flat |
 | Headings tracked tighter (−4 %, −2.5 %), category and day labels and avatar initials looser (+2 %), tile monograms +1 % | GPUI draws tracking 0 (docs/04 §3.2) | Wishes (§3) |
 | Card, file, reaction and message outlines in `border-strong`; dividers 1 px in `border-subtle` | Raised edges and dividers were both `border-subtle` | `border-edge` is `border-strong` (2.4:1 on `bg-raised` in light, as on the page); dividers stay `border-subtle` (§2; the extension P4) |
@@ -388,6 +389,7 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 | `line-avatar` | 2 |
 | `line-row-ring` | 2 |
 | `line-code` | 0 |
+| `line-sent` | 0 |
 | `line-code-lead` | 0 |
 | `line-rail-edge` | 0 |
 
@@ -495,12 +497,16 @@ Matsuri's motion is springier than Washi's, in the same shared catalogue (docs/0
 | `duration-medium` | 160 ms | 140 ms |
 | `duration-large` | 240 ms | 160 ms |
 | `duration-page` | 320 ms | 220 ms |
+| `duration-reduced` | 100 ms | 80 ms |
+| `duration-reduced` | 100 ms | 80 ms |
 
 **Special durations:**
 
 | Token | Value |
 |---|---|
 | `duration-settle` | 520 ms |
+| `duration-arrive` | 160 ms |
+| `delay-content` | 40 ms |
 | `duration-burst` | 390 ms |
 | `duration-loop` | 1100 ms |
 | `duration-pulse` | 1400 ms |
@@ -547,6 +553,17 @@ Matsuri's motion is springier than Washi's, in the same shared catalogue (docs/0
 | `icon-press-from` | 0.7 |
 | `icon-press-turn` | −20° |
 | `icon-sway` | 12° |
+| `duration-tint` | 90 ms |
+| `duration-tint-hold` | 510 ms |
+| `duration-tint` | 90 ms |
+| `duration-tint-hold` | 510 ms |
+
+**Movement** (docs/04 §7.2.4):
+
+| Token | Value |
+|---|---|
+| `move-toast` | 12 px |
+| `move-pill` | 8 px |
 
 **Structure variants** (docs/04 §9.0):
 
@@ -557,10 +574,10 @@ Matsuri's motion is springier than Washi's, in the same shared catalogue (docs/0
 
 At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 7, inbox 12, send 17, bell 41, the burst 23. The bell's peaks are about +14.8°, −9.0°, +4.7°, −1.8°.
 
-- **From the page:** a message fades in over 160 ms and a toast fades out over 140 (`duration-medium`); panels open in 240 and close in 160 (`duration-large`); the fresh wash settles in 520 (`duration-settle`); the burst is 390 ms; the typing loop is 1100 ms. `ease-enter` is the page's panel curve and `ease-exit` its quick ease-out.
+- **From the page:** a message fades in over 160 ms (`duration-arrive`) and a toast fades out over 140 (`duration-medium`); a pane's content fades in 40 ms after its surface starts to open (`delay-content`); the toast rises 12 px and the pill travels 8 (`move-toast`, `move-pill`); panels open in 240 and close in 160 (`duration-large`); the fresh wash settles in 520 (`duration-settle`); the burst is 390 ms; the typing loop is 1100 ms. `ease-enter` is the page's panel curve and `ease-exit` its quick ease-out.
 - **Springs:** `spring-settle` is the page's `spring-firm` (300/34) and `spring-snug` a stiffer critically damped one. `spring-lift` is the page's `spring-pop` (420/14) with more damping: the page's own numbers overshoot about 32 % (from 50 % to about 116 %; the caption's "past 125 %" came from the CSS curve, not the spring), and docs/04 §7.1 allows "only a little". At 18 it overshoots about 21 %, still the springiest of the identities. The page's `spring-bounce` (320/20, toasts and the pill) has no use in the shared catalogue; the owner declined it on 2026-12-09.
 - **The bell** keeps the page's 18° swing over 690 ms; its grow to 1.12 is dropped (icon moments never grow past 1). The page's send plane that flies off and springs back became the shared 4-px nudge, and the smile's wiggle is dropped, because add-reaction doesn't move (docs/04 §8.6). The owner declined all three on 2026-12-09 (§1).
-- **Reduce motion** follows docs/04 §7: the page's 100-ms fades are the shared reduced fade.
+- **Reduce motion** follows docs/04 §7 at the page's values: the reduced fade is 100 ms in and 80 out (`duration-reduced`), and the bell, the send arrow and the inbox tint `accent-text` over 90 ms and hold it 510 (`duration-tint`, `duration-tint-hold`).
 
 ## 8. Icons
 

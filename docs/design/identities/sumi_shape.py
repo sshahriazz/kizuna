@@ -65,6 +65,7 @@ LINES = {
     "line-text": 1,
     "line-row-ring": 0,
     "line-code": 1,
+    "line-sent": 3,  # D0's 3-px orange commit mark, fading to the border colour in 400 ms
     "line-code-lead": 2,  # D0's 2-px border-strong edge on a code block's left
     "line-rail-edge": 1,
     "line-avatar": 0,

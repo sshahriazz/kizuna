@@ -121,7 +121,7 @@ def section(data):
     return f"""<section id="motion-{data['identity']}"><h2>Motion</h2>
 <p class="lead">Frequent actions are instant (docs/04 §7; values in the identity part's §7). Each demo plays the token
 as the kit will, beside its reduce-motion version (§7.2.5: the reduced fade is opacity only, {red['in']} ms in and
-{red['exit']} ms out, linear; springs snap; loops stand still).</p>
+{red['exit']} ms out, linear; springs snap; loops stand still; icon moments tint).</p>
 <div class="controls"><button class="btn play-all" type="button">Play all</button>
 <label class="small"><input type="checkbox" class="slow"> Slow motion (× 4)</label></div>
 <div class="mo-grid">{''.join(cards)}</div>

@@ -287,7 +287,7 @@ def check_motion(c, doc, data):
     s7 = section(doc, "## 7. Motion", "## 8. ")
     m = data["shared"]["motion"]
     shared = {d["name"]: d for d in m["durations"] if "in" in d}
-    delays = {d["name"]: d for d in m["delays"]}
+    delays = {d["name"]: d for d in m["delays"] if "value" in d}
     listed = set()
     for head, rows in table(s7, "Token"):
         for r in rows:
@@ -304,7 +304,8 @@ def check_motion(c, doc, data):
                if tick(r[0]) in uses}
         for name, use in uses.items():
             c.eq(f"docs/04 §7.2 {label} `{name}` use", got.get(name), use)
-    for group, names in (("durations", [n for n, _, _ in motion.DURATIONS] + [n for n, _ in motion.SPECIAL]),
+    for group, names in (("durations", [n for n, _, _ in motion.DURATIONS] + [n for n, _ in motion.SPECIAL]
+                          + list(motion.MOVE_USES)),
                          ("easings", list(motion.EASING_USES)), ("springs", list(motion.SPRING_USES)),
                          ("shared values", list(shared) + list(delays))):
         c.eq(f"docs/04 §7.2 every {group} token in a table", sorted(set(names) - listed), [])
@@ -315,7 +316,9 @@ def check_motion(c, doc, data):
     rows = {r[0]: r for _, rs in table(s7, "What") for r in rs}
     for label, key in (("Menus, popovers, the emoji picker", "menu-popover-picker"), ("Quick switcher", "quick-switcher"),
                        ("Dialog", "dialog"), ("Toast", "toast"), ("\"N new messages\" pill", "new-messages-pill")):
-        c.eq(f"docs/04 §7.2.4 {label} distance", rows[label][2] if label in rows else None, f"{moves[key]['px']} px")
+        mv = moves[key]
+        c.eq(f"docs/04 §7.2.4 {label} distance", rows[label][2] if label in rows else None,
+             f"`{mv['token']}` (the part's §7)" if "token" in mv else f"{mv['px']} px")
     loops = {lp["name"]: lp for lp in m["loops"]}
     dots = loops["typing-dots"]
     c.eq("docs/04 §7.3 typing dots stagger", bool(re.search(rf"each dot {dots['stagger_ms']} ms behind", s7)), True)
@@ -323,8 +326,7 @@ def check_motion(c, doc, data):
     c.eq("docs/04 §7.3 skeleton alpha", "alpha 100 % → 55 % → 100 %" in s7, loops["skeleton"]["alpha"] == [1.0, 0.55])
     c.eq("docs/04 §7.2.5 reduced dots", f"dots at {round(dots['reduced']['opacity'] * 100)} % opacity" in s7, True)
     red = m["reduce_motion"]["fade"]
-    c.eq("docs/04 §7.2.5 reduced fade",
-         f"`duration-reduced` ({red['in']} ms in, {red['out']} ms out), `{red['easing']}`" in s7, True)
+    c.eq("docs/04 §7.2.5 reduced fade", f"`duration-reduced` (the part's §7), `{red['easing']}`" in s7, True)
 
 
 def check_icons(c, doc):

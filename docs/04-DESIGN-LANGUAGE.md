@@ -466,6 +466,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 | `line-avatar` | `border-strong` | The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring |
 | `line-row-ring` | `accent-border` | The ring inside a selected nav row, where the identity has one (0: none) |
 | `line-code` | `border-subtle` | The edge of a code block, where the identity has one (0: none) |
+| `line-sent` | `accent-solid` | The edge on the left of a message you just sent, in place of the fresh tint, settling to border-subtle, where the identity has one (0: none) |
 | `line-code-lead` | `border-strong` | A code block's leading edge, drawn over its line-code edge, where the identity has one (0: none) |
 | `line-rail-edge` | `border-subtle` | The rule between the workspace rail and the sidebar, where the identity has one (0: none) |
 
@@ -685,15 +686,18 @@ Choose the duration by how far something travels and how big it is. The exit is 
 |---|---|---|---|
 | `duration-micro` | ≤ 4 px | ≤ 24 px: dots, checks, digits, tooltips | Count cross-fades, a badge appearing, check marks, tooltips, the pending note |
 | `duration-small` | ≤ 8 px | ≤ 64 px tall: chips, menu items, a line of text | Menus, reaction chips, the typing line, a failed state, a pane's content fading in, the quick switcher |
-| `duration-medium` | ≤ 16 px | up to about 480 px: a message, a popover, a toast, a dialog | Messages fading in, popovers, the emoji picker, dialogs, toasts, the "N new messages" pill |
+| `duration-medium` | ≤ 16 px | up to about 480 px: a message, a popover, a toast, a dialog | Popovers, the emoji picker, dialogs, toasts, the "N new messages" pill |
 | `duration-large` | an edge-to-edge travel or a size change over 200 px | panes, sheets, scrims | Scrims; the time `spring-settle` roughly takes (panes and sheets use the spring, not this duration) |
 | `duration-page` | none (fade only) | a whole window's content | Signing in to the shell, onboarding steps. Rare by design |
+| `duration-reduced` | none (fade only) | anything entering or leaving under reduce motion | The reduced fade (§7.2.5) |
 
 Special durations (each part gives the value):
 
 | Token | Used for |
 |---|---|
 | `duration-settle` | A tint fading back to the surface (colour only, nothing moves): a sent or arrived message, a jumped-to message, a dropped item |
+| `duration-arrive` | A new message fading in, yours or another's (0: it appears in the same frame) |
+| `delay-content` | A pane's content starts fading in this long after its surface starts to open (0: with it) |
 | `duration-burst` | The reaction burst |
 | `duration-loop` | One period of the typing wave |
 | `duration-pulse` | One period of the skeleton pulse (there and back) |
@@ -704,11 +708,9 @@ Shared durations and delays, the same in every identity:
 | Token | Value | Used for |
 |---|---|---|
 | `duration-instant` | 0 ms | Hover, press, selection, focus ring, typing, scrolling, channel and workspace switch, resize, theme, identity or density change, presence |
-| `duration-reduced` | 100 ms in, 80 ms out | The reduced fade (§7.2.5) |
 | `delay-tooltip` | 500 ms | Pointer hover before a tooltip shows. Only the pointer waits: keyboard focus shows a tooltip at once, as in v1 |
 | `delay-tooltip-swap` | 300 ms | For this long after a tooltip hides, the next one shows at once (moving along a toolbar) |
 | `delay-pending` | 500 ms | A sending message waits this long before "Sending…" shows, so fast sends never flash it |
-| `delay-content` | 60 ms | A pane's content starts fading in this long after its surface starts to open |
 | `delay-toast` | 5000 ms | How long a toast stays before it leaves by itself. Errors stay until dismissed |
 | `delay-toast-resume` | 2000 ms | How long a paused toast (hovered, or one of its buttons focused) stays after the pointer or focus leaves it |
 | `delay-copied` | 1500 ms | Copy: how long the check stays (§8.6) |
@@ -747,8 +749,8 @@ What moves, how far, and how. Nothing else moves: messages, rows, typing dots, c
 | Menus, popovers, the emoji picker | Away from their anchor, toward where they open | 4 px | Offset (`top` or `left`) on the overlay |
 | Quick switcher | Up | 4 px | Offset |
 | Dialog | Up | 8 px | Offset |
-| Toast | Up from the window's bottom edge | 12 px | Offset |
-| "N new messages" pill | Toward its resting place, from the edge it is attached to | 8 px | Offset |
+| Toast | Up from the window's bottom edge | `move-toast` (the part's §7) | Offset |
+| "N new messages" pill | Toward its resting place, from the edge it is attached to | `move-pill` (the part's §7) | Offset |
 | Pane over the main pane, sheet, compact sidebar | In from its window edge (compact sheets: from the bottom) | Its full width (or height) | Offset, `spring-settle` |
 | Pane beside the main pane, the sidebar | Its surface widens inside its slot; its content stays at full width, clipped | Its width | Size, `spring-settle` |
 | Connection banner | Grows down from under the title bar, pushing content | Its height (at most 40 px) | Size |
@@ -762,11 +764,18 @@ What moves, how far, and how. Nothing else moves: messages, rows, typing dots, c
 | Drag preview | Follows the pointer | Wherever it goes | No animation (GPUI's drag preview) |
 | Icons | See §8 (task D5) | | SVG transforms only |
 
+Two distances are each part's, because the D0 pages draw them differently (its §7 gives the values, each at most 16 px, checked):
+
+| Token | Used for |
+|---|---|
+| `move-toast` | Toast: the rise from the window's bottom edge |
+| `move-pill` | The "N new messages" pill: the travel toward its resting place |
+
 #### 7.2.5 Reduce motion
 
-GPUI already honours the OS setting: under it, `with_animation` draws its end state (or a loop's start state), springs snap to their targets, SVG timed transformations draw their `from` pose, and GIFs stop. The kit adds one thing: entrances that would otherwise pop in get the **reduced fade**, opacity only, `duration-reduced` (100 ms in, 80 ms out), `ease-linear`.
+GPUI already honours the OS setting: under it, `with_animation` draws its end state (or a loop's start state), springs snap to their targets, SVG timed transformations draw their `from` pose, and GIFs stop. The kit adds one thing: entrances that would otherwise pop in get the **reduced fade**, opacity only, `duration-reduced` (the part's §7), `ease-linear`.
 
-GPUI skips `with_animation` entirely under reduce motion, so the kit drives the reduced fade itself: a small leaf requests about six frames with `request_animation_frame`, which is allowed because it only changes opacity and always ends. It is one of the kit's two hand-written frame loops; the other is the emoji clock (§8.8.3), a timer at `emoji-fps` that steps sprite frames. Every other kit animation must go through `with_animation`, `with_spring` or an SVG timed transformation.
+GPUI skips `with_animation` entirely under reduce motion, so the kit drives the reduced fade itself: a small leaf requests a few frames with `request_animation_frame`, which is allowed because it only changes opacity and always ends. It is one of the kit's two hand-written frame loops; the other is the emoji clock (§8.8.3), a timer at `emoji-fps` that steps sprite frames. Every other kit animation must go through `with_animation`, `with_spring` or an SVG timed transformation.
 
 | Under reduce motion | Becomes |
 |---|---|
@@ -777,6 +786,7 @@ GPUI skips `with_animation` entirely under reduce motion, so the kit drives the 
 | A tint that carries meaning (a jumped-to message) | Shown at full strength for 1 s, then removed at once (a timer, not an animation) |
 | A tint that only decorates (a sent or arrived message settling) | Not shown |
 | `spring-lift` and the burst | None |
+| An icon moment that moves the icon (§8.6 `send`, `inbox`, `bell`) | A tint: the icon turns `accent-text` over `duration-tint`, holds for `duration-tint-hold`, then turns back over `duration-tint`; it never moves (every D0 page draws this) |
 | Animated emoji (§8.8.3) | Never start: each shows its still, the rest frame chosen at build time, never a frame from the middle. A play running when reduce motion turns on jumps to its rest frame at once. The **Animate emoji** switch (§8.8.3) does the same for emoji only; the pop and burst follow reduce motion alone |
 | Loops (typing dots, skeleton, spinner) | Static: dots at 70 % opacity, skeleton at full opacity, the spinner's icon still with its text label |
 
@@ -809,7 +819,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 9 | Popover opens; closes (profile card, link preview, the emoji picker) | Popover | Fades in and moves 4 px away from its anchor; exits fade where they are | In `duration-medium`, `ease-enter`; out `duration-medium` exit, `ease-exit` | `with_animation`, Presence | Leaf | Reduced fade |
 | 10 | Menu opens; closes (context menu, dropdown, select) | Menu | Fades in and moves 4 px from its anchor side; a submenu fades only. Choosing an item closes it at once; Esc or clicking away fades it out | In `duration-small`, `ease-enter`; out `duration-small` exit | `with_animation`, Presence | Leaf | Reduced fade in; closing instant |
 | 11 | Tooltip shows; hides | Tooltip | Pointer hover: after `delay-tooltip`. Keyboard focus: at once, with no delay (as in v1). Either way it fades in with no movement. Moving to a neighbour within `delay-tooltip-swap` swaps it at once | `duration-micro` in and exit | `with_animation`, Presence | Leaf | Instant |
-| 12 | Toast arrives | Toast | Rises 12 px from the bottom edge and fades in | `duration-medium`, `ease-enter` | `with_animation` (opacity, `bottom`) | Leaf (toast layer) | Reduced fade |
+| 12 | Toast arrives | Toast | Rises `move-toast` from the bottom edge and fades in | `duration-medium`, `ease-enter` | `with_animation` (opacity, `bottom`) | Leaf (toast layer) | Reduced fade |
 | 13 | Toast leaves (timed out or dismissed) | Toast, the stack | Fades out where it is; the toasts behind it close the gap | `duration-medium` exit, `ease-exit`; gap `spring-settle` | `with_animation`, Presence; `with_spring` (offsets) | Leaf | Reduced fade out; gap closes at once |
 | 14 | Connection banner appears; goes | Banner, content below | Grows down from under the title bar, pushing content (never overlapping it); its text fades in after. Going: text fades, then it shrinks | `spring-settle`; text `duration-small` | `with_spring` (height), `with_animation` | Region (the list's viewport gets shorter; text doesn't re-wrap) | At full height with the reduced fade; going is instant |
 | 15 | Files dragged over the window | Drop zone overlay | Fades in; its border is at full strength at once. Fades out on leave or drop | `duration-small` in and exit | `with_animation`, Presence | Leaf | Instant |
@@ -824,14 +834,14 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 23 | Scroll to the latest (the pill, End) | Message list | Within two screens: the scroll offset glides to the bottom. Farther: it jumps | `spring-settle` | `with_spring` on the scroll offset | Region | Jumps |
 | **Messages** | | | | | | | |
 | 24 | You send: the draft clears | Composer | The text clears at once. The send icon's nudge belongs to §8 (D5) | `duration-instant` | none | None | Same |
-| 25 | You send: the message appears (pending) | Your new row | Room is made at once (the list follows its tail); the row fades in with the fresh tint (`accent-subtle`, §2) and keeps it while pending. Queued while offline: the same, with the queued note | `duration-medium`, `ease-enter` | `with_animation` (opacity) | Row | Reduced fade; no tint |
+| 25 | You send: the message appears (pending) | Your new row | Room is made at once (the list follows its tail); the row fades in with the fresh tint (`accent-subtle`, §2) and keeps it while pending; where the part has a `line-sent` edge, the row carries that edge in `accent-solid` on its left instead of the tint. Queued while offline: the same, with the queued note | `duration-arrive`, `ease-enter` | `with_animation` (opacity) | Row | Reduced fade; no tint |
 | 26 | Still pending after `delay-pending` | "Sending…" note | Fades in under the message | `duration-micro` | `with_animation` | Row | Instant |
-| 27 | Confirmed (the server's ack) | Your row | The note goes at once; the tint settles back to the surface, starting when the fade-in has ended | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Instant (no tint was shown) |
+| 27 | Confirmed (the server's ack) | Your row | The note goes at once; the tint settles back to the surface, starting when the fade-in has ended (a `line-sent` edge settles to `border-subtle`, then goes) | `duration-settle`, `ease-settle` | `with_animation` (background colour) | Row | Instant (no tint was shown) |
 | 28 | Sending failed | Your row | The tint turns to the danger tint (`danger-bg`, §2); the danger icon and "Couldn't send. Try again." appear. No shake and no movement | `duration-small`, `ease-move` | `with_animation` (colour, opacity) | Row | Instant |
 | 29 | Try again | Your row | Back to row 25's pending state: the danger tint changes to the fresh tint | `duration-small`, `ease-move` | `with_animation` | Row | Instant |
-| 30 | A message arrives while you are at the bottom | New row | Like rows 25 and 27: room made at once, fades in with the fresh tint, the tint settles. If another arrived within the last second, the new one fades in with no tint, so a busy channel stays calm | `duration-medium` + `duration-settle` | `with_animation` | Row | Reduced fade; no tint |
+| 30 | A message arrives while you are at the bottom | New row | Like rows 25 and 27: room made at once, fades in with the fresh tint, the tint settles. If another arrived within the last second, the new one fades in with no tint, so a busy channel stays calm | `duration-arrive` + `duration-settle` | `with_animation` | Row | Reduced fade; no tint |
 | 31 | A message arrives while you are scrolled up | Message list | Nothing moves: the list keeps its anchor. Row 32 counts it | `duration-instant` | none | None | Same |
-| 32 | "N new messages" pill appears | Pill | Fades in and moves 8 px toward its resting place | `duration-medium`, `ease-enter` | `with_animation` (opacity, offset), Presence | Leaf (the pill is its own view over the list) | Reduced fade |
+| 32 | "N new messages" pill appears | Pill | Fades in and moves `move-pill` toward its resting place | `duration-medium`, `ease-enter` | `with_animation` (opacity, offset), Presence | Leaf (the pill is its own view over the list) | Reduced fade |
 | 33 | The pill's count changes | Number | The old number fades out as the new one fades in, in the same place | `duration-micro`, `ease-move` | `with_animation` | Leaf | Instant |
 | 34 | The pill goes (read, or scrolled to the bottom) | Pill | Fades out where it is | `duration-medium` exit, `ease-exit` | Presence | Leaf | Reduced fade out |
 | 35 | A message is deleted | Row | Fades out, then the gap closes at once | `duration-small` exit, `ease-exit` | `with_animation`, Presence (owned by the list, K7) | Row | Removed at once |
@@ -1158,6 +1168,8 @@ Nine icons move, each at one moment that explains something: your message left, 
 | `icon-press-from` | the part's | Pin and bookmark: their starting scale |
 | `icon-press-turn` | the part's | Pin: its starting angle |
 | `icon-sway` | the part's | Search: the sway while searching, either way (±) |
+| `duration-tint` | the part's | Reduce motion: an icon moment's tint to accent-text, in and out (0: at once) |
+| `duration-tint-hold` | the part's | Reduce motion: how long the tint holds |
 
 `delay-copied` and `icon-quiet` are shared delays (§7.2.1).
 
@@ -1165,9 +1177,9 @@ Nine icons move, each at one moment that explains something: your message left, 
 
 | Icon | Trigger | What moves | Duration and easing | GPUI method | Cost | Reduce motion |
 |---|---|---|---|---|---|---|
-| `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along the plane's heading (split equally between x and −y), alpha 1 → 0.85, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf | Still: the message appearing (§7.3 row 25) is the feedback |
-| `inbox` | A new mention of you, or a reply to you, reaches the Inbox while the window is focused and the shortcut is visible. Not for muted channels unless you were mentioned, not while do not disturb holds alerts, and at most once per `icon-quiet` | Translate down `icon-dip`, then back: something landed in the tray | Down `duration-micro`, `ease-enter`; back `duration-small`, `ease-move` | `with_animations` → `with_transformation`, `IconMoment` | Leaf | Still: the count changing (§7.3 row 49) is the signal |
-| `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 128, 24 on the 256 grid: where the bell hangs): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks at about 0.82, −0.50, 0.26 and −0.10 of `icon-swing`); where the `bell` variant is `tick` (§9.0), three equal ticks of `icon-swing` instead, linear | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf | Still: the glyph swaps at once |
+| `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along the plane's heading (split equally between x and −y), alpha 1 → 0.85, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf | Tints instead (§7.2.5): `accent-text` over `duration-tint`, held for `duration-tint-hold`, back over `duration-tint` |
+| `inbox` | A new mention of you, or a reply to you, reaches the Inbox while the window is focused and the shortcut is visible. Not for muted channels unless you were mentioned, not while do not disturb holds alerts, and at most once per `icon-quiet` | Translate down `icon-dip`, then back: something landed in the tray | Down `duration-micro`, `ease-enter`; back `duration-small`, `ease-move` | `with_animations` → `with_transformation`, `IconMoment` | Leaf | Tints instead (§7.2.5): `accent-text` over `duration-tint`, held for `duration-tint-hold`, back over `duration-tint`; the count changing (§7.3 row 49) is the signal too |
+| `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 128, 24 on the 256 grid: where the bell hangs): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks at about 0.82, −0.50, 0.26 and −0.10 of `icon-swing`); where the `bell` variant is `tick` (§9.0), three equal ticks of `icon-swing` instead, linear | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf | Tints instead (§7.2.5): `accent-text` over `duration-tint`, held for `duration-tint-hold`, back over `duration-tint`; the glyph swaps at once |
 | `check` (confirm) | The server acknowledges your message (the sent check appears, §7.3 row 27); a checkbox or radio is ticked (§7.3 row 43); "Saved" after a setting is stored | Scale `icon-grow-from` → 1 and alpha 0 → 1. Going away (unticking) fades out with no scale | `duration-micro`, `ease-enter` | `with_animation` → `with_transformation`; in a message row it rides on row 27's animation, with no view of its own | Leaf (controls), Row (the sent check) | Appears at once |
 | `copy` → `check` | A copy succeeds (the clipboard write returned) | `copy` swaps to `check` in `success-text`, which grows in as the confirm check does. After `delay-copied` it swaps back to `copy` at once. "Copied" goes to the live region and the tooltip | Grow `duration-micro`, `ease-enter`; the hold is a timer | `with_animation` → `with_transformation`, `IconMoment`; timer for the swap back | Leaf | Swaps at once, holds, swaps back |
 | `chevron` | You collapse or expand a disclosure (a sidebar category, the launch details, an expandable row) | Rotate 0 ↔ `icon-turn` about its centre. At rest the angle is a static `with_transformation`, which costs nothing. A second toggle mid-turn jumps to the end and turns back from there (§7.1) | `duration-small`, `ease-move` | `with_animation` → `with_transformation`, `IconMoment`; static `with_transformation` at rest | Leaf | At the new angle at once (GPUI draws the end pose) |
