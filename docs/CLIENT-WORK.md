@@ -270,7 +270,7 @@ The riskiest phase: each step is its own commit, and the real-socket live tests 
 | ⬜ | C3.4 | A bounded queue from the socket thread to the engine; on overflow the connection resyncs instead of growing | Test: a burst beyond the bound ends in a resync, nothing lost |
 | ⬜ | C3.5 | Commands and wire mapping per context: `protocol/src/wire/{identity,directory,conversation,messaging}.rs`, and the `Command` / `Reply` enums split by context. `wire()`, the reply decoder and `HybridBackend::routes` stop being shared matches | Adding a command touches its context's file, the engine and the mock only |
 | ⬜ | C3.9 | **The whole catalog in the client.** Today the client speaks 17 of the catalog's 94 commands, and a fraction of its 51 queries and 78 events. Each context's file covers all of its entries: request, reply, the event applied to its store, and the conformance test. Generated or hand-written, per V0.7's spike | Every catalog entry has a client path and a test; `just ledger` (repurposed in V1.8) shows none missing |
-| ⬜ | C3.6 | Typed IDs (`Id<T>`, 16 bytes, shown as a UUID), parsed once where data enters; no `unwrap_or_default` on IDs | A bad ID is an error at the edge, never an empty ID on the wire |
+| ✅ | C3.6 | Typed IDs (`Id<T>`, 16 bytes, shown as a UUID), parsed once where data enters; no `unwrap_or_default` on IDs | A bad ID is an error at the edge, never an empty ID on the wire |
 | ⬜ | C3.7 | `ApiError` with the server's `ErrorCode`; `Refusal` for checks made on the device; one retry policy in the engine. Screens show permission denied, not found and try again by code | Conformance tests per code |
 | ⬜ | C3.8 | Delete `HybridBackend`: in v2 the app always talks to the server, and the mock is for tests only | Deleted |
 
