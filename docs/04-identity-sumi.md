@@ -33,7 +33,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Selected rows.** D0's high-contrast light `bg-selected` was `neutral.4`, lighter than the v2 hover layer there; it is `neutral.6` here, so a selected row stays darker than a hovered one and apart from an unread one (§2, Values).
 - **High-contrast hairlines.** D0's high-contrast dark `border-subtle` (L 0.55) came to 4.34:1 on black and 3.74:1 on `bg-overlay`, under the 4.5:1 its own page promised for borders; it is L 0.60 here (§2, Values).
 - **Rail pill.** D0's 2-px orange edge is the part's `line-rail-pill` width (§4), not a raw number.
-- **Sharp shapes.** D0 had square avatars and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. They are kept (S3, approved by the owner on 2026-12-09): avatars and tiles take `corner-avatar` and `corner-tile` at most 4, pills `corner-pill` at most 3 (§4, Corners), and docs/04 §4 lets a part with sharp corners keep them rather than make them concentric, so `radius-lg` and `radius-xl` are D0's 6. The composer and toasts take `radius-lg`, 6 here, where D0 drew them at 4.
+- **Sharp shapes.** D0 had square avatars (3 px on small ones, 4 px from 28) and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. They are kept (S3, approved by the owner on 2026-12-09): avatars take `corner-avatar` (0.15 of the size, at most 4) and tiles `corner-tile` at most 4, pills `corner-pill` at most 3 (§4, Corners), and docs/04 §4 lets a part with sharp corners keep them rather than make them concentric, so `radius-lg` and `radius-xl` are D0's 6. The composer and toasts take `radius-lg`, 6 here, where D0 drew them at 4.
 - **Row corners.** D0's rows were 3 px and its buttons 4 px; both are `radius-sm` (docs/04 §4), 4 here.
 - **Reaction chips.** D0's 22-px chips are under the 24-px target (docs/04 §4); compact `size-reaction` is 24.
 - **Small avatars.** 18 px is not an avatar size (docs/04 §4); compact `size-avatar-row` is 20, comfortable 24.
@@ -80,7 +80,7 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 
 - **S2, ink count badges:** the extension `badge-bg` and `badge-text` (docs/04 §2.2), now shared tokens: the mention count is a `badge-bg` pill with `badge-text`. Sumi's are ink (`neutral.12` with `neutral.1` numbers; black and white in high contrast), so the only orange on a busy sidebar is the unread marks and the mention bar (§2). Washi and Matsuri alias them to `accent-solid` and `text-on-accent`, the badges they drew before.
 
-- **S3, sharp shapes:** the extension `corner-pill` and a limit on every corner (docs/04 §4), and the promotion that a part whose corners are sharp may keep them rather than make them concentric. Proposed as three px radii (`radius-avatar`, `radius-tile`, `radius-pill`); since Matsuri's `corner-avatar` and `corner-tile` were approved the same day, it landed as one shape model: corner = min(fraction × size, at most). Sumi's avatars and tiles are 4 px at every size, its pills 3, and its menus and dialogs D0's 6 (§4). Washi's corners stay round; Matsuri's pills take its page's 12 (its §4).
+- **S3, sharp shapes:** the extension `corner-pill` and a limit on every corner (docs/04 §4), and the promotion that a part whose corners are sharp may keep them rather than make them concentric. Proposed as three px radii (`radius-avatar`, `radius-tile`, `radius-pill`); since Matsuri's `corner-avatar` and `corner-tile` were approved the same day, it landed as one shape model: corner = min(fraction × size, at most). Sumi's avatars are 3 px small and 4 px from 28 up, its tiles 4 px, its pills 3, and its menus and dialogs D0's 6 (§4). Washi's corners stay round; Matsuri's pills take its page's 12 (its §4).
 
 - **S4, tabular figures in running text:** the promotion of docs/04 §3.3. Running text stays proportional where the text face has proportional figures; a text face whose only figures are tabular sets them tabular, and its part says so. IBM Plex Sans has no proportional figures, so Sumi's running text is tabular (§3, Numerals).
 
@@ -351,11 +351,11 @@ Sharp but not hostile: small radii take the edge off without softening, and line
 
 ### Corners
 
-D0's square shapes (S3): avatars and workspace tiles have a 4-px corner at every size and pills (chips, reactions, count badges, the jump pill, the day-divider label) a 3-px one. The fraction is 0.5, so a corner would only shrink on something under 8 or 6 px, which nothing is: the limit is the corner everywhere. Avatars and tiles have no outline (`line-avatar` 0), as on D0.
+D0's square shapes (S3). D0 drew its small avatars (18 and 22 px) with a 3-px corner and larger ones (28 px) and workspace tiles with a 4-px one, so `corner-avatar` is 0.15 of the size, at most 4: 2.4 px at 16, 3 at 20, 3.6 at 24 and 4 from 28 up. Tiles keep 4 px and pills (chips, reactions, count badges, the jump pill, the day-divider label) 3 px at every size: their fraction is 0.5, so a corner would only shrink on something under 8 or 6 px, which nothing is. Avatars and tiles have no outline (`line-avatar` 0), as on D0.
 
 | Token | Fraction of the size | At most (px) |
 |---|---|---|
-| `corner-avatar` | 0.5 | 4 |
+| `corner-avatar` | 0.15 | 4 |
 | `corner-tile` | 0.5 | 4 |
 | `corner-pill` | 0.5 | 3 |
 

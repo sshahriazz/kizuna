@@ -12224,7 +12224,7 @@
     "tokens": [
      {
       "name": "corner-avatar",
-      "fraction": 0.5,
+      "fraction": 0.15,
       "max": 4
      },
      {

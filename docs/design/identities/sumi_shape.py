@@ -10,7 +10,7 @@ the comfortable rows (30), avatar (32), rail tile (38 in a 60 rail), header (50)
 (16). The rest follow from compact: controls, rows, chips, small avatars and the larger gaps
 +4; glyph boxes and the small gaps +2; the row icon gap, the message plate, the sidebar and
 the composer field's sides unchanged; jumbo emoji 32 -> 40. Corners are D0's (S3, approved by
-the owner on 2026-12-09): square avatars and tiles (4), 3-px pills, 6-px menus and dialogs,
+the owner on 2026-12-09): square avatars (3 px small, 4 from 28) and tiles (4), 3-px pills, 6-px menus and dialogs,
 kept sharp rather than concentric (docs/04 §4 lets a sharp part do so).
 """
 
@@ -23,10 +23,11 @@ RADII = {
     "radius-full": 9999,
 }
 
-# D0's square avatars and tiles (4 px at every size) and 3-px pills: round only below 8 and 6 px,
-# sizes nothing reaches, so the limit is the corner everywhere.
+# D0's square avatars: 3 px on its 18- and 22-px avatars, 4 px from 28 up; 0.15 of the size, at most 4,
+# gives 3 at 20, 3.6 at 24 and 4 from 28 (2.4 at 16). Tiles (4 px) and 3-px pills: round only below 8
+# and 6 px, sizes nothing reaches, so the limit is the corner everywhere.
 CORNERS = {
-    "corner-avatar": (0.5, 4),
+    "corner-avatar": (0.15, 4),
     "corner-tile": (0.5, 4),
     "corner-pill": (0.5, 3),
 }
