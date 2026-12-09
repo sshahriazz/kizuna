@@ -245,7 +245,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 - **Hierarchy** comes from weight and colour first, size second. The message list uses only `body`, `body-strong`, `small`, `caption`, `micro` and `code`. Text colours (`text-primary`, `text-secondary`, `text-muted`, `accent-text`) belong to §2.
 - **Minimum size.** `micro` is for badges, key caps and the gutter time only. Text people read is never below `caption`, and paragraphs are never below `small`.
 - **User scaling.** The font-size setting (90 %–130 %) multiplies every size and line height in the ramp. Line heights are rounded to whole pixels after scaling.
-- **Avatar initials** use the face, weight and size factor the part gives; so does a rail tile's monogram, in the face, weight and size factor its part names (the title face is allowed: a workspace is a place; so is the code face, where the part sets `caption` in it). Avatar sizes belong to §4.
+- **Avatar initials** use the face, weight and size factor the part gives; so does a rail tile's monogram, in the face, weight and size factor its part names (the title face is allowed: a workspace is a place; so is the code face, where the part sets `caption` in it). Avatar sizes belong to §4. Both are one line as tall as their size rounded up to a whole pixel, take `label`'s fallback fonts, and follow the avatar or tile, not the font-size setting.
 
 ### 3.3 Numerals
 
