@@ -8,8 +8,8 @@ use super::{
     BASE_RTT, CONNECT, HIGH_LATENCY, MockBackend, Network, RATE_LIMIT_FOR, SEND_BURST, Simulation,
 };
 use crate::backend::{
-    ApiError, Backend, BackendError, ChannelKind, Command, CommandId, ErrorCode, Event, Reply,
-    Status, Workspace, WorkspaceChannels, WorkspaceKind,
+    ApiError, Backend, BackendError, CategoryId, ChannelId, ChannelKind, Command, CommandId,
+    ErrorCode, Event, Id, Reply, Status, Workspace, WorkspaceChannels, WorkspaceId, WorkspaceKind,
 };
 
 mod channels;
@@ -20,8 +20,9 @@ mod messaging;
 /// The id of someone else's workspace (made by the test, not the mock):
 /// UUID-shaped literals, distinct from the ids the mock's seeded generator
 /// draws (`the_same_calls_give_the_same_ids` checks).
-fn foreign_id(n: u32) -> String {
-    format!("{n:08x}-0000-7000-8000-{n:012x}")
+fn foreign_id<T>(n: u32) -> Id<T> {
+    let n = u128::from(n);
+    Id::from_u128((n << 96) | 0x0000_7000_8000_0000_0000_0000 | n)
 }
 
 fn post(text: &str) -> Command {
@@ -253,13 +254,8 @@ fn make(b: &mut MockBackend, name: &str, kind: WorkspaceKind) -> Workspace {
     w
 }
 
-fn fetch(b: &mut MockBackend, workspace: &str) -> WorkspaceChannels {
-    let Ok(Reply::Channels(list)) = answer(
-        b,
-        Command::FetchChannels {
-            workspace: workspace.into(),
-        },
-    ) else {
+fn fetch(b: &mut MockBackend, workspace: WorkspaceId) -> WorkspaceChannels {
+    let Ok(Reply::Channels(list)) = answer(b, Command::FetchChannels { workspace }) else {
         panic!("the channels")
     };
     list
@@ -270,9 +266,15 @@ fn names(list: &WorkspaceChannels) -> Vec<&str> {
 }
 
 /// An uncategorised channel of `kind`.
-fn with(workspace: &str, name: &str, kind: ChannelKind, private: bool, topic: &str) -> Command {
+fn with(
+    workspace: WorkspaceId,
+    name: &str,
+    kind: ChannelKind,
+    private: bool,
+    topic: &str,
+) -> Command {
     Command::CreateChannel {
-        workspace: workspace.into(),
+        workspace,
         name: name.into(),
         kind,
         category: None,
@@ -281,12 +283,12 @@ fn with(workspace: &str, name: &str, kind: ChannelKind, private: bool, topic: &s
     }
 }
 
-fn text(workspace: &str, name: &str, category: Option<&str>) -> Command {
+fn text(workspace: WorkspaceId, name: &str, category: Option<CategoryId>) -> Command {
     Command::CreateChannel {
-        workspace: workspace.into(),
+        workspace,
         name: name.into(),
         kind: ChannelKind::Text,
-        category: category.map(str::to_owned),
+        category,
         private: false,
         topic: String::new(),
     }
@@ -303,9 +305,9 @@ fn exchange(b: &mut MockBackend, command: Command) -> (CommandId, Vec<Event>) {
     (id, b.poll(t + BASE_RTT))
 }
 
-fn say(channel: &str, text: &str) -> Command {
+fn say(channel: ChannelId, text: &str) -> Command {
     Command::SendMessage {
-        channel: channel.into(),
+        channel,
         text: text.into(),
     }
 }

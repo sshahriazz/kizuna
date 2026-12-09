@@ -8,7 +8,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use crate::backend::{DeviceSession, Platform};
+use crate::backend::{DeviceSession, DeviceSessionId, PersonId, Platform};
 
 /// Someone's availability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +75,34 @@ const fn person(
 
 /// The person using the app.
 pub const ME: &str = "ada";
+
+/// The id the mock server knows the person with handle `handle` by
+/// ([`Person::id`] is the mock screens' handle, "ada"; the server's ids are
+/// UUIDs): fixed, made from the handle (128-bit FNV-1a, shaped as a
+/// version 8 UUID), so the same handle always has the same id.
+#[must_use]
+pub const fn person_id(handle: &str) -> PersonId {
+    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+    let mut hash = OFFSET;
+    let mut rest = handle.as_bytes();
+    while let Some((byte, more)) = rest.split_first() {
+        hash = (hash ^ *byte as u128).wrapping_mul(PRIME);
+        rest = more;
+    }
+    // Version 8 (custom), variant 10: a UUID's shape, never nil.
+    let version = (hash & !(0xf << 76)) | (0x8 << 76);
+    PersonId::from_u128((version & !(0x3 << 62)) | (0x2 << 62))
+}
+
+/// [`ME`]'s id at the mock server.
+pub const ME_ID: PersonId = person_id(ME);
+
+/// The named person (not the crowd) the mock server knows by `id`.
+#[must_use]
+pub fn person_with_id(id: PersonId) -> Option<&'static Person> {
+    PEOPLE.iter().find(|p| person_id(p.id) == id)
+}
 
 pub const PEOPLE: [Person; 14] = [
     Person {
@@ -389,9 +417,9 @@ pub const IDENTITY_HOST: &str = "idm.example.org";
 /// place, how long ago it was last active; this device first. A few
 /// minutes are added to each age so the words shown ("2 hours ago") hold
 /// while a test runs.
-const SESSIONS: [(&str, &str, Platform, &str, &str, i64); 5] = [
+const SESSIONS: [(u128, &str, Platform, &str, &str, i64); 5] = [
     (
-        "0192e0a0-0000-7000-8000-000000000001",
+        0x0192e0a0_0000_7000_8000_000000000001,
         "MacBook Pro",
         Platform::Macos,
         "0.4.2",
@@ -399,7 +427,7 @@ const SESSIONS: [(&str, &str, Platform, &str, &str, i64); 5] = [
         0,
     ),
     (
-        "0192e0a0-0000-7000-8000-000000000002",
+        0x0192e0a0_0000_7000_8000_000000000002,
         "iPhone 15",
         Platform::Ios,
         "0.4.1",
@@ -407,7 +435,7 @@ const SESSIONS: [(&str, &str, Platform, &str, &str, i64); 5] = [
         2 * HOUR + 5 * MINUTE,
     ),
     (
-        "0192e0a0-0000-7000-8000-000000000003",
+        0x0192e0a0_0000_7000_8000_000000000003,
         "Framework Laptop",
         Platform::Linux,
         "0.4.2",
@@ -415,7 +443,7 @@ const SESSIONS: [(&str, &str, Platform, &str, &str, i64); 5] = [
         26 * HOUR,
     ),
     (
-        "0192e0a0-0000-7000-8000-000000000004",
+        0x0192e0a0_0000_7000_8000_000000000004,
         "Windows desktop",
         Platform::Windows,
         "0.3.9",
@@ -423,7 +451,7 @@ const SESSIONS: [(&str, &str, Platform, &str, &str, i64); 5] = [
         12 * DAY + HOUR,
     ),
     (
-        "0192e0a0-0000-7000-8000-000000000005",
+        0x0192e0a0_0000_7000_8000_000000000005,
         "Pixel 8",
         Platform::Android,
         "0.4.0",
@@ -443,7 +471,7 @@ pub fn device_sessions(now_ms: i64) -> Vec<DeviceSession> {
         .enumerate()
         .map(
             |(ix, &(id, device, platform, version, place, ago))| DeviceSession {
-                id: id.to_owned(),
+                id: DeviceSessionId::from_u128(id),
                 device_name: device.to_owned(),
                 platform,
                 app_version: version.to_owned(),
@@ -919,6 +947,13 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), PEOPLE.len());
+        // Their ids at the mock server: as distinct, and found again.
+        let mut server_ids: Vec<_> = PEOPLE.iter().map(|p| person_id(p.id)).collect();
+        server_ids.sort_unstable();
+        server_ids.dedup();
+        assert_eq!(server_ids.len(), PEOPLE.len());
+        assert_eq!(person_with_id(ME_ID).map(|p| p.id), Some(ME));
+        assert_eq!(ME_ID.to_string().as_bytes().get(14), Some(&b'8'), "v8");
         let mut channel_ids: Vec<_> = channels().map(|c| c.id).collect();
         channel_ids.sort_unstable();
         channel_ids.dedup();

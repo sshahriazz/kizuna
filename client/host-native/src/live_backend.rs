@@ -55,9 +55,9 @@ use kizuna_contract_messaging as messaging;
 use crate::gateway::{endpoint, hello, server_name, tls_config, ws_url};
 use kizuna_client_core::backend::{
     Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList, ChannelRef,
-    ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Invite,
-    MessageKind, Profile, Push, Refusal, Reply, RevokeTarget, ServerInfo, SignedOutReason, Status,
-    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
+    ChatMessage, Command, CommandId, DeviceSession, Event, History, HistoryAnchor, Id, IdError,
+    Invite, MessageKind, Profile, Push, Refusal, Reply, RevokeTarget, ServerInfo, SignedOutReason,
+    Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
 use kizuna_client_core::time::Moment;
 
@@ -599,7 +599,8 @@ async fn try_open(
                         ms => Duration::from_millis(ms.into()),
                     },
                     session_id: hex(&w.session_id),
-                    principal_id: uuid_text(&w.principal_id),
+                    principal_id: Id::from_wire_optional(&w.principal_id)
+                        .map_err(|_| End::Lost(None))?,
                 };
                 Ok((ws, info, rtt))
             }
@@ -636,9 +637,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
             sessions::REVOKE_SESSION,
             sessions::RevokeSession {
                 target: Some(match target {
-                    RevokeTarget::One(id) => {
-                        sessions::Target::SessionId(uuid_bytes(id).unwrap_or_default())
-                    }
+                    RevokeTarget::One(id) => sessions::Target::SessionId(id.to_wire()),
                     RevokeTarget::AllOthers => sessions::Target::AllOthers(true),
                 }),
             }
@@ -667,7 +666,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         } => (
             directory::CREATE_INVITE,
             directory::CreateInvite {
-                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                workspace_id: workspace.to_wire(),
                 expires_in_s: *expires_in_s,
                 max_uses: *max_uses,
             }
@@ -676,14 +675,14 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         Command::FetchInvites { workspace } => (
             directory::FETCH_INVITES,
             directory::FetchInvites {
-                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                workspace_id: workspace.to_wire(),
             }
             .encode_to_vec(),
         ),
         Command::RevokeInvite { workspace, code } => (
             directory::REVOKE_INVITE,
             directory::RevokeInvite {
-                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                workspace_id: workspace.to_wire(),
                 code: code.clone(),
             }
             .encode_to_vec(),
@@ -695,7 +694,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         Command::FetchChannels { workspace } => (
             conversation::FETCH_CHANNELS,
             conversation::FetchChannels {
-                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                workspace_id: workspace.to_wire(),
             }
             .encode_to_vec(),
         ),
@@ -709,10 +708,10 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         } => (
             conversation::CREATE_CHANNEL,
             conversation::CreateChannel {
-                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                workspace_id: workspace.to_wire(),
                 name: name.clone(),
                 kind: kind.to_wire().into(),
-                category_id: category.as_deref().and_then(uuid_bytes).unwrap_or_default(),
+                category_id: optional_id(*category),
                 private: *private,
                 topic: topic.clone(),
                 // Who to add arrives with the desktop's private channels (5.2).
@@ -723,7 +722,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         Command::CreateCategory { workspace, name } => (
             conversation::CREATE_CATEGORY,
             conversation::CreateCategory {
-                workspace_id: uuid_bytes(workspace).unwrap_or_default(),
+                workspace_id: workspace.to_wire(),
                 name: name.clone(),
             }
             .encode_to_vec(),
@@ -731,17 +730,14 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         Command::SubscribeChannels { channels } => (
             messaging::SUBSCRIBE_CHANNELS,
             messaging::SubscribeChannels {
-                channel_ids: channels
-                    .iter()
-                    .map(|c| uuid_bytes(c).unwrap_or_default())
-                    .collect(),
+                channel_ids: channels.iter().map(|c| c.to_wire()).collect(),
             }
             .encode_to_vec(),
         ),
         Command::SendMessage { channel, text } => (
             messaging::SEND_MESSAGE,
             messaging::SendMessage {
-                channel_id: uuid_bytes(channel).unwrap_or_default(),
+                channel_id: channel.to_wire(),
                 body: Some(messaging::Body {
                     text: text.clone(),
                     rich: None,
@@ -756,7 +752,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         Command::FetchProfiles { ids } => (
             profiles::FETCH_PROFILES,
             profiles::FetchProfiles {
-                principal_ids: ids.iter().filter_map(|id| uuid_bytes(id)).collect(),
+                principal_ids: ids.iter().map(|id| id.to_wire()).collect(),
             }
             .encode_to_vec(),
         ),
@@ -767,7 +763,7 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
         } => (
             messaging::FETCH_HISTORY,
             messaging::FetchHistory {
-                channel_id: uuid_bytes(channel).unwrap_or_default(),
+                channel_id: channel.to_wire(),
                 anchor: Some(match anchor {
                     HistoryAnchor::Latest => {
                         messaging::fetch_history::Anchor::Latest(messaging::Latest {})
@@ -777,9 +773,9 @@ fn wire(req_id: u64, idempotency_key: Option<Vec<u8>>, command: &Command) -> Fra
                     HistoryAnchor::AroundSeq(seq) => {
                         messaging::fetch_history::Anchor::AroundSeq(*seq)
                     }
-                    HistoryAnchor::AroundId(id) => messaging::fetch_history::Anchor::AroundId(
-                        uuid_bytes(id).unwrap_or_default(),
-                    ),
+                    HistoryAnchor::AroundId(id) => {
+                        messaging::fetch_history::Anchor::AroundId(id.to_wire())
+                    }
                 }),
                 limit: *limit,
             }
@@ -799,10 +795,31 @@ fn not_understood() -> BackendError {
     BackendError::NotUnderstood
 }
 
+/// The wire's empty bytes for an id that isn't there (proto3's "not
+/// sent"); an id that is goes as its 16 bytes.
+fn optional_id<T>(id: Option<Id<T>>) -> Vec<u8> {
+    id.map_or_else(Vec::new, Id::to_wire)
+}
+
+/// An id the wire must carry.
+fn id<T>(bytes: &[u8]) -> Result<Id<T>, IdError> {
+    Id::from_wire(bytes)
+}
+
+/// An id the wire may leave out (empty: `None`).
+fn maybe_id<T>(bytes: &[u8]) -> Result<Option<Id<T>>, IdError> {
+    Id::from_wire_optional(bytes)
+}
+
+/// Every item of a list, or the first bad id among them.
+fn all<W, T>(list: Vec<W>, each: impl FnMut(W) -> Result<T, IdError>) -> Result<Vec<T>, IdError> {
+    list.into_iter().map(each).collect()
+}
+
 /// A session as the app keeps it.
-fn device_session(s: sessions::Session) -> Option<DeviceSession> {
-    Some(DeviceSession {
-        id: uuid_text(&s.id)?,
+fn device_session(s: sessions::Session) -> Result<DeviceSession, IdError> {
+    Ok(DeviceSession {
+        id: id(&s.id)?,
         platform: s.platform(),
         device_name: s.device_name,
         app_version: s.app_version,
@@ -813,10 +830,10 @@ fn device_session(s: sessions::Session) -> Option<DeviceSession> {
 }
 
 /// An invite as the app keeps it.
-fn invite(i: directory::Invite) -> Option<Invite> {
-    Some(Invite {
-        workspace_id: uuid_text(&i.workspace_id)?,
-        created_by: uuid_text(&i.created_by)?,
+fn invite(i: directory::Invite) -> Result<Invite, IdError> {
+    Ok(Invite {
+        workspace_id: id(&i.workspace_id)?,
+        created_by: id(&i.created_by)?,
         created_by_name: i.created_by_name,
         uses: i.uses,
         max_uses: (i.max_uses > 0).then_some(i.max_uses),
@@ -828,27 +845,30 @@ fn invite(i: directory::Invite) -> Option<Invite> {
 }
 
 /// A workspace as the app keeps it.
-fn workspace(w: directory::Workspace) -> Option<Workspace> {
+fn workspace(w: directory::Workspace) -> Result<Workspace, IdError> {
     let visibility = match w.visibility() {
         directory::Visibility::Public => WorkspaceVisibility::Public,
         directory::Visibility::Private | directory::Visibility::Unspecified => {
             WorkspaceVisibility::Private
         }
     };
-    Some(Workspace {
-        visibility,
-        id: uuid_text(&w.id)?,
-        kind: match w.kind() {
-            directory::Kind::Community => WorkspaceKind::Community,
-            directory::Kind::Team | directory::Kind::Unspecified => WorkspaceKind::Team,
-        },
-        owner_id: uuid_text(&w.owner_id)?,
-        default_channel: w.default_channel.and_then(|c| {
-            Some(ChannelRef {
-                id: uuid_text(&c.id)?,
-                name: c.name,
-            })
+    let kind = match w.kind() {
+        directory::Kind::Community => WorkspaceKind::Community,
+        directory::Kind::Team | directory::Kind::Unspecified => WorkspaceKind::Team,
+    };
+    let default_channel = match w.default_channel {
+        Some(c) => Some(ChannelRef {
+            id: id(&c.id)?,
+            name: c.name,
         }),
+        None => None,
+    };
+    Ok(Workspace {
+        visibility,
+        id: id(&w.id)?,
+        kind,
+        owner_id: id(&w.owner_id)?,
+        default_channel,
         slug: w.slug,
         name: w.name,
         member_count: w.member_count,
@@ -858,24 +878,23 @@ fn workspace(w: directory::Workspace) -> Option<Workspace> {
 }
 
 /// A category as the app keeps it.
-fn category(c: conversation::Category) -> Option<Category> {
-    Some(Category {
-        id: uuid_text(&c.id)?,
-        workspace_id: uuid_text(&c.workspace_id)?,
+fn category(c: conversation::Category) -> Result<Category, IdError> {
+    Ok(Category {
+        id: id(&c.id)?,
+        workspace_id: id(&c.workspace_id)?,
         name: c.name,
         position: c.position,
     })
 }
 
-/// A channel as the app keeps it (no category, or one not given as a
-/// UUID: uncategorised).
-fn channel(c: conversation::Channel) -> Option<Channel> {
-    Some(Channel {
-        id: uuid_text(&c.id)?,
-        workspace_id: uuid_text(&c.workspace_id)?,
+/// A channel as the app keeps it (no category: uncategorised).
+fn channel(c: conversation::Channel) -> Result<Channel, IdError> {
+    Ok(Channel {
+        id: id(&c.id)?,
+        workspace_id: id(&c.workspace_id)?,
         kind: ChannelKind::from_wire(c.kind()),
-        category_id: uuid_text(&c.category_id),
-        created_by: uuid_text(&c.created_by),
+        category_id: maybe_id(&c.category_id)?,
+        created_by: maybe_id(&c.created_by)?,
         name: c.name,
         topic: c.topic,
         position: c.position,
@@ -888,74 +907,83 @@ fn channel(c: conversation::Channel) -> Option<Channel> {
 
 /// A workspace's channels as the app keeps them, in the sidebar's order
 /// (sorted again here, whatever order they came in).
-fn workspace_channels(list: conversation::Channels) -> Option<WorkspaceChannels> {
+fn workspace_channels(list: conversation::Channels) -> Result<WorkspaceChannels, IdError> {
     let mut out = WorkspaceChannels {
-        workspace_id: uuid_text(&list.workspace_id)?,
+        workspace_id: id(&list.workspace_id)?,
         channel_list: match list.channel_list() {
             conversation::ChannelList::All => ChannelList::All,
             conversation::ChannelList::Joined | conversation::ChannelList::Unspecified => {
                 ChannelList::Joined
             }
         },
-        categories: list.categories.into_iter().filter_map(category).collect(),
-        channels: list.channels.into_iter().filter_map(channel).collect(),
+        categories: all(list.categories, category)?,
+        channels: all(list.channels, channel)?,
         may_create_channels: list.may_create_channels,
         may_create_categories: list.may_create_categories,
     };
     out.sort();
-    Some(out)
+    Ok(out)
 }
 
 /// A message as the app keeps it; `None` for one this build doesn't know
-/// how to show (a kind or system event from a newer server), or without
-/// its ids.
-fn chat_message(m: messaging::ChatMessage) -> Option<ChatMessage> {
+/// how to show (a kind or system event from a newer server, or one without
+/// its body). A bad id is an error.
+fn chat_message(m: messaging::ChatMessage) -> Result<Option<ChatMessage>, IdError> {
+    let (channel_id, message_id, author_id) = (id(&m.channel_id)?, id(&m.id)?, id(&m.author_id)?);
     let kind = match m.kind() {
         _ if m.unreadable => MessageKind::Unreadable,
         // A reply shows as its text until the client has the quote chip
         // (7.2's client side); nothing is dropped meanwhile.
-        messaging::MessageKind::Default | messaging::MessageKind::Reply => {
-            MessageKind::Text(m.body?.text)
-        }
-        messaging::MessageKind::System => match m.system?.event? {
-            messaging::system_event::Event::Joined(_) => MessageKind::Joined,
-            // "pinned a message" (7.5): shown once the client has pins.
-            messaging::system_event::Event::Pinned(_) => return None,
+        messaging::MessageKind::Default | messaging::MessageKind::Reply => match m.body {
+            Some(body) => MessageKind::Text(body.text),
+            None => return Ok(None),
         },
-        messaging::MessageKind::Unspecified => return None,
+        messaging::MessageKind::System => match m.system.and_then(|s| s.event) {
+            Some(messaging::system_event::Event::Joined(_)) => MessageKind::Joined,
+            // "pinned a message" (7.5): shown once the client has pins.
+            Some(messaging::system_event::Event::Pinned(_)) | None => return Ok(None),
+        },
+        messaging::MessageKind::Unspecified => return Ok(None),
     };
-    Some(ChatMessage {
-        channel_id: uuid_text(&m.channel_id)?,
-        id: uuid_text(&m.id)?,
+    Ok(Some(ChatMessage {
+        channel_id,
+        id: message_id,
         seq: m.seq,
-        author_id: uuid_text(&m.author_id)?,
+        author_id,
         kind,
         created_at_ms: m.created_at_ms,
-    })
+    }))
+}
+
+/// The messages of a page this build can show, or the first bad id.
+fn chat_messages(list: Vec<messaging::ChatMessage>) -> Result<Vec<ChatMessage>, IdError> {
+    Ok(all(list, chat_message)?.into_iter().flatten().collect())
 }
 
 /// A channel head as the app keeps it.
-fn channel_head(h: messaging::ChannelHeadAdvanced) -> Option<ChannelHead> {
-    Some(ChannelHead {
-        workspace_id: uuid_text(&h.workspace_id)?,
-        channel_id: uuid_text(&h.channel_id)?,
+fn channel_head(h: messaging::ChannelHeadAdvanced) -> Result<ChannelHead, IdError> {
+    Ok(ChannelHead {
+        workspace_id: id(&h.workspace_id)?,
+        channel_id: id(&h.channel_id)?,
         last_seq: h.last_seq,
         last_message_seq: h.last_message_seq,
-        last_message_id: uuid_text(&h.last_message_id),
+        last_message_id: maybe_id(&h.last_message_id)?,
         last_message_at_ms: h.last_message_at_ms,
     })
 }
 
 /// A profile as the app keeps it.
-fn profile(p: profiles::Profile) -> Option<Profile> {
-    Some(Profile {
-        id: uuid_text(&p.principal_id)?,
+fn profile(p: profiles::Profile) -> Result<Profile, IdError> {
+    Ok(Profile {
+        id: id(&p.principal_id)?,
         username: p.username,
         display_name: p.display_name,
     })
 }
 
-/// The app's answer to `command` from the server's.
+/// The app's answer to `command` from the server's. One that carries a
+/// bad id (not 16 bytes, or nil) isn't understood, whole: an id is never
+/// guessed or left out.
 fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, BackendError> {
     match answer {
         Some(reply::Result::Ok(any)) => match command {
@@ -968,12 +996,7 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .then(|| sessions::SessionList::decode(any.value.as_slice()).ok())
                     .flatten()
                     .ok_or_else(not_understood)?;
-                Ok(Reply::Sessions(
-                    list.sessions
-                        .into_iter()
-                        .filter_map(device_session)
-                        .collect(),
-                ))
+                Ok(Reply::Sessions(all(list.sessions, device_session)?))
             }
             Command::RevokeSessions(_) => {
                 let done = (any.type_url == sessions::SESSIONS_REVOKED_TYPE)
@@ -995,75 +1018,66 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                             != directory::WorkspaceCreation::Everyone,
                         may_create: policy.may_create_workspaces,
                     },
-                    workspaces: mine.workspaces.into_iter().filter_map(workspace).collect(),
+                    workspaces: all(mine.workspaces, workspace)?,
                 })
             }
             Command::CreateWorkspace { .. } => {
                 let made = (any.type_url == directory::WORKSPACE_TYPE)
                     .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
                     .flatten()
-                    .and_then(workspace)
                     .ok_or_else(not_understood)?;
-                Ok(Reply::WorkspaceCreated(made))
+                Ok(Reply::WorkspaceCreated(workspace(made)?))
             }
             Command::CreateInvite { .. } | Command::RevokeInvite { .. } => {
                 let one = (any.type_url == directory::INVITE_TYPE)
                     .then(|| directory::Invite::decode(any.value.as_slice()).ok())
                     .flatten()
-                    .and_then(invite)
                     .ok_or_else(not_understood)?;
-                Ok(Reply::Invite(one))
+                Ok(Reply::Invite(invite(one)?))
             }
             Command::FetchInvites { .. } => {
                 let list = (any.type_url == directory::INVITES_TYPE)
                     .then(|| directory::Invites::decode(any.value.as_slice()).ok())
                     .flatten()
                     .ok_or_else(not_understood)?;
-                Ok(Reply::Invites(
-                    list.invites.into_iter().filter_map(invite).collect(),
-                ))
+                Ok(Reply::Invites(all(list.invites, invite)?))
             }
             Command::AcceptInvite { .. } => {
                 let joined = (any.type_url == directory::WORKSPACE_TYPE)
                     .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
                     .flatten()
-                    .and_then(workspace)
                     .ok_or_else(not_understood)?;
-                Ok(Reply::Joined(joined))
+                Ok(Reply::Joined(workspace(joined)?))
             }
             Command::FetchChannels { .. } => {
                 let list = (any.type_url == conversation::CHANNELS_TYPE)
                     .then(|| conversation::Channels::decode(any.value.as_slice()).ok())
                     .flatten()
-                    .and_then(workspace_channels)
                     .ok_or_else(not_understood)?;
-                Ok(Reply::Channels(list))
+                Ok(Reply::Channels(workspace_channels(list)?))
             }
             Command::CreateChannel { .. } => {
                 let made = (any.type_url == conversation::CHANNEL_TYPE)
                     .then(|| conversation::Channel::decode(any.value.as_slice()).ok())
                     .flatten()
-                    .and_then(channel)
                     .ok_or_else(not_understood)?;
-                Ok(Reply::ChannelCreated(made))
+                Ok(Reply::ChannelCreated(channel(made)?))
             }
             Command::CreateCategory { .. } => {
                 let made = (any.type_url == conversation::CATEGORY_TYPE)
                     .then(|| conversation::Category::decode(any.value.as_slice()).ok())
                     .flatten()
-                    .and_then(category)
                     .ok_or_else(not_understood)?;
-                Ok(Reply::CategoryCreated(made))
+                Ok(Reply::CategoryCreated(category(made)?))
             }
             Command::SubscribeChannels { .. } => {
                 let done = (any.type_url == messaging::SUBSCRIBED_TYPE)
                     .then(|| messaging::Subscribed::decode(any.value.as_slice()).ok())
                     .flatten()
                     .ok_or_else(not_understood)?;
-                let ids = |list: Vec<Vec<u8>>| list.iter().filter_map(|b| uuid_text(b)).collect();
                 Ok(Reply::Subscribed {
-                    channels: ids(done.channel_ids),
-                    refused: ids(done.refused),
+                    channels: all(done.channel_ids, |b| id(&b))?,
+                    refused: all(done.refused, |b| id(&b))?,
                 })
             }
             Command::SendMessage { .. } => {
@@ -1072,7 +1086,7 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .flatten()
                     .ok_or_else(not_understood)?;
                 Ok(Reply::MessageSent {
-                    id: uuid_text(&sent.id).ok_or_else(not_understood)?,
+                    id: id(&sent.id)?,
                     seq: sent.seq,
                     created_at_ms: sent.created_at_ms,
                 })
@@ -1082,9 +1096,7 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .then(|| profiles::Profiles::decode(any.value.as_slice()).ok())
                     .flatten()
                     .ok_or_else(not_understood)?;
-                Ok(Reply::Profiles(
-                    list.profiles.into_iter().filter_map(profile).collect(),
-                ))
+                Ok(Reply::Profiles(all(list.profiles, profile)?))
             }
             Command::FetchHistory { .. } => {
                 let page = (any.type_url == messaging::HISTORY_TYPE)
@@ -1092,7 +1104,7 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
                     .flatten()
                     .ok_or_else(not_understood)?;
                 Ok(Reply::History(History {
-                    messages: page.messages.into_iter().filter_map(chat_message).collect(),
+                    messages: chat_messages(page.messages)?,
                     more_before: page.more_before,
                     more_after: page.more_after,
                     last_seq: page.last_seq,
@@ -1104,48 +1116,50 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
     }
 }
 
-/// A pushed event the app knows; others (from a newer server) are skipped.
+/// A pushed event the app knows; others (from a newer server) are
+/// skipped, and so is one this build can't read (undecodable, or with a
+/// bad id): nothing waits on a push, so there is nobody to tell.
 fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
     match kind {
         sessions::SESSION_OPENED => sessions::SessionOpened::decode(payload)
             .ok()?
             .session
-            .and_then(device_session)
+            .and_then(|s| device_session(s).ok())
             .map(Push::SessionOpened),
         sessions::SESSION_REVOKED => {
             let gone = sessions::SessionRevoked::decode(payload).ok()?;
             Some(Push::SessionRevoked {
-                id: uuid_text(&gone.session_id)?,
+                id: id(&gone.session_id).ok()?,
             })
         }
         directory::WORKSPACE_CREATED => directory::WorkspaceCreated::decode(payload)
             .ok()?
             .workspace
-            .and_then(workspace)
+            .and_then(|w| workspace(w).ok())
             .map(Push::WorkspaceCreated),
         directory::MEMBER_JOINED => directory::MemberJoined::decode(payload)
             .ok()?
             .workspace
-            .and_then(workspace)
+            .and_then(|w| workspace(w).ok())
             .map(Push::WorkspaceJoined),
         conversation::CHANNEL_CREATED => conversation::ChannelCreated::decode(payload)
             .ok()?
             .channel
-            .and_then(channel)
+            .and_then(|c| channel(c).ok())
             .map(Push::ChannelCreated),
         conversation::CATEGORY_CREATED => conversation::CategoryCreated::decode(payload)
             .ok()?
             .category
-            .and_then(category)
+            .and_then(|c| category(c).ok())
             .map(Push::CategoryCreated),
         messaging::MESSAGE_POSTED => messaging::MessagePosted::decode(payload)
             .ok()?
             .message
-            .and_then(chat_message)
+            .and_then(|m| chat_message(m).ok().flatten())
             .map(Push::MessagePosted),
         messaging::CHANNEL_HEAD_ADVANCED => messaging::ChannelHeadAdvanced::decode(payload)
             .ok()
-            .and_then(channel_head)
+            .and_then(|h| channel_head(h).ok())
             .map(Push::ChannelHeadAdvanced),
         _ => None,
     }
@@ -1190,33 +1204,6 @@ fn signed_out_reason(reason: kizuna_contract_envelope::SignedOutReason) -> Signe
     }
 }
 
-/// 16 bytes as a UUID's text; `None` for anything else (signed out).
-fn uuid_text(bytes: &[u8]) -> Option<String> {
-    (bytes.len() == 16).then(|| {
-        let h = hex(bytes);
-        format!(
-            "{}-{}-{}-{}-{}",
-            &h[..8],
-            &h[8..12],
-            &h[12..16],
-            &h[16..20],
-            &h[20..]
-        )
-    })
-}
-
-/// A UUID's text as its 16 bytes.
-fn uuid_bytes(text: &str) -> Option<Vec<u8>> {
-    let digits: Vec<u8> = text.bytes().filter(|b| *b != b'-').collect();
-    if digits.len() != 32 {
-        return None;
-    }
-    digits
-        .chunks(2)
-        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
-        .collect()
-}
-
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes.iter().fold(String::new(), |mut s, b| {
@@ -1228,3 +1215,7 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 #[path = "live_backend_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "live_backend_id_tests.rs"]
+mod id_tests;

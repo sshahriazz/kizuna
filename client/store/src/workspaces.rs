@@ -13,7 +13,7 @@
 //! - Signing out or in forgets it all.
 
 use kizuna_client_core::backend::{
-    BackendError, CommandId, Push, Reply, Workspace, WorkspacePolicy,
+    BackendError, CommandId, Push, Reply, Workspace, WorkspaceId, WorkspacePolicy,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -35,7 +35,7 @@ impl Workspaces {
 
     /// One by id.
     #[must_use]
-    pub fn get(&self, id: &str) -> Option<&Workspace> {
+    pub fn get(&self, id: WorkspaceId) -> Option<&Workspace> {
         self.list.iter().find(|w| w.id == id)
     }
 
@@ -143,16 +143,17 @@ mod tests {
     };
 
     use super::*;
+    use crate::test_id as id;
 
-    fn ws(id: &str, name: &str) -> Workspace {
+    fn ws(handle: &str, name: &str) -> Workspace {
         Workspace {
-            id: id.into(),
+            id: id(handle),
             slug: name.to_lowercase(),
             name: name.into(),
             kind: WorkspaceKind::Team,
-            owner_id: "me".into(),
+            owner_id: id("me"),
             default_channel: Some(ChannelRef {
-                id: format!("{id}-general"),
+                id: id(&format!("{handle}-general")),
                 name: "general".into(),
             }),
             member_count: 1,
@@ -194,7 +195,7 @@ mod tests {
         assert!(w.pushed(&Push::WorkspaceCreated(ws("c", "Gamma"))));
         let names: Vec<&str> = w.list().iter().map(|w| w.name.as_str()).collect();
         assert_eq!(names, ["Alpha", "Beta", "Gamma"]);
-        assert_eq!(w.get("c").map(|w| w.name.as_str()), Some("Gamma"));
+        assert_eq!(w.get(id("c")).map(|w| w.name.as_str()), Some("Gamma"));
     }
 
     #[test]
@@ -212,8 +213,8 @@ mod tests {
                 policy: ADMIN,
             }),
         );
-        let ids: Vec<&str> = w.list().iter().map(|w| w.id.as_str()).collect();
-        assert_eq!(ids, ["old", "j", "k"]);
+        let ids: Vec<WorkspaceId> = w.list().iter().map(|w| w.id).collect();
+        assert_eq!(ids, ["old", "j", "k"].map(id));
         // Joining again answers with it: nothing changes.
         assert!(!w.replied(3, &Ok(Reply::Joined(ws("j", "Joined")))));
     }
@@ -231,8 +232,8 @@ mod tests {
                 policy: ADMIN,
             }),
         );
-        let ids: Vec<&str> = w.list().iter().map(|w| w.id.as_str()).collect();
-        assert_eq!(ids, ["old", "new"]);
+        let ids: Vec<WorkspaceId> = w.list().iter().map(|w| w.id).collect();
+        assert_eq!(ids, ["old", "new"].map(id));
 
         w.asked(3);
         assert!(w.replied(

@@ -31,7 +31,7 @@ fn invites_work_like_the_server_s() {
         answer(
             &mut b,
             Command::CreateInvite {
-                workspace: mine.id.clone(),
+                workspace: mine.id,
                 expires_in_s: 5,
                 max_uses: 0
             }
@@ -41,7 +41,7 @@ fn invites_work_like_the_server_s() {
     let Ok(Reply::Invite(made)) = answer(
         &mut b,
         Command::CreateInvite {
-            workspace: mine.id.clone(),
+            workspace: mine.id,
             expires_in_s: 3_600,
             max_uses: 1,
         },
@@ -49,12 +49,8 @@ fn invites_work_like_the_server_s() {
         panic!("an invite")
     };
     assert_eq!(made.uses_label(), "0 / 1");
-    let Ok(Reply::Invites(list)) = answer(
-        &mut b,
-        Command::FetchInvites {
-            workspace: mine.id.clone(),
-        },
-    ) else {
+    let Ok(Reply::Invites(list)) = answer(&mut b, Command::FetchInvites { workspace: mine.id })
+    else {
         panic!("the list")
     };
     assert_eq!(list, vec![made.clone()]);
@@ -71,7 +67,7 @@ fn invites_work_like_the_server_s() {
         theirs.clone(),
         Invite {
             code: "8XK2PQ7M4D9R".into(),
-            workspace_id: theirs.id.clone(),
+            workspace_id: theirs.id,
             max_uses: Some(1),
             ..made.clone()
         },
@@ -97,7 +93,7 @@ fn invites_work_like_the_server_s() {
     let Ok(Reply::Invite(revoked)) = answer(
         &mut b,
         Command::RevokeInvite {
-            workspace: mine.id.clone(),
+            workspace: mine.id,
             code: made.code.clone(),
         },
     ) else {
@@ -190,8 +186,8 @@ fn sessions_are_listed_this_device_first_and_revoked() {
     let all = fetch(&mut b, t);
     assert_eq!(all.len(), 5);
     assert!(all[0].is_current && all[1..].iter().all(|s| !s.is_current));
-    let phone = all[1].id.clone();
-    let one = b.send(Command::RevokeSessions(RevokeTarget::One(phone.clone())), t);
+    let phone = all[1].id;
+    let one = b.send(Command::RevokeSessions(RevokeTarget::One(phone)), t);
     assert_eq!(
         b.poll(t + BASE_RTT),
         [Event::Reply(one, Ok(Reply::SessionsRevoked(1)))]
@@ -202,10 +198,7 @@ fn sessions_are_listed_this_device_first_and_revoked() {
         [Event::Reply(again, Ok(Reply::SessionsRevoked(0)))],
         "idempotent"
     );
-    let this = b.send(
-        Command::RevokeSessions(RevokeTarget::One(all[0].id.clone())),
-        t,
-    );
+    let this = b.send(Command::RevokeSessions(RevokeTarget::One(all[0].id)), t);
     assert_eq!(
         b.poll(t + BASE_RTT),
         [Event::Reply(this, Ok(Reply::SessionsRevoked(0)))],

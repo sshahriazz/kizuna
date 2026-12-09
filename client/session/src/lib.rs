@@ -63,18 +63,19 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 pub use kizuna_client_store::{
-    Channels, Delivery, KEEP, LOCAL_PREFIX, Messages, NOT_SENT, Outgoing, Page, People, RECENT,
-    Window, Workspaces,
+    Channels, Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageKey, Messages, NOT_SENT, Outgoing,
+    Page, People, RECENT, Window, Workspaces,
 };
 
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
-    ApiError, Backend, BackendError, Category, Channel, ChannelHead, ChannelKind, ChannelList,
-    ChannelRef, ChatMessage, Command, CommandId, DeviceSession, ErrorCode, Event, History,
-    HistoryAnchor, Invite, MessageKind, MockBackend, Network, Platform, Profile, Push, Refusal,
-    Reply, RevokeTarget, SOMEONE, ServerCode, ServerInfo, SignedOutReason, Simulation, Status,
-    Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
+    ApiError, Backend, BackendError, Category, CategoryId, Channel, ChannelHead, ChannelId,
+    ChannelKind, ChannelList, ChannelRef, ChatMessage, Command, CommandId, DeviceSession,
+    DeviceSessionId, ErrorCode, Event, History, HistoryAnchor, Id, IdError, Invite, MessageId,
+    MessageKind, MockBackend, Network, Person, PersonId, Platform, Profile, Push, Refusal, Reply,
+    RevokeTarget, SOMEONE, ServerCode, ServerInfo, SignedOutReason, Simulation, Status, Workspace,
+    WorkspaceChannels, WorkspaceId, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility, channels,
     invite_defaults, invites, messages, profiles,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
@@ -114,19 +115,23 @@ pub enum SessionEvent {
     Workspaces,
     /// `workspace`'s channels or categories changed (loaded, failed, one
     /// made or pushed, or forgotten): [`Session::channels`].
-    Channels { workspace: String },
-    /// `channel`'s window changed: messages arrived live (`added`: their
-    /// ids, in the order they came), or a page arrived, was dropped or
-    /// failed, or it was forgotten (`added` empty): [`Session::messages`].
-    Messages { channel: String, added: Vec<String> },
+    Channels { workspace: WorkspaceId },
+    /// `channel`'s window changed: messages arrived live (`added`: what
+    /// they are known by, in the order they came), or a page arrived, was
+    /// dropped or failed, or it was forgotten (`added` empty):
+    /// [`Session::messages`].
+    Messages {
+        channel: ChannelId,
+        added: Vec<MessageKey>,
+    },
     /// `channel`'s head moved: [`Messages::head`].
-    ChannelHead { channel: String },
+    ChannelHead { channel: ChannelId },
     /// Your message `local` in `channel` reached the server: it is message
     /// `id` now (sent after the [`SessionEvent::Messages`] that shows it).
     Sent {
-        channel: String,
-        local: String,
-        id: String,
+        channel: ChannelId,
+        local: LocalId,
+        id: MessageId,
     },
     /// Someone's name arrived, or stopped being on its way:
     /// [`Session::people`].
@@ -427,8 +432,8 @@ impl Session {
     /// subscribed to, so its messages arrive live, and its newest page
     /// loads (once: the window is kept while it stays recent). Call it
     /// whenever a channel shows; nothing is sent unless something changes.
-    pub fn open_channel(&mut self, channel: impl Into<String>, cx: &mut Context<Self>) {
-        if self.messages.opened(&channel.into()) && self.status.is_connected() {
+    pub fn open_channel(&mut self, channel: ChannelId, cx: &mut Context<Self>) {
+        if self.messages.opened(channel) && self.status.is_connected() {
             self.subscribe(self.now(cx));
         }
         self.pump(cx);
@@ -436,7 +441,7 @@ impl Session {
 
     /// Loads the page above `channel`'s window (scrolling up); false if
     /// there is nothing older or a page is already on its way.
-    pub fn load_older(&mut self, channel: &str, cx: &mut Context<Self>) -> bool {
+    pub fn load_older(&mut self, channel: ChannelId, cx: &mut Context<Self>) -> bool {
         let wanted = self.messages.want_older(channel);
         if wanted {
             self.pump(cx);
@@ -446,7 +451,7 @@ impl Session {
 
     /// Loads the page below `channel`'s window, when it doesn't reach the
     /// newest (scrolling down after scrolling far up).
-    pub fn load_newer(&mut self, channel: &str, cx: &mut Context<Self>) -> bool {
+    pub fn load_newer(&mut self, channel: ChannelId, cx: &mut Context<Self>) -> bool {
         let wanted = self.messages.want_newer(channel);
         if wanted {
             self.pump(cx);
@@ -457,7 +462,7 @@ impl Session {
     /// Back to `channel`'s newest messages: loads its newest page again
     /// when the window doesn't reach it (or its first page failed); false
     /// if it already does.
-    pub fn jump_to_present(&mut self, channel: &str, cx: &mut Context<Self>) -> bool {
+    pub fn jump_to_present(&mut self, channel: ChannelId, cx: &mut Context<Self>) -> bool {
         let wanted = self.messages.want_present(channel);
         if wanted {
             self.pump(cx);
@@ -473,14 +478,15 @@ impl Session {
     /// message ([`SessionEvent::Sent`]), or failed, with why.
     ///
     /// # Errors
-    /// The text breaks the body rule, or the person can't post there.
+    /// The text breaks the body rule, the person can't post there, or
+    /// nobody is signed in (the message would have no author).
     pub fn send_message(
         &mut self,
-        workspace: &str,
-        channel: &str,
+        workspace: WorkspaceId,
+        channel: ChannelId,
         text: &str,
         cx: &mut Context<Self>,
-    ) -> Result<String, Refusal> {
+    ) -> Result<LocalId, Refusal> {
         let text = messages::body(text).map_err(|why| Refusal::Invalid(why.to_owned()))?;
         let known = self
             .channels
@@ -489,11 +495,11 @@ impl Session {
         if known.is_some_and(|c| !c.can_post) {
             return Err(Refusal::Forbidden(messages::CANNOT_POST.to_owned()));
         }
-        let author = self.me_id().unwrap_or_default();
+        let author = self.me_id().ok_or(Refusal::NotSignedIn)?;
         let now = self.now(cx);
         let id = self.backend.send(
             Command::SendMessage {
-                channel: channel.to_owned(),
+                channel,
                 text: text.clone(),
             },
             now,
@@ -510,7 +516,7 @@ impl Session {
     /// Retry: your failed message `local` goes again, with the same
     /// idempotency key (a send that did reach the server comes back as
     /// that message, never twice); false if it isn't a failed one.
-    pub fn retry_message(&mut self, local: &str, cx: &mut Context<Self>) -> bool {
+    pub fn retry_message(&mut self, local: LocalId, cx: &mut Context<Self>) -> bool {
         let Some((id, command)) = self.messages.retry(local) else {
             return false;
         };
@@ -524,7 +530,7 @@ impl Session {
 
     /// Deletes your failed message `local`, never sent; false if it isn't
     /// a failed one.
-    pub fn discard_message(&mut self, local: &str, cx: &mut Context<Self>) -> bool {
+    pub fn discard_message(&mut self, local: LocalId, cx: &mut Context<Self>) -> bool {
         let done = self.messages.discard(local);
         if done {
             self.pump(cx);
@@ -533,20 +539,28 @@ impl Session {
         done
     }
 
-    /// The signed-in person's id (live).
-    fn me_id(&self) -> Option<String> {
-        self.account
-            .as_ref()
-            .map(|a| a.principal.id.clone())
-            .or_else(|| self.server.as_ref().and_then(|s| s.principal_id.clone()))
+    /// The signed-in person's id (live): the account's (read once, by
+    /// [`Session::sync_me`]), else the one the server welcomed.
+    fn me_id(&self) -> Option<PersonId> {
+        self.people
+            .me()
+            .map(|me| me.id)
+            .or_else(|| self.server.as_ref().and_then(|s| s.principal_id))
     }
 
     /// The people store's idea of who is signed in follows the account.
+    /// The account's id enters here, from the sign-in (the identity API's
+    /// text): one that isn't a UUID leaves nobody known, never an empty id.
     fn sync_me(&mut self, cx: &mut Context<Self>) {
-        let me = self.account.as_ref().map(|a| Profile {
-            id: a.principal.id.clone(),
-            username: a.principal.username.clone(),
-            display_name: a.principal.display_name.clone(),
+        let me = self.account.as_ref().and_then(|a| {
+            let id = PersonId::parse(&a.principal.id)
+                .map_err(|e| log_warn(&format!("the signed-in person's id: {e}")))
+                .ok()?;
+            Some(Profile {
+                id,
+                username: a.principal.username.clone(),
+                display_name: a.principal.display_name.clone(),
+            })
         });
         if self.people.set_me(me) {
             cx.emit(SessionEvent::People);
@@ -576,19 +590,19 @@ impl Session {
             for (channel, page, anchor) in pages {
                 let id = self.backend.send(
                     Command::FetchHistory {
-                        channel: channel.clone(),
+                        channel,
                         anchor,
                         limit: 0,
                     },
                     now,
                 );
                 self.pending.insert(id);
-                self.messages.asked_page(id, &channel, page);
-                self.messages.mark_changed(&channel);
+                self.messages.asked_page(id, channel, page);
+                self.messages.mark_changed(channel);
             }
         }
         for author in self.messages.take_authors() {
-            self.people.want(&author);
+            self.people.want(author);
         }
         for (channel, added) in self.messages.take_changed() {
             cx.emit(SessionEvent::Messages { channel, added });
@@ -633,8 +647,8 @@ impl Session {
     /// it, or Retry). A fetch still on its way is superseded. The store
     /// has them when [`SessionEvent::Channels`] names the workspace; it is
     /// fetched again whenever a signed-in connection opens.
-    pub fn fetch_channels(&mut self, workspace: impl Into<String>, cx: &mut Context<Self>) {
-        self.ask_channels(&workspace.into(), self.now(cx));
+    pub fn fetch_channels(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) {
+        self.ask_channels(workspace, self.now(cx));
         self.pump(cx);
     }
 
@@ -646,15 +660,15 @@ impl Session {
     /// as [`channels::channel_taken`]); the store has the channel then.
     pub fn create_channel(
         &mut self,
-        workspace: impl Into<String>,
+        workspace: WorkspaceId,
         name: impl Into<String>,
-        category: Option<String>,
+        category: Option<CategoryId>,
         topic: impl Into<String>,
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
             Command::CreateChannel {
-                workspace: workspace.into(),
+                workspace,
                 name: name.into(),
                 kind: ChannelKind::Text,
                 category,
@@ -671,13 +685,13 @@ impl Session {
     /// refusal; the store has it then.
     pub fn create_category(
         &mut self,
-        workspace: impl Into<String>,
+        workspace: WorkspaceId,
         name: impl Into<String>,
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
             Command::CreateCategory {
-                workspace: workspace.into(),
+                workspace,
                 name: name.into(),
             },
             cx,
@@ -686,13 +700,8 @@ impl Session {
 
     /// Sends `conversation.fetch_channels` for `workspace`; the caller
     /// pumps.
-    fn ask_channels(&mut self, workspace: &str, now: Moment) {
-        let id = self.backend.send(
-            Command::FetchChannels {
-                workspace: workspace.to_owned(),
-            },
-            now,
-        );
+    fn ask_channels(&mut self, workspace: WorkspaceId, now: Moment) {
+        let id = self.backend.send(Command::FetchChannels { workspace }, now);
         self.pending.insert(id);
         self.channels.asked(workspace, id);
     }
@@ -728,14 +737,14 @@ impl Session {
     /// [`invites::MAX_USES_CHOICES`], starting from [`invite_defaults`].
     pub fn create_invite(
         &mut self,
-        workspace: impl Into<String>,
+        workspace: WorkspaceId,
         expires_in_s: u32,
         max_uses: u32,
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
             Command::CreateInvite {
-                workspace: workspace.into(),
+                workspace,
                 expires_in_s,
                 max_uses,
             },
@@ -745,29 +754,20 @@ impl Session {
 
     /// The invites of `workspace` that still work, newest first
     /// ([`Reply::Invites`]; managers only).
-    pub fn fetch_invites(
-        &mut self,
-        workspace: impl Into<String>,
-        cx: &mut Context<Self>,
-    ) -> CommandId {
-        self.send(
-            Command::FetchInvites {
-                workspace: workspace.into(),
-            },
-            cx,
-        )
+    pub fn fetch_invites(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) -> CommandId {
+        self.send(Command::FetchInvites { workspace }, cx)
     }
 
     /// Stops invite `code` of `workspace` ([`Reply::Invite`], revoked).
     pub fn revoke_invite(
         &mut self,
-        workspace: impl Into<String>,
+        workspace: WorkspaceId,
         code: impl Into<String>,
         cx: &mut Context<Self>,
     ) -> CommandId {
         self.send(
             Command::RevokeInvite {
-                workspace: workspace.into(),
+                workspace,
                 code: code.into(),
             },
             cx,
@@ -1127,10 +1127,9 @@ impl Session {
                 if info.principal_id.is_some() {
                     let now = self.now(cx);
                     self.fetch_workspaces(now);
-                    let asked: Vec<String> =
-                        self.channels.workspaces().map(str::to_owned).collect();
+                    let asked: Vec<WorkspaceId> = self.channels.workspaces().collect();
                     for workspace in asked {
-                        self.ask_channels(&workspace, now);
+                        self.ask_channels(workspace, now);
                     }
                     // Live again for what was open (catching up on what
                     // came meanwhile), and those not known are asked for
@@ -1138,15 +1137,15 @@ impl Session {
                     self.subscribe(now);
                     self.messages.reconnected();
                     self.people.forget_unknown();
-                    let authors: Vec<String> = self
+                    let authors: Vec<PersonId> = self
                         .messages
                         .wanted()
-                        .iter()
+                        .into_iter()
                         .flat_map(|c| self.messages.get(c))
-                        .map(|m| m.author_id.clone())
+                        .map(|m| m.author_id)
                         .collect();
                     for author in authors {
-                        self.people.want(&author);
+                        self.people.want(author);
                     }
                 }
             }

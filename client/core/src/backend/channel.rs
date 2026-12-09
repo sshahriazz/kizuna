@@ -1,6 +1,6 @@
 //! Channels and categories, and how a workspace's sidebar lists them.
 
-use super::WorkspaceKind;
+use super::{CategoryId, ChannelId, PersonId, WorkspaceId, WorkspaceKind};
 
 /// What a channel is for. Only [`ChannelKind::is_offered`] kinds can be
 /// created now (5.1: text); the others show as "Coming soon" (announcement
@@ -84,10 +84,8 @@ impl ChannelList {
 /// carries no permissions; collapsing one is personal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Category {
-    /// A UUID.
-    pub id: String,
-    /// A UUID.
-    pub workspace_id: String,
+    pub id: CategoryId,
+    pub workspace_id: WorkspaceId,
     /// 1 to 50 characters, unique in the workspace (case-insensitive).
     pub name: String,
     /// Ascending; ties by id.
@@ -97,14 +95,12 @@ pub struct Category {
 /// A channel the person can see.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Channel {
-    /// A UUID.
-    pub id: String,
-    /// A UUID.
-    pub workspace_id: String,
+    pub id: ChannelId,
+    pub workspace_id: WorkspaceId,
     pub kind: ChannelKind,
     /// Its category's id; `None`: uncategorised (listed before the
     /// categories).
-    pub category_id: Option<String>,
+    pub category_id: Option<CategoryId>,
     /// Lowercase letters, digits and hyphens ("general"; shown as
     /// "#general").
     pub name: String,
@@ -116,8 +112,8 @@ pub struct Channel {
     pub member_count: u32,
     /// Its access list keeps the base role out (private channels: 5.2).
     pub is_private: bool,
-    /// Who made it (a UUID); `None` when the server didn't say.
-    pub created_by: Option<String>,
+    /// Who made it; `None` when the server didn't say.
+    pub created_by: Option<PersonId>,
     /// Unix milliseconds.
     pub created_at_ms: i64,
     /// Whether the person may post in it (#rules: Admins; #announcements:
@@ -129,10 +125,9 @@ pub struct Channel {
 /// A workspace's channels the person can see and its categories, in the
 /// order the sidebar lists them: categories by position; channels
 /// uncategorised first, then by their category's position, then their own.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceChannels {
-    /// A UUID.
-    pub workspace_id: String,
+    pub workspace_id: WorkspaceId,
     /// In order.
     pub categories: Vec<Category>,
     /// In order (see [`WorkspaceChannels::sort`]).
@@ -150,7 +145,7 @@ pub struct WorkspaceChannels {
 impl WorkspaceChannels {
     /// One channel by id.
     #[must_use]
-    pub fn channel(&self, id: &str) -> Option<&Channel> {
+    pub fn channel(&self, id: ChannelId) -> Option<&Channel> {
         self.channels.iter().find(|c| c.id == id)
     }
 
@@ -162,7 +157,7 @@ impl WorkspaceChannels {
 
     /// One category by id.
     #[must_use]
-    pub fn category(&self, id: &str) -> Option<&Category> {
+    pub fn category(&self, id: CategoryId) -> Option<&Category> {
         self.categories.iter().find(|c| c.id == id)
     }
 
@@ -180,7 +175,7 @@ impl WorkspaceChannels {
             let inside = self
                 .channels
                 .iter()
-                .filter(|c| c.category_id.as_deref() == Some(category.id.as_str()))
+                .filter(|c| c.category_id == Some(category.id))
                 .collect();
             out.push((Some(category), inside));
         }
@@ -235,7 +230,6 @@ impl WorkspaceChannels {
     fn rank(&self, channel: &Channel) -> usize {
         channel
             .category_id
-            .as_deref()
             .and_then(|id| self.categories.iter().position(|c| c.id == id))
             .map_or(0, |i| i + 1)
     }

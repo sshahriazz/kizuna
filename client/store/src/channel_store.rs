@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{
-    BackendError, Category, Channel, CommandId, Push, Reply, WorkspaceChannels,
+    BackendError, Category, Channel, CommandId, Push, Reply, WorkspaceChannels, WorkspaceId,
 };
 
 /// One workspace's state.
@@ -57,50 +57,50 @@ impl Entry {
 /// and whether they are loading or failed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Channels {
-    by_workspace: BTreeMap<String, Entry>,
+    by_workspace: BTreeMap<WorkspaceId, Entry>,
 }
 
 impl Channels {
     /// `workspace`'s channels and categories, once the server has said.
     #[must_use]
-    pub fn get(&self, workspace: &str) -> Option<&WorkspaceChannels> {
-        self.by_workspace.get(workspace)?.list.as_ref()
+    pub fn get(&self, workspace: WorkspaceId) -> Option<&WorkspaceChannels> {
+        self.by_workspace.get(&workspace)?.list.as_ref()
     }
 
     /// The server has answered a fetch of `workspace` since signing in.
     #[must_use]
-    pub fn loaded(&self, workspace: &str) -> bool {
+    pub fn loaded(&self, workspace: WorkspaceId) -> bool {
         self.get(workspace).is_some()
     }
 
     /// A fetch of `workspace` is on its way.
     #[must_use]
-    pub fn fetching(&self, workspace: &str) -> bool {
+    pub fn fetching(&self, workspace: WorkspaceId) -> bool {
         self.by_workspace
-            .get(workspace)
+            .get(&workspace)
             .is_some_and(|e| e.fetching.is_some())
     }
 
     /// Why the last fetch of `workspace` failed, if it did.
     #[must_use]
-    pub fn error(&self, workspace: &str) -> Option<&str> {
-        self.by_workspace.get(workspace)?.error.as_deref()
+    pub fn error(&self, workspace: WorkspaceId) -> Option<&str> {
+        self.by_workspace.get(&workspace)?.error.as_deref()
     }
 
     /// The workspaces asked for so far (fetched again on reconnecting).
-    pub fn workspaces(&self) -> impl Iterator<Item = &str> {
-        self.by_workspace.keys().map(String::as_str)
+    pub fn workspaces(&self) -> impl Iterator<Item = WorkspaceId> {
+        self.by_workspace.keys().copied()
     }
 
     /// Fetch `id` asks for `workspace` (an older one is superseded).
-    pub fn asked(&mut self, workspace: &str, id: CommandId) {
-        let entry = self.by_workspace.entry(workspace.to_owned()).or_default();
+    pub fn asked(&mut self, workspace: WorkspaceId, id: CommandId) {
+        let entry = self.by_workspace.entry(workspace).or_default();
         entry.fetching = Some(id);
     }
 
     /// Forgets everything (signed out, or someone else signed in); the
     /// workspaces that had anything.
-    pub fn clear(&mut self) -> Vec<String> {
+    pub fn clear(&mut self) -> Vec<WorkspaceId> {
         std::mem::take(&mut self.by_workspace).into_keys().collect()
     }
 
@@ -110,7 +110,7 @@ impl Channels {
         &mut self,
         id: CommandId,
         result: &Result<Reply, BackendError>,
-    ) -> Option<String> {
+    ) -> Option<WorkspaceId> {
         if let Some((workspace, entry)) = self
             .by_workspace
             .iter_mut()
@@ -133,20 +133,20 @@ impl Channels {
                 }
                 Ok(_) => false,
             };
-            return changed.then(|| workspace.clone());
+            return changed.then_some(*workspace);
         }
         match result {
-            Ok(Reply::ChannelCreated(c)) => self.made(&c.workspace_id, Made::Channel(c.clone())),
-            Ok(Reply::CategoryCreated(c)) => self.made(&c.workspace_id, Made::Category(c.clone())),
+            Ok(Reply::ChannelCreated(c)) => self.made(c.workspace_id, Made::Channel(c.clone())),
+            Ok(Reply::CategoryCreated(c)) => self.made(c.workspace_id, Made::Category(c.clone())),
             _ => None,
         }
     }
 
     /// Something the server pushed; the workspace it changed, if any.
-    pub fn pushed(&mut self, push: &Push) -> Option<String> {
+    pub fn pushed(&mut self, push: &Push) -> Option<WorkspaceId> {
         match push {
-            Push::ChannelCreated(c) => self.made(&c.workspace_id, Made::Channel(c.clone())),
-            Push::CategoryCreated(c) => self.made(&c.workspace_id, Made::Category(c.clone())),
+            Push::ChannelCreated(c) => self.made(c.workspace_id, Made::Channel(c.clone())),
+            Push::CategoryCreated(c) => self.made(c.workspace_id, Made::Category(c.clone())),
             Push::SessionOpened(_)
             | Push::SessionRevoked { .. }
             | Push::WorkspaceCreated(_)
@@ -158,13 +158,13 @@ impl Channels {
 
     /// A channel or category made in `workspace`: into its list (if
     /// loaded), and kept for a fetch on its way.
-    fn made(&mut self, workspace: &str, made: Made) -> Option<String> {
-        let entry = self.by_workspace.get_mut(workspace)?;
+    fn made(&mut self, workspace: WorkspaceId, made: Made) -> Option<WorkspaceId> {
+        let entry = self.by_workspace.get_mut(&workspace)?;
         let changed = entry.apply(&made);
         if entry.fetching.is_some() {
             entry.since.push(made);
         }
-        changed.then(|| workspace.to_owned())
+        changed.then_some(workspace)
     }
 }
 
@@ -173,11 +173,17 @@ mod tests {
     use kizuna_client_core::backend::{ApiError, ChannelKind, ChannelList, ErrorCode};
 
     use super::*;
+    use crate::test_id;
+
+    /// The workspace.
+    fn w() -> WorkspaceId {
+        test_id("w")
+    }
 
     fn category(id: &str, name: &str, position: i32) -> Category {
         Category {
-            id: id.into(),
-            workspace_id: "w".into(),
+            id: test_id(id),
+            workspace_id: w(),
             name: name.into(),
             position,
         }
@@ -185,10 +191,10 @@ mod tests {
 
     fn channel(id: &str, category: Option<&str>, position: i32) -> Channel {
         Channel {
-            id: id.into(),
-            workspace_id: "w".into(),
+            id: test_id(id),
+            workspace_id: w(),
             kind: ChannelKind::Text,
-            category_id: category.map(str::to_owned),
+            category_id: category.map(test_id),
             name: id.into(),
             topic: String::new(),
             position,
@@ -202,7 +208,7 @@ mod tests {
 
     fn list(categories: Vec<Category>, channels: Vec<Channel>) -> WorkspaceChannels {
         let mut list = WorkspaceChannels {
-            workspace_id: "w".into(),
+            workspace_id: w(),
             categories,
             channels,
             channel_list: ChannelList::All,
@@ -215,7 +221,7 @@ mod tests {
 
     fn names(store: &Channels) -> Vec<&str> {
         store
-            .get("w")
+            .get(w())
             .unwrap()
             .channels
             .iter()
@@ -226,9 +232,9 @@ mod tests {
     #[test]
     fn the_list_is_the_server_s_and_each_channel_appears_once_in_order() {
         let mut s = Channels::default();
-        assert!(!s.loaded("w") && !s.fetching("w"), "nothing assumed");
-        s.asked("w", 1);
-        assert!(s.fetching("w"));
+        assert!(!s.loaded(w()) && !s.fetching(w()), "nothing assumed");
+        s.asked(w(), 1);
+        assert!(s.fetching(w()));
         // Another command's answer isn't the list.
         assert_eq!(s.replied(9, &Ok(Reply::Pong)), None);
         let fetched = list(
@@ -242,24 +248,21 @@ mod tests {
                 channel("announcements", Some("info"), 1),
             ],
         );
-        assert_eq!(
-            s.replied(1, &Ok(Reply::Channels(fetched))),
-            Some("w".into())
-        );
-        assert!(s.loaded("w") && !s.fetching("w"));
+        assert_eq!(s.replied(1, &Ok(Reply::Channels(fetched))), Some(w()));
+        assert!(s.loaded(w()) && !s.fetching(w()));
         assert_eq!(names(&s), ["rules", "announcements", "general"]);
 
         // Made here, then pushed too: once, in its place.
         let faq = channel("faq", Some("info"), 2);
         assert_eq!(
             s.replied(2, &Ok(Reply::ChannelCreated(faq.clone()))),
-            Some("w".into())
+            Some(w())
         );
         assert_eq!(s.pushed(&Push::ChannelCreated(faq)), None);
         // Someone else's: uncategorised goes first.
         assert_eq!(
             s.pushed(&Push::ChannelCreated(channel("lobby", None, 0))),
-            Some("w".into())
+            Some(w())
         );
         assert_eq!(
             names(&s),
@@ -269,7 +272,7 @@ mod tests {
         // A category first in order moves its channels up.
         assert_eq!(
             s.pushed(&Push::CategoryCreated(category("a", "Alpha", -1))),
-            Some("w".into())
+            Some(w())
         );
         s.pushed(&Push::ChannelCreated(channel("alpha-1", Some("a"), 0)));
         assert_eq!(
@@ -284,7 +287,7 @@ mod tests {
             ]
         );
         let sections: Vec<Option<&str>> = s
-            .get("w")
+            .get(w())
             .unwrap()
             .sections()
             .iter()
@@ -297,7 +300,7 @@ mod tests {
 
         // Another workspace's, never fetched here: ignored.
         let elsewhere = Channel {
-            workspace_id: "other".into(),
+            workspace_id: test_id("other"),
             ..channel("x", None, 0)
         };
         assert_eq!(s.pushed(&Push::ChannelCreated(elsewhere)), None);
@@ -306,8 +309,8 @@ mod tests {
     #[test]
     fn a_newer_fetch_supersedes_and_what_was_made_meanwhile_is_kept() {
         let mut s = Channels::default();
-        s.asked("w", 1);
-        s.asked("w", 2);
+        s.asked(w(), 1);
+        s.asked(w(), 2);
         // Made while the fetch was on its way.
         assert_eq!(
             s.pushed(&Push::ChannelCreated(channel("new", None, 5))),
@@ -317,29 +320,29 @@ mod tests {
         // The superseded answer is ignored.
         let old = list(Vec::new(), vec![channel("stale", None, 0)]);
         assert_eq!(s.replied(1, &Ok(Reply::Channels(old))), None);
-        assert!(s.fetching("w") && !s.loaded("w"));
+        assert!(s.fetching(w()) && !s.loaded(w()));
         // The list was read before "new" committed: kept.
         let fresh = list(Vec::new(), vec![channel("general", None, 0)]);
         s.replied(2, &Ok(Reply::Channels(fresh)));
         assert_eq!(names(&s), ["general", "new"]);
 
         // A failure keeps the list and says why.
-        s.asked("w", 3);
+        s.asked(w(), 3);
         assert_eq!(
             s.replied(
                 3,
                 &Err(ApiError::new(ErrorCode::Unavailable, "down").into())
             ),
-            Some("w".into())
+            Some(w())
         );
-        assert_eq!(s.error("w"), Some("down"));
+        assert_eq!(s.error(w()), Some("down"));
         assert_eq!(names(&s), ["general", "new"], "kept");
-        s.asked("w", 4);
+        s.asked(w(), 4);
         s.replied(4, &Ok(Reply::Channels(list(Vec::new(), Vec::new()))));
-        assert_eq!(s.error("w"), None);
+        assert_eq!(s.error(w()), None);
 
-        assert_eq!(s.workspaces().collect::<Vec<_>>(), ["w"]);
-        assert_eq!(s.clear(), ["w"]);
-        assert!(!s.loaded("w") && s.workspaces().next().is_none());
+        assert_eq!(s.workspaces().collect::<Vec<_>>(), [w()]);
+        assert_eq!(s.clear(), [w()]);
+        assert!(!s.loaded(w()) && s.workspaces().next().is_none());
     }
 }

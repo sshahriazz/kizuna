@@ -17,6 +17,11 @@ use super::*;
 use crate::clock::at_now;
 use kizuna_client_core::backend::ApiError;
 
+/// The id these 16 bytes are, typed by where it goes.
+fn id<T>(bytes: &[u8; 16]) -> Id<T> {
+    Id::from_bytes(*bytes)
+}
+
 type Server = WebSocketStream<TcpStream>;
 
 /// The server's `FORBIDDEN`, in its words (no error id: the tests' frames
@@ -221,7 +226,7 @@ async fn a_refused_send_is_retried_with_its_own_key() {
     let mut ws = accept(&mut conns).await;
     admit(&mut ws, 25_000).await;
     let send = Command::SendMessage {
-        channel: uuid_text(&[4u8; 16]).unwrap(),
+        channel: Id::from_bytes([4u8; 16]),
         text: "hello".to_owned(),
     };
     let id = backend.send(send.clone(), at_now());
@@ -288,7 +293,7 @@ async fn a_refused_send_is_retried_with_its_own_key() {
         Some(&Event::Reply(
             id,
             Ok(Reply::MessageSent {
-                id: uuid_text(&[3u8; 16]).unwrap(),
+                id: Id::from_bytes([3u8; 16]),
                 seq: 7,
                 created_at_ms: 1_700,
             })
@@ -548,7 +553,7 @@ async fn a_session_goes_in_hello_and_signing_in_reconnects_with_it() {
         panic!("welcome, saw {seen:?}")
     };
     assert_eq!(
-        info.principal_id.as_deref(),
+        info.principal_id.map(|p| p.to_string()).as_deref(),
         Some("01020304-0506-0708-090a-0b0c0d0e0f10")
     );
 
@@ -630,22 +635,15 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     let asked = read_command(&mut ws).await;
     assert_eq!(asked.r#type, sessions::FETCH_SESSIONS);
     let list = sessions::SessionList {
-        sessions: vec![
-            sessions::Session {
-                id: mac.to_vec(),
-                device_name: "Mac".into(),
-                platform: sessions::Platform::Macos.into(),
-                app_version: "0.4.2".into(),
-                last_seen_at_ms: 1_000,
-                is_current: true,
-                ..Default::default()
-            },
-            // Not a UUID: skipped.
-            sessions::Session {
-                id: vec![1, 2],
-                ..Default::default()
-            },
-        ],
+        sessions: vec![sessions::Session {
+            id: mac.to_vec(),
+            device_name: "Mac".into(),
+            platform: sessions::Platform::Macos.into(),
+            app_version: "0.4.2".into(),
+            last_seen_at_ms: 1_000,
+            is_current: true,
+            ..Default::default()
+        }],
     };
     write(
         &mut ws,
@@ -659,13 +657,13 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     )
     .await;
     let seen = until(&mut backend, |e| matches!(e, Event::Reply(..))).await;
-    let mac_id = "01010101-0101-0101-0101-010101010101".to_owned();
+    let mac_id = Id::parse("01010101-0101-0101-0101-010101010101").unwrap();
     assert_eq!(
         seen.last(),
         Some(&Event::Reply(
             fetch,
             Ok(Reply::Sessions(vec![DeviceSession {
-                id: mac_id.clone(),
+                id: mac_id,
                 device_name: "Mac".into(),
                 platform: Platform::Macos,
                 app_version: "0.4.2".into(),
@@ -677,11 +675,8 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     );
 
     // Revoke one: its id goes as 16 bytes.
-    let pc_id = "00010203-0405-0607-0809-0a0b0c0d0e0f".to_owned();
-    let revoke = backend.send(
-        Command::RevokeSessions(RevokeTarget::One(pc_id.clone())),
-        at_now(),
-    );
+    let pc_id = Id::parse("00010203-0405-0607-0809-0a0b0c0d0e0f").unwrap();
+    let revoke = backend.send(Command::RevokeSessions(RevokeTarget::One(pc_id)), at_now());
     let asked = read_command(&mut ws).await;
     assert_eq!(asked.r#type, sessions::REVOKE_SESSION);
     assert!(!asked.idempotency_key.is_empty());
@@ -746,16 +741,6 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     ));
 }
 
-#[test]
-fn uuids_go_both_ways() {
-    let text = "0192e0a0-0000-7000-8000-00000000000f";
-    let bytes = uuid_bytes(text).unwrap();
-    assert_eq!(bytes.len(), 16);
-    assert_eq!(uuid_text(&bytes).as_deref(), Some(text));
-    assert_eq!(uuid_bytes("nope"), None);
-    assert_eq!(uuid_bytes("zz92e0a0-0000-7000-8000-00000000000f"), None);
-}
-
 /// Slice 4.1: workspaces in and out of the wire.
 #[test]
 fn workspaces_are_read_from_the_wire() {
@@ -794,13 +779,13 @@ fn workspaces_are_read_from_the_wire() {
     else {
         panic!("the workspace")
     };
-    assert_eq!(w.id, uuid_text(&id).unwrap());
-    assert_eq!(w.owner_id, uuid_text(&owner).unwrap());
+    assert_eq!(w.id, Id::from_bytes(id));
+    assert_eq!(w.owner_id, Id::from_bytes(owner));
     assert_eq!(w.kind, WorkspaceKind::Community);
     assert_eq!(
         w.default_channel,
         Some(ChannelRef {
-            id: uuid_text(&general).unwrap(),
+            id: Id::from_bytes(general),
             name: "general".into()
         })
     );
@@ -892,8 +877,8 @@ fn invites_are_read_from_the_wire() {
     };
     let want = Invite {
         code: "8XK2PQ7M4D9R".into(),
-        workspace_id: uuid_text(&space).unwrap(),
-        created_by: uuid_text(&ada).unwrap(),
+        workspace_id: Id::from_bytes(space),
+        created_by: Id::from_bytes(ada),
         created_by_name: "Ada".into(),
         uses: 2,
         max_uses: None,
@@ -908,7 +893,7 @@ fn invites_are_read_from_the_wire() {
         }))
     };
     let create = Command::CreateInvite {
-        workspace: want.workspace_id.clone(),
+        workspace: want.workspace_id,
         expires_in_s: 604_800,
         max_uses: 25,
     };
@@ -927,7 +912,7 @@ fn invites_are_read_from_the_wire() {
         ..wire_invite.clone()
     };
     let revoke = Command::RevokeInvite {
-        workspace: want.workspace_id.clone(),
+        workspace: want.workspace_id,
         code: want.code.clone(),
     };
     let Ok(Reply::Invite(r)) = result(&revoke, ok(directory::INVITE_TYPE, revoked.encode_to_vec()))
@@ -941,21 +926,28 @@ fn invites_are_read_from_the_wire() {
     assert_eq!(r.uses_label(), "2 / 5");
 
     let list = directory::Invites {
+        invites: vec![wire_invite.clone()],
+    };
+    let fetch = Command::FetchInvites {
+        workspace: want.workspace_id,
+    };
+    assert_eq!(
+        result(&fetch, ok(directory::INVITES_TYPE, list.encode_to_vec())),
+        Ok(Reply::Invites(vec![want.clone()]))
+    );
+    // Not a UUID: the answer isn't understood (never an item left out).
+    let broken = directory::Invites {
         invites: vec![
             wire_invite,
-            // Not a UUID: skipped.
             directory::Invite {
                 workspace_id: vec![1],
                 ..directory::Invite::default()
             },
         ],
     };
-    let fetch = Command::FetchInvites {
-        workspace: want.workspace_id.clone(),
-    };
     assert_eq!(
-        result(&fetch, ok(directory::INVITES_TYPE, list.encode_to_vec())),
-        Ok(Reply::Invites(vec![want.clone()]))
+        result(&fetch, ok(directory::INVITES_TYPE, broken.encode_to_vec())),
+        Err(BackendError::NotUnderstood)
     );
     assert!(result(&fetch, ok(directory::INVITE_TYPE, Vec::new())).is_err());
 
@@ -1029,7 +1021,6 @@ fn channels_are_read_from_the_wire() {
     let (info, text) = ([1u8; 16], [2u8; 16]);
     let (rules, general, loose) = ([3u8; 16], [4u8; 16], [5u8; 16]);
     let ada = [9u8; 16];
-    let id = |b: &[u8; 16]| uuid_text(b).unwrap();
     let wire_category = |cid: [u8; 16], name: &str, position: i32| conversation::Category {
         id: cid.to_vec(),
         workspace_id: space.to_vec(),
@@ -1078,11 +1069,6 @@ fn channels_are_read_from_the_wire() {
                 kind: conversation::ChannelKind::Unspecified.into(),
                 ..wire_channel(loose, &[], "loose", 0)
             },
-            // Not a UUID: skipped.
-            conversation::Channel {
-                id: vec![1],
-                ..wire_channel(loose, &[], "broken", 0)
-            },
         ],
         channel_list: conversation::ChannelList::All.into(),
         may_create_channels: false,
@@ -1091,6 +1077,19 @@ fn channels_are_read_from_the_wire() {
     let fetch = Command::FetchChannels {
         workspace: id(&space),
     };
+    // Not a UUID: the answer isn't understood (never a channel left out).
+    let mut broken = list.clone();
+    broken.channels.push(conversation::Channel {
+        id: vec![1],
+        ..wire_channel(loose, &[], "broken", 0)
+    });
+    assert_eq!(
+        result(
+            &fetch,
+            ok(conversation::CHANNELS_TYPE, broken.encode_to_vec())
+        ),
+        Err(BackendError::NotUnderstood)
+    );
     let Ok(Reply::Channels(got)) = result(
         &fetch,
         ok(conversation::CHANNELS_TYPE, list.encode_to_vec()),
@@ -1166,12 +1165,7 @@ fn channels_are_read_from_the_wire() {
         panic!("the channel")
     };
     assert_eq!(
-        (
-            c.name.as_str(),
-            c.topic.as_str(),
-            c.position,
-            c.category_id.clone()
-        ),
+        (c.name.as_str(), c.topic.as_str(), c.position, c.category_id),
         ("plan-2027", "Next year", 1, Some(id(&text)))
     );
     assert!(result(&create, ok(conversation::CATEGORY_TYPE, Vec::new())).is_err());
@@ -1291,7 +1285,6 @@ fn messages_are_read_from_the_wire() {
 
     let (space, general, other) = ([7u8; 16], [4u8; 16], [5u8; 16]);
     let (ada, message) = ([9u8; 16], [3u8; 16]);
-    let id = |b: &[u8; 16]| uuid_text(b).unwrap();
     let ok = |type_url: &str, value: Vec<u8>| {
         Some(reply::Result::Ok(Any {
             type_url: type_url.into(),
@@ -1314,7 +1307,7 @@ fn messages_are_read_from_the_wire() {
         [general.to_vec(), other.to_vec()]
     );
     let done = messaging::Subscribed {
-        channel_ids: vec![general.to_vec(), vec![1]],
+        channel_ids: vec![general.to_vec()],
         refused: vec![other.to_vec()],
     };
     assert_eq!(
@@ -1325,8 +1318,19 @@ fn messages_are_read_from_the_wire() {
         Ok(Reply::Subscribed {
             channels: vec![id(&general)],
             refused: vec![id(&other)],
-        }),
-        "a malformed id is skipped"
+        })
+    );
+    let broken = messaging::Subscribed {
+        channel_ids: vec![general.to_vec(), vec![1]],
+        ..done
+    };
+    assert_eq!(
+        result(
+            &subscribe,
+            ok(messaging::SUBSCRIBED_TYPE, broken.encode_to_vec())
+        ),
+        Err(BackendError::NotUnderstood),
+        "a malformed id is never skipped"
     );
     assert!(result(&subscribe, ok(messaging::MESSAGE_SENT_TYPE, Vec::new())).is_err());
 
@@ -1495,7 +1499,6 @@ fn history_is_asked_for_and_read_from_the_wire() {
     use messaging::fetch_history::Anchor;
 
     let (general, message, ada) = ([1u8; 16], [3u8; 16], [9u8; 16]);
-    let id = |b: &[u8; 16]| uuid_text(b).unwrap();
     // Every anchor, as the server reads it.
     for (anchor, wire_anchor) in [
         (HistoryAnchor::Latest, Anchor::Latest(messaging::Latest {})),
@@ -1603,9 +1606,8 @@ fn profiles_are_read_from_the_wire() {
     use kizuna_contract_identity::profiles;
 
     let (ada, mei) = ([9u8; 16], [8u8; 16]);
-    let id = |b: &[u8; 16]| uuid_text(b).unwrap();
     let fetch = Command::FetchProfiles {
-        ids: vec![id(&ada), "not-a-uuid".into(), id(&mei)],
+        ids: vec![id(&ada), id(&mei)],
     };
     let Some(Body::Command(cmd)) = wire(3, None, &fetch).body else {
         panic!("a command")
@@ -1615,8 +1617,7 @@ fn profiles_are_read_from_the_wire() {
         profiles::FetchProfiles::decode(cmd.payload.as_slice())
             .unwrap()
             .principal_ids,
-        [ada.to_vec(), mei.to_vec()],
-        "only ids that are ids"
+        [ada.to_vec(), mei.to_vec()]
     );
     let answer = profiles::Profiles {
         profiles: vec![
@@ -1626,10 +1627,7 @@ fn profiles_are_read_from_the_wire() {
                 display_name: "Ada Okafor".into(),
                 ..profiles::Profile::default()
             },
-            profiles::Profile {
-                principal_id: vec![1],
-                ..profiles::Profile::default()
-            },
+            // Not visible (or gone): left out by the server.
         ],
     };
     assert_eq!(
@@ -1651,7 +1649,7 @@ fn profiles_are_read_from_the_wire() {
 #[test]
 fn people_are_called_by_their_display_name_then_username() {
     let p = |username: &str, display_name: &str| Profile {
-        id: "p".into(),
+        id: Id::from_bytes([9u8; 16]),
         username: username.into(),
         display_name: display_name.into(),
     };

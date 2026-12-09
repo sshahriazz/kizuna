@@ -32,11 +32,11 @@ fn make_at(b: &mut MockBackend, at: Moment) -> Workspace {
     w
 }
 
-fn invite_at(b: &mut MockBackend, workspace: &str, at: Moment) -> Invite {
+fn invite_at(b: &mut MockBackend, workspace: WorkspaceId, at: Moment) -> Invite {
     let Ok(Reply::Invite(invite)) = answer_at(
         b,
         Command::CreateInvite {
-            workspace: workspace.into(),
+            workspace,
             expires_in_s: 1_800,
             max_uses: 0,
         },
@@ -47,14 +47,8 @@ fn invite_at(b: &mut MockBackend, workspace: &str, at: Moment) -> Invite {
     invite
 }
 
-fn invites_at(b: &mut MockBackend, workspace: &str, at: Moment) -> Vec<Invite> {
-    let Ok(Reply::Invites(list)) = answer_at(
-        b,
-        Command::FetchInvites {
-            workspace: workspace.into(),
-        },
-        at,
-    ) else {
+fn invites_at(b: &mut MockBackend, workspace: WorkspaceId, at: Moment) -> Vec<Invite> {
+    let Ok(Reply::Invites(list)) = answer_at(b, Command::FetchInvites { workspace }, at) else {
         panic!("the list")
     };
     list
@@ -69,7 +63,7 @@ fn the_wall_clock_moves_with_the_callers_time() {
     assert_eq!((w.created_at_ms, w.joined_at_ms), (WALL, WALL));
     let Ok(Reply::ChannelCreated(made)) = answer_at(
         &mut b,
-        text(&w.id, "later", None),
+        text(w.id, "later", None),
         t + Duration::from_secs(5),
     ) else {
         panic!("made")
@@ -91,7 +85,7 @@ fn a_host_clock_is_read_at_each_command() {
         .with_wall_clock_source(host_clock);
     let w = make_at(&mut b, t);
     assert_eq!(w.created_at_ms, host_clock());
-    let invite = invite_at(&mut b, &w.id, t + Duration::from_secs(3_600));
+    let invite = invite_at(&mut b, w.id, t + Duration::from_secs(3_600));
     assert_eq!(invite.expires_at_ms, Some(host_clock() + 1_800_000));
 }
 
@@ -113,11 +107,11 @@ fn invites_expire_on_the_mocks_clock() {
     let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     let w = make_at(&mut b, t);
-    let made = invite_at(&mut b, &w.id, t);
+    let made = invite_at(&mut b, w.id, t);
     assert_eq!(made.expires_at_ms, Some(MOCK_EPOCH_MS + 1_800_000));
-    assert_eq!(invites_at(&mut b, &w.id, t), vec![made]);
+    assert_eq!(invites_at(&mut b, w.id, t), vec![made]);
     let gone = t + Duration::from_secs(1_801);
-    assert_eq!(invites_at(&mut b, &w.id, gone), vec![]);
+    assert_eq!(invites_at(&mut b, w.id, gone), vec![]);
 }
 
 #[test]
@@ -131,14 +125,19 @@ fn sessions_count_back_from_the_mocks_clock() {
 }
 
 /// Workspace, channel and invite ids and the invite's code, from a fresh
-/// mock given the same calls.
+/// mock given the same calls (as text).
 fn made_by(b: &mut MockBackend, t: Moment) -> [String; 4] {
     let w = make_at(b, t);
-    let Ok(Reply::ChannelCreated(channel)) = answer_at(b, text(&w.id, "plans", None), t) else {
+    let Ok(Reply::ChannelCreated(channel)) = answer_at(b, text(w.id, "plans", None), t) else {
         panic!("made")
     };
-    let invite = invite_at(b, &w.id, t);
-    [w.id, channel.id, invite.code, invite.workspace_id]
+    let invite = invite_at(b, w.id, t);
+    [
+        w.id.to_string(),
+        channel.id.to_string(),
+        invite.code,
+        invite.workspace_id.to_string(),
+    ]
 }
 
 #[test]
@@ -149,7 +148,10 @@ fn the_same_calls_give_the_same_ids() {
     assert_eq!(first, again);
     assert_ne!(first[0], first[1], "each draw is new");
     for n in 1..=5 {
-        assert!(!first.contains(&foreign_id(n)), "never a test's id");
+        assert!(
+            !first.contains(&foreign_id::<Workspace>(n).to_string()),
+            "never a test's id"
+        );
     }
 }
 
@@ -161,14 +163,14 @@ fn a_refused_channel_draws_no_id() {
         let w = make_at(&mut b, t);
         if refused_first {
             assert_eq!(
-                answer_at(&mut b, text(&w.id, "general", None), t),
+                answer_at(&mut b, text(w.id, "general", None), t),
                 refused(
                     ErrorCode::Invalid,
                     &kizuna_contract_conversation::channel_taken("general")
                 )
             );
         }
-        let Ok(Reply::ChannelCreated(made)) = answer_at(&mut b, text(&w.id, "plans", None), t)
+        let Ok(Reply::ChannelCreated(made)) = answer_at(&mut b, text(w.id, "plans", None), t)
         else {
             panic!("made")
         };

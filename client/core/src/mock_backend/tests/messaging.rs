@@ -14,12 +14,12 @@ use crate::backend::{History, HistoryAnchor, Invite, Profile, Push, Refusal, mes
 fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
     let mut b = MockBackend::connected();
     let w = make(&mut b, "Acme", WorkspaceKind::Team);
-    let list = fetch(&mut b, &w.id);
-    let general = list.channel_named("general").unwrap().id.clone();
-    let random = list.channel_named("random").unwrap().id.clone();
+    let list = fetch(&mut b, w.id);
+    let general = list.channel_named("general").unwrap().id;
+    let random = list.channel_named("random").unwrap().id;
 
     // Not subscribed: the reply and the head, no message.
-    let (id, events) = exchange(&mut b, say(&general, "  hello  "));
+    let (id, events) = exchange(&mut b, say(general, "  hello  "));
     let Some(Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))) = events.first() else {
         panic!("sent first: {events:?}")
     };
@@ -32,7 +32,7 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
     let (id, events) = exchange(
         &mut b,
         Command::SubscribeChannels {
-            channels: vec![general.clone(), "nowhere".into()],
+            channels: vec![general, foreign_id(7)],
         },
     );
     assert_eq!(
@@ -40,12 +40,12 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
         [Event::Reply(
             id,
             Ok(Reply::Subscribed {
-                channels: vec![general.clone()],
-                refused: vec!["nowhere".into()],
+                channels: vec![general],
+                refused: vec![foreign_id(7)],
             })
         )]
     );
-    let (id, events) = exchange(&mut b, say(&general, "again"));
+    let (id, events) = exchange(&mut b, say(general, "again"));
     let Event::Reply(
         _,
         Ok(Reply::MessageSent {
@@ -59,12 +59,12 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
         panic!("posted after the reply: {events:?}")
     };
     assert_eq!(
-        (&m.id, m.seq, m.text(), m.author_id.as_str()),
-        (sent, 2, Some("again"), crate::mock::ME)
+        (&m.id, m.seq, m.text(), m.author_id),
+        (sent, 2, Some("again"), crate::mock::ME_ID)
     );
     // Sent again with the same id: the same answer, nothing posted.
     let t = Moment::ZERO;
-    b.dispatch(id, say(&general, "again"), t);
+    b.dispatch(id, say(general, "again"), t);
     let events = b.poll(t + BASE_RTT);
     assert!(
         matches!(
@@ -74,7 +74,7 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
         "{events:?}"
     );
     // Each channel has its own sequence; another channel's isn't pushed.
-    let (_, events) = exchange(&mut b, say(&random, "elsewhere"));
+    let (_, events) = exchange(&mut b, say(random, "elsewhere"));
     assert!(matches!(
         events.as_slice(),
         [
@@ -85,15 +85,15 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
 
     // The body rule and posting rights, as the server checks them.
     assert_eq!(
-        answer(&mut b, say(&general, " \n ")),
+        answer(&mut b, say(general, " \n ")),
         refused(ErrorCode::Invalid, messages::EMPTY_BODY)
     );
     assert_eq!(
-        answer(&mut b, say(&general, &"a".repeat(messages::BODY_MAX + 1))),
+        answer(&mut b, say(general, &"a".repeat(messages::BODY_MAX + 1))),
         refused(ErrorCode::Invalid, messages::BODY_TOO_LONG)
     );
     assert_eq!(
-        answer(&mut b, say("nowhere", "hi")),
+        answer(&mut b, say(foreign_id(7), "hi")),
         refused(ErrorCode::Forbidden, messages::CANNOT_POST)
     );
     assert_eq!(
@@ -115,7 +115,7 @@ fn members_post_where_the_base_role_may() {
     let mine = make(&mut b, "Mine", WorkspaceKind::Team);
     let community = Workspace {
         id: foreign_id(5),
-        owner_id: "someone".into(),
+        owner_id: crate::mock::person_id("someone"),
         kind: WorkspaceKind::Community,
         default_channel: None,
         ..mine.clone()
@@ -125,8 +125,8 @@ fn members_post_where_the_base_role_may() {
         community.clone(),
         Invite {
             code: "8XK2PQ7M4D9R".into(),
-            workspace_id: community.id.clone(),
-            created_by: "someone".into(),
+            workspace_id: community.id,
+            created_by: crate::mock::person_id("someone"),
             created_by_name: "Grace".into(),
             uses: 0,
             max_uses: None,
@@ -142,14 +142,14 @@ fn members_post_where_the_base_role_may() {
         },
     )
     .unwrap();
-    let list = fetch(&mut b, &community.id);
-    let rules = list.channel_named("rules").unwrap().id.clone();
-    let general = list.channel_named("general").unwrap().id.clone();
+    let list = fetch(&mut b, community.id);
+    let rules = list.channel_named("rules").unwrap().id;
+    let general = list.channel_named("general").unwrap().id;
     assert_eq!(
-        answer(&mut b, say(&rules, "hi")),
+        answer(&mut b, say(rules, "hi")),
         refused(ErrorCode::Forbidden, messages::CANNOT_POST)
     );
-    let (_, events) = exchange(&mut b, say(&general, "hi"));
+    let (_, events) = exchange(&mut b, say(general, "hi"));
     assert!(
         matches!(
             &events[0],
@@ -165,7 +165,9 @@ fn profiles_are_the_mock_people_s() {
     let Ok(Reply::Profiles(found)) = answer(
         &mut b,
         Command::FetchProfiles {
-            ids: vec!["mei".into(), "nobody".into(), "mei".into(), "ada".into()],
+            ids: ["mei", "nobody", "mei", "ada"]
+                .map(crate::mock::person_id)
+                .to_vec(),
         },
     ) else {
         panic!("profiles")
@@ -177,7 +179,7 @@ fn profiles_are_the_mock_people_s() {
         answer(
             &mut b,
             Command::FetchProfiles {
-                ids: vec!["x".into(); profiles::PROFILES_MAX + 1],
+                ids: vec![foreign_id(1); profiles::PROFILES_MAX + 1],
             }
         ),
         refused(ErrorCode::Invalid, profiles::TOO_MANY_PROFILES)
@@ -189,14 +191,10 @@ fn profiles_are_the_mock_people_s() {
 fn sending_is_rate_limited() {
     let mut b = MockBackend::connected();
     let w = make(&mut b, "Acme", WorkspaceKind::Team);
-    let general = fetch(&mut b, &w.id)
-        .channel_named("general")
-        .unwrap()
-        .id
-        .clone();
+    let general = fetch(&mut b, w.id).channel_named("general").unwrap().id;
     let t = Moment::ZERO;
     assert!(b.simulate(Simulation::RateLimit, t));
-    let id = b.send(say(&general, "hi"), t);
+    let id = b.send(say(general, "hi"), t);
     assert!(matches!(
         b.poll(t + BASE_RTT).as_slice(),
         [Event::Reply(got, Err(e))] if *got == id && e.is_rate_limited()
@@ -205,9 +203,9 @@ fn sending_is_rate_limited() {
     // Slice 6.3: Retry once the limit is over sends it under its id
     // (refused, it kept nothing): posted now, once.
     let later = t + RATE_LIMIT_FOR + Duration::from_secs(1);
-    b.resend(id, say(&general, "hi"), later);
+    b.resend(id, say(general, "hi"), later);
     // On its way: left to its first answer.
-    b.resend(id, say(&general, "hi"), later);
+    b.resend(id, say(general, "hi"), later);
     let events = b.poll(later + BASE_RTT);
     let replies: Vec<_> = events
         .iter()
@@ -221,13 +219,13 @@ fn sending_is_rate_limited() {
         "{events:?}"
     );
     // Again: the same answer, nothing more posted.
-    b.resend(id, say(&general, "hi"), later);
+    b.resend(id, say(general, "hi"), later);
     assert!(matches!(
         b.poll(later + BASE_RTT * 2).as_slice(),
         [Event::Reply(got, Ok(Reply::MessageSent { seq: 1, .. }))] if *got == id
     ));
     // Never sent: can't be sent again.
-    b.resend(9_999, say(&general, "hi"), later);
+    b.resend(9_999, say(general, "hi"), later);
     assert_eq!(
         b.poll(later + BASE_RTT * 2),
         [Event::Reply(
@@ -257,16 +255,12 @@ fn a_resend_waits_while_offline() {
 fn history_is_read_in_pages_from_any_anchor() {
     let mut b = MockBackend::connected().with_history(300);
     let w = make(&mut b, "Acme", WorkspaceKind::Team);
-    let general = fetch(&mut b, &w.id)
-        .channel_named("general")
-        .unwrap()
-        .id
-        .clone();
+    let general = fetch(&mut b, w.id).channel_named("general").unwrap().id;
     let page = |b: &mut MockBackend, anchor: HistoryAnchor, limit: u32| {
         let Ok(Reply::History(h)) = answer(
             b,
             Command::FetchHistory {
-                channel: general.clone(),
+                channel: general,
                 anchor,
                 limit,
             },
@@ -318,7 +312,7 @@ fn history_is_read_in_pages_from_any_anchor() {
     let Ok(Reply::History(h)) = answer(
         &mut b,
         Command::FetchHistory {
-            channel: general.clone(),
+            channel: general,
             anchor: HistoryAnchor::AroundSeq(299),
             limit: 1,
         },
@@ -326,19 +320,19 @@ fn history_is_read_in_pages_from_any_anchor() {
         panic!("a page")
     };
     assert_eq!(
-        page(&mut b, HistoryAnchor::AroundId(h.messages[0].id.clone()), 3),
+        page(&mut b, HistoryAnchor::AroundId(h.messages[0].id), 3),
         (Some(298), Some(300), 3, true, false, 300)
     );
     for gone in [
         HistoryAnchor::AroundSeq(0),
         HistoryAnchor::AroundSeq(301),
-        HistoryAnchor::AroundId("nope".into()),
+        HistoryAnchor::AroundId(foreign_id(1)),
     ] {
         assert_eq!(
             answer(
                 &mut b,
                 Command::FetchHistory {
-                    channel: general.clone(),
+                    channel: general,
                     anchor: gone,
                     limit: 0,
                 }
@@ -348,7 +342,7 @@ fn history_is_read_in_pages_from_any_anchor() {
     }
 
     // What's sent joins the history, after what was there.
-    let (_, events) = exchange(&mut b, say(&general, "newest"));
+    let (_, events) = exchange(&mut b, say(general, "newest"));
     assert!(matches!(
         events.first(),
         Some(Event::Reply(_, Ok(Reply::MessageSent { seq: 301, .. })))
@@ -356,7 +350,7 @@ fn history_is_read_in_pages_from_any_anchor() {
     let Ok(Reply::History(h)) = answer(
         &mut b,
         Command::FetchHistory {
-            channel: general.clone(),
+            channel: general,
             anchor: HistoryAnchor::Latest,
             limit: 2,
         },
@@ -373,7 +367,7 @@ fn history_is_read_in_pages_from_any_anchor() {
         answer(
             &mut b,
             Command::FetchHistory {
-                channel: "nowhere".into(),
+                channel: foreign_id(7),
                 anchor: HistoryAnchor::Latest,
                 limit: 0,
             }
@@ -382,11 +376,7 @@ fn history_is_read_in_pages_from_any_anchor() {
     );
     let mut empty = MockBackend::connected();
     let w = make(&mut empty, "Quiet", WorkspaceKind::Team);
-    let general = fetch(&mut empty, &w.id)
-        .channel_named("general")
-        .unwrap()
-        .id
-        .clone();
+    let general = fetch(&mut empty, w.id).channel_named("general").unwrap().id;
     assert_eq!(
         answer(
             &mut empty,

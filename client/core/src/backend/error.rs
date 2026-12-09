@@ -130,6 +130,9 @@ pub enum Refusal {
     /// Sent again ([`super::Backend::resend`]) as an id this backend never
     /// sent ([`NOT_RESENT`]).
     NotResent,
+    /// It needs to know who is signed in (a message's author), and nobody
+    /// is (C8: never an empty id in its place).
+    NotSignedIn,
 }
 
 impl Refusal {
@@ -140,6 +143,7 @@ impl Refusal {
             Self::Invalid(why) | Self::Forbidden(why) => why,
             Self::NotConnected => "The connection stopped.",
             Self::NotResent => NOT_RESENT,
+            Self::NotSignedIn => "Sign in first.",
         }
     }
 }
@@ -265,6 +269,10 @@ mod tests {
         assert_eq!(
             BackendError::from(Refusal::NotConnected).message(),
             "The connection stopped."
+        );
+        assert_eq!(
+            BackendError::from(Refusal::NotSignedIn).message(),
+            "Sign in first."
         );
         assert_eq!(
             BackendError::NotUnderstood.message(),

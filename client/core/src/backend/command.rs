@@ -2,14 +2,17 @@
 //! ([`Reply`]; failures are [`super::BackendError`]).
 
 use super::{
-    Category, Channel, ChannelKind, DeviceSession, History, Invite, Profile, Workspace,
-    WorkspaceChannels, WorkspaceKind, WorkspacePolicy,
+    Category, CategoryId, Channel, ChannelId, ChannelKind, DeviceSession, DeviceSessionId, History,
+    Invite, MessageId, PersonId, Profile, Workspace, WorkspaceChannels, WorkspaceId, WorkspaceKind,
+    WorkspacePolicy,
 };
 /// What the app asks the server to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// Post `text` in `conversation` (a channel, DM or thread key). The
-    /// command id is its idempotency key: sent twice, it posts once.
+    /// command id is its idempotency key: sent twice, it posts once. The
+    /// simulation's only (the mock screens' keys, not server ids): the
+    /// server never says yes to it.
     Post { conversation: String, text: String },
     /// Measure the round trip.
     Ping,
@@ -26,19 +29,22 @@ pub enum Command {
     /// 4.2): seconds it lasts (0 never), most uses (0 no limit), each one
     /// of the offered choices.
     CreateInvite {
-        workspace: String,
+        workspace: WorkspaceId,
         expires_in_s: u32,
         max_uses: u32,
     },
     /// `workspace`'s invites that still work (`directory.fetch_invites`).
-    FetchInvites { workspace: String },
+    FetchInvites { workspace: WorkspaceId },
     /// Stop an invite (`directory.revoke_invite`).
-    RevokeInvite { workspace: String, code: String },
+    RevokeInvite {
+        workspace: WorkspaceId,
+        code: String,
+    },
     /// Join with an invite (`directory.accept_invite`); a code or a link.
     AcceptInvite { code: String },
     /// `workspace`'s channels the person can see and its categories
     /// (`conversation.fetch_channels`, slice 5.1; a member).
-    FetchChannels { workspace: String },
+    FetchChannels { workspace: WorkspaceId },
     /// Make a channel in `workspace` (`conversation.create_channel`; needs
     /// `create_channels`). `name` is checked as
     /// [`channels::channel_name`](super::channels::channel_name) checks it;
@@ -46,36 +52,39 @@ pub enum Command {
     /// [`ChannelKind::is_offered`] kinds and `private: false` are accepted
     /// for now; `topic` may be empty.
     CreateChannel {
-        workspace: String,
+        workspace: WorkspaceId,
         name: String,
         kind: ChannelKind,
-        category: Option<String>,
+        category: Option<CategoryId>,
         private: bool,
         topic: String,
     },
     /// Make a category in `workspace` (`conversation.create_category`;
     /// needs `manage_channels`, Admins). `name` as
     /// [`channels::category_name`](super::channels::category_name).
-    CreateCategory { workspace: String, name: String },
+    CreateCategory {
+        workspace: WorkspaceId,
+        name: String,
+    },
     /// Receive these channels' messages live, replacing the set this
     /// connection had (`messaging.subscribe_channels`, slice 6.1; at most
     /// [`messages::SUBSCRIBE_MAX`](super::messages::SUBSCRIBE_MAX)).
-    SubscribeChannels { channels: Vec<String> },
+    SubscribeChannels { channels: Vec<ChannelId> },
     /// Post `text` in `channel` (`messaging.send_message`; needs post).
     /// Check it with [`messages::body`](super::messages::body) first. The
     /// command id is its idempotency key.
-    SendMessage { channel: String, text: String },
+    SendMessage { channel: ChannelId, text: String },
     /// These people's profiles (`identity.fetch_profiles`; at most
     /// [`profiles::PROFILES_MAX`](super::profiles::PROFILES_MAX) ids). Ids
     /// the person may not see are left out of the answer, like unknown
     /// ones.
-    FetchProfiles { ids: Vec<String> },
+    FetchProfiles { ids: Vec<PersonId> },
     /// A page of `channel`'s messages from `anchor`
     /// (`messaging.fetch_history`, slice 6.2; needs see). `limit` 0 means
     /// [`messages::HISTORY_PAGE_MAX`](super::messages::HISTORY_PAGE_MAX),
     /// the most a page holds.
     FetchHistory {
-        channel: String,
+        channel: ChannelId,
         anchor: HistoryAnchor,
         limit: u32,
     },
@@ -92,15 +101,15 @@ pub enum HistoryAnchor {
     After(u64),
     /// That seq and the messages either side of it.
     AroundSeq(u64),
-    /// That message (a UUID) and the messages either side of it.
-    AroundId(String),
+    /// That message and the messages either side of it.
+    AroundId(MessageId),
 }
 
 /// Which sessions [`Command::RevokeSessions`] signs out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RevokeTarget {
     /// One, by [`DeviceSession::id`].
-    One(String),
+    One(DeviceSessionId),
     /// Every one but this device's.
     AllOthers,
 }
@@ -139,13 +148,13 @@ pub enum Reply {
     /// The channels this connection now receives, in the order asked, and
     /// those refused (unknown, or not visible to the person).
     Subscribed {
-        channels: Vec<String>,
-        refused: Vec<String>,
+        channels: Vec<ChannelId>,
+        refused: Vec<ChannelId>,
     },
     /// The message just posted ([`Command::SendMessage`]): its id, place
     /// and time; the body is what was sent.
     MessageSent {
-        id: String,
+        id: MessageId,
         seq: u64,
         created_at_ms: i64,
     },

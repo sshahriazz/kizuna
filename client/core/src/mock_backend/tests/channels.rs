@@ -12,7 +12,7 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     let mut b = MockBackend::connected();
     let team = make(&mut b, "Acme", WorkspaceKind::Team);
     assert_eq!(team.visibility, WorkspaceVisibility::Private);
-    let list = fetch(&mut b, &team.id);
+    let list = fetch(&mut b, team.id);
     assert_eq!(names(&list), ["general", "random"]);
     assert!(list.categories.is_empty());
     assert_eq!(list.channel_list, ChannelList::Joined);
@@ -24,56 +24,55 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     );
     // The workspace opens on its #general.
     assert_eq!(
-        team.default_channel.as_ref().map(|c| c.id.as_str()),
-        list.channel_named("general").map(|c| c.id.as_str())
+        team.default_channel.as_ref().map(|c| c.id),
+        list.channel_named("general").map(|c| c.id)
     );
 
     // Made at the end; once only.
-    let Ok(Reply::ChannelCreated(made)) = answer(&mut b, text(&team.id, " plan-2027 ", None))
-    else {
+    let Ok(Reply::ChannelCreated(made)) = answer(&mut b, text(team.id, " plan-2027 ", None)) else {
         panic!("made")
     };
     assert_eq!((made.name.as_str(), made.position), ("plan-2027", 2));
-    assert_eq!(made.created_by.as_deref(), Some(crate::mock::ME));
+    assert_eq!(made.created_by, Some(crate::mock::ME_ID));
     assert_eq!(
-        answer(&mut b, text(&team.id, "plan-2027", None)),
+        answer(&mut b, text(team.id, "plan-2027", None)),
         refused(
             ErrorCode::Invalid,
             &conversation::channel_taken("plan-2027")
         )
     );
     assert_eq!(
-        answer(&mut b, text(&team.id, "Plan 2027", None)),
+        answer(&mut b, text(team.id, "Plan 2027", None)),
         refused(
             ErrorCode::Invalid,
             "Use lowercase letters, digits and hyphens only (no spaces)."
         )
     );
     assert_eq!(
-        answer(&mut b, text(&team.id, "x", Some("no-such-category"))),
+        answer(&mut b, text(team.id, "x", Some(foreign_id(9)))),
         refused(
             ErrorCode::NotFound,
             crate::backend::channels::NO_SUCH_CATEGORY
         )
     );
-    let forum = with(&team.id, "ideas", ChannelKind::Forum, false, "");
+    let forum = with(team.id, "ideas", ChannelKind::Forum, false, "");
     assert_eq!(
         answer(&mut b, forum),
         refused(ErrorCode::Invalid, conversation::KIND_NOT_YET)
     );
-    let private = with(&team.id, "secret", ChannelKind::Text, true, "");
+    let private = with(team.id, "secret", ChannelKind::Text, true, "");
     assert_eq!(
         answer(&mut b, private),
         refused(ErrorCode::Invalid, conversation::NO_PRIVATE_YET)
     );
     let topic = "a".repeat(conversation::TOPIC_MAX + 1);
-    let long = with(&team.id, "long", ChannelKind::Text, false, &topic);
+    let long = with(team.id, "long", ChannelKind::Text, false, &topic);
     assert_eq!(
         answer(&mut b, long),
         refused(ErrorCode::Invalid, crate::backend::channels::TOPIC_TOO_LONG)
     );
     assert_eq!(
-        names(&fetch(&mut b, &team.id)),
+        names(&fetch(&mut b, team.id)),
         ["general", "random", "plan-2027"]
     );
 
@@ -82,13 +81,13 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
         answer(
             &mut b,
             Command::FetchChannels {
-                workspace: "elsewhere".into()
+                workspace: foreign_id(8)
             }
         ),
         refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER)
     );
     assert_eq!(
-        answer(&mut b, text("elsewhere", "hi", None)),
+        answer(&mut b, text(foreign_id(8), "hi", None)),
         refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER)
     );
 }
@@ -101,7 +100,7 @@ fn a_community_starts_with_its_categories_and_makes_more() {
     let mut b = MockBackend::connected();
     let club = make(&mut b, "Book club", WorkspaceKind::Community);
     assert_eq!(club.visibility, WorkspaceVisibility::Public);
-    let list = fetch(&mut b, &club.id);
+    let list = fetch(&mut b, club.id);
     assert_eq!(list.channel_list, ChannelList::All);
     let sections: Vec<(Option<&str>, Vec<&str>)> = list
         .sections()
@@ -128,7 +127,7 @@ fn a_community_starts_with_its_categories_and_makes_more() {
     let Ok(Reply::CategoryCreated(projects)) = answer(
         &mut b,
         Command::CreateCategory {
-            workspace: club.id.clone(),
+            workspace: club.id,
             name: "  Projects ".into(),
         },
     ) else {
@@ -139,7 +138,7 @@ fn a_community_starts_with_its_categories_and_makes_more() {
         answer(
             &mut b,
             Command::CreateCategory {
-                workspace: club.id.clone(),
+                workspace: club.id,
                 name: "PROJECTS".into(),
             }
         ),
@@ -152,21 +151,21 @@ fn a_community_starts_with_its_categories_and_makes_more() {
         answer(
             &mut b,
             Command::CreateCategory {
-                workspace: club.id.clone(),
+                workspace: club.id,
                 name: " ".into(),
             }
         ),
         refused(ErrorCode::Invalid, "Give the category a name.")
     );
     // In a category, at its end; uncategorised, before every category.
-    let info = list.categories[0].id.clone();
-    let Ok(Reply::ChannelCreated(faq)) = answer(&mut b, text(&club.id, "faq", Some(&info))) else {
+    let info = list.categories[0].id;
+    let Ok(Reply::ChannelCreated(faq)) = answer(&mut b, text(club.id, "faq", Some(info))) else {
         panic!("made")
     };
     assert_eq!(faq.position, 2);
-    answer(&mut b, text(&club.id, "lobby", None)).unwrap();
-    answer(&mut b, text(&club.id, "plans", Some(&projects.id))).unwrap();
-    let list = fetch(&mut b, &club.id);
+    answer(&mut b, text(club.id, "lobby", None)).unwrap();
+    answer(&mut b, text(club.id, "plans", Some(projects.id))).unwrap();
+    let list = fetch(&mut b, club.id);
     assert_eq!(
         names(&list),
         ["lobby", "rules", "announcements", "faq", "general", "plans"]
@@ -182,8 +181,8 @@ fn a_member_sees_what_the_base_role_may_do() {
     let mine = make(&mut b, "Mine", WorkspaceKind::Team);
     let invite = |code: &str, workspace: &Workspace| Invite {
         code: code.into(),
-        workspace_id: workspace.id.clone(),
-        created_by: "someone".into(),
+        workspace_id: workspace.id,
+        created_by: crate::mock::person_id("someone"),
         created_by_name: "Grace".into(),
         uses: 0,
         max_uses: None,
@@ -193,7 +192,7 @@ fn a_member_sees_what_the_base_role_may_do() {
     };
     let theirs = |kind: WorkspaceKind, n: u32| Workspace {
         id: foreign_id(n),
-        owner_id: "someone".into(),
+        owner_id: crate::mock::person_id("someone"),
         kind,
         member_count: 4,
         default_channel: None,
@@ -206,7 +205,7 @@ fn a_member_sees_what_the_base_role_may_do() {
         answer(
             &mut b,
             Command::FetchChannels {
-                workspace: community.id.clone()
+                workspace: community.id
             }
         ),
         refused(ErrorCode::Forbidden, conversation::NOT_A_MEMBER),
@@ -219,7 +218,7 @@ fn a_member_sees_what_the_base_role_may_do() {
         },
     )
     .unwrap();
-    let list = fetch(&mut b, &community.id);
+    let list = fetch(&mut b, community.id);
     assert!(!list.may_create_channels && !list.may_create_categories);
     let posts: Vec<(&str, bool, u32)> = list
         .channels
@@ -235,14 +234,14 @@ fn a_member_sees_what_the_base_role_may_do() {
         ]
     );
     assert_eq!(
-        answer(&mut b, text(&community.id, "mine", None)),
+        answer(&mut b, text(community.id, "mine", None)),
         refused(ErrorCode::Forbidden, conversation::NO_CHANNELS)
     );
     assert_eq!(
         answer(
             &mut b,
             Command::CreateCategory {
-                workspace: community.id.clone(),
+                workspace: community.id,
                 name: "Mine".into(),
             }
         ),
@@ -259,7 +258,7 @@ fn a_member_sees_what_the_base_role_may_do() {
         },
     )
     .unwrap();
-    let list = fetch(&mut b, &team.id);
+    let list = fetch(&mut b, team.id);
     assert!(list.may_create_channels && !list.may_create_categories);
-    assert!(answer(&mut b, text(&team.id, "mine", None)).is_ok());
+    assert!(answer(&mut b, text(team.id, "mine", None)).is_ok());
 }

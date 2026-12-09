@@ -17,7 +17,20 @@ mod workspaces;
 
 pub use channel_store::Channels;
 pub use message_store::{
-    Delivery, KEEP, LOCAL_PREFIX, Messages, NOT_SENT, Outgoing, Page, RECENT, Window,
+    Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageKey, Messages, NOT_SENT, Outgoing, Page, RECENT,
+    Window,
 };
 pub use people_store::People;
 pub use workspaces::Workspaces;
+
+/// A test's id named `name`: its letters as the id's bytes (at most 16,
+/// zeros after), so ids read as names, order as names do, and different
+/// names differ.
+#[cfg(test)]
+fn test_id<T>(name: &str) -> kizuna_client_core::backend::Id<T> {
+    let mut bytes = [0; 16];
+    for (byte, letter) in bytes.iter_mut().zip(name.bytes()) {
+        *byte = letter;
+    }
+    kizuna_client_core::backend::Id::from_bytes(bytes)
+}

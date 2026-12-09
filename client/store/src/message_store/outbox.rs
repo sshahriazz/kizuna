@@ -1,0 +1,229 @@
+//! Your messages on their way (slice 6.3): shown at once by a local id,
+//! sending or queued; the reply makes each the real message, a refusal
+//! keeps it failed for Retry or discarding.
+
+use std::fmt;
+
+use kizuna_client_core::backend::{
+    BackendError, ChannelId, ChatMessage, Command, CommandId, MessageId, MessageKind, PersonId,
+    Reply,
+};
+
+use super::Messages;
+
+/// Where a message of yours is on its way to the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivery {
+    /// On its way: the server hasn't answered yet.
+    Sending,
+    /// Written while not connected: it goes out once the connection is
+    /// back.
+    Queued,
+    /// The server couldn't take it (why, in its words): Retry, or discard.
+    Failed(BackendError),
+}
+
+/// A message of yours not in the channel yet: on its way, or failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outgoing {
+    /// Its id here until the server gives it one; never a server id.
+    pub local_id: LocalId,
+    pub channel: ChannelId,
+    /// As it is sent (checked with
+    /// [`messages::body`](kizuna_client_core::backend::messages::body)).
+    pub text: String,
+    /// The signed-in person.
+    pub author: PersonId,
+    /// When it was written (ms since the epoch).
+    pub written_at_ms: i64,
+    pub delivery: Delivery,
+    /// The command carrying it: its id is the idempotency key, so Retry
+    /// goes under it again.
+    pub(super) command: CommandId,
+}
+
+/// The id of a message of yours until the server gives it one: unique for
+/// the run, never sent. Shown as "local-3" ([`LOCAL_PREFIX`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LocalId(pub(super) u64);
+
+/// What a local id is shown with ([`LocalId`]'s `Display`).
+pub const LOCAL_PREFIX: &str = "local-";
+
+impl fmt::Display for LocalId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{LOCAL_PREFIX}{}", self.0)
+    }
+}
+
+/// What a message in the list is known by: your local id while it is on
+/// its way (or failed), the server's id once it is in the channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MessageKey {
+    Local(LocalId),
+    Server(MessageId),
+}
+
+/// "Your message couldn't be sent. Retry from its actions." (heard once
+/// when sends fail; not for going too fast, which says "Slow down").
+pub const NOT_SENT: &str = "Your message couldn't be sent. Retry from its actions.";
+
+impl Messages {
+    /// A message of yours on its way to `channel` (sending or queued).
+    #[must_use]
+    pub fn sending_to(&self, channel: ChannelId) -> bool {
+        self.outbox
+            .iter()
+            .any(|o| o.channel == channel && !matches!(o.delivery, Delivery::Failed(_)))
+    }
+
+    /// Your messages in `channel` the server doesn't have yet (on their
+    /// way, or failed), in the order written.
+    pub fn outgoing(&self, channel: ChannelId) -> impl Iterator<Item = &Outgoing> {
+        self.outbox.iter().filter(move |o| o.channel == channel)
+    }
+
+    /// Your message `local_id` while the server doesn't have it.
+    #[must_use]
+    pub fn outgoing_message(&self, local_id: LocalId) -> Option<&Outgoing> {
+        self.outbox.iter().find(|o| o.local_id == local_id)
+    }
+
+    /// `author` sent `text` (checked) to `channel` as command `command`;
+    /// its local id. It shows at once, as arrived live.
+    pub fn asked_send(
+        &mut self,
+        command: CommandId,
+        channel: ChannelId,
+        text: String,
+        author: PersonId,
+        written_at_ms: i64,
+    ) -> LocalId {
+        self.last_local += 1;
+        let local_id = LocalId(self.last_local);
+        self.outbox.push(Outgoing {
+            local_id,
+            channel,
+            text,
+            author,
+            written_at_ms,
+            delivery: Delivery::Sending,
+            command,
+        });
+        self.changed
+            .entry(channel)
+            .or_default()
+            .push(MessageKey::Local(local_id));
+        local_id
+    }
+
+    /// Command `command` waits for the connection: a send of yours shows
+    /// queued.
+    pub fn queued(&mut self, command: CommandId) {
+        if let Some(o) = self
+            .outbox
+            .iter_mut()
+            .find(|o| o.command == command && o.delivery == Delivery::Sending)
+        {
+            o.delivery = Delivery::Queued;
+            self.changed.entry(o.channel).or_default();
+        }
+    }
+
+    /// Connected: what waited goes out now.
+    pub fn connected(&mut self) {
+        for o in &mut self.outbox {
+            if o.delivery == Delivery::Queued {
+                o.delivery = Delivery::Sending;
+                self.changed.entry(o.channel).or_default();
+            }
+        }
+    }
+
+    /// Retry: failed message `local_id` goes again, under its command (the
+    /// same idempotency key); the command to send again, or `None` if it
+    /// isn't a failed one.
+    pub fn retry(&mut self, local_id: LocalId) -> Option<(CommandId, Command)> {
+        let o = self
+            .outbox
+            .iter_mut()
+            .find(|o| o.local_id == local_id && matches!(o.delivery, Delivery::Failed(_)))?;
+        o.delivery = Delivery::Sending;
+        self.changed.entry(o.channel).or_default();
+        Some((
+            o.command,
+            Command::SendMessage {
+                channel: o.channel,
+                text: o.text.clone(),
+            },
+        ))
+    }
+
+    /// Discards failed message `local_id` (never sent); false if it isn't
+    /// a failed one.
+    pub fn discard(&mut self, local_id: LocalId) -> bool {
+        let Some(at) = self
+            .outbox
+            .iter()
+            .position(|o| o.local_id == local_id && matches!(o.delivery, Delivery::Failed(_)))
+        else {
+            return false;
+        };
+        let o = self.outbox.remove(at);
+        self.changed.entry(o.channel).or_default();
+        true
+    }
+
+    /// Sends that reached the server since last asked: (channel, local
+    /// id, the message's id).
+    pub fn take_sent(&mut self) -> Vec<(ChannelId, LocalId, MessageId)> {
+        std::mem::take(&mut self.sent)
+    }
+
+    /// Why sends failed since last asked.
+    pub fn take_failed(&mut self) -> Vec<BackendError> {
+        std::mem::take(&mut self.failed)
+    }
+
+    /// The answer to command `id`, if it carried a message of yours on
+    /// its way (one already failed waits for Retry).
+    pub(super) fn send_answered(&mut self, id: CommandId, result: &Result<Reply, BackendError>) {
+        let Some(at) = self
+            .outbox
+            .iter()
+            .position(|o| o.command == id && !matches!(o.delivery, Delivery::Failed(_)))
+        else {
+            return;
+        };
+        let why = match result {
+            Ok(Reply::MessageSent {
+                id,
+                seq,
+                created_at_ms,
+            }) => {
+                let out = self.outbox.remove(at);
+                self.sent.push((out.channel, out.local_id, *id));
+                // Shown in its place now (its push, if it came first,
+                // already is: kept once).
+                self.changed.entry(out.channel).or_default();
+                self.live(ChatMessage {
+                    channel_id: out.channel,
+                    id: *id,
+                    seq: *seq,
+                    author_id: out.author,
+                    kind: MessageKind::Text(out.text),
+                    created_at_ms: *created_at_ms,
+                });
+                return;
+            }
+            Ok(_) => BackendError::NotUnderstood,
+            Err(e) => e.clone(),
+        };
+        // `at` was found above and nothing was removed on this path.
+        if let Some(o) = self.outbox.get_mut(at) {
+            o.delivery = Delivery::Failed(why.clone());
+            self.changed.entry(o.channel).or_default();
+        }
+        self.failed.push(why);
+    }
+}

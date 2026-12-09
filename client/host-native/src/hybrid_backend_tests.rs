@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::clock::at_now;
-use kizuna_client_core::backend::{BackendError, Reply, RevokeTarget};
+use kizuna_client_core::backend::{BackendError, Id, Reply, RevokeTarget};
 
 fn post() -> Command {
     Command::Post {
@@ -24,13 +24,13 @@ fn commands_go_where_they_can_be_answered() {
     );
     assert_eq!(
         HybridBackend::routes(&Command::FetchChannels {
-            workspace: "w".to_owned()
+            workspace: Id::from_bytes([1; 16])
         }),
         Side::Live
     );
     assert_eq!(
         HybridBackend::routes(&Command::CreateCategory {
-            workspace: "w".to_owned(),
+            workspace: Id::from_bytes([1; 16]),
             name: "Projects".to_owned()
         }),
         Side::Live
@@ -38,17 +38,17 @@ fn commands_go_where_they_can_be_answered() {
     assert_eq!(HybridBackend::routes(&post()), Side::Mock);
     for messaging in [
         Command::SubscribeChannels {
-            channels: vec!["c".to_owned()],
+            channels: vec![Id::from_bytes([2; 16])],
         },
         Command::SendMessage {
-            channel: "c".to_owned(),
+            channel: Id::from_bytes([2; 16]),
             text: "hi".to_owned(),
         },
         Command::FetchProfiles {
-            ids: vec!["p".to_owned()],
+            ids: vec![Id::from_bytes([3; 16])],
         },
         Command::FetchHistory {
-            channel: "c".to_owned(),
+            channel: Id::from_bytes([2; 16]),
             anchor: kizuna_client_core::backend::HistoryAnchor::Latest,
             limit: 0,
         },

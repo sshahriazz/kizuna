@@ -68,8 +68,8 @@ use kizuna_contract_conversation::Posters;
 
 use self::clock::WallClock;
 use crate::backend::{
-    BackendError, Category, Channel, ChatMessage, Command, CommandId, Event, Invite, Push, Reply,
-    Status, Workspace, WorkspacePolicy,
+    BackendError, Category, Channel, ChannelId, ChatMessage, Command, CommandId, DeviceSessionId,
+    Event, Invite, Push, Reply, Status, Workspace, WorkspaceId, WorkspacePolicy,
 };
 
 mod clock;
@@ -218,7 +218,7 @@ pub struct MockBackend {
     /// The posting allowance.
     sends: Bucket,
     /// Sessions signed out so far.
-    revoked: HashSet<String>,
+    revoked: HashSet<DeviceSessionId>,
     /// Workspaces made so far.
     workspaces: Vec<Workspace>,
     /// Invites made (and test ones), each with its workspace.
@@ -227,12 +227,12 @@ pub struct MockBackend {
     policy: WorkspacePolicy,
     /// Each workspace's channels and categories (by workspace id), and who
     /// may post in each channel.
-    channels: HashMap<String, Structure>,
+    channels: HashMap<WorkspaceId, Structure>,
     /// The channels this connection receives (slice 6.1).
-    subscribed: Vec<String>,
+    subscribed: Vec<ChannelId>,
     /// Each channel's messages, oldest first (by channel id): a message's
     /// seq is its place here, counting from 1.
-    log: HashMap<String, Vec<ChatMessage>>,
+    log: HashMap<ChannelId, Vec<ChatMessage>>,
     /// Messages each channel starts with ([`Self::with_history`]).
     history: u64,
     /// Each message sent, by its command id (the idempotency key): sent

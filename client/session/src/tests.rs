@@ -35,6 +35,18 @@ fn coded(e: &BackendError) -> Option<(ErrorCode, String)> {
     Some((e.code.known()?, e.message.clone()))
 }
 
+/// The signed-in test person's id ("Ada").
+const ME: &str = "00000000-0000-7000-8000-0000000000ae";
+
+fn me() -> PersonId {
+    PersonId::parse(ME).unwrap()
+}
+
+/// An id for `name` (here, the mock's way: stable per name).
+fn person(name: &str) -> PersonId {
+    kizuna_client_core::mock::person_id(name)
+}
+
 fn post() -> Command {
     Command::Post {
         conversation: "design".into(),
@@ -192,11 +204,11 @@ fn countdowns_round_up() {
 #[gpui::test]
 fn invites_go_through_the_session(cx: &mut TestAppContext) {
     let garden = Workspace {
-        id: "0192e0a0-0000-7000-8000-00000000000a".into(),
+        id: Id::parse("0192e0a0-0000-7000-8000-00000000000a").unwrap(),
         slug: "garden".into(),
         name: "Garden".into(),
         kind: WorkspaceKind::Team,
-        owner_id: "someone".into(),
+        owner_id: person("someone"),
         default_channel: None,
         member_count: 3,
         created_at_ms: 1,
@@ -209,8 +221,8 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
             garden.clone(),
             Invite {
                 code: "8XK2PQ7M4D9R".into(),
-                workspace_id: garden.id.clone(),
-                created_by: "someone".into(),
+                workspace_id: garden.id,
+                created_by: person("someone"),
                 created_by_name: "Grace".into(),
                 uses: 0,
                 max_uses: None,
@@ -252,8 +264,8 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
         s.create_workspace("Mine", WorkspaceKind::Team, cx)
     });
     wait(cx, 300);
-    let mine = session.read_with(cx, |s, _| s.workspaces().list()[1].id.clone());
-    let made = session.update(cx, |s, cx| s.create_invite(mine.clone(), expires, uses, cx));
+    let mine = session.read_with(cx, |s, _| s.workspaces().list()[1].id);
+    let made = session.update(cx, |s, cx| s.create_invite(mine, expires, uses, cx));
     wait(cx, 300);
     let code = heard.borrow().iter().find_map(|e| match e {
         SessionEvent::Reply(got, Ok(Reply::Invite(i))) if *got == made => Some(i.code.clone()),
@@ -302,14 +314,12 @@ fn made(
     name: &str,
     kind: WorkspaceKind,
     cx: &mut TestAppContext,
-) -> String {
+) -> WorkspaceId {
     let (heard, _sub) = listen(session, cx);
     let id = session.update(cx, |s, cx| s.create_workspace(name, kind, cx));
     wait(cx, 20);
     let made = heard.borrow().iter().find_map(|e| match e {
-        SessionEvent::Reply(got, Ok(Reply::WorkspaceCreated(w))) if *got == id => {
-            Some(w.id.clone())
-        }
+        SessionEvent::Reply(got, Ok(Reply::WorkspaceCreated(w))) if *got == id => Some(w.id),
         _ => None,
     });
     made.expect("made")
@@ -317,7 +327,7 @@ fn made(
 
 fn channel_names(
     session: &Entity<Session>,
-    workspace: &str,
+    workspace: WorkspaceId,
     cx: &mut TestAppContext,
 ) -> Vec<String> {
     session.read_with(cx, |s, _| {
@@ -335,15 +345,17 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
     let session = connected_mock(cx);
     let team = made(&session, "Acme", WorkspaceKind::Team, cx);
     let (heard, _sub) = listen(&session, cx);
-    session.update(cx, |s, cx| s.fetch_channels(team.clone(), cx));
-    assert!(session.read_with(cx, |s, _| s.channels().fetching(&team)));
+    session.update(cx, |s, cx| s.fetch_channels(team, cx));
+    assert!(session.read_with(cx, |s, _| s.channels().fetching(team)));
     wait(cx, 20);
-    assert!(heard.borrow().contains(&SessionEvent::Channels {
-        workspace: team.clone()
-    }));
-    assert_eq!(channel_names(&session, &team, cx), ["general", "random"]);
+    assert!(
+        heard
+            .borrow()
+            .contains(&SessionEvent::Channels { workspace: team })
+    );
+    assert_eq!(channel_names(&session, team, cx), ["general", "random"]);
     let (list, may) = session.read_with(cx, |s, _| {
-        let l = s.channels().get(&team).unwrap();
+        let l = s.channels().get(team).unwrap();
         (
             l.channel_list,
             (l.may_create_channels, l.may_create_categories),
@@ -352,7 +364,7 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
     assert_eq!((list, may), (ChannelList::Joined, (true, true)));
 
     let id = session.update(cx, |s, cx| {
-        s.create_channel(team.clone(), "plan-2027", None, "Next year", cx)
+        s.create_channel(team, "plan-2027", None, "Next year", cx)
     });
     wait(cx, 20);
     assert!(heard.borrow().iter().any(|e| matches!(
@@ -360,20 +372,20 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
         SessionEvent::Reply(got, Ok(Reply::ChannelCreated(c))) if *got == id && c.topic == "Next year"
     )));
     assert_eq!(
-        channel_names(&session, &team, cx),
+        channel_names(&session, team, cx),
         ["general", "random", "plan-2027"]
     );
     // Fetched again: still once.
-    session.update(cx, |s, cx| s.fetch_channels(team.clone(), cx));
+    session.update(cx, |s, cx| s.fetch_channels(team, cx));
     wait(cx, 20);
     assert_eq!(
-        channel_names(&session, &team, cx),
+        channel_names(&session, team, cx),
         ["general", "random", "plan-2027"]
     );
 
     // Refused in the server's words; nothing changes.
     let again = session.update(cx, |s, cx| {
-        s.create_channel(team.clone(), "plan-2027", None, "", cx)
+        s.create_channel(team, "plan-2027", None, "", cx)
     });
     wait(cx, 20);
     assert!(heard.borrow().iter().any(|e| matches!(
@@ -381,19 +393,19 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
         SessionEvent::Reply(got, Err(e)) if *got == again
             && coded(e) == Some((ErrorCode::Invalid, channels::channel_taken("plan-2027")))
     )));
-    assert_eq!(channel_names(&session, &team, cx).len(), 3);
+    assert_eq!(channel_names(&session, team, cx).len(), 3);
 
     // Not a member: the reason, kept per workspace.
-    session.update(cx, |s, cx| s.fetch_channels("elsewhere", cx));
+    session.update(cx, |s, cx| s.fetch_channels(Id::from_u128(0xe15e), cx));
     wait(cx, 20);
     assert_eq!(
         session.read_with(cx, |s, _| s
             .channels()
-            .error("elsewhere")
+            .error(Id::from_u128(0xe15e))
             .map(str::to_owned)),
         Some(channels::NOT_A_MEMBER.to_owned())
     );
-    assert!(session.read_with(cx, |s, _| s.channels().loaded(&team)));
+    assert!(session.read_with(cx, |s, _| s.channels().loaded(team)));
 }
 
 /// Slice 5.1: a community's categories in order, and a new one last with
@@ -402,28 +414,26 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
 fn a_community_s_categories_come_in_order(cx: &mut TestAppContext) {
     let session = connected_mock(cx);
     let club = made(&session, "Book club", WorkspaceKind::Community, cx);
-    let visibility = session.read_with(cx, |s, _| s.workspaces().get(&club).map(|w| w.visibility));
+    let visibility = session.read_with(cx, |s, _| s.workspaces().get(club).map(|w| w.visibility));
     assert_eq!(visibility, Some(WorkspaceVisibility::Public));
-    session.update(cx, |s, cx| s.fetch_channels(club.clone(), cx));
+    session.update(cx, |s, cx| s.fetch_channels(club, cx));
     wait(cx, 20);
     let (heard, _sub) = listen(&session, cx);
-    let id = session.update(cx, |s, cx| s.create_category(club.clone(), "Projects", cx));
+    let id = session.update(cx, |s, cx| s.create_category(club, "Projects", cx));
     wait(cx, 20);
     let projects = heard.borrow().iter().find_map(|e| match e {
-        SessionEvent::Reply(got, Ok(Reply::CategoryCreated(c))) if *got == id => Some(c.id.clone()),
+        SessionEvent::Reply(got, Ok(Reply::CategoryCreated(c))) if *got == id => Some(c.id),
         _ => None,
     });
     let projects = projects.expect("a category");
     session.update(cx, |s, cx| {
-        s.create_channel(club.clone(), "roadmap", Some(projects), "", cx)
+        s.create_channel(club, "roadmap", Some(projects), "", cx)
     });
-    session.update(cx, |s, cx| {
-        s.create_channel(club.clone(), "lobby", None, "", cx)
-    });
+    session.update(cx, |s, cx| s.create_channel(club, "lobby", None, "", cx));
     wait(cx, 20);
     let sections: Vec<(Option<String>, Vec<String>)> = session.read_with(cx, |s, _| {
         s.channels()
-            .get(&club)
+            .get(club)
             .unwrap()
             .sections()
             .into_iter()
@@ -449,10 +459,7 @@ fn a_community_s_categories_come_in_order(cx: &mut TestAppContext) {
         heard
             .borrow()
             .iter()
-            .filter(|e| **e
-                == SessionEvent::Channels {
-                    workspace: club.clone()
-                })
+            .filter(|e| **e == SessionEvent::Channels { workspace: club })
             .count(),
         3,
         "the category and both channels"
@@ -543,8 +550,8 @@ fn channels_are_fetched_again_on_welcome_and_forgotten_on_sign_out(cx: &mut Test
     });
     let team = made(&session, "Acme", WorkspaceKind::Team, cx);
     let club = made(&session, "Club", WorkspaceKind::Community, cx);
-    for w in [&team, &club] {
-        session.update(cx, |s, cx| s.fetch_channels(w.clone(), cx));
+    for w in [team, club] {
+        session.update(cx, |s, cx| s.fetch_channels(w, cx));
     }
     wait(cx, 20);
     let fetches = |sent: &std::rc::Rc<std::cell::RefCell<Vec<Command>>>| {
@@ -561,23 +568,25 @@ fn channels_are_fetched_again_on_welcome_and_forgotten_on_sign_out(cx: &mut Test
         min_client_version: "0".into(),
         heartbeat_interval: Duration::from_secs(25),
         session_id: "s".into(),
-        principal_id: Some("00000000-0000-7000-8000-000000000001".into()),
+        principal_id: Some(Id::parse("00000000-0000-7000-8000-000000000001").unwrap()),
     }));
     session.update(cx, |s, cx| s.retry_now(cx));
     assert_eq!(fetches(&sent), 4, "both again");
-    assert!(session.read_with(cx, |s, _| s.channels().fetching(&team)));
+    assert!(session.read_with(cx, |s, _| s.channels().fetching(team)));
     wait(cx, 20);
-    assert_eq!(channel_names(&session, &team, cx), ["general", "random"]);
+    assert_eq!(channel_names(&session, team, cx), ["general", "random"]);
 
     let (heard, _sub) = listen(&session, cx);
     inject
         .borrow_mut()
         .push(Event::SignedOut(SignedOutReason::Revoked));
     session.update(cx, |s, cx| s.retry_now(cx));
-    for w in [&team, &club] {
-        assert!(heard.borrow().contains(&SessionEvent::Channels {
-            workspace: w.clone()
-        }));
+    for w in [team, club] {
+        assert!(
+            heard
+                .borrow()
+                .contains(&SessionEvent::Channels { workspace: w })
+        );
         assert!(!session.read_with(cx, |s, _| s.channels().loaded(w)));
     }
     assert_eq!(
@@ -626,7 +635,7 @@ fn sign_in_as_me(session: &Entity<Session>, cx: &mut TestAppContext) {
             session_id: "s".into(),
             device_id: "d".into(),
             principal: kizuna_client_core::sign_in::Principal {
-                id: "me".into(),
+                id: ME.into(),
                 username: "ada".into(),
                 username_confirmed: true,
                 display_name: "Ada".into(),
@@ -640,21 +649,21 @@ fn sign_in_as_me(session: &Entity<Session>, cx: &mut TestAppContext) {
 fn team_with_channels(
     session: &Entity<Session>,
     cx: &mut TestAppContext,
-) -> (String, String, String) {
+) -> (WorkspaceId, ChannelId, ChannelId) {
     let team = made(session, "Acme", WorkspaceKind::Team, cx);
-    session.update(cx, |s, cx| s.fetch_channels(team.clone(), cx));
+    session.update(cx, |s, cx| s.fetch_channels(team, cx));
     wait(cx, 20);
     let (general, random) = session.read_with(cx, |s, _| {
-        let list = s.channels().get(&team).unwrap();
+        let list = s.channels().get(team).unwrap();
         (
-            list.channel_named("general").unwrap().id.clone(),
-            list.channel_named("random").unwrap().id.clone(),
+            list.channel_named("general").unwrap().id,
+            list.channel_named("random").unwrap().id,
         )
     });
     (team, general, random)
 }
 
-fn subscribes(sent: &Shared<Command>) -> Vec<Vec<String>> {
+fn subscribes(sent: &Shared<Command>) -> Vec<Vec<ChannelId>> {
     sent.borrow()
         .iter()
         .filter_map(|c| match c {
@@ -664,7 +673,11 @@ fn subscribes(sent: &Shared<Command>) -> Vec<Vec<String>> {
         .collect()
 }
 
-fn texts(session: &Entity<Session>, channel: &str, cx: &mut TestAppContext) -> Vec<(u64, String)> {
+fn texts(
+    session: &Entity<Session>,
+    channel: ChannelId,
+    cx: &mut TestAppContext,
+) -> Vec<(u64, String)> {
     session.read_with(cx, |s, _| {
         s.messages()
             .get(channel)
@@ -674,12 +687,13 @@ fn texts(session: &Entity<Session>, channel: &str, cx: &mut TestAppContext) -> V
     })
 }
 
-fn posted(channel: &str, id: &str, seq: u64, author: &str, text: &str) -> Event {
+fn posted(channel: ChannelId, id: u128, seq: u64, author: &str, text: &str) -> Event {
+    let author = if author == "me" { me() } else { person(author) };
     Event::Pushed(Push::MessagePosted(ChatMessage {
-        channel_id: channel.into(),
-        id: id.into(),
+        channel_id: channel,
+        id: Id::from_u128(id),
         seq,
-        author_id: author.into(),
+        author_id: author,
         kind: MessageKind::Text(text.into()),
         created_at_ms: 1,
     }))
@@ -693,50 +707,48 @@ fn posted(channel: &str, id: &str, seq: u64, author: &str, text: &str) -> Event 
 fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
     let (session, inject, sent) = signed_in(cx);
     let (team, general, _) = team_with_channels(&session, cx);
-    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
-    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
-    assert_eq!(subscribes(&sent), [vec![general.clone()]], "once");
+    session.update(cx, |s, cx| s.open_channel(general, cx));
+    session.update(cx, |s, cx| s.open_channel(general, cx));
+    assert_eq!(subscribes(&sent), [vec![general]], "once");
     wait(cx, 20);
     assert_eq!(
         session.read_with(cx, |s, _| s.messages().subscribed().to_vec()),
-        std::slice::from_ref(&general)
+        [general]
     );
 
     let (heard, _sub) = listen(&session, cx);
     let local = session
-        .update(cx, |s, cx| {
-            s.send_message(&team, &general, "  hello \n", cx)
-        })
+        .update(cx, |s, cx| s.send_message(team, general, "  hello \n", cx))
         .expect("on its way");
-    assert!(session.read_with(cx, |s, _| s.messages().sending_to(&general)));
+    assert!(session.read_with(cx, |s, _| s.messages().sending_to(general)));
     // Shown at once, as written (trimmed), by you.
-    let shown = session.read_with(cx, |s, _| s.messages().outgoing_message(&local).cloned());
+    let shown = session.read_with(cx, |s, _| s.messages().outgoing_message(local).cloned());
     let shown = shown.expect("in the outbox");
     assert_eq!(
-        (shown.text.as_str(), shown.author.as_str(), shown.delivery),
-        ("hello", "me", Delivery::Sending)
+        (shown.text.as_str(), shown.author, shown.delivery),
+        ("hello", me(), Delivery::Sending)
     );
     assert!(heard.borrow().contains(&SessionEvent::Messages {
-        channel: general.clone(),
-        added: vec![local.clone()],
+        channel: general,
+        added: vec![MessageKey::Local(local)],
     }));
     wait(cx, 20);
-    let mine = session.read_with(cx, |s, _| s.messages().get(&general)[0].clone());
+    let mine = session.read_with(cx, |s, _| s.messages().get(general)[0].clone());
     assert_eq!(
-        (mine.seq, mine.text(), mine.author_id.as_str()),
-        (1, Some("hello"), "me")
+        (mine.seq, mine.text(), mine.author_id),
+        (1, Some("hello"), me())
     );
-    assert!(session.read_with(cx, |s, _| s.messages().outgoing(&general).next().is_none()));
+    assert!(session.read_with(cx, |s, _| s.messages().outgoing(general).next().is_none()));
     // The mock pushed it to this (subscribed) connection too: still once.
-    assert_eq!(texts(&session, &general, cx), [(1, "hello".to_owned())]);
+    assert_eq!(texts(&session, general, cx), [(1, "hello".to_owned())]);
     assert!(heard.borrow().contains(&SessionEvent::Messages {
-        channel: general.clone(),
-        added: vec![mine.id.clone()],
+        channel: general,
+        added: vec![MessageKey::Server(mine.id)],
     }));
     assert!(heard.borrow().contains(&SessionEvent::Sent {
-        channel: general.clone(),
+        channel: general,
         local,
-        id: mine.id.clone(),
+        id: mine.id,
     }));
     assert!(
         heard
@@ -747,24 +759,24 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
     assert_eq!(
         session.read_with(cx, |s, _| s
             .messages()
-            .head(&general)
+            .head(general)
             .map(|h| h.last_message_seq)),
         Some(1)
     );
-    let name = session.read_with(cx, |s, _| s.people().name("me"));
+    let name = session.read_with(cx, |s, _| s.people().name(me()));
     assert_eq!(name, "Ada", "the signed-in person, never fetched");
 
     // Others' messages, out of order and one twice: in order, once; one
     // request for both authors.
     heard.borrow_mut().clear();
     inject.borrow_mut().extend([
-        posted(&general, "m3", 3, "noah", "third"),
-        posted(&general, "m2", 2, "mei", "second"),
-        posted(&general, "m3", 3, "noah", "third"),
+        posted(general, 3, 3, "noah", "third"),
+        posted(general, 2, 2, "mei", "second"),
+        posted(general, 3, 3, "noah", "third"),
     ]);
     session.update(cx, |s, cx| s.retry_now(cx));
     assert_eq!(
-        texts(&session, &general, cx),
+        texts(&session, general, cx),
         [
             (1, "hello".to_owned()),
             (2, "second".to_owned()),
@@ -780,12 +792,15 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
     assert_eq!(
         messages_events,
         [SessionEvent::Messages {
-            channel: general.clone(),
-            added: vec!["m3".into(), "m2".into()],
+            channel: general,
+            added: vec![
+                MessageKey::Server(Id::from_u128(3)),
+                MessageKey::Server(Id::from_u128(2))
+            ],
         }],
         "one event for what arrived together"
     );
-    let fetches: Vec<Vec<String>> = sent
+    let fetches: Vec<Vec<PersonId>> = sent
         .borrow()
         .iter()
         .filter_map(|c| match c {
@@ -793,17 +808,24 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
             _ => None,
         })
         .collect();
-    assert_eq!(fetches, [vec!["mei".to_owned(), "noah".to_owned()]]);
-    assert!(session.read_with(cx, |s, _| s.people().pending("mei")));
+    let mut both = vec![person("mei"), person("noah")];
+    both.sort();
+    assert_eq!(fetches, [both]);
+    assert!(session.read_with(cx, |s, _| s.people().pending(person("mei"))));
     wait(cx, 20);
     assert!(heard.borrow().contains(&SessionEvent::People));
-    let names = session.read_with(cx, |s, _| (s.people().name("mei"), s.people().name("noah")));
+    let names = session.read_with(cx, |s, _| {
+        (
+            s.people().name(person("mei")),
+            s.people().name(person("noah")),
+        )
+    });
     assert_eq!(names, ("Mei Chen".to_owned(), "Noah Williams".to_owned()));
 
     // More from them: not asked again.
     inject
         .borrow_mut()
-        .push(posted(&general, "m4", 4, "mei", "fourth"));
+        .push(posted(general, 4, 4, "mei", "fourth"));
     session.update(cx, |s, cx| s.retry_now(cx));
     wait(cx, 20);
     let asked = sent
@@ -818,9 +840,9 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
         .borrow_mut()
         .push(Event::SignedOut(SignedOutReason::Revoked));
     session.update(cx, |s, cx| s.retry_now(cx));
-    assert!(texts(&session, &general, cx).is_empty());
+    assert!(texts(&session, general, cx).is_empty());
     assert_eq!(
-        session.read_with(cx, |s, _| s.people().name("mei")),
+        session.read_with(cx, |s, _| s.people().name(person("mei"))),
         SOMEONE
     );
 }
@@ -830,7 +852,7 @@ fn messages_are_sent_and_received_in_order_once(cx: &mut TestAppContext) {
 fn refused_sends_say_why(cx: &mut TestAppContext) {
     let (session, _, sent) = signed_in(cx);
     let (team, general, _) = team_with_channels(&session, cx);
-    let blank = session.update(cx, |s, cx| s.send_message(&team, &general, " \n\t", cx));
+    let blank = session.update(cx, |s, cx| s.send_message(team, general, " \n\t", cx));
     assert_eq!(blank, Err(Refusal::Invalid(messages::EMPTY_BODY.into())));
     assert!(
         !sent
@@ -841,33 +863,35 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
     );
     // A channel this person can't post in, known to the store: refused
     // here. (The store takes a list from a fetch: ask, then answer it.)
-    session.update(cx, |s, cx| s.fetch_channels(team.clone(), cx));
+    session.update(cx, |s, cx| s.fetch_channels(team, cx));
     let fetch_id = session.read_with(cx, |s, _| *s.pending.iter().last().unwrap());
     session.update(cx, |s, _| {
-        let mut list = s.channels.get(&team).unwrap().clone();
-        let mut ch = list.channel(&general).unwrap().clone();
+        let mut list = s.channels.get(team).unwrap().clone();
+        let mut ch = list.channel(general).unwrap().clone();
         ch.can_post = false;
         list.add_channel(&ch);
         s.channels.replied(fetch_id, &Ok(Reply::Channels(list)));
     });
-    let read_only = session.update(cx, |s, cx| s.send_message(&team, &general, "hi", cx));
+    let read_only = session.update(cx, |s, cx| s.send_message(team, general, "hi", cx));
     assert_eq!(
         read_only,
         Err(Refusal::Forbidden(messages::CANNOT_POST.into()))
     );
     assert!(
-        session.read_with(cx, |s, _| s.messages().outgoing(&general).next().is_none()),
+        session.read_with(cx, |s, _| s.messages().outgoing(general).next().is_none()),
         "refused here: nothing shows"
     );
     // Unknown to the store: the server's refusal, kept failed with why
     // (Slice 6.3), and heard once.
     let unknown = session
-        .update(cx, |s, cx| s.send_message(&team, "nowhere", "hi", cx))
+        .update(cx, |s, cx| {
+            s.send_message(team, Id::from_u128(0x0e1e), "hi", cx)
+        })
         .expect("on its way");
     wait(cx, 20);
     let failed = session.read_with(cx, |s, _| {
         s.messages()
-            .outgoing_message(&unknown)
+            .outgoing_message(unknown)
             .map(|o| o.delivery.clone())
     });
     let Some(Delivery::Failed(why)) = failed else {
@@ -882,8 +906,13 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
     assert_eq!(heard.text.as_ref(), NOT_SENT);
     assert!(!heard.urgent, "politely");
     // Deleted: gone, never sent.
-    assert!(session.update(cx, |s, cx| s.discard_message(&unknown, cx)));
-    assert!(session.read_with(cx, |s, _| s.messages().outgoing("nowhere").next().is_none()));
+    assert!(session.update(cx, |s, cx| s.discard_message(unknown, cx)));
+    assert!(session.read_with(cx, |s, _| {
+        s.messages()
+            .outgoing(Id::from_u128(0x0e1e))
+            .next()
+            .is_none()
+    }));
 }
 
 /// Slice 6.3: Retry sends a failed message again under its command id, so
@@ -908,11 +937,11 @@ fn retry_sends_again_with_the_same_key(cx: &mut TestAppContext) {
     });
     sign_in_as_me(&session, cx);
     let (team, general, _) = team_with_channels(&session, cx);
-    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    session.update(cx, |s, cx| s.open_channel(general, cx));
     wait(cx, 20);
 
     let local = session
-        .update(cx, |s, cx| s.send_message(&team, &general, "once", cx))
+        .update(cx, |s, cx| s.send_message(team, general, "once", cx))
         .unwrap();
     let command = session.read_with(cx, |s, _| *s.pending.iter().last().unwrap());
     lost.borrow_mut().push(command);
@@ -920,35 +949,35 @@ fn retry_sends_again_with_the_same_key(cx: &mut TestAppContext) {
     let delivery = |cx: &mut TestAppContext| {
         session.read_with(cx, |s, _| {
             s.messages()
-                .outgoing_message(&local)
+                .outgoing_message(local)
                 .map(|o| o.delivery.clone())
         })
     };
     assert!(matches!(delivery(cx), Some(Delivery::Failed(_))));
     assert!(
-        texts(&session, &general, cx).is_empty(),
+        texts(&session, general, cx).is_empty(),
         "nothing heard back"
     );
     assert_eq!(said(&session, cx).as_deref(), Some(NOT_SENT));
 
     // Retry: the same command id (the same key); the stored answer.
-    assert!(session.update(cx, |s, cx| s.retry_message(&local, cx)));
+    assert!(session.update(cx, |s, cx| s.retry_message(local, cx)));
     assert_eq!(delivery(cx), Some(Delivery::Sending));
     assert!(
-        !session.update(cx, |s, cx| s.retry_message(&local, cx)),
+        !session.update(cx, |s, cx| s.retry_message(local, cx)),
         "on its way"
     );
     wait(cx, 20);
     assert_eq!(*resent.borrow(), [command]);
     assert_eq!(delivery(cx), None, "the message now");
-    assert_eq!(texts(&session, &general, cx), [(1, "once".to_owned())]);
+    assert_eq!(texts(&session, general, cx), [(1, "once".to_owned())]);
     // Posted once: the next message is the second.
     session
-        .update(cx, |s, cx| s.send_message(&team, &general, "next", cx))
+        .update(cx, |s, cx| s.send_message(team, general, "next", cx))
         .unwrap();
     wait(cx, 20);
     assert_eq!(
-        texts(&session, &general, cx),
+        texts(&session, general, cx),
         [(1, "once".to_owned()), (2, "next".to_owned())]
     );
 }
@@ -959,18 +988,18 @@ fn retry_sends_again_with_the_same_key(cx: &mut TestAppContext) {
 fn a_send_waits_queued_while_offline(cx: &mut TestAppContext) {
     let (session, _, _) = signed_in(cx);
     let (team, general, _) = team_with_channels(&session, cx);
-    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    session.update(cx, |s, cx| s.open_channel(general, cx));
     wait(cx, 20);
     session.update(cx, |s, cx| {
         s.simulate(Simulation::Network(Network::Offline), cx);
     });
     let local = session
-        .update(cx, |s, cx| s.send_message(&team, &general, "later", cx))
+        .update(cx, |s, cx| s.send_message(team, general, "later", cx))
         .unwrap();
     let delivery = |cx: &mut TestAppContext| {
         session.read_with(cx, |s, _| {
             s.messages()
-                .outgoing_message(&local)
+                .outgoing_message(local)
                 .map(|o| o.delivery.clone())
         })
     };
@@ -980,7 +1009,7 @@ fn a_send_waits_queued_while_offline(cx: &mut TestAppContext) {
     });
     wait(cx, 2_000);
     assert_eq!(delivery(cx), None);
-    assert_eq!(texts(&session, &general, cx), [(1, "later".to_owned())]);
+    assert_eq!(texts(&session, general, cx), [(1, "later".to_owned())]);
 }
 
 /// The open channel and the 20 most recently opened are subscribed; on
@@ -991,22 +1020,21 @@ fn subscriptions_follow_what_is_opened_and_come_back_on_welcome(cx: &mut TestApp
     let (session, inject, sent) = signed_in(cx);
     let (_, general, random) = team_with_channels(&session, cx);
     session.update(cx, |s, cx| {
-        s.open_channel(general.clone(), cx);
-        s.open_channel(random.clone(), cx);
+        s.open_channel(general, cx);
+        s.open_channel(random, cx);
         // Back to #general: the same set, nothing sent.
-        s.open_channel(general.clone(), cx);
+        s.open_channel(general, cx);
     });
-    assert_eq!(
-        subscribes(&sent),
-        [vec![general.clone()], vec![random.clone(), general.clone()]]
-    );
+    assert_eq!(subscribes(&sent), [vec![general], vec![random, general]]);
     for n in 0..RECENT {
-        session.update(cx, |s, cx| s.open_channel(format!("c{n:02}"), cx));
+        session.update(cx, |s, cx| {
+            s.open_channel(Id::from_u128(0xc00 + n as u128), cx)
+        });
     }
     let last = subscribes(&sent).pop().unwrap();
     assert_eq!(last.len(), RECENT + 1);
     assert!(last.len() <= messages::SUBSCRIBE_MAX);
-    assert_eq!(last[0], "c19");
+    assert_eq!(last[0], Id::from_u128(0xc00 + (RECENT as u128 - 1)));
     assert!(
         last.contains(&general) && !last.contains(&random),
         "the least recent goes"
@@ -1015,11 +1043,11 @@ fn subscriptions_follow_what_is_opened_and_come_back_on_welcome(cx: &mut TestApp
     // Someone the server doesn't know.
     inject
         .borrow_mut()
-        .push(posted(&general, "m1", 1, "stranger", "hi"));
+        .push(posted(general, 1, 1, "stranger", "hi"));
     session.update(cx, |s, cx| s.retry_now(cx));
     wait(cx, 20);
     assert_eq!(
-        session.read_with(cx, |s, _| s.people().name("stranger")),
+        session.read_with(cx, |s, _| s.people().name(person("stranger"))),
         SOMEONE
     );
 
@@ -1030,16 +1058,17 @@ fn subscriptions_follow_what_is_opened_and_come_back_on_welcome(cx: &mut TestApp
         min_client_version: "0".into(),
         heartbeat_interval: Duration::from_secs(25),
         session_id: "s".into(),
-        principal_id: Some("me".into()),
+        principal_id: Some(me()),
     }));
     session.update(cx, |s, cx| s.retry_now(cx));
     let again = subscribes(&sent);
     assert_eq!(again.len(), before + 1, "subscribed again");
     assert_eq!(again.last(), Some(&last));
     assert!(
-        sent.borrow().iter().rev().any(
-            |c| matches!(c, Command::FetchProfiles { ids } if ids == &["stranger".to_owned()])
-        ),
+        sent.borrow()
+            .iter()
+            .rev()
+            .any(|c| matches!(c, Command::FetchProfiles { ids } if ids == &[person("stranger")])),
         "asked for again"
     );
 }
@@ -1054,7 +1083,11 @@ fn history_asked(sent: &Shared<Command>) -> Vec<HistoryAnchor> {
         .collect()
 }
 
-fn loaded(session: &Entity<Session>, channel: &str, cx: &mut TestAppContext) -> (u64, u64, usize) {
+fn loaded(
+    session: &Entity<Session>,
+    channel: ChannelId,
+    cx: &mut TestAppContext,
+) -> (u64, u64, usize) {
     session.read_with(cx, |s, _| {
         let all = s.messages().get(channel);
         (
@@ -1072,13 +1105,13 @@ fn history_loads_through_the_session(cx: &mut TestAppContext) {
     let (session, inject, sent) = signed_in_with(MockBackend::connected().with_history(500), cx);
     let (_, general, random) = team_with_channels(&session, cx);
     let (events, _sub) = listen(&session, cx);
-    session.update(cx, |s, cx| s.open_channel(general.clone(), cx));
+    session.update(cx, |s, cx| s.open_channel(general, cx));
     assert!(session.read_with(cx, |s, _| {
-        let w = s.messages().window(&general).unwrap();
+        let w = s.messages().window(general).unwrap();
         !w.is_loaded() && w.loading_newer()
     }));
     wait(cx, 20);
-    assert_eq!(loaded(&session, &general, cx), (381, 500, 120));
+    assert_eq!(loaded(&session, general, cx), (381, 500, 120));
     assert_eq!(history_asked(&sent), [HistoryAnchor::Latest]);
     assert!(events.borrow().iter().any(
         |e| matches!(e, SessionEvent::Messages { channel, added } if *channel == general && added.is_empty())
@@ -1090,27 +1123,27 @@ fn history_loads_through_the_session(cx: &mut TestAppContext) {
             .iter()
             .any(|c| matches!(c, Command::FetchProfiles { .. }))
     );
-    let author = session.read_with(cx, |s, _| s.messages().get(&general)[0].author_id.clone());
+    let author = session.read_with(cx, |s, _| s.messages().get(general)[0].author_id);
     assert_ne!(
-        session.read_with(cx, |s, _| s.people().name(&author)),
+        session.read_with(cx, |s, _| s.people().name(author)),
         SOMEONE
     );
 
     // Scrolling up: one page at a time.
     let asked = session.update(cx, |s, cx| {
-        (s.load_older(&general, cx), s.load_older(&general, cx))
+        (s.load_older(general, cx), s.load_older(general, cx))
     });
     assert_eq!(asked, (true, false));
     wait(cx, 20);
-    assert_eq!(loaded(&session, &general, cx), (261, 500, 240));
+    assert_eq!(loaded(&session, general, cx), (261, 500, 240));
     // Another channel and back: kept, nothing asked again.
     session.update(cx, |s, cx| {
-        s.open_channel(random.clone(), cx);
-        s.open_channel(general.clone(), cx);
+        s.open_channel(random, cx);
+        s.open_channel(general, cx);
     });
     wait(cx, 20);
     assert_eq!(history_asked(&sent).len(), 3, "#random's newest only");
-    assert_eq!(loaded(&session, &general, cx).2, 240);
+    assert_eq!(loaded(&session, general, cx).2, 240);
 
     // A reconnect: what came after, for each window at the newest.
     inject.borrow_mut().push(Event::Welcome(ServerInfo {
@@ -1119,16 +1152,16 @@ fn history_loads_through_the_session(cx: &mut TestAppContext) {
         min_client_version: "0".into(),
         heartbeat_interval: Duration::from_secs(25),
         session_id: "s".into(),
-        principal_id: Some("me".into()),
+        principal_id: Some(me()),
     }));
     session.update(cx, |s, cx| s.retry_now(cx));
     wait(cx, 20);
     let asked = history_asked(&sent);
     assert!(asked[3..].contains(&HistoryAnchor::After(500)), "{asked:?}");
-    assert_eq!(loaded(&session, &general, cx), (261, 500, 240));
+    assert_eq!(loaded(&session, general, cx), (261, 500, 240));
     assert!(session.read_with(cx, |s, _| {
-        s.messages().window(&general).unwrap().at_latest()
+        s.messages().window(general).unwrap().at_latest()
     }));
     // Nothing more to jump to.
-    assert!(!session.update(cx, |s, cx| s.jump_to_present(&general, cx)));
+    assert!(!session.update(cx, |s, cx| s.jump_to_present(general, cx)));
 }

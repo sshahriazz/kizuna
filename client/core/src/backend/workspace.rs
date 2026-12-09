@@ -1,12 +1,14 @@
 //! Workspaces, their invites and who may create them.
 
+use super::{ChannelId, PersonId, WorkspaceId};
+
 /// An invite link, as people who manage invites see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invite {
     /// Canonical (12 characters); shown with [`invites::display_code`].
     pub code: String,
-    pub workspace_id: String,
-    pub created_by: String,
+    pub workspace_id: WorkspaceId,
+    pub created_by: PersonId,
     pub created_by_name: String,
     pub uses: u32,
     /// `None`: no limit.
@@ -98,13 +100,12 @@ impl WorkspaceVisibility {
 /// A workspace the person is in (the catalog's `Workspace`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
-    /// A UUID.
-    pub id: String,
+    pub id: WorkspaceId,
     pub slug: String,
     pub name: String,
     pub kind: WorkspaceKind,
-    /// The owner (a UUID): a person, not a role.
-    pub owner_id: String,
+    /// The owner: a person, not a role.
+    pub owner_id: PersonId,
     /// Where it opens: #general when it was made.
     pub default_channel: Option<ChannelRef>,
     pub member_count: u32,
@@ -119,8 +120,7 @@ pub struct Workspace {
 /// A channel's id and name, as the workspace list carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelRef {
-    /// A UUID.
-    pub id: String,
+    pub id: ChannelId,
     /// "general".
     pub name: String,
 }

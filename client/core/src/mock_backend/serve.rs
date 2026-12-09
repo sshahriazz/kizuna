@@ -57,7 +57,7 @@ impl MockBackend {
                 Command::Ping => Ok(Reply::Pong),
                 Command::FetchSessions => Ok(Reply::Sessions(self.sessions())),
                 Command::RevokeSessions(ref target) => {
-                    let gone: Vec<String> = self
+                    let gone: Vec<_> = self
                         .sessions()
                         .into_iter()
                         .filter(|s| !s.is_current)
@@ -77,49 +77,42 @@ impl MockBackend {
                 }),
                 Command::CreateWorkspace { ref name, kind } => self.create_workspace(name, kind),
                 Command::CreateInvite {
-                    ref workspace,
+                    workspace,
                     expires_in_s,
                     max_uses,
                 } => self.create_invite(workspace, expires_in_s, max_uses),
-                Command::FetchInvites { ref workspace } => Ok(Reply::Invites(
+                Command::FetchInvites { workspace } => Ok(Reply::Invites(
                     self.invites
                         .iter()
                         .rev()
                         .map(|(i, _)| i)
-                        .filter(|i| {
-                            i.workspace_id == *workspace && usable(i, self.now_ms).is_none()
-                        })
+                        .filter(|i| i.workspace_id == workspace && usable(i, self.now_ms).is_none())
                         .cloned()
                         .collect(),
                 )),
                 Command::RevokeInvite {
-                    ref workspace,
+                    workspace,
                     ref code,
                 } => self.revoke_invite(workspace, code),
                 Command::AcceptInvite { ref code } => self.accept_invite(code),
-                Command::FetchChannels { ref workspace } => self.fetch_channels(workspace),
+                Command::FetchChannels { workspace } => self.fetch_channels(workspace),
                 Command::CreateChannel {
-                    ref workspace,
+                    workspace,
                     ref name,
                     kind,
-                    ref category,
+                    category,
                     private,
                     ref topic,
-                } => {
-                    self.create_channel(workspace, name, kind, category.as_deref(), private, topic)
-                }
+                } => self.create_channel(workspace, name, kind, category, private, topic),
                 Command::CreateCategory {
-                    ref workspace,
+                    workspace,
                     ref name,
                 } => self.create_category(workspace, name),
                 Command::SubscribeChannels { ref channels } => self.subscribe(channels),
-                Command::SendMessage {
-                    ref channel,
-                    ref text,
-                } => self.send_message(id, channel, text),
+                Command::SendMessage { channel, ref text } => self.send_message(id, channel, text),
                 Command::FetchProfiles { ref ids } => fetch_profiles(ids),
                 Command::FetchHistory {
-                    ref channel,
+                    channel,
                     ref anchor,
                     limit,
                 } => self.fetch_history(channel, anchor, limit),

@@ -1,6 +1,8 @@
 //! Messages, pages of history, channel heads and the people who wrote
 //! them.
 
+use super::{ChannelId, MessageId, PersonId, WorkspaceId};
+
 /// A page of a channel's messages ([`Reply::History`](super::Reply::History)).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct History {
@@ -31,14 +33,13 @@ pub enum MessageKind {
 /// A message in a channel (the catalog's `Message`; 6.1's fields).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatMessage {
-    /// A UUID.
-    pub channel_id: String,
-    /// A UUID (v7): an address, not the order.
-    pub id: String,
+    pub channel_id: ChannelId,
+    /// A UUIDv7: an address, not the order.
+    pub id: MessageId,
     /// Its place in the channel: the order (ADR 031).
     pub seq: u64,
-    /// Who wrote it; for a system message, whom it is about (a UUID).
-    pub author_id: String,
+    /// Who wrote it; for a system message, whom it is about.
+    pub author_id: PersonId,
     pub kind: MessageKind,
     /// Unix milliseconds.
     pub created_at_ms: i64,
@@ -59,16 +60,14 @@ impl ChatMessage {
 /// what unread compares against (8.3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelHead {
-    /// A UUID.
-    pub workspace_id: String,
-    /// A UUID.
-    pub channel_id: String,
+    pub workspace_id: WorkspaceId,
+    pub channel_id: ChannelId,
     /// Every channel event (later: edits, deletes, reactions).
     pub last_seq: u64,
     /// New messages only.
     pub last_message_seq: u64,
     /// `None` before the first message.
-    pub last_message_id: Option<String>,
+    pub last_message_id: Option<MessageId>,
     /// Unix milliseconds.
     pub last_message_at_ms: i64,
 }
@@ -76,8 +75,7 @@ pub struct ChannelHead {
 /// A person as others see them (the catalog's `Profile`; 6.1's fields).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
-    /// A UUID.
-    pub id: String,
+    pub id: PersonId,
     /// Fixed once chosen; empty until the person picks one.
     pub username: String,
     /// May be empty.

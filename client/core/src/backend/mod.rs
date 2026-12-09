@@ -21,7 +21,7 @@
 //! The types live in one file each by what they are about (`command`:
 //! commands and replies; `error`: why a command didn't work;
 //! `connection`: status, events, pushes and sessions; `workspace`,
-//! `channel`, `message`), all re-exported here.
+//! `channel`, `message`; `id`: typed ids, C8), all re-exported here.
 
 use std::sync::Arc;
 
@@ -31,6 +31,7 @@ pub use self::channel::*;
 pub use self::command::*;
 pub use self::connection::*;
 pub use self::error::*;
+pub use self::id::*;
 pub use self::message::*;
 pub use self::workspace::*;
 pub use crate::time::Moment;
@@ -50,6 +51,7 @@ mod channel;
 mod command;
 mod connection;
 mod error;
+mod id;
 mod message;
 mod workspace;
 
