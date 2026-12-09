@@ -57,6 +57,9 @@ TOKENS = [
     ("mention-pill-text", "Text of the @name pill."),
     ("unread-dot", "Unread mark: the pill on the rail and the dot (size-dot; a badge without a count)."),
     ("code-bg", "Code blocks and inline code."),
+    ("code-text", "Text of code blocks and inline code, on code-bg; syntax colours sit on it too."),
+    ("code-muted", "Quiet marks on code-bg: a code block's language label, its copy icon at rest and its "
+                   "scroll thumb while hovered."),
     ("code-keyword", "Syntax: keywords."),
     ("code-string", "Syntax: strings."),
     ("code-comment", "Syntax: comments."),
@@ -190,7 +193,8 @@ def checks():
             c += [("danger-text", "bg-hover@danger-bg", TEXT)]
         c += [(f"{s}-solid", bg, UI) for bg in ("bg-app", "bg-sidebar", "bg-raised")]
     c += [(f"code-{k}", "code-bg", TEXT) for k in ("keyword", "string", "comment")]
-    c += [("text-primary", "code-bg", TEXT)]
+    c += [("code-text", "code-bg", TEXT), ("code-text", "text-selection@code-bg", TEXT)]
+    c += [("code-muted", "code-bg", TEXT), ("code-text", "bg-hover@code-bg", UI), ("code-text", "bg-pressed@code-bg", UI)]
     keys = [str(i) for i in range(1, PEOPLE_SLOTS + 1)] + ["self"]
     c += [("text-on-avatar", f"avatar-{k}", TEXT) for k in keys]
     c += [(f"name-{k}", bg, TEXT) for k in keys for bg in MESSAGE]

@@ -285,6 +285,16 @@
      "usage": "Code blocks and inline code."
     },
     {
+     "name": "code-text",
+     "group": "code",
+     "usage": "Text of code blocks and inline code, on code-bg; syntax colours sit on it too."
+    },
+    {
+     "name": "code-muted",
+     "group": "code",
+     "usage": "Quiet marks on code-bg: a code block's language label, its copy icon at rest and its scroll thumb while hovered."
+    },
+    {
      "name": "code-keyword",
      "group": "code",
      "usage": "Syntax: keywords."
@@ -509,7 +519,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 272,
+    "pairs_per_theme": 276,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -3229,6 +3239,8 @@
    "mention-pill-text",
    "unread-dot",
    "code-bg",
+   "code-text",
+   "code-muted",
    "code-keyword",
    "code-string",
    "code-comment",
@@ -3914,60 +3926,90 @@
      {
       "name": "code-bg",
       "value": {
-       "light": "#f6f0f9",
+       "light": "#241b2a",
        "dark": "#0d0611",
-       "high-contrast-light": "#fdfbff",
+       "high-contrast-light": "#0f0813",
        "high-contrast-dark": "#000000"
       },
       "oklch": {
-       "light": "oklch(0.962 0.014 312)",
+       "light": "oklch(0.240 0.030 312)",
        "dark": "oklch(0.140 0.025 312)",
-       "high-contrast-light": "oklch(0.990 0.006 312)",
+       "high-contrast-light": "oklch(0.150 0.025 312)",
        "high-contrast-dark": "#000000"
+      }
+     },
+     {
+      "name": "code-text",
+      "value": {
+       "light": "#f1edf3",
+       "dark": "#f1edf3",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#ffffff"
+      },
+      "oklch": {
+       "light": "oklch(0.950 0.010 312)",
+       "dark": "oklch(0.950 0.010 312)",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#ffffff"
+      }
+     },
+     {
+      "name": "code-muted",
+      "value": {
+       "light": "#b6adbd",
+       "dark": "#afa7b5",
+       "high-contrast-light": "#cfc7d4",
+       "high-contrast-dark": "#d1cbd5"
+      },
+      "oklch": {
+       "light": "oklch(0.760 0.025 312)",
+       "dark": "oklch(0.740 0.022 312)",
+       "high-contrast-light": "oklch(0.840 0.020 312)",
+       "high-contrast-dark": "oklch(0.850 0.014 312)"
       }
      },
      {
       "name": "code-keyword",
       "value": {
-       "light": "#af0f6f",
+       "light": "#f99dc6",
        "dark": "#f99dc6",
-       "high-contrast-light": "#78094b",
+       "high-contrast-light": "#ffbad7",
        "high-contrast-dark": "#ffbfda"
       },
       "oklch": {
-       "light": "oklch(0.500 0.200 352)",
+       "light": "oklch(0.800 0.120 352)",
        "dark": "oklch(0.800 0.120 352)",
-       "high-contrast-light": "oklch(0.380 0.150 352)",
+       "high-contrast-light": "oklch(0.860 0.088 352)",
        "high-contrast-dark": "oklch(0.870 0.081 352)"
       }
      },
      {
       "name": "code-string",
       "value": {
-       "light": "#006f4b",
+       "light": "#7be3b3",
        "dark": "#7be3b3",
-       "high-contrast-light": "#004d32",
+       "high-contrast-light": "#99edc3",
        "high-contrast-dark": "#91eec1"
       },
       "oklch": {
-       "light": "oklch(0.480 0.105 162)",
+       "light": "oklch(0.840 0.120 162)",
        "dark": "oklch(0.840 0.120 162)",
-       "high-contrast-light": "oklch(0.370 0.081 162)",
+       "high-contrast-light": "oklch(0.880 0.100 162)",
        "high-contrast-dark": "oklch(0.880 0.110 162)"
       }
      },
      {
       "name": "code-comment",
       "value": {
-       "light": "#685f6e",
+       "light": "#b6adbd",
        "dark": "#afa7b5",
-       "high-contrast-light": "#3a323f",
+       "high-contrast-light": "#cfc7d4",
        "high-contrast-dark": "#d1cbd5"
       },
       "oklch": {
-       "light": "oklch(0.500 0.025 312)",
+       "light": "oklch(0.760 0.025 312)",
        "dark": "oklch(0.740 0.022 312)",
-       "high-contrast-light": "oklch(0.330 0.025 312)",
+       "high-contrast-light": "oklch(0.840 0.020 312)",
        "high-contrast-dark": "oklch(0.850 0.014 312)"
       }
      },
@@ -5216,7 +5258,7 @@
      }
     },
     "contrast": {
-     "pairs": 1088,
+     "pairs": 1104,
      "failures": 0
     }
    },
@@ -6966,6 +7008,36 @@
       }
      },
      {
+      "name": "code-text",
+      "value": {
+       "light": "#24201a",
+       "dark": "#f2ece4",
+       "high-contrast-light": "#0e0b07",
+       "high-contrast-dark": "#ffffff"
+      },
+      "oklch": {
+       "light": "oklch(0.245 0.013 72)",
+       "dark": "oklch(0.945 0.013 72)",
+       "high-contrast-light": "oklch(0.150 0.010 72)",
+       "high-contrast-dark": "#ffffff"
+      }
+     },
+     {
+      "name": "code-muted",
+      "value": {
+       "light": "#635c54",
+       "dark": "#b0aaa1",
+       "high-contrast-light": "#3c3731",
+       "high-contrast-dark": "#dcd6d0"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.016 72)",
+       "dark": "oklch(0.740 0.014 72)",
+       "high-contrast-light": "oklch(0.340 0.012 72)",
+       "high-contrast-dark": "oklch(0.880 0.010 72)"
+      }
+     },
+     {
       "name": "code-keyword",
       "value": {
        "light": "#006966",
@@ -8255,7 +8327,7 @@
      }
     },
     "contrast": {
-     "pairs": 1088,
+     "pairs": 1104,
      "failures": 0
     }
    },
@@ -10097,6 +10169,36 @@
       }
      },
      {
+      "name": "code-text",
+      "value": {
+       "light": "#141618",
+       "dark": "#eceff1",
+       "high-contrast-light": "#000000",
+       "high-contrast-dark": "#ffffff"
+      },
+      "oklch": {
+       "light": "oklch(0.200 0.004 240)",
+       "dark": "oklch(0.950 0.004 240)",
+       "high-contrast-light": "#000000",
+       "high-contrast-dark": "#ffffff"
+      }
+     },
+     {
+      "name": "code-muted",
+      "value": {
+       "light": "#5d5f62",
+       "dark": "#a2a5a7",
+       "high-contrast-light": "#343637",
+       "high-contrast-dark": "#dcdee0"
+      },
+      "oklch": {
+       "light": "oklch(0.485 0.005 240)",
+       "dark": "oklch(0.720 0.005 240)",
+       "high-contrast-light": "oklch(0.330 0.004 240)",
+       "high-contrast-dark": "oklch(0.900 0.004 240)"
+      }
+     },
+     {
       "name": "code-keyword",
       "value": {
        "light": "#a84800",
@@ -11386,7 +11488,7 @@
      }
     },
     "contrast": {
-     "pairs": 1088,
+     "pairs": 1104,
      "failures": 0
     }
    },

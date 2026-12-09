@@ -92,10 +92,12 @@ VALUES = {
     "mention-pill-bg": ("accent.4", "accent.4"),
     "mention-pill-text": ("accent.12", "accent.12"),
     "unread-dot": ("accent.9", "accent.9"),
-    "code-bg": ("@bg-sunken", [0.140, 0.025, 312]),
-    "code-keyword": ("accent.11", [0.800, 0.120, 352]),
-    "code-string": ("success.11", [0.840, 0.120, 162]),
-    "code-comment": ([0.500, 0.025, 312], [0.740, 0.022, 312]),
+    "code-bg": ([0.240, 0.030, 312], [0.140, 0.025, 312]),  # a dark plum card in both themes
+    "code-text": ([0.950, 0.010, 312], [0.950, 0.010, 312]),
+    "code-muted": ("@code-comment", "@code-comment"),  # the card's own quiet colour, so it follows HC
+    "code-keyword": ([0.800, 0.120, 352], [0.800, 0.120, 352]),
+    "code-string": ([0.840, 0.120, 162], [0.840, 0.120, 162]),
+    "code-comment": ([0.760, 0.025, 312], [0.740, 0.022, 312]),
 }
 for _s in ("success", "warning", "danger", "info"):
     VALUES.update({f"{_s}-bg": (f"{_s}.3", f"{_s}.3"), f"{_s}-border": (f"{_s}.7", f"{_s}.7"),
@@ -129,8 +131,8 @@ HC = {
         "success-solid": [0.450, 0.110, 162], "warning-solid": [0.470, 0.100, 72],
         "danger-solid": [0.440, 0.160, 32], "info-solid": [0.450, 0.120, 236],
         "danger-solid-hover": [0.380, 0.140, 32], "presence-offline": [0.440, 0.020, 312],
-        "code-bg": "@bg-sunken", "code-keyword": [0.380, 0.150, 352], "code-string": [0.370, 0.090, 162],
-        "code-comment": [0.330, 0.025, 312],
+        "code-bg": [0.150, 0.025, 312], "code-text": "#ffffff", "code-keyword": [0.860, 0.090, 352],
+        "code-string": [0.880, 0.100, 162], "code-comment": [0.840, 0.020, 312],
     },
     "high-contrast-dark": {
         "bg-rail": "#000000", "bg-sidebar": "#000000", "bg-sunken": "#000000",
@@ -152,7 +154,8 @@ HC = {
         "danger-solid": [0.780, 0.130, 32], "info-solid": [0.800, 0.110, 236],
         "danger-solid-hover": [0.860, 0.090, 32], "text-on-danger": "#000000",
         "presence-offline": [0.760, 0.020, 312],
-        "code-bg": "#000000", "code-keyword": [0.870, 0.100, 352], "code-string": [0.880, 0.110, 162],
+        "code-bg": "#000000", "code-text": "#ffffff", "code-keyword": [0.870, 0.100, 352],
+        "code-string": [0.880, 0.110, 162],
         "code-comment": [0.850, 0.014, 312],
     },
 }

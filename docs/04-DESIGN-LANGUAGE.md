@@ -117,6 +117,8 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `mention-pill-text` | Text of the @name pill. |
 | `unread-dot` | Unread mark: the pill on the rail and the dot (size-dot; a badge without a count). |
 | `code-bg` | Code blocks and inline code. |
+| `code-text` | Text of code blocks and inline code, on code-bg; syntax colours sit on it too. |
+| `code-muted` | Quiet marks on code-bg: a code block's language label, its copy icon at rest and its scroll thumb while hovered. |
 | `code-keyword` | Syntax: keywords. |
 | `code-string` | Syntax: strings. |
 | `code-comment` | Syntax: comments. |
@@ -169,11 +171,11 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | theme `high-contrast` | `high-contrast-light`, `high-contrast-dark` | High contrast exists in both appearances, as macOS's "Increase contrast" does |
 | scales `neutral-50` … `-950`, `indigo-*`, `green-*`, `amber-*`, `red-*`, `ink-0` … `-7` | `neutral`, `accent`, `success`, `warning`, `danger`, `info`, steps 1–12 | 12 steps with one role each; dark surfaces come from the dark ladder instead of a separate ink run |
 
-New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-keyword`, `code-string`, `code-comment`, `shadow-ink`, `unread-dot`, `avatar-self` and `name-1` … `name-self`.
+New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-text`, `code-muted`, `code-keyword`, `code-string`, `code-comment`, `shadow-ink`, `unread-dot`, `avatar-self` and `name-1` … `name-self`.
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 272 pairs per theme in each identity (1,088 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 276 pairs per theme in each identity (1,104 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
@@ -1617,7 +1619,7 @@ The same rendering in the composer, an edited message and message bodies in the 
 |---|---|
 | Bold, italic | The text face's bold; its italic (§3.2, the part's §3) |
 | Strikethrough | A `line-edge` line through the text, in the text's colour |
-| Inline code | The code face at the `code` role's size (§3.2) on `code-bg`, `radius-xs`, padding `space-1` at the sides |
+| Inline code | The code face at the `code` role's size (§3.2), `code-text` on `code-bg`, `radius-xs`, padding `space-1` at the sides |
 | Link | `accent-text`, always underlined |
 | Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-xs`, padding `space-1` at the sides, the surrounding role at its mention weight (§3.2). It is one atomic piece while editing. Channel links (`#design`) use the same pill |
 | Spoiler | Hidden text on a `bg-pressed` fill, `radius-xs`, until clicked; the author always reads it |
@@ -1990,11 +1992,12 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 | Part | Tokens |
 |---|---|
 | Block | `code-bg`, `border-subtle` at `line-edge`, `radius-md`, padding `space-2-5` × `space-3` |
-| Text | `code`, `text-primary`; `code-keyword`, `code-string` and `code-comment` for syntax. No wrapping: the block scrolls sideways with its own scrollbar (9.5) |
-| Language | `caption`, `text-muted`, at the top right, shown with the copy button |
-| Copy | A `copy` icon button (`size-tool`) at the top right, shown on hover and focus; swaps to `check` (§8.6 `copy`) |
+| Text | `code`, `code-text`; `code-keyword`, `code-string` and `code-comment` for syntax. No wrapping: the block scrolls sideways with its own scrollbar (9.5) |
+| Language | `caption`, `code-muted`, at the top right, shown with the copy button |
+| Copy | A `copy` icon button (`size-tool`) at the top right, shown on hover and focus; swaps to `check` (§8.6 `copy`). It sits on `code-bg`, so its icon is `code-muted` at rest and `code-text` on hover and press (over `bg-hover` and `bg-pressed`); its focus is `ring-focus`, whose `bg-app` halo carries it on any card |
+| Scrollbar | As 9.5, except the thumb is `code-muted` while hovered or dragged |
 
-**Highlighter (borrowed `highlighter`, if G1 approves it). Wrapper sets:** its scopes mapped to `code-keyword`, `code-string` and `code-comment`, everything else `text-primary`; no other colours. Elevation: none. Motion: §8.6 `copy`. Icons: `copy`, `check`.
+**Highlighter (borrowed `highlighter`, if G1 approves it). Wrapper sets:** its scopes mapped to `code-keyword`, `code-string` and `code-comment`, everything else `code-text`; no other colours. Elevation: none. Motion: §8.6 `copy`. Icons: `copy`, `check`.
 
 #### Typing indicator
 

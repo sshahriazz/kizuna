@@ -95,6 +95,8 @@ VALUES = {
     "mention-pill-text": ("accent.12", "accent.12"),
     "unread-dot": ("accent.11", "accent.9"),
     "code-bg": ("neutral.2", "neutral.1"),
+    "code-text": ("@text-primary", "@text-primary"),
+    "code-muted": ("@text-muted", "@text-muted"),
     "code-keyword": ("accent.11", "accent.11"),
     "code-string": ("info.11", "info.11"),
     "code-comment": ([0.500, 0.005, 240], [0.700, 0.005, 240]),

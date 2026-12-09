@@ -41,7 +41,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | `caption` set at 800 in the type ramp; timestamps drawn at 400 in the channel | One weight per role, variants named by docs/04 §3.2 | 700, the weight the page's counts drew at; 800 for category and day labels is a wish (§3) |
 | Hover 80 ms, press 60 ms | Hover, press and switches are instant (owner) | Instant |
 | Fluent Emoji 3D | One emoji set, Noto (owner) | Noto |
-| Code on a dark card in both themes, with its own `code-text` | Code sits on `code-bg` in `text-primary`; no `code-text` token | Light code sits on `bg-sunken` (§2); see proposal P1 |
+| Code on a dark card in both themes, with its own `code-text` | Code sits on `code-bg` in `text-primary` | A dark plum card in both themes, in `code-text` (§2; the extension P1) |
 | Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | Wishes (§7) |
 | The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7) |
 | Typing dots hop in a wave in three person colours | The shared typing line | Shared; a wish |
@@ -63,11 +63,12 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 - Your own reaction chip edged in `accent-solid`, as on the page (it would need an edge token for things "on" an `accent-subtle` fill, which Washi would alias to `accent-border`).
 - A round 36-px send button with a 2-px sticker shadow.
 - Message avatars at 40 px.
+- Code blocks with no edge: the page drew the dark card borderless, where the shared block has a `line-edge` edge.
 - Delight beyond the reaction: the toast and the unread pill spring up with one overshoot; the send plane flies off and a new one springs in; the bell grows while it swings; the add-reaction smile wiggles; the reaction emoji springs past 125 %; the typing dots hop in a wave in three person colours.
 
 **Proposed to the owner** (each is a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op. A proposal whose bullet says "taken here" is in this part's values; otherwise the shared rule above holds. If the owner refuses one that is taken, its commit is reverted and the generated files rebuilt, and the shared rule holds again):
 
-- **P1, code on a dark card:** an extension `code-text`, so code can sit on a dark plum card in light too, as on the page.
+- **P1, code on a dark card:** the extensions `code-text` and `code-muted` (docs/04 §2.2), proposed with D12 and approved by the owner on 2026-12-09, now shared tokens: code sits on a dark plum card in both themes, as on the page; inline code becomes a small dark chip in light, which the page never showed.
 
 - **P2, sticker avatars and tiles:** avatar and tile corners as a fraction of their size, and an avatar outline line, so Matsuri can have the page's rounded squares and squircles with their 2-px outline.
 
@@ -125,7 +126,7 @@ Avatars are pastel stickers with dark initials (`text-on-avatar`), names are str
 
 ### Values
 
-State layers are plum ink in the light themes and plum-white in the dark ones. `shadow-ink` is a deep plum in light (the page's `rgb(70 20 90)`) and black in dark. `bg-highlight` is a warm marker yellow. There is no rim. Code sits on `bg-sunken` in light and on a darker plum than the rail in dark (proposal P1 would make light code a dark card too).
+State layers are plum ink in the light themes and plum-white in the dark ones. `shadow-ink` is a deep plum in light (the page's `rgb(70 20 90)`) and black in dark. `bg-highlight` is a warm marker yellow. There is no rim. Code sits on a dark plum card in both themes, as on the page, in `code-text` (P1); so inline code is a small dark chip in light too, where the page showed only blocks. The block's language label, its copy icon at rest and its hovered scroll thumb are `code-muted`, the comment colour, so they stay readable on the card (7.7:1 in light); the copy icon turns `code-text` on hover, which is what shows the hover in light, because the plum-ink `bg-hover` barely tints a dark card.
 
 | Token | Light | Dark | HC light | HC dark |
 |---|---|---|---|---|
@@ -163,10 +164,12 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `mention-pill-bg` | `#ffdcea` | `#4a012c` | `#ffdcea` | `#651e43` |
 | `mention-pill-text` | `#590737` | `#ffe7f0` | `#560334` | `#ffffff` |
 | `unread-dot` | `#cc1182` | `#f978b6` | `#810850` | `#ffbfda` |
-| `code-bg` | `#f6f0f9` | `#0d0611` | `#fdfbff` | `#000000` |
-| `code-keyword` | `#af0f6f` | `#f99dc6` | `#78094b` | `#ffbfda` |
-| `code-string` | `#006f4b` | `#7be3b3` | `#004d32` | `#91eec1` |
-| `code-comment` | `#685f6e` | `#afa7b5` | `#3a323f` | `#d1cbd5` |
+| `code-bg` | `#241b2a` | `#0d0611` | `#0f0813` | `#000000` |
+| `code-text` | `#f1edf3` | `#f1edf3` | `#ffffff` | `#ffffff` |
+| `code-muted` | `#b6adbd` | `#afa7b5` | `#cfc7d4` | `#d1cbd5` |
+| `code-keyword` | `#f99dc6` | `#f99dc6` | `#ffbad7` | `#ffbfda` |
+| `code-string` | `#7be3b3` | `#7be3b3` | `#99edc3` | `#91eec1` |
+| `code-comment` | `#b6adbd` | `#afa7b5` | `#cfc7d4` | `#d1cbd5` |
 | `success-bg` | `#d7f8e6` | `#002717` | `#d7f8e6` | `#002717` |
 | `success-border` | `#83d7af` | `#005337` | `#83d7af` | `#005337` |
 | `success-text` | `#006f4b` | `#7be3b3` | `#004d32` | `#91eec1` |
@@ -221,7 +224,7 @@ Which of Matsuri's tokens sit on which step (docs/04 §2.1 gives each step's rol
 | 8 | `border-strong` (light), `text-disabled` |
 | 9 | `accent-solid`, `focus-ring`, `unread-dot`, `border-control`, `presence-offline`, status `-solid` |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |
-| 11 | `text-muted` (light), `text-secondary` (dark), `accent-text`, status `-text`, `code-keyword` and `code-string` (light) |
+| 11 | `text-muted` (light), `text-secondary` (dark), `accent-text`, status `-text` |
 | 12 | `text-primary`, `mention-pill-text` |
 
 ## 3. Type
