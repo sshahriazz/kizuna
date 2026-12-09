@@ -28,7 +28,7 @@ FACES = [
 # role: (face id, size, line height, weight, tracking wished in %, figures, extra)
 RAMP = {
     "display": ("title", 32, 38, 600, -1, "proportional", {}),
-    "title": ("title", 20, 26, 600, -1, "proportional", {}),
+    "title": ("title", 20, 26, 600, -1, "proportional", {"sizes": {"workspace": 19}}),
     "heading": ("text", 16, 22, 700, 0, "proportional", {}),
     "body": ("text", 15, 22, 400, 0, "proportional", {"weights": {"button": 600, "mention": 600}}),
     "body-strong": ("text", 15, 22, 700, 0, "proportional", {}),

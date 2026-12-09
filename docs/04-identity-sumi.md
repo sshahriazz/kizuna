@@ -28,7 +28,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Gutter time.** D0 drew the time beside a continued message in Plex Mono 11 px at 400 (`--gutter-font`), like the header time. docs/04 §3.2 now sets the gutter time in `caption`'s face, at `micro`'s size and its gutter-time weight (2026-12-09, following the page; Washi's and Matsuri's `caption` is their text face, so nothing changes for them), so Sumi's is Plex Mono 11 px at 400, as on D0.
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so numbers in running text are tabular too. docs/04 §3.3 allows that for a text face with no proportional figures (the promotion S4, approved by the owner on 2026-12-09).
-- **Workspace name.** D0 set it at 14 px; it is the shared `title` role, 15 px here (§3).
+- **Workspace name.** D0 set it at 14 px, a size under the channel title's 15; it is `title` at its workspace size, 14 (docs/04 §3.2, 2026-12-09: every D0 page drew the workspace name smaller than the channel title).
 - **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 allows a family that reserves its name if it ships unmodified (the promotion S5, approved by the owner on 2026-12-09).
 - **Selected rows.** D0's high-contrast light `bg-selected` was `neutral.4`, lighter than the v2 hover layer there; it is `neutral.6` here, so a selected row stays darker than a hovered one and apart from an unread one (§2, Values).
 - **High-contrast hairlines.** D0's high-contrast dark `border-subtle` (L 0.55) came to 4.34:1 on black and 3.74:1 on `bg-overlay`, under the 4.5:1 its own page promised for borders; it is L 0.60 here (§2, Values).
@@ -49,7 +49,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **The reaction pop.** D0 had "no pop"; the pop and burst are a shared feature (owner decision), drawn here in Sumi's style: four dots, a short ring, the emoji dipping only to 88 % (§7).
 - **Bell.** D0 ticked ±10° three times, linear; docs/04 §8.6 swings with a decay, here from 10° in 240 ms (§7).
 - **Icons.** Bootstrap Icons on the D0 page became Phosphor **light**, the one icon library (owner, 2026-12-09; §8).
-- **Icon buttons.** D0 drew resting icon buttons in `text-secondary`; docs/04 §8.3 rests them in `text-muted` (§8 gives the effect on 12–14 px icons).
+- **Icon buttons.** D0 drew resting icon buttons in `text-secondary`, as every D0 page did, and docs/04 §8.3 now rests them there too (2026-12-09).
 - **Emoji.** Fluent Emoji flat became Noto, the one emoji set (owner decision). D0's "emoji always still" is the shared **Animate emoji** switch turned off.
 
 ### Wishes
@@ -68,7 +68,6 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - A pane's contents shown with its panel, with no `delay-content`.
 - A 2-px `border-strong` edge on the left of code blocks.
 - The bell's equal ±10° ticks, linear.
-- Resting icon buttons in `text-secondary`.
 - The typing indicator as three squares lit one at a time, stepping about three times a second.
 - The ⌘K hint beside the workspace name.
 - A hairline between the rail and the sidebar.
@@ -271,7 +270,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | Role | Face | Size / line height | Weight | Tracking wished | Figures |
 |---|---|---|---|---|---|
 | `display` | title | 28 / 34 | 600 | −2 % | tabular |
-| `title` | title | 15 / 20 | 600 | 0 % | tabular |
+| `title` | title | 15 / 20 (workspace 14) | 600 | 0 % | tabular |
 | `heading` | text | 14 / 20 | 600 | 0 % | tabular |
 | `body` | text | 14 / 20 | 400 (button 600; mention 600) | 0 % | tabular |
 | `body-strong` | text | 14 / 20 | 600 | 0 % | tabular |
@@ -283,7 +282,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
 
 - **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. D0's CSS asked for 700 on unread rows, but the page drew 600. Unread and selected rows therefore share a weight, and the selected fill alone tells them apart (§2, Values, gives how far). Bundling Plex Sans Bold, about 210 KB as it ships, would let unread rows take 700; that is the owner's call.
-- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 14 px, as on D0; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
 - **`body-compact` equals `body`.** D0's 14 / 20 is already its compact text; compact density changes only spacing.
 - **Tracking wished.** The D0 ramp tightens `display` by −2 %; the channel title was drawn at 0 (`--title-tracking: 0`). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `display` takes −2 %.
 - **Italic:** `body` italic uses Plex Sans Italic and `body-strong` italic uses Plex Sans SemiBold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 600). The D0 page never showed italics; docs/04 §3.2 needs them for messages. Plex Mono is never italic or bold: a bold or italic mark over inline code keeps Plex Mono 400.
@@ -435,7 +434,7 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `space-section` | 16 | 12 | Above a sidebar section heading |
 | `space-message-plate` | 4 | 4 | Message plate from the pane edge |
 | `space-message-x` | 16 | 12 | Padding inside the message plate |
-| `space-message-y` | 4 | 2 | Above and below each message |
+| `space-message-y` | 4 | 2 | Above and below each message; a continuation, below only |
 | `space-message-group` | 12 | 8 | More above a new author's run |
 | `space-avatar-gap` | 12 | 10 | Avatar to text |
 | `space-day` | 12 | 10 | Above and below a day divider |
@@ -535,9 +534,9 @@ Sumi draws Phosphor's **light** weight (owner, 2026-12-09, after seeing [the ico
 **Legibility at 12–14 px, stated honestly.** Nothing was rendered: these are estimates from a coverage model, the WCAG contrast of the icon colour laid over its surface at the line's coverage (a line under one device pixel wide drawn at that fraction).
 
 - **At 2× (Retina, most Macs)** every light line is at least 1.1 device px, so icons reach their colour's full contrast: `text-muted` 6.3:1 in light, 7.6:1 in dark.
-- **At 1× (any platform at 100 %, Macs on non-Retina displays included), resting icon buttons** (`text-muted`, `size-icon-control`) come to about 4.4:1 at 18 px (comfortable) and 3.6:1 at 16 px (compact) in light, 5.7 and 4.8 in dark, 5.6 in high-contrast light at 16 px and 8.6 in high-contrast dark. All pass 3:1 (4.5:1 in high contrast); compact light only just.
+- **At 1× (any platform at 100 %, Macs on non-Retina displays included), resting icon buttons** (`text-secondary`, `size-icon-control`) come to about 6.2:1 at 18 px (comfortable) and 4.8:1 at 16 px (compact) in light, 6.7 and 5.6 in dark, 7.0 in high-contrast light at 16 px and 9.4 in high-contrast dark. All pass 3:1 (4.5:1 in high contrast) with room.
 - **At 1×, 12–14 px icons in `text-muted` fall below 3:1 in light:** about 2.4:1 at 12 px and 2.9:1 at 14 px; dark 3.2 and 3.9; high-contrast light 3.3 and 4.2 (under its 4.5); high-contrast dark passes, at 5.0 and 6.7. These are chevrons, a chip's ×, the reply quote, the sent check and toned text. Each sits beside text that carries its meaning (docs/04 §1.9). On a Mac at 1× these are the real values: Metal draws the glyph mask as it is. Only the wgpu and D3D11 renderers (Linux and Windows) boost thin masks for dark colours, so there they are the worst case.
-- **Levers inside the rules don't close the gap.** D0 drew icon buttons in `text-secondary`, which would give about 3.0 and 3.7:1 at 12 and 14 px, but docs/04 §8.3 rests them in `text-muted`. Darkening Sumi's light `text-muted` to L 0.45 (`#535658`) would give only 2.6 and 3.2:1, and darken every time and caption. Phosphor regular at 12–14 px would give about 3.6 and 4.7:1, but docs/04 §8.2 gives one weight at every size, so that needs the owner.
+- **Levers inside the rules don't close the gap.** Icon buttons rest in `text-secondary`, as D0 drew them, but the 12–14 px icons above sit beside muted text and take its colour (docs/04 §8.3); in `text-secondary` they would give only about 3.0 and 3.8:1. Darkening Sumi's light `text-muted` to L 0.45 (`#535658`) would give only 2.6 and 3.2:1, and darken every time and caption. Phosphor regular at 12–14 px would give about 3.6 and 4.7:1, but docs/04 §8.2 gives one weight at every size, so that needs the owner.
 - **K10's Gallery checks Sumi's icons at 100 % on Windows, Linux and a non-Retina Mac.** If 12–14 px icons look faint there, the fix to ask for is regular at 12–14 px for Sumi; that question is open with the owner.
 
 D0's icon micro-animations map to the values in §7: the bell, the send arrow and the reaction press.

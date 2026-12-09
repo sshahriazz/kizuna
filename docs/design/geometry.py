@@ -40,7 +40,7 @@ SPACE = [
     ("space-section", D, "Above a sidebar section heading"),
     ("space-message-plate", D, "Message plate from the pane edge"),
     ("space-message-x", D, "Padding inside the message plate"),
-    ("space-message-y", D, "Above and below each message"),
+    ("space-message-y", D, "Above and below each message; a continuation, below only"),
     ("space-message-group", D, "More above a new author's run"),
     ("space-avatar-gap", D, "Avatar to text"),
     ("space-day", D, "Above and below a day divider"),

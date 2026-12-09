@@ -35,7 +35,7 @@ FACES = [
 # Plex Sans has only tabular figures (every digit 600 units, no pnum), so every text role says so.
 RAMP = {
     "display": ("title", 28, 34, 600, -2, "tabular", {}),
-    "title": ("title", 15, 20, 600, 0, "tabular", {}),
+    "title": ("title", 15, 20, 600, 0, "tabular", {"sizes": {"workspace": 14}}),
     "heading": ("text", 14, 20, 600, 0, "tabular", {}),
     "body": ("text", 14, 20, 400, 0, "tabular", {"weights": {"button": 600, "mention": 600}}),
     "body-strong": ("text", 14, 20, 600, 0, "tabular", {}),

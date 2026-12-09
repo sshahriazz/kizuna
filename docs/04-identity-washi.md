@@ -193,7 +193,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | Role | Face | Size / line height | Weight | Tracking wished | Figures |
 |---|---|---|---|---|---|
 | `display` | title | 32 / 38 | 600 | −1 % | proportional |
-| `title` | title | 20 / 26 | 600 | −1 % | proportional |
+| `title` | title | 20 / 26 (workspace 19) | 600 | −1 % | proportional |
 | `heading` | text | 16 / 22 | 700 | 0 % | proportional |
 | `body` | text | 15 / 22 | 400 (button 600; mention 600) | 0 % | proportional |
 | `body-strong` | text | 15 / 22 | 700 | 0 % | proportional |
@@ -204,7 +204,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `code` | code | 13 / 21 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | proportional |
 
-- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows and your name in the account strip are `label` at 600, unread nav rows at 700; counts, category labels and the day divider's label are `caption` at 600, the day divider's on a 20-px line; the gutter time is `micro` at 400.
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 19 px, as on the page; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows and your name in the account strip are `label` at 600, unread nav rows at 700; counts, category labels and the day divider's label are `caption` at 600, the day divider's on a 20-px line; the gutter time is `micro` at 400.
 - **`caption`** is 400, as the page's channel draws timestamps and file details; the page's type ramp showed it at 600 ("09:14 · 12 members · Yesterday"), the same split the owner settled for Matsuri on 2026-12-09 in the channel's favour. Counts, category labels and the day divider keep the page's 600 through the shared variants.
 - **Tracking wished.** The identity page tightened `title` by −0.01em (−0.2 px at 20 px). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `title` and `display` take −1 %.
 - **Italic:** `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
@@ -390,7 +390,7 @@ Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Wa
 | `space-section` | 16 | 12 | Above a sidebar section heading |
 | `space-message-plate` | 8 | 4 | Message plate from the pane edge |
 | `space-message-x` | 14 | 12 | Padding inside the message plate |
-| `space-message-y` | 6 | 4 | Above and below each message |
+| `space-message-y` | 6 | 4 | Above and below each message; a continuation, below only |
 | `space-message-group` | 8 | 4 | More above a new author's run |
 | `space-avatar-gap` | 14 | 10 | Avatar to text |
 | `space-day` | 14 | 10 | Above and below a day divider |

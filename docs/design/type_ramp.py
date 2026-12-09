@@ -25,9 +25,10 @@ ROLES = [
     ("code", "Code blocks; inline code takes this role's size inside the line height of the role around it"),
     ("body-compact", "Message text in compact density"),
 ]
-# Named variants components ask for (docs/04 §3.2): role -> {"weights" | "line_heights": [names]}.
+# Named variants components ask for (docs/04 §3.2): role -> {"weights" | "line_heights" | "sizes": [names]}.
 # Every part gives each one a value (its §3 ramp table), so the shared text names no number.
 VARIANTS = {
+    "title": {"sizes": ["workspace"]},
     "body": {"weights": ["button", "mention"]},
     "body-compact": {"weights": ["mention"]},
     "label": {"weights": ["selected", "unread", "name"]},

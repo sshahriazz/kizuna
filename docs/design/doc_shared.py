@@ -121,7 +121,7 @@ def variants_sentence():
     for role, kinds in type_ramp.VARIANTS.items():
         for kind, names in kinds.items():
             words = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-            noun = {"weights": "weight", "line_heights": "line height"}[kind] + ("s" if len(names) > 1 else "")
+            noun = {"weights": "weight", "line_heights": "line height", "sizes": "size"}[kind] + ("s" if len(names) > 1 else "")
             parts.append(f"`{role}` {words} {noun}")
     return ", ".join(parts) + "."
 

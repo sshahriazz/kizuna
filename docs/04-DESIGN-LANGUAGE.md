@@ -228,7 +228,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 | `code` | Code blocks; inline code takes this role's size inside the line height of the role around it |
 | `body-compact` | Message text in compact density |
 
-- **Variants.** A few roles have a named weight or line height that components ask for by name, never by number; every part's §3 gives each one: `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `caption` count, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
+- **Variants.** A few roles have a named weight, line height or size that components ask for by name, never by number; every part's §3 gives each one: `title` workspace size, `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `caption` count, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
 - **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at weights that face bundles; no other role. Its part says so. The gutter time is a time too, so it takes `caption`'s face, at `micro`'s size and its gutter-time weight (checked: that face bundles the weight).
 - **Density.** §6 owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). Each part states the tracking it wishes per role; if GPUI gains letter-spacing, those apply.
@@ -500,7 +500,7 @@ The window, left to right: the workspace rail, the sidebar, the main pane, and t
 | Typing line | `layout-typing-line` | 24 | fixed | Between the list and the composer; always reserved, so the list never moves |
 | Status bar | `layout-statusbar` | 24 | fixed | Along the window's bottom, under every region: connection, round trip, sync, slow down (§9.5) |
 
-**Messages in the list.** Each message is a row with a rounded plate (`radius-md`) inset `space-message-plate` **D** from the pane's edges, with `space-message-x` **D** padding inside it, so content starts `space-message-plate` + `space-message-x` from the edge. Avatar column `size-avatar-message` **D**, `space-avatar-gap` **D** to the text; `space-message-y` **D** above and below each message; `space-message-group` **D** more above a run by a new author. Continuations keep the avatar column empty. Day dividers sit `space-day` **D** above and below. The plate shows on hover, on a mention of you (with the mention bar) and at the keyboard's place.
+**Messages in the list.** Each message is a row with a rounded plate (`radius-md`) inset `space-message-plate` **D** from the pane's edges, with `space-message-x` **D** padding inside it, so content starts `space-message-plate` + `space-message-x` from the edge. Avatar column `size-avatar-message` **D**, `space-avatar-gap` **D** to the text; `space-message-y` **D** above and below each message (a continuation: below only, as every D0 page draws runs); `space-message-group` **D** more above a run by a new author. Continuations keep the avatar column empty. Day dividers sit `space-day` **D** above and below. The plate shows on hover, on a mention of you (with the mention bar) and at the keyboard's place.
 
 Behaviour (as built in v1; kept for v2):
 - **Who gives up width.** The main pane keeps 480 px whenever it can: the right panel narrows first (to 320), then the sidebar (to 220); if the panel still doesn't fit beside them, it overlays the main pane instead. The saved sizes never change by themselves: widen the window and the panes come back.
@@ -595,7 +595,7 @@ Every token that changes (each part's §6 gives both values):
 | `space-section` | Above a sidebar section heading |
 | `space-message-plate` | Message plate from the pane edge |
 | `space-message-x` | Padding inside the message plate |
-| `space-message-y` | Above and below each message |
+| `space-message-y` | Above and below each message; a continuation, below only |
 | `space-message-group` | More above a new author's run |
 | `space-avatar-gap` | Avatar to text |
 | `space-day` | Above and below a day divider |
@@ -928,7 +928,7 @@ GPUI draws an SVG as an alpha mask, rasterised once per path and size at twice i
 | Where | Token |
 |---|---|
 | Beside text (rows, menus, buttons with a label) | The same token as its text: `text-secondary` in a sidebar row, `text-primary` when the row is selected or unread, `text-muted` beside muted text |
-| Icon buttons at rest (header, composer, hover toolbar) | `text-muted`; `text-primary` on hover (instant, §7.3 row 39) |
+| Icon buttons at rest (header, composer, hover toolbar) | `text-secondary`, as every D0 page draws them; `text-primary` on hover (instant, §7.3 row 39) |
 | A toggle that is on (pinned, saved, the open pane's button) | `accent-text`, in the fill weight where §8.1 allows it |
 | On `accent-solid` (the send button, a selected rail tile) | `text-on-accent` |
 | On `danger-solid` | `text-on-danger` |
@@ -1438,7 +1438,7 @@ Elevation: primary, secondary and danger rest at `shadow-button`; soft and ghost
 | Part | Tokens |
 |---|---|
 | Box | Square: `size-icon-button` (headers, panes, toasts, dialogs), `size-control-sm` (composer tools), `size-tool` (floating and selection toolbars). `radius-sm`. No fill or edge at rest |
-| Icon | `size-icon-control` in `size-icon-button` and `size-control-sm` boxes; `size-icon-md` in `size-tool` boxes. `text-muted` at rest, `text-primary` on hover (§8.3) |
+| Icon | `size-icon-control` in `size-icon-button` and `size-control-sm` boxes; `size-icon-md` in `size-tool` boxes. `text-secondary` at rest, `text-primary` on hover (§8.3) |
 | Tooltip | Always: the button's name and its shortcut (9.9) |
 
 - **Toggle on** (the open pane's button, pinned, saved): fill `bg-selected`, icon `accent-text`, in the fill weight where §8.1 allows (`pin` and `bookmark`, the active set).
@@ -1787,7 +1787,7 @@ Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the wor
 | Part | Tokens |
 |---|---|
 | Column | `layout-sidebar` wide (220–360), `bg-sidebar`; its right edge is the splitter |
-| Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; `chevron` at `size-icon-md` in `text-muted` after it. The whole header is a menu button for the workspace menu (9.9) |
+| Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` at its workspace size (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; `chevron` at `size-icon-md` in `text-muted` after it. The whole header is a menu button for the workspace menu (9.9) |
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
 | Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption` at its count weight, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
 | Sections | A section header (9.4) per category, then "Direct messages" |
@@ -1890,7 +1890,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 
 | Part | Tokens |
 |---|---|
-| Plate | `radius-md`, inset `space-message-plate` from the list's edges, padding `space-message-x` at the sides and `space-message-y` above and below. No fill at rest |
+| Plate | `radius-md`, inset `space-message-plate` from the list's edges, padding `space-message-x` at the sides and `space-message-y` above and below (a continuation: below only). No fill at rest |
 | Run | Messages by one author within 5 minutes form a run (§6). The first of a run gets `space-message-group` more above it |
 | Avatar | `size-avatar-message`, top-aligned with the first line, `space-avatar-gap` from the text column. Yours is `avatar-self` when it is initials |
 | Name | `body-strong`, `text-primary`; `name-1` to `name-6` (yours `name-self`) when **Colour names by person** is on (§2.3). A plain link that opens the profile popover |
@@ -1900,7 +1900,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Reply quote (optional) | Above the body (below) |
 | Body | `body` (`body-compact` in compact density), `text-primary`; rich text as 9.3. `space-0-5` under the name line. A body of only emoji (1 to 10, with spaces) is **jumbo**: each at `size-emoji-jumbo`, `space-1` apart, wrapping, drawn by the kit (§8.8.2) |
 | After the body | Attachments, link cards, the reactions bar, then the thread summary, each `space-1-5` under what is above it |
-| Continuation | A later message in a run: no avatar and no name line. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at its gutter-time weight in `caption`'s face (§3.2), `text-muted`, tabular, right-aligned on the first line |
+| Continuation | A later message in a run: no avatar, no name line and no padding above, so a run reads as one block. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at its gutter-time weight in `caption`'s face (§3.2), `text-muted`, tabular, right-aligned on the first line |
 
 **Comfortable and compact.** The parts and their order are the same; the **D** tokens change (§6): the avatar, the plate's inset and padding, the space round a message, the run gap and the avatar gap get their compact values, and the text `body` becomes `body-compact`. The compact row keeps its avatar column (§6).
 

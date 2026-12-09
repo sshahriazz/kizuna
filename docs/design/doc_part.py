@@ -67,7 +67,8 @@ def type_tables(typ):
     for name, _ in type_ramp.ROLES:
         face, size, lh, weight, wish, figures, extra = typ["RAMP"][name]
         weights = "; ".join(f"{k} {v}" for k, v in extra.get("weights", {}).items())
-        heights = "; ".join(f"{k} {v:g}" for k, v in extra.get("line_heights", {}).items())
+        heights = "; ".join(f"{k} {v:g}" for k, v in list(extra.get("sizes", {}).items())
+                            + list(extra.get("line_heights", {}).items()))
         rows.append([f"`{name}`", face, f"{size:g} / {lh:g}" + (f" ({heights})" if heights else ""),
                      str(weight) + (f" ({weights})" if weights else ""),
                      f"{num_text(wish)} %", "fixed width" if figures == "fixed" else figures])

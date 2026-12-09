@@ -639,6 +639,11 @@
    },
    "badge_max": "99+",
    "variants": {
+    "title": {
+     "sizes": [
+      "workspace"
+     ]
+    },
     "body": {
      "weights": [
       "button",
@@ -814,7 +819,7 @@
     {
      "name": "space-message-y",
      "value": null,
-     "usage": "Above and below each message",
+     "usage": "Above and below each message; a continuation, below only",
      "density": true
     },
     {
@@ -5517,7 +5522,10 @@
       "weight": 800,
       "tracking": 0,
       "tracking_wish": -2.5,
-      "figures": "proportional"
+      "figures": "proportional",
+      "sizes": {
+       "workspace": 21
+      }
      },
      {
       "name": "heading",
@@ -5983,7 +5991,7 @@
       "name": "space-message-y",
       "comfortable": 6,
       "compact": 4,
-      "usage": "Above and below each message"
+      "usage": "Above and below each message; a continuation, below only"
      },
      {
       "name": "space-message-group",
@@ -8742,7 +8750,10 @@
       "weight": 600,
       "tracking": 0,
       "tracking_wish": -1,
-      "figures": "proportional"
+      "figures": "proportional",
+      "sizes": {
+       "workspace": 19
+      }
      },
      {
       "name": "heading",
@@ -9208,7 +9219,7 @@
       "name": "space-message-y",
       "comfortable": 6,
       "compact": 4,
-      "usage": "Above and below each message"
+      "usage": "Above and below each message; a continuation, below only"
      },
      {
       "name": "space-message-group",
@@ -12018,7 +12029,10 @@
       "weight": 600,
       "tracking": 0,
       "tracking_wish": 0,
-      "figures": "tabular"
+      "figures": "tabular",
+      "sizes": {
+       "workspace": 14
+      }
      },
      {
       "name": "heading",
@@ -12473,7 +12487,7 @@
       "name": "space-message-y",
       "comfortable": 4,
       "compact": 2,
-      "usage": "Above and below each message"
+      "usage": "Above and below each message; a continuation, below only"
      },
      {
       "name": "space-message-group",
