@@ -889,7 +889,7 @@ Every identity draws its icons from one library, **Phosphor**, in the weight its
 
 **History.** v2.0 drew Tabler Icons 3.56.0 at three stroke bands (replacing v1's Lucide); D11 moved every identity to one library, Phosphor, so an identity changes only the weight.
 
-**Mixing libraries is not allowed.** If a screen needs a glyph that Phosphor lacks, ask first; the answer is either a different Phosphor glyph or a new one drawn by us on Phosphor's grid in every weight, added to §8.4 with a note (`add-reaction` is one: `docs/design/identity/draw_icons.py` draws it from Phosphor's own parts).
+**Mixing libraries is not allowed.** If a screen needs a glyph that Phosphor lacks, ask first; the answer is either a different Phosphor glyph or a new one drawn by us on Phosphor's grid in every weight, added to §8.4 with a note (`add-reaction` is one, approved by the owner on 2026-12-09: `docs/design/identity/draw_icons.py` draws it from Phosphor's own parts).
 
 ### 8.2 Sizes and weight
 
@@ -990,7 +990,7 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | `send` ◆ | `paper-plane-tilt` | exact: points up and right | `send` / `send-horizontal` | The composer's send button (the plane points up and right) |
 | `paperclip` | `paperclip` | exact | `paperclip` / `paperclip` | Attach a file; the search filter "has a file" |
 | `smile` | `smiley` | exact | `mood-smile` / `smile` | The composer's emoji button, the custom status editor, the emoji picker's Smileys tab |
-| `add-reaction` | `smiley-plus` | ours: Phosphor has no smiley-plus; drawn on its grid (draw_icons.py) | `mood-plus` / `smile-plus` | Add a reaction in the hover toolbar and at the end of the reactions bar; the inbox's Reactions filter; "reacted" in agent activity |
+| `add-reaction` | `smiley-plus` | ours, approved by the owner (2026-12-09): Phosphor has no smiley-plus; drawn on its grid (draw_icons.py) | `mood-plus` / `smile-plus` | Add a reaction in the hover toolbar and at the end of the reactions bar; the inbox's Reactions filter; "reacted" in agent activity |
 | `reply` | `arrow-bend-up-left` | exact; in duotone a closed, tinted arrowhead | `arrow-back-up` / `reply` | Reply in the hover toolbar, the reply quote, the composer's reply mode, the inbox's Replies filter |
 | `pencil` | `pencil-simple` | exact | `pencil` / `pencil` | Edit a message, the composer's edit mode, edit profile and status; rename events in system messages |
 | `trash` | `trash` | exact | `trash` / `trash-2` | Delete a message, the deleted tombstone, remove an integration, delete my account, delete a channel or role |

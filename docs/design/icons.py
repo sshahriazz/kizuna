@@ -49,7 +49,7 @@ MAPPING = [
     ("send", "paper-plane-tilt", "exact: points up and right", "send", "send-horizontal", "messages"),
     ("paperclip", "paperclip", "exact", "paperclip", "paperclip", "messages"),
     ("smile", "smiley", "exact", "mood-smile", "smile", "messages"),
-    ("add-reaction", "smiley-plus", "ours: Phosphor has no smiley-plus; drawn on its grid (draw_icons.py)", "mood-plus", "smile-plus", "messages"),
+    ("add-reaction", "smiley-plus", "ours, approved by the owner (2026-12-09): Phosphor has no smiley-plus; drawn on its grid (draw_icons.py)", "mood-plus", "smile-plus", "messages"),
     ("reply", "arrow-bend-up-left", "exact; in duotone a closed, tinted arrowhead", "arrow-back-up", "reply", "messages"),
     ("pencil", "pencil-simple", "exact", "pencil", "pencil", "messages"),
     ("trash", "trash", "exact", "trash", "trash-2", "messages"),

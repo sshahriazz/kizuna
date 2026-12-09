@@ -2503,7 +2503,7 @@
     {
      "name": "add-reaction",
      "phosphor": "smiley-plus",
-     "fit": "ours: Phosphor has no smiley-plus; drawn on its grid (draw_icons.py)",
+     "fit": "ours, approved by the owner (2026-12-09): Phosphor has no smiley-plus; drawn on its grid (draw_icons.py)",
      "replaces": {
       "tabler": "mood-plus",
       "v1": "smile-plus"

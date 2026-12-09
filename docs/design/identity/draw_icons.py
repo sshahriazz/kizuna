@@ -14,7 +14,7 @@ and duotone, measured from Phosphor's own files in each weight:
     279.6° and 350.4°, the same in every weight);
   - duotone: the regular foreground over a 0.2 disc of radius 96 (as smiley-duotone), with the
     plus area left out by a circular bite (centre 200, 56, radius 52).
-If the owner rejects it, the fallback is plain `smiley` (never smiley-sticker).
+Approved by the owner on 2026-12-09.
 """
 import math
 import os

@@ -198,7 +198,7 @@ def contact_sheet():
         rows.append(f"<tr><td><code>{n}</code></td><td><code>{ph}</code></td><td>{esc(fit)}{flag}</td>{cells}</tr>")
     return (f'<section id="sheet"><h2>Every icon ({len(icons.MAPPING)})</h2><p>Our name, the Phosphor glyph and its '
             f'fit, in regular, light and duotone at 16 and 32 px, so every fit claim in docs/04 §8.4 has been seen. '
-            f'add-reaction is our own drawing (smiley-plus); if it is rejected, plain smiley (the smile row) stands in.'
+            f'add-reaction is our own drawing (smiley-plus), approved by the owner on 2026-12-09.'
             f'</p><table class="sheet"><tr><th>Ours</th><th>Phosphor</th><th>Fit</th><th>Regular</th><th>Light</th>'
             f'<th>Duotone</th></tr>{"".join(rows)}</table></section>')
 
