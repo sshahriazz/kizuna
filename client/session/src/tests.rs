@@ -5,6 +5,8 @@ use kizuna_client_core::backend::Command;
 
 use super::*;
 
+mod guards;
+
 fn start(cx: &mut TestAppContext) -> Entity<Session> {
     cx.update(init_mock)
 }

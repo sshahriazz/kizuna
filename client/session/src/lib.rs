@@ -30,7 +30,8 @@
 //!   [`Session::sign_in_as`] keeps a new one and reconnects with it;
 //!   [`Session::sign_out`] forgets it here and ends it at the server. A
 //!   session the server no longer takes brings [`SessionEvent::SignedOut`]
-//!   (the app asks to sign in again).
+//!   (the app asks to sign in again). Either way what this device kept of
+//!   the person ([`Prefs::account`]) is wiped too.
 //! - **Workspaces and channels** (live, signed in; slices 4.1 and 5.1):
 //!   the person's workspaces ([`Session::workspaces`]) and each opened
 //!   workspace's channels and categories ([`Session::channels`]), fetched
@@ -78,6 +79,7 @@ pub use kizuna_client_core::backend::{
 pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::vault::{MemoryVault, StoredSession, Vault};
 pub use kizuna_client_host_native::keychain::Keychain;
+pub use kizuna_client_host_native::prefs::Prefs;
 pub use kizuna_client_host_native::{HybridBackend, LiveBackend};
 pub use screen_state::{ScreenState, screen_state};
 use std::sync::Arc;
@@ -100,7 +102,8 @@ pub enum SessionEvent {
         release_url: String,
     },
     /// The server no longer takes the session (expired, revoked, the
-    /// account turned off): it is forgotten; sign in again.
+    /// account turned off): it is forgotten (the keychain entry and this
+    /// device's state for the person); sign in again.
     SignedOut(SignedOutReason),
     /// The server pushed something (another session opened or ended).
     Pushed(Push),
@@ -168,6 +171,9 @@ pub struct Session {
     base_url: Option<String>,
     /// Where the session is kept (live).
     vault: Option<Arc<dyn Vault>>,
+    /// The person's local state (rail order, caches), wiped when the
+    /// session ends (live).
+    prefs: Option<Prefs>,
     /// Who is signed in (live).
     account: Option<StoredSession>,
     /// Where people sign in to this server ("idm-dev.bitbound.app"; live,
@@ -202,13 +208,16 @@ pub fn init(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
 }
 
 /// Starts the app's session on the server at `base_url` (`http(s)://…`),
-/// connecting now; the mock answers what the server can't yet.
+/// connecting now; the mock answers what the server can't yet. `prefs`
+/// holds what this device keeps of the person ([`Prefs::account`]), wiped
+/// when the session ends.
 ///
 /// # Errors
 /// `base_url` is not a server address, or the connection can't start.
 pub fn init_live(
     base_url: &str,
     vault: Arc<dyn Vault>,
+    prefs: Option<Prefs>,
     cx: &mut App,
 ) -> Result<Entity<Session>, String> {
     let base_url = base_url.trim_end_matches('/').to_owned();
@@ -230,6 +239,7 @@ pub fn init_live(
         s.live = true;
         s.base_url = Some(base_url.clone());
         s.vault = Some(vault);
+        s.prefs = prefs;
         s.account = account;
         s.sync_me(cx);
     });
@@ -373,6 +383,7 @@ impl Session {
             slow_ticker: None,
             base_url: None,
             vault: None,
+            prefs: None,
             account: None,
             identity_host: None,
             workspaces: Workspaces::default(),
@@ -819,6 +830,16 @@ impl Session {
         cx.emit(SessionEvent::People);
     }
 
+    /// The session ended: what this device kept of the person goes (the
+    /// keychain entry goes with the vault).
+    fn forget_account_state(&self) {
+        if let Some(prefs) = &self.prefs
+            && let Err(err) = prefs.forget_account()
+        {
+            log_warn(&format!("wiping the account's local state: {err}"));
+        }
+    }
+
     /// Where people sign in to this server (live, once known).
     #[must_use]
     pub fn identity_host(&self) -> Option<&str> {
@@ -884,9 +905,11 @@ impl Session {
         }
     }
 
-    /// Signs out here (forgets the session and reconnects signed out) and
-    /// ends it at the server in the background.
+    /// Signs out here (forgets the session and this device's state for the
+    /// person, and reconnects signed out) and ends it at the server in the
+    /// background.
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
+        self.forget_account_state();
         let Some(account) = self.account.take() else {
             return;
         };
@@ -1114,6 +1137,7 @@ impl Session {
                 if let (Some(vault), Some(base)) = (&self.vault, &self.base_url) {
                     let _ = vault.delete(base);
                 }
+                self.forget_account_state();
             }
         }
         cx.emit(match event {

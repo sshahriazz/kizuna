@@ -93,9 +93,28 @@ mod tests {
 
     #[test]
     fn labels_and_ids_are_distinct() {
+        let n = ScreenState::ALL.len();
+        // Distinct ids also mean `ALL` lists each state once (`id` matches
+        // every one).
         let mut ids: Vec<_> = ScreenState::ALL.iter().map(|s| s.id()).collect();
+        ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 7);
+        assert_eq!(ids.len(), n, "ids are distinct");
+        let mut labels: Vec<_> = ScreenState::ALL.iter().map(|s| s.label()).collect();
+        labels.sort_unstable();
+        labels.dedup();
+        assert_eq!(labels.len(), n, "labels are distinct");
+        for s in ScreenState::ALL {
+            assert_eq!(
+                s.id(),
+                s.label().to_lowercase().replace(' ', "-"),
+                "{s:?}: the id follows the label"
+            );
+        }
+    }
+
+    #[test]
+    fn populated_by_default_and_three_show_content() {
         assert_eq!(ScreenState::default(), ScreenState::Populated);
         assert_eq!(
             ScreenState::ALL
