@@ -60,7 +60,8 @@ impl ChatMessage {
 /// what unread compares against (8.3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelHead {
-    pub workspace_id: WorkspaceId,
+    /// `None` for a DM or group DM (they belong to no workspace).
+    pub workspace_id: Option<WorkspaceId>,
     pub channel_id: ChannelId,
     /// Every channel event (later: edits, deletes, reactions).
     pub last_seq: u64,

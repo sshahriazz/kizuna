@@ -39,7 +39,9 @@ use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use kizuna_contract_envelope::v1::{control, reply};
-use kizuna_contract_envelope::{Body, Frame, Heartbeat, MAX_FRAME_BYTES, decode, encode, frame};
+use kizuna_contract_envelope::{
+    Any, Body, Frame, Heartbeat, MAX_FRAME_BYTES, decode, encode, frame,
+};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{Notify, mpsc};
 use tokio_tungstenite::WebSocketStream;
@@ -599,8 +601,10 @@ async fn try_open(
                         ms => Duration::from_millis(ms.into()),
                     },
                     session_id: hex(&w.session_id),
-                    principal_id: Id::from_wire_optional(&w.principal_id)
-                        .map_err(|_| End::Lost(None))?,
+                    principal_id: Id::from_wire_optional(&w.principal_id).map_err(|e| {
+                        warn(&format!("a welcome with a bad principal id: {e}"));
+                        End::Lost(None)
+                    })?,
                 };
                 Ok((ws, info, rtt))
             }
@@ -963,7 +967,7 @@ fn chat_messages(list: Vec<messaging::ChatMessage>) -> Result<Vec<ChatMessage>, 
 /// A channel head as the app keeps it.
 fn channel_head(h: messaging::ChannelHeadAdvanced) -> Result<ChannelHead, IdError> {
     Ok(ChannelHead {
-        workspace_id: id(&h.workspace_id)?,
+        workspace_id: maybe_id(&h.workspace_id)?,
         channel_id: id(&h.channel_id)?,
         last_seq: h.last_seq,
         last_message_seq: h.last_message_seq,
@@ -983,186 +987,241 @@ fn profile(p: profiles::Profile) -> Result<Profile, IdError> {
 
 /// The app's answer to `command` from the server's. One that carries a
 /// bad id (not 16 bytes, or nil) isn't understood, whole: an id is never
-/// guessed or left out.
+/// guessed or left out; the log says which answer, and why.
 fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, BackendError> {
     match answer {
-        Some(reply::Result::Ok(any)) => match command {
-            Command::Ping => Ok(Reply::Pong),
-            // Posting arrives with its slice (6.x); until then the server
-            // never says yes.
-            Command::Post { .. } => Err(not_understood()),
-            Command::FetchSessions => {
-                let list = (any.type_url == sessions::SESSION_LIST_TYPE)
-                    .then(|| sessions::SessionList::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::Sessions(all(list.sessions, device_session)?))
+        Some(reply::Result::Ok(any)) => answered(command, &any).map_err(|e| match e {
+            Unread::Answer(e) => e,
+            Unread::Id(e) => {
+                warn(&format!("an answer ({}) with a bad id: {e}", any.type_url));
+                not_understood()
             }
-            Command::RevokeSessions(_) => {
-                let done = (any.type_url == sessions::SESSIONS_REVOKED_TYPE)
-                    .then(|| sessions::SessionsRevoked::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::SessionsRevoked(done.revoked))
-            }
-            Command::FetchMyWorkspaces => {
-                let mine = (any.type_url == directory::MY_WORKSPACES_TYPE)
-                    .then(|| directory::MyWorkspaces::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                // No policy: the server didn't say, so nobody may.
-                let policy = mine.policy.unwrap_or_default();
-                Ok(Reply::MyWorkspaces {
-                    policy: WorkspacePolicy {
-                        admins_only: policy.workspace_creation()
-                            != directory::WorkspaceCreation::Everyone,
-                        may_create: policy.may_create_workspaces,
-                    },
-                    workspaces: all(mine.workspaces, workspace)?,
-                })
-            }
-            Command::CreateWorkspace { .. } => {
-                let made = (any.type_url == directory::WORKSPACE_TYPE)
-                    .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::WorkspaceCreated(workspace(made)?))
-            }
-            Command::CreateInvite { .. } | Command::RevokeInvite { .. } => {
-                let one = (any.type_url == directory::INVITE_TYPE)
-                    .then(|| directory::Invite::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::Invite(invite(one)?))
-            }
-            Command::FetchInvites { .. } => {
-                let list = (any.type_url == directory::INVITES_TYPE)
-                    .then(|| directory::Invites::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::Invites(all(list.invites, invite)?))
-            }
-            Command::AcceptInvite { .. } => {
-                let joined = (any.type_url == directory::WORKSPACE_TYPE)
-                    .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::Joined(workspace(joined)?))
-            }
-            Command::FetchChannels { .. } => {
-                let list = (any.type_url == conversation::CHANNELS_TYPE)
-                    .then(|| conversation::Channels::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::Channels(workspace_channels(list)?))
-            }
-            Command::CreateChannel { .. } => {
-                let made = (any.type_url == conversation::CHANNEL_TYPE)
-                    .then(|| conversation::Channel::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::ChannelCreated(channel(made)?))
-            }
-            Command::CreateCategory { .. } => {
-                let made = (any.type_url == conversation::CATEGORY_TYPE)
-                    .then(|| conversation::Category::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::CategoryCreated(category(made)?))
-            }
-            Command::SubscribeChannels { .. } => {
-                let done = (any.type_url == messaging::SUBSCRIBED_TYPE)
-                    .then(|| messaging::Subscribed::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::Subscribed {
-                    channels: all(done.channel_ids, |b| id(&b))?,
-                    refused: all(done.refused, |b| id(&b))?,
-                })
-            }
-            Command::SendMessage { .. } => {
-                let sent = (any.type_url == messaging::MESSAGE_SENT_TYPE)
-                    .then(|| messaging::MessageSent::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::MessageSent {
-                    id: id(&sent.id)?,
-                    seq: sent.seq,
-                    created_at_ms: sent.created_at_ms,
-                })
-            }
-            Command::FetchProfiles { .. } => {
-                let list = (any.type_url == profiles::PROFILES_TYPE)
-                    .then(|| profiles::Profiles::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::Profiles(all(list.profiles, profile)?))
-            }
-            Command::FetchHistory { .. } => {
-                let page = (any.type_url == messaging::HISTORY_TYPE)
-                    .then(|| messaging::History::decode(any.value.as_slice()).ok())
-                    .flatten()
-                    .ok_or_else(not_understood)?;
-                Ok(Reply::History(History {
-                    messages: chat_messages(page.messages)?,
-                    more_before: page.more_before,
-                    more_after: page.more_after,
-                    last_seq: page.last_seq,
-                }))
-            }
-        },
+        }),
         Some(reply::Result::Error(e)) => Err(BackendError::Api(crate::wire_error::api_error(e))),
         None => Err(not_understood()),
     }
 }
 
-/// A pushed event the app knows; others (from a newer server) are
-/// skipped, and so is one this build can't read (undecodable, or with a
-/// bad id): nothing waits on a push, so there is nobody to tell.
-fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
-    match kind {
-        sessions::SESSION_OPENED => sessions::SessionOpened::decode(payload)
-            .ok()?
-            .session
-            .and_then(|s| device_session(s).ok())
-            .map(Push::SessionOpened),
-        sessions::SESSION_REVOKED => {
-            let gone = sessions::SessionRevoked::decode(payload).ok()?;
-            Some(Push::SessionRevoked {
-                id: id(&gone.session_id).ok()?,
+/// Why a yes from the server wasn't read.
+enum Unread {
+    /// Not the answer `command` takes, or undecodable.
+    Answer(BackendError),
+    /// It carries a bad id.
+    Id(IdError),
+}
+
+impl From<BackendError> for Unread {
+    fn from(e: BackendError) -> Self {
+        Self::Answer(e)
+    }
+}
+
+impl From<IdError> for Unread {
+    fn from(e: IdError) -> Self {
+        Self::Id(e)
+    }
+}
+
+/// The server's yes to `command`, read.
+fn answered(command: &Command, any: &Any) -> Result<Reply, Unread> {
+    match command {
+        Command::Ping => Ok(Reply::Pong),
+        // Posting arrives with its slice (6.x); until then the server
+        // never says yes.
+        Command::Post { .. } => Err(not_understood().into()),
+        Command::FetchSessions => {
+            let list = (any.type_url == sessions::SESSION_LIST_TYPE)
+                .then(|| sessions::SessionList::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::Sessions(all(list.sessions, device_session)?))
+        }
+        Command::RevokeSessions(_) => {
+            let done = (any.type_url == sessions::SESSIONS_REVOKED_TYPE)
+                .then(|| sessions::SessionsRevoked::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::SessionsRevoked(done.revoked))
+        }
+        Command::FetchMyWorkspaces => {
+            let mine = (any.type_url == directory::MY_WORKSPACES_TYPE)
+                .then(|| directory::MyWorkspaces::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            // No policy: the server didn't say, so nobody may.
+            let policy = mine.policy.unwrap_or_default();
+            Ok(Reply::MyWorkspaces {
+                policy: WorkspacePolicy {
+                    admins_only: policy.workspace_creation()
+                        != directory::WorkspaceCreation::Everyone,
+                    may_create: policy.may_create_workspaces,
+                },
+                workspaces: all(mine.workspaces, workspace)?,
             })
         }
+        Command::CreateWorkspace { .. } => {
+            let made = (any.type_url == directory::WORKSPACE_TYPE)
+                .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::WorkspaceCreated(workspace(made)?))
+        }
+        Command::CreateInvite { .. } | Command::RevokeInvite { .. } => {
+            let one = (any.type_url == directory::INVITE_TYPE)
+                .then(|| directory::Invite::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::Invite(invite(one)?))
+        }
+        Command::FetchInvites { .. } => {
+            let list = (any.type_url == directory::INVITES_TYPE)
+                .then(|| directory::Invites::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::Invites(all(list.invites, invite)?))
+        }
+        Command::AcceptInvite { .. } => {
+            let joined = (any.type_url == directory::WORKSPACE_TYPE)
+                .then(|| directory::Workspace::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::Joined(workspace(joined)?))
+        }
+        Command::FetchChannels { .. } => {
+            let list = (any.type_url == conversation::CHANNELS_TYPE)
+                .then(|| conversation::Channels::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::Channels(workspace_channels(list)?))
+        }
+        Command::CreateChannel { .. } => {
+            let made = (any.type_url == conversation::CHANNEL_TYPE)
+                .then(|| conversation::Channel::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::ChannelCreated(channel(made)?))
+        }
+        Command::CreateCategory { .. } => {
+            let made = (any.type_url == conversation::CATEGORY_TYPE)
+                .then(|| conversation::Category::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::CategoryCreated(category(made)?))
+        }
+        Command::SubscribeChannels { .. } => {
+            let done = (any.type_url == messaging::SUBSCRIBED_TYPE)
+                .then(|| messaging::Subscribed::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::Subscribed {
+                channels: all(done.channel_ids, |b| id(&b))?,
+                refused: all(done.refused, |b| id(&b))?,
+            })
+        }
+        Command::SendMessage { .. } => {
+            let sent = (any.type_url == messaging::MESSAGE_SENT_TYPE)
+                .then(|| messaging::MessageSent::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::MessageSent {
+                id: id(&sent.id)?,
+                seq: sent.seq,
+                created_at_ms: sent.created_at_ms,
+            })
+        }
+        Command::FetchProfiles { .. } => {
+            let list = (any.type_url == profiles::PROFILES_TYPE)
+                .then(|| profiles::Profiles::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::Profiles(all(list.profiles, profile)?))
+        }
+        Command::FetchHistory { .. } => {
+            let page = (any.type_url == messaging::HISTORY_TYPE)
+                .then(|| messaging::History::decode(any.value.as_slice()).ok())
+                .flatten()
+                .ok_or_else(not_understood)?;
+            Ok(Reply::History(History {
+                messages: chat_messages(page.messages)?,
+                more_before: page.more_before,
+                more_after: page.more_after,
+                last_seq: page.last_seq,
+            }))
+        }
+    }
+}
+
+/// A pushed event the app knows; others (from a newer server) are
+/// skipped, and so is one this build can't read (undecodable, or with a
+/// bad id, which the log names): nothing waits on a push, so there is
+/// nobody to tell.
+fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
+    push(kind, payload).unwrap_or_else(|e| {
+        warn(&format!("a pushed {kind} with a bad id, skipped: {e}"));
+        None
+    })
+}
+
+/// [`pushed`]'s reading: `None` for one unknown or undecodable, the bad
+/// id for one that carries it.
+fn push(kind: &str, payload: &[u8]) -> Result<Option<Push>, IdError> {
+    Ok(match kind {
+        sessions::SESSION_OPENED => sessions::SessionOpened::decode(payload)
+            .ok()
+            .and_then(|o| o.session)
+            .map(device_session)
+            .transpose()?
+            .map(Push::SessionOpened),
+        sessions::SESSION_REVOKED => match sessions::SessionRevoked::decode(payload) {
+            Ok(gone) => Some(Push::SessionRevoked {
+                id: id(&gone.session_id)?,
+            }),
+            Err(_) => None,
+        },
         directory::WORKSPACE_CREATED => directory::WorkspaceCreated::decode(payload)
-            .ok()?
-            .workspace
-            .and_then(|w| workspace(w).ok())
+            .ok()
+            .and_then(|c| c.workspace)
+            .map(workspace)
+            .transpose()?
             .map(Push::WorkspaceCreated),
         directory::MEMBER_JOINED => directory::MemberJoined::decode(payload)
-            .ok()?
-            .workspace
-            .and_then(|w| workspace(w).ok())
+            .ok()
+            .and_then(|j| j.workspace)
+            .map(workspace)
+            .transpose()?
             .map(Push::WorkspaceJoined),
         conversation::CHANNEL_CREATED => conversation::ChannelCreated::decode(payload)
-            .ok()?
-            .channel
-            .and_then(|c| channel(c).ok())
+            .ok()
+            .and_then(|c| c.channel)
+            .map(channel)
+            .transpose()?
             .map(Push::ChannelCreated),
         conversation::CATEGORY_CREATED => conversation::CategoryCreated::decode(payload)
-            .ok()?
-            .category
-            .and_then(|c| category(c).ok())
+            .ok()
+            .and_then(|c| c.category)
+            .map(category)
+            .transpose()?
             .map(Push::CategoryCreated),
         messaging::MESSAGE_POSTED => messaging::MessagePosted::decode(payload)
-            .ok()?
-            .message
-            .and_then(|m| chat_message(m).ok().flatten())
+            .ok()
+            .and_then(|p| p.message)
+            .map(chat_message)
+            .transpose()?
+            .flatten()
             .map(Push::MessagePosted),
         messaging::CHANNEL_HEAD_ADVANCED => messaging::ChannelHeadAdvanced::decode(payload)
             .ok()
-            .and_then(|h| channel_head(h).ok())
+            .map(channel_head)
+            .transpose()?
             .map(Push::ChannelHeadAdvanced),
         _ => None,
-    }
+    })
+}
+
+/// Says what this build couldn't read: which answer or event, and why;
+/// never its contents.
+fn warn(message: &str) {
+    eprintln!("kizuna: {message}");
 }
 
 /// Full jitter: a random wait up to [`BACKOFF_BASE`] × 2^attempt, capped.

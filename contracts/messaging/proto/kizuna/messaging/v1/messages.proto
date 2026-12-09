@@ -256,6 +256,7 @@ message MessagePosted {
 
 // A channel moved on; the body isn't included (it goes to subscribers).
 message ChannelHeadAdvanced {
+  // Empty: a DM or group DM (they belong to no workspace).
   bytes workspace_id = 1;
   bytes channel_id = 2;
   // Every channel event (new messages, reactions, edits, deletes).

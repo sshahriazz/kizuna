@@ -915,6 +915,56 @@ fn refused_sends_say_why(cx: &mut TestAppContext) {
     }));
 }
 
+/// Sample mode has no account: you are the mock's person, so a send goes,
+/// by them.
+#[gpui::test]
+fn sample_mode_sends_as_the_mock_s_person(cx: &mut TestAppContext) {
+    let session = connected_mock(cx);
+    let (team, general, _) = team_with_channels(&session, cx);
+    session.update(cx, |s, cx| s.open_channel(general, cx));
+    wait(cx, 20);
+    let local = session
+        .update(cx, |s, cx| s.send_message(team, general, "hi", cx))
+        .expect("on its way");
+    let author = session.read_with(cx, |s, _| {
+        s.messages().outgoing_message(local).map(|o| o.author)
+    });
+    assert_eq!(author, Some(kizuna_client_core::mock::ME_ID));
+    wait(cx, 20);
+    let last = session.read_with(cx, |s, _| {
+        s.messages()
+            .get(general)
+            .last()
+            .map(|m| (m.author_id, m.text().map(str::to_owned)))
+    });
+    assert_eq!(
+        last,
+        Some((kizuna_client_core::mock::ME_ID, Some("hi".to_owned())))
+    );
+}
+
+/// Live with nobody signed in (no account, no welcomed person): a send has
+/// no author, so it is refused here, never sent with an empty one.
+#[gpui::test]
+fn live_with_nobody_signed_in_refuses_to_send(cx: &mut TestAppContext) {
+    let (session, _, sent) = signed_in(cx);
+    let (team, general, _) = team_with_channels(&session, cx);
+    session.update(cx, |s, cx| {
+        s.account = None;
+        s.sync_me(cx);
+    });
+    let refused = session.update(cx, |s, cx| s.send_message(team, general, "hi", cx));
+    assert_eq!(refused, Err(Refusal::NotSignedIn));
+    assert!(
+        !sent
+            .borrow()
+            .iter()
+            .any(|c| matches!(c, Command::SendMessage { .. })),
+        "nothing sent"
+    );
+    assert!(session.read_with(cx, |s, _| s.messages().outgoing(general).next().is_none()));
+}
+
 /// Slice 6.3: Retry sends a failed message again under its command id, so
 /// with the same idempotency key: the server (here the mock, which keeps
 /// each send by id) answers a send that did commit, its answer lost, with

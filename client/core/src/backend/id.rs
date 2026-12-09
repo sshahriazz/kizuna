@@ -77,7 +77,9 @@ impl From<IdError> for BackendError {
 }
 
 impl<T> Id<T> {
-    /// These 16 bytes, as they are (fixed ids: the mock's, tests').
+    /// These 16 bytes, as they are: for ids this code makes itself (the
+    /// mock's, fixtures). Unchecked: it takes the nil UUID too, so data
+    /// from outside comes in through [`Id::from_wire`] or [`Id::parse`].
     #[must_use]
     pub const fn from_bytes(bytes: [u8; 16]) -> Self {
         Self {
@@ -87,7 +89,8 @@ impl<T> Id<T> {
     }
 
     /// This number's 16 bytes, most significant first, so
-    /// `0x0192e0a0_0000_7000_8000_00000000000f` reads as it is shown.
+    /// `0x0192e0a0_0000_7000_8000_00000000000f` reads as it is shown. As
+    /// [`Id::from_bytes`]: for code-made ids and fixtures, nil unchecked.
     #[must_use]
     pub const fn from_u128(n: u128) -> Self {
         Self::from_bytes(n.to_be_bytes())
@@ -124,19 +127,19 @@ impl<T> Id<T> {
             36 => &[8, 13, 18, 23],
             _ => return Err(IdError::Text),
         };
-        let mut digits = Vec::with_capacity(32);
+        // 32 digits, two to a byte, written as they are read.
+        let mut bytes = [0u8; 16];
+        let mut digits = 0usize;
         for (at, b) in text.bytes().enumerate() {
             match (hyphens.contains(&at), b) {
                 (true, b'-') => {}
-                (false, _) => digits.push(nibble(b)?),
+                (false, _) => {
+                    let byte = bytes.get_mut(digits / 2).ok_or(IdError::Text)?;
+                    *byte = (*byte << 4) | nibble(b)?;
+                    digits += 1;
+                }
                 (true, _) => return Err(IdError::Text),
             }
-        }
-        // 32 digits, two to a byte.
-        let mut bytes = [0u8; 16];
-        let (pairs, _) = digits.as_chunks::<2>();
-        for (byte, [hi, lo]) in bytes.iter_mut().zip(pairs) {
-            *byte = (hi << 4) | lo;
         }
         Self::checked(bytes)
     }

@@ -31,7 +31,7 @@ fn forbidden(why: &str) -> Result<Reply, BackendError> {
 }
 
 /// A gateway that hands each new TCP connection to the test.
-async fn gateway() -> (String, mpsc::UnboundedReceiver<TcpStream>) {
+pub(super) async fn gateway() -> (String, mpsc::UnboundedReceiver<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let (tx, rx) = mpsc::unbounded_channel();
@@ -53,13 +53,13 @@ async fn next_tcp(conns: &mut mpsc::UnboundedReceiver<TcpStream>) -> TcpStream {
 }
 
 /// The next connection, upgraded.
-async fn accept(conns: &mut mpsc::UnboundedReceiver<TcpStream>) -> Server {
+pub(super) async fn accept(conns: &mut mpsc::UnboundedReceiver<TcpStream>) -> Server {
     tokio_tungstenite::accept_async(next_tcp(conns).await)
         .await
         .unwrap()
 }
 
-async fn read(ws: &mut Server) -> Body {
+pub(super) async fn read(ws: &mut Server) -> Body {
     loop {
         let message = tokio::time::timeout(Duration::from_secs(5), ws.next())
             .await
@@ -83,13 +83,13 @@ async fn read_command(ws: &mut Server) -> kizuna_contract_envelope::Command {
     }
 }
 
-async fn write(ws: &mut Server, body: Body) {
+pub(super) async fn write(ws: &mut Server, body: Body) {
     ws.send(Message::Binary(encode(&frame(body)).into()))
         .await
         .unwrap();
 }
 
-fn welcome(heartbeat_ms: u32) -> Body {
+pub(super) fn welcome(heartbeat_ms: u32) -> Body {
     Body::Welcome(Welcome {
         protocol: 0,
         server_version: "0.9.0".to_owned(),
@@ -117,7 +117,10 @@ fn ok(req_id: u64) -> Body {
 }
 
 /// Polls until an event matches; everything seen, oldest first.
-async fn until(backend: &mut LiveBackend, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
+pub(super) async fn until(
+    backend: &mut LiveBackend,
+    wanted: impl Fn(&Event) -> bool,
+) -> Vec<Event> {
     let news = backend.news().unwrap();
     let mut seen = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -137,7 +140,7 @@ async fn until(backend: &mut LiveBackend, wanted: impl Fn(&Event) -> bool) -> Ve
     seen
 }
 
-fn connected(e: &Event) -> bool {
+pub(super) fn connected(e: &Event) -> bool {
     matches!(e, Event::Status(Status::Connected { .. }))
 }
 
@@ -1483,7 +1486,23 @@ fn messages_are_read_from_the_wire() {
     assert_eq!(
         pushed(messaging::CHANNEL_HEAD_ADVANCED, &head.encode_to_vec()),
         Some(Push::ChannelHeadAdvanced(ChannelHead {
-            workspace_id: id(&space),
+            workspace_id: Some(id(&space)),
+            channel_id: id(&general),
+            last_seq: 43,
+            last_message_seq: 42,
+            last_message_id: Some(id(&message)),
+            last_message_at_ms: 1_700,
+        }))
+    );
+    // A DM's (or group DM's) head: no workspace, empty on the wire.
+    let dm = messaging::ChannelHeadAdvanced {
+        workspace_id: Vec::new(),
+        ..head
+    };
+    assert_eq!(
+        pushed(messaging::CHANNEL_HEAD_ADVANCED, &dm.encode_to_vec()),
+        Some(Push::ChannelHeadAdvanced(ChannelHead {
+            workspace_id: None,
             channel_id: id(&general),
             last_seq: 43,
             last_message_seq: 42,

@@ -45,7 +45,7 @@ fn the_latest_subscribe_answer_and_head_win() {
     );
 
     let head = |seq: u64| ChannelHead {
-        workspace_id: id("w"),
+        workspace_id: Some(id("w")),
         channel_id: ch("general"),
         last_seq: seq,
         last_message_seq: seq,

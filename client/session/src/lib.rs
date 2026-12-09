@@ -539,13 +539,15 @@ impl Session {
         done
     }
 
-    /// The signed-in person's id (live): the account's (read once, by
-    /// [`Session::sync_me`]), else the one the server welcomed.
+    /// The signed-in person's id: live, the account's (read once, by
+    /// [`Session::sync_me`]), else the one the server welcomed; in sample
+    /// mode, the mock's person (you are "ada" there).
     fn me_id(&self) -> Option<PersonId> {
         self.people
             .me()
             .map(|me| me.id)
             .or_else(|| self.server.as_ref().and_then(|s| s.principal_id))
+            .or_else(|| (!self.live).then_some(kizuna_client_core::mock::ME_ID))
     }
 
     /// The people store's idea of who is signed in follows the account.

@@ -190,3 +190,36 @@ fn a_bad_id_is_an_error_at_the_edge() {
         );
     }
 }
+
+/// C8 review: a Welcome naming a bad principal (not 16 bytes, or nil) is a
+/// lost connection: nobody is taken as signed in, and it comes back.
+#[tokio::test]
+async fn a_welcome_with_a_bad_principal_is_lost() {
+    use super::tests::{accept, connected, gateway, read, until, welcome, write};
+
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start(&base).unwrap();
+    for bad in [vec![1, 2], vec![0u8; 16]] {
+        let mut ws = accept(&mut conns).await;
+        assert!(matches!(read(&mut ws).await, Body::Hello(_)));
+        let mut odd = welcome(25_000);
+        if let Body::Welcome(w) = &mut odd {
+            w.principal_id = bad;
+        }
+        write(&mut ws, odd).await;
+        let seen = until(&mut backend, |e| {
+            matches!(e, Event::Status(Status::Reconnecting { .. }))
+        })
+        .await;
+        assert!(
+            !seen
+                .iter()
+                .any(|e| matches!(e, Event::Welcome(_)) || connected(e)),
+            "lost, not welcomed: {seen:?}"
+        );
+    }
+    let mut ws = accept(&mut conns).await;
+    assert!(matches!(read(&mut ws).await, Body::Hello(_)));
+    write(&mut ws, welcome(25_000)).await;
+    until(&mut backend, connected).await;
+}

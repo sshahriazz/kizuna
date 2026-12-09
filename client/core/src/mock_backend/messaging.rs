@@ -84,7 +84,7 @@ impl MockBackend {
             self.fresh.push(Push::MessagePosted(message.clone()));
         }
         self.fresh.push(Push::ChannelHeadAdvanced(ChannelHead {
-            workspace_id: workspace,
+            workspace_id: Some(workspace),
             channel_id: channel,
             last_seq: message.seq,
             last_message_seq: message.seq,
