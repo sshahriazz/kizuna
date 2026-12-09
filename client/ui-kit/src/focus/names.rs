@@ -29,10 +29,10 @@ impl Names {
         };
         match at {
             Some(i) => {
-                if let Some(entry) = self.list.get_mut(i) {
-                    if entry.1 != name {
-                        entry.1 = name;
-                    }
+                if let Some(entry) = self.list.get_mut(i)
+                    && entry.1 != name
+                {
+                    entry.1 = name;
                 }
                 self.cursor = i + 1;
             }

@@ -3,7 +3,7 @@
 //!
 //! - [`Prefs`]: reduce motion (the OS's or the person's own), increase contrast (the OS's) and
 //!   the text size, 90–130 % (the OS's, or the person's own with ⌘+ ⌘− ⌘0), and how each
-//!   reaches GPUI and the theme ([`prefs`](self::prefs) module docs).
+//!   reaches GPUI and the theme (the table in `a11y/prefs.rs`).
 //! - [`use_os_settings`]: the app's one call to follow the platform's settings (macOS reads
 //!   them through AppKit; GPUI reads only the text size) and to let the tree be turned on.
 //! - [`follow`]: per window, re-reads the OS settings whenever the window becomes active.
