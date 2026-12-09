@@ -152,12 +152,24 @@ pub fn typing_line(m: &Motion) -> Entrance {
     )
 }
 
-/// Rows 1 and 14: a pane's or the banner's content fades in `delay-content` after its surface
-/// starts to open, and fades out first when it closes.
+/// Rows 1 and 2: a pane's content fades in `delay-content` after its surface starts to open,
+/// and fades out first when it closes; the reduced fade both ways. It rides on the surface's
+/// booking (§7.3 "Region (the pane only)"): sample it only beside the surface's spring
+/// ([`Sprung::PaneOpen`], [`Sprung::PaneClose`]).
 #[must_use]
 pub fn pane_content(m: &Motion) -> Entrance {
-    let mut presence = fade(m, m.duration.small, Cost::Region);
+    let mut presence = fade(m, m.duration.small, Cost::Rides);
     presence.enter = presence.enter.after(m.delay.content);
+    entrance(presence, None)
+}
+
+/// Row 14: the connection banner's text fades in `delay-content` after the banner starts to
+/// grow, and fades out before it shrinks. Under reduce motion it takes the reduced fade in and
+/// goes at once. It rides on the banner spring's booking, like a pane's content.
+#[must_use]
+pub fn banner_text(m: &Motion) -> Entrance {
+    let mut presence = pane_content(m).presence;
+    presence.reduced_exit = Reduced::Instant;
     entrance(presence, None)
 }
 
@@ -216,22 +228,14 @@ pub fn cross_fade(m: &Motion, reaction: bool, cost: Cost) -> TransitionPolicy {
     } else {
         m.duration.micro
     };
-    TransitionPolicy {
-        timing: change(m, duration),
-        reduced: Reduced::Instant,
-        cost,
-    }
+    TransitionPolicy::new(change(m, duration), Reduced::Instant, cost)
 }
 
 /// Rows 28, 29, 42 (the track), 51: a colour changing in place (`duration-small`, `ease-move`);
 /// instant when reduced. Drive a phase and mix the theme's colours when drawing.
 #[must_use]
 pub fn recolour(m: &Motion, cost: Cost) -> TransitionPolicy {
-    TransitionPolicy {
-        timing: change(m, m.duration.small),
-        reduced: Reduced::Instant,
-        cost,
-    }
+    TransitionPolicy::new(change(m, m.duration.small), Reduced::Instant, cost)
 }
 
 /// Springs of the catalogue: rows 1–5 and 14 (panes, sheets, the sidebar, the banner: their
@@ -276,15 +280,12 @@ pub struct BurstFrame {
     pub alpha: f32,
 }
 
-/// The burst's timing (`duration-burst`, `ease-enter`), in a leaf at up to 60 fps. Under
-/// reduce motion there is none: don't mount it.
+/// The burst's timing (`duration-burst`, `ease-enter`), in a leaf at up to 60 fps (the
+/// budget's spin cap, §7.4). Under reduce motion there is none: don't mount it.
 #[must_use]
 pub fn burst(m: &Motion) -> TransitionPolicy {
-    TransitionPolicy {
-        timing: Timing::new(m.duration.burst.enter, Curve::of(&m.easing.enter)),
-        reduced: Reduced::Instant,
-        cost: Cost::Leaf,
-    }
+    let timing = Timing::new(m.duration.burst.enter, Curve::of(&m.easing.enter));
+    TransitionPolicy::new(timing, Reduced::Instant, Cost::Leaf).capped(m.budget.gpu_spin_max_fps)
 }
 
 /// The burst at eased progress `t` (0–1): the identity's ring radii, scales and alpha.
@@ -337,6 +338,35 @@ mod tests {
                 "entrances take the reduced fade"
             );
             assert_eq!(pane_content(m).presence.enter.delay, m.delay.content);
+        });
+    }
+
+    #[test]
+    fn a_panes_content_and_the_banners_text_ride_on_their_surface() {
+        each_motion(|m| {
+            let content = pane_content(m).presence;
+            let text = banner_text(m).presence;
+            assert_eq!((content.cost, text.cost), (Cost::Rides, Cost::Rides));
+            assert_eq!(text.enter, content.enter, "the same fade in");
+            assert_eq!(
+                content.reduced_exit,
+                Reduced::Fade(m.duration.reduced.exit),
+                "row 2: a reduced fade out"
+            );
+            assert_eq!(
+                text.reduced_exit,
+                Reduced::Instant,
+                "row 14: going is instant"
+            );
+            assert_eq!(sprung(m, Sprung::PaneOpen).cost, Cost::Region);
+        });
+    }
+
+    #[test]
+    fn the_burst_is_capped_at_sixty_frames() {
+        each_motion(|m| {
+            assert_eq!(burst(m).max_fps, Some(60));
+            assert_eq!(cross_fade(m, true, Cost::Row).max_fps, None);
         });
     }
 

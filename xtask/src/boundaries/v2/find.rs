@@ -101,7 +101,7 @@ const ANIMATION_TYPES: [&str; 5] = [
     "SpringConfig",
 ];
 /// The kit's theme values: the theme, its resolved parts and the token sets.
-const THEME_VALUES: [&str; 21] = [
+const THEME_VALUES: [&str; 26] = [
     "Theme",
     "ToneColors",
     "Motion",
@@ -123,6 +123,13 @@ const THEME_VALUES: [&str; 21] = [
     "DensitySet",
     "IconStyle",
     "Variants",
+    // Motion values resolved from the theme (`kizuna_ui_kit::motion`): a view asks for its
+    // row each render, so a reduce-motion, zeroed-motion or identity change reaches it.
+    "Timing",
+    "TransitionPolicy",
+    "SpringPolicy",
+    "PresencePolicy",
+    "Entrance",
 ];
 
 /// Every finding in `file`, sorted, once per line, rule and spelling. `in_kit`: the file is

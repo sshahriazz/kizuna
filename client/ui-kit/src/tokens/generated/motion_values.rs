@@ -13,6 +13,8 @@ use crate::tokens::SpringEpsilon;
 pub struct IconMotion {
     /// Chevron: its collapsed angle (deg)
     pub turn: f32,
+    /// Send: the plane's alpha at the far end of its nudge (alpha)
+    pub send_alpha: f32,
     /// Send: travel along the plane's heading (px)
     pub nudge: Pixels,
     /// Inbox: the drop (px)

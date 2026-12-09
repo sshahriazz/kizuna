@@ -2,7 +2,12 @@
 //! re-renders each frame; a window runs at most the budget's number of each class at once, and
 //! the next one "starts at its end state". The numbers are the `budget` tokens
 //! (`theme.motion.budget`).
+//!
+//! Bookings are kept by owner (one caller-owned sampler): an owner that starts again, because
+//! it was interrupted, toggled back or retargeted, replaces its own booking instead of taking a
+//! second slot.
 
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{App, Global, Window, WindowId};
@@ -15,6 +20,10 @@ use crate::tokens::MotionBudget;
 pub enum Cost {
     /// Nothing: the change happens in one render.
     None,
+    /// Inside another animation's frames, so it books nothing of its own: a pane's content
+    /// fading in with the pane's surface (§7.3 "Region (the pane only)"), a banner's text
+    /// with its spring. Use it only where the run it rides on is booked.
+    Rides,
     /// No render or layout: GPUI moves an SVG sprite in the scene it has (timed transforms).
     Gpu,
     /// A small view (an overlay, the pill, a toast, a burst) and its thin parents.
@@ -28,8 +37,9 @@ pub enum Cost {
 }
 
 impl Cost {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::None,
+        Self::Rides,
         Self::Gpu,
         Self::Leaf,
         Self::Row,
@@ -42,7 +52,7 @@ impl Cost {
     #[must_use]
     pub const fn at_once(self, budget: &MotionBudget) -> Option<u32> {
         match self {
-            Self::None | Self::Gpu => None,
+            Self::None | Self::Rides | Self::Gpu => None,
             Self::Leaf => budget.leaf.at_once,
             Self::Row => budget.row.at_once,
             Self::Region => budget.region.at_once,
@@ -51,11 +61,11 @@ impl Cost {
     }
 
     /// The CPU an animated frame of this class may take (`None` for a window-wide one, which
-    /// never runs).
+    /// never runs). One that rides adds nothing to the frame it rides in.
     #[must_use]
     pub const fn cpu(self, budget: &MotionBudget) -> Option<Duration> {
         match self {
-            Self::None => Some(Duration::ZERO),
+            Self::None | Self::Rides => Some(Duration::ZERO),
             Self::Gpu => Some(budget.gpu.cpu),
             Self::Leaf => Some(budget.leaf.cpu),
             Self::Row => Some(budget.row.cpu),
@@ -65,10 +75,37 @@ impl Cost {
     }
 }
 
-/// The animations running in each window, by class, each until it ends.
+/// Who holds a booking: one caller-owned sampler, by the address of its shared state. Clones of
+/// a sampler share it, so they are the same owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Owner(usize);
+
+impl Owner {
+    /// The owner whose state is `state`.
+    #[must_use]
+    pub fn of<T: ?Sized>(state: &Rc<T>) -> Self {
+        Self(Rc::as_ptr(state).cast::<()>().addr())
+    }
+
+    /// An owner from a plain number (tests).
+    #[must_use]
+    pub const fn numbered(n: usize) -> Self {
+        Self(n)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Booking<K> {
+    window: K,
+    owner: Owner,
+    cost: Cost,
+    until: Instant,
+}
+
+/// The animations running in each window, by class and owner, each until it ends.
 #[derive(Debug)]
 pub struct Ledger<K> {
-    running: Vec<(K, Cost, Instant)>,
+    running: Vec<Booking<K>>,
 }
 
 impl<K> Default for Ledger<K> {
@@ -82,21 +119,36 @@ impl<K> Default for Ledger<K> {
 impl Global for Ledger<WindowId> {}
 
 impl<K: Copy + PartialEq> Ledger<K> {
-    /// Lets an animation of `cost` in `window` run until `until`, if fewer than `limit` of its
-    /// class are running there at `now`; refused, it should draw its end state.
+    /// Lets `owner`'s animation of `cost` in `window` run until `until`, if fewer than `limit` of
+    /// its class are running there at `now`; refused, it should draw its end state. An owner
+    /// that already holds a slot of that class keeps it, with the new end.
     pub fn admit(
         &mut self,
         window: K,
+        owner: Owner,
         cost: Cost,
         now: Instant,
         until: Instant,
         limit: u32,
     ) -> bool {
-        self.running.retain(|(_, _, end)| *end > now);
+        self.running.retain(|b| b.until > now);
+        let own = |b: &Booking<K>| b.window == window && b.owner == owner;
+        if let Some(mine) = self.running.iter_mut().find(|b| own(b))
+            && mine.cost == cost
+        {
+            mine.until = until;
+            return true;
+        }
+        self.running.retain(|b| !own(b));
         if self.running(window, cost) >= limit as usize {
             return false;
         }
-        self.running.push((window, cost, until));
+        self.running.push(Booking {
+            window,
+            owner,
+            cost,
+            until,
+        });
         true
     }
 
@@ -105,21 +157,32 @@ impl<K: Copy + PartialEq> Ledger<K> {
     pub fn running(&self, window: K, cost: Cost) -> usize {
         self.running
             .iter()
-            .filter(|(w, c, _)| *w == window && *c == cost)
+            .filter(|b| b.window == window && b.cost == cost)
             .count()
     }
 }
 
-/// Books an animation of `cost` in `window` until `until`; `false` means the class is full
-/// there and the animation should draw its end state now. Classes with no limit always pass.
-pub fn admit(cost: Cost, until: Instant, window: &Window, cx: &mut App) -> bool {
+/// Books `owner`'s animation of `cost` in `window` until `until`; `false` means the class is
+/// full there and the animation should draw its end state now. Classes with no limit always
+/// pass; an owner already booked in the class keeps its slot.
+pub fn admit(cost: Cost, owner: Owner, until: Instant, window: &Window, cx: &mut App) -> bool {
     let Some(limit) = cost.at_once(&cx.theme().motion.budget) else {
         return true;
     };
     let now = cx.background_executor().now();
     let id = window.window_handle().window_id();
     cx.default_global::<Ledger<WindowId>>()
-        .admit(id, cost, now, until, limit)
+        .admit(id, owner, cost, now, until, limit)
+}
+
+/// How many of `cost` are booked in `window` now (tests and the Gallery).
+#[must_use]
+pub fn running(cost: Cost, window: &Window, cx: &mut App) -> usize {
+    let now = cx.background_executor().now();
+    let id = window.window_handle().window_id();
+    let ledger = cx.default_global::<Ledger<WindowId>>();
+    ledger.running.retain(|b| b.until > now);
+    ledger.running(id, cost)
 }
 
 #[cfg(test)]
@@ -127,24 +190,68 @@ mod tests {
     use super::*;
     use crate::tokens::BUDGET;
 
+    const MS: Duration = Duration::from_millis(1);
+
     #[test]
     fn a_ninth_leaf_starts_at_its_end_and_a_slot_frees_when_one_ends() {
         let t0 = Instant::now();
-        let ms = Duration::from_millis(1);
         let limit = Cost::Leaf.at_once(&BUDGET).expect("leaves are limited");
         let mut ledger = Ledger::<u8>::default();
         for i in 0..limit {
-            assert!(ledger.admit(1, Cost::Leaf, t0, t0 + ms * (100 + i), limit));
+            let owner = Owner::numbered(i as usize);
+            assert!(ledger.admit(1, owner, Cost::Leaf, t0, t0 + MS * (100 + i), limit));
         }
+        let ninth = Owner::numbered(99);
         assert!(
-            !ledger.admit(1, Cost::Leaf, t0, t0 + ms * 100, limit),
+            !ledger.admit(1, ninth, Cost::Leaf, t0, t0 + MS * 100, limit),
             "the ninth"
         );
         assert!(
-            ledger.admit(2, Cost::Leaf, t0, t0 + ms * 100, limit),
+            ledger.admit(2, ninth, Cost::Leaf, t0, t0 + MS * 100, limit),
             "another window"
         );
-        assert!(ledger.admit(1, Cost::Leaf, t0 + ms * 100, t0 + ms * 200, limit));
+        assert!(ledger.admit(1, ninth, Cost::Leaf, t0 + MS * 100, t0 + MS * 200, limit));
+    }
+
+    #[test]
+    fn an_owner_that_starts_again_keeps_its_one_slot() {
+        let t0 = Instant::now();
+        let mut ledger = Ledger::<u8>::default();
+        let pane = Owner::numbered(1);
+        // Region allows one: toggling the same pane open, shut and open again never refuses it.
+        for i in 0..5 {
+            let now = t0 + MS * (10 * i);
+            assert!(ledger.admit(1, pane, Cost::Region, now, now + MS * 300, 1));
+            assert_eq!(ledger.running(1, Cost::Region), 1, "one booking");
+        }
+        assert!(
+            !ledger.admit(
+                1,
+                Owner::numbered(2),
+                Cost::Region,
+                t0 + MS * 50,
+                t0 + MS * 400,
+                1
+            ),
+            "another region still waits"
+        );
+        assert!(ledger.admit(
+            1,
+            Owner::numbered(2),
+            Cost::Region,
+            t0 + MS * 400,
+            t0 + MS * 500,
+            1
+        ));
+    }
+
+    #[test]
+    fn one_that_rides_books_nothing() {
+        let t0 = Instant::now();
+        let mut ledger = Ledger::<u8>::default();
+        assert!(ledger.admit(1, Owner::numbered(1), Cost::Region, t0, t0 + MS * 300, 1));
+        assert_eq!(Cost::Rides.at_once(&BUDGET), None, "never refused");
+        assert_eq!(ledger.running(1, Cost::Rides), 0);
     }
 
     #[test]

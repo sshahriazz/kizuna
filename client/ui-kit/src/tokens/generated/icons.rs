@@ -176,3 +176,21 @@ Heart = "heart", "heart", mark: false, active: false;
 /// Phosphor `flag` (exact).
 Flag = "flag", "flag", mark: false, active: false;
 }
+
+/// Where an icon that turns turns about (docs/04 §8.6), as fractions of its box (x, y).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IconPivots {
+    /// `bell`: the top of the bell, where it hangs.
+    pub bell: [f32; 2],
+    /// `chevron`: the box centre; the caret is 8/256 below it, so a −90° turn lands exactly on caret-right. Never pivot on the glyph.
+    pub chevron: [f32; 2],
+    /// `search`: the box centre (an SVG timed transformation); the lens is about 1 px off it at 16 px, which moves the sway by about 0.25 px.
+    pub search: [f32; 2],
+}
+
+/// The pivots, the same in every identity.
+pub const ICON_PIVOTS: IconPivots = IconPivots {
+    bell: [0.5, 0.094],
+    chevron: [0.5, 0.5],
+    search: [0.5, 0.5],
+};

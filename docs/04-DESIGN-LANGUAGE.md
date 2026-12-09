@@ -776,7 +776,14 @@ Two distances are each part's, because the D0 pages draw them differently (its �
 
 GPUI already honours the OS setting: under it, `with_animation` draws its end state (or a loop's start state), springs snap to their targets, SVG timed transformations draw their `from` pose, and GIFs stop. The kit adds one thing: entrances that would otherwise pop in get the **reduced fade**, opacity only, `duration-reduced` (the part's §7), `ease-linear`.
 
-GPUI skips `with_animation` entirely under reduce motion, so the kit drives the reduced fade itself: a small leaf requests a few frames with `request_animation_frame`, which is allowed because it only changes opacity and always ends. It is one of the kit's two hand-written frame loops; the other is the emoji clock (§8.8.3), a timer at `emoji-fps` that steps sprite frames. Every other kit animation must go through `with_animation`, `with_spring` or an SVG timed transformation.
+GPUI skips `with_animation` entirely under reduce motion, so the kit drives the reduced fade itself. How the kit drives motion (task K4):
+
+- **Caller-owned samplers** (`Transition`, `Spring`, `Presence`, `Tint` and the icon moments' player) for anything that is interrupted, retargeted or kept by a virtualised row (§7.1 rules 6 and 9). The view samples one while it renders; it asks for the next frame (`request_animation_frame`, or a timer at its frame cap) only while the value moves, and every run ends. They follow reduce motion themselves: the reduced fade, or the end at once.
+- **Element-keyed `with_animation`** for leaves that play once and own nothing worth keeping (the typing dots' synced wave in its leaf view).
+- **SVG timed transformations** for loops (spinner, skeleton, search sway): no re-render at all.
+- **The emoji clock** (§8.8.3), a timer at `emoji-fps` that steps sprite frames.
+
+No other frame loop is allowed: a view never asks for frames by hand.
 
 | Under reduce motion | Becomes |
 |---|---|
@@ -804,7 +811,7 @@ GPUI skips `with_animation` entirely under reduce motion, so the kit drives the 
 | **Region** | One cached region: the sidebar, the message list, a pane, the rail | One-shots up to `duration-page`, never loops, never on frequent actions, one at a time |
 | **Window** | A full redraw every frame | Never |
 
-The **GPUI method** column names `with_animation` (timed, eased), `with_spring` (retargetable), `SVG timed` (`with_timed_transformation`) or "none". "Presence" means the kit keeps the leaving element mounted until its exit ends, because GPUI has no exit API.
+The **GPUI method** column names the kind of drive: `with_animation` (timed, eased), `with_spring` (retargetable), `SVG timed` (`with_timed_transformation`) or "none". The kit runs timed and spring motion that can be interrupted or kept by a row on its caller-owned samplers, which drive the same way (§7.2.5). "Presence" means the kit keeps the leaving element mounted until its exit ends, because GPUI has no exit API.
 
 | # | Moment | Element | What changes | Token | GPUI method | Cost | Reduce motion |
 |---|---|---|---|---|---|---|---|
@@ -922,7 +929,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | SVG timed transformations only repeat, phase-locked to an app-wide clock the kit can't read | One-shot SVG motion (the burst, check marks, D5's icon moments) can't start at zero, so it can't run as GPU-only | `with_animation` in a leaf view, setting `with_transformation` each frame | A one-shot `TimedTransformation` that starts at first paint |
 | No phase offset for timed transformations | The typing dots' stagger can't be done as SVG | `with_animation` with `repeat_synced`, `with_max_fps(30)`, in a leaf | A phase offset on `TimedTransformation` |
 | Timed transformations take only the fixed `Easing` enum | The identity's curves are approximated on SVG (§7.2.2) | Nearest enum member | A custom easing function |
-| Reduce motion skips `with_animation` entirely | No built-in way to keep a short fade under reduce motion | The kit's reduced fade (§7.2.5), a hand-written six-frame loop | A per-animation reduce-motion policy, such as "fade allowed" |
+| Reduce motion skips `with_animation` entirely | No built-in way to keep a short fade under reduce motion | The kit's reduced fade (§7.2.5), run by its caller-owned samplers, which ask for frames only while the fade runs | A per-animation reduce-motion policy, such as "fade allowed" |
 | No exit animations | Leaving elements vanish | The kit's `Presence` keeps them mounted until the exit ends | n/a (kit-owned by design) |
 | No transform on boxes | Boxes can't scale or rotate (no dialog zoom, no chip pop) | Opacity, colour, size and offset only; the emoji's drawn size in a fixed box | n/a (designed around it) |
 | No snapshot of a window or layer to cross-fade | Theme and screen changes can't cross-fade cheaply | Instant (rows 17–19) or fade-in only (row 21) | n/a (instant is the choice) |
@@ -1156,11 +1163,12 @@ Nine icons move, each at one moment that explains something: your message left, 
 - **Scale never goes above 1.** Moments grow into place: from below 1 to 1, never past it (`tokens.py --check` holds every part's `icon-grow-from` and `icon-press-from` below 1).
 - **Clipping.** Movement stays within the icon's button or row, so no parent clips it: a shared limit of 4 px holds every part's `icon-nudge` and `icon-dip` (checked).
 
-**Icon motion values** (tokens; tests zero the durations as §7.4 says). `icon-turn` is shared, because a chevron's collapsed angle carries meaning; each part's §7 gives the others:
+**Icon motion values** (tokens; tests zero the durations as §7.4 says). `icon-turn` is shared, because a chevron's collapsed angle carries meaning, and so is `icon-send-alpha`; each part's §7 gives the others:
 
 | Token | Value | Used by |
 |---|---|---|
 | `icon-turn` | −90° | Chevron: its collapsed angle |
+| `icon-send-alpha` | 0.85 | Send: the plane's alpha at the far end of its nudge |
 | `icon-nudge` | the part's | Send: travel along the plane's heading |
 | `icon-dip` | the part's | Inbox: the drop |
 | `icon-swing` | the part's | Bell: the first swing's amplitude |
@@ -1174,11 +1182,11 @@ Nine icons move, each at one moment that explains something: your message left, 
 
 `delay-copied` and `icon-quiet` are shared delays (§7.2.1).
 
-**The catalogue** (§7.3 row 68 points here):
+**The catalogue** (§7.3 row 68 points here). As in §7.3, the **GPUI method** column names the kind of drive: the kit plays each one-shot moment on a caller-owned moment player, sampled like a transition (§7.2.5), so a row that scrolls out and back never replays it; under reduce motion the same player runs the tint, with frames only while it fades and one timer across its hold.
 
 | Icon | Trigger | What moves | Duration and easing | GPUI method | Cost | Reduce motion |
 |---|---|---|---|---|---|---|
-| `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along the plane's heading (split equally between x and −y), alpha 1 → 0.85, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf | Tints instead (§7.2.5): `accent-text` over `duration-tint`, held for `duration-tint-hold`, back over `duration-tint` |
+| `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along each of x and −y (the plane's heading, as the D0 pages draw it), alpha 1 → `icon-send-alpha`, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf | Tints instead (§7.2.5): `accent-text` over `duration-tint`, held for `duration-tint-hold`, back over `duration-tint` |
 | `inbox` | A new mention of you, or a reply to you, reaches the Inbox while the window is focused and the shortcut is visible. Not for muted channels unless you were mentioned, not while do not disturb holds alerts, and at most once per `icon-quiet` | Translate down `icon-dip`, then back: something landed in the tray | Down `duration-micro`, `ease-enter`; back `duration-small`, `ease-move` | `with_animations` → `with_transformation`, `IconMoment` | Leaf | Tints instead (§7.2.5): `accent-text` over `duration-tint`, held for `duration-tint-hold`, back over `duration-tint`; the count changing (§7.3 row 49) is the signal too |
 | `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 128, 24 on the 256 grid: where the bell hangs): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks at about 0.82, −0.50, 0.26 and −0.10 of `icon-swing`); where the `bell` variant is `tick` (§9.0), three equal ticks of `icon-swing` instead, linear | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf | Tints instead (§7.2.5): `accent-text` over `duration-tint`, held for `duration-tint-hold`, back over `duration-tint`; the glyph swaps at once |
 | `check` (confirm) | The server acknowledges your message (the sent check appears, §7.3 row 27); a checkbox or radio is ticked (§7.3 row 43); "Saved" after a setting is stored | Scale `icon-grow-from` → 1 and alpha 0 → 1. Going away (unticking) fades out with no scale | `duration-micro`, `ease-enter` | `with_animation` → `with_transformation`; in a message row it rides on row 27's animation, with no view of its own | Leaf (controls), Row (the sent check) | Appears at once |

@@ -92,6 +92,7 @@ fn icon_values(motion: &Motion) -> Vec<(&'static str, f32)> {
     let ms = |d: Duration| d.as_millis() as f32;
     vec![
         ("icon-turn", icon.turn),
+        ("icon-send-alpha", icon.send_alpha),
         ("icon-nudge", f32::from(icon.nudge)),
         ("icon-dip", f32::from(icon.dip)),
         ("icon-swing", icon.swing),

@@ -2026,6 +2026,12 @@
      "usage": "Chevron: its collapsed angle"
     },
     {
+     "name": "icon-send-alpha",
+     "value": 0.85,
+     "unit": "alpha",
+     "usage": "Send: the plane's alpha at the far end of its nudge"
+    },
+    {
      "name": "icon-nudge",
      "usage": "Send: travel along the plane's heading"
     },
@@ -2242,7 +2248,7 @@
      "duration": "duration-reduced",
      "easing": "ease-linear",
      "property": "opacity",
-     "driver": "request_animation_frame (the kit's only hand-written loop)"
+     "driver": "the kit's caller-owned samplers (request_animation_frame while the fade runs)"
     },
     "rules": [
      {

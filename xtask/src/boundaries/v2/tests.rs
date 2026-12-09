@@ -232,6 +232,26 @@ struct Card { shadows: Vec<gpui::BoxShadow> }
 }
 
 #[test]
+fn cached_motion_values_are_found() {
+    let src = "use kizuna_ui_kit::motion::{Timing, choreography::Entrance};
+struct Toast { entrance: Entrance, presence: Presence }
+struct Knob { policy: kizuna_ui_kit::motion::SpringPolicy, spring: Spring }
+struct Fade { timing: Option<Timing>, run: kizuna_ui_kit::motion::Transition<f32> }
+enum Open { Over(kizuna_ui_kit::motion::PresencePolicy), Count(kizuna_ui_kit::motion::TransitionPolicy) }
+";
+    assert_eq!(lines(src, Rule::CachedTheme), vec![2, 3, 4, 5]);
+    let motion = "client/ui-kit/src/motion/choreography.rs";
+    assert!(
+        !applies(Rule::CachedTheme, motion),
+        "the motion types hold their own"
+    );
+    assert!(!applies(
+        Rule::CachedTheme,
+        "client/ui-kit/src/vendored/motion/transition.rs"
+    ));
+}
+
+#[test]
 fn fields_of_plain_data_and_foreign_themes_are_fine() {
     let src = "use other::Theme;
 struct Chip { tone: Tone, label: SharedString, icon: Icon, theme: Theme }

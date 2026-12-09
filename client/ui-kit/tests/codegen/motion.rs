@@ -31,7 +31,7 @@ type Field = (String, String, String, String);
 fn typed(unit: &str, value: &Value) -> (&'static str, String) {
     match unit {
         "px" => ("Pixels", px(value)),
-        "deg" | "scale" | "fps" => ("f32", float(value)),
+        "deg" | "scale" | "fps" | "alpha" => ("f32", float(value)),
         "ms" => ("Duration", millis(value)),
         "count" => ("u32", format!("{}", num(value) as u32)),
         other => panic!("unknown unit {other}"),

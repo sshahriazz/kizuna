@@ -1,25 +1,19 @@
-//! Icon micro-animations (docs/04 §8.6): the one-shot moments as SVG poses over time, and how
-//! each plays. K10's `IconMoment` leaf view plays them through [`play`] (`with_animations`
-//! setting the SVG's transformation each frame, a new element ID per play so it starts from
-//! zero); the loops (`search`, `loader`) are [`super::loops`]. Scale never passes 1, movement
-//! stays within `icon_max_move`, and under reduce motion a moving moment tints instead
-//! ([`moment_tint`]) while the others are drawn at their end at once.
+//! Icon micro-animations (docs/04 §8.6): the one-shot moments as SVG poses over time. K10's
+//! `IconMoment` leaf view plays them with a caller-owned [`MomentPlayer`](super::MomentPlayer)
+//! (kept with the row or view, so scrolling back never replays), setting the SVG's
+//! transformation from each sample; the loops (`search`, `loader`) are [`super::loops`]. Scale
+//! never passes 1, movement stays within `icon_max_move`, and under reduce motion a moving
+//! moment tints instead ([`moment_tint`]) while the others are drawn at their end at once.
 
-use std::f32::consts::{FRAC_1_SQRT_2, PI};
+use std::f32::consts::PI;
 use std::time::Duration;
 
-use gpui::{
-    Animation, AnimationExt as _, AnyElement, ElementId, IntoElement, Pixels, Point, Svg,
-    Transformation, point, radians, size,
-};
+use gpui::{Pixels, Point, Transformation, point, radians, size};
 
-use super::{Cost, change, enter};
+use super::{Cost, change, enter, exit};
 use crate::theme::Motion;
-use crate::tokens::Bell;
+use crate::tokens::{Bell, ICON_PIVOTS};
 use crate::vendored::motion::{Curve, Timing};
-
-/// The send arrow's alpha at the far end of its nudge (§8.6: 1 → 0.85 → 1).
-pub const SEND_ALPHA: f32 = 0.85;
 
 /// A one-shot icon moment (§8.6).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,10 +23,12 @@ pub enum Moment {
     /// Something landed in your inbox: a dip and back.
     Inbox,
     /// Notifications back on: a swing about where the bell hangs. `hang` is the pivot minus
-    /// the icon's centre, in pixels at the drawn size (K10 has the pivot).
+    /// the icon's centre, in pixels at the drawn size: make it with [`Moment::bell`].
     Bell { hang: Point<Pixels> },
     /// A confirm check (and copy's check) grows in.
     Check,
+    /// Unticked: the check fades out where it is, with no scale (§8.6).
+    Uncheck,
     /// Pinned or saved: the filled glyph presses in; `turn` also turns it (the pin).
     Press { turn: bool },
     /// A disclosure turns to collapsed (`collapse`) or back.
@@ -41,7 +37,7 @@ pub enum Moment {
 
 /// What a moment becomes under reduce motion (§7.2.5, §8.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reduced {
+pub enum ReducedMoment {
     /// The icon turns `accent-text` and back ([`moment_tint`]); it never moves.
     Tint,
     /// Drawn at its end at once.
@@ -81,6 +77,16 @@ impl Pose {
 }
 
 impl Moment {
+    /// The bell's swing for an icon drawn at `size`, turning about where the bell hangs (the
+    /// `bell` pivot, `ICON_PIVOTS`).
+    #[must_use]
+    pub fn bell(size: Pixels) -> Self {
+        let [x, y] = ICON_PIVOTS.bell;
+        Self::Bell {
+            hang: point(size * (x - 0.5), size * (y - 0.5)),
+        }
+    }
+
     /// The moment's phases (one or two), each a timing from the tokens.
     #[must_use]
     pub fn phases(self, m: &Motion) -> Vec<Timing> {
@@ -90,17 +96,34 @@ impl Moment {
             Self::Inbox => vec![enter(m, d.micro), change(m, d.small)],
             Self::Bell { .. } => vec![Timing::new(m.icon.duration_swing, Curve::LINEAR)],
             Self::Check => vec![enter(m, d.micro)],
+            Self::Uncheck => vec![exit(m, d.micro)],
             Self::Press { .. } => vec![enter(m, d.small)],
             Self::Chevron { .. } => vec![change(m, d.small)],
         }
     }
 
     #[must_use]
-    pub const fn under_reduce(self) -> Reduced {
+    pub const fn under_reduce(self) -> ReducedMoment {
         match self {
-            Self::Send | Self::Inbox | Self::Bell { .. } => Reduced::Tint,
-            Self::Check | Self::Press { .. } | Self::Chevron { .. } => Reduced::AtEnd,
+            Self::Send | Self::Inbox | Self::Bell { .. } => ReducedMoment::Tint,
+            Self::Check | Self::Uncheck | Self::Press { .. } | Self::Chevron { .. } => {
+                ReducedMoment::AtEnd
+            }
         }
+    }
+
+    /// The whole play: its phases one after another.
+    #[must_use]
+    pub fn length(self, m: &Motion) -> Duration {
+        self.phases(m)
+            .iter()
+            .fold(Duration::ZERO, |sum, p| sum.saturating_add(p.length()))
+    }
+
+    /// Any phase with no time (motion zeroed): the moment is drawn at its end at once.
+    #[must_use]
+    pub fn is_instant(self, m: &Motion) -> bool {
+        self.phases(m).iter().any(Timing::is_instant)
     }
 
     /// The cost of one play: a leaf of its own (a moment in a message row rides on the row).
@@ -117,11 +140,9 @@ impl Moment {
         match self {
             Self::Send => {
                 let out = send_out(m);
-                let (k, alpha) = if phase == 0 {
-                    (t, 1.0 + (SEND_ALPHA - 1.0) * t)
-                } else {
-                    (1.0 - t, SEND_ALPHA + (1.0 - SEND_ALPHA) * t)
-                };
+                // Out: k 0 → 1, back: 1 → 0; the alpha dips by k toward `icon-send-alpha`.
+                let k = if phase == 0 { t } else { 1.0 - t };
+                let alpha = 1.0 - (1.0 - icon.send_alpha) * k;
                 Pose {
                     translate: point(out.x * k, out.y * k),
                     alpha: alpha.clamp(0.0, 1.0),
@@ -145,6 +166,10 @@ impl Moment {
             Self::Check => Pose {
                 scale: grow(icon.grow_from, t),
                 alpha: t.clamp(0.0, 1.0),
+                ..rest
+            },
+            Self::Uncheck => Pose {
+                alpha: (1.0 - t).clamp(0.0, 1.0),
                 ..rest
             },
             Self::Press { turn } => Pose {
@@ -176,20 +201,28 @@ fn grow(from: f32, t: f32) -> f32 {
     (from + (1.0 - from) * t).min(1.0)
 }
 
-/// The send nudge's far point: `icon-nudge` along the plane's 45° heading (up and right).
+/// The send nudge's far point: `icon-nudge` along each of x and −y, the plane's heading as the
+/// D0 pages draw it (§8.6).
 fn send_out(m: &Motion) -> Point<Pixels> {
-    let along = m.icon.nudge * FRAC_1_SQRT_2;
-    point(along, -along)
+    point(m.icon.nudge, -m.icon.nudge)
 }
 
 /// The `tick` bell: three equal ticks of `swing` (one way, back, the first way again), then
-/// rest, with no easing.
+/// rest, linear: 0 → +swing at 1/6 → −swing at 1/2 → +swing at 5/6 → 0 at the end.
 fn tick(swing: f32, t: f32) -> f32 {
-    match (t.clamp(0.0, 1.0) * 4.0) as u32 {
-        0 | 2 => swing,
-        1 => -swing,
-        _ => 0.0,
-    }
+    const STOPS: [(f32, f32); 5] = [
+        (0.0, 0.0),
+        (1.0 / 6.0, 1.0),
+        (0.5, -1.0),
+        (5.0 / 6.0, 1.0),
+        (1.0, 0.0),
+    ];
+    let t = t.clamp(0.0, 1.0);
+    let k = STOPS.windows(2).find(|w| t <= w[1].0).map_or(0.0, |w| {
+        let ((t0, a), (t1, b)) = (w[0], w[1]);
+        a + (b - a) * (t - t0) / (t1 - t0)
+    });
+    swing * k
 }
 
 /// A rotation by `degrees` about a pivot `hang` away from the centre: the rotation plus the
@@ -228,61 +261,57 @@ pub fn moment_tint(m: &Motion, elapsed: Duration) -> Option<f32> {
     (after_hold < fade).then(|| 1.0 - ratio(after_hold))
 }
 
-/// Plays `moment` on `icon` once (`id` changes per play, so each play starts from zero). With
-/// zero times (motion zeroed) it is drawn at its end; under reduce motion GPUI draws the last
-/// phase's end. A moment that tints under reduce motion needs the caller's tint as well.
-pub fn play(
-    icon: Svg,
-    id: impl Into<ElementId>,
-    moment: Moment,
-    m: &Motion,
-    bell: Bell,
-) -> AnyElement {
-    let phases = moment.phases(m);
-    if phases.iter().any(Timing::is_instant) {
-        return icon
-            .with_transformation(moment.end(m, bell).transformation())
-            .into_any_element();
-    }
-    let curves: Vec<Curve> = phases.iter().map(|p| p.curve).collect();
-    let animations = phases.iter().map(|p| Animation::new(p.duration)).collect();
-    let m = *m;
-    icon.with_animations(id, animations, move |icon, phase, linear| {
-        let t = curves.get(phase).map_or(linear, |c| c.sample(linear));
-        icon.with_transformation(moment.pose(&m, bell, phase, t).transformation())
-    })
-    .into_any_element()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Theme;
     use crate::tokens::{Density, Identity, Variant};
 
-    fn motions() -> Vec<Motion> {
-        Identity::ALL
-            .iter()
-            .map(|i| Theme::new(*i, Variant::Light, Density::Comfortable, 1.0).motion)
-            .collect()
+    fn themes() -> Vec<Theme> {
+        let mut all = Vec::new();
+        for identity in Identity::ALL {
+            for density in [Density::Compact, Density::Comfortable] {
+                all.push(Theme::new(identity, Variant::Light, density, 1.0));
+            }
+        }
+        all
     }
 
-    fn moments() -> [Moment; 7] {
-        let hang = point(Pixels::ZERO, Pixels::ZERO);
+    fn motions() -> Vec<Motion> {
+        themes().into_iter().map(|t| t.motion).collect()
+    }
+
+    /// Every icon size a bell may be drawn at.
+    fn icon_sizes(theme: &Theme) -> [Pixels; 6] {
+        let s = &theme.size;
         [
+            s.icon_xs,
+            s.icon_sm,
+            s.icon_md,
+            s.icon_control,
+            s.icon_lg,
+            s.icon_xl,
+        ]
+    }
+
+    fn moments(theme: &Theme) -> Vec<Moment> {
+        let mut all = vec![
             Moment::Send,
             Moment::Inbox,
-            Moment::Bell { hang },
             Moment::Check,
+            Moment::Uncheck,
             Moment::Press { turn: true },
             Moment::Chevron { collapse: true },
             Moment::Chevron { collapse: false },
-        ]
+        ];
+        all.extend(icon_sizes(theme).map(Moment::bell));
+        all
     }
 
     #[test]
     fn moments_never_grow_past_one_and_move_within_the_icon_limit() {
-        for m in &motions() {
+        for theme in &themes() {
+            let m = &theme.motion;
             let limit = m.rules.icon_max_move;
             let widest = m
                 .icon
@@ -290,10 +319,10 @@ mod tests {
                 .max(m.icon.turn.abs())
                 .max(m.icon.press_turn.abs());
             for bell in [Bell::Swing, Bell::Tick] {
-                for moment in moments() {
+                for moment in moments(theme) {
                     for phase in 0..moment.phases(m).len() {
-                        for step in 0..=40 {
-                            let pose = moment.pose(m, bell, phase, step as f32 / 40.0);
+                        for step in 0..=60 {
+                            let pose = moment.pose(m, bell, phase, step as f32 / 60.0);
                             assert!(pose.scale <= 1.0 && pose.scale > 0.0, "{moment:?}");
                             assert!((0.0..=1.0).contains(&pose.alpha), "{moment:?}");
                             let moved = pose.translate.x.abs().max(pose.translate.y.abs());
@@ -307,26 +336,78 @@ mod tests {
     }
 
     #[test]
-    fn moments_end_at_rest_except_the_collapsed_chevron() {
-        for m in &motions() {
-            for moment in moments() {
+    fn moments_end_at_rest_except_the_collapsed_chevron_and_the_uncheck() {
+        for theme in &themes() {
+            let m = &theme.motion;
+            for moment in moments(theme) {
                 let end = moment.end(m, Bell::Swing);
-                if moment == (Moment::Chevron { collapse: true }) {
-                    assert_eq!(end.degrees, m.icon.turn);
-                } else {
-                    assert!(end.degrees.abs() < 1e-3, "{moment:?}");
-                    assert_eq!((end.scale, end.alpha), (1.0, 1.0), "{moment:?}");
+                match moment {
+                    Moment::Chevron { collapse: true } => assert_eq!(end.degrees, m.icon.turn),
+                    Moment::Uncheck => assert_eq!((end.scale, end.alpha), (1.0, 0.0)),
+                    _ => {
+                        assert!(end.degrees.abs() < 1e-3, "{moment:?}");
+                        assert_eq!((end.scale, end.alpha), (1.0, 1.0), "{moment:?}");
+                    }
                 }
             }
         }
     }
 
     #[test]
+    fn the_send_nudge_moves_its_full_nudge_along_each_axis() {
+        for m in &motions() {
+            let out = Moment::Send.pose(m, Bell::Swing, 0, 1.0);
+            assert_eq!(out.translate, point(m.icon.nudge, -m.icon.nudge));
+            assert!((out.alpha - m.icon.send_alpha).abs() < 1e-6, "the token");
+        }
+    }
+
+    #[test]
+    fn the_tick_bell_is_linear_through_its_three_ticks() {
+        let s = 10.0;
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        for (t, want) in [
+            (0.0, 0.0),
+            (1.0 / 12.0, s / 2.0),
+            (1.0 / 6.0, s),
+            (1.0 / 3.0, 0.0),
+            (0.5, -s),
+            (2.0 / 3.0, 0.0),
+            (5.0 / 6.0, s),
+            (11.0 / 12.0, s / 2.0),
+            (1.0, 0.0),
+        ] {
+            assert!(close(tick(s, t), want), "t {t}: {} not {want}", tick(s, t));
+        }
+    }
+
+    #[test]
     fn the_bell_turns_about_where_it_hangs() {
-        let m = &motions()[0];
-        let hang = point(Pixels::ZERO, -m.icon.dip);
-        let pose = Moment::Bell { hang }.pose(m, Bell::Swing, 0, 0.1);
-        assert!(pose.degrees > 0.0 && pose.translate.x != Pixels::ZERO);
+        let [px_, py] = ICON_PIVOTS.bell;
+        assert!(
+            (px_ - 0.5).abs() < 1e-6 && (py - 24.0 / 256.0).abs() < 1e-3,
+            "128, 24 of 256"
+        );
+        for theme in &themes() {
+            let m = &theme.motion;
+            for size in icon_sizes(theme) {
+                let Moment::Bell { hang } = Moment::bell(size) else {
+                    unreachable!("a bell")
+                };
+                assert!(hang.y < Pixels::ZERO, "above the centre");
+                for bell in [Bell::Swing, Bell::Tick] {
+                    for step in 0..=60 {
+                        let pose = Moment::bell(size).pose(m, bell, 0, step as f32 / 60.0);
+                        // The pivot stays put: R(θ)h + T = h.
+                        let (sin, cos) = pose.degrees.to_radians().sin_cos();
+                        let x = hang.x * cos - hang.y * sin + pose.translate.x;
+                        let y = hang.x * sin + hang.y * cos + pose.translate.y;
+                        assert!((x - hang.x).as_f32().abs() < 1e-3, "{size:?} {bell:?}");
+                        assert!((y - hang.y).as_f32().abs() < 1e-3, "{size:?} {bell:?}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -338,8 +419,9 @@ mod tests {
             assert_eq!(moment_tint(m, fade * 2 + hold), None);
             assert_eq!(moment_tint(&m.zeroed(), Duration::ZERO), None);
         }
-        let hang = point(Pixels::ZERO, Pixels::ZERO);
-        assert_eq!(Moment::Bell { hang }.under_reduce(), Reduced::Tint);
-        assert_eq!(Moment::Check.under_reduce(), Reduced::AtEnd);
+        let bell = Moment::bell(themes()[0].size.icon_md);
+        assert_eq!(bell.under_reduce(), ReducedMoment::Tint);
+        assert_eq!(Moment::Check.under_reduce(), ReducedMoment::AtEnd);
+        assert_eq!(Moment::Uncheck.under_reduce(), ReducedMoment::AtEnd);
     }
 }

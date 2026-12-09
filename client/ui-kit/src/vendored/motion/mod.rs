@@ -11,9 +11,11 @@
 mod curve;
 mod presence;
 mod spring;
+mod timing;
 mod transition;
 
 pub use curve::Curve;
 pub use presence::{Phase, Presence, PresencePolicy, PresenceSample};
 pub use spring::{Spring, SpringPolicy, SpringSample};
-pub use transition::{Reduced, Sample, Status, Timing, Transition, TransitionPolicy};
+pub use timing::{Reduced, Status, Timing};
+pub use transition::{Sample, Transition, TransitionPolicy};

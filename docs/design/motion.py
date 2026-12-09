@@ -45,8 +45,10 @@ DELAYS = [
     ("icon-quiet", 10000, "Inbox: at most one dip per this period"),
     ("delay-type-ahead", 1000, "Type-ahead: a pause longer than this starts a new search"),
 ]
-# Icon motion (§8.6): icon-turn is shared (a chevron's collapsed angle is functional); the rest are each identity's.
-ICON_SHARED = [("icon-turn", -90, "deg", "Chevron: its collapsed angle")]
+# Icon motion (§8.6): icon-turn (a chevron's collapsed angle is functional) and icon-send-alpha are shared;
+# the rest are each identity's.
+ICON_SHARED = [("icon-turn", -90, "deg", "Chevron: its collapsed angle"),
+               ("icon-send-alpha", 0.85, "alpha", "Send: the plane's alpha at the far end of its nudge")]
 ICON_USES = {
     "icon-nudge": "Send: travel along the plane's heading",
     "icon-dip": "Inbox: the drop",
@@ -138,7 +140,7 @@ LOOPS = [
 ]
 REDUCE = {
     "fade": {"duration": "duration-reduced", "easing": "ease-linear", "property": "opacity",
-             "driver": "request_animation_frame (the kit's only hand-written loop)"},
+             "driver": "the kit's caller-owned samplers (request_animation_frame while the fade runs)"},
     "rules": [
         {"what": "entering: movement or size change", "becomes": "reduced fade at the end position and size"},
         {"what": "leaving: movement or size change", "becomes": "reduced fade out where it is, then removed"},

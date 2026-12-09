@@ -45,9 +45,11 @@
 //!    core's per-render paint ([`CACHE_OK`]) no struct or enum field's type
 //!    names `Hsla`, `Rgba`, `BoxShadow` (`Vec<BoxShadow>`), the kit's `Theme` (`Arc<Theme>`,
 //!    `&Theme`), its resolved parts (`ToneColors`, `Motion`, `TypeStyle`,
-//!    `Layout`, `Sizes`, `Space`, `IconStyle`, `Variants`) or a token set
-//!    (`ColorSet`, `RadiusSet`… [`find`]'s `THEME_VALUES`). A view reads the
-//!    theme when it draws, so an identity or theme switch redraws it.
+//!    `Layout`, `Sizes`, `Space`, `IconStyle`, `Variants`), a token set
+//!    (`ColorSet`, `RadiusSet`… [`find`]'s `THEME_VALUES`) or a motion value
+//!    built from them (`Timing`, `TransitionPolicy`, `SpringPolicy`,
+//!    `PresencePolicy`, `Entrance`). A view reads the theme when it draws, so
+//!    an identity, theme or motion switch redraws it.
 //! 6. **The press core owns the accessibility slot**: only
 //!    [`PRESS_CORE`] may call, name or implement GPUI's
 //!    `a11y_synthetic_children`.
@@ -90,8 +92,14 @@ const TOKEN_LAYER: [&str; 4] = [
     "client/ui-kit/src/fonts/",
 ];
 /// Besides the token layer, where fields may hold theme values: the press
-/// core's `Paint`, `Layers` and `Look` are built afresh each render.
-const CACHE_OK: [&str; 1] = ["client/ui-kit/src/press/paint.rs"];
+/// core's `Paint`, `Layers` and `Look` are built afresh each render, and
+/// the motion types themselves (a policy holds its timing; a sampler's run
+/// holds the timing it started with).
+const CACHE_OK: [&str; 3] = [
+    "client/ui-kit/src/press/paint.rs",
+    "client/ui-kit/src/motion/",
+    "client/ui-kit/src/vendored/motion/",
+];
 /// The press core: the one owner of `a11y_synthetic_children`.
 const PRESS_CORE: &str = "client/ui-kit/src/press/";
 /// Where screens may name the active identity: Settings → Appearance and

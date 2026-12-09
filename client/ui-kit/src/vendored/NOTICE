@@ -14,7 +14,8 @@ gpui-base 0.13.0 (https://crates.io/crates/gpui-base)
   Copied and modified (docs/04-DESIGN-LANGUAGE.md §7, work-list task K4):
     vendored/motion/curve.rs       from src/animation.rs (cubic Bézier solver)
                                    and src/motion/easing.rs
-    vendored/motion/transition.rs  from src/motion.rs and src/motion/timing.rs
+    vendored/motion/timing.rs      from src/motion/timing.rs and src/motion.rs (status)
+    vendored/motion/transition.rs  from src/motion.rs (transition)
     vendored/motion/spring.rs      from src/motion.rs (spring)
     vendored/motion/presence.rs    from src/motion/presence.rs
 

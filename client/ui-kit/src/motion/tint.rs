@@ -2,15 +2,17 @@
 //! nothing moves, over `duration-settle` with `ease-settle`. Under reduce motion a tint that
 //! carries meaning (a jumped-to message) shows at full strength for the hold time, then goes at
 //! once (a timer, not an animation); a tint that only decorates (sent, arrived, dropped) is not
-//! shown (§7.2.5).
+//! shown (§7.2.5). The timer is asked for again on every render until the hold has passed, so
+//! one that fires early, or reduce motion turned on mid-settle, still ends the hold.
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{App, Window};
 
-use super::{Cost, budget};
+use super::budget::{self, Owner};
+use super::{Cost, Wake};
 use crate::theme::{ActiveTheme, Motion};
 use crate::vendored::motion::{Curve, Status, Timing};
 
@@ -39,12 +41,14 @@ enum State {
 #[derive(Debug, Clone)]
 pub struct Tint {
     state: Rc<Cell<State>>,
+    wake: Wake,
 }
 
 impl Default for Tint {
     fn default() -> Self {
         Self {
             state: Rc::new(Cell::new(State::Off)),
+            wake: Wake::new(),
         }
     }
 }
@@ -76,20 +80,34 @@ impl Tint {
         self.step(kind, motion, now, reduce).0
     }
 
-    /// [`Self::strength_at`] while rendering: frames while it settles, one timer for a held
-    /// meaningful tint under reduce motion, and a settle the row budget refuses removed.
+    /// When a meaningful tint held under reduce motion must be looked at again: the end of its
+    /// hold. `None` when nothing waits.
+    #[must_use]
+    pub fn wakes_at(&self, kind: TintKind, motion: &Motion, reduce: bool) -> Option<Instant> {
+        match self.state.get() {
+            State::Since(since) if reduce && kind == TintKind::Meaningful => {
+                since.checked_add(motion.reduce.tint_hold)
+            }
+            _ => None,
+        }
+    }
+
+    /// [`Self::strength_at`] while rendering: frames while it settles, a timer for the end of a
+    /// meaningful tint's hold under reduce motion (set again until the hold has passed), and a
+    /// settle the row budget refuses removed.
     pub fn sample(&self, kind: TintKind, window: &mut Window, cx: &mut App) -> f32 {
         let now = cx.background_executor().now();
         let reduce = cx.reduce_motion();
         let motion = cx.theme().motion;
         let (strength, started) = self.step(kind, &motion, now, reduce);
         if reduce {
-            if started && strength > 0.0 {
-                wake_after(motion.reduce.tint_hold, window, cx);
+            if let Some(at) = self.wakes_at(kind, &motion, reduce) {
+                self.wake.at(at, window, cx);
             }
             return strength;
         }
-        if started && !budget::admit(Cost::Row, now + settle(&motion).length(), window, cx) {
+        let owner = Owner::of(&self.state);
+        if started && !budget::admit(Cost::Row, owner, now + settle(&motion).length(), window, cx) {
             self.stop();
             return 0.0;
         }
@@ -134,17 +152,6 @@ const fn settle(motion: &Motion) -> Timing {
         motion.duration.settle.enter,
         Curve::of(&motion.easing.settle),
     )
-}
-
-/// Redraws the current view once `after` has passed (the reduced tint's end: a timer).
-fn wake_after(after: Duration, window: &Window, cx: &App) {
-    let view = window.current_view();
-    window
-        .spawn(cx, async move |cx| {
-            cx.background_executor().timer(after).await;
-            cx.update(move |_, cx| cx.notify(view)).ok();
-        })
-        .detach();
 }
 
 #[cfg(test)]
@@ -192,6 +199,55 @@ mod tests {
             0.0,
             "then gone"
         );
+    }
+
+    #[test]
+    fn a_hold_woken_early_keeps_waiting_for_its_end() {
+        let m = motion();
+        let t0 = Instant::now();
+        let ms = std::time::Duration::from_millis(1);
+        let jump = Tint::new();
+        let kind = TintKind::Meaningful;
+        jump.play();
+        assert_eq!(jump.strength_at(kind, &m, t0, true), 1.0);
+        let end = t0 + m.reduce.tint_hold;
+        assert_eq!(jump.wakes_at(kind, &m, true), Some(end));
+        // The timer fired a millisecond early: still held, and it asks for its end again.
+        assert_eq!(jump.strength_at(kind, &m, end - ms, true), 1.0);
+        assert_eq!(jump.wakes_at(kind, &m, true), Some(end));
+        assert_eq!(jump.strength_at(kind, &m, end, true), 0.0);
+        assert_eq!(
+            jump.wakes_at(kind, &m, true),
+            None,
+            "nothing more to wait for"
+        );
+    }
+
+    #[test]
+    fn reduce_motion_turned_on_mid_settle_holds_then_ends() {
+        let m = motion();
+        let t0 = Instant::now();
+        let jump = Tint::new();
+        let kind = TintKind::Meaningful;
+        jump.play();
+        assert_eq!(jump.strength_at(kind, &m, t0, false), 1.0);
+        let mid = t0 + m.duration.settle.enter / 3;
+        assert!(jump.strength_at(kind, &m, mid, false) < 1.0, "settling");
+        assert_eq!(
+            jump.strength_at(kind, &m, mid, true),
+            1.0,
+            "held, not fading"
+        );
+        assert_eq!(
+            jump.wakes_at(kind, &m, true),
+            Some(t0 + m.reduce.tint_hold),
+            "a timer, not frames"
+        );
+        let decor = Tint::new();
+        decor.play();
+        decor.strength_at(TintKind::Decor, &m, t0, false);
+        assert_eq!(decor.strength_at(TintKind::Decor, &m, mid, true), 0.0);
+        assert_eq!(decor.wakes_at(TintKind::Decor, &m, true), None);
     }
 
     #[test]

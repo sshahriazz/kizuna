@@ -593,6 +593,7 @@ pub static TOKENS: IdentityTokens = IdentityTokens {
         },
         icon: IconMotion {
             turn: -90.0,
+            send_alpha: 0.85,
             nudge: px(4.0),
             dip: px(3.0),
             swing: 18.0,

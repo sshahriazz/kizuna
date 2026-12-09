@@ -2,6 +2,7 @@
 // `sample_transition`, `MotionStatus`, `MotionValue`) and `src/motion/timing.rs`, Copyright
 // 2024 - 2026 Longbridge, Apache-2.0 (see `../LICENSE-APACHE` and `../NOTICE`). Changed for
 // Kizuna:
+// - `Timing`, `Status` and `Reduced` are in `timing.rs`;
 // - caller-owned state only (`TransitionState`); the element-keyed `transition()` is gone;
 // - time and the reduce-motion flag are arguments (`sample_at`), so the core runs without a
 //   window; `sample` reads them from GPUI, asks the frame and checks the cost budget;
@@ -9,6 +10,9 @@
 //   rule 6) instead of CSS reversal shortening;
 // - reduce motion is `Reduced::Instant` (gpui-base's `Finish`) or `Reduced::Fade`, the reduced
 //   fade over `duration-reduced` with `ease-linear` (gpui-base's `Continue` kept the full time);
+// - a run interrupted while still waiting out its delay starts again from where it stood;
+// - a policy may cap the frame rate (`max_fps`, GPUI's `with_max_fps`): a timer, not a frame;
+// - a delay waits on a timer, not on frames;
 // - negative delays, iteration counts and directions were not copied;
 // - the value type is GPUI's own `Interpolate`.
 
@@ -18,115 +22,43 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, Interpolate, Window};
 
-use super::Curve;
-use crate::motion::{Cost, budget};
+use super::{Reduced, Status, Timing};
+use crate::motion::budget::{self, Owner};
+use crate::motion::{Cost, Wake};
 
-/// How long a timed change waits, how long it runs and its curve.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Timing {
-    pub duration: Duration,
-    pub delay: Duration,
-    pub curve: Curve,
-}
-
-impl Timing {
-    /// No wait and no time: the change is drawn in one frame.
-    pub const INSTANT: Self = Self {
-        duration: Duration::ZERO,
-        delay: Duration::ZERO,
-        curve: Curve::LINEAR,
-    };
-
-    #[must_use]
-    pub const fn new(duration: Duration, curve: Curve) -> Self {
-        Self {
-            duration,
-            delay: Duration::ZERO,
-            curve,
-        }
-    }
-
-    /// The same, starting `delay` later (`delay-content`).
-    #[must_use]
-    pub const fn after(self, delay: Duration) -> Self {
-        Self { delay, ..self }
-    }
-
-    /// No running time: the change happens at once (zeroed motion, a zero token).
-    #[must_use]
-    pub fn is_instant(&self) -> bool {
-        self.duration.is_zero()
-    }
-
-    /// The delay and the run together.
-    #[must_use]
-    pub fn length(&self) -> Duration {
-        self.delay.saturating_add(self.duration)
-    }
-
-    /// Eased progress and status `elapsed` after the start. Never divides by a zero duration.
-    #[must_use]
-    pub fn at(&self, elapsed: Duration) -> (f32, Status) {
-        let Some(active) = elapsed.checked_sub(self.delay) else {
-            return (0.0, Status::Delayed);
-        };
-        if self.duration.is_zero() || active >= self.duration {
-            return (1.0, Status::Finished);
-        }
-        let linear = active.as_secs_f32() / self.duration.as_secs_f32();
-        (self.curve.sample(linear), Status::Running)
-    }
-}
-
-/// Where a transition is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    /// At its target, nothing to do.
-    Idle,
-    /// Waiting out its delay.
-    Delayed,
-    Running,
-    /// Reached its target on this sample.
-    Finished,
-}
-
-impl Status {
-    /// Still changing: the caller's view needs another frame.
-    #[must_use]
-    pub const fn is_moving(self) -> bool {
-        matches!(self, Self::Delayed | Self::Running)
-    }
-}
-
-/// What a transition becomes under reduce motion (docs/04 §7.2.5).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Reduced {
-    /// Its end at once: movement of something that stays, colour changes, cross-fades.
-    Instant,
-    /// The reduced fade: opacity only, over this time (`duration-reduced`), `ease-linear`.
-    Fade(Duration),
-}
-
-impl Reduced {
-    /// The timing that replaces the transition's own.
-    #[must_use]
-    pub const fn timing(self) -> Timing {
-        match self {
-            Self::Instant => Timing::INSTANT,
-            Self::Fade(duration) => Timing::new(duration, Curve::LINEAR),
-        }
-    }
-}
-
-/// A transition's timing, what it becomes under reduce motion, and its cost class.
+/// A transition's timing, what it becomes under reduce motion, its cost class and its frame
+/// cap.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransitionPolicy {
     pub timing: Timing,
     pub reduced: Reduced,
     pub cost: Cost,
+    /// At most this many frames a second while it runs (a timer between them); `None` or 0:
+    /// every frame.
+    pub max_fps: Option<u32>,
 }
 
 impl TransitionPolicy {
+    /// A policy drawn every frame.
+    #[must_use]
+    pub const fn new(timing: Timing, reduced: Reduced, cost: Cost) -> Self {
+        Self {
+            timing,
+            reduced,
+            cost,
+            max_fps: None,
+        }
+    }
+
+    /// The same, at most `fps` frames a second.
+    #[must_use]
+    pub const fn capped(self, fps: u32) -> Self {
+        Self {
+            max_fps: Some(fps),
+            ..self
+        }
+    }
+
     /// The timing that runs, with reduce motion on or off.
     #[must_use]
     pub const fn effective(&self, reduce_motion: bool) -> Timing {
@@ -169,6 +101,7 @@ enum State<T> {
 /// the state. Animate a phase (`f32`) and mix theme colours when drawing; never hold a colour.
 pub struct Transition<T> {
     state: Rc<Cell<State<T>>>,
+    wake: Wake,
 }
 
 impl<T> std::fmt::Debug for Transition<T> {
@@ -181,6 +114,7 @@ impl<T> Clone for Transition<T> {
     fn clone(&self) -> Self {
         Self {
             state: Rc::clone(&self.state),
+            wake: self.wake.clone(),
         }
     }
 }
@@ -189,6 +123,7 @@ impl<T> Default for Transition<T> {
     fn default() -> Self {
         Self {
             state: Rc::new(Cell::new(State::Unset)),
+            wake: Wake::new(),
         }
     }
 }
@@ -205,7 +140,14 @@ impl<T: Interpolate + Copy + PartialEq + 'static> Transition<T> {
     pub fn from(start: T) -> Self {
         Self {
             state: Rc::new(Cell::new(State::From(start))),
+            wake: Wake::new(),
         }
+    }
+
+    /// Who this transition is in the cost budget (clones are the same owner).
+    #[must_use]
+    pub fn owner(&self) -> Owner {
+        Owner::of(&self.state)
     }
 
     /// Rests at `value` at once, ending any run (an exit that closes at once).
@@ -236,7 +178,9 @@ impl<T: Interpolate + Copy + PartialEq + 'static> Transition<T> {
     }
 
     /// [`Self::sample_at`] while rendering: GPUI's clock and reduce-motion flag, a frame
-    /// requested while the value moves, and a run the cost budget refuses drawn at its end.
+    /// requested while the value moves (a timer while it waits out its delay or between capped
+    /// frames), and a run the cost budget refuses drawn at its end. A run that starts again
+    /// keeps its one booking.
     pub fn sample(
         &self,
         target: T,
@@ -248,7 +192,7 @@ impl<T: Interpolate + Copy + PartialEq + 'static> Transition<T> {
         let timing = policy.effective(cx.reduce_motion());
         let (sample, started) = self.step(target, timing, now);
         if let Some(length) = started
-            && !budget::admit(policy.cost, now + length, window, cx)
+            && !budget::admit(policy.cost, self.owner(), now + length, window, cx)
         {
             self.jump_to(target);
             return Sample {
@@ -256,8 +200,18 @@ impl<T: Interpolate + Copy + PartialEq + 'static> Transition<T> {
                 status: Status::Finished,
             };
         }
-        if sample.status.is_moving() {
-            window.request_animation_frame();
+        match (sample.status, self.state.get()) {
+            (Status::Delayed, State::Run(run)) => {
+                self.wake.at(run.started + run.timing.delay, window, cx);
+            }
+            (Status::Running, _) => match policy.max_fps.filter(|fps| *fps > 0) {
+                Some(fps) => {
+                    let frame = Duration::from_secs_f32(1.0 / fps as f32);
+                    self.wake.at(now + frame, window, cx);
+                }
+                None => window.request_animation_frame(),
+            },
+            _ => {}
         }
         sample
     }
@@ -278,8 +232,13 @@ impl<T: Interpolate + Copy + PartialEq + 'static> Transition<T> {
                 (rest(Status::Idle), None)
             }
             State::At(value) | State::From(value) => self.start(value, target, timing, now),
-            // Interrupted: it jumps to its end, and the next starts from there (§7.1 rule 6).
-            State::Run(run) if run.target != target => self.start(run.target, target, timing, now),
+            // Interrupted: it jumps to its end, and the next starts from there (§7.1 rule 6);
+            // one still waiting out its delay hasn't moved, so it starts from where it stands.
+            State::Run(run) if run.target != target => {
+                let waiting = now.saturating_duration_since(run.started) < run.timing.delay;
+                let from = if waiting { run.from } else { run.target };
+                self.start(from, target, timing, now)
+            }
             State::Run(_) if timing.is_instant() => {
                 self.state.set(State::At(target));
                 (rest(Status::Finished), None)
@@ -304,6 +263,14 @@ impl<T: Interpolate + Copy + PartialEq + 'static> Transition<T> {
         timing: Timing,
         now: Instant,
     ) -> (Sample<T>, Option<Duration>) {
+        if from == target {
+            self.state.set(State::At(target));
+            let sample = Sample {
+                value: target,
+                status: Status::Idle,
+            };
+            return (sample, None);
+        }
         if timing.is_instant() {
             self.state.set(State::At(target));
             let sample = Sample {
@@ -327,15 +294,12 @@ impl<T: Interpolate + Copy + PartialEq + 'static> Transition<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vendored::motion::Curve;
 
     const MS: Duration = Duration::from_millis(1);
 
     fn policy(ms: u32, reduced: Reduced) -> TransitionPolicy {
-        TransitionPolicy {
-            timing: Timing::new(MS * ms, Curve::LINEAR),
-            reduced,
-            cost: Cost::Leaf,
-        }
+        TransitionPolicy::new(Timing::new(MS * ms, Curve::LINEAR), reduced, Cost::Leaf)
     }
 
     #[test]
@@ -388,6 +352,37 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_while_still_waiting_it_starts_from_where_it_stands() {
+        let t0 = Instant::now();
+        let mut p = policy(100, Reduced::Instant);
+        p.timing = p.timing.after(MS * 40);
+        let value = Transition::from(0.0_f32);
+        value.sample_at(1.0, &p, t0, false);
+        let s = value.sample_at(0.5, &p, t0 + MS * 20, false);
+        assert_eq!(
+            (s.value, s.status),
+            (0.0, Status::Delayed),
+            "no flash of 1.0"
+        );
+        let back = Transition::from(0.0_f32);
+        back.sample_at(1.0, &p, t0, false);
+        let s = back.sample_at(0.0, &p, t0 + MS * 20, false);
+        assert_eq!(
+            (s.value, s.status),
+            (0.0, Status::Idle),
+            "back where it was"
+        );
+        assert_eq!(back.target(), Some(0.0));
+    }
+
+    #[test]
+    fn clones_are_one_owner() {
+        let a = Transition::<f32>::new();
+        assert_eq!(a.owner(), a.clone().owner());
+        assert_ne!(a.owner(), Transition::<f32>::new().owner());
+    }
+
+    #[test]
     fn zero_time_and_reduce_motion_follow_their_rule() {
         let t0 = Instant::now();
         let zero = policy(0, Reduced::Fade(Duration::ZERO));
@@ -399,11 +394,11 @@ mod tests {
         let value = Transition::from(0.0_f32);
         assert_eq!(value.sample_at(1.0, &instant, t0, true).value, 1.0);
 
-        let fade = TransitionPolicy {
-            timing: Timing::new(MS * 300, Curve::LINEAR),
-            reduced: Reduced::Fade(MS * 100),
-            cost: Cost::Leaf,
-        };
+        let fade = TransitionPolicy::new(
+            Timing::new(MS * 300, Curve::LINEAR),
+            Reduced::Fade(MS * 100),
+            Cost::Leaf,
+        );
         let value = Transition::from(0.0_f32);
         value.sample_at(1.0, &fade, t0, true);
         let s = value.sample_at(1.0, &fade, t0 + MS * 50, true);

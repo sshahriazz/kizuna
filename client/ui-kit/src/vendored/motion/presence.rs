@@ -45,11 +45,7 @@ impl PresencePolicy {
         } else {
             (self.exit, self.reduced_exit)
         };
-        TransitionPolicy {
-            timing,
-            reduced,
-            cost: self.cost,
-        }
+        TransitionPolicy::new(timing, reduced, self.cost)
     }
 }
 
@@ -115,12 +111,20 @@ impl Presence {
         }
     }
 
-    /// Takes whatever it is first sampled as, with no animation (a restored screen).
+    /// Takes whatever it is first sampled as, with no animation: a restored screen, or an item
+    /// mounted because it scrolled into view (a row that was already there must not enter
+    /// again; §7.1 rule 9). Make one with [`Self::new`] only for an item that really arrives.
     #[must_use]
     pub fn settled() -> Self {
         Self {
             value: Transition::new(),
         }
+    }
+
+    /// Who this presence is in the cost budget (clones are the same owner).
+    #[must_use]
+    pub fn owner(&self) -> crate::motion::budget::Owner {
+        self.value.owner()
     }
 
     /// Gone at once, with no exit (choosing a menu item closes it at once, §7.3 row 10).

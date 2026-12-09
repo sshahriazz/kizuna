@@ -86,7 +86,7 @@ pub enum UnderReduce {
     ReducedFade,
     /// Something that stays: at its new place at once.
     Instant,
-    /// Not shown at all (`spring-lift` and the burst).
+    /// Not shown at all (the burst).
     NotShown,
 }
 
@@ -196,9 +196,11 @@ impl Mover {
     #[must_use]
     pub const fn under_reduce(self) -> UnderReduce {
         match self {
-            Self::ReactionEmoji | Self::ReactionBurst => UnderReduce::NotShown,
+            // Only the burst is not shown; the emoji's pop (`spring-lift`) is simply at its
+            // size at once (§7.3 rows 52, 54).
+            Self::ReactionBurst => UnderReduce::NotShown,
             // A check appears at once (§8.6); a drag preview never animated.
-            Self::CheckMark | Self::DragPreview => UnderReduce::Instant,
+            Self::ReactionEmoji | Self::CheckMark | Self::DragPreview => UnderReduce::Instant,
             _ if self.enters() => UnderReduce::ReducedFade,
             _ => UnderReduce::Instant,
         }
@@ -273,7 +275,7 @@ mod tests {
             (Mover::Underline, Instant),
             (Mover::ReorderGap, Instant),
             (Mover::ToastGap, Instant),
-            (Mover::ReactionEmoji, NotShown),
+            (Mover::ReactionEmoji, Instant),
             (Mover::ReactionBurst, NotShown),
             (Mover::CheckMark, Instant),
         ];

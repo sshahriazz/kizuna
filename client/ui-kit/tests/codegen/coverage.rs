@@ -49,6 +49,7 @@ const READ: &[&str] = &[
     "shared.icons.active",
     "shared.icons.marks",
     "shared.icons.mapping",
+    "shared.icons.pivots",
     "identities.*.status",
     "identities.*.meta.id",
     "identities.*.meta.name",
@@ -170,10 +171,6 @@ const SKIPPED: &[(&str, &str)] = &[
     (
         "shared.icons.tone",
         "the duotone second tone: K10 draws icons",
-    ),
-    (
-        "shared.icons.pivots",
-        "icon pivots for micro-animations: K10",
     ),
     (
         "identities.*.meta.task",

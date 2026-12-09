@@ -7,7 +7,10 @@
 //   docs/04 §7.2.3) with the unit's epsilon, not from a response time and damping ratio;
 // - `Spring::from` starts a newly owned spring away from its target (GPUI's
 //   `SpringAnimation::from`), for entrances;
-// - a policy that snaps (motion zeroed) or reduce motion puts it at its target (§7.2.5);
+// - a policy that snaps (motion zeroed) or reduce motion puts it at its target (§7.2.5), and so
+//   does one gpui-base's checks would refuse (non-finite or negative physics, a zero
+//   tolerance) or one that never settles, instead of panicking or running for ever;
+// - each start and retarget books its expected settle in the cost budget, by owner;
 // - time and the reduce-motion flag are arguments (`sample_at`), so it runs without a window;
 //   `sample` reads them from GPUI, asks the frame and checks the cost budget.
 // The stepping (advance over the elapsed frame under the old target, then adopt the new one,
@@ -19,7 +22,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, SpringConfig, SpringState, SpringTarget, Window};
 
-use crate::motion::{Cost, budget};
+use crate::motion::Cost;
+use crate::motion::budget::{self, Owner};
 
 /// A spring token with the settling tolerance of what it moves, and its cost class.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -30,6 +34,21 @@ pub struct SpringPolicy {
     /// Jump straight to the target (motion zeroed for tests).
     pub snap: bool,
     pub cost: Cost,
+}
+
+impl SpringPolicy {
+    /// Physics that can run and settle: finite, positive stiffness, mass and damping (an
+    /// undamped spring never settles), and a finite tolerance above zero (gpui-base's checks).
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        let SpringConfig {
+            stiffness,
+            damping,
+            mass,
+        } = self.config;
+        let positive = |v: f32| v.is_finite() && v > 0.0;
+        positive(stiffness) && positive(damping) && positive(mass) && positive(self.epsilon)
+    }
 }
 
 /// A sampled spring.
@@ -85,6 +104,12 @@ impl Spring {
         }
     }
 
+    /// Who this spring is in the cost budget (clones are the same owner).
+    #[must_use]
+    pub fn owner(&self) -> Owner {
+        Owner::of(&self.state)
+    }
+
     /// Puts it at rest on `value` at once.
     pub fn jump_to(&self, value: f32, now: Instant) {
         self.state.set(rest(value, now));
@@ -103,7 +128,8 @@ impl Spring {
 
     /// [`Self::sample_at`] while rendering, for any spring target (pixels, a phase): GPUI's
     /// clock and reduce-motion flag, a frame requested while it travels, and a spring the cost
-    /// budget refuses put at its target.
+    /// budget refuses put at its target. Each start and retarget re-books its own slot until
+    /// the new expected settle.
     pub fn sample<T: SpringTarget>(
         &self,
         target: T,
@@ -114,11 +140,14 @@ impl Spring {
         let now = cx.background_executor().now();
         let goal = target.target();
         let (sample, settles_in) = self.step(goal, policy, now, cx.reduce_motion());
-        if let Some(settles_in) = settles_in
-            && !budget::admit(policy.cost, now + settles_in, window, cx)
-        {
-            self.jump_to(goal, now);
-            return target.resolve(goal);
+        if let Some(settles_in) = settles_in {
+            let admitted = now
+                .checked_add(settles_in)
+                .is_some_and(|until| budget::admit(policy.cost, self.owner(), until, window, cx));
+            if !admitted {
+                self.jump_to(goal, now);
+                return target.resolve(goal);
+            }
         }
         if sample.moving {
             window.request_animation_frame();
@@ -126,7 +155,8 @@ impl Spring {
         target.resolve(sample.value)
     }
 
-    /// Advances to `now`; when it starts travelling from rest, also how long it will take.
+    /// Advances to `now`; when it starts travelling or changes target, also how long it will
+    /// take to settle.
     fn step(
         &self,
         target: f32,
@@ -154,7 +184,7 @@ impl Spring {
                 (spring, old, updated, at_rest)
             }
         };
-        if reduce_motion || policy.snap {
+        if reduce_motion || policy.snap || !policy.is_valid() {
             return settled(&self.state);
         }
         // Advance over the frame that just elapsed under the old target, then adopt the new
@@ -169,8 +199,8 @@ impl Spring {
             target,
             updated: now,
         });
-        let settles_in =
-            from_rest.then(|| policy.config.settle_time(stepped, target, policy.epsilon));
+        let settles_in = (from_rest || old_target != target)
+            .then(|| policy.config.settle_time(stepped, target, policy.epsilon));
         let sample = SpringSample {
             value: stepped.position,
             velocity: stepped.velocity,
@@ -259,6 +289,46 @@ mod tests {
         assert!(biggest < 0.5, "largest step {biggest} px: a jump");
         let settled = (1..=1000).any(|ms| knob.sample_at(0.0, &p, t + MS * ms, false) == at(0.0));
         assert!(settled, "it settles and stops asking for frames");
+    }
+
+    #[test]
+    fn a_start_and_each_retarget_book_and_a_glide_does_not() {
+        let t0 = Instant::now();
+        let p = snug();
+        let knob = Spring::new();
+        knob.step(0.0, &p, t0, false);
+        assert!(knob.step(20.0, &p, t0, false).1.is_some(), "a start books");
+        assert!(
+            knob.step(20.0, &p, t0 + MS * 16, false).1.is_none(),
+            "gliding"
+        );
+        assert!(
+            knob.step(0.0, &p, t0 + MS * 32, false).1.is_some(),
+            "a retarget re-books"
+        );
+    }
+
+    #[test]
+    fn physics_that_cannot_run_or_settle_snap() {
+        let t0 = Instant::now();
+        let undamped = SpringPolicy {
+            config: SpringConfig::new(500.0, 0.0, 1.0),
+            ..snug()
+        };
+        let nan = SpringPolicy {
+            config: SpringConfig::new(f32::NAN, 42.0, 1.0),
+            ..snug()
+        };
+        let no_tolerance = SpringPolicy {
+            epsilon: 0.0,
+            ..snug()
+        };
+        assert!(snug().is_valid());
+        for p in [undamped, nan, no_tolerance] {
+            assert!(!p.is_valid(), "{p:?}");
+            let spring = Spring::from(0.0_f32);
+            assert_eq!(spring.sample_at(10.0, &p, t0, false), at(10.0));
+        }
     }
 
     #[test]
