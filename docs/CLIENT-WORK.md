@@ -264,7 +264,7 @@ The riskiest phase: each step is its own commit, and the real-socket live tests 
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | C3.1 | A monotonic millisecond time type in the `Backend` trait and the engine instead of `std::time::Instant`; hosts convert | Portable crates name no `Instant` |
+| ✅ | C3.1 | A monotonic millisecond time type in the `Backend` trait and the engine instead of `std::time::Instant`; hosts convert | Portable crates name no `Instant` |
 | ⬜ | C3.2 | `client/protocol::Connection`: the state machine taken out of `LiveBackend::run`, `session`, `wait` and `connect`. Inputs: opened, frame bytes, closed, tick, send, resend, set session, retry now. Outputs: frames to write, open or close the socket, events, next wake. Fake-clock tests for backoff (seeded jitter), heartbeat timeout, outbox, resend after a drop, `UpdateRequired`, `SignedOut` and `Control.Reconnect` | Pure; wasm32 check green; new tests green |
 | ⬜ | C3.3 | `host-native`'s socket driver: the Tokio thread owns the socket and feeds `Connection`; `LiveBackend` is driver + `Connection` behind the `Backend` trait | All 1,659 lines of live tests green, unchanged |
 | ⬜ | C3.4 | A bounded queue from the socket thread to the engine; on overflow the connection resyncs instead of growing | Test: a burst beyond the bound ends in a resync, nothing lost |
