@@ -191,6 +191,8 @@ def checks():
     for fg in ("text-secondary", "text-muted"):
         c += [(fg, bg, TEXT) for bg in TAGS if bg not in text_bgs]
     c += [("text-primary", f"text-selection@{s}", TEXT) for s in ("bg-app", "bg-sunken", "bg-raised")]
+    # A pressed plate or button on a raised surface (the press core's pressed layer, §10).
+    c += [("text-primary", "bg-pressed@bg-raised", TEXT)]
     c += [("accent-text", bg, TEXT) for bg in dict.fromkeys(MESSAGE + SURFACES + ["accent-subtle", "bg-selected"])]
     c += [("text-on-accent", "accent-solid", TEXT), ("text-on-accent", "accent-solid-hover", TEXT),
           ("mention-pill-text", "mention-pill-bg", TEXT),
@@ -200,6 +202,8 @@ def checks():
         if s == "danger":  # a failed message: "Couldn't send." on its hovered tint
             c += [("danger-text", "bg-hover@danger-bg", TEXT)]
         c += [(f"{s}-solid", bg, UI) for bg in ("bg-app", "bg-sidebar", "bg-raised")]
+        if s == "danger":  # a text field's error edge, on the field's own surface (§10.3)
+            c += [("danger-solid", "bg-sunken", UI)]
     c += [(f"code-{k}", "code-bg", TEXT) for k in ("keyword", "string", "comment")]
     c += [("code-text", "code-bg", TEXT), ("code-text", "text-selection@code-bg", TEXT)]
     c += [("code-muted", "code-bg", TEXT), ("code-text", "bg-hover@code-bg", UI), ("code-text", "bg-pressed@code-bg", UI)]

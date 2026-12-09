@@ -1,0 +1,204 @@
+//! The colour pairs each registered component draws, declared by hand (T2).
+//!
+//! **Why declared.** A headless test window has no text system (GPUI's `NoopTextSystem`
+//! shapes no glyphs), so the colour text is drawn in never reaches the frame. Fills and edges
+//! do: `Window::painted_quads` lists every quad with its colour. So the contrast test
+//! (`tests/contrast.rs`) checks both halves:
+//!
+//! - every pair declared here is one the tokens promise (it is in
+//!   `docs/design/contrast-report.txt` for that identity and theme) and measures at least its
+//!   minimum from the live theme's colours; and
+//! - every fill and edge the preview actually paints is a surface or a shape declared here, so
+//!   a component can't draw on a surface its text pairs don't cover.
+//!
+//! Backgrounds are token stacks written top first, `a@b` (`a` laid over `b`), as the report
+//! writes them; edges and shapes are measured against what they sit on. A component joins
+//! with one entry; `tests/contrast.rs` fails while a registered component has none, so none
+//! slips through.
+//!
+//! **Where they live.** Here, in the Gallery's tests, for now (lead, 2026-12-10): putting them
+//! on the kit's `Component` trait would touch `registry.rs` while other components are being
+//! added to it. They can move onto `Component` (a `CONTRAST` constant beside its preview) later.
+
+use kizuna_ui_kit::contrast::Kind;
+
+/// A foreground on a background.
+#[derive(Debug, Clone, Copy)]
+pub struct Pair {
+    pub fg: &'static str,
+    pub bg: &'static str,
+    /// `None`: a decorative shape or edge, which has no minimum (docs/04 §2.3: edges of raised
+    /// things at rest, where the fill marks the control; the subtle disabled edge).
+    pub kind: Option<Kind>,
+}
+
+/// Text in `fg` on `bg`.
+const fn text(fg: &'static str, bg: &'static str) -> Pair {
+    Pair {
+        fg,
+        bg,
+        kind: Some(Kind::Text),
+    }
+}
+
+/// A UI part (an edge, the focus ring, a shape) in `fg` on `bg`.
+const fn ui(fg: &'static str, bg: &'static str) -> Pair {
+    Pair {
+        fg,
+        bg,
+        kind: Some(Kind::Ui),
+    }
+}
+
+/// A decorative shape or edge in `fg` on `bg`: allowed to be drawn, with no minimum.
+const fn decor(fg: &'static str, bg: &'static str) -> Pair {
+    Pair { fg, bg, kind: None }
+}
+
+/// A surface drawn with nothing on it (a pane's fill around empty content): allowed to be
+/// drawn, with no pair to check.
+const fn surface(bg: &'static str) -> Pair {
+    Pair {
+        fg: bg,
+        bg,
+        kind: None,
+    }
+}
+
+/// Foregrounds exempt from a minimum (docs/04 §2.3): disabled controls only.
+pub const EXEMPT: [&str; 1] = ["text-disabled"];
+
+/// The page a preview sits on (the Gallery's main pane).
+pub const PAGE: &str = "bg-app";
+
+/// Every registered component's pairs, by its registry name.
+pub const DECLARED: &[(&str, &[Pair])] = &[
+    (
+        "Press specimen",
+        &[
+            // The size captions, on the page.
+            text("text-muted", PAGE),
+            // The plate at rest and busy; disabled keeps the fill.
+            text("text-secondary", "bg-raised"),
+            text("text-disabled", "bg-raised"),
+            // Hover and pressed lay their state layer over the plate.
+            text("text-primary", "bg-hover@bg-raised"),
+            text("text-primary", "bg-pressed@bg-raised"),
+            // Selected, on and mixed.
+            text("text-primary", "bg-selected"),
+            // The ring of keyboard focus.
+            ui("focus-ring", PAGE),
+            // The plate's edge at rest, and disabled.
+            decor("border-edge", PAGE),
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Text editor",
+        &[
+            // The captions above the fields, on the page.
+            text("text-muted", PAGE),
+            // A field: its text, placeholder, list markers and links on the sunken fill.
+            text("text-primary", "bg-sunken"),
+            text("text-muted", "bg-sunken"),
+            text("text-secondary", "bg-sunken"),
+            text("accent-text", "bg-sunken"),
+            text("text-disabled", "bg-sunken"),
+            // A mention, inline code and a code block in the rich field.
+            text("mention-pill-text", "mention-pill-bg"),
+            text("code-inline-text", "code-inline-bg"),
+            text("code-text", "code-bg"),
+            // The field's edge, and its error edge, against the page and the field's own fill.
+            ui("border-control", PAGE),
+            ui("border-control", "bg-sunken"),
+            ui("danger-solid", PAGE),
+            ui("danger-solid", "bg-sunken"),
+            // A disabled field's edge, and a quote's bar on the field.
+            decor("border-subtle", PAGE),
+            decor("border-strong", "bg-sunken"),
+        ],
+    ),
+    (
+        "Pane",
+        &[
+            // The rail, the sidebar and the main pane around empty content.
+            surface("bg-rail"),
+            surface("bg-sidebar"),
+            surface(PAGE),
+            // The panes' edges.
+            decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-sidebar"),
+            decor("border-subtle", "bg-rail"),
+        ],
+    ),
+    (
+        "Splitter",
+        &[
+            surface("bg-sidebar"),
+            surface(PAGE),
+            // The line at rest.
+            decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-sidebar"),
+            // The line while it has focus or is dragged.
+            ui("focus-ring", PAGE),
+            ui("focus-ring", "bg-sidebar"),
+        ],
+    ),
+    (
+        "Pane header",
+        &[
+            // The title, its count and the topic.
+            text("text-primary", PAGE),
+            text("text-muted", PAGE),
+            // The line under it and the topic's divider.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Scrollbar",
+        &[
+            // The scrolled lines.
+            text("text-secondary", PAGE),
+            // The thumb at rest (decorative: the content scrolls by wheel and keys; the hovered
+            // thumb is the one to grab) and hovered.
+            decor("border-strong", PAGE),
+            ui("text-muted", PAGE),
+            // The scroll area's edge.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Virtual list",
+        &[
+            // A row's title and its detail.
+            text("text-primary", PAGE),
+            text("text-secondary", PAGE),
+            // Its scrollbar's thumb, at rest and hovered.
+            decor("border-strong", PAGE),
+            ui("text-muted", PAGE),
+            // The list's edge.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Overlay stack",
+        &[
+            // The triggers: press specimens at rest on the page.
+            text("text-secondary", "bg-raised"),
+            decor("border-edge", PAGE),
+            // The open overlay: its panel, its label and its plates.
+            text("text-primary", "bg-overlay"),
+            decor("border-edge", "bg-overlay"),
+            // A plate shown disabled (the press core's subtle edge).
+            decor("border-subtle", PAGE),
+        ],
+    ),
+];
+
+/// The pairs `component` declares.
+pub fn of(component: &str) -> Option<&'static [Pair]> {
+    DECLARED
+        .iter()
+        .find(|(name, _)| *name == component)
+        .map(|(_, pairs)| *pairs)
+}

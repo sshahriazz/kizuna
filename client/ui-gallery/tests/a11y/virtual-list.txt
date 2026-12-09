@@ -1,0 +1,8 @@
+Group "Virtual list"
+  List "Preview rows" · focusable
+    ListItem "Row 995, The build is green again; can someone review the deploy notes before lunch? I think we should ship it today, or…" · 995 of 1000
+    ListItem "Row 996, The build is green again; can someone review" · 996 of 1000
+    ListItem "Row 997, The build is green again; can someone review the" · 997 of 1000
+    ListItem "Row 998, The build is green again; can someone review the deploy" · 998 of 1000
+    ListItem "Row 999, The build is green again; can someone review the deploy notes" · 999 of 1000
+    ListItem "Row 1000, The build is" · 1000 of 1000

@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, Styled as _, Window, div,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use kizuna_ui_kit::registry::{COMPONENTS, Entry};
 use kizuna_ui_kit::{ActiveTheme as _, Theme, TypographyExt as _};
@@ -37,11 +37,17 @@ fn about(entry: &Entry, theme: &Theme) -> Div {
         .child(muted(entry.description, theme))
 }
 
-/// The preview, on the page's surface, marked for the tests (`preview-<name>`).
-fn preview(entry: &Entry, window: &mut Window, cx: &mut App) -> Div {
+/// The preview, on the page's surface, marked for the tests (`preview-<name>`). It is a
+/// group named after the component, so a screen reader (and the accessibility snapshots,
+/// T2) can tell one preview from the next.
+fn preview(entry: &Entry, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     let theme = Arc::clone(cx.theme());
-    let selector = preview_id(entry);
+    let id = preview_id(entry);
+    let selector = id.clone();
     div()
+        .id(id)
+        .role(Role::Group)
+        .aria_label(entry.name)
         .debug_selector(move || selector.to_string())
         .p(theme.space.s6)
         .rounded(theme.radius.lg)

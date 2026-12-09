@@ -1,0 +1,3 @@
+Group "Splitter"
+  Splitter "Sidebar width" · focusable
+  Splitter "Collapsed sidebar width" · focusable

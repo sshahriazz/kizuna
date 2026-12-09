@@ -1,0 +1,3 @@
+Group "Overlay stack"
+  Button "Open a popover" · focusable
+  Button "Open a dialog" · focusable

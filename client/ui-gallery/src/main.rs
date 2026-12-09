@@ -11,6 +11,8 @@ fn main() {
             return;
         }
         kizuna_ui_gallery::init(cx);
+        // The OS's accessibility settings, and the inspector may turn the tree on (macOS).
+        kizuna_ui_kit::a11y::use_os_settings(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let opening = kizuna_ui_gallery::open(cx);
         cx.spawn(async move |cx| match opening.await {

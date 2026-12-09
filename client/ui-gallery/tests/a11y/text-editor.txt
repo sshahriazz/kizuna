@@ -1,0 +1,21 @@
+Group "Text editor"
+  TextInput "Search" · focusable
+    TextRun ""
+  TextInput "Display name" · focusable
+    TextRun "Aiko Tanaka"
+  TextInput "Username" · focusable
+    TextRun "aiko tanaka"
+  TextInput "Workspace URL"
+    TextRun "kizuna.app/design"
+  PasswordInput "Token" · focusable
+    TextRun "•••••••••"
+  MultilineTextInput "Description" · focusable
+    TextRun ""
+  MultilineTextInput "Message" · focusable
+    TextRun "Thanks @Aiko Tanaka , the editor ships today with italics, old plans, inline code and a link."
+    TextRun "Lists nest"
+    TextRun "a level deeper"
+    TextRun "Numbers count"
+    TextRun "per level"
+    TextRun "A quote, inset with its bar."
+    TextRun "fn main() {}"

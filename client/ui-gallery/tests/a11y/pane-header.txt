@@ -1,0 +1,5 @@
+Group "Pane header"
+  Heading "design" · level 1
+  Label "Everything about the design language, the identities and the kit; long enough to truncate."
+  Heading "Members, 1,284" · level 2
+  Heading "Settings" · level 1

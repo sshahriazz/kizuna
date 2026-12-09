@@ -70,6 +70,23 @@ notices:
 gallery:
     cargo run -p kizuna-ui-gallery
 
+# Pictures of every Gallery page in every identity and theme, drawn headless with Metal (no window
+# appears): target/shots/<identity>-<theme>/<nn>-<page>.png, compared with the baseline
+# (`just shots-accept`); what changed goes to target/shots-diff/, and it fails if anything did.
+# Owner-run (macOS); agents and CI never run it.
+# ONLY=press IDENTITIES=washi THEMES=dark DENSITY=compact WIDTH=480 SUFFIX=-narrow HOVER=x,y TAB=n just shots
+shots:
+    KIZUNA_SHOTS=1 cargo test -p kizuna-ui-gallery --test shots
+
+# Keeps this run of `just shots` (same variables) as its baseline.
+shots-accept:
+    KIZUNA_SHOTS=1 ACCEPT=1 cargo test -p kizuna-ui-gallery --test shots
+
+# Rewrites the Gallery's accessibility snapshots (client/ui-gallery/tests/a11y/<component>.txt)
+# from headless windows (no window appears; `just test` checks them); review the diff.
+a11y-accept:
+    KIZUNA_UPDATE_A11Y=1 cargo nextest run -p kizuna-ui-gallery -E 'binary(a11y)'
+
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}

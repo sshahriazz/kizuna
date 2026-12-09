@@ -7,6 +7,9 @@
 //! drives them: a component joins the Gallery with its registry entry and its preview, and
 //! nothing here changes.
 //!
+//! The accessibility inspector (⌘⌥I) opens beside the main pane: the window's tree as a screen
+//! reader gets it, its problems, and the settings the interface follows ([`inspector`]).
+//!
 //! The switches above the main pane set the kit's appearance through `theme::set_preferences`
 //! and `theme::set_text_scale`, so a switch is one redraw, as it is in the app. The Gallery is
 //! one of the two places allowed to name an `Identity` (the other is Settings → Appearance).
@@ -17,20 +20,22 @@
 
 mod chrome;
 mod controls;
+pub mod inspector;
 mod page;
 mod pages;
 mod sidebar;
 
 use gpui::{
-    App, AppContext as _, Context, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    TitlebarOptions, Window, WindowHandle, WindowOptions, div, size,
+    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyBinding, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Task, TitlebarOptions, Window, WindowHandle, WindowOptions, div, size,
 };
 use kizuna_ui_kit::theme::{self, Preferences};
 use kizuna_ui_kit::tokens::Identity;
 use kizuna_ui_kit::{ActiveTheme as _, TypographyExt as _, fonts};
 
 pub use controls::{TEXT_SIZES, ThemeChoice, id as control_id};
+pub use inspector::Inspector;
 pub use page::Page;
 
 gpui::actions!(
@@ -40,6 +45,8 @@ gpui::actions!(
         FocusNext,
         /// Moves keyboard focus to the previous control.
         FocusPrevious,
+        /// Opens or closes the accessibility inspector.
+        ToggleInspector,
         /// Quits the Gallery.
         Quit
     ]
@@ -50,6 +57,13 @@ const QUIT_KEY: &str = if cfg!(target_os = "macos") {
     "cmd-q"
 } else {
     "ctrl-q"
+};
+
+/// The accessibility inspector: ⌘⌥I on macOS, Ctrl+Alt+I elsewhere.
+const INSPECTOR_KEY: &str = if cfg!(target_os = "macos") {
+    "cmd-alt-i"
+} else {
+    "ctrl-alt-i"
 };
 
 /// Sets the kit up (the OS appearance, the default identity) with every identity's fonts
@@ -66,6 +80,7 @@ pub fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("tab", FocusNext, None),
         KeyBinding::new("shift-tab", FocusPrevious, None),
+        KeyBinding::new(INSPECTOR_KEY, ToggleInspector, None),
         KeyBinding::new(QUIT_KEY, Quit, None),
     ]);
     cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
@@ -92,6 +107,8 @@ pub struct Gallery {
     page_focus: Vec<FocusHandle>,
     /// One per switch option, in [`controls`]' order.
     control_focus: Vec<FocusHandle>,
+    /// The accessibility inspector, while it is open.
+    inspector: Option<Entity<Inspector>>,
     renders: usize,
     _appearance: Subscription,
 }
@@ -109,6 +126,7 @@ impl Gallery {
             page: Page::Foundation,
             page_focus,
             control_focus,
+            inspector: None,
             renders: 0,
             _appearance: theme::observe_system_appearance(window),
         }
@@ -126,6 +144,31 @@ impl Gallery {
             self.page = page;
             cx.notify();
         }
+    }
+
+    /// Opens the accessibility inspector, focusing its first control, or closes it, giving
+    /// focus back to the page shown.
+    pub fn toggle_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.inspector.take().is_none() {
+            let inspector = cx.new(|cx| Inspector::new(window, cx));
+            if let Some(first) = inspector.read(cx).first_focus().cloned() {
+                window.focus(&first, cx);
+            }
+            self.inspector = Some(inspector);
+        } else if let Some(page) = Page::all()
+            .iter()
+            .position(|p| *p == self.page)
+            .and_then(|i| self.page_focus.get(i))
+        {
+            window.focus(page, cx);
+        }
+        cx.notify();
+    }
+
+    /// The accessibility inspector, while it is open.
+    #[must_use]
+    pub const fn inspector(&self) -> Option<&Entity<Inspector>> {
+        self.inspector.as_ref()
     }
 
     /// How many times the window has drawn (one per switch: the tests count them).
@@ -147,6 +190,9 @@ impl Render for Gallery {
             .key_context("Gallery")
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(cx.listener(|gallery, _: &ToggleInspector, window, cx| {
+                gallery.toggle_inspector(window, cx);
+            }))
             .flex()
             .size_full()
             .bg(theme.colors.bg_app)
@@ -170,5 +216,6 @@ impl Render for Gallery {
                             .child(content),
                     ),
             )
+            .children(self.inspector.clone())
     }
 }
