@@ -1,0 +1,20 @@
+[package]
+name = "kizuna-ui-gallery"
+description = "The Gallery, v2: the UI kit's foundation, theme and every registered component, in each identity, theme, density and text size. A dev tool (`just gallery`), never shipped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The binary's real platform: windows, and the text system (`font-kit`, or macOS draws no text).
+gpui_platform = { workspace = true, features = ["font-kit"] }
+kizuna-ui-kit.workspace = true
+
+[dev-dependencies]
+# Headless windows (TestAppContext, VisualTestContext): the tests never open a real one.
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

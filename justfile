@@ -65,6 +65,11 @@ licences:
 notices:
     cargo xtask licences
 
+# The Gallery (v2): the UI kit's foundation, theme and every registered component, with identity,
+# theme, density and text-size switches. A dev tool; opens a window.
+gallery:
+    cargo run -p kizuna-ui-gallery
+
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}

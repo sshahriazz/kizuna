@@ -1,0 +1,194 @@
+//! The component registry (CLIENT-WORK V1.K, K8): every kit component, with its scope, its
+//! status, a line about it and a preview of every state. It drives the Gallery (a page per
+//! component), and later `just shots` and the keyboard tests (T2).
+//!
+//! Kept by hand: a component joins by implementing [`Component`] and adding one
+//! [`Entry::of`] line to [`COMPONENTS`]. `tests/registry.rs` reads the kit's source, so a
+//! component that draws (`impl RenderOnce` or `impl Render`) without a [`Component`] impl, or
+//! with one but no entry here, fails a test.
+
+use gpui::{AnyElement, App, Window};
+
+use crate::press::Specimen;
+
+/// Where a component belongs: the families of docs/04 §9, plus the foundation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Scope {
+    /// What every component is built on: the press core (docs/04 §10).
+    Foundation,
+    /// Buttons, icon buttons, links, toolbars (§9.1).
+    Actions,
+    /// Checkboxes, switches, radios, tabs, segmented controls, selects (§9.2).
+    Choices,
+    /// Text fields, form fields, the editor, date pickers (§9.3).
+    TextEntry,
+    /// Rows, lists, tables (§9.4).
+    Rows,
+    /// The rail, sidebar, panes and splitters (§9.5).
+    Shell,
+    /// Message rows and their parts (§9.6).
+    Messages,
+    /// Avatars, presence, badges, chips (§9.7).
+    People,
+    /// Cards, banners, empty states, progress (§9.8).
+    Surfaces,
+    /// Menus, popovers, tooltips, dialogs, sheets, toasts (§9.9).
+    Overlays,
+    /// Text, headings and pages (§9.10).
+    Text,
+}
+
+impl Scope {
+    pub const ALL: [Self; 11] = [
+        Self::Foundation,
+        Self::Actions,
+        Self::Choices,
+        Self::TextEntry,
+        Self::Rows,
+        Self::Shell,
+        Self::Messages,
+        Self::People,
+        Self::Surfaces,
+        Self::Overlays,
+        Self::Text,
+    ];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Foundation => "Foundation",
+            Self::Actions => "Actions",
+            Self::Choices => "Choices",
+            Self::TextEntry => "Text entry",
+            Self::Rows => "Rows and lists",
+            Self::Shell => "Shell",
+            Self::Messages => "Messages",
+            Self::People => "People, marks and labels",
+            Self::Surfaces => "Surfaces and feedback",
+            Self::Overlays => "Overlays",
+            Self::Text => "Text, headings and pages",
+        }
+    }
+}
+
+/// How far a component has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Status {
+    /// Shows the foundation; no screen uses it.
+    Fixture,
+    /// Built, with its tests; its look-and-feel review (K7) is still to come.
+    Draft,
+    /// Reviewed against docs/04 and its identity pages: screens may use it.
+    Ready,
+}
+
+impl Status {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Fixture => "Fixture",
+            Self::Draft => "Draft",
+            Self::Ready => "Ready",
+        }
+    }
+}
+
+/// What every registered component tells the Gallery about itself.
+pub trait Component {
+    /// Its name, as the Gallery lists it.
+    const NAME: &'static str;
+    const SCOPE: Scope;
+    const STATUS: Status;
+    /// One or two sentences: what it is and where it is used.
+    const DESCRIPTION: &'static str;
+
+    /// Every state of the component, built from `cx.theme()`, so the Gallery's identity, theme,
+    /// density and text-size switches show it in each. State a preview needs across frames
+    /// (focus handles) is kept with `window.use_keyed_state`.
+    fn preview(window: &mut Window, cx: &mut App) -> AnyElement;
+}
+
+/// One registered component.
+#[derive(Clone, Copy)]
+pub struct Entry {
+    pub name: &'static str,
+    pub scope: Scope,
+    pub status: Status,
+    pub description: &'static str,
+    preview: fn(&mut Window, &mut App) -> AnyElement,
+    type_name: fn() -> &'static str,
+}
+
+impl Entry {
+    /// The entry for component `C`.
+    #[must_use]
+    pub const fn of<C: Component>() -> Self {
+        Self {
+            name: C::NAME,
+            scope: C::SCOPE,
+            status: C::STATUS,
+            description: C::DESCRIPTION,
+            preview: C::preview,
+            type_name: std::any::type_name::<C>,
+        }
+    }
+
+    /// The component's preview, every state.
+    pub fn preview(&self, window: &mut Window, cx: &mut App) -> AnyElement {
+        (self.preview)(window, cx)
+    }
+
+    /// The component's type, by its last path segment (`Specimen`).
+    #[must_use]
+    pub fn type_name(&self) -> &'static str {
+        let full = (self.type_name)();
+        full.rsplit("::").next().unwrap_or(full)
+    }
+}
+
+impl std::fmt::Debug for Entry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Entry")
+            .field("name", &self.name)
+            .field("scope", &self.scope)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Every kit component, by scope, then in the order the Gallery lists them.
+pub const COMPONENTS: &[Entry] = &[Entry::of::<Specimen>()];
+
+/// The entry called `name`.
+#[must_use]
+pub fn find(name: &str) -> Option<&'static Entry> {
+    COMPONENTS.iter().find(|entry| entry.name == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entries_are_named_once_described_and_in_scope_order() {
+        for (i, entry) in COMPONENTS.iter().enumerate() {
+            assert!(!entry.name.is_empty(), "entry {i} has a name");
+            assert!(
+                entry.description.ends_with('.'),
+                "{}: a sentence describes it",
+                entry.name
+            );
+            assert!(
+                COMPONENTS[..i].iter().all(|e| e.name != entry.name),
+                "{} is registered once",
+                entry.name
+            );
+            assert!(
+                COMPONENTS[..i].iter().all(|e| e.scope <= entry.scope),
+                "{} is listed with its scope",
+                entry.name
+            );
+        }
+        assert_eq!(find(Specimen::NAME).map(Entry::type_name), Some("Specimen"));
+    }
+}

@@ -54,6 +54,7 @@ kizuna-client-host-native = { path = "client/host-native" }
 kizuna-rich-text = { path = "client/rich-text" }
 kizuna-session = { path = "client/session" }
 kizuna-client-store = { path = "client/store" }
+kizuna-ui-kit = { path = "client/ui-kit" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
 # Loro: rich text with marks, stable cursors, undo; drafts sync between devices later.

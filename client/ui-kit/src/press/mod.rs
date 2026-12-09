@@ -42,11 +42,13 @@
 
 mod held;
 mod paint;
+mod specimen;
 mod wire;
 
 use gpui::{A11ySubtreeBuilder, App, ClickEvent, FocusHandle, Window};
 
 pub use paint::{Layers, Look, Looks, Paint, Shadow, Status};
+pub use specimen::{Held, Specimen};
 pub use wire::FocusRing;
 
 use crate::traits::{Clickable, Disableable, Selectable, ToggleState, Toggleable};

@@ -134,7 +134,7 @@ impl<E: InteractiveElement + Styled> FocusRing for E {}
 
 /// The resting look as a base style: only what it sets, so the component's own layout and
 /// any inherited text colour stay.
-fn rest_style(look: &Look, theme: &Theme) -> StyleRefinement {
+pub(super) fn rest_style(look: &Look, theme: &Theme) -> StyleRefinement {
     let mut s = StyleRefinement::default();
     if let Some(fill) = look.fill {
         s = s.bg(fill);

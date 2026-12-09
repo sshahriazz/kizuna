@@ -62,6 +62,9 @@ pub enum ShadowRole {
     /// A drop shadow falling down from the surface.
     Drop,
     /// The rim light along a raised surface's top edge.
+    // No identity's data draws a rim today, so a build without `test-support` (the Gallery's)
+    // never constructs it; the generator still writes it when the tokens give one.
+    #[cfg_attr(not(feature = "test-support"), allow(dead_code))]
     Rim,
     /// The high-contrast outline drawn instead of drops.
     Outline,
