@@ -460,7 +460,7 @@ Depth tells you what sits above what and what you can touch. Each level is a sur
 **Cost.** GPUI draws each layer as a quad covering the shape grown by three times its blur, so cost grows with blur and area. So:
 - blur never above 12 (24 in CSS terms);
 - at most two drop layers plus the rim per surface;
-- **no shadow on anything repeated in a list** (rows, messages, reactions): a list is level 0, and a message's attachments are the only level-1 sheets inside it;
+- **no blurred shadow on anything repeated in a list** (rows, messages, reactions): a list is level 0, and a message's attachments are the only level-1 sheets inside it. The one exception is `shadow-sticker`, at most one zero-blur layer (one crisp quad, no blur pass) under reaction chips and rail tiles where an identity draws them as stickers; none in high contrast;
 - the theme builds each level's `Vec<BoxShadow>` once and hands out references; no view builds shadows while drawing.
 
 **Materials and tactile details**
@@ -469,6 +469,7 @@ Depth tells you what sits above what and what you can touch. Each level is a sur
 |---|---|
 | **Sidebar and rail** | Opaque (`bg-sidebar`, `bg-rail`). No identity has window vibrancy or blur |
 | **Buttons** | Primary and secondary rest at `shadow-button`. **Pressed:** the shadow flattens to `shadow-pressed` and the fill deepens, at once (§7) |
+| **Stickers** | Reaction chips and rail tiles rest at `shadow-sticker` (empty in an identity without stickers). **Pressed:** `shadow-pressed`, at once |
 | **Keyboard focus** | `ring-focus`: a `line-focus` ring in `focus-ring` over a `line-halo` halo in `bg-app`, drawn **inside** the control as inset shadows, so a neighbour can't cover it, a clip or scroll area can't cut it off, and no control needs spare padding round it. A bordered control's border takes `focus-ring` too. The composer uses the same ring (no glow) |
 | **Composer** | `bg-raised`, `border-control`, `radius-lg`, `shadow-2` at rest and while focused (focus adds the ring) |
 | **Cards and attachments** | Rest at level 1; hovered, level 2 and `border-strong` |
@@ -1773,7 +1774,7 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-edge`
 | Add tile | No fill, a dashed `line-strong` edge in `border-strong` (§4), `plus` at `size-icon-lg` in `text-secondary` |
 | Discover tile | As the DM tile, with `compass` |
 
-Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the workspace's name and unread state. Focus: `ring-focus` inside the tile. One Tab stop with roving focus (↑ ↓). Dropping a reordered tile shows no tint (a tile is already filled); the gap and the tile's new place are the feedback. Elevation: none. Density: `layout-rail`, `size-rail-tile` and `space-rail-gap` are **D**. Motion: row 19 (switching is instant), rows 47–49, 64–67. Icons: `dm`, `plus`, `compass`.
+Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the workspace's name and unread state. Focus: `ring-focus` inside the tile. One Tab stop with roving focus (↑ ↓). Dropping a reordered tile shows no tint (a tile is already filled); the gap and the tile's new place are the feedback. Elevation: `shadow-sticker` (a picture or initials tile and the DM tile; pressed: `shadow-pressed`). Density: `layout-rail`, `size-rail-tile` and `space-rail-gap` are **D**. Motion: row 19 (switching is instant), rows 47–49, 64–67. Icons: `dm`, `plus`, `compass`.
 
 #### Sidebar
 
@@ -1917,7 +1918,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Only emoji (jumbo) | As its kind (rest, yours, arrived) | The emoji at `size-emoji-jumbo`; those Noto animates play once when the message arrives live or you send it, and loop while hovered (§8.8.3) | 61 |
 | System message (joins, pins, renames, channel events) | As a continuation's plate, with no name line | The event's icon at `size-icon-md` in `text-muted`, right-aligned in the avatar column (`user-plus`, `pin`, `pencil`, otherwise `info-circle`); the sentence in `small`, `text-secondary`, people's names in `text-primary`; the time in `caption`, `text-muted` | |
 
-Elevation: none (no shadow on anything repeated in a list, §4.1). Density: as above. Motion: rows 22, 25–30, 35–36, 39–41, 61; §8.6 `check`, `pin` and `bookmark`. Icons: `robot`, `check`, `pin` and `bookmark` (active), `clock`, `alert-circle`, `cloud-off`, `trash`, `user-plus`, `pin`, `pencil`, `info-circle`.
+Elevation: none (no blurred shadow on anything repeated in a list, §4.1). Density: as above. Motion: rows 22, 25–30, 35–36, 39–41, 61; §8.6 `check`, `pin` and `bookmark`. Icons: `robot`, `check`, `pin` and `bookmark` (active), `clock`, `alert-circle`, `cloud-off`, `trash`, `user-plus`, `pin`, `pencil`, `info-circle`.
 
 #### Day divider and "New messages" divider
 
@@ -1969,7 +1970,7 @@ Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
 | Add chip | The same chip holding `add-reaction` at `size-icon-md` in `text-muted`, last in the bar when the message has reactions (otherwise the hover toolbar has it) |
 | Burst | Eight `accent-solid` dots on a ring, drawn above the chip (row 54) |
 
-Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip names who reacted ("Aiko, Mateo and you reacted with :party-popper:", §8.8.5); the same sentence, with the emoji's name, is the chip's accessible description. Pressed: the `bg-pressed` layer. A chip is a toggle button, pressed when the reaction is yours. The bar is a toolbar with roving focus, entered with → from the keyboard's message (§8.8.5, §11.2). A message takes at most 20 different emoji; at 20 the add chip, the hover toolbar's `add-reaction` and the More menu's Add reaction are disabled, each saying why (§8.8.5). An emoji the build doesn't know is drawn as text in the same box (§8.8.5). Elevation: none. Density: `size-reaction` and `size-emoji-reaction` are **D**. Motion: rows 51–56, 61. Icons: `add-reaction`.
+Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip names who reacted ("Aiko, Mateo and you reacted with :party-popper:", §8.8.5); the same sentence, with the emoji's name, is the chip's accessible description. Pressed: the `bg-pressed` layer. A chip is a toggle button, pressed when the reaction is yours. The bar is a toolbar with roving focus, entered with → from the keyboard's message (§8.8.5, §11.2). A message takes at most 20 different emoji; at 20 the add chip, the hover toolbar's `add-reaction` and the More menu's Add reaction are disabled, each saying why (§8.8.5). An emoji the build doesn't know is drawn as text in the same box (§8.8.5). Elevation: `shadow-sticker` (pressed: `shadow-pressed`). Density: `size-reaction` and `size-emoji-reaction` are **D**. Motion: rows 51–56, 61. Icons: `add-reaction`.
 
 #### Attachments
 

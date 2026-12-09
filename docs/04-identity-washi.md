@@ -343,6 +343,7 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 | `shadow-4` | (0, 24) · 12 · −8 · 20 % + (0, 6) · 6 · 0 · 8 % | (0, 24) · 12 · −8 · 85 % + (0, 6) · 6 · 0 · 40 % + rim |
 | `shadow-button` | (0, 1) · 1 · 0 · 11 % | (0, 1) · 1 · 0 · 55 % |
 | `shadow-pressed` | none | none |
+| `shadow-sticker` | none | none |
 | rim | from level 2, dark only | (0, 1) · 0 · 0, **inset**, `rim-light` |
 | high-contrast outline | from level 3 | (0, 0) · 0 · 1, `border-strong` |
 

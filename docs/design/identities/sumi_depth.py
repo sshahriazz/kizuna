@@ -16,6 +16,7 @@ DROP = {
     "shadow-4": [(4, 6, 0, 0.12, 0.72)],
     "shadow-button": [],
     "shadow-pressed": [],
+    "shadow-sticker": [],  # flat: reaction chips and rail tiles keep their hairline
 }
 RIM = {}
 HC_OUTLINE = {"from_level": 3, "spread": 1, "color": "border-strong"}

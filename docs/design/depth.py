@@ -25,10 +25,12 @@ USAGE = {
     "shadow-4": "Level 4, modal: dialogs, sheets, the quick switcher, a dragged item.",
     "shadow-button": "Primary and secondary buttons at rest.",
     "shadow-pressed": "Pressed buttons: the shadow flattens.",
+    "shadow-sticker": "Level 0 lift for reaction chips and rail tiles where the identity draws them as stickers: "
+                      "one zero-blur layer, or none. Pressed: shadow-pressed.",
 }
 SHADOWS = list(USAGE)
 RING_USAGE = "Keyboard focus: a focus-ring line over a bg-app halo, drawn inside the control (line-focus, line-halo)."
-LIMITS = {"max_blur_radius": 12, "max_drop_layers": 2, "no_shadow_in_lists": True, "paint_order": "bottom first",
+LIMITS = {"max_blur_radius": 12, "max_drop_layers": 2, "no_blurred_shadow_in_lists": True, "sticker_max_layers": 1, "paint_order": "bottom first",
           "built_once_per_theme": True}
 
 
@@ -114,6 +116,8 @@ def limit_problems(dep, lines, ident):
         for y, blur, spread, lo, do in drops:
             if blur > LIMITS["max_blur_radius"] or y <= 0:
                 out.append(f"{ident}_depth: {name} layer (y {y}, blur {blur}) breaks blur ≤ 12 or y > 0")
+        if name == "shadow-sticker" and (len(drops) > LIMITS["sticker_max_layers"] or any(d[1] for d in drops)):
+            out.append(f"{ident}_depth: shadow-sticker is in lists: at most one layer, with blur 0 (docs/04 §4.1)")
         blurs = [d[1] for d in drops]
         if blurs != sorted(blurs, reverse=True):
             out.append(f"{ident}_depth: {name} is not in paint order (the key, larger blur, first)")

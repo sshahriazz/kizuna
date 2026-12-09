@@ -16,6 +16,7 @@ DROP = {
     "shadow-4": [(24, 12, -8, 0.20, 0.85), (6, 6, 0, 0.08, 0.40)],
     "shadow-button": [(1, 1, 0, 0.11, 0.55)],
     "shadow-pressed": [],
+    "shadow-sticker": [],
 }
 RIM = {"from_level": 2, "themes": ["dark"], "offset_y": 1, "blur": 0, "spread": 0, "color": "rim-light"}
 HC_OUTLINE = {"from_level": 3, "spread": 1, "color": "border-strong"}

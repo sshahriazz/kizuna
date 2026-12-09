@@ -50,7 +50,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles were round, with no outline | `corner-avatar` 0.35, `corner-tile` 0.33 and `line-avatar` 2 (§4; the extension P2) |
 | The selected nav row has an inset 2-px `accent-border` ring | No line token draws it | A wish |
 | A round 36-px send button with its own 2-px shadow | Send is a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.3) | As the shared rule; a wish |
-| Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | None; see proposal P3 |
+| Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | `shadow-sticker`, one 2-px zero-blur layer, on reaction chips and rail tiles (§5; the extension P3), so a tile's ledge is 2 px where the page drew 3; filter chips stay flat |
 | Headings tracked tighter (−4 %, −2.5 %), category and day labels and avatar initials looser (+2 %), tile monograms +1 % | GPUI draws tracking 0 (docs/04 §3.2) | Wishes (§3) |
 | Card, file, reaction and message outlines in `border-strong`; dividers 1 px in `border-subtle` | Raised edges and dividers are both `line-edge` in `border-subtle` | Card edges are `border-subtle` (1.5:1 on `bg-raised` in light, against the page's 2.4:1); see proposal P4 |
 
@@ -72,7 +72,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 
 - **P2, sticker avatars and tiles:** the extensions `corner-avatar`, `corner-tile` and `line-avatar` (docs/04 §4), proposed with D12 and approved by the owner on 2026-12-09, now shared tokens: the page's rounded squares and squircles with their 2-px outline.
 
-- **P3, sticker shadows:** a `shadow-sticker` level for reaction chips and rail tiles, one zero-blur layer, relaxing "no shadow in lists" to "no blurred shadow in lists".
+- **P3, sticker shadows:** the extension `shadow-sticker` (docs/04 §4.1), proposed with D12 and approved by the owner on 2026-12-09, now a shared token: one zero-blur layer under reaction chips and rail tiles; "no shadow in lists" became "no blurred shadow in lists".
 
 - **P4, sticker edges:** an edge colour for raised and interactive things at rest and a divider line apart from it, so cards and chips keep the page's dark 2-px outline while dividers stay at 1 px.
 
@@ -382,13 +382,15 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 | `shadow-4` | (0, 18) · 12 · −10 · 24 % + (0, 6) · 0 · 0 · 26 % | (0, 18) · 12 · −10 · 100 % + (0, 6) · 0 · 0 · 100 % |
 | `shadow-button` | (0, 3) · 0 · 0 · 26 % | (0, 3) · 0 · 0 · 100 % |
 | `shadow-pressed` | none | none |
+| `shadow-sticker` | (0, 2) · 0 · 0 · 26 % | (0, 2) · 0 · 0 · 100 % |
 | high-contrast outline | from level 3 | (0, 0) · 0 · 2, `border-strong` |
 
 - **From the page.** The hard layer is the page's shadow colour at 2.2 times its alpha: 26 % of a deep plum in light, and in dark 2.2 × 55 %, which clamps to 100 % black. Cards are 3 px (level 1), the composer 4 (level 2), menus and toasts 5 plus the soft layer (level 3); the page had no modal level, so dialogs (level 4) take 6 plus a deeper soft layer. The soft layer is the page's 22-px CSS blur, which is sigma 11 in GPUI; its −10 spread keeps it under the surface, and in GPUI a drop shadow's spread keeps the element's own corner radii.
 - **Cheap and crisp.** A zero-blur layer takes GPUI's exact crisp path in every shader (Metal, wgpu): one quad, no blur pass. Keep sticker elements on whole pixels so the ledge stays sharp. A drop shadow is not cut out under a see-through element, so every surface that casts one is opaque.
 - **`shadow-pressed` is empty**, not the page's `0 0 0`: a zero-offset layer can still leave a hairline of one device pixel where GPUI covers the bounds.
 - **High contrast** has no drop shadows (docs/04 §4.1): levels 1 and 2 turn their edge `border-strong`, levels 3 and 4 add a 2-px outline in the same colour.
-- **No rim** in any theme. The page drew hard shadows on reaction chips and rail tiles as well; the shared rules give things in lists none (proposal P3).
+- **No rim** in any theme.
+- **Stickers in lists.** Reaction chips and rail tiles rest on `shadow-sticker`, one 2-px zero-blur layer (the extension P3): one crisp quad each, no blur pass. The page drew the tiles at 3 and the reactions at 2; one token keeps both at 2. Pressing one flattens it (`shadow-pressed`), and high contrast has none.
 
 ## 6. Density values
 

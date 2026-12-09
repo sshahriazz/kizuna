@@ -1656,6 +1656,10 @@
      "usage": "Pressed buttons: the shadow flattens."
     },
     {
+     "name": "shadow-sticker",
+     "usage": "Level 0 lift for reaction chips and rail tiles where the identity draws them as stickers: one zero-blur layer, or none. Pressed: shadow-pressed."
+    },
+    {
      "name": "ring-focus",
      "usage": "Keyboard focus: a focus-ring line over a bg-app halo, drawn inside the control (line-focus, line-halo)."
     }
@@ -1663,7 +1667,8 @@
    "limits": {
     "max_blur_radius": 12,
     "max_drop_layers": 2,
-    "no_shadow_in_lists": true,
+    "no_blurred_shadow_in_lists": true,
+    "sticker_max_layers": 1,
     "paint_order": "bottom first",
     "built_once_per_theme": true
    }
@@ -3397,6 +3402,7 @@
    "shadow-4",
    "shadow-button",
    "shadow-pressed",
+   "shadow-sticker",
    "ring-focus"
   ],
   "motion": [
@@ -6180,6 +6186,39 @@
       "layers": {
        "light": [],
        "dark": [],
+       "high-contrast-light": [],
+       "high-contrast-dark": []
+      }
+     },
+     {
+      "name": "shadow-sticker",
+      "layers": {
+       "light": [
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 2,
+         "blur_radius": 0,
+         "spread_radius": 0,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 0.26,
+         "rgba": "#46145a42"
+        }
+       ],
+       "dark": [
+        {
+         "role": "drop",
+         "offset_x": 0,
+         "offset_y": 2,
+         "blur_radius": 0,
+         "spread_radius": 0,
+         "inset": false,
+         "color": "shadow-ink",
+         "opacity": 1.0,
+         "rgba": "#000000"
+        }
+       ],
        "high-contrast-light": [],
        "high-contrast-dark": []
       }
@@ -9383,6 +9422,15 @@
       }
      },
      {
+      "name": "shadow-sticker",
+      "layers": {
+       "light": [],
+       "dark": [],
+       "high-contrast-light": [],
+       "high-contrast-dark": []
+      }
+     },
+     {
       "name": "ring-focus",
       "layers": {
        "light": [
@@ -12362,6 +12410,15 @@
      },
      {
       "name": "shadow-pressed",
+      "layers": {
+       "light": [],
+       "dark": [],
+       "high-contrast-light": [],
+       "high-contrast-dark": []
+      }
+     },
+     {
+      "name": "shadow-sticker",
       "layers": {
        "light": [],
        "dark": [],

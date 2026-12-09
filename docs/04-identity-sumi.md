@@ -367,7 +367,7 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 
 ## 5. Depth
 
-Sumi is flat: **levels are steps of tone separated by hairlines, and only things that float cast a shadow.** Levels 1 and 2 (cards, the composer, a hovered card, the pill, the floating toolbar) have no shadow, as on D0; their edge is `border-subtle`. Levels 3 and 4 (menus, popovers, toasts, dialogs) cast D0's single overlay shadow, the cheapest that still separates a menu from the page. A modal adds nothing more: it also sits over the scrim. Light theme: white on white, the overlay pure white. Dark theme: each level is a step lighter, as on D0.
+Sumi is flat: **levels are steps of tone separated by hairlines, and only things that float cast a shadow.** Levels 1 and 2 (cards, the composer, a hovered card, the pill, the floating toolbar) have no shadow, as on D0; their edge is `border-subtle`. Levels 3 and 4 (menus, popovers, toasts, dialogs) cast D0's single overlay shadow, the cheapest that still separates a menu from the page. A modal adds nothing more: it also sits over the scrim. Reaction chips and rail tiles take no sticker shadow (`shadow-sticker` is none): they keep their hairline. Light theme: white on white, the overlay pure white. Dark theme: each level is a step lighter, as on D0.
 
 The layers are listed in paint order, bottom first (docs/04 §4.1); the colour is `shadow-ink` at the opacity shown.
 
@@ -380,6 +380,7 @@ The layers are listed in paint order, bottom first (docs/04 §4.1); the colour i
 | `shadow-4` | (0, 4) · 6 · 0 · 12 % | (0, 4) · 6 · 0 · 72 % |
 | `shadow-button` | none | none |
 | `shadow-pressed` | none | none |
+| `shadow-sticker` | none | none |
 | high-contrast outline | from level 3 | (0, 0) · 0 · 1, `border-strong` |
 
 The values are D0's `0 4px 12px`, at 1.2 × the theme's shadow opacity (light 0.10 of `#101418`, dark 0.60 of black), converted for GPUI: its blur is the Gaussian sigma, half the CSS blur, so 12 becomes 6 (the reference page draws it doubled again, and `tokens.py --check` compares it). Spread is 0, so the element's radii hold. There is no rim in any theme: the dark themes keep their depth through tone, the hairline edge and the stronger black shadow on overlays.
