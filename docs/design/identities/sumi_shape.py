@@ -9,24 +9,26 @@ page is compact by default: its values are Sumi's compact column. Its Density ta
 the comfortable rows (30), avatar (32), rail tile (38 in a 60 rail), header (50) and composer
 (16). The rest follow from compact: controls, rows, chips, small avatars and the larger gaps
 +4; glyph boxes and the small gaps +2; the row icon gap, the message plate, the sidebar and
-the composer field's sides unchanged; jumbo emoji 32 -> 40. radius-lg and radius-xl
-are 12, not D0's 6, because docs/04 §4's concentric corners ask for row radius + gap.
+the composer field's sides unchanged; jumbo emoji 32 -> 40. Corners are D0's (S3, approved by
+the owner on 2026-12-09): square avatars and tiles (4), 3-px pills, 6-px menus and dialogs,
+kept sharp rather than concentric (docs/04 §4 lets a sharp part do so).
 """
 
 RADII = {
     "radius-xs": 2,
     "radius-sm": 4,
     "radius-md": 4,
-    "radius-lg": 12,
-    "radius-xl": 12,
+    "radius-lg": 6,
+    "radius-xl": 6,
     "radius-full": 9999,
 }
 
-# Round, as the part's §1 and §4 say while the owner decides Sumi's P3 (D0 drew them square, 4 px).
+# D0's square avatars and tiles (4 px at every size) and 3-px pills: round only below 8 and 6 px,
+# sizes nothing reaches, so the limit is the corner everywhere.
 CORNERS = {
-    "corner-avatar": (0.5, None),
-    "corner-tile": (0.5, None),
-    "corner-pill": (0.5, None),
+    "corner-avatar": (0.5, 4),
+    "corner-tile": (0.5, 4),
+    "corner-pill": (0.5, 3),
 }
 
 LINES = {

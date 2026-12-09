@@ -1171,7 +1171,7 @@
    "min_target": 24
   },
   "radius": {
-   "note": "The radius grows with the size of the thing. Concentric corners: outer = inner + gap when a child sits 8 px or less from the edge. Values are each identity's.",
+   "note": "The radius grows with the size of the thing. Concentric corners: outer = inner + gap when a child sits 8 px or less from the edge; a part whose corners are sharp may keep them instead. Values are each identity's.",
    "tokens": [
     {
      "name": "radius-xs",
@@ -12151,11 +12151,11 @@
      },
      {
       "name": "radius-lg",
-      "value": 12
+      "value": 6
      },
      {
       "name": "radius-xl",
-      "value": 12
+      "value": 6
      },
      {
       "name": "radius-full",
@@ -12168,17 +12168,17 @@
      {
       "name": "corner-avatar",
       "fraction": 0.5,
-      "max": null
+      "max": 4
      },
      {
       "name": "corner-tile",
       "fraction": 0.5,
-      "max": null
+      "max": 4
      },
      {
       "name": "corner-pill",
       "fraction": 0.5,
-      "max": null
+      "max": 3
      }
     ]
    },

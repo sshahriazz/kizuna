@@ -241,7 +241,8 @@ def shared():
                          "value has named parts (switch, scrollbar, composer padding).",
                  "tokens": out["size"], "presence": PRESENCE, "min_target": MIN_TARGET},
         "radius": {"note": "The radius grows with the size of the thing. Concentric corners: outer = inner + gap "
-                           "when a child sits 8 px or less from the edge. Values are each identity's.",
+                           "when a child sits 8 px or less from the edge; a part whose corners are sharp may "
+                           "keep them instead. Values are each identity's.",
                    "tokens": [{"name": n, "usage": u} for n, u in RADIUS]},
         "corner": {"note": "The corner of an avatar, a workspace tile or a pill: min(fraction x size, max), the "
                            "size being a pill's height; max null is no limit, and 0.5 with no limit is round. "

@@ -402,7 +402,7 @@ The radius grows with the size of the thing. Each part's §4 gives the values.
 | `corner-pill` | Chips, reactions, count badges, pills (the jump pill), the day-divider label |
 
 Rules:
-- **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-sm`); the composer (`radius-lg`) around its send button (`radius-sm`).
+- **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-sm`); the composer (`radius-lg`) around its send button (`radius-sm`). A part whose corners are sharp (its `radius-lg` under `radius-sm` plus the gap) may keep them instead; its §4 says so.
 - **Per corner.** GPUI sets each corner on its own; use it rather than drawing tricks: the rail's active pill (right corners rounded, left square), a sheet (inner corners `radius-xl`, the edge it slides from square), the mention bar (right corners rounded), joined buttons in a group (outer corners only).
 - **GPUI clips to rectangles, not to rounded corners.** A child that touches a rounded edge gets the matching corners itself: an image in a card, a header band in a dialog, a selected row at the top of a menu.
 - **Window corners are the OS's.** Kizuna never draws its own window frame radius.
