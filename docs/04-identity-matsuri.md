@@ -265,7 +265,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body-strong` | text | 14.5 / 22 | 800 | 0 % | proportional |
 | `label` | text | 14.5 / 20 | 400 (selected 700; unread 700; name 800) | 0 % | proportional |
 | `small` | text | 13 / 20 (typing 12) | 500 (typing 400; typing-name 700; file-name 500; thread 500) | 0 % | proportional |
-| `caption` | text | 12 / 16 (day-divider / 22) | 400 (count 700; reaction 700; category 800; day-divider 800) | 0 % | tabular |
+| `caption` | text | 12 / 16 (category 12; day-divider 12 / 22) | 400 (count 700; reaction 700; category 800; day-divider 800) | 0 % | tabular |
 | `micro` | text | 11 / 14 | 800 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 20 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 800) | 0 % | proportional |

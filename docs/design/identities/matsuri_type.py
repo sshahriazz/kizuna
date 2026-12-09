@@ -37,7 +37,7 @@ RAMP = {
                "sizes": {"typing": 12}}),
     "caption": ("text", 12, 16, 400, 0, "tabular",
                 {"weights": {"count": 700, "reaction": 700, "category": 800, "day-divider": 800},
-                 "line_heights": {"day-divider": 22}}),
+                 "sizes": {"category": 12, "day-divider": 12}, "line_heights": {"day-divider": 22}}),
     "micro": ("text", 11, 14, 800, 0, "tabular", {"weights": {"gutter-time": 400}}),
     "code": ("code", 12.5, 20, 400, 0, "fixed", {}),
     "body-compact": ("text", 14, 20, 400, 0, "proportional", {"weights": {"mention": 800}}),
@@ -49,7 +49,7 @@ ITALIC = {"body": {"face": "text", "weight": 400, "italic": True},
           "other_weights": "nearest bundled italic (400 or 700)",
           "never_italic_or_bold": ["title", "code"]}
 # tile: the rail tile's monogram (docs/04 §9.5); the page drew it in Bricolage 800.
-INITIALS = {"face": "text", "weight": 700, "size_factor": 0.38, "tile": {"face": "title", "weight": 800}}
+INITIALS = {"face": "text", "weight": 700, "size_factor": 0.38, "tile": {"face": "title", "weight": 800, "size_factor": 1 / 3}}
 TITLE_FALLBACK = {"face": "text", "weight": 800,
                   "when": "the title has a character the title face lacks (whole title, same size and line height)"}
 # How each face gives tabular figures: a feature to turn on, or none needed (fixed width).

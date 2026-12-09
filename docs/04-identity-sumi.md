@@ -24,7 +24,7 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **State layers.** D0's hover and pressed were opaque neutral steps; docs/04 §2.2 makes them translucent layers. They are graphite ink in light and chalk in dark, and land within a step of D0's tones (§2, Values).
 - **Count badges.** D0's badges were ink: `neutral.12` with `neutral.1` numbers, black and white in high contrast. They take the shared `badge-bg` and `badge-text` (the extension S2, approved by the owner on 2026-12-09), so the only orange on a busy sidebar stays the unread marks and the mention bar.
 - **Jumped-to messages.** D0 had no `bg-highlight`; Sumi's is steel blue from its `info` scale, kept apart from the orange accent, from `warning-bg` and from the neutral hover layer (§2, Values).
-- **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles). docs/04 §3.2 lets a part set `caption` in its code face (the promotion S1, approved by the owner on 2026-12-09), so `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta exactly. Category labels and the day divider take Meta's size and weight, not D0's Label (Plex Mono 500 at 10.5 / 14 in capitals): a variant holds only a weight or a line height, and capitals are a wish. Badges and key caps stay `micro`, Plex Sans 600, as D0 drew its badges. Mono times and counts are what makes a busy Sumi channel read as a log, the look the owner chose; the costs are small (§3, Coverage).
+- **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles). docs/04 §3.2 lets a part set `caption` in its code face (the promotion S1, approved by the owner on 2026-12-09), so `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta exactly. Category labels and the day divider are D0's Label, Plex Mono 500 at 10.5 px, through `caption`'s category and day-divider sizes and weights (§3, 2026-12-09); its capitals are a wish. Badges and key caps stay `micro`, Plex Sans 600, as D0 drew its badges. Mono times and counts are what makes a busy Sumi channel read as a log, the look the owner chose; the costs are small (§3, Coverage).
 - **Gutter time.** D0 drew the time beside a continued message in Plex Mono 11 px at 400 (`--gutter-font`), like the header time. docs/04 §3.2 now sets the gutter time in `caption`'s face, at `micro`'s size and its gutter-time weight (2026-12-09, following the page; Washi's and Matsuri's `caption` is their text face, so nothing changes for them), so Sumi's is Plex Mono 11 px at 400, as on D0.
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
 - **Typing line.** D0 set it in Plex Sans at 11.5 px, 400, with the names at 600 and 4-px dots 3 apart: `small`'s typing size and weights (§3) and `size-typing-dot` 4, `space-typing-dot` 3 (§6), as on D0 (2026-12-09).
@@ -68,11 +68,10 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - Toasts and the pill moving 4 px, and a 60-ms reduced fade.
 - Icons that tint to `accent-text` for a moment under reduce motion instead of standing still.
 - A pane's contents shown with its panel, with no `delay-content`.
-- Rail tile letters in Plex Mono 600.
 
 **Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; they are named S1 to S5 so they don't collide with Matsuri's P1 to P4. Each is now a shared rule in docs/04, and every filled identity gives its tokens a value; Washi's and Matsuri's change nothing they draw unless the item says so):
 
-- **S1, mono captions:** the promotion of docs/04 §3.1 and §3.2. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at a weight that face bundles; no other role. Sumi's `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta, with no new font file (§3).
+- **S1, mono captions:** the promotion of docs/04 §3.1 and §3.2. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at a weight that face bundles; no other role. Sumi's `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta (§3); its category and day labels later took D0's Label, Plex Mono 500 at 10.5 px, with two more Plex Mono files (2026-12-09).
 
 - **S2, ink count badges:** the extension `badge-bg` and `badge-text` (docs/04 §2.2), now shared tokens: the mention count is a `badge-bg` pill with `badge-text`. Sumi's are ink (`neutral.12` with `neutral.1` numbers; black and white in high contrast), so the only orange on a busy sidebar is the unread marks and the mention bar (§2). Washi and Matsuri alias them to `accent-solid` and `text-on-accent`, the badges they drew before.
 
@@ -256,7 +255,7 @@ Sumi's type is one engineered family in two voices: **IBM Plex Sans** for everyt
 |---|---|---|---|---|---|
 | text | **IBM Plex Sans** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 400, 600, italic 400, italic 600 | `IBMPlexSans-Regular.ttf`, `IBMPlexSans-SemiBold.ttf`, `IBMPlexSans-Italic.ttf`, `IBMPlexSans-SemiBoldItalic.ttf` | `IBMPlex-OFL.txt` |
 | title | **IBM Plex Sans** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 600 | `IBMPlexSans-SemiBold.ttf` | `IBMPlex-OFL.txt` |
-| code | **IBM Plex Mono** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 400 | `IBMPlexMono-Regular.ttf` | `IBMPlex-OFL.txt` |
+| code | **IBM Plex Mono** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 400, 500, 600 | `IBMPlexMono-Regular.ttf`, `IBMPlexMono-Medium.ttf`, `IBMPlexMono-SemiBold.ttf` | `IBMPlex-OFL.txt` |
 
 - **IBM Plex Sans** (text and title): a grotesque with engineered details; clear at 12–14 px, with distinct `Il1` and open counters. Titles are its SemiBold: hierarchy comes from weight and colour, not a change of voice.
 - **IBM Plex Mono** (code and `caption`): the same design, fixed width, so a busy channel's times line up like a log; `0` and `O`, `1`, `l` and `I` are distinct. Its `zero` feature gives a slashed zero (the D0 numerals demo); it is not used.
@@ -274,17 +273,17 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body-strong` | text | 14 / 20 | 600 | 0 % | tabular |
 | `label` | text | 13 / 18 | 400 (selected 600; unread 600; name 600) | 0 % | tabular |
 | `small` | text | 12.5 / 18 (typing 11.5) | 400 (typing 400; typing-name 600; file-name 400; thread 400) | 0 % | tabular |
-| `caption` | code | 11.5 / 16 (day-divider / 16) | 400 (count 400; reaction 400; category 400; day-divider 400) | 0 % | fixed width |
+| `caption` | code | 11.5 / 16 (category 10.5; day-divider 10.5 / 16) | 400 (count 400; reaction 400; category 500; day-divider 500) | 0 % | fixed width |
 | `micro` | text | 11 / 14 | 600 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 19 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
 
 - **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. D0's CSS asked for 700 on unread rows, but the page drew 600. Unread and selected rows therefore share a weight, and the selected fill alone tells them apart (§2, Values, gives how far). The page is the spec, so Sumi stays at 600 and bundles no Plex Sans Bold (about 210 KB as it ships).
-- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 14 px, as on D0; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the typing line is `small` (Plex Sans) at 11.5 px and 400, its names at 600; a file's name and a thread summary's count are `small` at 400, and a reaction's count `caption` at 400, as the other counts; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 14 px, as on D0; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts are `caption` at 400; category labels and the day divider's label are `caption` at 10.5 px and 500, D0's Label, the day divider's on its own 16-px line; the typing line is `small` (Plex Sans) at 11.5 px and 400, its names at 600; a file's name and a thread summary's count are `small` at 400, and a reaction's count `caption` at 400, as the other counts; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
 - **`body-compact` equals `body`.** D0's 14 / 20 is already its compact text; compact density changes only spacing.
 - **Tracking wished.** The D0 ramp tightens `display` by −2 %; the channel title was drawn at 0 (`--title-tracking: 0`). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `display` takes −2 %.
 - **Italic:** `body` italic uses Plex Sans Italic and `body-strong` italic uses Plex Sans SemiBold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 600). The D0 page never showed italics; docs/04 §3.2 needs them for messages. Plex Mono is never italic or bold: a bold or italic mark over inline code keeps Plex Mono 400.
-- **Avatar initials** use Plex Sans 600 at 0.38 × the avatar size.
+- **Avatar initials** use Plex Sans 600 at 0.38 × the avatar size. The rail tile's monogram is Plex Mono 600 at 0.35 × the tile, as D0 drew it (12 px on its 34-px tile).
 - **Title fallback.** The title face is the text face, so a title never mixes faces; the fallback (Plex Sans 600) is the same face.
 
 ### Numerals
@@ -314,16 +313,18 @@ All files are TrueType (`glyf` outlines, hinted, static: no `fvar`) under the **
 | `IBMPlexSans-Italic.ttf` | same, `IBMPlexSans-Italic.ttf` | 3.006 | 215,392 B | 96,437 B |
 | `IBMPlexSans-SemiBoldItalic.ttf` | same, `IBMPlexSans-SemiBoldItalic.ttf` | 3.006 | 218,440 B | 101,217 B |
 | `IBMPlexMono-Regular.ttf` | `github.com/IBM/plex`, `packages/plex-mono/fonts/complete/ttf/IBMPlexMono-Regular.ttf`, commit `2f9ba1b25957d958db71a849e85d72e3ecfb845a` (tag `@ibm/plex-mono@2.5.0`) | 2.005 | 173,052 B | 71,405 B |
+| `IBMPlexMono-Medium.ttf` | same, `IBMPlexMono-Medium.ttf` | 2.005 | 174,008 B | 72,783 B |
+| `IBMPlexMono-SemiBold.ttf` | same, `IBMPlexMono-SemiBold.ttf` | 2.005 | 174,608 B | 73,014 B |
 | `IBMPlex-OFL.txt` | `packages/plex-sans/LICENSE.txt` at the Sans commit; the same text as `packages/plex-mono/LICENSE.txt` and the repository's `LICENSE.txt` | — | 4,456 B | — |
 
-**Total:** 1,024,420 B of font files (about 1.0 MB), 455,548 B deflated; with the licence, 1,028,876 B. That is about 2.2 times Washi's fonts (1.75 times deflated): each Plex face covers Latin, Greek (Sans), Cyrillic and Vietnamese and carries hinting. The two italics add 433,832 B (197,654 B deflated); docs/04 §3.2 needs them.
+**Total:** 1,373,036 B of font files (about 1.4 MB), 601,345 B deflated; with the licence, 1,377,492 B. That is about 2.9 times Washi's fonts (2.3 times deflated): each Plex face covers Latin, Greek (Sans), Cyrillic and Vietnamese and carries hinting. The two italics add 433,832 B (197,654 B deflated); docs/04 §3.2 needs them. Plex Mono 500 and 600 add 348,616 B (145,797 B deflated), for D0's category and day labels and its tile monograms (2026-12-09).
 
 - **Ship the files unmodified.** "Plex" is a Reserved Font Name: a subset, a cut instance or a renamed file is a Modified Version and may not keep "Plex" in its name (OFL §3; OFL FAQ 2.6–2.8). So K1 never subsets, instances or renames these files. Deflating them in the binary is fine: the bytes inflate back unchanged.
 - **Credit by name only.** The notices name "IBM Plex" with the copyright lines and the licence (OFL §2, §4). Name ID 7 says IBM Plex is a trademark of IBM Corp.: never use IBM's name, Plex or Carbon to promote Kizuna, and never describe Sumi as IBM-like.
 - **Fetch from git, not npm.** Take the files from the pinned commits (or the release ZIPs of those tags); the npm packages ship only WOFF and WOFF2 and run a postinstall script.
-- **Family names (for K1).** The SemiBold files use the legacy family "IBM Plex Sans SmBld" (name ID 1) with typographic family "IBM Plex Sans" (ID 16). GPUI on macOS groups bundled fonts by CoreText's family name, which should read ID 16; the K3 Gallery checks on macOS, Windows and Linux that 600 resolves to the SemiBold file under the plain family name.
+- **Family names (for K1).** The SemiBold files use the legacy family "IBM Plex Sans SmBld" (name ID 1) with typographic family "IBM Plex Sans" (ID 16); Plex Mono's Medium and SemiBold are "IBM Plex Mono Medm" and "IBM Plex Mono SmBld" (ID 1), "IBM Plex Mono" (ID 16). GPUI on macOS groups bundled fonts by CoreText's family name, which should read ID 16; the K3 Gallery checks on macOS, Windows and Linux that 500 and 600 resolve to the Medium and SemiBold files under the plain family names.
 
-Not bundled: Plex Sans 500 and 700 and the other weights; Plex Mono's other weights and its italics.
+Not bundled: Plex Sans 500 and 700 and the other weights; Plex Mono's other weights (all but 400, 500 and 600) and its italics.
 
 ### Cuts
 

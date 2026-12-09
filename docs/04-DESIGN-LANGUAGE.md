@@ -237,7 +237,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 | `code` | Code blocks; inline code takes this role's size inside the line height of the role around it |
 | `body-compact` | Message text in compact density |
 
-- **Variants.** A few roles have a named weight, line height or size that components ask for by name, never by number; every part's §3 gives each one: `title` workspace size, `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `small` typing, typing-name, file-name and thread weights, `small` typing size, `caption` count, reaction, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
+- **Variants.** A few roles have a named weight, line height or size that components ask for by name, never by number; every part's §3 gives each one: `title` workspace size, `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `small` typing, typing-name, file-name and thread weights, `small` typing size, `caption` count, reaction, category and day-divider weights, `caption` category and day-divider sizes, `caption` day-divider line height, `micro` gutter-time weight.
 - **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at weights that face bundles; no other role. Its part says so. The gutter time is a time too, so it takes `caption`'s face, at `micro`'s size and its gutter-time weight (checked: that face bundles the weight).
 - **Density.** §6 owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). Each part states the tracking it wishes per role; if GPUI gains letter-spacing, those apply.
@@ -245,7 +245,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 - **Hierarchy** comes from weight and colour first, size second. The message list uses only `body`, `body-strong`, `small`, `caption`, `micro` and `code`. Text colours (`text-primary`, `text-secondary`, `text-muted`, `accent-text`) belong to §2.
 - **Minimum size.** `micro` is for badges, key caps and the gutter time only. Text people read is never below `caption`, and paragraphs are never below `small`.
 - **User scaling.** The font-size setting (90 %–130 %) multiplies every size and line height in the ramp. Line heights are rounded to whole pixels after scaling.
-- **Avatar initials** use the face, weight and size factor the part gives; so does a rail tile's monogram, in the face and weight its part names (the title face is allowed: a workspace is a place). Avatar sizes belong to §4.
+- **Avatar initials** use the face, weight and size factor the part gives; so does a rail tile's monogram, in the face, weight and size factor its part names (the title face is allowed: a workspace is a place; so is the code face, where the part sets `caption` in it). Avatar sizes belong to §4.
 
 ### 3.3 Numerals
 
@@ -1831,7 +1831,7 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-divid
 | Part | Tokens |
 |---|---|
 | Rail | `layout-rail` wide, `bg-rail`, with a `line-rail-edge` rule in `border-subtle` on its right edge where the identity has one; tiles centred, `space-3` from the top, `space-rail-gap` apart |
-| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the part's tile-monogram face and weight (§3.2; in the title face, the title fallback when it lacks a character) at a third of the tile in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
+| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the part's tile-monogram face and weight (§3.2; in the title face, the title fallback when it lacks a character) at the part's tile size factor in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
 | Selected | A tile of initials turns `accent-solid` with `text-on-accent` (§8.3); a picture stays as it is. In both, the active pill |
 | Active pill | A `line-rail-pill` bar in `accent-solid` on the rail's left edge, 62 % of the tile tall, right corners rounded (§5) |
 | Unread pill | The same bar, 8 px tall, in `unread-dot` |

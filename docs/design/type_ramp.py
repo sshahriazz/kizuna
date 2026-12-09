@@ -33,7 +33,8 @@ VARIANTS = {
     "body-compact": {"weights": ["mention"]},
     "label": {"weights": ["selected", "unread", "name"]},
     "small": {"weights": ["typing", "typing-name", "file-name", "thread"], "sizes": ["typing"]},
-    "caption": {"weights": ["count", "reaction", "category", "day-divider"], "line_heights": ["day-divider"]},
+    "caption": {"weights": ["count", "reaction", "category", "day-divider"], "sizes": ["category", "day-divider"],
+                "line_heights": ["day-divider"]},
     "micro": {"weights": ["gutter-time"]},
 }
 # The gutter time is a time: it takes caption's face, at micro's size and its gutter-time weight (docs/04 §3.2).
@@ -117,6 +118,9 @@ def key_problems(typ, ident):
             out.append(f"{ident}_type: role {name} uses unknown face {row[0]}")
     if typ["RAMP"].get("code", ("code",))[0] != "code":
         out.append(f"{ident}_type: the code role must use the code face")
+    if typ["INITIALS"]["tile"]["face"] == "code" and typ["RAMP"]["caption"][0] != "code":
+        out.append(f"{ident}_type: the rail tile monogram is in the code face, which only a part that sets caption "
+                   f"in it may use (docs/04 §3.2)")
     for name, row in typ["RAMP"].items():
         if name not in CODE_FACE_ROLES and row[0] == "code":
             out.append(f"{ident}_type: role {name} uses the code face, which is for code and caption only "

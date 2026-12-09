@@ -685,6 +685,10 @@
       "category",
       "day-divider"
      ],
+     "sizes": [
+      "category",
+      "day-divider"
+     ],
      "line_heights": [
       "day-divider"
      ]
@@ -5877,6 +5881,10 @@
        "category": 800,
        "day-divider": 800
       },
+      "sizes": {
+       "category": 12,
+       "day-divider": 12
+      },
       "line_heights": {
        "day-divider": 22
       }
@@ -5956,7 +5964,8 @@
      "size_factor": 0.38,
      "tile": {
       "face": "title",
-      "weight": 800
+      "weight": 800,
+      "size_factor": 0.3333333333333333
      }
     },
     "title_fallback": {
@@ -9305,6 +9314,10 @@
        "category": 600,
        "day-divider": 600
       },
+      "sizes": {
+       "category": 12.5,
+       "day-divider": 12.5
+      },
       "line_heights": {
        "day-divider": 20
       }
@@ -9384,7 +9397,8 @@
      "size_factor": 0.38,
      "tile": {
       "face": "text",
-      "weight": 700
+      "weight": 700,
+      "size_factor": 0.3333333333333333
      }
     },
     "title_fallback": {
@@ -12633,10 +12647,18 @@
       "styles": [
        {
         "weight": 400
+       },
+       {
+        "weight": 500
+       },
+       {
+        "weight": 600
        }
       ],
       "files": [
-       "IBMPlexMono-Regular.ttf"
+       "IBMPlexMono-Regular.ttf",
+       "IBMPlexMono-Medium.ttf",
+       "IBMPlexMono-SemiBold.ttf"
       ],
       "licence": "IBMPlex-OFL.txt",
       "tabular_figures": null,
@@ -12755,8 +12777,12 @@
       "weights": {
        "count": 400,
        "reaction": 400,
-       "category": 400,
-       "day-divider": 400
+       "category": 500,
+       "day-divider": 500
+      },
+      "sizes": {
+       "category": 10.5,
+       "day-divider": 10.5
       },
       "line_heights": {
        "day-divider": 16
@@ -12830,8 +12856,9 @@
      "weight": 600,
      "size_factor": 0.38,
      "tile": {
-      "face": "text",
-      "weight": 600
+      "face": "code",
+      "weight": 600,
+      "size_factor": 0.35
      }
     },
     "title_fallback": {

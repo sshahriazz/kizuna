@@ -26,7 +26,9 @@ FACES = [
      "usage": "Names of places: the text face at 600 (the D0 page has no display face)"},
     {"id": "code", "family": "IBM Plex Mono", "designer": _DESIGNER,
      "reserved_name": "Plex",
-     "styles": [{"weight": 400}], "files": ["IBMPlexMono-Regular.ttf"], "licence": "IBMPlex-OFL.txt",
+     "styles": [{"weight": 400}, {"weight": 500}, {"weight": 600}],
+     "files": ["IBMPlexMono-Regular.ttf", "IBMPlexMono-Medium.ttf", "IBMPlexMono-SemiBold.ttf"],
+     "licence": "IBMPlex-OFL.txt",
      "tabular_figures": None,
      "usage": "Code, and caption: times, counts, category labels, the day divider"},
 ]
@@ -44,8 +46,8 @@ RAMP = {
               {"weights": {"typing": 400, "typing-name": 600, "file-name": 400, "thread": 400},
                "sizes": {"typing": 11.5}}),
     "caption": ("code", 11.5, 16, 400, 0, "fixed",
-                {"weights": {"count": 400, "reaction": 400, "category": 400, "day-divider": 400},
-                 "line_heights": {"day-divider": 16}}),
+                {"weights": {"count": 400, "reaction": 400, "category": 500, "day-divider": 500},
+                 "sizes": {"category": 10.5, "day-divider": 10.5}, "line_heights": {"day-divider": 16}}),
     "micro": ("text", 11, 14, 600, 0, "tabular", {"weights": {"gutter-time": 400}}),
     "code": ("code", 12.5, 19, 400, 0, "fixed", {}),
     "body-compact": ("text", 14, 20, 400, 0, "tabular", {"weights": {"mention": 600}}),
@@ -56,7 +58,7 @@ ITALIC = {"body": {"face": "text", "weight": 400, "italic": True},
           "other_weights": "nearest bundled italic (400 or 600)",
           "never_italic_or_bold": ["title", "code"]}
 # tile: the rail tile's monogram (docs/04 §9.5); D0 drew Plex Mono 600, which Sumi doesn't bundle.
-INITIALS = {"face": "text", "weight": 600, "size_factor": 0.38, "tile": {"face": "text", "weight": 600}}
+INITIALS = {"face": "text", "weight": 600, "size_factor": 0.38, "tile": {"face": "code", "weight": 600, "size_factor": 0.35}}  # D0: Plex Mono 600, 12 px on its 34-px tile
 TITLE_FALLBACK = {"face": "text", "weight": 600,
                   "when": "never in practice: the title face is the text face, so a title is never mixed"}
 # How each face gives tabular figures: a feature to turn on, none needed because the default

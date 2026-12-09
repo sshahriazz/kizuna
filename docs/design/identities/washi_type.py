@@ -38,7 +38,7 @@ RAMP = {
                "sizes": {"typing": 12.5}}),
     "caption": ("text", 12.5, 16, 400, 0, "tabular",
                 {"weights": {"count": 600, "reaction": 700, "category": 600, "day-divider": 600},
-                 "line_heights": {"day-divider": 20}}),
+                 "sizes": {"category": 12.5, "day-divider": 12.5}, "line_heights": {"day-divider": 20}}),
     "micro": ("text", 11, 14, 700, 0, "tabular", {"weights": {"gutter-time": 400}}),
     "code": ("code", 13, 21, 400, 0, "fixed", {}),
     "body-compact": ("text", 14, 20, 400, 0, "proportional", {"weights": {"mention": 600}}),
@@ -49,7 +49,7 @@ ITALIC = {"body": {"face": "text", "weight": 400, "italic": True},
           "other_weights": "nearest bundled italic (400 or 700)",
           "never_italic_or_bold": ["title", "code"]}
 # tile: the rail tile's monogram (docs/04 §9.5), Figtree 700 as on the page.
-INITIALS = {"face": "text", "weight": 700, "size_factor": 0.38, "tile": {"face": "text", "weight": 700}}
+INITIALS = {"face": "text", "weight": 700, "size_factor": 0.38, "tile": {"face": "text", "weight": 700, "size_factor": 1 / 3}}
 TITLE_FALLBACK = {"face": "text", "weight": 700,
                   "when": "the title has a character the title face lacks (whole title, same size and line height)"}
 # How each face gives tabular figures: a feature to turn on, or none needed (fixed width).
