@@ -10,7 +10,8 @@
 //! client-store and rich-text today; protocol, engine and view when they
 //! exist) build for every host, wasm and mobile included: no GPUI, sockets,
 //! threads, clock reads or keychain, in their dependencies (`portable`) or
-//! their code (`source_scan`).
+//! in the code they ship, workspace crates they depend on included
+//! (`source_scan`).
 
 mod kit;
 mod layers;
@@ -50,7 +51,7 @@ pub fn run() -> Result<bool> {
     problems.extend(kit_problems);
     let (portable_problems, portable) = portable::check(&ws);
     problems.extend(portable_problems);
-    let (scan_problems, scanned) = source_scan::check(&ws)?;
+    let (scan_problems, scanned) = source_scan::check(&ws, &portable.shipped_members);
     problems.extend(scan_problems);
 
     if problems.is_empty() {
@@ -73,10 +74,11 @@ pub fn run() -> Result<bool> {
         );
         println!(
             "portable ok: {} portable crates ({}): {} normal dependencies and {scanned} \
-             source files checked",
+             shipped source files of {} workspace crates checked",
             portable.crates.len(),
             portable.crates.join(", "),
-            portable.dependencies
+            portable.dependencies,
+            portable.shipped_members.len(),
         );
         Ok(true)
     } else {

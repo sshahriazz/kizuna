@@ -40,6 +40,9 @@ pub struct Member {
     pub layer: Option<Layer>,
     /// `[package.metadata.kizuna] portable`; `Err` when the table is malformed.
     pub marker: Result<bool, String>,
+    /// The root files of its shipped targets (lib, bin): where the module
+    /// tree the source scan walks starts.
+    pub roots: Vec<PathBuf>,
 }
 
 /// Any package, member or registry crate.
@@ -58,14 +61,21 @@ pub struct Package {
 pub struct DeclaredDep {
     /// The package name (`gpui-pre`), never the rename (`gpui`).
     pub name: String,
+    /// The key it goes by in this manifest (`gpui`), when renamed; what a
+    /// feature's `gpui/x` names.
+    pub rename: Option<String>,
     /// A `[dependencies]` entry (not dev, not build).
     pub normal: bool,
     pub features: Vec<String>,
+    /// Whether it asks for the dependency's `default` feature.
+    pub default_features: bool,
     /// Set for path dependencies (workspace crates).
     pub path: Option<PathBuf>,
 }
 
-/// Runs `cargo metadata` (full, resolved) and parses it.
+/// Runs `cargo metadata` (full, resolved) and parses it. Not `--locked`:
+/// a dependency just added (not built yet) must meet the rule's message,
+/// not a lockfile error; cargo updates Cargo.lock as any build would.
 pub fn load() -> Result<Workspace> {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["metadata", "--format-version", "1"])
@@ -148,7 +158,35 @@ fn member(root: &Path, p: &Value, name: &str) -> Result<Member> {
         top,
         dir,
         marker: marker(&p["metadata"]),
+        roots: roots(p),
     })
+}
+
+/// The `src_path` of each target that ships: libraries and binaries, not
+/// tests, benches, examples or build scripts.
+fn roots(p: &Value) -> Vec<PathBuf> {
+    const SHIPPED: [&str; 7] = [
+        "lib",
+        "rlib",
+        "dylib",
+        "cdylib",
+        "staticlib",
+        "proc-macro",
+        "bin",
+    ];
+    p["targets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| {
+            t["kind"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|k| k.as_str().is_some_and(|k| SHIPPED.contains(&k)))
+        })
+        .filter_map(|t| t["src_path"].as_str().map(PathBuf::from))
+        .collect()
 }
 
 fn package(p: &Value, name: String) -> Package {
@@ -165,8 +203,10 @@ fn package(p: &Value, name: String) -> Package {
         .flatten()
         .map(|d| DeclaredDep {
             name: d["name"].as_str().unwrap_or_default().to_owned(),
+            rename: d["rename"].as_str().map(str::to_owned),
             normal: d["kind"].is_null(),
             features: strings(&d["features"]),
+            default_features: d["uses_default_features"].as_bool().unwrap_or(true),
             path: d["path"].as_str().map(PathBuf::from),
         })
         .collect();
@@ -219,7 +259,7 @@ mod tests {
         assert_eq!(ws.members.len(), 5);
         assert!(ws.packages.len() > ws.members.len());
         assert!(ws.members.values().all(|m| m.layer == Some(Layer::Client)));
-        let (problems, crates, edges) = super::super::layers::check(&ws);
+        let (problems, crates, edges) = crate::boundaries::layers::check(&ws);
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!((crates, edges), (5, 4));
     }

@@ -12,6 +12,7 @@
       "name": "kizuna-client-core",
       "id": "path+file:///w/client/core#kizuna-client-core@0.1.0",
       "manifest_path": "/w/client/core/Cargo.toml",
+      "targets": [{ "kind": ["lib"], "src_path": "/w/client/core/src/lib.rs" }],
       "metadata": { "kizuna": { "portable": true } },
       "features": {},
       "dependencies": [
@@ -22,6 +23,7 @@
       "name": "kizuna-client-store",
       "id": "path+file:///w/client/store#kizuna-client-store@0.1.0",
       "manifest_path": "/w/client/store/Cargo.toml",
+      "targets": [{ "kind": ["lib"], "src_path": "/w/client/store/src/lib.rs" }],
       "metadata": { "kizuna": { "portable": true } },
       "features": {},
       "dependencies": [
@@ -32,6 +34,7 @@
       "name": "kizuna-rich-text",
       "id": "path+file:///w/client/rich-text#kizuna-rich-text@0.1.0",
       "manifest_path": "/w/client/rich-text/Cargo.toml",
+      "targets": [{ "kind": ["lib"], "src_path": "/w/client/rich-text/src/lib.rs" }],
       "metadata": { "kizuna": { "portable": true } },
       "features": {},
       "dependencies": []
@@ -40,6 +43,7 @@
       "name": "kizuna-client-host-native",
       "id": "path+file:///w/client/host-native#kizuna-client-host-native@0.1.0",
       "manifest_path": "/w/client/host-native/Cargo.toml",
+      "targets": [{ "kind": ["lib"], "src_path": "/w/client/host-native/src/lib.rs" }],
       "metadata": null,
       "features": {},
       "dependencies": [
@@ -53,6 +57,7 @@
       "name": "kizuna-session",
       "id": "path+file:///w/client/session#kizuna-session@0.1.0",
       "manifest_path": "/w/client/session/Cargo.toml",
+      "targets": [{ "kind": ["lib"], "src_path": "/w/client/session/src/lib.rs" }],
       "metadata": null,
       "features": {},
       "dependencies": [

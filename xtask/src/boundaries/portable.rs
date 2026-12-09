@@ -11,12 +11,14 @@
 //! ship, and build-dependencies run on the build host. Edges for every
 //! target are followed (stricter, and right for wasm and mobile).
 //!
-//! **Tokio by declared features.** The resolve is unified across the
-//! workspace: tokio's resolved features always include `rt` and `net`
-//! (the server and host-native turn them on), and so tokio's own `mio` and
-//! `socket2` are always reachable. So neither is banned by name; instead
-//! every package on the way declares the tokio features it asks for, and
-//! `rt`, `rt-multi-thread`, `net` or `full` there is refused. C4's wasm32
+//! **Tokio by the features each build turns on.** The resolve is unified
+//! across the workspace: tokio's resolved features always include `rt` and
+//! `net` (the server and host-native turn them on), and so tokio's own
+//! `mio` and `socket2` are always reachable. So neither is banned by name;
+//! instead [`features`] works out, per portable crate, which tokio
+//! features its closure asks for (on dependency entries and through
+//! feature tables, registry crates' included), and anything but `sync` is
+//! refused: an allow-list, so a new Tokio feature fails closed. C4's wasm32
 //! build of core is the per-crate proof on top.
 //!
 //! **Cost.** Unification can also turn on an optional dependency that only
@@ -24,6 +26,8 @@
 //! dependency, never weaken the rule. If that ever gets in the way, the
 //! fallback is `cargo tree -p <crate> -e normal --target all -f '{p} {f}'`
 //! per portable crate, which resolves features per package.
+
+mod features;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -47,9 +51,10 @@ const BANNED: [(&str, &str); 12] = [
     ("tokio-rustls", "TLS (sockets)"),
 ];
 
-/// Tokio features that mean a runtime (threads, a clock) or sockets;
-/// `full` implies them all.
-const TOKIO_FORBIDDEN: [&str; 4] = ["rt", "rt-multi-thread", "net", "full"];
+/// The Tokio features a portable crate may ask for: channels and locks
+/// (`sync`), and `default` (empty). Everything else is a runtime, timers,
+/// sockets or OS I/O; a feature added here needs its reason.
+const TOKIO_ALLOWED: [&str; 2] = ["default", "sync"];
 
 /// The floor (ADR 038): these crates exist and carry the mark, so dropping
 /// `portable = true` cannot silently turn the guard off.
@@ -75,6 +80,10 @@ pub struct PortableCounts {
     pub crates: Vec<String>,
     /// Distinct packages their normal dependencies reach.
     pub dependencies: usize,
+    /// Every workspace member whose code ships in a portable crate: the
+    /// portable crates and the members they reach (ids). `source_scan`
+    /// scans them all.
+    pub shipped_members: BTreeSet<String>,
 }
 
 /// The marker, the floor, and each portable crate's dependency closure.
@@ -101,16 +110,22 @@ pub fn check(ws: &Workspace) -> (Vec<String>, PortableCounts) {
     }
 
     let mut reached = BTreeSet::new();
+    let mut shipped_members = BTreeSet::new();
     for (id, name) in &portable {
         let parents = closure(ws, id, name, &mut problems);
         reached.extend(parents.keys().filter(|p| p != id).cloned());
-        for package in parents.keys() {
-            tokio_features(ws, name, package, &parents, &mut problems);
-        }
+        shipped_members.extend(
+            parents
+                .keys()
+                .filter(|p| ws.members.contains_key(*p))
+                .cloned(),
+        );
+        tokio_features(ws, name, &parents, &mut problems);
     }
     let counts = PortableCounts {
         crates: portable.iter().map(|(_, n)| (*n).clone()).collect(),
         dependencies: reached.len(),
+        shipped_members,
     };
     (problems, counts)
 }
@@ -146,56 +161,28 @@ fn closure(
     parents
 }
 
-/// Tokio asked for with a runtime or sockets by `package`, on the way from
-/// a portable crate: on a dependency entry that is in the resolved graph
-/// (an inactive optional entry is not), or, for a workspace crate, in a
-/// feature (`tokio/net`, `tokio?/rt`).
+/// Tokio features outside [`TOKIO_ALLOWED`] that `root`'s closure turns
+/// on, reported once per package that asks for them.
 fn tokio_features(
     ws: &Workspace,
     root_name: &str,
-    package: &str,
     parents: &BTreeMap<String, Option<String>>,
     problems: &mut Vec<String>,
 ) {
-    let Some(p) = ws.packages.get(package) else {
-        return;
-    };
-    if banned(&p.name).is_some() {
-        return; // reported as banned already
-    }
-    let uses_tokio = ws
-        .edges
-        .get(package)
-        .into_iter()
-        .flatten()
-        .any(|d| name_of(ws, d) == "tokio");
-    let mut asked: BTreeSet<&str> = BTreeSet::new();
-    if uses_tokio {
-        for dep in p.declared.iter().filter(|d| d.normal && d.name == "tokio") {
-            asked.extend(dep.features.iter().map(String::as_str));
+    let mut by_asker: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let on = features::enabled(ws, parents);
+    for ((package, feature), asker) in &on {
+        if name_of(ws, package) == "tokio" && !TOKIO_ALLOWED.contains(&feature.as_str()) {
+            by_asker.entry(asker).or_default().insert(feature);
         }
     }
-    if ws.members.contains_key(package) {
-        for enables in p.features.values().flatten() {
-            if let Some(f) = enables
-                .strip_prefix("tokio/")
-                .or_else(|| enables.strip_prefix("tokio?/"))
-            {
-                asked.insert(f);
-            }
-        }
-    }
-    let forbidden: Vec<String> = asked
-        .into_iter()
-        .filter(|f| TOKIO_FORBIDDEN.contains(f))
-        .map(|f| format!("`{f}`"))
-        .collect();
-    if !forbidden.is_empty() {
+    for (asker, refused) in by_asker {
+        let refused: Vec<String> = refused.iter().map(|f| format!("`{f}`")).collect();
         problems.push(format!(
-            "{}: tokio with {}: a runtime and sockets; portable crates take Tokio's `sync` \
-             only (ADR 038)",
-            path(ws, root_name, package, parents),
-            forbidden.join(", ")
+            "{}: tokio with {}: a runtime, timers, sockets or OS I/O; portable crates \
+             take Tokio's `sync` only (ADR 038)",
+            path(ws, root_name, asker, parents),
+            refused.join(", ")
         ));
     }
 }

@@ -150,18 +150,28 @@ fn non_portable_crates_may_use_anything() {
 }
 
 #[test]
-fn tokio_sync_is_fine_rt_and_net_are_not() {
+fn tokio_sync_is_fine_everything_else_is_not() {
     let mut meta = fixture();
     tokio_features(&mut meta, "kizuna-client-core", &["sync"]);
     assert!(problems(&meta).is_empty());
-    for feature in ["rt", "net", "rt-multi-thread", "full"] {
+    for feature in [
+        "rt",
+        "net",
+        "rt-multi-thread",
+        "full",
+        "time",
+        "fs",
+        "macros",
+    ] {
         let mut meta = fixture();
         tokio_features(&mut meta, "kizuna-client-core", &["sync", feature]);
         let found = problems(&meta);
         assert!(
-            found.iter().any(|p| p.starts_with(&format!(
-                "kizuna-client-core (portable): tokio with `{feature}`"
-            ))),
+            found.iter().any(|p| {
+                let (head, _) = p.split_once(": a runtime").unwrap();
+                head.starts_with("kizuna-client-core (portable): tokio with ")
+                    && head.contains(&format!("`{feature}`"))
+            }),
             "{feature}: {found:?}"
         );
     }
@@ -210,7 +220,7 @@ fn a_feature_turning_on_tokio_net_is_refused() {
 }
 
 #[test]
-fn the_marker_is_strict() {
+fn malformed_markers_are_reported() {
     let cases = [
         (json!({ "kizuna": { "portable": "yes" } }), true),
         (json!({ "kizuna": { "portabel": true } }), true),
@@ -250,4 +260,137 @@ fn banned_names_match_either_spelling() {
     assert_eq!(banned("tokio_rustls"), Some("TLS (sockets)"));
     assert_eq!(banned("tokio"), None);
     assert_eq!(banned("mio"), None, "unified with the server's tokio");
+}
+
+/// Adds registry package `name` with `features` and a tokio dependency
+/// entry asking for nothing (`default-features = false`), resolved to the
+/// fixture's tokio.
+fn tokio_wrapper(meta: &mut Value, name: &str, features: Value) {
+    let tokio = id(meta, "tokio");
+    let id = format!("registry+https://github.com/rust-lang/crates.io-index#{name}@0.1.0");
+    meta["packages"].as_array_mut().unwrap().push(json!({
+        "name": name, "id": id, "manifest_path": "/r/Cargo.toml", "metadata": null,
+        "features": features,
+        "dependencies": [{
+            "name": "tokio", "kind": null, "rename": null, "optional": false,
+            "uses_default_features": false, "features": [], "target": null
+        }]
+    }));
+    meta["resolve"]["nodes"].as_array_mut().unwrap().push(json!({
+        "id": id,
+        "deps": [{ "name": "tokio", "pkg": tokio, "dep_kinds": [{ "kind": null, "target": null }] }]
+    }));
+}
+
+/// Adds a normal dependency entry on `dep` to `from`'s manifest.
+fn declare(meta: &mut Value, from: &str, dep: &str, features: &[&str]) {
+    package(meta, from)["dependencies"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "name": dep, "kind": null, "rename": null, "optional": false,
+            "features": features, "target": null
+        }));
+}
+
+#[test]
+fn a_third_party_feature_turning_on_tokio_net_is_refused() {
+    // tokio-stream: `net = ["tokio/net"]`; core asks for tokio-stream[net].
+    let mut meta = fixture();
+    tokio_wrapper(&mut meta, "tokio-stream", json!({ "net": ["tokio/net"] }));
+    edge(&mut meta, "kizuna-client-core", "tokio-stream", None);
+    declare(&mut meta, "kizuna-client-core", "tokio-stream", &["net"]);
+    let found = problems(&meta);
+    assert!(
+        found.iter().any(
+            |p| p.starts_with("kizuna-client-core (portable) → tokio-stream: tokio with `net`")
+        ),
+        "{found:?}"
+    );
+    // Without the feature, nothing asks for `net`.
+    let mut meta = fixture();
+    tokio_wrapper(&mut meta, "tokio-stream", json!({ "net": ["tokio/net"] }));
+    edge(&mut meta, "kizuna-client-core", "tokio-stream", None);
+    declare(&mut meta, "kizuna-client-core", "tokio-stream", &[]);
+    assert!(problems(&meta).is_empty(), "{:?}", problems(&meta));
+}
+
+#[test]
+fn a_default_feature_of_a_third_party_crate_counts() {
+    // tokio-util: `default = ["rt"]`, `rt = ["tokio/rt"]`.
+    let mut meta = fixture();
+    tokio_wrapper(
+        &mut meta,
+        "tokio-util",
+        json!({ "default": ["rt"], "rt": ["tokio/rt"] }),
+    );
+    edge(&mut meta, "kizuna-rich-text", "tokio-util", None);
+    declare(&mut meta, "kizuna-rich-text", "tokio-util", &[]);
+    let found = problems(&meta);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.starts_with("kizuna-rich-text (portable) → tokio-util: tokio with `rt`")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_renamed_tokio_key_in_a_feature_is_followed() {
+    let mut meta = fixture();
+    let deps = package(&mut meta, "kizuna-client-core")["dependencies"]
+        .as_array_mut()
+        .unwrap();
+    deps[0]["rename"] = json!("rt");
+    package(&mut meta, "kizuna-client-core")["features"] = json!({ "live": ["rt/net"] });
+    let found = problems(&meta);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.starts_with("kizuna-client-core (portable): tokio with `net`")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn tokio_features_within_tokio_are_followed() {
+    // core asks for `full`; tokio's own table turns on the rest, all
+    // reported against core.
+    let mut meta = fixture();
+    tokio_features(&mut meta, "kizuna-client-core", &["full"]);
+    let found = problems(&meta);
+    assert!(
+        found.iter().any(|p| p.starts_with(
+            "kizuna-client-core (portable): tokio with `full`, `net`, `rt`, `rt-multi-thread`:"
+        )),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn shipped_members_are_the_portable_crates_and_what_they_reach() {
+    let names = |ids: &BTreeSet<String>| -> Vec<String> {
+        ids.iter()
+            .map(|i| i.rsplit('#').next().unwrap().to_owned())
+            .collect()
+    };
+    let mut meta = fixture();
+    let (_, counts) = check(&parse(&meta).unwrap());
+    assert_eq!(
+        names(&counts.shipped_members),
+        [
+            "kizuna-client-core@0.1.0",
+            "kizuna-rich-text@0.1.0",
+            "kizuna-client-store@0.1.0"
+        ]
+    );
+    // A non-portable member a portable crate reaches ships too.
+    edge(
+        &mut meta,
+        "kizuna-rich-text",
+        "kizuna-client-host-native",
+        None,
+    );
+    let (_, counts) = check(&parse(&meta).unwrap());
+    assert!(names(&counts.shipped_members).contains(&"kizuna-client-host-native@0.1.0".to_owned()));
 }
