@@ -98,7 +98,9 @@ mod tests {
             let motion = Motion::of(&identity.tokens().motion).zeroed();
             let durations = motion.duration.fields();
             assert!(durations.iter().all(|d| **d == DurationPair::ZERO));
-            let delays = DelaySet::<Duration>::NAMES.iter().zip(motion.delay.fields());
+            let delays = DelaySet::<Duration>::NAMES
+                .iter()
+                .zip(motion.delay.fields());
             for (name, d) in delays.filter(|(name, _)| **name != "delay-type-ahead") {
                 assert!(d.is_zero(), "{identity:?} {name}");
             }
@@ -120,7 +122,10 @@ mod tests {
     fn zeroed_motion_keeps_the_type_ahead_pause() {
         for identity in Identity::ALL {
             let motion = Motion::of(&identity.tokens().motion);
-            assert!(!motion.delay.type_ahead.is_zero(), "{identity:?}: a real pause");
+            assert!(
+                !motion.delay.type_ahead.is_zero(),
+                "{identity:?}: a real pause"
+            );
             assert_eq!(
                 motion.zeroed().delay.type_ahead,
                 motion.delay.type_ahead,
