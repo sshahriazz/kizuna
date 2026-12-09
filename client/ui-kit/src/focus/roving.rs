@@ -4,6 +4,7 @@
 use gpui::{App, Context, FocusHandle, InteractiveElement, KeyDownEvent, SharedString, Window};
 
 use super::{ROVING, ROVING_BOTH, ROVING_ROW, TypeAhead, name_with};
+use crate::ActiveTheme as _;
 use crate::shortcuts::actions::{SelectFirst, SelectLast, SelectNext, SelectPrev};
 
 /// A move inside a roving list.
@@ -172,9 +173,10 @@ impl RovingList {
     pub fn type_ahead(&mut self, typed: &str, window: &mut Window, cx: &mut App) -> Option<usize> {
         self.sync(window);
         let now = cx.background_executor().now();
+        let reset = cx.theme().motion.delay.type_ahead;
         let index = self
             .type_ahead
-            .find(typed, now, &self.labels, self.active())?;
+            .find(typed, now, reset, &self.labels, self.active())?;
         self.focus(index, window, cx);
         Some(index)
     }

@@ -43,6 +43,7 @@ DELAYS = [
     ("delay-toast-resume", 2000, "How long a paused toast stays after the pointer or focus leaves it"),
     ("delay-copied", 1500, "Copy: how long the check stays"),
     ("icon-quiet", 10000, "Inbox: at most one dip per this period"),
+    ("delay-type-ahead", 1000, "Type-ahead: a pause longer than this starts a new search"),
 ]
 # Icon motion (§8.6): icon-turn is shared (a chevron's collapsed angle is functional); the rest are each identity's.
 ICON_SHARED = [("icon-turn", -90, "deg", "Chevron: its collapsed angle")]

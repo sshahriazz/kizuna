@@ -114,14 +114,8 @@ pub struct Allowed {
     pub why: &'static str,
 }
 
-/// The reviewed exceptions, each with its reason.
-pub const ALLOWED: &[Allowed] = &[Allowed {
-    file: "client/ui-kit/src/focus/type_ahead.rs",
-    rule: Rule::RawValue,
-    written: "Duration::from_secs(1)",
-    why: "type-ahead's pause (WAI-ARIA's listbox practice): keyboard behaviour, not a design \
-          value; no part draws it and docs/04 has no token for it (K5)",
-}];
+/// The reviewed exceptions, each with its reason. Empty: the tree has none.
+pub const ALLOWED: &[Allowed] = &[];
 
 /// Whether the crate at `dir` (relative, `/`-separated) is a v2 UI crate.
 #[must_use]

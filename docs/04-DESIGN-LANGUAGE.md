@@ -715,6 +715,7 @@ Shared durations and delays, the same in every identity:
 | `delay-toast-resume` | 2000 ms | How long a paused toast (hovered, or one of its buttons focused) stays after the pointer or focus leaves it |
 | `delay-copied` | 1500 ms | Copy: how long the check stays (§8.6) |
 | `icon-quiet` | 10000 ms | Inbox: at most one dip per this period (§8.6) |
+| `delay-type-ahead` | 1000 ms | Type-ahead in a list, menu or radio group: a pause longer than this starts a new search (§11.2, *Roving focus*) |
 
 #### 7.2.2 Easing curves
 

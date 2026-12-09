@@ -1973,6 +1973,11 @@
      "usage": "Inbox: at most one dip per this period"
     },
     {
+     "name": "delay-type-ahead",
+     "value": 1000,
+     "usage": "Type-ahead: a pause longer than this starts a new search"
+    },
+    {
      "name": "delay-content",
      "usage": "A pane's content starts fading in this long after its surface starts to open (0: with it)"
     }

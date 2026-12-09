@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use focus_support::{CONTENT, HEADER, INDEX, activate, focused, open, press, region, walk};
 use gpui::TestAppContext;
-use kizuna_ui_kit::focus::TypeAhead;
+use kizuna_ui_kit::ActiveTheme as _;
 
 #[gpui::test]
 fn tab_walks_the_exact_focus_order_and_wraps(cx: &mut TestAppContext) {
@@ -82,8 +82,9 @@ fn type_ahead_waits_on_the_executor_clock(cx: &mut TestAppContext) {
         "section:Text and boxes",
         "\"tet\" matches nothing"
     );
+    let pause = cx.update(|_, cx| cx.theme().motion.delay.type_ahead);
     cx.executor()
-        .advance_clock(TypeAhead::RESET + Duration::from_millis(1));
+        .advance_clock(pause + Duration::from_millis(1));
     assert_eq!(
         press(cx, "t"),
         "section:Type",
